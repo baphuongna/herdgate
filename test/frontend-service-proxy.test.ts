@@ -10,7 +10,8 @@ const publicHost = "frontend.example.test";
 const secret = "f".repeat(64); // synthetic, not a deployed credential
 const forwarding = ["forwarded", "via", "x-real-ip", "x-forwarded-host", "x-forwarded-for",
   "x-forwarded-proto", "x-forwarded-port", "x-forwarded-custom", "x-original-host", "x-original-url",
-  "x-original-forwarded-for", "tailscale-user-login", "tailscale-funnel-request"];
+  "x-original-forwarded-for", "tailscale-user-login", "tailscale-funnel-request", "x-forwarded-server", "x-forwarded-scheme",
+  "cf-connecting-ip", "true-client-ip", "x-client-ip", "fly-client-ip", "x-envoy-external-address", "cdn-loop"];
 
 // Pinned Ovis server/machine-security.ts: request.url is reconstructed using Host,
 // not the TCP destination. Keep the missing-Origin and wss branches of its policy, too.
@@ -64,7 +65,7 @@ async function fixture(t: TestContext, options: Partial<ProxyOptions> = {}) {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     res.setHeader("content-security-policy", "default-src 'self'");
-    if (req.url === "/") { res.setHeader("content-type", "text/html"); res.end("<html></html>"); return; }
+    if (req.url === "/" || req.url === "/api/html") { res.setHeader("content-type", "text/html"); res.end("<html></html>"); return; }
     res.end(JSON.stringify({ headers: req.headers, body: Buffer.concat(chunks).toString(), path: req.url }));
   });
   upstream.on("connection", (socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
@@ -220,8 +221,10 @@ test("Host, Origin, fetch metadata and WS gates fail before reaching Ovis", asyn
   assert.equal((await f.hit("/api/echo", { host: "127.0.0.1:1" })).status, 403);
   assert.equal((await f.hit("/api/echo", { origin: "http://stranger.invalid" }, "POST")).status, 403);
   assert.equal((await f.hit("/api/echo", { "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal((await f.hit("/api/echo", { "sec-fetch-site": "same-site" })).status, 403);
   assert.equal(await wsStatus(f.ws({ origin: `http://${f.host}` })), 401);
   const cookie = cookieOf(await f.redeem(f.proxy.issueLoginCode()));
+  assert.equal((await f.hit("/api/echo", { host: publicHost, cookie })).status, 401);
   assert.equal((await f.hit("/api/echo", { cookie }, "POST")).status, 403);
   assert.equal(await wsStatus(f.ws({ cookie })), 403);
   assert.equal(await wsStatus(f.ws({ cookie, origin: `http://${f.host}`, "sec-fetch-site": "cross-site" })), 403);
@@ -306,7 +309,11 @@ test("login page has standalone CSP, browser form works, logout closes authentic
 
 test("ordinary local navigation starts a cookie-backed WS without a login code", async (t) => {
   const f = await fixture(t);
-  const navigation = await f.hit("/", { accept: "text/html", "sec-fetch-site": "none" });
+  const nav = { "sec-fetch-mode": "navigate", "sec-fetch-site": "none" };
+  assert.equal((await f.hit("/api/html", { ...nav, accept: "text/html" })).headers["set-cookie"], undefined);
+  assert.equal((await f.hit("/", { ...nav, accept: "application/json" })).headers["set-cookie"], undefined);
+  assert.equal(f.proxy.sessionCount(), 0);
+  const navigation = await f.hit("/", { ...nav, accept: "text/html" });
   const cookie = cookieOf(navigation);
   await once(f.ws({ cookie, origin: `http://${f.host}` }), "open");
 });

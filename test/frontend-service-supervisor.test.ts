@@ -19,8 +19,9 @@ function image(t: TestContext) {
   const bun = join(root, "bun");
   const ovis = join(root, "ovis");
   const state = join(root, "state");
+  const ovisState = join(state, "ovis");
   const control = join(state, "control.sock");
-  const runs = join(state, "runs");
+  const runs = join(ovisState, "runs");
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: root, LANG: "C", TMPDIR: root,
     XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"),
@@ -39,7 +40,7 @@ function image(t: TestContext) {
   writeFileSync(bun, `#!${process.execPath}\nconst [, , flag, entry, ...extra] = process.argv;\nif (flag !== "--no-env-file" || entry !== "server/index.ts" || extra.length) process.exit(97);\nimport(require("node:url").pathToFileURL(require("node:path").resolve(entry)).href).catch(() => process.exit(98));\n`, { mode: 0o700 });
   writeFileSync(join(ovis, "server/index.ts"), `
 import { createServer } from "node:http";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, writeSync } from "node:fs";
 import { join } from "node:path";
 const env = process.env;
 appendFileSync(join(env.OVIS_STATE_DIR, "runs"), JSON.stringify({ pid: process.pid,
@@ -47,7 +48,16 @@ appendFileSync(join(env.OVIS_STATE_DIR, "runs"), JSON.stringify({ pid: process.p
   state: env.OVIS_STATE_DIR, revision: env.OVIS_REVISION, host: env.HOST, telemetry: env.OVIS_TELEMETRY,
   dnt: env.DO_NOT_TRACK, secretShape: /^[a-f0-9]{64}$/.test(env["x-herdgate"] ?? ""), herdr: env.HERDR_SOCKET,
 }) + "\\n");
-if (existsSync(join(env.OVIS_STATE_DIR, "crash"))) process.exit(3);
+if (existsSync(join(env.OVIS_STATE_DIR, "crash"))) {
+  if (existsSync(join(env.OVIS_STATE_DIR, "stderr-fixture"))) {
+    writeSync(1, "stdout-only fixture\\n");
+    writeSync(2, "old stderr fixture\\n" + ("filler " + "s".repeat(110) + "\\n").repeat(24));
+    writeSync(2, "redact-key X-Herdgate worker\\nredact-value " + "a".repeat(32));
+    writeSync(2, "A".repeat(32) + "\\nskip-oversize " + "q".repeat(2200) + "\\n");
+    writeSync(2, "last useful diagnostic É");
+  }
+  process.exit(3);
+}
 const server = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   if (req.url === "/api/health") {
@@ -59,7 +69,7 @@ const server = createServer((req, res) => {
 server.listen(Number(env.PORT), env.HOST, () => console.log("Ovis listening on http://127.0.0.1:" + server.address().port));
 `);
   const run = (...args: string[]) => spawnSync(process.execPath, [cli, "frontend", ...args], { env, encoding: "utf8", timeout: 5_000 });
-  return { env, run, control, runs, state, bun, ovis };
+  return { env, run, control, runs, state, ovisState, bun, ovis };
 }
 
 async function waitFor<T>(predicate: () => T | undefined, message: string) {
@@ -91,7 +101,8 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   assert.deepEqual(child.keys, ["DO_NOT_TRACK", "HERDR_SOCKET", "HOME", "HOST", "LANG", "OVIS_REVISION", "OVIS_STATE_DIR", "OVIS_TELEMETRY",
     "PATH", "PORT", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "x-herdgate"].sort());
   assert.equal(child.cwd, f.ovis);
-  assert.equal(child.state, f.state);
+  assert.equal(child.state, f.ovisState);
+  assert.equal(statSync(f.ovisState).mode & 0o777, 0o700);
   assert.equal(child.revision, revision);
   assert.equal(child.host, "127.0.0.1");
   assert.equal(child.telemetry, "off");
@@ -100,7 +111,7 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   assert.equal(child.secretShape, true);
   const match = await fetch(`${origin}api/echo`, { signal: AbortSignal.timeout(5_000) });
   assert.deepEqual(await match.json(), { match: true });
-  writeFileSync(join(f.state, "crash"), "");
+  writeFileSync(join(f.ovisState, "crash"), "");
   process.kill(child.pid, "SIGTERM");
   await waitFor(() => service.status().status === "degraded" && service.status().restarts === 5 ? true : undefined, "restart budget did not run");
   const health = await fetch(`${origin}herdgate/health`);
@@ -120,7 +131,8 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
 test("initial proxy waits for ok:true and a successful restart keeps the original proxy address", { timeout: 15_000 }, async (t) => {
   const f = image(t);
   mkdirSync(f.state, { mode: 0o700 });
-  const hold = join(f.state, "hold-health");
+  mkdirSync(f.ovisState, { mode: 0o700 });
+  const hold = join(f.ovisState, "hold-health");
   writeFileSync(hold, "");
   const service = launchFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), {
     waitBackoff: async () => {},
@@ -128,7 +140,7 @@ test("initial proxy waits for ok:true and a successful restart keeps the origina
   t.after(() => service.close());
   const ready = service.ready;
   void ready.catch(() => {});
-  await waitFor(() => existsSync(join(f.state, "health-probed")) ? true : undefined, "health was not probed");
+  await waitFor(() => existsSync(join(f.ovisState, "health-probed")) ? true : undefined, "health was not probed");
   assert.equal(service.status().status, "starting");
   assert.equal(service.status().address, undefined);
   rmSync(hold);
@@ -141,6 +153,54 @@ test("initial proxy waits for ok:true and a successful restart keeps the origina
   assert.equal(service.status().address, original);
   const response = await fetch(`${original}/api/echo`, { signal: AbortSignal.timeout(3_000) });
   assert.deepEqual(await response.json(), { match: true });
+});
+
+test("degraded supervisor logs one bounded, redacted stderr tail without exposing it in health", { timeout: 15_000 }, async (t) => {
+  const f = image(t);
+  mkdirSync(f.state, { mode: 0o700 });
+  mkdirSync(f.ovisState, { mode: 0o700 });
+  writeFileSync(join(f.ovisState, "crash"), "");
+  writeFileSync(join(f.ovisState, "stderr-fixture"), "");
+  const lines: string[] = [];
+  const service = await startFrontend(loadFrontendConfig(f.env), { waitBackoff: async () => {}, logDegraded: (message: string) => lines.push(message) });
+  t.after(() => service.close());
+  assert.equal(service.status().status, "degraded");
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].endsWith("last useful diagnostic É"), "keeps the trailing line even without a newline");
+  assert.ok(!/redact-|[a-f0-9]{64}|old stderr|stdout-only|skip-oversize/i.test(lines[0]), "retains only recent, safe stderr lines");
+  const tail = lines[0].split("Ovis stderr tail:\n", 2)[1];
+  assert.ok(Buffer.byteLength(tail) <= 2048);
+  assert.ok(Buffer.byteLength(tail) > 1000, "earlier recent diagnostics survive");
+  const health = await fetch(`${service.origin}/herdgate/health`, { signal: AbortSignal.timeout(2_000) });
+  assert.equal(health.status, 503);
+  assert.match((await health.json() as { reason: string }).reason, /^Ovis restart budget exhausted: Ovis exited \(code 3\)$/);
+  assert.match(service.status().reason ?? "", /^Ovis restart budget exhausted: Ovis exited \(code 3\)$/);
+  assert.equal(lines.length, 1);
+});
+
+test("retry budget resets after one continuously ready minute, including when status was not polled", { timeout: 15_000 }, async (t) => {
+  const f = image(t);
+  let now = 1000;
+  const backoffs: number[] = [];
+  const service = await startFrontend(loadFrontendConfig(f.env), { now: () => now, waitBackoff: async (ms) => { backoffs.push(ms); } });
+  t.after(() => service.close());
+  const cycle = async (expectedLaunches: number) => {
+    const pids = () => readFileSync(f.runs, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { pid: number }).pid);
+    process.kill(pids().at(-1)!, "SIGTERM");
+    await waitFor(() => pids().length === expectedLaunches && service.status().status === "ready" ? true : undefined, "Ovis did not restart");
+  };
+  await cycle(2);
+  assert.equal(service.status().restarts, 1);
+  now += 59_999;
+  assert.equal(service.status().restarts, 1);
+  await cycle(3);
+  assert.equal(service.status().restarts, 2);
+  now += 60_000;
+  await cycle(4); // The supervisor, not a status read, resets the spent budget.
+  assert.equal(service.status().restarts, 1);
+  now += 60_000;
+  assert.equal(service.status().restarts, 0);
+  assert.deepEqual(backoffs, [1000, 2000, 1000]);
 });
 
 test("supervisor does not use a pre-existing process answering health on the configured port", { timeout: 12_000 }, async (t) => {
