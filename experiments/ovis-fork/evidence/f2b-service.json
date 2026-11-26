@@ -1,0 +1,48 @@
+{
+  "phase": "F2b",
+  "startingCommit": "795be14",
+  "upstreamPin": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+  "runtime": { "node": "22.23.5", "bun": "1.4.4" },
+  "tests": {
+    "red": { "fileFailures": 3, "reason": "Frontend modules did not yet exist", "log": "/tmp/hg-f2b-red.log" },
+    "before": { "total": 469, "pass": 455, "fail": 0, "skip": 14, "exitCode": 0, "log": "/tmp/hg-f2b-baseline.log" },
+    "after": { "total": 491, "pass": 476, "fail": 0, "skip": 15, "exitCode": 0, "log": "/tmp/hg-f2b-full-tests.log" },
+    "newDefaultSkip": "Real pinned Ovis integration requires HERDGATE_FRONTEND_TEST_OVIS_DIR and HERDGATE_FRONTEND_TEST_BUN.",
+    "frontendWithOptIn": { "total": 22, "pass": 22, "fail": 0, "skip": 0, "log": "/tmp/hg-f2b-real.log" },
+    "realOvis": {
+      "healthHttpStatus": 200, "healthOk": true, "shellHttpStatus": 200, "shellIsHtml": true, "upstreamCspPresent": true,
+      "role": "observe", "roleAckFrames": 1, "snapshotFrames": 1, "applicationWriteFramesSent": 0,
+      "remainingPinnedServerProcesses": 0
+    },
+    "fixtures": {
+      "cookieAuthorityMatrixCells": 4,
+      "postAndWsSameOrigin": "Non-skipped for both configured roles over loopback and the synthetic HTTPS public authority, using pinned Ovis sameOrigin semantics.",
+      "sse": "First chunk arrived before the second was sent; upstream disconnect before data returned 502; after data it aborted the stream. No proxy retries.",
+      "shutdown": { "SIGTERM": 0, "SIGINT": 0, "controlWatchdog": 1 },
+      "restartDelaysMs": [1000, 2000, 4000, 8000, 16000],
+      "restartDelayMeasurement": "Recorded scheduled durations using a fake wait, not wall clock; 6 total Ovis launches including the initial boot.",
+      "afterExhaustion": { "upstreamHttpStatus": 502, "healthHttpStatus": 503, "healthStatus": "degraded" }
+    }
+  },
+  "checks": {
+    "npmRunCheck": {
+      "baselineExitCode": 2, "baselineDiagnostics": 209, "baselineLog": "/tmp/hg-f2b-baseline-check.log",
+      "finalExitCode": 2, "finalDiagnostics": 209, "finalLog": "/tmp/hg-f2b-check.log",
+      "comparison": "Byte-identical output after replacing the respective absolute checkout root; no new diagnostics. Baseline was git archive of 795be14 with the same local node_modules. Existing errors are outside the write whitelist."
+    },
+    "scopedStrictTypeScript": { "exitCode": 0, "log": "/tmp/hg-f2b-target-check.log" },
+    "systemdUserVerify": { "exitCode": 0, "log": "/tmp/hg-f2b-unit.log", "unitInstalledOrStarted": false },
+    "dotenvIsolationProbe": { "exitCode": 0, "note": "Pinned Bun ignored a temporary .env with conflicting values while retaining the explicit child env key." }
+  },
+  "requestForwardingHeadersRemoved": [
+    "forwarded", "x-forwarded-*", "x-original-*", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"
+  ],
+  "design": {
+    "supervisor": "The foreground Node CLI is the proxy process and launches Bun directly as bun --no-env-file server/index.ts, without a shell. The pinned Ovis startup line identifies the child listener before probing health; both listeners use 127.0.0.1. No child stdout/stderr is relayed. Exhausted retries retain the proxy.",
+    "access": "Preserve browser Host and Origin. Remove hop-by-hop and upstream forwarding headers, then overwrite Herdgate access/proxy headers and set x-forwarded-proto=https only for the configured public authority. x-herdr-machine and cf-access-* pass through. Real public ingress and enforcement of the role by Ovis are out of this phase (F4 and F2c respectively).",
+    "cookie": "Herdgate credentials live in RAM and are stripped before forwarding. Required login follows request authority. Default loopback needs no code; an HTML navigation obtains a local session so every WebSocket upgrade still requires a cookie. Public redeem uses CF-Connecting-IP when valid, then the peer IP; Cloudflare ingress is not configured in this phase.",
+    "control": "Private state directory 0700 and owner-verified Unix control.sock 0600; no persistent credential or port file. Both session sweeps and the control watchdog use a 2s interval.",
+    "scope": "No vendor image changes or deployment. Ovis owns its application CSP. Unit hardening directives ProtectHome and IPAddressDeny remain commented pending live measurement; packaging remains F7."
+  },
+  "acceptance": "Blocked only on the pre-existing repository-wide TypeScript check; the scoped check and F2b tests are green."
+}
