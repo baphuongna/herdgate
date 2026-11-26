@@ -1,10 +1,10 @@
 {
   "phase": "F3 browser audit",
-  "at": "2026-11-26T16:29:03.580Z",
+  "at": "2026-11-26T16:50:39.725Z",
   "chrome": "/usr/bin/google-chrome",
   "roles": {
     "drive": {
-      "originPort": 39693,
+      "originPort": 39193,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
@@ -34,7 +34,7 @@
         "console": []
       },
       "mount": {
-        "apiRequests": 12,
+        "apiRequests": 13,
         "apiRoutes": [
           "/api/fs/favicon",
           "/api/health",
@@ -207,7 +207,7 @@
         "handshakeVersionIsWorkerBuild": true
       },
       "restart": {
-        "apiRequests": 11,
+        "apiRequests": 12,
         "apiRoutes": [
           "/api/connection-diagnostics",
           "/api/health",
@@ -247,7 +247,7 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39193/ws?machine_id=local&surface=browser&receipt_resume_id=613f0860-f7e9-4334-a9e7-1c9103821533' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
@@ -259,13 +259,13 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39193/ws?machine_id=local&surface=browser&receipt_resume_id=613f0860-f7e9-4334-a9e7-1c9103821533' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39193/ws?machine_id=local&surface=browser&receipt_resume_id=613f0860-f7e9-4334-a9e7-1c9103821533' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
@@ -274,7 +274,7 @@
       }
     },
     "watch": {
-      "originPort": 36397,
+      "originPort": 40615,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
@@ -388,7 +388,7 @@
         ]
       },
       "staleData": {
-        "apiRequests": 9,
+        "apiRequests": 10,
         "apiRoutes": [
           "/api/fs/favicon",
           "/api/health",
@@ -514,7 +514,7 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:40615/ws?machine_id=local&surface=browser&receipt_resume_id=53c4cdb5-7211-483f-ac4a-aeaa7a6b3cb7' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
@@ -526,13 +526,13 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:40615/ws?machine_id=local&surface=browser&receipt_resume_id=53c4cdb5-7211-483f-ac4a-aeaa7a6b3cb7' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:40615/ws?machine_id=local&surface=browser&receipt_resume_id=53c4cdb5-7211-483f-ac4a-aeaa7a6b3cb7' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
@@ -587,7 +587,7 @@
         "GET /api/telemetry"
       ]
     },
-    "controlMs": 2332,
+    "controlMs": 2327,
     "forkWorkerBuild": "a0cf1d324c62",
     "mount": {
       "apiRequests": 11,
@@ -636,11 +636,15 @@
   },
   "selfTest": [
     {
-      "name": "inventory: the hosted shell's prefix and /callback are retired; assets, the worker script and other paths are not",
+      "name": "inventory: the hosted shell's prefix and /callback are retired, query or not; assets, the worker script and other paths are not",
       "ok": true
     },
     {
-      "name": "phaseFacts: a hosted-shell request from the page is a retired request of its phase",
+      "name": "phaseFacts: a hosted-shell or /callback request is a retired request of its phase, from the page or the worker, query or not",
+      "ok": true
+    },
+    {
+      "name": "verdict: retired paths with queries fail the audit in every phase",
       "ok": true
     },
     {

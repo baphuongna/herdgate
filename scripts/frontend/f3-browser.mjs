@@ -30,7 +30,9 @@ import { fixtureFrontend, fixtureHerdr, ownChild, scope, until } from "./fixture
 // server/fork.ts's inventory: the retired /api/ groups, and the two retired outside it — the hosted account return page and
 // the hosted relay shell's prefix (`/s`, `/s/…`: hostedShellPath), which the static shell served before the cut
 const RETIRED = new RegExp("^/api/(?:auth|account|devices|relay|portal|telemetry|push|updates|access)(?:/|$)|^/api/(?:herdr/update|runtime/move)(?:/|$)|^/api/machines/(?!(?:events|local)(?:/|$))[^/]+|^/callback(?:/|$)|^/s(?:/|$)");
-const retired = (path) => RETIRED.test(path);
+// judged on the pathname alone, as the server judges `new URL(request.url).pathname`: a recorded path may carry its query
+const pathnameOf = (path) => path.split(/[?#]/, 1)[0];
+const retired = (path) => RETIRED.test(pathnameOf(path));
 const evidenceFile = new URL("../../experiments/ovis-fork/evidence/f3-browser.json", import.meta.url);
 const originOf = (url) => url.replace(/^ws/, "http");
 const redact = (text) => text.replace(/https?:\/\/127\.0\.0\.1:\d+/g, "<origin>");
@@ -188,12 +190,21 @@ function selfTest() {
     insecure: { isSecureContext: false, serviceWorker: false, gateShown: true, drawn: false, message: "needs a secure context", apiRequests: 0, sockets: [], exceptions: [] }, ...extra });
   const failedWith = (bad) => verdictOf(out({ roles: { drive: bad, watch: role() } })) === "failed";
   const check = (name, ok) => ({ name, ok: ok === true });
-  const hosted = phaseFacts({ requests: [{ path: "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render", origin, by: "page", method: "GET", type: "Document" }, { path: "/assets/index-x.js", origin, by: "page", method: "GET", type: "Script" }],
+  const hosted = phaseFacts({ requests: [{ path: "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render", origin, by: "page", method: "GET", type: "Document" }, { path: "/assets/index-x.js", origin, by: "page", method: "GET", type: "Script" },
+    { path: "/s?x=1", origin, by: "page", method: "GET", type: "Document" }, { path: "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render?x=1", origin, by: "worker", method: "GET", type: "Fetch" },
+    { path: "/callback?x=1", origin, by: "page", method: "GET", type: "Document" }, { path: "/api/account?x=1", origin, by: "page", method: "GET", type: "Fetch" }],
     console: [], sockets: [] }, origin, {});
   return [
-    check("inventory: the hosted shell's prefix and /callback are retired; assets, the worker script and other paths are not",
-      ["/s", "/s/", "/s/<id>/", "/s/<id>/~render", "/callback"].every(retired) && !["/assets/index-x.js", "/sw.js", "/settings", "/sitemap.xml", "/"].some(retired)),
-    check("phaseFacts: a hosted-shell request from the page is a retired request of its phase", JSON.stringify(hosted.retiredRequests) === JSON.stringify(["/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render"])),
+    check("inventory: the hosted shell's prefix and /callback are retired, query or not; assets, the worker script and other paths are not",
+      ["/s", "/s/", "/s/<id>/", "/s/<id>/~render", "/s?x=1", "/s/<id>/~render?x=1", "/callback", "/callback?x=1", "/callback#fragment", "/s?x=1#fragment"].every(retired) && !["/assets/index-x.js", "/sw.js", "/settings", "/sitemap.xml", "/", "/settings?x=1", "/assets/x.js?x=1", "/callbacks?x=1", "/s%3Fx"].some(retired)),
+    check("phaseFacts: a hosted-shell or /callback request is a retired request of its phase, from the page or the worker, query or not",
+      JSON.stringify(hosted.retiredRequests) === JSON.stringify(["/api/account?x=1", "/callback?x=1", "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render", "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render?x=1", "/s?x=1"])),
+    check("verdict: retired paths with queries fail the audit in every phase", ["/s?x=1", "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render?x=1", "/callback?x=1"].every((path) => PHASES.every((name) => {
+      const bad = role();
+      const facts = phaseFacts({ requests: [{ path, origin, by: "page" }], console: [], sockets: [] }, origin);
+      bad[name] = { ...bad[name], ...facts };
+      return facts.retiredRequests.length === 1 && roleDefects(bad).includes(name) && failedWith(bad);
+    }))),
     check("verdict: a record without defect passes", verdictOf(out()) === "passed" && roleDefects(role()).length === 0),
     check("verdict: one hosted-shell request in any phase fails the audit", PHASES.every((name) => { const bad = role(); bad[name] = phase({ ...bad[name], retiredRequests: ["/s/<id>/~render"] }); return roleDefects(bad).includes(name) && failedWith(bad); })),
     check("verdict: the warm reload's page meta id must equal the worker's BUILD (and the reply)", (() => { const bad = role(); bad.warm.pageBuild = "000000000000"; return roleDefects(bad).includes("handshakeVersion") && failedWith(bad); })()),
