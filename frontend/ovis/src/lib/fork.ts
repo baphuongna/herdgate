@@ -89,24 +89,41 @@ export function reportedRetiredPaths(): readonly string[] {
 // ---------------------------------------------------------------------------------------------
 
 export const FORK_WORKER_BUILD = "herdgate-fork";
+/**
+ * This bundle's fork build id: the value the fork build stamps into public/sw.js's `BUILD` (scripts/service-worker-build.ts
+ * `buildId`, a hash of the built files' names). It is a function of the finished bundle, so it cannot be a `define`; the
+ * fork build (vite.config.ts) stamps it into this constant's place after bundling, from the one computation the worker's
+ * stamp uses, and fails the build unless the two agree. A page accepts a controller's answer only for this id: a worker
+ * of another build of the fork (an older one still installed, caching other files) is not vouched for by this page.
+ * Unstamped (no fork build), it matches no worker: the gate fails closed.
+ */
+export const FORK_BUILD_ID = "__HERDGATE_FORK_BUILD_ID__";
 /** How long the page waits for its controller to prove itself before it shows the error state. */
 export const WORKER_GATE_MS = 15_000;
 
-export type WorkerGate = { ok: true; version: string } | { ok: false; reason: "unavailable" | "unsupported" | "timeout" };
+/**
+ * - `unsupported`: this context has no service worker container at all (not a secure context: plain http on an address
+ *   other than loopback; or service workers disabled). Nothing can vouch for the page, so nothing is drawn.
+ * - `unavailable`: a container, but no worker took control of the page within the bound.
+ * - `timeout`: a worker controls the page but did not prove itself this build's within the bound.
+ */
+export type WorkerGate = { ok: true; version: string } | { ok: false; reason: "unsupported" | "unavailable" | "timeout" };
 
 /**
  * The page asks the worker that controls it for its identity and accepts only the fork's answer, through a
- * `MessageChannel` of its own (a `window` message could come from any script). Until the fork worker controls the page,
- * an already-installed upstream worker may still handle push, notificationclick and pushsubscriptionchange, so the page
+ * `MessageChannel` of its own (a `window` message could come from any script), for this bundle's build id, and only from
+ * the worker it asked while that worker still controls the page. Until the fork worker controls the page, an
+ * already-installed upstream worker may still handle push, notificationclick and pushsubscriptionchange, so the page
  * that loaded under it draws no product data and opens no socket: `main.tsx` mounts only once this resolves `ok`.
  *
  * No controller on load is normal for the first load after a new worker registered (`skipWaiting` then `clients.claim()`
- * makes it the controller a moment later): the gate waits for `controllerchange` within its bound. With no service worker
- * at all (not a secure context) there is nothing to prove: `ok` with no version.
+ * makes it the controller a moment later): the gate waits for `controllerchange` within its bound. A controller that
+ * changes during the exchange makes the old worker's reply void: it is discarded, and the new controller is asked.
+ * With no service worker container there is nothing to prove and the gate fails closed (`unsupported`).
  */
 export function forkWorkerGate(container: ServiceWorkerContainer | undefined, timeoutMs = WORKER_GATE_MS): Promise<WorkerGate> {
   if (!HERDGATE_FORK) return Promise.resolve({ ok: true, version: "" });
-  if (container === undefined) return Promise.resolve({ ok: true, version: "" });
+  if (container === undefined) return Promise.resolve({ ok: false, reason: "unsupported" });
   return new Promise((resolve) => {
     let settled = false;
     const ports: MessagePort[] = [];
@@ -125,7 +142,10 @@ export function forkWorkerGate(container: ServiceWorkerContainer | undefined, ti
       ports.push(channel.port1);
       channel.port1.onmessage = (event) => {
         const data = event.data as { type?: unknown; build?: unknown; version?: unknown } | null;
-        if (data?.type === "sw-identity" && data.build === FORK_WORKER_BUILD && typeof data.version === "string") finish({ ok: true, version: data.version });
+        // the fork's worker, of this build (the id the page and sw.js share), and still the controller when it answers
+        if (data?.type !== "sw-identity" || data.build !== FORK_WORKER_BUILD || data.version !== FORK_BUILD_ID) return;
+        if (container.controller !== worker) return;
+        finish({ ok: true, version: data.version });
       };
       // a worker of another build never answers this: the gate runs out of time and says so
       worker.postMessage({ type: "sw-identity" }, [channel.port2]);

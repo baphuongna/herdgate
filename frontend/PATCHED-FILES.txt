@@ -7,12 +7,16 @@ server/fork-alerts.ts
 server/fork.ts
 server/index.ts
 server/machines.ts
+server/seen-shutdown.test.ts
 server/static.ts
 shared/access.ts
 src/App.tsx
+src/components/AppCrash.tsx
 src/components/DevicesPanel.tsx
 src/components/MachineSidebar.tsx
 src/components/SettingsDialog.tsx
+src/lib/account/ownWindow.ts
+src/lib/account/signInReturn.ts
 src/lib/api-request-id.ts
 src/lib/fork.ts
 src/lib/i18n/devices.ja.ts

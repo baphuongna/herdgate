@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -143,6 +143,10 @@ Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3 item 4.
   `App` from `src/App.tsx`. The hosted relay shell (`lib/relay/boot.ts`) and the account
   sign-in return (`lib/account/ownWindow.ts`, `components/SignInReturn.tsx`) are
   dynamic imports behind the flag, spelled `/callback` exactly as `ownWindow.ts` does.
+  The return is captured synchronously at module load (`lib/account/signInReturn.ts`,
+  dependency-free: `takeReturn(location, history)` reads and strips the `return` and
+  `state` parameters of `/callback` before the first render, so no later code sees them
+  in the address bar), and the lazy modules import only the captured value.
 - **The one browser boundary** (`src/lib/api-request-id.ts` → `retiredRefusal`):
   `apiFetch` refuses a retired path before any request leaves the page, with the
   server's own shape (410 `removed_in_herdgate`, `Cache-Control: no-store`), so the
@@ -178,15 +182,42 @@ Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3 item 4.
   mounts nothing and opens no socket until the worker that controls it answers the
   handshake through a `MessageChannel` of the page's own; the bound is 15 s, and the
   failure state is the app's load-failed view with a reload action (never the app under
-  another worker). With no service worker container (a plain http LAN address) nothing
-  is to be proven and the gate is open. Measured: 2.4 s from navigation to fork control
-  over an installed upstream worker.
+  another worker). Measured: 2.4 s from navigation to fork control over an installed
+  upstream worker.
+- **Review round 1** (`0004-herdgate-fork-app-review.patch`, stacking on 0003; spec F3
+  item 4, review findings BLOCK1, BLOCK2, SHOULD2):
+  - **Fail closed without a container**: with no service worker container (a plain http
+    LAN address, an insecure context) the gate does not open. The page shows the
+    load-failed view with the reason ("needs a secure context (HTTPS or localhost) with
+    service-worker support") and a reload action, and asks nothing.
+  - **One build id, one computation**: the page's `FORK_BUILD_ID` is a placeholder
+    (`"__HERDGATE_FORK_BUILD_ID__"`) the fork build stamps in `generateBundle` with
+    `buildId(Object.keys(bundle))`, the same function and argument the worker's
+    `BUILD` comes from, and the build fails unless the worker's `BUILD` equals it. The
+    gate accepts a reply only when `version === FORK_BUILD_ID` (another build's worker
+    is refused: `timeout`/`version`), and only while `container.controller` is the
+    worker it asked (a reply from a worker that lost control meanwhile is discarded and
+    the new controller is asked).
+  - The sign-in return capture above (`SHOULD2`), with `ownWindow`/`SignInReturn`
+    still lazy imports: the audit counts the chunks `SignInReturn-*.js`, `boot-*.js`
+    and `shell-*.js` requested by the fork page (zero).
 - **What is not claimed**: statically imported components stay in the bundle (bytes);
   what the spec asks at hook and mount boundaries is that they never run, which the
   audit measures as zero retired requests and zero defect lines on mount, every
   Settings page, 30 s of use, a warm reload, a server restart and the upgrade.
 
+### Patch 0005: the upstream bridge test's environment (test-only)
+
+`0005-herdgate-fork-seen-shutdown-env.patch` touches `server/seen-shutdown.test.ts`
+alone: its subprocess (the bridge entry, `server/remote-entry.ts`) is given
+`OVIS_FORK_TESTS_PRISTINE=1`, the labeled pristine test lane, so the upstream test
+runs its own entry in the pristine lane under the fork image (2/2 measured, isolated
+HOME). The fork lane refuses that entry's options (`bridgeOnly`, `profile: "machine"`):
+measured in `test/frontend-fork-profile.test.ts`, both lanes, and the entry under the
+marker starts no bridge. No other upstream expectation is changed.
+
 Tests: `test/main-fork.test.ts` (unit and source contracts; a fork dist when
 `HERDGATE_FRONTEND_TEST_FORK_DIST` is set), `test/frontend-fork-profile.test.ts` (the
-server side, both proxy roles), `scripts/frontend/f3-browser.mjs` (the Chrome audit).
+server side, both proxy roles, the bridge entry's refusal), `scripts/frontend/f3-browser.mjs`
+(the Chrome audit, both roles, the upgrade boundary and an insecure origin).
 

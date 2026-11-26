@@ -17,9 +17,11 @@ import { reserveTab } from "../externalLink.ts";
 import { inMacApp, inNativeApp } from "../nativeApp.ts";
 import { desktopAccount, desktopSignIn, type DesktopAccountBridge } from "./desktop.ts";
 import { pcAccountServiceOf } from "./service.ts";
+import { CALLBACK_PATH, stateOf } from "./signInReturn.ts";
 import type { AccountProvider, AccountSession, AccountStore } from "./store.ts";
 
-export const CALLBACK_PATH = "/callback";
+// the return's capture is its own module (signInReturn.ts), taken by main.tsx without this one; the names stay exported here
+export { CALLBACK_PATH, carriesReturn, takeReturn } from "./signInReturn.ts";
 const CHANNEL = "ovis-account-sign-in";
 
 /** the phone and Mac apps sign in their own way, never with a code from a PC's page */
@@ -36,10 +38,6 @@ export function ownWindowRedirect(health: Pick<BridgeHealth, "own_window">, page
   const port = health.own_window?.port;
   if (port === undefined || page.protocol !== "http:" || page.hostname !== "127.0.0.1" || page.port !== String(port)) return null;
   return `http://127.0.0.1:${port}${CALLBACK_PATH}`;
-}
-
-function stateOf(params: string): string | null {
-  return new URLSearchParams(params.replace(/^\?/, "")).get("state");
 }
 
 /**
@@ -110,16 +108,6 @@ export function ownSignIn(provider: AccountProvider, options: { readonly bridge:
   if (options.bridge !== null) return desktopSignIn(provider, options.bridge, options.store);
   if (options.redirect === null) return Promise.reject(new Error("no own sign-in here"));
   return ownWindowSignIn(provider, { ...options, redirect: options.redirect });
-}
-
-/** Whether a callback page's address carried a sign-in's return at all (a reloaded one no longer does). */
-export const carriesReturn = (params: string): boolean => stateOf(params) !== null;
-
-/** The callback page's return, read once, with the code taken out of its address at once. */
-export function takeReturn(location: Pick<Location, "search">, history: Pick<History, "replaceState">): string {
-  const params = location.search;
-  history.replaceState(null, "", CALLBACK_PATH);
-  return params;
 }
 
 /**

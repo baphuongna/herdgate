@@ -59,7 +59,8 @@ function fixture() {
       if (!${hold}) process.disconnect?.();
     `], {
       cwd: home, stdin: "ignore", stdout: "ignore", stderr: "inherit",
-      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: home, XDG_CONFIG_HOME: config, TMPDIR: tmpdir() },
+      // the reference lane alone (OVIS_FORK_TESTS_PRISTINE): this is the remote-PC bridge entry, which Herdgate's fork refuses
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: home, XDG_CONFIG_HOME: config, TMPDIR: tmpdir(), OVIS_FORK_TESTS_PRISTINE: "1" },
       ipc(message) {
         if (message === "started") started.resolve();
         if (message === "renaming") renaming.resolve();
