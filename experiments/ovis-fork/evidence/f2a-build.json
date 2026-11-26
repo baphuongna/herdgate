@@ -1,0 +1,303 @@
+{
+  "pin": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+  "baselineCommit": "795be14",
+  "node": "v22.23.5",
+  "bun": "1.4.4",
+  "sizeMetric": "sum of regular file lengths in bytes (no directory or filesystem allocation overhead)",
+  "image": {
+    "source": "git archive from ovis-pin.git; no bytes changed on import",
+    "files": 5553,
+    "bytes": 78754889,
+    "upstreamOnly": {
+      "files": 5551,
+      "bytes": 78174277
+    },
+    "topLevel": {
+      "server": {
+        "files": 1588,
+        "bytes": 26339656
+      },
+      "src": {
+        "files": 1849,
+        "bytes": 22128670
+      },
+      "scripts": {
+        "files": 687,
+        "bytes": 11197038
+      },
+      "shared": {
+        "files": 650,
+        "bytes": 8147658
+      },
+      "tui": {
+        "files": 323,
+        "bytes": 3678128
+      },
+      "ovis-site": {
+        "files": 79,
+        "bytes": 2858963
+      },
+      "(root files)": {
+        "files": 30,
+        "bytes": 2784148
+      },
+      "public": {
+        "files": 16,
+        "bytes": 531826
+      },
+      "crates": {
+        "files": 41,
+        "bytes": 360130
+      },
+      "evidence": {
+        "files": 9,
+        "bytes": 227099
+      },
+      ".claude": {
+        "files": 17,
+        "bytes": 132334
+      },
+      "changelog.d": {
+        "files": 245,
+        "bytes": 94544
+      },
+      "push-relay": {
+        "files": 6,
+        "bytes": 79774
+      },
+      "telemetry": {
+        "files": 6,
+        "bytes": 73059
+      },
+      "patches": {
+        "files": 3,
+        "bytes": 70285
+      },
+      "integrations": {
+        "files": 4,
+        "bytes": 51577
+      }
+    },
+    "largestFile": {
+      "path": "frontend/ovis/src/fonts/SymbolsNerdFontMono-Regular.woff2",
+      "bytes": 1230352
+    },
+    "importSeconds": 0.992,
+    "idempotentRerunSeconds": 1.306,
+    "gitignore": {
+      "atPin": 11,
+      "excludedByApp": 7,
+      "renamedInImage": [
+        ".gitignore",
+        "crates/acp-keeper/.gitignore",
+        "crates/ovis-tui/.gitignore",
+        "crates/pty-sidecar/.gitignore"
+      ],
+      "note": "The brief estimated 12 in the image. The actual archive has 11 at the pin, 4 after exclusions."
+    },
+    "excluded": {
+      "docs": {
+        "files": 123,
+        "bytes": 25066414
+      },
+      "relay": {
+        "files": 18,
+        "bytes": 274740
+      },
+      "site": {
+        "files": 14,
+        "bytes": 252615
+      },
+      ".github": {
+        "files": 32,
+        "bytes": 216019
+      },
+      "app": {
+        "files": 387,
+        "bytes": 13099368
+      }
+    },
+    "fullUpstreamArchive": {
+      "files": 6125,
+      "bytes": 117083433
+    },
+    "committedArchiveMatchesPinBytesAndExecutableBits": true,
+    "npmPackDryRun": {
+      "files": 147,
+      "frontendFiles": 0
+    }
+  },
+  "sandbox": {
+    "flags": [
+      "--die-with-parent",
+      "--new-session",
+      "--unshare-net",
+      "--unshare-pid",
+      "--clearenv"
+    ],
+    "binds": {
+      "ro": [
+        "/"
+      ],
+      "rw": [
+        "<src>",
+        "$T",
+        "<stage>/home",
+        "<stage>/bun-install",
+        "<stage>/tmp"
+      ],
+      "dev": "/dev",
+      "proc": "/proc"
+    },
+    "chdir": "<src>",
+    "environment": {
+      "PATH": "$T/bun-bin:<stage>/bin (git, sh, python3)",
+      "HOME": "<stage>/home",
+      "BUN_INSTALL": "<stage>/bun-install",
+      "TMPDIR": "<stage>/tmp",
+      "LC_ALL": "C",
+      "TZ": "UTC",
+      "CI": "1",
+      "NODE_ENV": "production (Vite step only)",
+      "GIT_DIR": "$T/ovis-build.git",
+      "GIT_WORK_TREE": "<src>",
+      "GIT_CONFIG_NOSYSTEM": "1",
+      "GIT_CONFIG_GLOBAL": "/dev/null"
+    },
+    "registry": "127.0.0.1:4873 in the install namespace (same as Bun)",
+    "install": "bun install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:4873",
+    "build": "bun node_modules/vite/bin/vite.js build --configLoader runner",
+    "metadataCache": "Recreated from the local bare mirror if absent; scratch work tree during sparse index setup, real source for git status."
+  },
+  "builds": {
+    "reference": {
+      "log": "/tmp/hg-f2a-reference-final-build.log",
+      "installSeconds": 27.655,
+      "installedPackages": 249,
+      "buildSeconds": 17.983,
+      "files": 1512,
+      "bytes": 41851929,
+      "buildJson": {
+        "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+        "dirty": false
+      },
+      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f",
+      "indexHtmlSha256": "aabb715c66f9fa531e279818a3a1ac5c30207db0ef33940a5e8af26e33eb2e86",
+      "checkExit": 0
+    },
+    "vendor": {
+      "log": "/tmp/hg-f2a-vendor-final-build.log",
+      "installSeconds": 27.753,
+      "installedPackages": 249,
+      "buildSeconds": 19.674,
+      "files": 1512,
+      "bytes": 41851929,
+      "buildJson": {
+        "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+        "dirty": false
+      },
+      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f",
+      "indexHtmlSha256": "aabb715c66f9fa531e279818a3a1ac5c30207db0ef33940a5e8af26e33eb2e86",
+      "checkExit": 0
+    }
+  },
+  "manifestSha256": "da2d347ac1a5629d1ba2c0f75ef47b413f1fa455557eaa96f66a3edf0720d465",
+  "byteEqual": true,
+  "differences": [],
+  "dirtyProbe": {
+    "source": "disposable import: edited crates/ovis-tui/.gitignore.upstream; real vendor image unchanged",
+    "buildJson": {
+      "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+      "dirty": true
+    },
+    "checkExit": 1,
+    "diffPrinted": true
+  },
+  "tests": {
+    "baseline": {
+      "tests": 469,
+      "pass": 454,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 14,
+      "todo": 0,
+      "durationMs": 112710.778998,
+      "failures": [
+        "arm waits for the child ack file — and fails closed without it"
+      ],
+      "log": "/tmp/hg-f2a-baseline-tests.log"
+    },
+    "baselineFailureIsolated": {
+      "tests": 14,
+      "pass": 14,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 2433.328237,
+      "failures": [],
+      "log": "/tmp/hg-f2a-baseline-pi-wake.log"
+    },
+    "afterFirstRun": {
+      "tests": 474,
+      "pass": 458,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 15,
+      "todo": 0,
+      "durationMs": 105705.440275,
+      "failures": [
+        "loop.status: a log line longer than 200 chars is cut, not dropped"
+      ],
+      "log": "/tmp/hg-f2a-full-tests-attempt1.log"
+    },
+    "afterFirstRunFailureIsolated": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 1608.501413,
+      "failures": [],
+      "log": "/tmp/hg-f2a-loop-isolated.log"
+    },
+    "after": {
+      "tests": 474,
+      "pass": 459,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 15,
+      "todo": 0,
+      "durationMs": 94510.429178,
+      "failures": [],
+      "log": "/tmp/hg-f2a-full-tests.log"
+    },
+    "frontendOptIn": {
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 15689.970012,
+      "failures": [],
+      "log": "/tmp/hg-f2a-opt-in.log"
+    },
+    "redBuildLog": "/tmp/hg-f2a-build-red.log"
+  },
+  "npmRunCheck": {
+    "baselineExit": 2,
+    "afterExit": 2,
+    "baselineDiagnostics": 209,
+    "afterDiagnostics": 209,
+    "diagnosticsIdenticalAfterNormalizingRoot": true,
+    "baselineLog": "/tmp/hg-f2a-baseline-check.log",
+    "afterLog": "/tmp/hg-f2a-check.log"
+  },
+  "cleanup": {
+    "hostPort4873Listening": false,
+    "buildOrStubProcessesRemaining": 0,
+    "outputsTracked": false
+  }
+}
