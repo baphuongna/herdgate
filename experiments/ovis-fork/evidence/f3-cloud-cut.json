@@ -1,8 +1,11 @@
 {
   "phase": "F3 cloud cut",
   "spec": "docs/specs/2026-11-26-ovis-f3-f5-delivery.md",
-  "at": "2026-11-26T15:07:39.881Z",
+  "at": "2026-11-26T15:56:53.691Z",
   "commits": [
+    "c3e1d2c f3: measure review round 2 — worker-only upgrade, cached upgrade, hosted shell matrix, audit verdict",
+    "87877b3 f3: review round 2 — the build id covers the worker and rides in index.html; the hosted relay shell is retired whole",
+    "b60f6e9 f3: dist manifests and evidence after review round 1",
     "699eeac f3: measure review round 1 — gate tests, bridge refusal, insecure-origin audit, netns",
     "6010db8 f3: review round 1 — fail closed without a worker container, one build id, synchronous sign-in capture",
     "e00b3d3 evidence(frontend): F3 cloud cut counts index",
@@ -45,39 +48,67 @@
   "routeMatrix": {
     "source": "controller probe: signed proxy, private fixtures, both roles; candidate at c01b8e8b (server side, unchanged since)",
     "drive": {
-      "cases": 89,
+      "cases": 96,
       "retiredNow410": 54,
       "retiredNoStore": 54,
       "retiredAlready410InBaseline": 0,
-      "retainedAndUnknown": 35,
+      "retainedAndUnknown": 42,
       "retainedUnchanged": 32,
       "retainedChanged": [
         "GET /api/machines/events machine=0",
         "GET /api/machines/local/devices machine=1",
-        "GET /api/machines/local/runtime/move machine=1"
+        "GET /api/machines/local/runtime/move machine=1",
+        "GET /s machine=0",
+        "GET /s/ machine=0",
+        "GET /s/0123456789abcdef machine=0",
+        "GET /s/0123456789abcdef/api/health machine=0",
+        "GET /s/0123456789abcdef/assets/nope.js machine=0",
+        "GET /s/0123456789abcdef/~render machine=0",
+        "POST /s/0123456789abcdef/api/session machine=0"
       ],
       "retainedChangedExplained": [
         "GET /api/machines/events machine=0: 200 text/event-stream in both runs (the stream stays open; only the probe's read timeout note differs), as test/frontend-fork-profile.test.ts asserts",
         "GET /api/machines/local/devices machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
-        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts"
+        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
+        "GET /s machine=0",
+        "GET /s/ machine=0",
+        "GET /s/0123456789abcdef machine=0",
+        "GET /s/0123456789abcdef/api/health machine=0",
+        "GET /s/0123456789abcdef/assets/nope.js machine=0",
+        "GET /s/0123456789abcdef/~render machine=0",
+        "POST /s/0123456789abcdef/api/session machine=0"
       ]
     },
     "watch": {
-      "cases": 89,
+      "cases": 96,
       "retiredNow410": 54,
       "retiredNoStore": 54,
       "retiredAlready410InBaseline": 0,
-      "retainedAndUnknown": 35,
+      "retainedAndUnknown": 42,
       "retainedUnchanged": 32,
       "retainedChanged": [
         "GET /api/machines/events machine=0",
         "GET /api/machines/local/devices machine=1",
-        "GET /api/machines/local/runtime/move machine=1"
+        "GET /api/machines/local/runtime/move machine=1",
+        "GET /s machine=0",
+        "GET /s/ machine=0",
+        "GET /s/0123456789abcdef machine=0",
+        "GET /s/0123456789abcdef/api/health machine=0",
+        "GET /s/0123456789abcdef/assets/nope.js machine=0",
+        "GET /s/0123456789abcdef/~render machine=0",
+        "POST /s/0123456789abcdef/api/session machine=0"
       ],
       "retainedChangedExplained": [
         "GET /api/machines/events machine=0: 200 text/event-stream in both runs (the stream stays open; only the probe's read timeout note differs), as test/frontend-fork-profile.test.ts asserts",
         "GET /api/machines/local/devices machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
-        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts"
+        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
+        "GET /s machine=0",
+        "GET /s/ machine=0",
+        "GET /s/0123456789abcdef machine=0",
+        "GET /s/0123456789abcdef/api/health machine=0",
+        "GET /s/0123456789abcdef/assets/nope.js machine=0",
+        "GET /s/0123456789abcdef/~render machine=0",
+        "POST /s/0123456789abcdef/api/session machine=0"
       ]
     }
   },
@@ -187,7 +218,7 @@
           "identityHandler": true,
           "skipWaiting": true,
           "clientsClaim": true,
-          "build": "c22f63cb7c69"
+          "build": "a0cf1d324c62"
         },
         "shell": {
           "accountMeta": false,
@@ -203,6 +234,7 @@
             "mount": true,
             "warm": true
           },
+          "pageBuild": "a0cf1d324c62",
           "cloudChunksLoaded": []
         }
       },
@@ -224,7 +256,7 @@
           "drawn": null
         },
         "staleData": {
-          "apiRequests": 9,
+          "apiRequests": 10,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -267,7 +299,7 @@
           "identityHandler": true,
           "skipWaiting": true,
           "clientsClaim": true,
-          "build": "c22f63cb7c69"
+          "build": "a0cf1d324c62"
         },
         "shell": {
           "accountMeta": false,
@@ -283,17 +315,19 @@
             "mount": true,
             "warm": true
           },
+          "pageBuild": "a0cf1d324c62",
           "cloudChunksLoaded": []
         }
       }
     },
     "upgrade": {
       "drawn": true,
-      "controlMs": 2352,
+      "controlMs": 2326,
       "retiredRequests": 0,
       "nonOriginRequests": 0,
       "exceptions": 0,
       "versionIsWorkerBuild": true,
+      "pageBuild": "a0cf1d324c62",
       "upstreamWorkerBeforeControl": {
         "build": "pristine",
         "shown": 1,
@@ -348,12 +382,14 @@
     ]
   },
   "herdgateSuite": {
-    "tests": 524,
+    "tests": 525,
     "pass": 517,
-    "fail": 0,
+    "fail": 1,
     "skipped": 7,
-    "failed": [],
-    "note": "no failures (round 1, the host otherwise idle; the loop-status-op file that failed once under load in the previous round passed)"
+    "failed": [
+      "loop.status: no state dir anywhere -> honest unknown, and the server stays alive"
+    ],
+    "note": "the loop-status-op failure, when it appears, answers 6/6 alone and its file is untouched by this work: a 30 s RPC deadline under 4-way concurrency while Chrome, strace and builds ran"
   },
   "patches": {
     "series": [
@@ -361,11 +397,18 @@
       "0002-herdgate-fork-server.patch",
       "0003-herdgate-fork-app.patch",
       "0004-herdgate-fork-app-review.patch",
-      "0005-herdgate-fork-seen-shutdown-env.patch"
+      "0005-herdgate-fork-seen-shutdown-env.patch",
+      "0006-herdgate-fork-review-round-2.patch"
     ],
     "base": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
-    "patchedFiles": 31,
-    "round1": "0004 (review BLOCK1/BLOCK2/SHOULD2: fork.ts gate, main.tsx, AppCrash.tsx, signInReturn.ts new, ownWindow.ts, vite.config.ts) and 0005 (test-only) apply in order on a fresh git archive of the pin and reverse in reverse order to 0 differences (git archive | tar, git apply, diff -rq)"
+    "patchedFiles": 34,
+    "round1": "0004 (review BLOCK1/BLOCK2/SHOULD2: fork.ts gate, main.tsx, AppCrash.tsx, signInReturn.ts new, ownWindow.ts, vite.config.ts) and 0005 (test-only) apply in order on a fresh git archive of the pin and reverse in reverse order to 0 differences (git archive | tar, git apply, diff -rq)",
+    "round2": "0006 (review round 2: scripts/build-id.ts new, service-worker-build.ts, scripts/fork-build.ts new, vite.config.ts, src/lib/fork.ts, main.tsx, server/fork.ts): the series of six applies forward and reverses to 0 differences on a fresh archive; PATCHED-FILES paths match the image byte for byte"
+  },
+  "reviewRound2": {
+    "buildId": "buildId(fileNames, workerSource?) hashes the fork worker's own bytes after the file names: one byte added to public/sw.js moved the id a0cf1d324c62 -> b8125c43149d with assets/ byte-identical (two --fork builds); the page's id is that value in one meta of index.html (no content-named chunk carries it; the entry is imported by six lazy chunks, so a chunk could not be named after its stamp in one build); the gate takes the id as its parameter (unit: worker-only upgrade, cached-upgrade, unstamped shell)",
+    "hostedShell": "the pristine build, booted and asked by test/frontend-fork-profile.test.ts: 52 hosted-shell shape/method pairs -> 200 text/html (the app shell; the defect); under the lane, through the signed proxy, both roles: /s, /s/, /s/<id>, /s/<id>/, ~render, ~api/…, api/…, assets/…, sw.js -> 410 removed_in_herdgate no-store for every method; a child's trailing slash, an empty segment or an encoded separator -> 404 not_found first; //s/… -> the proxy's 400 invalid_target",
+    "audit": "the verdict is passed only when the insecure-origin run and the upgrade ran and the upgrade's handshake version equals both the served fork worker's BUILD and the page's meta id; a phase not run leaves it incomplete"
   },
   "bridgeEntry": {
     "unit": "forkEntry with remote-entry.ts's options (bridgeOnly: true) is refused under HERDGATE_FORK=ovis-local-only and passes in the pristine lane; profile: machine refused too; the same options without bridgeOnly decide the lane (test/frontend-fork-profile.test.ts)",
@@ -383,7 +426,7 @@
     "referenceCheck": "--reference --check matches DIST-MANIFEST.sha256: the pristine dist is untouched by the series",
     "pristineSwJs": "byte-identical to the pin's (marker false)",
     "pristineBootScript": "byte-identical theme-bootstrap (the regional redirect moved to its own module; same bytes)",
-    "buildId": "the fork dist stamps the page's placeholder with buildId(Object.keys(bundle)), the worker's own computation: the entry chunk carries the worker's BUILD once and no chunk carries the placeholder (test/main-fork.test.ts with HERDGATE_FRONTEND_TEST_FORK_DIST; the build fails on disagreement)"
+    "buildId": "the fork dist's index.html carries the worker's BUILD in exactly one meta and no chunk carries it; the worker's precache list names the entry chunk (test/main-fork.test.ts with HERDGATE_FRONTEND_TEST_FORK_DIST; the build fails if the page's and the worker's ids disagree)"
   },
   "runtimeProjection": {
     "verdict": "passed",

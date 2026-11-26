@@ -1,16 +1,16 @@
 {
   "phase": "F3 browser audit",
-  "at": "2026-11-26T14:49:25.403Z",
+  "at": "2026-11-26T15:46:26.926Z",
   "chrome": "/usr/bin/google-chrome",
   "roles": {
     "drive": {
-      "originPort": 42301,
+      "originPort": 34719,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
         "skipWaiting": true,
         "clientsClaim": true,
-        "build": "c22f63cb7c69"
+        "build": "a0cf1d324c62"
       },
       "shell": {
         "accountMeta": false,
@@ -69,7 +69,7 @@
           "reply": {
             "type": "sw-identity",
             "build": "herdgate-fork",
-            "version": "c22f63cb7c69"
+            "version": "a0cf1d324c62"
           }
         },
         "registration": {
@@ -78,6 +78,7 @@
           "script": "/sw.js"
         },
         "handshakeBuild": "herdgate-fork",
+        "pageBuild": "a0cf1d324c62",
         "handshakeVersionIsWorkerBuild": true,
         "cloudChunksLoaded": []
       },
@@ -199,7 +200,7 @@
           "reply": {
             "type": "sw-identity",
             "build": "herdgate-fork",
-            "version": "c22f63cb7c69"
+            "version": "a0cf1d324c62"
           }
         },
         "handshakeVersionIsWorkerBuild": true
@@ -245,8 +246,8 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:42301/ws?machine_id=local&surface=browser&receipt_resume_id=07934d71-9889-4526-804f-ed8f094d2e7a' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
@@ -257,14 +258,14 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:42301/ws?machine_id=local&surface=browser&receipt_resume_id=07934d71-9889-4526-804f-ed8f094d2e7a' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:42301/ws?machine_id=local&surface=browser&receipt_resume_id=07934d71-9889-4526-804f-ed8f094d2e7a' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
         "restarts": 1,
@@ -272,13 +273,13 @@
       }
     },
     "watch": {
-      "originPort": 41567,
+      "originPort": 37259,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
         "skipWaiting": true,
         "clientsClaim": true,
-        "build": "c22f63cb7c69"
+        "build": "a0cf1d324c62"
       },
       "shell": {
         "accountMeta": false,
@@ -336,7 +337,7 @@
           "reply": {
             "type": "sw-identity",
             "build": "herdgate-fork",
-            "version": "c22f63cb7c69"
+            "version": "a0cf1d324c62"
           }
         },
         "registration": {
@@ -345,6 +346,7 @@
           "script": "/sw.js"
         },
         "handshakeBuild": "herdgate-fork",
+        "pageBuild": "a0cf1d324c62",
         "handshakeVersionIsWorkerBuild": true,
         "cloudChunksLoaded": []
       },
@@ -385,7 +387,7 @@
         ]
       },
       "staleData": {
-        "apiRequests": 9,
+        "apiRequests": 10,
         "apiRoutes": [
           "/api/fs/favicon",
           "/api/health",
@@ -464,7 +466,7 @@
           "reply": {
             "type": "sw-identity",
             "build": "herdgate-fork",
-            "version": "c22f63cb7c69"
+            "version": "a0cf1d324c62"
           }
         },
         "handshakeVersionIsWorkerBuild": true
@@ -510,8 +512,8 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:41567/ws?machine_id=local&surface=browser&receipt_resume_id=3c87bf74-18f1-4edf-bdef-04eb4364b62c' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
@@ -522,14 +524,14 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:41567/ws?machine_id=local&surface=browser&receipt_resume_id=3c87bf74-18f1-4edf-bdef-04eb4364b62c' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:41567/ws?machine_id=local&surface=browser&receipt_resume_id=3c87bf74-18f1-4edf-bdef-04eb4364b62c' failed: Error during WebSocket handshake: Unexpected response code: 502",
-            "path": "/assets/AppCrash-BNaqe2me.js"
+            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
         "restarts": 1,
@@ -583,8 +585,8 @@
         "GET /api/telemetry"
       ]
     },
-    "controlMs": 2352,
-    "forkWorkerBuild": "c22f63cb7c69",
+    "controlMs": 2326,
+    "forkWorkerBuild": "a0cf1d324c62",
     "mount": {
       "apiRequests": 11,
       "apiRoutes": [
@@ -619,13 +621,14 @@
         "reply": {
           "type": "sw-identity",
           "build": "herdgate-fork",
-          "version": "c22f63cb7c69"
+          "version": "a0cf1d324c62"
         }
       },
       "registration": {
         "active": "activated",
         "script": "/sw.js"
       },
+      "pageBuild": "a0cf1d324c62",
       "handshakeVersionIsWorkerBuild": true
     }
   },

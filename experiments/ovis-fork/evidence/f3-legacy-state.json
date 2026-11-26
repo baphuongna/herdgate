@@ -1,6 +1,6 @@
 {
   "phase": "F3 legacy-state proof",
-  "at": "2026-11-26T15:00:57.077Z",
+  "at": "2026-11-26T15:50:03.340Z",
   "abortAt": null,
   "cleanup": true,
   "verdict": "passed",
@@ -13,7 +13,7 @@
   },
   "boot": {
     "seededFiles": 42,
-    "port": 38243,
+    "port": 43261,
     "underProfile": true
   },
   "runtime": {
