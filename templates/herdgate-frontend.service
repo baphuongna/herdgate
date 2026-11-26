@@ -1,0 +1,33 @@
+# systemd --user template. Adjust checkout and Node PATH in a drop-in before use.
+# Ovis source, dist image, and this unit are not packaged in npm until F7.
+[Unit]
+Description=Herdgate frontend for local Ovis
+After=network.target
+StartLimitIntervalSec=60s
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Environment=PATH=%h/.nvm/versions/node/v22.23.5/bin:%h/.local/bin:/usr/bin:/bin
+Environment=HERDGATE_FRONTEND_STATE_DIR=%S/herdgate/frontend
+ExecStart=/usr/bin/env node %h/source/herdgate/bin/herdgate.mjs frontend
+Restart=on-failure
+RestartSec=2s
+KillMode=mixed
+TimeoutStopSec=10s
+UMask=0077
+StateDirectory=herdgate/frontend
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=%S/herdgate/frontend
+# Ovis writes its bridge registry there; create the directory before starting the unit.
+ReadWritePaths=-%h/.config/herdr-web-ui/bridges
+# Not measured with the live user unit; leave these disabled until F2c.
+# ProtectHome=read-only
+# IPAddressDeny=any
+# IPAddressAllow=localhost
+
+[Install]
+WantedBy=default.target

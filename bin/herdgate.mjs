@@ -57,7 +57,9 @@ const help = `herdgate — every machine, one herd
   herdgate tui status | stop | version | versions | use <release-id>
       Manage the installed publisher without adding it to PATH.
   herdgate home-tui setup [--adopt] | status | restart | stop
-      Manage the Linux TUI publisher as a systemd user service.`;
+      Manage the Linux TUI publisher as a systemd user service.
+  herdgate frontend [login | status [--json]]
+      Run the local Ovis frontend, issue a one-time code, or show its status.`;
 
 function arg(name, fallback = undefined) {
   const i = process.argv.indexOf(`--${name}`);
@@ -600,6 +602,10 @@ try {
     process.exitCode = r.status ?? 1;
   } else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);
+  else if (cmd === "frontend") {
+    const { runFrontend } = await import("./herdgate-frontend.mjs");
+    process.exitCode = await runFrontend(args);
+  }
   else if (cmd === "install") {
     if (args.length && !(args.length === 1 && args[0] === "--no-path") && !(args.length === 2 && args[0] === "--root" && args[1])) {
       throw new Error("usage: herdgate install [--no-path | --root <dir>]");
