@@ -1,0 +1,45 @@
+{
+  "phase": "F2b + F2c integration and read-only live watch verification",
+  "candidate": "f15935ce005df28a19bdcbb57a16bff93ecd9916",
+  "independentReview": {
+    "agent": "reviewer-f2-int",
+    "spawnId": "96e0e039-3d93-433e-9f5e-a1d6ca0cf4b1",
+    "completedAt": "2026-11-26T09:31:34Z",
+    "verdict": "pass",
+    "should": "Do not reserve the live session's exclusive terminal attach slot during watch measurement."
+  },
+  "controllerTests": {
+    "targetedWithBuiltOvisAndPrivateHerdr": { "total": 37, "passed": 37, "failed": 0, "skipped": 0 },
+    "offlineBuild": { "total": 5, "passed": 5, "failed": 0, "patchedAndPristineManifestsMatch": true },
+    "fullOnCleanCandidate": { "total": 511, "passed": 504, "failed": 0, "skippedOptIn": 7, "testPiBinSet": true, "testHerdrBinSet": true },
+    "privateChromeMatrix": { "passed": 8, "deferred": 9, "cleanup": true },
+    "herdgateTypecheck": { "baselineDiagnostics": 209, "diagnostics": 209, "newAfterPathNormalization": 0 },
+    "systemdUserTemplateVerify": { "exit": 0, "liveUnitInstalledOrStarted": false }
+  },
+  "liveWatch": {
+    "status": "pass",
+    "measuredAt": "2026-11-26T09:40:34Z",
+    "method": "The built Ovis app, Herdgate proxy and headless Chrome ran in a private network and PID namespace, with only a scoped RPC gate mounted. The gate held the verified live Herdr socket outside the namespace, forwarded only ping, session.snapshot, pane.get and visible pane.read, and advertised direct_terminal_attach=false. Chrome used the existing pane.read mirror path, not native attach. No browser typing or Herdr writes were tested on the live session.",
+    "health": { "via": "herdgate", "role": "watch", "herdrProtocol": 22, "mirrorFallback": true, "nativeAttachDisabled": true },
+    "sidebar": { "renderedWorkspaces": 7, "snapshotWorkspaces": 7, "workspaceIdsMatch": true },
+    "pane": { "titleMatches": true, "viewOnly": true, "cols": 254, "rows": 78, "matchedRows": 78, "stableReadBeforeAndAfterRender": true },
+    "observeAcks": 1,
+    "applicationWriteFrames": 0,
+    "browserExceptions": 0,
+    "gate": {
+      "ping": 5,
+      "snapshotRequests": 1368,
+      "snapshotForwarded": 10,
+      "paneGet": 2,
+      "visiblePaneRead": 8,
+      "unexpectedOrMutatingRequests": 0,
+      "eventSubscriptionsRefusedLocally": 1370,
+      "otherOutOfScopeReadsRefusedLocally": 14,
+      "rpcErrors": 0
+    },
+    "unchangedTopologyIncludingFocusAndGrid": true,
+    "namespaceAndGateCleanedUp": true,
+    "limits": "This is live sidebar/title/visible text verification only. Native attach, live subscriptions, scrollback and live drive were not exercised. Browser bytes, titles, workspace names, socket paths and raw terminal contents were not retained."
+  },
+  "productionChanged": false
+}
