@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createControlServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { loadFrontendConfig, startFrontend } from "../src/frontend/supervisor.ts";
+import { launchFrontend, loadFrontendConfig, startFrontend } from "../src/frontend/supervisor.ts";
 
 const cli = new URL("../bin/herdgate.mjs", import.meta.url).pathname;
 const revision = "a".repeat(40);
@@ -35,7 +35,8 @@ function image(t: TestContext) {
   mkdirSync(join(ovis, "dist"));
   writeFileSync(join(ovis, "package.json"), '{"type":"module"}');
   writeFileSync(join(ovis, "dist/index.html"), "<html></html>");
-  writeFileSync(bun, `#!/bin/sh\n[ "$#" = 2 ] && [ "$1" = --no-env-file ] && [ "$2" = server/index.ts ] || exit 97\nexec ${JSON.stringify(process.execPath)} "$2"\n`, { mode: 0o700 });
+  // Use a Node shebang: shells drop non-identifier env keys such as x-herdgate.
+  writeFileSync(bun, `#!${process.execPath}\nconst [, , flag, entry, ...extra] = process.argv;\nif (flag !== "--no-env-file" || entry !== "server/index.ts" || extra.length) process.exit(97);\nimport(require("node:url").pathToFileURL(require("node:path").resolve(entry)).href).catch(() => process.exit(98));\n`, { mode: 0o700 });
   writeFileSync(join(ovis, "server/index.ts"), `
 import { createServer } from "node:http";
 import { appendFileSync, existsSync } from "node:fs";
@@ -49,7 +50,11 @@ appendFileSync(join(env.OVIS_STATE_DIR, "runs"), JSON.stringify({ pid: process.p
 if (existsSync(join(env.OVIS_STATE_DIR, "crash"))) process.exit(3);
 const server = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
-  res.end(JSON.stringify(req.url === "/api/health" ? {ok: true} : {match: req.headers["x-herdgate-proxy"] === env["x-herdgate"]}));
+  if (req.url === "/api/health") {
+    const blocked = existsSync(join(env.OVIS_STATE_DIR, "hold-health"));
+    if (blocked) appendFileSync(join(env.OVIS_STATE_DIR, "health-probed"), "");
+    res.end(JSON.stringify({ok: !blocked}));
+  } else res.end(JSON.stringify({match: req.headers["x-herdgate-proxy"] === env["x-herdgate"]}));
 });
 server.listen(Number(env.PORT), env.HOST, () => console.log("Ovis listening on http://127.0.0.1:" + server.address().port));
 `);
@@ -112,6 +117,32 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   for (const { pid } of runs()) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
+test("initial proxy waits for ok:true and a successful restart keeps the original proxy address", { timeout: 15_000 }, async (t) => {
+  const f = image(t);
+  mkdirSync(f.state, { mode: 0o700 });
+  const hold = join(f.state, "hold-health");
+  writeFileSync(hold, "");
+  const service = launchFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), {
+    waitBackoff: async () => {},
+  });
+  t.after(() => service.close());
+  const ready = service.ready;
+  void ready.catch(() => {});
+  await waitFor(() => existsSync(join(f.state, "health-probed")) ? true : undefined, "health was not probed");
+  assert.equal(service.status().status, "starting");
+  assert.equal(service.status().address, undefined);
+  rmSync(hold);
+  await ready;
+  const original = service.status().address;
+  assert.ok(original);
+  const { pid } = JSON.parse(readFileSync(f.runs, "utf8"));
+  process.kill(pid, "SIGTERM");
+  await waitFor(() => service.status().restarts === 1 && service.status().status === "ready" ? true : undefined, "Ovis did not recover");
+  assert.equal(service.status().address, original);
+  const response = await fetch(`${original}/api/echo`, { signal: AbortSignal.timeout(3_000) });
+  assert.deepEqual(await response.json(), { match: true });
+});
+
 test("supervisor does not use a pre-existing process answering health on the configured port", { timeout: 12_000 }, async (t) => {
   const f = image(t);
   let calls = 0;
@@ -145,6 +176,42 @@ test("CLI preflight rejects missing Ovis source, build and Bun with actionable e
     assert.match(result.stderr, pattern);
     assert.equal(existsSync(f.state), false);
   }
+});
+
+test("CLI rejects control sockets with non-0600 mode or symbolic links", async (t) => {
+  const f = image(t);
+  mkdirSync(f.state, { mode: 0o700 });
+  const actual = join(f.state, "actual.sock");
+  let contacts = 0;
+  const server = createControlServer((conn) => { contacts++; conn.destroy(); });
+  server.listen(actual);
+  await once(server, "listening");
+  try {
+    chmodSync(actual, 0o600);
+    symlinkSync(actual, f.control);
+    for (const verb of ["login", "status"]) {
+      const result = f.run(verb);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /control socket.*0600/i);
+    }
+  } finally {
+    rmSync(f.control);
+    await new Promise<void>((resolve) => { server.close(() => resolve()); });
+  }
+  const wrongMode = createControlServer((conn) => { contacts++; conn.destroy(); });
+  wrongMode.listen(f.control);
+  await once(wrongMode, "listening");
+  try {
+    for (const mode of [0o400, 0o660]) {
+      chmodSync(f.control, mode);
+      for (const verb of ["login", "status"]) {
+        const result = f.run(verb);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /control socket.*0600/i);
+      }
+    }
+    assert.equal(contacts, 0);
+  } finally { await new Promise<void>((resolve) => { wrongMode.close(() => resolve()); }); }
 });
 
 for (const stop of ["SIGTERM", "SIGINT", "watchdog"] as const) {
@@ -181,12 +248,6 @@ for (const stop of ["SIGTERM", "SIGINT", "watchdog"] as const) {
     assert.equal(response.status, 200);
     await response.arrayBuffer();
     assert.equal(JSON.parse(f.run("status").stdout).sessions, 1);
-    chmodSync(f.control, 0o400);
-    const denied = f.run("login");
-    assert.equal(denied.status, 1);
-    assert.match(denied.stderr, /control socket.*0600/i);
-    assert.equal(f.run("status").status, 1);
-    chmodSync(f.control, 0o600);
     const exit = waitExit(daemon);
     if (stop === "watchdog") rmSync(f.control);
     else daemon.kill(stop);

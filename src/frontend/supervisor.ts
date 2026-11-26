@@ -1,0 +1,184 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { performance } from "node:perf_hooks";
+import { setTimeout as delay } from "node:timers/promises";
+import { privateStateDir, preflightFrontend, PROXY_SECRET_ENV, type FrontendConfig } from "./config.ts";
+import { startProxy } from "./proxy.ts";
+
+export { loadFrontendConfig } from "./config.ts";
+const MAX_RESTARTS = 5;
+const READY_TIMEOUT_MS = 10_000;
+const CHILD_STOP_MS = 6_000;
+
+interface Hooks {
+  readyTimeoutMs?: number;
+  waitBackoff?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+function runChild(config: FrontendConfig, secret: string) {
+  // Bun auto-loads .env files without this flag, which would bypass the env allowlist.
+  const process = spawn(config.bun, ["--no-env-file", "server/index.ts"], {
+    cwd: config.ovisDir, env: { ...config.childEnv, [PROXY_SECRET_ENV]: secret }, stdio: ["ignore", "pipe", "ignore"],
+  });
+  let port: number | undefined;
+  let reason: string | undefined;
+  const exit = new AbortController();
+  const done = new Promise<void>((resolve) => {
+    const finish = (why: string) => { reason = why; exit.abort(); resolve(); };
+    process.once("exit", (code, signal) => finish(`Ovis exited (${signal ?? `code ${code}`})`));
+    process.once("error", () => finish("Ovis could not be executed"));
+  });
+  let line = "";
+  let truncated = false;
+  process.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    // Only accept the pinned server's listen announcement, never forward its logs
+    // or use arbitrary /api/health responders already listening on the target port.
+    if (port !== undefined) return;
+    for (const [i, piece] of chunk.split("\n").entries()) {
+      if (i) {
+        const match = !truncated && /^Ovis listening on http:\/\/127\.0\.0\.1:(\d{1,5})\r?$/.exec(line);
+        if (match) {
+          const found = Number(match[1]);
+          if (found > 0 && found <= 65535 && (!config.ovisPort || config.ovisPort === found)) { port = found; return; }
+        }
+        line = "";
+        truncated = false;
+      }
+      if (line.length + piece.length > 256) truncated = true;
+      else if (!truncated) line += piece;
+    }
+  });
+  let terminating: Promise<void> | undefined;
+  return {
+    get port() { return port; }, get reason() { return reason; }, exited: exit.signal, done,
+    terminate() {
+      if (exit.signal.aborted) return done;
+      return terminating ??= (async () => {
+        process.kill("SIGTERM");
+        const timer = setTimeout(() => process.kill("SIGKILL"), CHILD_STOP_MS).unref();
+        try { await done; }
+        finally { clearTimeout(timer); }
+      })();
+    },
+  };
+}
+
+async function awaitHealthy(child: ReturnType<typeof runChild>, timeout: number, cancel: AbortSignal) {
+  const deadline = performance.now() + timeout;
+  const signal = AbortSignal.any([cancel, child.exited, AbortSignal.timeout(timeout)]);
+  while (!signal.aborted && performance.now() < deadline) {
+    if (child.port) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${child.port}/api/health`, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(500)]), redirect: "error",
+        });
+        if (response.ok) {
+          const body: unknown = await response.json();
+          if (!signal.aborted && body && typeof body === "object" && (body as { ok?: unknown }).ok === true) return child.port;
+        } else await response.body?.cancel();
+      } catch { /* not ready */ }
+    }
+    await delay(50, undefined, { signal }).catch(() => {});
+  }
+  return undefined;
+}
+
+export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
+  preflightFrontend(config);
+  privateStateDir(config.stateDir, true);
+  const secret = randomBytes(32).toString("hex");
+  const controller = new AbortController();
+  const { signal } = controller;
+  let publishReady!: () => void;
+  let rejectReady!: (error: unknown) => void;
+  const ready = new Promise<void>((resolve, reject) => { publishReady = resolve; rejectReady = reject; });
+  const backoff = hooks.waitBackoff ?? ((ms, signal) => delay(ms, undefined, { signal }));
+  let proxy: Awaited<ReturnType<typeof startProxy>> | undefined;
+  let closing: Promise<void> | undefined;
+  let upstream: number | undefined;
+  let restarts = 0;
+  let state: "ready" | "starting" | "degraded" = "starting";
+  let reason: string | undefined;
+
+  function runtimeStatus() {
+    return { status: state, restarts, ...(reason === undefined ? {} : { reason }) };
+  }
+  function origin() { return proxy ? `http://127.0.0.1:${proxy.port}` : undefined; }
+  async function publish() {
+    if (!proxy) proxy = await startProxy({
+      port: config.port, secret, publicHost: config.publicHost, localLogin: config.localLogin, role: config.role,
+      upstreamPort: () => upstream, runtimeStatus,
+    });
+    if (!signal.aborted) publishReady();
+  }
+
+  const work = (async () => {
+    try {
+      for (;;) {
+        if (signal.aborted) break;
+        const child = runChild(config, secret);
+        const stop = () => { void child.terminate(); };
+        signal.addEventListener("abort", stop, { once: true });
+        try {
+          upstream = await awaitHealthy(child, hooks.readyTimeoutMs ?? READY_TIMEOUT_MS, signal);
+          if (signal.aborted) break;
+          if (upstream && !child.exited.aborted) {
+            state = "ready";
+            reason = undefined;
+            await publish();
+            await child.done;
+          }
+          reason = child.reason ?? "Ovis readiness timed out (expected /api/health ok:true)";
+          upstream = undefined;
+          state = "starting";
+        } finally {
+          upstream = undefined;
+          signal.removeEventListener("abort", stop);
+          await child.terminate();
+        }
+        if (signal.aborted) break;
+        if (restarts >= MAX_RESTARTS) {
+          state = "degraded";
+          reason = `Ovis restart budget exhausted: ${reason}`;
+          await publish();
+          return;
+        }
+        await backoff(Math.min(1_000 * 2 ** restarts, 30_000), signal);
+        if (!signal.aborted) restarts++;
+      }
+      rejectReady(new Error("Frontend stopped before startup finished"));
+    } catch (error) {
+      rejectReady(error);
+      if (proxy && !signal.aborted) {
+        state = "degraded";
+        reason = "Ovis supervisor stopped monitoring the child";
+      }
+    }
+  })();
+
+  return {
+    ready,
+    status() { return { ...runtimeStatus(), address: origin(), role: config.role, sessions: proxy?.sessionCount() ?? 0 }; },
+    issueLoginCode() {
+      if (!proxy) throw new Error("Frontend is still starting");
+      return proxy.issueLoginCode();
+    },
+    close() {
+      controller.abort();
+      return closing ??= (async () => { await proxy?.close(); await work; await proxy?.close(); })();
+    },
+  };
+}
+
+export async function startFrontend(config: FrontendConfig, hooks: Hooks = {}) {
+  const service = launchFrontend(config, hooks);
+  try {
+    await service.ready;
+    const origin = service.status().address;
+    if (!origin) throw new Error("Frontend listener did not start");
+    return { ...service, origin };
+  } catch (error) {
+    await service.close();
+    throw error;
+  }
+}

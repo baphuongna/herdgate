@@ -22,7 +22,7 @@ function sameOrigin(req: IncomingMessage): boolean {
   if (!origin) {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method ?? "")) return true;
     const cookies = new Set(req.headers.cookie?.split(";").map((pair) => pair.trim().split("=", 1)[0]));
-    if (!["ovis_token", "herdr_ui_token", "ovis_device", "herdr_ui_device"].some((name) => cookies.has(name))) return true;
+    if (!["ovis_token", "herdr_web_token", "ovis_device", "herdr_web_device"].some((name) => cookies.has(name))) return true;
     if (req.headers["x-herdr-machine"] === "1" || req.headers["x-herdr-update"] === "1") return true;
     return expected.pathname === "/api/auth" || expected.pathname === "/api/push/subscribe";
   }
@@ -39,10 +39,13 @@ function sameOrigin(req: IncomingMessage): boolean {
 async function fixture(t: TestContext, options: Partial<ProxyOptions> = {}) {
   let time = 1_000_000;
   let upstreamCalls = 0;
+  let finishSse: (() => void) | undefined;
   const sockets = new Set<Socket>();
   const upstream = createServer(async (req, res) => {
     upstreamCalls++;
-    if (req.method === "POST" && !sameOrigin(req)) { res.writeHead(403).end(); return; }
+    const localMachine = req.url?.startsWith("/api/machines/local/");
+    if ((req.method === "POST" || localMachine) && (!sameOrigin(req) ||
+      (localMachine && req.method !== "GET" && req.headers["x-herdr-machine"] !== "1"))) { res.writeHead(403).end(); return; }
     if (req.url === "/sse-before") {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.flushHeaders();
@@ -52,16 +55,16 @@ async function fixture(t: TestContext, options: Partial<ProxyOptions> = {}) {
     if (req.url === "/sse" || req.url === "/sse-after") {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write("data: first\n\n");
-      const timer = setTimeout(() => {
+      finishSse = () => {
         if (req.url === "/sse-after") res.destroy();
         else res.end("data: second\n\n");
-      }, 180);
-      res.once("close", () => clearTimeout(timer));
+      };
       return;
     }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     res.setHeader("content-security-policy", "default-src 'self'");
+    if (req.url === "/") { res.setHeader("content-type", "text/html"); res.end("<html></html>"); return; }
     res.end(JSON.stringify({ headers: req.headers, body: Buffer.concat(chunks).toString(), path: req.url }));
   });
   upstream.on("connection", (socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
@@ -110,7 +113,8 @@ async function fixture(t: TestContext, options: Partial<ProxyOptions> = {}) {
     t.after(() => conn.terminate());
     return conn;
   };
-  return { proxy, host, hit, stream, redeem, ws, calls: () => upstreamCalls, advance: (ms: number) => { time += ms; } };
+  return { proxy, host, hit, stream, redeem, ws, calls: () => upstreamCalls, advance: (ms: number) => { time += ms; },
+    finishSse() { assert.ok(finishSse); finishSse(); finishSse = undefined; } };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -283,7 +287,7 @@ test("login page has standalone CSP, browser form works, logout closes authentic
   const login = await f.hit("/herdgate/login");
   assert.equal(login.status, 200);
   assert.match(login.body, /<form[^>]*action="\/herdgate\/login"/);
-  assert.match(login.headers["content-security-policy"] ?? "", /default-src 'none'.*form-action 'self'/);
+  assert.match(String(login.headers["content-security-policy"] ?? ""), /default-src 'none'.*form-action 'self'/);
   assert.equal(login.headers["cache-control"], "no-store");
   const origin = `http://${f.host}`;
   const form = await f.hit("/herdgate/login", { origin, "content-type": "application/x-www-form-urlencoded" }, "POST", `code=${f.proxy.issueLoginCode()}`);
@@ -310,14 +314,17 @@ test("ordinary local navigation starts a cookie-backed WS without a login code",
 test("SSE delivers each chunk without buffering, 502 before first byte, and abort after it", async (t) => {
   const f = await fixture(t);
   const good = await f.stream("/sse");
-  const chunks: string[] = [];
-  for await (const chunk of good) chunks.push(chunk.toString());
-  assert.deepEqual(chunks, ["data: first\n\n", "data: second\n\n"]);
+  const events = good[Symbol.asyncIterator]();
+  assert.equal(String((await events.next()).value), "data: first\n\n");
+  f.finishSse(); // The first chunk reached the client before the second was even sent.
+  assert.equal(String((await events.next()).value), "data: second\n\n");
+  assert.equal((await events.next()).done, true);
   assert.equal((await f.hit("/sse-before")).status, 502);
   const cut = await f.stream("/sse-after");
-  let partial = "";
-  await assert.rejects(async () => { for await (const chunk of cut) partial += chunk.toString(); });
-  assert.equal(partial, "data: first\n\n");
+  const partial = cut[Symbol.asyncIterator]();
+  assert.equal(String((await partial.next()).value), "data: first\n\n");
+  f.finishSse();
+  await assert.rejects(partial.next());
   assert.equal(cut.complete, false);
   assert.equal(f.calls(), 3, "the proxy never reconnects an event stream");
 });
