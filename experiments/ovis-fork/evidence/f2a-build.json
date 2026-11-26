@@ -6,11 +6,11 @@
   "sizeMetric": "sum of regular file lengths in bytes (no directory or filesystem allocation overhead)",
   "image": {
     "source": "git archive from ovis-pin.git; no bytes changed on import",
-    "files": 5553,
-    "bytes": 78754889,
+    "files": 5585,
+    "bytes": 79286048,
     "upstreamOnly": {
-      "files": 5551,
-      "bytes": 78174277
+      "files": 5583,
+      "bytes": 78701632
     },
     "topLevel": {
       "server": {
@@ -39,7 +39,7 @@
       },
       "(root files)": {
         "files": 30,
-        "bytes": 2784148
+        "bytes": 2787952
       },
       "public": {
         "files": 16,
@@ -48,6 +48,14 @@
       "crates": {
         "files": 41,
         "bytes": 360130
+      },
+      "relay": {
+        "files": 18,
+        "bytes": 274740
+      },
+      "site": {
+        "files": 14,
+        "bytes": 252615
       },
       "evidence": {
         "files": 9,
@@ -82,8 +90,6 @@
       "path": "frontend/ovis/src/fonts/SymbolsNerdFontMono-Regular.woff2",
       "bytes": 1230352
     },
-    "importSeconds": 0.992,
-    "idempotentRerunSeconds": 1.306,
     "gitignore": {
       "atPin": 11,
       "excludedByApp": 7,
@@ -99,14 +105,6 @@
       "docs": {
         "files": 123,
         "bytes": 25066414
-      },
-      "relay": {
-        "files": 18,
-        "bytes": 274740
-      },
-      "site": {
-        "files": 14,
-        "bytes": 252615
       },
       ".github": {
         "files": 32,
@@ -125,7 +123,18 @@
     "npmPackDryRun": {
       "files": 147,
       "frontendFiles": 0
-    }
+    },
+    "restoredForUpstreamTests": {
+      "relay": {
+        "files": 18,
+        "bytes": 274740
+      },
+      "site": {
+        "files": 14,
+        "bytes": 252615
+      }
+    },
+    "idempotenceLog": "/tmp/hg-f2a-review-import.log"
   },
   "sandbox": {
     "flags": [
@@ -137,11 +146,13 @@
     ],
     "binds": {
       "ro": [
-        "/"
+        "/",
+        "<src>",
+        "$T"
       ],
       "rw": [
-        "<src>",
-        "$T",
+        "<src>/node_modules",
+        "<src>/dist",
         "<stage>/home",
         "<stage>/bun-install",
         "<stage>/tmp"
@@ -162,43 +173,47 @@
       "GIT_DIR": "$T/ovis-build.git",
       "GIT_WORK_TREE": "<src>",
       "GIT_CONFIG_NOSYSTEM": "1",
-      "GIT_CONFIG_GLOBAL": "/dev/null"
+      "GIT_CONFIG_GLOBAL": "/dev/null",
+      "GIT_OPTIONAL_LOCKS": "0"
     },
     "registry": "127.0.0.1:4873 in the install namespace (same as Bun)",
-    "install": "bun install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:4873",
-    "build": "bun node_modules/vite/bin/vite.js build --configLoader runner",
-    "metadataCache": "Recreated from the local bare mirror if absent; scratch work tree during sparse index setup, real source for git status."
+    "install": "bun --no-env-file install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:4873",
+    "build": "bun --no-env-file node_modules/vite/bin/vite.js build --configLoader runner",
+    "metadataCache": "Recreated from the local bare mirror if absent; scratch work tree during sparse index setup, real source for git status.",
+    "checkoutDotenv": "Rejected root .env* before install or build; Bun automatic dotenv loading disabled independently."
   },
   "builds": {
-    "reference": {
-      "log": "/tmp/hg-f2a-reference-final-build.log",
-      "installSeconds": 27.655,
-      "installedPackages": 249,
-      "buildSeconds": 17.983,
-      "files": 1512,
-      "bytes": 41851929,
-      "buildJson": {
-        "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
-        "dirty": false
-      },
-      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f",
-      "indexHtmlSha256": "aabb715c66f9fa531e279818a3a1ac5c30207db0ef33940a5e8af26e33eb2e86",
-      "checkExit": 0
-    },
     "vendor": {
-      "log": "/tmp/hg-f2a-vendor-final-build.log",
-      "installSeconds": 27.753,
+      "log": "/tmp/hg-f2a-review-vendor-build.log",
+      "installSeconds": 27.593,
       "installedPackages": 249,
-      "buildSeconds": 19.674,
-      "files": 1512,
-      "bytes": 41851929,
-      "buildJson": {
+      "buildSeconds": 18.098,
+      "summary": {
+        "files": 1512,
+        "bytes": 41851929,
+        "manifestSha256": "da2d347ac1a5629d1ba2c0f75ef47b413f1fa455557eaa96f66a3edf0720d465",
         "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
-        "dirty": false
+        "dirty": false,
+        "exitCode": 0
       },
-      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f",
       "indexHtmlSha256": "aabb715c66f9fa531e279818a3a1ac5c30207db0ef33940a5e8af26e33eb2e86",
-      "checkExit": 0
+      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f"
+    },
+    "reference": {
+      "log": "/tmp/hg-f2a-review-reference-build.log",
+      "installSeconds": 27.931,
+      "installedPackages": 249,
+      "buildSeconds": 19.012,
+      "summary": {
+        "files": 1512,
+        "bytes": 41851929,
+        "manifestSha256": "da2d347ac1a5629d1ba2c0f75ef47b413f1fa455557eaa96f66a3edf0720d465",
+        "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+        "dirty": false,
+        "exitCode": 0
+      },
+      "indexHtmlSha256": "aabb715c66f9fa531e279818a3a1ac5c30207db0ef33940a5e8af26e33eb2e86",
+      "buildJsonSha256": "c9cdfe96886d3b2890fc9eab97a6243ad71014301e41fc0b48d7eda48d1a4a0f"
     }
   },
   "manifestSha256": "da2d347ac1a5629d1ba2c0f75ef47b413f1fa455557eaa96f66a3edf0720d465",
@@ -206,11 +221,15 @@
   "differences": [],
   "dirtyProbe": {
     "source": "disposable import: edited crates/ovis-tui/.gitignore.upstream; real vendor image unchanged",
-    "buildJson": {
+    "log": "/tmp/hg-f2a-review-dirty-build.log",
+    "summary": {
+      "files": 1512,
+      "bytes": 41851928,
+      "manifestSha256": "c4658c01d607f93ab967a89453faf2c25ab7a1a759757c019db7a840708ba0b8",
       "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
-      "dirty": true
+      "dirty": true,
+      "exitCode": 1
     },
-    "checkExit": 1,
     "diffPrinted": true
   },
   "tests": {
@@ -263,6 +282,27 @@
       "log": "/tmp/hg-f2a-loop-isolated.log"
     },
     "after": {
+      "tests": 480,
+      "pass": 461,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 19,
+      "todo": 0,
+      "durationMs": 94186.874934,
+      "log": "/tmp/hg-f2a-full-tests.log"
+    },
+    "frontendOptIn": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 77491.648909,
+      "log": "/tmp/hg-f2a-review-opt-in.log"
+    },
+    "redBuildLog": "/tmp/hg-f2a-build-red.log",
+    "beforeReview": {
       "tests": 474,
       "pass": 459,
       "fail": 0,
@@ -270,34 +310,72 @@
       "skipped": 15,
       "todo": 0,
       "durationMs": 94510.429178,
-      "failures": [],
-      "log": "/tmp/hg-f2a-full-tests.log"
+      "log": "/tmp/hg-f2a-full-tests-before-review.log"
     },
-    "frontendOptIn": {
-      "tests": 5,
-      "pass": 5,
-      "fail": 0,
-      "cancelled": 0,
-      "skipped": 0,
-      "todo": 0,
-      "durationMs": 15689.970012,
-      "failures": [],
-      "log": "/tmp/hg-f2a-opt-in.log"
-    },
-    "redBuildLog": "/tmp/hg-f2a-build-red.log"
+    "reviewRedLog": "/tmp/hg-f2a-review-red.log"
   },
   "npmRunCheck": {
+    "main": "fac91a9c38dcaff1062c509f25a5247fa00c56ea",
     "baselineExit": 2,
     "afterExit": 2,
     "baselineDiagnostics": 209,
     "afterDiagnostics": 209,
-    "diagnosticsIdenticalAfterNormalizingRoot": true,
-    "baselineLog": "/tmp/hg-f2a-baseline-check.log",
-    "afterLog": "/tmp/hg-f2a-check.log"
+    "normalizedIdentical": true,
+    "baselineLog": "/tmp/hg-f2a-review-main-check.log",
+    "afterLog": "/tmp/hg-f2a-review-check.log",
+    "gate": "same diagnostics as main and zero new diagnostics"
   },
   "cleanup": {
     "hostPort4873Listening": false,
     "buildOrStubProcessesRemaining": 0,
     "outputsTracked": false
-  }
+  },
+  "buildOrder": [
+    "vendor",
+    "reference"
+  ],
+  "byteEqualPreviousDist": {
+    "byteEqual": true,
+    "comparedToCommit": "72594b6",
+    "comparedFiles": 1512,
+    "distManifestUnchanged": true,
+    "differences": []
+  },
+  "bootSmoke": {
+    "cwd": "frontend/ovis",
+    "server": "bun --no-env-file server/index.ts",
+    "scope": "GET /api/health and / only; actual Herdr Unix socket, ephemeral private loopback, disposable HOME/state",
+    "log": "/tmp/hg-f2a-review-boot.log",
+    "healthStatus": 200,
+    "ok": true,
+    "herdrProtocol": 22,
+    "htmlStatus": 200,
+    "htmlContentType": "text/html; charset=utf-8",
+    "port": 37499,
+    "portClosed": true,
+    "serverExitCode": 0
+  },
+  "upstreamTypecheck": {
+    "archive": {
+      "log": "/tmp/hg-f2a-review-typecheck-archive.log",
+      "exit": 0,
+      "diagnostics": 0,
+      "appElectronMissingDiagnostics": 0,
+      "diagnosticFiles": []
+    },
+    "vendor": {
+      "log": "/tmp/hg-f2a-review-typecheck-vendor.log",
+      "exit": 1,
+      "diagnostics": 4,
+      "appElectronMissingDiagnostics": 4,
+      "diagnosticFiles": [
+        "scripts/plugin.ts",
+        "server/herdr-core/install.test.ts",
+        "server/updater-plugin-binary.test.ts",
+        "src/components/UpdateControls.test.tsx"
+      ]
+    },
+    "note": "Both checks ran on disposable trees. The reviewed image has four missing app/electron imports, not the three estimated in the brief."
+  },
+  "reviewFeatureCommit": "1266bf9e48d8768cebc89364c485caa2b37d6e2c"
 }
