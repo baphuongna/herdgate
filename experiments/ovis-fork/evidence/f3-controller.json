@@ -1,0 +1,128 @@
+{
+ "phase": "F3 controller verification",
+ "candidate": "3fe9a68",
+ "pristineBaseline": "62d27da",
+ "cleanTree": "herdgate-verify-f3",
+ "routeMatrix": {
+  "source": "signed proxy, private Herdr fixture, both roles, counts/codes only (cases incl. /callback and hosted-shell /s\u2026)",
+  "roles": {
+   "watch": {
+    "cases": 96,
+    "unchangedVsPristine": 32,
+    "retiredNow410NoStore": 64,
+    "unexpected": [],
+    "shell": {
+     "accountMeta": false,
+     "connectSrc": "'self'"
+    }
+   },
+   "drive": {
+    "cases": 96,
+    "unchangedVsPristine": 32,
+    "retiredNow410NoStore": 64,
+    "unexpected": [],
+    "shell": {
+     "accountMeta": false,
+     "connectSrc": "'self'"
+    }
+   }
+  }
+ },
+ "herdgateSuite": {
+  "tests": "5",
+  "pass": "5",
+  "fail": "0",
+  "skipped": "0"
+ },
+ "buildTestsOptIn": {
+  "tests": 5,
+  "pass": 5,
+  "fail": 0,
+  "note": "stage1 (e00b3d3); frontend-build tests skipped without HERDGATE_FRONTEND_BUILD in later stages"
+ },
+ "builds": {
+  "forkCheck": "matches FORK-DIST-MANIFEST.sha256 (stages 1-3)",
+  "vendorCheck": "matches PATCHED-DIST-MANIFEST.sha256",
+  "referenceCheck": "exit 0"
+ },
+ "chromeAudit": {
+  "verdict": "passed",
+  "cleanup": true,
+  "failed": [],
+  "upgradeControlMs": 2339,
+  "phases": {
+   "drive": {},
+   "watch": {}
+  }
+ },
+ "legacyStateOfflineNetns": {
+  "verdict": "passed",
+  "seededFiles": 42,
+  "connects": {
+   "AF_INET": {
+    "loopback": 0,
+    "other": 0
+   },
+   "AF_INET6": {
+    "loopback": 0,
+    "other": 0
+   },
+   "unixOrOther": {
+    "AF_UNIX": 62
+   }
+  },
+  "canaryOpens": 0,
+  "canaryReads": 0,
+  "legacyHelpers": [],
+  "state": {
+   "removed": 0,
+   "modified": 0
+  },
+  "netns": "bwrap --unshare-net (lo only, 0 routes)"
+ },
+ "runtimeProjection": {
+  "verdict": "passed",
+  "importsOfExcluded": []
+ },
+ "egressAttribution": {
+  "forkServerAtBoot": "no DNS or network attempt in 20 s (strace %network)",
+  "usageRequest": {
+   "ghCallsAfterUsage": [
+    "gh auth status --hostname github.com --json hosts",
+    "gh auth token --hostname github.com --user fixture-user"
+   ],
+   "ghCallsAtBoot": [],
+   "dnsAfterGh": "api.github.com (24 queries by the server thread, in the offline netns: refused)",
+   "note": "upstream retained usage feature: provider API is contacted only on /api/usage when a local sign-in exists"
+  },
+  "herdrFixture": "herdr.dev lookups + curl https://herdr.dev/latest\u2026 are Herdr server own update check at start (children of the fixture herdr server), not the fork"
+ },
+ "upstreamDeltaSeenShutdown": "server/seen-shutdown.test.ts 2/2 pass in the pristine lane after test-only patch 0005",
+ "herdgateSuiteFinal": {
+  "tests": "525",
+  "pass": "515",
+  "fail": "0",
+  "skipped": "10"
+ },
+ "chromeAuditFinal": {
+  "verdict": "passed",
+  "selfTest": true,
+  "failed": [],
+  "upgradeRan": null,
+  "upgradeControlMs": 2319,
+  "insecure": {
+   "secure": false,
+   "sw": false,
+   "gate": true,
+   "api": 0
+  },
+  "forkBuildIdMeta": "a0cf1d324c62"
+ },
+ "reviewRounds": [
+  "r1 FAIL 2B/3S",
+  "r2 FAIL 2B/2S",
+  "r3 FAIL 0B/2S",
+  "r4 FAIL 0B/2S (stale tree, re-read) then 0B/1S",
+  "r5 PASS 0/0/0"
+ ]
+}
