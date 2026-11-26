@@ -1,6 +1,6 @@
 # Ovis fork: Usage vendor access behind a default-off operator setting
 
-Status: v1.1 after critic round 1 (`critic-f4b`). Predecessors: `2026-11-26-ovis-full-fork.md` (P1 trust boundary),
+Status: v1.2 after critic rounds 1 and 2 (`critic-f4b`). Predecessors: `2026-11-26-ovis-full-fork.md` (P1 trust boundary),
 `2026-11-26-ovis-f3-f5-delivery.md` (F3 cloud cut is on `main`; F4 ingress is live at `bom.phuongnb.io.vn`, role `watch`).
 
 ## Why
@@ -48,15 +48,20 @@ host deployment, not of a browser session: a remote client must never be able to
 3. *No Hub client, no login service.* The real `CLIProxyService` (which reads `cliproxy.json` in its constructor) and the
    real `UsageLoginService` are **not constructed**. The fork supplies inert typed implementations for every retained
    caller (`index.ts` hidden-account wiring, `createCore`, dispatch): `absentCliProxy` and `absentUsageLogin`, in the
-   style of the existing `absent*` surfaces in `server/fork.ts`. `UsageAccountList` keeps its own state file only.
+   style of the existing `absent*` surfaces in `server/fork.ts`. Every retained member is inventoried, including
+   persistence, pane-ended and shutdown calls: harmless typed results where a lifecycle call needs one, a throw on any
+   forbidden operation. `UsageAccountList` keeps its own state file only. Boot, pane events, preference changes and
+   shutdown are exercised with the inert surfaces.
 4. *Route guard.* In `server/dispatch.ts`, fork lane only, a single guard refuses the locked surface for **every method,
    including `HEAD` and `OPTIONS`**: `/api/usage/login`, `/api/usage/login/prompt`, `/api/usage/login/code`,
    `/api/usage/login/cancel`, `/api/usage/accounts`, `/api/cliproxy`, `/api/cliproxy/login`, `/api/cliproxy/callback`.
    Precedence: `nonCanonicalPath` → `404` first (as for retired routes); then this guard → `403`
    `{ error: { code: "usage_vendors_locked", message } }` with `Cache-Control: no-store`; only then the existing
-   origin, role and auth checks for whatever is not locked. The answer is therefore the same for an unauthenticated public
-   caller, a `watch` session and a `drive` session. The guard lives in the fork server, not only in the Herdgate proxy:
-   the loopback proxy context and any future caller get the same answer.
+   origin, role and auth checks for whatever is not locked. At the fork server the answer is therefore the same for
+   every caller. Through the Herdgate proxy the proxy's own refusals come first, as today: an unauthenticated public
+   request or an invalid origin is refused by the proxy and never reaches the fork server; an authenticated caller of
+   either role with a valid origin gets the guard's `403`. The guard lives in the fork server, not only in the Herdgate
+   proxy: the loopback proxy context and any future caller get the same answer.
 5. *Unchanged:* `GET /api/usage[?refresh=1]` → `200` `{ server_time, providers: [], vendors: "locked" }` with
    `Cache-Control: no-store`; `UsageReport` gains the optional field `vendors?: "locked"` in `shared/usage.ts`
    (additive; the pristine lane never sends it). `GET`/`POST /api/usage/statusline` stays upstream: it reports or
@@ -78,18 +83,21 @@ The lock is runtime state, so the app must learn it at runtime and must not gues
 - New fork-only endpoint in the fork lane: `GET /api/herdgate/fork` → `200`
   `{ fork: "herdgate", usage_vendors: "locked" | "unlocked" }`, `Cache-Control: no-store`. It is readable by every
   authenticated caller (both roles), changes nothing, and exists only in the fork lane.
-- `src/lib/fork.ts` gains a capability store fed once at boot by that endpoint (through `apiFetch`, `no-store`):
-  `unknown` (not yet answered, failed, or an older server answering `404`) | `locked` | `unlocked`. A missing capability is
-  **unknown, never unlocked**.
+- `src/lib/fork.ts` gains a capability store fed by that endpoint (through `apiFetch`, `no-store`):
+  `unknown` (not yet answered, failed, or an older server answering `404`) | `locked` | `unlocked`. A missing
+  capability is **unknown, never unlocked**. On connection loss or a server identity change (the supervisor may have
+  restarted the server under an open page with another latched value) the store becomes `unknown` at once, stale
+  in-flight answers are discarded, and the capability is fetched again before any vendor control or request is allowed.
 - Rules while the capability is not `unlocked` (`unknown` or `locked`): no vendor sign-in control is rendered (add
   account, local login, sign-in dialog, Hub connect/edit/remove, SetupGuide vendor sign-in step); no mount effect or
   dialog sends `/api/cliproxy*` (today `AgentsSettings` asks Hub status on mount), `/api/usage/login*`, or
   `POST`/`DELETE /api/usage/accounts`; retries and cleanup requests are gated the same way. A request the app itself
   issues to the locked surface in that state is a defect (it must not lean on the server's `403`).
 - When `locked`: where Usage meters or the "No accounts yet." hint would render (`UsageMeters`, the `AgentsSettings`
-  usage section), one note replaces them: "Vendor usage is locked on this host. Herdgate reads no AI subscription
-  sign-in and calls no provider unless the operator turns it on." Translations in the existing locale files (`ja`,
-  `zh`, `ko`), keeping their completeness tests green. When `unknown`: nothing of the vendor surface is rendered.
+  usage section), one note replaces them: "Vendor usage is locked on this host. The Usage feature does not read
+  subscription sign-ins or call usage providers unless the operator turns it on." That exact scoped claim is translated
+  in the four UI languages of `src/lib/i18n.ts` (`en`, `ja`, `zh`, `ko`), keeping the dictionary completeness,
+  placeholder and partition tests green. When `unknown`: nothing of the vendor surface is rendered.
 - When `unlocked`: the upstream UI unchanged.
 - The pristine build is unchanged: no fork code path runs without `__HERDGATE_FORK__`.
 
@@ -108,13 +116,13 @@ The lock is runtime state, so the app must learn it at runtime and must not gues
 | # | state | measurement | expected |
 | --- | --- | --- | --- |
 | E1 | locked | `GET /api/usage`, `GET /api/usage?refresh=1`; `GET /api/usage/statusline` and `POST` (install and remove, fixture HOME) | report `200`, `providers: []`, `vendors: "locked"`, `no-store`, no `missing_commands`; statusline upstream codes, 0 vendor attempts |
-| E2 | locked | 8 locked paths × GET/HEAD/OPTIONS/POST/DELETE, asked directly of the fork server (fixture, signed proxy header), through the Herdgate proxy as loopback `drive`, and as public-context `watch` with a valid origin; plus non-canonical spellings | `403 usage_vendors_locked` + `no-store` for every method and caller; non-canonical → `404`; `/api/usage/accounts` GET → upstream `405` with `Allow` when unlocked only |
+| E2 | locked | 8 locked paths × GET/POST/DELETE (JSON code asserted) and × HEAD (status and `no-store` asserted, no body) and × OPTIONS, asked directly of the fork server (fixture, signed proxy header), and through the Herdgate proxy as authenticated loopback `drive` and as authenticated public-context `watch` with a valid origin; non-canonical spellings; an unauthenticated public request and an invalid-origin request to the same paths | `403 usage_vendors_locked` + `no-store` for every method at the fork server and for every authenticated proxy caller; non-canonical → `404`; unauthenticated / invalid-origin keep today's proxy refusals and never reach the fork server; `/api/usage/accounts` GET → upstream `405` with `Allow` when unlocked only |
 | E3 | locked | injected `options.usage` / `usageLogin` / `cliProxy` in the fork lane | refuses to start (`ForkRefusal`) |
 | E4 | locked | trace (strace) of the fork server process and its descendants from boot through E1–E2 and the app opening Usage, in an offline netns, with canary credentials for every provider (`gh/hosts.yml`, `.claude.json`, `.claude/.credentials.json`, Codex `auth.json`, `.grok/auth.json`, Cursor `state.vscdb`, OpenCode store and `auth.json`, Antigravity token) and a canary `cliproxy.json` with a fake management key in the state dir, and PATH shims `gh`, `agy`, `secret-tool`, `security`, `launchctl`, `mkfifo` that touch a marker | 0 canary open attempts (failed included), 0 shim executed, 0 `connect` to anything but the enumerated fixture loopback listeners, 0 DNS; scope, duration and counts recorded |
 | E5 | locked | preference flip `showUsage` / `usageHidden` through the API (drives `usage.report()` outside HTTP) | no vendor attempt; report still locked |
-| E6 | unlocked | real fork construction with disposable HOME/XDG files holding fake sign-ins and an injected `UsageContext` (fake fetch and commands, never real credentials); `/api/usage`, `/api/usage/login` for each supported provider, `/api/cliproxy` against a fixture Hub | providers listed, `vendors` absent, fake fetch/commands called as upstream; F3-retired routes still `410` |
+| E6 | unlocked | real fork construction with disposable HOME/XDG files holding fake sign-ins and injected `UsageContext` doubles (fake fetch and commands, never real credentials) for both the usage service and the separately constructed login service; `/api/usage`, `/api/usage/login` for each supported provider, `/api/cliproxy` against a fixture Hub | providers listed, `vendors` absent, fake fetch/commands called as upstream; F3-retired routes still `410` |
 | E7 | pristine | `OVIS_FORK_TESTS_PRISTINE=1` | no `vendors`, no `/api/herdgate/fork`, upstream behavior; pristine build contains no fork string |
-| E8 | app | Chrome on the fork build: (a) capability delayed, (b) endpoint fails, (c) `404` (older server), (d) `locked`, (e) `unlocked`; each with Usage open, Settings → Accounts open, SetupGuide open | a–d: no vendor control rendered and 0 requests to the locked surface; d: lock note; e: upstream controls and requests as upstream; note text matches all four locales |
+| E8 | app | Chrome on the fork build: (a) capability delayed, (b) endpoint fails, (c) `404` (older server), (d) `locked`, (e) `unlocked`, (f) `unlocked` then a server restart as `locked` with a dialog and a request in flight; each with Usage open, Settings → Accounts open, SetupGuide open. Two independent counters: fork-build invocations of the locked surface recorded at `apiFetch` entry before any client guard, and CDP page/worker requests. The audit is self-tested: one locally blocked invocation and one server-blocked request must each fail it | a–d, f: no vendor control rendered and both counters `0`; d: scoped lock note; e: upstream controls and requests as upstream; note text matches all four locales; `GET /api/herdgate/fork` answered for both roles and directly |
 | E9 | Herdgate | config parsing, child env, `status --json` | default `off` and no marker in the child env; `on` → exactly `HERDGATE_FORK_USAGE_VENDORS=1`; stray manager env not passed; invalid → refuse; `usage_vendors` reported by the running service, absent when stopped |
 | E10 | build | patch series, manifests, three lanes | as in Patch hygiene |
 | E11 | suites | full Herdgate suite; upstream fork-lane unit suite on a clean tree | no new failure versus baseline (515 pass / 10 skip; 27572 pass / 167 fail / 388 skip) |
