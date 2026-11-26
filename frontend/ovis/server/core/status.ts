@@ -47,6 +47,9 @@ import type { PreferenceStore } from "../preferences.ts";
 import { currentPrompt, type OmpLookups, onChatSubmitted, onPromptAnswering, promptWaitEnded, waitingCard } from "../prompt.ts";
 import { OpenCodePromptState } from "../opencode-prompt.ts";
 import { type AlertTiming, createPushService, defaultStateDir } from "../push.ts";
+import { absentHerdrProfileState, forkLane } from "../fork.ts";
+import { createWebhookAlerts } from "../fork-alerts.ts";
+import { HerdrProfileState } from "../herdr-profile-state.ts";
 import { SessionPlans } from "../session-plan.ts";
 import { readStatuslineContext } from "../statusline.ts";
 import { userHome } from "../user-home.ts";
@@ -118,7 +121,18 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
 }) {
   const canDeliver = (id: string | null | undefined): boolean => id === null || (id === undefined ? !devices.gated : devices.has(id));
   const alertWebhook = createAlertWebhook({ stateDir: options.stateDir ?? defaultStateDir(), canDeliver });
-  const push = createPushService({
+  const inUse = () => present.size > 0;
+  const muted = (machineId: string, paneId: string) => paneAlertsMuted(preferences.get().muted_panes, machineId, paneId);
+  const lookupPane = async (paneId: string) => {
+    const pane: Pick<HerdrPane, "agent_kind"> & Parameters<typeof pushPaneTitle>[0] = await paneGet(paneId);
+    // or what the card it waits on asks, where the agent itself did not say (server/card-waits.ts)
+    const kind = pane.agent_kind ?? cards.kindOf(paneId) ?? undefined;
+    return { title: pushPaneTitle(pane), ...(kind ? { agent_kind: kind } : {}) };
+  };
+  // Herdgate's local-only profile has no web push (server/fork.ts): the same alerts go to the webhook alone, and the
+  // visit counter is never asked of them
+  const webhookOnly = forkLane() === "herdgate" ? createWebhookAlerts({ webhook: alertWebhook, timing: options.alertTiming, now: options.statusNow, inUse, muted, lookupPane }) : null;
+  const push = webhookOnly ?? createPushService({
     stateDir: options.stateDir ?? defaultStateDir(),
     webhook: alertWebhook,
     serverId: options.serverId,
@@ -129,14 +143,9 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
     // a device paired to watch gets the alert, never its answer buttons
     canAnswer: (id) => id === null || (id === undefined ? !devices.gated : devices.canDrive(id)),
     lookupPrompt: (paneId, signal) => currentPrompt(paneId, { codexHome: options.codexHome, openCodeStateDir: options.openCodeStateDir, openCodeState: options.openCodeState, signal }),
-    inUse: () => present.size > 0,
-    muted: (machineId, paneId) => paneAlertsMuted(preferences.get().muted_panes, machineId, paneId),
-    lookupPane: async (paneId) => {
-      const pane: Pick<HerdrPane, "agent_kind"> & Parameters<typeof pushPaneTitle>[0] = await paneGet(paneId);
-      // or what the card it waits on asks, where the agent itself did not say (server/card-waits.ts)
-      const kind = pane.agent_kind ?? cards.kindOf(paneId) ?? undefined;
-      return { title: pushPaneTitle(pane), ...(kind ? { agent_kind: kind } : {}) };
-    },
+    inUse,
+    muted,
+    lookupPane,
     onAlertDelivered: () => options.telemetry?.tally("alerts_delivered"),
   });
   const stopMutes = preferences.subscribe(() => push.mutesChanged());
@@ -591,7 +600,9 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
   }
   const paneStatus = (paneId: string, status: AgentStatus, about: { background_tasks?: number; plan?: PlanSummary | null; context?: PaneContext | null } = {}): ServerMessage =>
     ({ type: "pane-status", pane_id: paneId, agent_status: cards.status(paneId, status), ...finishes.status(paneId, status), ...about, ...(waits.waiting(paneId) ? { background_wait: true as const } : {}) });
-  const machines = options.machines === false ? null : new MachineManager(options.stateDir ?? defaultStateDir(), push, completions, clientSnapshot, { restoreReplaced: () => preferences.get().settings.restoreReplacedServer === true, bootId: options.orderSequence?.epoch, localFinishEpoch: () => finishes.epoch, relaySocket: options.relayPcSocket, relayDirectSocket: options.relayPcDirectSocket, serverId: options.serverId, tailnet: options.tailnetPcs, sshCandidates: options.sshCandidates, ...(options.pcUpdateTimings ? { ownUpdate: options.pcUpdateTimings } : {}) });
+  // under Herdgate's local-only profile the manager keeps this PC's alias alone: no saved remote PC is read or reconnected, and no roster state file either (server/fork.ts)
+  const localOnly = forkLane() === "herdgate" ? { remote: false as const, profileState: absentHerdrProfileState(HerdrProfileState) } : {};
+  const machines = options.machines === false ? null : new MachineManager(options.stateDir ?? defaultStateDir(), push, completions, clientSnapshot, { restoreReplaced: () => preferences.get().settings.restoreReplacedServer === true, bootId: options.orderSequence?.epoch, localFinishEpoch: () => finishes.epoch, relaySocket: options.relayPcSocket, relayDirectSocket: options.relayPcDirectSocket, serverId: options.serverId, tailnet: options.tailnetPcs, sshCandidates: options.sshCandidates, ...(options.pcUpdateTimings ? { ownUpdate: options.pcUpdateTimings } : {}), ...localOnly });
   if (machines && options.herdrProfiles) machines.watchHerdrProfiles(options.herdrProfiles);
   if (machines && capabilities().machines) machines.watchHcMachines(() => listHcMachines(coreConnection()), (machine, signal) => startMachineBridge(machine, options.stateDir ?? defaultStateDir(), signal));
 

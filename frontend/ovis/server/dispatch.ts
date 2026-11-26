@@ -17,6 +17,7 @@ import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts
 import { handleSeenRequest, type SeenStore } from "./seen.ts";
 import { openTailscaleApp, remoteAccess, serveTailscale, tailscaleBinary, type TailnetNode } from "./tailscale.ts";
 import { handleTailnetNodeRequest, tailnetNodeGate, type TailnetNodes } from "./tailnet-nodes.ts";
+import { forkLane, removedRoute } from "./fork.ts";
 import { TAILSCALE_CONTROLS } from "./dispatch-routes.ts";
 import { badRequest, errorResponse, jsonResponse, readJsonObject, setRequestRoute, wordedHeaders, wordHerdrFailures } from "./http.ts";
 import { requestOrigin, serveStatic } from "./static.ts";
@@ -230,6 +231,9 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
     return compressResponse(request, errorResponse(startup.error));
   }
   return compressResponse(request, await (async (): Promise<Response | undefined> => {
+  // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
+  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin });
+  if (removed !== null) return removed;
   const url = new URL(request.url);
   let { pathname } = url;
   const relayPeer = ctx.peer.kind === "relay" ? ctx.peer.device : undefined;

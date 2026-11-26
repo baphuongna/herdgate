@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -68,3 +68,58 @@ are forced by upstream checks: `src/components/DevicesPanel.tsx` (`VIA` is a
 `src/lib/i18n/devices.{ko,ja,zh}.ts` (`src/lib/i18n.test.ts` requires every `VIA`
 label in each dictionary). Upstream's typecheck of the patched image shows the four
 baseline diagnostics above and nothing else.
+
+### Patch 0002: Herdgate's local-only profile (F3)
+
+`0002-herdgate-fork-server.patch` stacks on 0001 (its base is the pin with 0001 applied)
+and touches `server/fork.ts` (new), `server/fork-alerts.ts` (new), `server/index.ts`,
+`server/dispatch.ts`, `server/static.ts`, `server/core/status.ts` and `server/machines.ts`.
+Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3.
+
+- **Profile, fail closed** (`server/fork.ts`): `forkProfile` is the one decision rule,
+  asked once by `serve()` (before anything is spawned or read) and by `createServer()`
+  (before the state dir is resolved). `HERDGATE_FORK=ovis-local-only` is the fork; an
+  empty or other marker is refused (one message, exit 1); no marker is upstream
+  behavior only with `OVIS_FORK_TESTS_PRISTINE=1` (the labeled reference lane), and
+  refused otherwise. The answer is latched: the environment is read on the first call
+  alone, so a marker cleared or set mid-run changes nothing. Under the profile
+  `createServer` refuses any cloud or remote-PC option (`forkEntry`). The module has
+  no value imports (types only), so it loads under Node's strip-only TypeScript too.
+- **Absent services** (`server/fork.ts`): the relay, device store, join notices,
+  tailnet nodes, account mailbox/holds/introductions/catch-up and the herdr-profile
+  roster state are not constructed. Their places hold a Proxy over the class's own
+  prototype with a `Pick`-typed surface (every signature is the class's; `instanceof`
+  holds; no cast): the readers dispatch, health and the core ask on every request
+  answer "none"/"off", and any other member throws `RemovedInHerdgate`. No file is
+  read or written, no timer, helper or socket exists. `index.ts` also skips, under the
+  profile, the account pin/removal reads, Step 2, the safety log/journal/removals
+  evidence, the LAN HTTPS listener, the bridge registration, the Tailscale identity
+  source (`tailscale` CLI never asked), the legacy state-dir move, the SSH sweep, the
+  updater, telemetry and Portal.
+- **Alerts** (`server/fork-alerts.ts`): `createPushService` does not run (no VAPID
+  key, no subscription, no endpoint). The status hub builds `createWebhookAlerts`
+  instead: the same alert logic (waits, call-off on a status change, mute list,
+  in-use rule, moves, gone/closed) driving the opt-in alert webhook alone
+  (`createAlertWebhook`, kept: a local destination with no device in it). Every web
+  push member throws `RemovedInHerdgate`; `onAlertDelivered: telemetry.tally` is gone.
+- **Machines** (`server/machines.ts`): `MachineManager` takes `remote: false` and an
+  injected `profileState`; under the profile no saved remote PC, remote-PC setting or
+  roster state file is read, and nothing reconnects. The local alias is kept.
+- **Removal guard** (`server/dispatch.ts` → `removedRoute`): under the profile, before
+  upstream auth/dispatch/workers, retired routes answer `410
+  {"error":{"code":"removed_in_herdgate",…}}` with `Cache-Control: no-store`, every
+  method. Retired: `/api/{auth,account,devices,relay,portal,telemetry,push,updates,access}`
+  and children, `/api/herdr/update`, `/api/runtime/move{,/stop,/stop-all,/install}`,
+  `/api/machines/{tailnet,address,ssh-candidates,relay,setup,settings,install,update-all,runtime}`,
+  remote machine routes `/api/machines/<id>/…` (not `events`, `local`), and `/callback`.
+  Order: `/api/machines/local/<retired>` → upstream's same-origin and `x-herdr-machine`
+  checks (403), then 410; non-canonical `/api/` spellings → upstream's `not_found`
+  before any 410; retained and unknown routes are untouched. The measured matrix is
+  `test/frontend-fork-profile.test.ts` (both proxy roles).
+- **Shell** (`server/static.ts`): under the profile `accountShell` injects no
+  `ovis-pc-account-service` meta and the CSP's `connect-src` is `'self'` alone, even if
+  `OVIS_ACCOUNT_SERVICE_URL` is set.
+
+The supervisor names the profile (`src/frontend/config.ts` childEnv: `HERDGATE_FORK`),
+never the browser or a request header; a supervisor environment carrying another
+marker is not believed.

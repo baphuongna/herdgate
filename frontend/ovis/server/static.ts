@@ -9,6 +9,7 @@ import type { BunFile } from "bun";
 import { existsSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { accountServiceOrigin, CSP_DIRECTIVES, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy } from "../shared/web-policy.ts";
+import { forkLane } from "./fork.ts";
 import { ASSETS } from "./entries.ts";
 
 export { accountServiceOrigin, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy };
@@ -67,7 +68,8 @@ export function contentSecurityPolicy(origin?: string): string {
     host = null;
   }
   const frameable = host !== null && FRAMEABLE_HOST.test(host);
-  const account = accountServiceOrigin();
+  // Herdgate's local-only profile has no account service: no origin of it is admitted (server/fork.ts)
+  const account = forkLane() === "herdgate" ? null : accountServiceOrigin();
   return CSP_DIRECTIVES.map((directive) => {
     if (directive === "frame-src 'self'" && frameable) return `frame-src 'self' http://${host}:* https://${host}:*`;
     if (directive === "connect-src 'self'" && account !== null) return `connect-src 'self' ${account}`;
@@ -143,7 +145,7 @@ export function renameShell(html: string, name: string): string {
  * none when the account is off. The hosted shell's `ovis-account-service` is another meta.
  */
 export function accountShell(html: string): string {
-  const origin = accountServiceOrigin();
+  const origin = forkLane() === "herdgate" ? null : accountServiceOrigin();
   return origin === null ? html : html.replace("</head>", `<meta name="ovis-pc-account-service" content="${origin}" />\n</head>`);
 }
 

@@ -309,13 +309,15 @@ console.log("{}");
         // stub reports from inside the helper, so an unreadable /proc entry cannot mask that regression.
       }
     }
+    // F3 (docs/specs/2026-11-26-ovis-f3-f5-delivery.md item 2): under the fork's local-only profile, which the supervisor
+    // names for every launch, Ovis never asks the tailscale CLI, so the stub must never run at all. Should it run, the
+    // observation it writes from inside the helper must still say no credential was inherited.
     const observationsFile = join(run.service.ovisStateDir, "helper-observations");
-    assert.ok(existsSync(observationsFile), "the stub recorded its observations in the Ovis state directory");
-    const observations = readFileSync(observationsFile, "utf8").trim().split("\n").map(line => JSON.parse(line));
-    assert.ok(observations.length > 0, "Bun spawned the no-env-option tailscale stub");
+    const observations = existsSync(observationsFile) ? readFileSync(observationsFile, "utf8").trim().split("\n").map(line => JSON.parse(line)) : [];
+    assert.ok(!/tailscale/.test(descendants.map((proc) => proc.cmd).join("\n")), "the tailscale CLI was asked: the profile has no Tailscale identity source");
     assert.ok(observations.every(row => row.credential === false), "no credential value in helper");
     assert.ok(!readdirSync(run.service.stateDir).some(name => name.startsWith(".proxy-handoff-")), "no leftover handoff");
-    return { helpers: rows.slice(1), ptyHelpers: pty.length, noEnvOptionHelperRuns: observations.length, credentialInherited: false };
+    return { helpers: rows.slice(1), ptyHelpers: pty.length, tailscaleHelperRuns: observations.length, credentialInherited: false };
   }
 
   try {

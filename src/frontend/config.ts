@@ -8,6 +8,10 @@ const PACKAGE = fileURLToPath(new URL("../../", import.meta.url));
 const CHILD_ENV = ["PATH", "HOME", "TMPDIR", "LANG", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
   "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "HERDR_SOCKET"] as const;
 export const PROXY_SECRET_FILE_ENV = "HERDGATE_PROXY_SECRET_FILE"; // Path only; never put the credential in a child environment.
+/** The Ovis fork's local-only profile (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3 item 2): named here, in the child's
+ *  environment, before any startup service or data discovery; never taken from the supervisor's own environment, a request
+ *  header or the browser. The fork server refuses to start without it. */
+export const FORK_MARKER = "ovis-local-only";
 
 export interface FrontendConfig {
   ovisDir: string;
@@ -45,7 +49,7 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   const childEnv: NodeJS.ProcessEnv = Object.create(null);
   for (const key of CHILD_ENV) if (env[key] !== undefined) childEnv[key] = env[key];
   childEnv.HOME ||= homedir();
-  Object.assign(childEnv, { HOST: "127.0.0.1", PORT: String(ovisPort), OVIS_STATE_DIR: ovisStateDir, OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1" });
+  Object.assign(childEnv, { HOST: "127.0.0.1", PORT: String(ovisPort), OVIS_STATE_DIR: ovisStateDir, OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1", HERDGATE_FORK: FORK_MARKER });
   if (env.HERDGATE_FRONTEND_REVISION !== undefined) childEnv.OVIS_REVISION = env.HERDGATE_FRONTEND_REVISION;
   return {
     ovisDir: resolve(env.HERDGATE_FRONTEND_OVIS_DIR || join(PACKAGE, "frontend", "ovis")), stateDir, ovisStateDir,

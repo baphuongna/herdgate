@@ -110,6 +110,8 @@ import { projectKeyOf } from "./memory/project-key.ts";
 import { knownSecrets } from "./memory/secrets.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
+import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
+import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
 import { PiSessionReader } from "./pi-session-metadata.ts";
 import { HerdrSidebarConfig, herdrConfigPath, snapshotWithoutHiddenTokens } from "./herdr-sidebar.ts";
 import { closeCodexDaemonSources } from "./codex-daemon.ts";
@@ -282,6 +284,10 @@ export function createServer(
     agentDetector?: AgentDetector;
   } = {},
 ): ServerInstance {
+  // Herdgate's local-only profile first (server/fork.ts): the lane is decided once here, before anything is read, and
+  // under it a caller asks for no cloud or remote-PC service
+  const lane = forkEntry(provided);
+  const herdgate = lane === "herdgate";
   // resolved once: a merge can give the old dir files of its own, after which resolving again could name the other dir
   const stateDir = provided.stateDir ?? defaultStateDir();
   // a second look for the profile's marker (serve() looked before anything else), before anything here reads the
@@ -309,7 +315,7 @@ export function createServer(
   /** Empty token = gate disabled; every route then behaves exactly as it did before auth existed. */
   const token = options.token ?? process.env["OVIS_TOKEN"] ?? "";
   /** paired devices (server/devices.ts) and the PC's Tailscale login: the two ways in besides the token and this PC itself */
-  const ovisRelay = options.relay ?? new RelayService({ stateDir, accountService: passAccountService(options.accountService?.url), ...(options.accountService?.fetch ? { accountFetch: options.accountService.fetch } : {}) });
+  const ovisRelay = herdgate ? absentRelay(RelayService, RelayPairingApprovals) : options.relay ?? new RelayService({ stateDir, accountService: passAccountService(options.accountService?.url), ...(options.accountService?.fetch ? { accountFetch: options.accountService.fetch } : {}) });
   // A PC that is pinned to its account's signed list follows it whatever this start is told: the pin is one-way, and
   // with Step 2's parts left out nothing here would know of it, so a member's word could add a device the list does
   // not hold. Its own folder's pin, or its sibling folder's, turns them on
@@ -320,9 +326,10 @@ export function createServer(
   const ownSibling = typeof provided.siblingStateDir === "string" && sameIdentity(provided.siblingStateDir) ? provided.siblingStateDir : null;
   // so does the word that the list removed this PC under the relay identity it has: with Step 2's parts left out
   // nothing would keep it, and a pairing that stayed could link the PC back into that account
-  const removedHere = [stateDir, ...(ownSibling === null ? [] : [ownSibling])].some((dir) => listRemovalOnDisk(dir, savedServerId(stateDir)));
-  const pinnedHere = listPinOnDisk(stateDir) || (ownSibling !== null && listPinOnDisk(ownSibling)) || removedHere;
-  const askedOpensAll = provided.accountOpensAll ?? accountOpensAll();
+  // under Herdgate's local-only profile none of the account's files is read: no pin, no removal, no Step 2
+  const removedHere = herdgate ? false : [stateDir, ...(ownSibling === null ? [] : [ownSibling])].some((dir) => listRemovalOnDisk(dir, savedServerId(stateDir)));
+  const pinnedHere = herdgate ? false : listPinOnDisk(stateDir) || (ownSibling !== null && listPinOnDisk(ownSibling)) || removedHere;
+  const askedOpensAll = herdgate ? false : provided.accountOpensAll ?? accountOpensAll();
   if (pinnedHere && !askedOpensAll) console.warn(removedHere ? "[account] this PC's account removed it by its signed list, so it keeps to that although Step 2 is turned off here"
     : "[account] this PC is pinned to its account's signed list, so it follows the list although Step 2 is turned off here");
   const opensAll = askedOpensAll || pinnedHere;
@@ -340,7 +347,7 @@ export function createServer(
   // behind the rows it numbered, the start is blocked as a merge that could not be made blocks it, and writes nothing
   // to either folder (no merge, fold, repair or legacy pass) until the damage is repaired (S19, S29)
   const damage = (dir: string) => checkedOrder(dir).strict;
-  const damaged = pcAccount?.strict ?? damage(stateDir) ?? (sibling ? damage(sibling) : null);
+  const damaged = herdgate ? null : pcAccount?.strict ?? damage(stateDir) ?? (sibling ? damage(sibling) : null);
   // a binding is trusted only once the sibling folder's clears are read: a cleared bind_id never stands again (P12, T59)
   if (pcAccount !== null && sibling && damaged === null) pcAccount.takeSibling(sibling);
   // A folder whose other folder holds a pin it does not hold itself is closed by that look (takeSibling), before
@@ -388,7 +395,7 @@ export function createServer(
     try { tailnetMerge = mergeTailnetNodes(stateDir, sibling); }
     catch (error) { tailnetMerge = `cannot merge the tailnet nodes of ${sibling}: ${error instanceof Error ? error.message : String(error)}`; }
   }
-  const tailnetNodes = new TailnetNodes(stateDir, tailnetMerge, Date.now, sibling && !untouched ? sibling : null);
+  const tailnetNodes = herdgate ? absentTailnetNodes(TailnetNodes) : new TailnetNodes(stateDir, tailnetMerge, Date.now, sibling && !untouched ? sibling : null);
   const removals = opensAll ? RemovalEvidence.open(stateDir, safetyLog) : null;
   // the journal's first entry makes the safety log too, so a journal never stands without its log (P24)
   const journal = opensAll ? DeviceJournal.open(stateDir, () => safetyLog?.ensureFile()) : null;
@@ -425,18 +432,19 @@ export function createServer(
     // a row that goes and comes back between two of the record's own steps is not taken for one that stayed
     rowsWritten: () => { opened.witness?.step(); },
   }) : null;
-  const devices: DeviceStore = new DeviceStore(stateDir, merge?.devicesBlocked ?? blocked, accountBlocked, {
+  // under Herdgate's local-only profile the device registry is absent: devices.json, the account rows, the tombstones, the safety log and the journal are neither read nor written (server/fork.ts)
+  const devices: DeviceStore = herdgate ? absentDevices(DeviceStore) : new DeviceStore(stateDir, merge?.devicesBlocked ?? blocked, accountBlocked, {
     safety: safetyLog, pc: pcAccount, removals, journal, carried, joinedRows: rowsForDevices, held: (key) => accountMailbox.gates().held(key),
     ...(siblingLegacyCredential ? { siblingLegacyCredential } : {}),
   });
   devices.attachTailnetNodes(tailnetNodes);
   // a join is told to every window of this PC that opens until one of them sees it (server/join-notices.ts)
-  const joins = new JoinNotices(join(stateDir, "join-notices.json"), (id) => devices.has(id), (id) => devices.listsAccountRow(id));
+  const joins = herdgate ? absentJoins(JoinNotices) : new JoinNotices(join(stateDir, "join-notices.json"), (id) => devices.has(id), (id) => devices.listsAccountRow(id));
   devices.onPaired((event, origin) => joins.add(event, origin));
   // the devices the account's list let in: one notice a whole read, for this PC's own window, taken back as they go
   devices.onListAdmissions((rows) => joins.addListed(rows.map(({ id, label }) => ({ id, label })), rows[0]!.confirmed_at));
   devices.onListedChange(() => joins.settleListed());
-  const accountRows = opened.rows;
+  const accountRows: ReturnType<typeof accountRowsFor> | null = opened.rows;
   // for how long this PC has let each key of its account in: it only records, and nothing decides by it yet (witness.ts)
   const accountWitness = opened.witness = pcAccount === null || accountRows === null ? null : new AccountWitness({
     stateDir,
@@ -511,8 +519,9 @@ export function createServer(
     now: () => Date.now(),
     pollMs: options.accountListAddPollMs,
   });
-  const accountHolds = new AccountHolds({ enrollingPath: join(stateDir, "account-enrolling.json"), heldPath: join(stateDir, "account-held.json") });
-  const accountMailbox = new AccountMailbox({
+  const accountHolds = herdgate ? absentAccountHolds(AccountHolds) : new AccountHolds({ enrollingPath: join(stateDir, "account-enrolling.json"), heldPath: join(stateDir, "account-held.json") });
+  // absent under Herdgate's local-only profile: no pending add, no completion receipt, no pull, no timer
+  const accountMailbox: AccountMailbox = herdgate ? absentAccountMailbox(AccountMailbox) : new AccountMailbox({
     pendingPath: join(stateDir, "account-pending.json"), completionPath: join(stateDir, "account-completion.json"), holds: accountHolds,
     ...(opensAll ? { snapshot: { account: () => devices.account(), ports: (readmission?: Readmission) => readPorts?.(readmission) ?? null, used: () => accountRows?.store()?.usedReport() ?? [] } } : {}),
     devices, identity: () => ovisRelay.currentIdentity(), ...(accountList ? { list: accountList } : {}),
@@ -596,10 +605,11 @@ export function createServer(
   const voice = options.voice ?? new VoiceService({ stateDir, env: process.env, fetch });
   /** a login named here is taken as it is: a tagged node has none of its own to read (OVIS_TAILSCALE_OWNER) */
   const namedOwner = options.tailscaleOwner !== undefined ? options.tailscaleOwner : process.env["OVIS_TAILSCALE_OWNER"]?.trim() || undefined;
-  const tailnet = options.tailnet ?? new TailnetIdentitySource();
+  // under Herdgate's local-only profile no Tailscale identity is read: the tailscale CLI is never asked (server/fork.ts)
+  const tailnet = herdgate ? null : options.tailnet ?? new TailnetIdentitySource();
   const identityOf = async (grantPath: boolean, host: string | null, loginPath = false) => {
     // the machine profile believes no Tailscale identity: a header there lets nobody in
-    if (options.profile === "machine") return { owner: null, tagged: false, soleLogin: null, dnsName: null, tailnetIp: null };
+    if (options.profile === "machine" || tailnet === null) return { owner: null, tagged: false, soleLogin: null, dnsName: null, tailnetIp: null };
     // a login is let in only at this PC's tailnet name or address (access.ts), so a named owner still reads them
     if (namedOwner !== undefined) return { ...(grantPath ? await tailnet.freshIdentity(host) : loginPath ? await tailnet.loginIdentity() : { soleLogin: null, dnsName: null, tailnetIp: null }), owner: namedOwner, tagged: false };
     return grantPath ? tailnet.freshIdentity(host) : loginPath ? tailnet.loginIdentity() : tailnet.identity();
@@ -792,7 +802,7 @@ export function createServer(
   // A server started with Step 2 off follows no list. Another Ovis on this folder may pin the PC meanwhile: this one
   // looks at the file every few seconds (it reads it only when it changed) and then closes its account part
   let pinFile: string | null = null;
-  const pinWatch = pcAccount !== null ? null : () => {
+  const pinWatch = pcAccount !== null || herdgate ? null : () => {
     let stamp: string | null = null;
     try { const { mtimeMs, size } = statSync(join(stateDir, ADMISSION_FILE)); stamp = `${mtimeMs} ${size}`; } catch { return; }
     if (stamp === pinFile) return;
@@ -847,7 +857,7 @@ export function createServer(
     },
     removalsPending: () => devices.pendingLockRemovals().length > 0,
   } }) : undefined;
-  const accountCatchUp = new AccountCatchUp(devices, accountRows, { pc: pcAccount, releases: recoveryReleases, listFollowed: () => devices.listFollowed() });
+  const accountCatchUp = herdgate ? absentAccountCatchUp(AccountCatchUp) : new AccountCatchUp(devices, accountRows, { pc: pcAccount, releases: recoveryReleases, listFollowed: () => devices.listFollowed() });
   const catchUp = accountCatchUp.gate;
   const accountOrder = safetyLog !== null ? AccountOrder.open(stateDir) : null;
   devices.attachAccountOrder(accountOrder, serverIdNow);
@@ -879,7 +889,7 @@ export function createServer(
       switchRuntime: () => { const answer = options.runtimeService!.request("herdr-core"); return answer.ok ? null : answer.message; },
       ...(options.herdrCoreInstaller ? { installer: options.herdrCoreInstaller } : {}),
     }) : null,
-    options, relay: ovisRelay, relayReceiptIds: new RelayReceiptIds(), hostname, token, bridgeToken, bootId, devices, joins, accountMailbox, accountList, accountWitness, pinWatch, listAdd, accountIntroductions: new AccountIntroductions(Date.now, join(stateDir, "account-introductions.json")), accountHolds, safetyLog, catchUp, accountRows, preferences, herdrSidebar, identityOf, serveOnly, tailnetNodes, whoisNode: (address: string) => tailnet.node(address), portalGuards, shellAgents, agentDetector, agentOffered, agentInstaller, openCodeState, approvals, acp, cliProxyRoutes, usageLogin, usage, usageAccounts, systemSampler, fontsDir: join(stateDir, "fonts"), voice, memory, browserSnapshot, core, seen, piReader, orderSequence, clientConnectionLog, requestLog, portalStartup, recoveryReleases, lockSignal,
+    options, relay: ovisRelay, relayReceiptIds: new RelayReceiptIds(), hostname, token, bridgeToken, bootId, devices, joins, accountMailbox, accountList, accountWitness, pinWatch, listAdd, accountIntroductions: herdgate ? absentAccountIntroductions(AccountIntroductions) : new AccountIntroductions(Date.now, join(stateDir, "account-introductions.json")), accountHolds, safetyLog, catchUp, accountRows, preferences, herdrSidebar, identityOf, serveOnly, tailnetNodes, whoisNode: herdgate || tailnet === null ? async () => null : (address: string) => tailnet.node(address), portalGuards, shellAgents, agentDetector, agentOffered, agentInstaller, openCodeState, approvals, acp, cliProxyRoutes, usageLogin, usage, usageAccounts, systemSampler, fontsDir: join(stateDir, "fonts"), voice, memory, browserSnapshot, core, seen, piReader, orderSequence, clientConnectionLog, requestLog, portalStartup, recoveryReleases, lockSignal,
     get localConfirms() { return devices.screenApprovalActive() ? localConfirms : undefined; },
     get pendingRedemptions() { return devices.screenApprovalActive() ? pendingRedemptions : undefined; },
     get keyProofPairings() { return devices.screenApprovalActive() ? keyProofPairings : undefined; },
@@ -1034,10 +1044,26 @@ export function createServer(
   };
 }
 
+/** `serve()`'s first act: Herdgate's profile (server/fork.ts). A refusal is the one message printed, and the exit is nonzero: no listener, no state. */
+function forkOrExit(): ForkLane {
+  try {
+    return decideForkLane();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return process.exit(1);
+  }
+}
+
 export async function serve(): Promise<void> {
+  const lane = forkOrExit();
+  const herdgate = lane === "herdgate";
   // before anything is spawned, so no child holds the desktop app's channel
   const desktopOwnerFd = takeDesktopOwnerFd(process.argv);
   const profile = process.env["OVIS_PROFILE"] === "machine";
+  if (herdgate && profile) {
+    console.error("The machine profile (a bridge this app starts on a remote PC) is not part of the Herdgate local-only profile: remote PCs are deferred, so no server was started.");
+    process.exit(1);
+  }
   if (profile && !fleetPreview()) {
     console.error("The machine profile is a preview and was not started; set OVIS_PREVIEW=fleet beside OVIS_PROFILE=machine to start it.");
     process.exit(1);
@@ -1065,9 +1091,10 @@ export async function serve(): Promise<void> {
       process.exit(1);
     }
   }
-  moveLegacyStateDir();
+  // under Herdgate's local-only profile the legacy folder is neither moved nor linked, and no SSH folder of a remote PC is swept
+  if (!herdgate) moveLegacyStateDir();
   // SSH connection folders an earlier server left in /tmp; here, not in createServer, so tests never touch them
-  if (!profile) void sweepSshDirs();
+  if (!profile && !herdgate) void sweepSshDirs();
   // resolved once, for the same reason as in createServer
   const stateDir = ownership?.stateDir ?? defaultStateDir();
   if (!profile && fleetPreview() && process.platform !== "win32") {
@@ -1121,22 +1148,23 @@ export async function serve(): Promise<void> {
     console.error(`Ovis cannot start: ${err instanceof Error ? err.message : String(err)}.`);
     process.exit(1);
   }
-  const updates = connectUpdater();
-  const telemetry = new Telemetry({ stateDir, version, env: process.env, fetch, previousVersion: () => updates.installed().previous_version, runtime: herdrCore === null ? "herdr" : "herdr-core" });
-  const portal = profile ? undefined : new PortalService({ stateDir });
+  // under Herdgate's local-only profile none of the cloud services is made (server/fork.ts): no updater, telemetry, portal, tailnet identity, relay or LAN HTTPS
+  const updates = herdgate ? undefined : connectUpdater();
+  const telemetry = herdgate ? undefined : new Telemetry({ stateDir, version, env: process.env, fetch, previousVersion: () => updates === undefined ? null : updates.installed().previous_version, runtime: herdrCore === null ? "herdr" : "herdr-core" });
+  const portal = profile || herdgate ? undefined : new PortalService({ stateDir });
   // the direct carrier on this PC's private and Tailscale addresses, which the phone apps' OvisDirect plugin opens (docs/relay.md)
-  const tailnet = new TailnetIdentitySource();
-  const relay = new RelayService({ stateDir, ...(profile && !MACHINE_DIRECT_CARRIER_ENABLED ? {} : { direct: { tailnetIp: () => tailnet.identity().tailnetIp } }), accountService: passAccountService() });
-  const lanConfig = profile ? null : lanHttpsConfig(process.env);
+  const tailnet = herdgate ? undefined : new TailnetIdentitySource();
+  const relay = herdgate ? undefined : new RelayService({ stateDir, ...(profile && !MACHINE_DIRECT_CARRIER_ENABLED || tailnet === undefined ? {} : { direct: { tailnetIp: () => tailnet.identity().tailnetIp } }), accountService: passAccountService() });
+  const lanConfig = profile || herdgate ? null : lanHttpsConfig(process.env);
   if (lanConfig !== null && "error" in lanConfig) console.error(`LAN HTTPS is off: ${lanConfig.error}.`);
   let instance: ReturnType<typeof createServer>;
   try {
-    instance = createServer({ updates, ...(profile ? { profile: "machine", machineRefusal, port: Number(startEnv["PORT"] ?? 0) } : { herdrUpdate: new HerdrUpdater(), herdrCoreFacts, herdrCoreInstaller: herdrCoreInstaller(),
+    instance = createServer({ updates, ...(profile ? { profile: "machine", machineRefusal, port: Number(startEnv["PORT"] ?? 0) } : { herdrCoreFacts, ...(herdgate ? {} : { herdrUpdate: new HerdrUpdater(), herdrCoreInstaller: herdrCoreInstaller(),
       launchAccepted: () => launchAccepted,
-      runtimeService: runtimeService({ stateDir, port: Number(startEnv["PORT"] || DEFAULT_PORT), serving: choice.runtime, source: choice.source, ...(fallback ? { fallback } : {}), env: startEnv, core: herdrCoreFacts, accepted: () => launchAccepted, restart: (id) => process.send?.({ type: "runtime-restart", id }) }) }),
-      portal, relay, tailnet, telemetry, registerBridge: true, herdrProfiles: readHerdrProfiles, shellAgents: new ShellAgentLocator(), agentDetector: new AgentDetector({ locate: catalogLocator({ probe: defaultLoginProbe() }) }), stateDir, siblingStateDir: siblingStateDir(stateDir),
+      runtimeService: runtimeService({ stateDir, port: Number(startEnv["PORT"] || DEFAULT_PORT), serving: choice.runtime, source: choice.source, ...(fallback ? { fallback } : {}), env: startEnv, core: herdrCoreFacts, accepted: () => launchAccepted, restart: (id) => process.send?.({ type: "runtime-restart", id }) }) }) }),
+      portal, relay, tailnet, telemetry, registerBridge: !herdgate, herdrProfiles: herdgate ? undefined : readHerdrProfiles, shellAgents: new ShellAgentLocator(), agentDetector: new AgentDetector({ locate: catalogLocator({ probe: defaultLoginProbe() }) }), stateDir, siblingStateDir: herdgate ? undefined : siblingStateDir(stateDir),
       desktopActivity: process.env["OVIS_DESKTOP_APP"] === "1",
-      ...(desktopOwnerFd !== null ? { desktopOwner: desktopOwnerFdChannel(desktopOwnerFd) } : {}),
+      ...(desktopOwnerFd !== null && !herdgate ? { desktopOwner: desktopOwnerFdChannel(desktopOwnerFd) } : {}),
       ...(lanConfig !== null && !("error" in lanConfig) ? { lanHttps: lanConfig } : {}) });
     ownership?.listening(instance.port, instance.hostname);
     if (profile) {
@@ -1175,14 +1203,14 @@ export async function serve(): Promise<void> {
     try { clearDesktopListener = recordDesktopListener(desktopRecord, process.pid); }
     catch (error) { console.error("Cannot record the desktop listener:", error); }
   }
-  telemetry.start();
+  telemetry?.start();
   let stopping = false;
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
     try { clearDesktopListener?.(); }
     catch (error) { console.error("Cannot clear the desktop listener record:", error); }
-    telemetry.stop();
+    telemetry?.stop();
     // the supervisor kills a server 6 s after SIGTERM (server/supervisor.ts): what the drain has not saved by
     // SHUTDOWN_DRAIN_MS the browser sends again, as its request then fails
     let drainTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1193,7 +1221,7 @@ export async function serve(): Promise<void> {
     // Attach sidecars need ~1.2s to release herdr's exclusive client slot; Portal unregisters from
     // its relay, and the pipes it logs to must outlive it
     // herdr-core's adapter answers what the stopping server still asks meanwhile
-    void Promise.all([seenDrained, Bun.sleep(2000), portal?.shutdown(), relay.shutdown()]).then(async () => {
+    void Promise.all([seenDrained, Bun.sleep(2000), portal?.shutdown(), relay?.shutdown()]).then(async () => {
       await herdrCore?.stop({ drain: true });
       process.exit(0);
     });

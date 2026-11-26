@@ -1,0 +1,1115 @@
+diff --git a/frontend/ovis/server/core/status.ts b/frontend/ovis/server/core/status.ts
+index 41e04af..54a3d1d 100644
+--- a/frontend/ovis/server/core/status.ts
++++ b/frontend/ovis/server/core/status.ts
+@@ -47,6 +47,9 @@ import type { PreferenceStore } from "../preferences.ts";
+ import { currentPrompt, type OmpLookups, onChatSubmitted, onPromptAnswering, promptWaitEnded, waitingCard } from "../prompt.ts";
+ import { OpenCodePromptState } from "../opencode-prompt.ts";
+ import { type AlertTiming, createPushService, defaultStateDir } from "../push.ts";
++import { absentHerdrProfileState, forkLane } from "../fork.ts";
++import { createWebhookAlerts } from "../fork-alerts.ts";
++import { HerdrProfileState } from "../herdr-profile-state.ts";
+ import { SessionPlans } from "../session-plan.ts";
+ import { readStatuslineContext } from "../statusline.ts";
+ import { userHome } from "../user-home.ts";
+@@ -118,7 +121,18 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
+ }) {
+   const canDeliver = (id: string | null | undefined): boolean => id === null || (id === undefined ? !devices.gated : devices.has(id));
+   const alertWebhook = createAlertWebhook({ stateDir: options.stateDir ?? defaultStateDir(), canDeliver });
+-  const push = createPushService({
++  const inUse = () => present.size > 0;
++  const muted = (machineId: string, paneId: string) => paneAlertsMuted(preferences.get().muted_panes, machineId, paneId);
++  const lookupPane = async (paneId: string) => {
++    const pane: Pick<HerdrPane, "agent_kind"> & Parameters<typeof pushPaneTitle>[0] = await paneGet(paneId);
++    // or what the card it waits on asks, where the agent itself did not say (server/card-waits.ts)
++    const kind = pane.agent_kind ?? cards.kindOf(paneId) ?? undefined;
++    return { title: pushPaneTitle(pane), ...(kind ? { agent_kind: kind } : {}) };
++  };
++  // Herdgate's local-only profile has no web push (server/fork.ts): the same alerts go to the webhook alone, and the
++  // visit counter is never asked of them
++  const webhookOnly = forkLane() === "herdgate" ? createWebhookAlerts({ webhook: alertWebhook, timing: options.alertTiming, now: options.statusNow, inUse, muted, lookupPane }) : null;
++  const push = webhookOnly ?? createPushService({
+     stateDir: options.stateDir ?? defaultStateDir(),
+     webhook: alertWebhook,
+     serverId: options.serverId,
+@@ -129,14 +143,9 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
+     // a device paired to watch gets the alert, never its answer buttons
+     canAnswer: (id) => id === null || (id === undefined ? !devices.gated : devices.canDrive(id)),
+     lookupPrompt: (paneId, signal) => currentPrompt(paneId, { codexHome: options.codexHome, openCodeStateDir: options.openCodeStateDir, openCodeState: options.openCodeState, signal }),
+-    inUse: () => present.size > 0,
+-    muted: (machineId, paneId) => paneAlertsMuted(preferences.get().muted_panes, machineId, paneId),
+-    lookupPane: async (paneId) => {
+-      const pane: Pick<HerdrPane, "agent_kind"> & Parameters<typeof pushPaneTitle>[0] = await paneGet(paneId);
+-      // or what the card it waits on asks, where the agent itself did not say (server/card-waits.ts)
+-      const kind = pane.agent_kind ?? cards.kindOf(paneId) ?? undefined;
+-      return { title: pushPaneTitle(pane), ...(kind ? { agent_kind: kind } : {}) };
+-    },
++    inUse,
++    muted,
++    lookupPane,
+     onAlertDelivered: () => options.telemetry?.tally("alerts_delivered"),
+   });
+   const stopMutes = preferences.subscribe(() => push.mutesChanged());
+@@ -591,7 +600,9 @@ export function createStatusHub<Owner, Lease>({ options, devices, preferences, c
+   }
+   const paneStatus = (paneId: string, status: AgentStatus, about: { background_tasks?: number; plan?: PlanSummary | null; context?: PaneContext | null } = {}): ServerMessage =>
+     ({ type: "pane-status", pane_id: paneId, agent_status: cards.status(paneId, status), ...finishes.status(paneId, status), ...about, ...(waits.waiting(paneId) ? { background_wait: true as const } : {}) });
+-  const machines = options.machines === false ? null : new MachineManager(options.stateDir ?? defaultStateDir(), push, completions, clientSnapshot, { restoreReplaced: () => preferences.get().settings.restoreReplacedServer === true, bootId: options.orderSequence?.epoch, localFinishEpoch: () => finishes.epoch, relaySocket: options.relayPcSocket, relayDirectSocket: options.relayPcDirectSocket, serverId: options.serverId, tailnet: options.tailnetPcs, sshCandidates: options.sshCandidates, ...(options.pcUpdateTimings ? { ownUpdate: options.pcUpdateTimings } : {}) });
++  // under Herdgate's local-only profile the manager keeps this PC's alias alone: no saved remote PC is read or reconnected, and no roster state file either (server/fork.ts)
++  const localOnly = forkLane() === "herdgate" ? { remote: false as const, profileState: absentHerdrProfileState(HerdrProfileState) } : {};
++  const machines = options.machines === false ? null : new MachineManager(options.stateDir ?? defaultStateDir(), push, completions, clientSnapshot, { restoreReplaced: () => preferences.get().settings.restoreReplacedServer === true, bootId: options.orderSequence?.epoch, localFinishEpoch: () => finishes.epoch, relaySocket: options.relayPcSocket, relayDirectSocket: options.relayPcDirectSocket, serverId: options.serverId, tailnet: options.tailnetPcs, sshCandidates: options.sshCandidates, ...(options.pcUpdateTimings ? { ownUpdate: options.pcUpdateTimings } : {}), ...localOnly });
+   if (machines && options.herdrProfiles) machines.watchHerdrProfiles(options.herdrProfiles);
+   if (machines && capabilities().machines) machines.watchHcMachines(() => listHcMachines(coreConnection()), (machine, signal) => startMachineBridge(machine, options.stateDir ?? defaultStateDir(), signal));
+ 
+diff --git a/frontend/ovis/server/dispatch.ts b/frontend/ovis/server/dispatch.ts
+index 31191cf..076d9f4 100644
+--- a/frontend/ovis/server/dispatch.ts
++++ b/frontend/ovis/server/dispatch.ts
+@@ -17,6 +17,7 @@ import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts
+ import { handleSeenRequest, type SeenStore } from "./seen.ts";
+ import { openTailscaleApp, remoteAccess, serveTailscale, tailscaleBinary, type TailnetNode } from "./tailscale.ts";
+ import { handleTailnetNodeRequest, tailnetNodeGate, type TailnetNodes } from "./tailnet-nodes.ts";
++import { forkLane, removedRoute } from "./fork.ts";
+ import { TAILSCALE_CONTROLS } from "./dispatch-routes.ts";
+ import { badRequest, errorResponse, jsonResponse, readJsonObject, setRequestRoute, wordedHeaders, wordHerdrFailures } from "./http.ts";
+ import { requestOrigin, serveStatic } from "./static.ts";
+@@ -230,6 +231,9 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
+     return compressResponse(request, errorResponse(startup.error));
+   }
+   return compressResponse(request, await (async (): Promise<Response | undefined> => {
++  // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
++  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin });
++  if (removed !== null) return removed;
+   const url = new URL(request.url);
+   let { pathname } = url;
+   const relayPeer = ctx.peer.kind === "relay" ? ctx.peer.device : undefined;
+diff --git a/frontend/ovis/server/fork-alerts.ts b/frontend/ovis/server/fork-alerts.ts
+new file mode 100644
+index 0000000..69f158a
+--- /dev/null
++++ b/frontend/ovis/server/fork-alerts.ts
+@@ -0,0 +1,325 @@
++/**
++ * The Herdgate profile's alerts: the pane alerts of server/push.ts, to the alert webhook alone.
++ *
++ * Under `HERDGATE_FORK=ovis-local-only` there is no web push: no VAPID key, no subscription, no endpoint is read,
++ * made or called (`createPushService` does not run; spec 2026-11-26-ovis-f3-f5-delivery.md F3). What stays is the
++ * opt-in destination outside the app (server/alert-webhook.ts `createAlertWebhook`, Settings → Alerts → Also send
++ * to): a question, a finish, an error or an ended pane reaches it after the same wait, with the same call-off on a
++ * change of the pane's status, the same mute list and the same "nobody is told while a window is in use" rule as
++ * upstream, because the status hub drives this service with the calls it makes on every snapshot.
++ *
++ * This is an explicit endpoint-independent mode of the alert logic, not a push service with a hidden endpoint: the
++ * type is `PushService` (what the hub and the routes hold), and every member that is web push's own throws
++ * `RemovedInHerdgate` instead of answering. Nothing here reads or writes a file, starts a helper or opens a socket:
++ * with no destination configured `prefs()` is null, so no timer is even made for an alert.
++ */
++import { hostname } from "node:os";
++
++import { paneStorageId } from "../shared/machines.ts";
++import type { AgentStatus, HerdrPane, PushPayload } from "../shared/protocol.ts";
++import { type AlertKind, type AlertPrefs, alertKindAllowed, blockedAlertKind, pushPaneTitle, shouldNotifyStatus } from "../shared/notify-policy.ts";
++import type { AlertWebhook } from "./alert-webhook.ts";
++import { RemovedInHerdgate } from "./fork.ts";
++import { type AlertTiming, DEFAULT_ALERT_TIMING, endedMessage, failedMessage, statusMessage, type PushService } from "./push.ts";
++
++interface Scheduled {
++  key: string;
++  machineId: string;
++  paneId: string;
++  silenced: boolean;
++  cancel: () => void;
++}
++
++export interface WebhookAlertsOptions {
++  /** the destination, as the status hub made it (createAlertWebhook) */
++  webhook: Pick<AlertWebhook, "prefs" | "wants" | "generation" | "send">;
++  timing?: Partial<AlertTiming>;
++  now?: () => number;
++  /** this PC's name in an alert; upstream's is the hostname */
++  localName?: string;
++  /** a window of the app is in use somewhere: nobody is told */
++  inUse?: () => boolean;
++  muted?: (machineId: string, paneId: string) => boolean;
++  lookupPane?: (paneId: string) => Promise<{ title: string; agent_kind?: string } | undefined>;
++}
++
++export function createWebhookAlerts(options: WebhookAlertsOptions): PushService {
++  const timing = { ...DEFAULT_ALERT_TIMING, ...options.timing };
++  const now = options.now ?? Date.now;
++  const lastStatus = new Map<string, AgentStatus>();
++  const titles = new Map<string, string>();
++  // the workspace a pane was last seen in: an alert names it, so the tap of an ended pane can open its workspace
++  const workspaces = new Map<string, string>();
++  // what a blocked pane last said it waits for (herdr-core's agent_kind), for a pane that is not looked up
++  const kinds = new Map<string, string>();
++  const turnStart = new Map<string, number>();
++  const waiting = new Map<string, Scheduled>();
++  const unsent = new Set<Scheduled>();
++  const inFlight = new Set<Promise<void>>();
++
++  const changes = new Map<string, number>();
++
++  const epochs = new Map<string, number>();
++  const hooked = new Map<string, { machineId: string; paneId: string }>();
++  const bump = (key: string): void => { epochs.set(key, (epochs.get(key) ?? 0) + 1); };
++
++  function tellWebhook(key: string, machineId: string, paneId: string, message: PushPayload, generation?: number): void {
++    const workspace = workspaces.get(key);
++    const at = epochs.get(key) ?? 0;
++    hooked.set(key, { machineId, paneId });
++    options.webhook.send({
++      kind: message.kind ?? "input", title: message.title, body: message.body, pane_id: paneId,
++      // a terminal that ended stays ended: what changes the pane after it (closed, gone from a snapshot) does not call it off
++      current: () => (message.kind === "ended" || (epochs.get(key) ?? 0) === at) && !muted(machineId, paneId) && options.inUse?.() !== true,
++      ...(machineId === "local" ? { pc: options.localName ?? hostname() } : { machine_id: machineId }),
++      ...(workspace ? { workspace_id: workspace } : {}),
++      ...(generation === undefined ? {} : { generation }),
++    });
++  }
++
++  function callOff(key: string): void {
++    changes.set(key, (changes.get(key) ?? 0) + 1);
++    bump(key);
++    waiting.get(key)?.cancel();
++    waiting.delete(key);
++  }
++
++  /** an alert under way for it, its timer already fired, is silenced too; and with no status left a late one is not told */
++  function forget(key: string): void {
++    for (const entry of unsent) if (entry.key === key) entry.silenced = true;
++    callOff(key);
++    changes.delete(key);
++    turnStart.delete(key);
++    lastStatus.delete(key);
++  }
++
++  function gone(panes: readonly HerdrPane[], newer: ReadonlySet<string>, machineId: string): void {
++    const present = new Set(panes.map((pane) => paneStorageId(machineId, pane.pane_id)));
++    const newerKeys = new Set([...newer].map((paneId) => paneStorageId(machineId, paneId)));
++    const remotePrefix = `remote:${encodeURIComponent(machineId)}:`;
++    const onThisPc = (key: string): boolean => machineId === "local" ? !key.startsWith("remote:") : key.startsWith(remotePrefix);
++    for (const key of [...lastStatus.keys()]) {
++      if (onThisPc(key) && !present.has(key) && !newerKeys.has(key)) forget(key);
++    }
++  }
++
++  const muted = (machineId: string, paneId: string): boolean => options.muted?.(machineId, paneId) === true;
++
++  function delayFor(prefs: AlertPrefs, status: AgentStatus, worked: number | null): number | null {
++    if (status === "blocked") return alertKindAllowed(prefs, "input") || alertKindAllowed(prefs, "permission") ? timing.short : null;
++    if (status !== "done" || prefs.done === "off") return null;
++    if (prefs.done === "always") return timing.short;
++    return worked === null || worked >= timing.longTurn ? timing.long : null;
++  }
++
++  function schedule(key: string, machineId: string, paneId: string, delay: number, send: (pane: Scheduled) => Promise<void>): void {
++    let timer: ReturnType<typeof setTimeout> | undefined;
++    let fired = false;
++    let release: () => void = () => {};
++    const done = new Promise<void>((resolve) => {
++      release = resolve;
++      timer = setTimeout(() => {
++        fired = true;
++        if (waiting.get(key) === entry) waiting.delete(key);
++        send(entry).catch((error: unknown) => {
++          console.error(`alert webhook failed: ${error instanceof Error ? error.message : String(error)}`);
++        }).finally(resolve);
++      }, delay);
++    });
++    const entry: Scheduled = { key, machineId, paneId, silenced: false, cancel: () => { if (fired) return; clearTimeout(timer); release(); } };
++    inFlight.add(done);
++    void done.finally(() => {
++      inFlight.delete(done);
++      unsent.delete(entry);
++    });
++    waiting.set(key, entry);
++    unsent.add(entry);
++  }
++
++  async function lookUp(key: string, machineId: string, paneId: string): Promise<{ title: string; agentKind: string | undefined }> {
++    if (machineId === "local") {
++      try {
++        const fresh = await options.lookupPane?.(paneId);
++        if (fresh?.title) return { title: fresh.title, agentKind: fresh.agent_kind };
++      } catch {
++      }
++    }
++    return { title: titles.get(key) ?? paneId, agentKind: kinds.get(key) };
++  }
++
++  /** `timed`: a turn this change begins is timed from now; a first reading came after its turn began */
++  async function statusChanged(paneId: string, status: AgentStatus, machineId: string, timed: boolean): Promise<void> {
++    const key = paneStorageId(machineId, paneId);
++    const previous = lastStatus.get(key);
++    lastStatus.set(key, status);
++    if (previous === status) return;
++    callOff(key);
++    const busy = (value: AgentStatus | undefined): boolean => value === "working" || value === "blocked";
++    if (timed && busy(status) && previous !== undefined && !busy(previous)) turnStart.set(key, now());
++    let worked: number | null = null;
++    if (!busy(status)) {
++      const start = turnStart.get(key);
++      worked = start === undefined ? null : now() - start;
++      turnStart.delete(key);
++    }
++    if (!shouldNotifyStatus(previous, status)) return;
++    if (muted(machineId, paneId)) return;
++    // the destination's own choices decide the wait (a question waits `short`, a finish `long`, as upstream)
++    const hookPrefs = options.webhook.prefs();
++    const hookDelay = hookPrefs === null ? null : delayFor(hookPrefs, status, worked);
++    if (hookDelay === null) return;
++    // the destination the alert arose for: one set before the timer fires was not there to be told
++    const hookAt = options.webhook.generation();
++    schedule(key, machineId, paneId, hookDelay, async (pane) => {
++      if (options.inUse?.() || muted(machineId, pane.paneId)) return;
++      const asked = changes.get(pane.key);
++      const { title, agentKind } = await lookUp(pane.key, machineId, pane.paneId);
++      if (options.inUse?.() || pane.silenced || muted(machineId, pane.paneId)) return;
++      // a question whose pane changed while its title was read: the next asking's alert, under the same tag, holds what
++      // the pane asks now. A finish already under way still goes out
++      if (status === "blocked" && changes.get(pane.key) !== asked) return;
++      const kind: AlertKind = status === "blocked" ? blockedAlertKind(agentKind) : "done";
++      // the destination as it is now: one that does not want this kind is not told
++      if (options.webhook.wants(kind) !== true) return;
++      tellWebhook(pane.key, machineId, pane.paneId, statusMessage(pane.paneId, title, status, kind), hookAt);
++    });
++  }
++
++  /** What only web push has: refused, never faked. The push routes answer 410 before they could ask (fork.ts removedRoute). */
++  const removed = (member: string) => (): never => { throw new RemovedInHerdgate(`push.${member}`); };
++
++  return {
++    publicKey: removed("publicKey"),
++    parse: removed("parse"),
++    subscribe: removed("subscribe"),
++    revokeDevice: removed("revokeDevice"),
++    unsubscribe: removed("unsubscribe"),
++    retired: removed("retired"),
++    sendTest: removed("sendTest"),
++    status: removed("status"),
++    // no device is paired under the profile and none is subscribed: there is nobody to tell of a pairing
++    async devicePaired() {},
++
++    seed(panes: readonly HerdrPane[], machineId = "local", machineName?: string): void {
++      for (const pane of panes) {
++        const key = paneStorageId(machineId, pane.pane_id);
++        titles.set(key, `${machineName ? machineName + " · " : ""}${pushPaneTitle(pane)}`);
++        workspaces.set(key, pane.workspace_id);
++        if (pane.agent_kind) kinds.set(key, pane.agent_kind); else kinds.delete(key);
++        if (!lastStatus.has(key)) lastStatus.set(key, pane.agent_status);
++      }
++    },
++
++    assume(paneId: string, status: AgentStatus, machineId = "local"): void {
++      const key = paneStorageId(machineId, paneId);
++      if (!lastStatus.has(key)) lastStatus.set(key, status);
++    },
++
++    resync(panes: readonly HerdrPane[], newer: ReadonlySet<string>, machineId = "local"): void {
++      const busy = (value: AgentStatus | undefined): boolean => value === "working" || value === "blocked";
++      gone(panes, newer, machineId);
++      for (const pane of panes) {
++        if (newer.has(pane.pane_id)) continue;
++        const key = paneStorageId(machineId, pane.pane_id);
++        const previous = lastStatus.get(key);
++        const status = pane.agent_status;
++        if (previous === status) continue;
++        // done and idle are both at rest: herdr reports a finish nobody has seen as idle. No
++        // alert is called off for it, but it is what the next event is measured against
++        if (previous !== undefined && !busy(previous) && !busy(status)) { lastStatus.set(key, status); continue; }
++        lastStatus.set(key, status);
++        if (previous === undefined) continue;
++        callOff(key);
++        if (busy(status) !== busy(previous)) turnStart.delete(key);
++      }
++    },
++
++    gone(panes: readonly HerdrPane[], newer: ReadonlySet<string>, machineId = "local"): void {
++      gone(panes, newer, machineId);
++    },
++
++    closed(paneId: string, machineId = "local"): void {
++      forget(paneStorageId(machineId, paneId));
++    },
++
++    moved(from: string, to: string, status: AgentStatus, machineId = "local"): void {
++      const before = paneStorageId(machineId, from);
++      const after = paneStorageId(machineId, to);
++      forget(after);
++      for (const state of [lastStatus, turnStart, changes, titles, workspaces, kinds, waiting] as Map<string, unknown>[]) {
++        if (!state.has(before)) continue;
++        state.set(after, state.get(before));
++        state.delete(before);
++      }
++      // its alert reads the pane it is for when it goes out: under way already, it goes out under the new ID too
++      for (const entry of unsent) {
++        if (entry.key !== before) continue;
++        entry.key = after;
++        entry.paneId = to;
++      }
++      // The collector has already taken the move's working status as its baseline.
++      if (status === "working" && lastStatus.get(after) === "blocked") {
++        lastStatus.set(after, status);
++        bump(before); // A queued webhook still checks the old ID.
++        callOff(after);
++      }
++    },
++
++    firstStatus(paneId: string, created: AgentStatus, status: AgentStatus, machineId = "local"): Promise<void> {
++      const key = paneStorageId(machineId, paneId);
++      const atRest = (value: AgentStatus): boolean => value === "idle" || value === "done";
++      if (lastStatus.has(key) || (atRest(created) && atRest(status))) return Promise.resolve();
++      lastStatus.set(key, created);
++      return statusChanged(paneId, status, machineId, false);
++    },
++
++    onStatus(paneId: string, status: AgentStatus, machineId = "local"): Promise<void> {
++      return statusChanged(paneId, status, machineId, true);
++    },
++
++    async onFailed(paneId: string, machineId = "local"): Promise<void> {
++      const key = paneStorageId(machineId, paneId);
++      const at = lastStatus.get(key);
++      if (at === "working" || at === "blocked" || muted(machineId, paneId)) return;
++      if (options.webhook.wants("error") !== true) return;
++      const hookAt = options.webhook.generation();
++      schedule(key, machineId, paneId, timing.short, async (pane) => {
++        if (options.inUse?.() || muted(machineId, pane.paneId)) return;
++        const { title } = await lookUp(pane.key, machineId, pane.paneId);
++        if (options.inUse?.() || pane.silenced || muted(machineId, pane.paneId)) return;
++        if (options.webhook.wants("error") !== true) return;
++        tellWebhook(pane.key, machineId, pane.paneId, failedMessage(pane.paneId, title), hookAt);
++      });
++    },
++
++    async onEnded(paneId: string, machineId = "local"): Promise<void> {
++      const key = paneStorageId(machineId, paneId);
++      callOff(key);
++      changes.delete(key);
++      turnStart.delete(key);
++      if (muted(machineId, paneId)) return;
++      if (options.webhook.wants("ended") !== true || options.inUse?.()) return;
++      // the pane may already be gone from herdr: the seeded title is what is left
++      tellWebhook(key, machineId, paneId, endedMessage(paneId, titles.get(key) ?? paneId));
++    },
++
++    mutesChanged(): void {
++      for (const [key, pane] of hooked) {
++        if (!muted(pane.machineId, pane.paneId)) continue;
++        bump(key);
++        hooked.delete(key);
++      }
++      for (const entry of [...unsent]) {
++        if (!muted(entry.machineId, entry.paneId)) continue;
++        entry.silenced = true;
++        entry.cancel();
++        unsent.delete(entry);
++        if (waiting.get(entry.key) === entry) waiting.delete(entry.key);
++      }
++    },
++
++    async settled(): Promise<void> {
++      while (inFlight.size > 0) await Promise.all([...inFlight]);
++    },
++  };
++}
+diff --git a/frontend/ovis/server/fork.ts b/frontend/ovis/server/fork.ts
+new file mode 100644
+index 0000000..ad4466e
+--- /dev/null
++++ b/frontend/ovis/server/fork.ts
+@@ -0,0 +1,382 @@
++/**
++ * Herdgate's local-only profile of the Ovis server (spec 2026-11-26-ovis-f3-f5-delivery.md, F3).
++ *
++ * The profile is named once, in the child environment, by the Herdgate supervisor (`HERDGATE_FORK=ovis-local-only`,
++ * src/frontend/config.ts childEnv): never by the browser, a request header or OVIS_TELEMETRY. `forkProfile` is the one
++ * decision rule; `serve()` and `createServer()` both ask it before any state is read or any listener exists, and the
++ * answer is latched for the life of the process (`forkLane`), so nothing re-reads the environment afterwards: a marker
++ * cleared while the server runs opens no cloud path.
++ *
++ * Under the profile the cloud services are not built. Their places in `RequestServices` and `createCore` are taken by
++ * the absent services below: no file is read or written, no timer, helper or socket exists, the readers retained code
++ * asks on every request answer "none"/"off", and any other member throws `RemovedInHerdgate` instead of pretending the
++ * cloud operation succeeded. Each surface is a `Pick` of the real class, so its signatures are the class's own; the
++ * Proxy hands out the surface and nothing else. (The proxy's prototype is the class itself, so the object is an
++ * instance of the class it stands in for without a cast.) Web push has its own explicit mode instead, the webhook-only
++ * alerts of fork-alerts.ts: `createPushService` does not run under the profile.
++ *
++ * The removal guard (`removedRoute`) is the one place a retired route is answered: 410 `removed_in_herdgate`, no-store,
++ * every method, before upstream auth, dispatch or workers.
++ *
++ * This module imports nothing of the server as a value (types only): it must load under Node's strip-only TypeScript as
++ * well as Bun (Herdgate's own test lane imports it), and it must not close an import cycle through dispatch.ts. The
++ * callers hand in what the guard and the absent services need: the canonical-path rule, and the class a stand-in
++ * has the type of.
++ */
++import type { AccountCatchUp } from "./account/account-catch-up.ts";
++import type { AccountHolds } from "./account/holds.ts";
++import type { AccountIntroductions } from "./account/introductions.ts";
++import type { AccountMailbox } from "./account/mailbox.ts";
++import type { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
++import type { RelayService } from "./relay/service.ts";
++import type { DeviceStore } from "./devices.ts";
++import type { JoinNotices } from "./join-notices.ts";
++import type { TailnetNodes as TailnetNodesClass } from "./tailnet-nodes.ts";
++import type { HerdrProfileState } from "./herdr-profile-state.ts";
++
++export type ForkLane = "herdgate" | "pristine";
++
++/** The only value of HERDGATE_FORK this build runs under. */
++export const FORK_MARKER = "ovis-local-only";
++
++/** The server refuses to start: the message says why and is the only thing printed. */
++export class ForkRefusal extends Error {
++  constructor(message: string) {
++    super(message);
++    this.name = "ForkRefusal";
++  }
++}
++
++/** A member of a cloud service that retained code must not ask for: loud, never a quiet success. */
++export class RemovedInHerdgate extends Error {
++  readonly member: string;
++  constructor(member: string) {
++    super(`${member} is removed in Herdgate (the Ovis account, relay, devices, push, updates and remote-PC planes are not part of this build)`);
++    this.name = "RemovedInHerdgate";
++    this.member = member;
++  }
++}
++
++/**
++ * Spec F3 item 2. `HERDGATE_FORK=ovis-local-only` is the fork; an empty or any other value is refused; no marker is
++ * upstream behavior only for the labeled pristine/reference test lane (`OVIS_FORK_TESTS_PRISTINE=1`), and refused
++ * otherwise.
++ */
++export function forkProfile(env: NodeJS.ProcessEnv): ForkLane {
++  const marker = env["HERDGATE_FORK"];
++  if (marker === FORK_MARKER) return "herdgate";
++  if (marker === undefined && env["OVIS_FORK_TESTS_PRISTINE"] === "1") return "pristine";
++  if (marker === undefined) {
++    throw new ForkRefusal("This Ovis build is the Herdgate fork and starts only under its local-only profile: set HERDGATE_FORK=ovis-local-only in the server's environment (the Herdgate supervisor does). Without the marker only the pristine reference test lane runs, and it must say so with OVIS_FORK_TESTS_PRISTINE=1.");
++  }
++  throw new ForkRefusal(`HERDGATE_FORK=${JSON.stringify(marker)} does not name this build's profile: it must be exactly ${FORK_MARKER}, so no server was started.`);
++}
++
++let latched: ForkLane | undefined;
++
++/**
++ * The profile this process runs, decided once. The environment is read on the first call alone and the answer stands
++ * for the life of the process: a marker cleared or changed afterwards changes nothing (no cloud path reopens, and a
++ * pristine process never becomes the fork), so nothing may re-read the environment to find its lane.
++ */
++export function decideForkLane(env: NodeJS.ProcessEnv = process.env): ForkLane {
++  if (latched === undefined) latched = forkProfile(env);
++  return latched;
++}
++
++/** The latched profile; undefined before `decideForkLane` (a library caller, or a test that builds its own context). */
++export function forkLane(): ForkLane | undefined {
++  return latched;
++}
++
++/** The cloud services and remote-PC options `createServer` does not take under the profile: one is a refused start. */
++const CLOUD_OPTIONS = ["relay", "accountService", "updates", "herdrUpdate", "herdrCoreInstaller", "runtimeService",
++  "portal", "telemetry", "lanHttps", "registerBridge", "herdrProfiles", "siblingStateDir", "tailnet", "tailscaleOwner", "tailscaleServeOnly", "tailscaleBinary",
++  "tailnetPcs", "sshCandidates", "relayPcSocket", "relayPcDirectSocket", "pcUpdateTimings", "bridgeOnly", "desktopOwner", "accountOpensAll",
++  "accountAddRelayMs", "accountListAddPollMs", "accountListMemberWaitMs", "pushLoopbackHttp"] as const;
++
++/** `createServer`'s first act: the profile, then (under it) that nothing asks for a cloud service. Before any read. */
++export function forkEntry(options: Record<string, unknown>, env: NodeJS.ProcessEnv = process.env): ForkLane {
++  const lane = decideForkLane(env);
++  if (lane === "herdgate") {
++    if (options["profile"] === "machine") throw new ForkRefusal("The machine profile (a bridge this app starts on a remote PC) is not part of the Herdgate local-only profile: remote PCs are deferred, so no server was started.");
++    for (const key of CLOUD_OPTIONS) {
++      const value = options[key];
++      const present = value !== undefined && value !== null && value !== false;
++      if (present) throw new ForkRefusal(`createServer(${key}) asks for a cloud or remote-PC service, which the Herdgate local-only profile does not have: no server was started.`);
++    }
++  }
++  return lane;
++}
++
++// ---------------------------------------------------------------------------------------------
++// Absent services
++// ---------------------------------------------------------------------------------------------
++
++type Surface<T> = { [K in keyof T]: T[K] };
++
++/**
++ * A stand-in for an instance of the class whose prototype it proxies: `surface` is all it answers for. Every other
++ * member (read, call or write) throws, so a retained path that reaches for a cloud operation fails where it stands.
++ */
++function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string): T {
++  const prototype = ctor.prototype as T;
++  const refuse = (key: string | symbol): never => {
++    throw new RemovedInHerdgate(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
++  };
++  return new Proxy(prototype, {
++    get(target, key) {
++      if (!Object.hasOwn(surface, key)) return refuse(key);
++      const value = (surface as Record<string | symbol, unknown>)[key];
++      return typeof value === "function" ? value : value;
++    },
++    set(_target, key) { return refuse(key); },
++    deleteProperty(_target, key) { return refuse(key); },
++    has(target, key) { return Object.hasOwn(surface, key) || key in target; },
++    getPrototypeOf: () => prototype,
++    ownKeys: () => Reflect.ownKeys(surface),
++    getOwnPropertyDescriptor: (_target, key) => (Object.hasOwn(surface, key) ? { enumerable: true, configurable: true, writable: false, value: (surface as Record<string | symbol, unknown>)[key] } : undefined),
++  });
++}
++
++const nothing = (): void => {};
++const unsubscribe = (): (() => void) => nothing;
++
++export type RelaySurface = Pick<RelayService, "status" | "serverId" | "currentIdentity" | "connections" | "checkConnections" | "resume" | "shutdown" | "approvals">;
++
++/** The relay answers "off" to the health and roster readers; no transport, identity or pairing window exists. */
++export function absentRelay<C extends { new (...args: never[]): RelayService }>(Relay: C, Approvals: { new (...args: never[]): RelayPairingApprovals }): RelayService {
++  const relaySurface: RelaySurface = {
++    status: () => ({ phase: "off", relay: "", app: "", sessions: 0, blocked: null, error: null, error_code: null, account_named: false, relay_account: null }),
++    // no identity was ever made or saved here: nothing names this PC to a relay
++    serverId: () => undefined,
++    currentIdentity: () => undefined,
++    connections: () => new Map(),
++    checkConnections: () => Promise.resolve(),
++    resume: nothing,
++    shutdown: () => Promise.resolve(),
++    // the upstream pairing window with no file: in memory only, and nothing opens it (no relay session asks it)
++    approvals: new Approvals(),
++  };
++  return absent(Relay, relaySurface, "relay");
++}
++
++/** No paired device, no gate, no account row: the readers of dispatch, health and the core answer "none". */
++export type DeviceSurface = Pick<DeviceStore,
++  "error" | "accountError" | "gated" | "failsClosed" | "opensAll" | "accountPolicyActive" | "screenApprovalActive" | "listFollowed" | "sessionsOpen"
++  | "has" | "canDrive" | "match" | "list" | "addedAt" | "localRemovalRetry" | "originOf" | "isAccountRow" | "isAccountApproverSession" | "accountGroups" | "relayKeyOf"
++  | "onRevoke" | "onRevokeAll" | "onRemoved" | "onPaired" | "onListedChange" | "onListAdmissions" | "onKeyRemoved" | "onPairingEnded" | "onNotice" | "onLifted" | "endWithGate"
++  | "noticeReplay" | "noticeSeen" | "noticeFor" | "openNotices" | "mayAnswerNotice" | "decideNotice" | "itsMe" | "applyBlock"
++  | "attachTailnetNodes" | "attachList" | "attachAccountOrder" | "attachCatchUp">;
++const deviceSurface: DeviceSurface = {
++  error: null,
++  accountError: null,
++  gated: false,
++  failsClosed: false,
++  opensAll: () => false,
++  accountPolicyActive: () => false,
++  screenApprovalActive: () => false,
++  listFollowed: () => false,
++  sessionsOpen: () => false,
++  has: () => false,
++  canDrive: () => false,
++  // no cookie is a device here; unlike the registry's own `match`, nothing is written for a first cookie
++  match: () => null,
++  list: () => [],
++  addedAt: () => undefined,
++  localRemovalRetry: () => false,
++  originOf: () => null,
++  isAccountRow: () => false,
++  isAccountApproverSession: () => false,
++  accountGroups: () => ({ unlinked: [], own_word: [] }),
++  relayKeyOf: () => undefined,
++  onRevoke: unsubscribe,
++  onRevokeAll: unsubscribe,
++  onRemoved: unsubscribe,
++  onPaired: unsubscribe,
++  onListedChange: unsubscribe,
++  onListAdmissions: unsubscribe,
++  onKeyRemoved: unsubscribe,
++  onPairingEnded: unsubscribe,
++  onNotice: unsubscribe,
++  onLifted: unsubscribe,
++  endWithGate: unsubscribe,
++  noticeReplay: () => null,
++  noticeSeen: nothing,
++  noticeFor: () => null,
++  openNotices: () => [],
++  mayAnswerNotice: () => false,
++  decideNotice: nothing,
++  itsMe: () => false,
++  // a block is an account record's: with no account nothing can verify one, so none is applied (the receipt says so)
++  applyBlock: (_value, got) => Promise.reject(new RemovedInHerdgate("devices.applyBlock")),
++  attachTailnetNodes: nothing,
++  attachList: nothing,
++  attachAccountOrder: nothing,
++  attachCatchUp: nothing,
++};
++export function absentDevices<C extends { new (...args: never[]): DeviceStore }>(Devices: C): DeviceStore {
++  return absent(Devices, deviceSurface, "devices");
++}
++
++/** No join waits to be seen (`join-notices.json` is neither read nor written). */
++export type JoinSurface = Pick<JoinNotices, "waiting" | "onSeen" | "onListed" | "add" | "addListed" | "settleListed" | "see">;
++const joinSurface: JoinSurface = {
++  waiting: () => [],
++  onSeen: unsubscribe,
++  onListed: unsubscribe,
++  add: nothing,
++  addListed: nothing,
++  settleListed: nothing,
++  see: () => false,
++};
++export function absentJoins<C extends { new (...args: never[]): JoinNotices }>(Joins: C): JoinNotices {
++  return absent(Joins, joinSurface, "joins");
++}
++
++/** No Tailscale login is let in, so no node is kept out (`tailnet-nodes.json` is neither read nor written). */
++export type TailnetNodesSurface = Pick<TailnetNodesClass, "problem" | "anyBlocked" | "isBlocked" | "seen" | "ask" | "onBlocked">;
++const tailnetNodesSurface: TailnetNodesSurface = {
++  problem: null,
++  anyBlocked: () => false,
++  isBlocked: () => false,
++  seen: nothing,
++  ask: nothing,
++  onBlocked: unsubscribe,
++};
++export function absentTailnetNodes<C extends { new (...args: never[]): TailnetNodesClass }>(TailnetNodes: C): TailnetNodesClass {
++  return absent(TailnetNodes, tailnetNodesSurface, "tailnetNodes");
++}
++
++/** The account mailbox pulls nothing: no pending add, no completion receipt, no timer. */
++export type AccountMailboxSurface = Pick<AccountMailbox, "lastPullAt" | "error" | "gates" | "listHeld" | "start" | "stop">;
++const mailboxSurface: AccountMailboxSurface = {
++  lastPullAt: null,
++  error: null,
++  gates: () => ({ enrolling: () => false, held: () => false, removing: () => false }),
++  listHeld: () => false,
++  start: nothing,
++  stop: nothing,
++};
++export function absentAccountMailbox<C extends { new (...args: never[]): AccountMailbox }>(AccountMailbox: C): AccountMailbox {
++  return absent(AccountMailbox, mailboxSurface, "accountMailbox");
++}
++
++const holdsSurface: Pick<AccountHolds, "error"> = { error: null };
++export function absentAccountHolds<C extends { new (...args: never[]): AccountHolds }>(AccountHolds: C): AccountHolds {
++  return absent(AccountHolds, holdsSurface, "accountHolds");
++}
++
++/** Every member of the introductions store is an account route's: none is answered. */
++export function absentAccountIntroductions<C extends { new (...args: never[]): AccountIntroductions }>(AccountIntroductions: C): AccountIntroductions {
++  return absent(AccountIntroductions, {} as Surface<Partial<AccountIntroductions>>, "accountIntroductions");
++}
++
++export type AccountCatchUpSurface = Pick<AccountCatchUp, "gate" | "stop" | "checkFreshness" | "step2Off">;
++const catchUpSurface: AccountCatchUpSurface = {
++  gate: null,
++  stop: nothing,
++  checkFreshness: () => 0,
++  step2Off: nothing,
++};
++export function absentAccountCatchUp<C extends { new (...args: never[]): AccountCatchUp }>(AccountCatchUp: C): AccountCatchUp {
++  return absent(AccountCatchUp, catchUpSurface, "accountCatchUp");
++}
++
++/** MachineManager's herdr-profile roster under the local-only profile: no saved machine is read, approved or written. */
++export function absentHerdrProfileState<C extends { new (...args: never[]): HerdrProfileState }>(HerdrProfileState: C): HerdrProfileState {
++  return absent(HerdrProfileState, {} as Surface<Partial<HerdrProfileState>>, "profileState");
++}
++
++
++// ---------------------------------------------------------------------------------------------
++// The removal guard
++// ---------------------------------------------------------------------------------------------
++
++export const REMOVED_CODE = "removed_in_herdgate";
++
++/**
++ * The route groups this build does not have, by first path segment under /api/ (spec 2026-11-26-ovis-f3-f5-delivery.md
++ * F3 item 3). The inventory of what each holds, from the pin's own constants: the account sign-in and its return
++ * (auth; `/callback` is the hosted shell's return page, static.ts); the mailbox, list, witness, recovery, local-confirm
++ * and lock routes (account); device pairing, `JOIN_SEEN_PATH` (/api/devices/joins/seen) and the tailnet nodes a
++ * device may keep out (/api/devices/tailnet-nodes); the relay and its pairings; Portal; the visit counter; web push
++ * (`handlePushRequest`: /api/push, subscribe, test, status); the updater (connectUpdater); and access, which is
++ * `TAILSCALE_CONTROLS` (/api/access/tailscale/serve, /open). Two more: `/api/herdr/update` (HerdrUpdater) and
++ * `/api/runtime/move` with stop, stop-all and install (`RUNTIME_MOVE_ROUTE`).
++ */
++export const RETIRED_GROUPS = ["auth", "account", "devices", "relay", "portal", "telemetry", "push", "updates", "access"] as const;
++/**
++ * Under /api/machines: remote-PC enrollment, management and update routes (remote PCs are deferred to F6). Every
++ * first segment the pin's machine routes name besides `events` and `local` (dispatch.ts, machine-api.ts): `relay`
++ * (with `ACCOUNT_PC_PATH` relay/account/{check,start,pair}), the Tailscale controls (`tailnet`, `address`,
++ * `ssh-candidates`: the SSH profile scan), `setup`, `settings`, `install`, `update-all` and `runtime` (`PC_MOVE_PATH`).
++ * A remote machine's own routes, `/api/machines/<id>/…`, are retired by REMOTE_MACHINE below.
++ */
++export const RETIRED_MACHINE_CONTROLS = ["tailnet", "address", "ssh-candidates", "relay", "setup", "settings", "install", "update-all", "runtime"] as const;
++
++const group = (names: readonly string[]) => names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
++const RETIRED_API = new RegExp(`^/api/(?:${group(RETIRED_GROUPS)}|herdr/update|runtime/move)(?:/|$)`);
++const RETIRED_MACHINE = new RegExp(`^/api/machines/(?:${group(RETIRED_MACHINE_CONTROLS)})(?:/|$)`);
++/** `/api/machines/<id>/…`: a remote machine's own routes. `events` and `local` are this server's. */
++const REMOTE_MACHINE = /^\/api\/machines\/(?!events(?:\/|$)|local(?:\/|$))[^/]+\/./;
++/** The hosted account sign-in's return page (static.ts): a callback of a service this build does not have. */
++const HOSTED_CALLBACK = /^\/callback(?:\/|$)/;
++const LOCAL_ALIAS = "/api/machines/local/";
++
++/** Whether a canonical `/api/…` path (or `/callback`) is retired. Segment boundaries only: `%61ccount` is not `account`. */
++export function retiredPath(pathname: string): boolean {
++  return RETIRED_API.test(pathname) || RETIRED_MACHINE.test(pathname) || REMOTE_MACHINE.test(pathname) || HOSTED_CALLBACK.test(pathname);
++}
++
++/**
++ * Spec F3 item 3. Under the profile only: the retired set answers 410 before upstream auth, dispatch and workers.
++ * Order: the local alias `/api/machines/local/<retired>` passes the existing same-origin and `x-herdr-machine` checks
++ * first (403 as upstream, in handleMachineRequest's order), then its canonical path is judged; a non-canonical spelling
++ * (`//`, a trailing `/`, an encoded separator) is the existing `not_found`, before any 410; everything else keeps its
++ * upstream answer, retained and unknown alike. (A dot segment is normalized by Bun before any handler, so `/api/./x`
++ * is `/api/x`.) The matrix, measured on the pristine build and matched here: test/frontend-fork-profile.test.ts.
++ */
++export function removedRoute(request: Request, pathname: string, lane: ForkLane | undefined = forkLane(), rules: GuardRules = {}): Response | null {
++  if (lane !== "herdgate") return null;
++  const method = request.method.toUpperCase();
++  const nonCanonical = rules.nonCanonicalPath ?? nonCanonicalPath;
++  if (pathname.startsWith(LOCAL_ALIAS)) {
++    // upstream's own checks for the alias (server/machine-api.ts handleMachineRequest), in its order: same origin, an
++    // empty segment, then the app's marker on anything but a read; then its canonical path is judged. With no origin
++    // rule to hand (a caller without the dispatch's), an alias is not judged: the dispatch's own checks stand
++    if (rules.sameOrigin === undefined) return null;
++    if (!rules.sameOrigin(request)) return refused("invalid_origin", "Use PC controls from this app");
++    const canonical = `/api/${pathname.slice(LOCAL_ALIAS.length)}`;
++    if (nonCanonical(pathname)) return notFound();
++    if (!["GET", "HEAD"].includes(method) && request.headers.get("x-herdr-machine") !== "1") return refused("invalid_machine_request", "Use PC controls from this app");
++    return retiredPath(canonical) ? removed(method, pathname) : null;
++  }
++  // an empty segment or an encoded separator is no route (upstream's not_found, measured on the pristine build for every
++  // spelling of a retired path): answered here so it comes before any 410, and the same for a retained path
++  if (pathname.startsWith("/api/") && nonCanonical(pathname)) return notFound();
++  return retiredPath(pathname) ? removed(method, pathname) : null;
++}
++
++/** What the guard borrows from the dispatch it stands before: the same rules, so a retired path is judged as upstream judges any. */
++export interface GuardRules {
++  /** server/machine-security.ts `sameOrigin` */
++  sameOrigin?: (request: Request) => boolean;
++  /** server/machine-api.ts `nonCanonicalPath` (the same rule is inlined below for a caller that has none) */
++  nonCanonicalPath?: (pathname: string) => boolean;
++}
++
++/** server/machine-api.ts `nonCanonicalPath`, as the pin spells it: an empty segment, or an encoded separator. */
++export function nonCanonicalPath(pathname: string): boolean {
++  return pathname.includes("//") || (pathname.length > 1 && pathname.endsWith("/")) || /%2f|%5c/i.test(pathname);
++}
++
++function json(body: unknown, status: number, headers: Record<string, string> = {}): Response {
++  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
++}
++const notFound = (): Response => json({ error: { code: "not_found", message: "not found" } }, 404);
++const refused = (code: string, message: string): Response => json({ error: { code, message } }, 403);
++
++function removed(method: string, pathname: string): Response {
++  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
++}
+diff --git a/frontend/ovis/server/index.ts b/frontend/ovis/server/index.ts
+index 731d66d..5eac833 100644
+--- a/frontend/ovis/server/index.ts
++++ b/frontend/ovis/server/index.ts
+@@ -110,6 +110,8 @@ import { projectKeyOf } from "./memory/project-key.ts";
+ import { knownSecrets } from "./memory/secrets.ts";
+ import { MemoryStore } from "./memory/store.ts";
+ import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
++import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
++import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
+ import { PiSessionReader } from "./pi-session-metadata.ts";
+ import { HerdrSidebarConfig, herdrConfigPath, snapshotWithoutHiddenTokens } from "./herdr-sidebar.ts";
+ import { closeCodexDaemonSources } from "./codex-daemon.ts";
+@@ -282,6 +284,10 @@ export function createServer(
+     agentDetector?: AgentDetector;
+   } = {},
+ ): ServerInstance {
++  // Herdgate's local-only profile first (server/fork.ts): the lane is decided once here, before anything is read, and
++  // under it a caller asks for no cloud or remote-PC service
++  const lane = forkEntry(provided);
++  const herdgate = lane === "herdgate";
+   // resolved once: a merge can give the old dir files of its own, after which resolving again could name the other dir
+   const stateDir = provided.stateDir ?? defaultStateDir();
+   // a second look for the profile's marker (serve() looked before anything else), before anything here reads the
+@@ -309,7 +315,7 @@ export function createServer(
+   /** Empty token = gate disabled; every route then behaves exactly as it did before auth existed. */
+   const token = options.token ?? process.env["OVIS_TOKEN"] ?? "";
+   /** paired devices (server/devices.ts) and the PC's Tailscale login: the two ways in besides the token and this PC itself */
+-  const ovisRelay = options.relay ?? new RelayService({ stateDir, accountService: passAccountService(options.accountService?.url), ...(options.accountService?.fetch ? { accountFetch: options.accountService.fetch } : {}) });
++  const ovisRelay = herdgate ? absentRelay(RelayService, RelayPairingApprovals) : options.relay ?? new RelayService({ stateDir, accountService: passAccountService(options.accountService?.url), ...(options.accountService?.fetch ? { accountFetch: options.accountService.fetch } : {}) });
+   // A PC that is pinned to its account's signed list follows it whatever this start is told: the pin is one-way, and
+   // with Step 2's parts left out nothing here would know of it, so a member's word could add a device the list does
+   // not hold. Its own folder's pin, or its sibling folder's, turns them on
+@@ -320,9 +326,10 @@ export function createServer(
+   const ownSibling = typeof provided.siblingStateDir === "string" && sameIdentity(provided.siblingStateDir) ? provided.siblingStateDir : null;
+   // so does the word that the list removed this PC under the relay identity it has: with Step 2's parts left out
+   // nothing would keep it, and a pairing that stayed could link the PC back into that account
+-  const removedHere = [stateDir, ...(ownSibling === null ? [] : [ownSibling])].some((dir) => listRemovalOnDisk(dir, savedServerId(stateDir)));
+-  const pinnedHere = listPinOnDisk(stateDir) || (ownSibling !== null && listPinOnDisk(ownSibling)) || removedHere;
+-  const askedOpensAll = provided.accountOpensAll ?? accountOpensAll();
++  // under Herdgate's local-only profile none of the account's files is read: no pin, no removal, no Step 2
++  const removedHere = herdgate ? false : [stateDir, ...(ownSibling === null ? [] : [ownSibling])].some((dir) => listRemovalOnDisk(dir, savedServerId(stateDir)));
++  const pinnedHere = herdgate ? false : listPinOnDisk(stateDir) || (ownSibling !== null && listPinOnDisk(ownSibling)) || removedHere;
++  const askedOpensAll = herdgate ? false : provided.accountOpensAll ?? accountOpensAll();
+   if (pinnedHere && !askedOpensAll) console.warn(removedHere ? "[account] this PC's account removed it by its signed list, so it keeps to that although Step 2 is turned off here"
+     : "[account] this PC is pinned to its account's signed list, so it follows the list although Step 2 is turned off here");
+   const opensAll = askedOpensAll || pinnedHere;
+@@ -340,7 +347,7 @@ export function createServer(
+   // behind the rows it numbered, the start is blocked as a merge that could not be made blocks it, and writes nothing
+   // to either folder (no merge, fold, repair or legacy pass) until the damage is repaired (S19, S29)
+   const damage = (dir: string) => checkedOrder(dir).strict;
+-  const damaged = pcAccount?.strict ?? damage(stateDir) ?? (sibling ? damage(sibling) : null);
++  const damaged = herdgate ? null : pcAccount?.strict ?? damage(stateDir) ?? (sibling ? damage(sibling) : null);
+   // a binding is trusted only once the sibling folder's clears are read: a cleared bind_id never stands again (P12, T59)
+   if (pcAccount !== null && sibling && damaged === null) pcAccount.takeSibling(sibling);
+   // A folder whose other folder holds a pin it does not hold itself is closed by that look (takeSibling), before
+@@ -388,7 +395,7 @@ export function createServer(
+     try { tailnetMerge = mergeTailnetNodes(stateDir, sibling); }
+     catch (error) { tailnetMerge = `cannot merge the tailnet nodes of ${sibling}: ${error instanceof Error ? error.message : String(error)}`; }
+   }
+-  const tailnetNodes = new TailnetNodes(stateDir, tailnetMerge, Date.now, sibling && !untouched ? sibling : null);
++  const tailnetNodes = herdgate ? absentTailnetNodes(TailnetNodes) : new TailnetNodes(stateDir, tailnetMerge, Date.now, sibling && !untouched ? sibling : null);
+   const removals = opensAll ? RemovalEvidence.open(stateDir, safetyLog) : null;
+   // the journal's first entry makes the safety log too, so a journal never stands without its log (P24)
+   const journal = opensAll ? DeviceJournal.open(stateDir, () => safetyLog?.ensureFile()) : null;
+@@ -425,18 +432,19 @@ export function createServer(
+     // a row that goes and comes back between two of the record's own steps is not taken for one that stayed
+     rowsWritten: () => { opened.witness?.step(); },
+   }) : null;
+-  const devices: DeviceStore = new DeviceStore(stateDir, merge?.devicesBlocked ?? blocked, accountBlocked, {
++  // under Herdgate's local-only profile the device registry is absent: devices.json, the account rows, the tombstones, the safety log and the journal are neither read nor written (server/fork.ts)
++  const devices: DeviceStore = herdgate ? absentDevices(DeviceStore) : new DeviceStore(stateDir, merge?.devicesBlocked ?? blocked, accountBlocked, {
+     safety: safetyLog, pc: pcAccount, removals, journal, carried, joinedRows: rowsForDevices, held: (key) => accountMailbox.gates().held(key),
+     ...(siblingLegacyCredential ? { siblingLegacyCredential } : {}),
+   });
+   devices.attachTailnetNodes(tailnetNodes);
+   // a join is told to every window of this PC that opens until one of them sees it (server/join-notices.ts)
+-  const joins = new JoinNotices(join(stateDir, "join-notices.json"), (id) => devices.has(id), (id) => devices.listsAccountRow(id));
++  const joins = herdgate ? absentJoins(JoinNotices) : new JoinNotices(join(stateDir, "join-notices.json"), (id) => devices.has(id), (id) => devices.listsAccountRow(id));
+   devices.onPaired((event, origin) => joins.add(event, origin));
+   // the devices the account's list let in: one notice a whole read, for this PC's own window, taken back as they go
+   devices.onListAdmissions((rows) => joins.addListed(rows.map(({ id, label }) => ({ id, label })), rows[0]!.confirmed_at));
+   devices.onListedChange(() => joins.settleListed());
+-  const accountRows = opened.rows;
++  const accountRows: ReturnType<typeof accountRowsFor> | null = opened.rows;
+   // for how long this PC has let each key of its account in: it only records, and nothing decides by it yet (witness.ts)
+   const accountWitness = opened.witness = pcAccount === null || accountRows === null ? null : new AccountWitness({
+     stateDir,
+@@ -511,8 +519,9 @@ export function createServer(
+     now: () => Date.now(),
+     pollMs: options.accountListAddPollMs,
+   });
+-  const accountHolds = new AccountHolds({ enrollingPath: join(stateDir, "account-enrolling.json"), heldPath: join(stateDir, "account-held.json") });
+-  const accountMailbox = new AccountMailbox({
++  const accountHolds = herdgate ? absentAccountHolds(AccountHolds) : new AccountHolds({ enrollingPath: join(stateDir, "account-enrolling.json"), heldPath: join(stateDir, "account-held.json") });
++  // absent under Herdgate's local-only profile: no pending add, no completion receipt, no pull, no timer
++  const accountMailbox: AccountMailbox = herdgate ? absentAccountMailbox(AccountMailbox) : new AccountMailbox({
+     pendingPath: join(stateDir, "account-pending.json"), completionPath: join(stateDir, "account-completion.json"), holds: accountHolds,
+     ...(opensAll ? { snapshot: { account: () => devices.account(), ports: (readmission?: Readmission) => readPorts?.(readmission) ?? null, used: () => accountRows?.store()?.usedReport() ?? [] } } : {}),
+     devices, identity: () => ovisRelay.currentIdentity(), ...(accountList ? { list: accountList } : {}),
+@@ -596,10 +605,11 @@ export function createServer(
+   const voice = options.voice ?? new VoiceService({ stateDir, env: process.env, fetch });
+   /** a login named here is taken as it is: a tagged node has none of its own to read (OVIS_TAILSCALE_OWNER) */
+   const namedOwner = options.tailscaleOwner !== undefined ? options.tailscaleOwner : process.env["OVIS_TAILSCALE_OWNER"]?.trim() || undefined;
+-  const tailnet = options.tailnet ?? new TailnetIdentitySource();
++  // under Herdgate's local-only profile no Tailscale identity is read: the tailscale CLI is never asked (server/fork.ts)
++  const tailnet = herdgate ? null : options.tailnet ?? new TailnetIdentitySource();
+   const identityOf = async (grantPath: boolean, host: string | null, loginPath = false) => {
+     // the machine profile believes no Tailscale identity: a header there lets nobody in
+-    if (options.profile === "machine") return { owner: null, tagged: false, soleLogin: null, dnsName: null, tailnetIp: null };
++    if (options.profile === "machine" || tailnet === null) return { owner: null, tagged: false, soleLogin: null, dnsName: null, tailnetIp: null };
+     // a login is let in only at this PC's tailnet name or address (access.ts), so a named owner still reads them
+     if (namedOwner !== undefined) return { ...(grantPath ? await tailnet.freshIdentity(host) : loginPath ? await tailnet.loginIdentity() : { soleLogin: null, dnsName: null, tailnetIp: null }), owner: namedOwner, tagged: false };
+     return grantPath ? tailnet.freshIdentity(host) : loginPath ? tailnet.loginIdentity() : tailnet.identity();
+@@ -792,7 +802,7 @@ export function createServer(
+   // A server started with Step 2 off follows no list. Another Ovis on this folder may pin the PC meanwhile: this one
+   // looks at the file every few seconds (it reads it only when it changed) and then closes its account part
+   let pinFile: string | null = null;
+-  const pinWatch = pcAccount !== null ? null : () => {
++  const pinWatch = pcAccount !== null || herdgate ? null : () => {
+     let stamp: string | null = null;
+     try { const { mtimeMs, size } = statSync(join(stateDir, ADMISSION_FILE)); stamp = `${mtimeMs} ${size}`; } catch { return; }
+     if (stamp === pinFile) return;
+@@ -847,7 +857,7 @@ export function createServer(
+     },
+     removalsPending: () => devices.pendingLockRemovals().length > 0,
+   } }) : undefined;
+-  const accountCatchUp = new AccountCatchUp(devices, accountRows, { pc: pcAccount, releases: recoveryReleases, listFollowed: () => devices.listFollowed() });
++  const accountCatchUp = herdgate ? absentAccountCatchUp(AccountCatchUp) : new AccountCatchUp(devices, accountRows, { pc: pcAccount, releases: recoveryReleases, listFollowed: () => devices.listFollowed() });
+   const catchUp = accountCatchUp.gate;
+   const accountOrder = safetyLog !== null ? AccountOrder.open(stateDir) : null;
+   devices.attachAccountOrder(accountOrder, serverIdNow);
+@@ -879,7 +889,7 @@ export function createServer(
+       switchRuntime: () => { const answer = options.runtimeService!.request("herdr-core"); return answer.ok ? null : answer.message; },
+       ...(options.herdrCoreInstaller ? { installer: options.herdrCoreInstaller } : {}),
+     }) : null,
+-    options, relay: ovisRelay, relayReceiptIds: new RelayReceiptIds(), hostname, token, bridgeToken, bootId, devices, joins, accountMailbox, accountList, accountWitness, pinWatch, listAdd, accountIntroductions: new AccountIntroductions(Date.now, join(stateDir, "account-introductions.json")), accountHolds, safetyLog, catchUp, accountRows, preferences, herdrSidebar, identityOf, serveOnly, tailnetNodes, whoisNode: (address: string) => tailnet.node(address), portalGuards, shellAgents, agentDetector, agentOffered, agentInstaller, openCodeState, approvals, acp, cliProxyRoutes, usageLogin, usage, usageAccounts, systemSampler, fontsDir: join(stateDir, "fonts"), voice, memory, browserSnapshot, core, seen, piReader, orderSequence, clientConnectionLog, requestLog, portalStartup, recoveryReleases, lockSignal,
++    options, relay: ovisRelay, relayReceiptIds: new RelayReceiptIds(), hostname, token, bridgeToken, bootId, devices, joins, accountMailbox, accountList, accountWitness, pinWatch, listAdd, accountIntroductions: herdgate ? absentAccountIntroductions(AccountIntroductions) : new AccountIntroductions(Date.now, join(stateDir, "account-introductions.json")), accountHolds, safetyLog, catchUp, accountRows, preferences, herdrSidebar, identityOf, serveOnly, tailnetNodes, whoisNode: herdgate || tailnet === null ? async () => null : (address: string) => tailnet.node(address), portalGuards, shellAgents, agentDetector, agentOffered, agentInstaller, openCodeState, approvals, acp, cliProxyRoutes, usageLogin, usage, usageAccounts, systemSampler, fontsDir: join(stateDir, "fonts"), voice, memory, browserSnapshot, core, seen, piReader, orderSequence, clientConnectionLog, requestLog, portalStartup, recoveryReleases, lockSignal,
+     get localConfirms() { return devices.screenApprovalActive() ? localConfirms : undefined; },
+     get pendingRedemptions() { return devices.screenApprovalActive() ? pendingRedemptions : undefined; },
+     get keyProofPairings() { return devices.screenApprovalActive() ? keyProofPairings : undefined; },
+@@ -1034,10 +1044,26 @@ export function createServer(
+   };
+ }
+ 
++/** `serve()`'s first act: Herdgate's profile (server/fork.ts). A refusal is the one message printed, and the exit is nonzero: no listener, no state. */
++function forkOrExit(): ForkLane {
++  try {
++    return decideForkLane();
++  } catch (error) {
++    console.error(error instanceof Error ? error.message : String(error));
++    return process.exit(1);
++  }
++}
++
+ export async function serve(): Promise<void> {
++  const lane = forkOrExit();
++  const herdgate = lane === "herdgate";
+   // before anything is spawned, so no child holds the desktop app's channel
+   const desktopOwnerFd = takeDesktopOwnerFd(process.argv);
+   const profile = process.env["OVIS_PROFILE"] === "machine";
++  if (herdgate && profile) {
++    console.error("The machine profile (a bridge this app starts on a remote PC) is not part of the Herdgate local-only profile: remote PCs are deferred, so no server was started.");
++    process.exit(1);
++  }
+   if (profile && !fleetPreview()) {
+     console.error("The machine profile is a preview and was not started; set OVIS_PREVIEW=fleet beside OVIS_PROFILE=machine to start it.");
+     process.exit(1);
+@@ -1065,9 +1091,10 @@ export async function serve(): Promise<void> {
+       process.exit(1);
+     }
+   }
+-  moveLegacyStateDir();
++  // under Herdgate's local-only profile the legacy folder is neither moved nor linked, and no SSH folder of a remote PC is swept
++  if (!herdgate) moveLegacyStateDir();
+   // SSH connection folders an earlier server left in /tmp; here, not in createServer, so tests never touch them
+-  if (!profile) void sweepSshDirs();
++  if (!profile && !herdgate) void sweepSshDirs();
+   // resolved once, for the same reason as in createServer
+   const stateDir = ownership?.stateDir ?? defaultStateDir();
+   if (!profile && fleetPreview() && process.platform !== "win32") {
+@@ -1121,22 +1148,23 @@ export async function serve(): Promise<void> {
+     console.error(`Ovis cannot start: ${err instanceof Error ? err.message : String(err)}.`);
+     process.exit(1);
+   }
+-  const updates = connectUpdater();
+-  const telemetry = new Telemetry({ stateDir, version, env: process.env, fetch, previousVersion: () => updates.installed().previous_version, runtime: herdrCore === null ? "herdr" : "herdr-core" });
+-  const portal = profile ? undefined : new PortalService({ stateDir });
++  // under Herdgate's local-only profile none of the cloud services is made (server/fork.ts): no updater, telemetry, portal, tailnet identity, relay or LAN HTTPS
++  const updates = herdgate ? undefined : connectUpdater();
++  const telemetry = herdgate ? undefined : new Telemetry({ stateDir, version, env: process.env, fetch, previousVersion: () => updates === undefined ? null : updates.installed().previous_version, runtime: herdrCore === null ? "herdr" : "herdr-core" });
++  const portal = profile || herdgate ? undefined : new PortalService({ stateDir });
+   // the direct carrier on this PC's private and Tailscale addresses, which the phone apps' OvisDirect plugin opens (docs/relay.md)
+-  const tailnet = new TailnetIdentitySource();
+-  const relay = new RelayService({ stateDir, ...(profile && !MACHINE_DIRECT_CARRIER_ENABLED ? {} : { direct: { tailnetIp: () => tailnet.identity().tailnetIp } }), accountService: passAccountService() });
+-  const lanConfig = profile ? null : lanHttpsConfig(process.env);
++  const tailnet = herdgate ? undefined : new TailnetIdentitySource();
++  const relay = herdgate ? undefined : new RelayService({ stateDir, ...(profile && !MACHINE_DIRECT_CARRIER_ENABLED || tailnet === undefined ? {} : { direct: { tailnetIp: () => tailnet.identity().tailnetIp } }), accountService: passAccountService() });
++  const lanConfig = profile || herdgate ? null : lanHttpsConfig(process.env);
+   if (lanConfig !== null && "error" in lanConfig) console.error(`LAN HTTPS is off: ${lanConfig.error}.`);
+   let instance: ReturnType<typeof createServer>;
+   try {
+-    instance = createServer({ updates, ...(profile ? { profile: "machine", machineRefusal, port: Number(startEnv["PORT"] ?? 0) } : { herdrUpdate: new HerdrUpdater(), herdrCoreFacts, herdrCoreInstaller: herdrCoreInstaller(),
++    instance = createServer({ updates, ...(profile ? { profile: "machine", machineRefusal, port: Number(startEnv["PORT"] ?? 0) } : { herdrCoreFacts, ...(herdgate ? {} : { herdrUpdate: new HerdrUpdater(), herdrCoreInstaller: herdrCoreInstaller(),
+       launchAccepted: () => launchAccepted,
+-      runtimeService: runtimeService({ stateDir, port: Number(startEnv["PORT"] || DEFAULT_PORT), serving: choice.runtime, source: choice.source, ...(fallback ? { fallback } : {}), env: startEnv, core: herdrCoreFacts, accepted: () => launchAccepted, restart: (id) => process.send?.({ type: "runtime-restart", id }) }) }),
+-      portal, relay, tailnet, telemetry, registerBridge: true, herdrProfiles: readHerdrProfiles, shellAgents: new ShellAgentLocator(), agentDetector: new AgentDetector({ locate: catalogLocator({ probe: defaultLoginProbe() }) }), stateDir, siblingStateDir: siblingStateDir(stateDir),
++      runtimeService: runtimeService({ stateDir, port: Number(startEnv["PORT"] || DEFAULT_PORT), serving: choice.runtime, source: choice.source, ...(fallback ? { fallback } : {}), env: startEnv, core: herdrCoreFacts, accepted: () => launchAccepted, restart: (id) => process.send?.({ type: "runtime-restart", id }) }) }) }),
++      portal, relay, tailnet, telemetry, registerBridge: !herdgate, herdrProfiles: herdgate ? undefined : readHerdrProfiles, shellAgents: new ShellAgentLocator(), agentDetector: new AgentDetector({ locate: catalogLocator({ probe: defaultLoginProbe() }) }), stateDir, siblingStateDir: herdgate ? undefined : siblingStateDir(stateDir),
+       desktopActivity: process.env["OVIS_DESKTOP_APP"] === "1",
+-      ...(desktopOwnerFd !== null ? { desktopOwner: desktopOwnerFdChannel(desktopOwnerFd) } : {}),
++      ...(desktopOwnerFd !== null && !herdgate ? { desktopOwner: desktopOwnerFdChannel(desktopOwnerFd) } : {}),
+       ...(lanConfig !== null && !("error" in lanConfig) ? { lanHttps: lanConfig } : {}) });
+     ownership?.listening(instance.port, instance.hostname);
+     if (profile) {
+@@ -1175,14 +1203,14 @@ export async function serve(): Promise<void> {
+     try { clearDesktopListener = recordDesktopListener(desktopRecord, process.pid); }
+     catch (error) { console.error("Cannot record the desktop listener:", error); }
+   }
+-  telemetry.start();
++  telemetry?.start();
+   let stopping = false;
+   const shutdown = () => {
+     if (stopping) return;
+     stopping = true;
+     try { clearDesktopListener?.(); }
+     catch (error) { console.error("Cannot clear the desktop listener record:", error); }
+-    telemetry.stop();
++    telemetry?.stop();
+     // the supervisor kills a server 6 s after SIGTERM (server/supervisor.ts): what the drain has not saved by
+     // SHUTDOWN_DRAIN_MS the browser sends again, as its request then fails
+     let drainTimer: ReturnType<typeof setTimeout> | undefined;
+@@ -1193,7 +1221,7 @@ export async function serve(): Promise<void> {
+     // Attach sidecars need ~1.2s to release herdr's exclusive client slot; Portal unregisters from
+     // its relay, and the pipes it logs to must outlive it
+     // herdr-core's adapter answers what the stopping server still asks meanwhile
+-    void Promise.all([seenDrained, Bun.sleep(2000), portal?.shutdown(), relay.shutdown()]).then(async () => {
++    void Promise.all([seenDrained, Bun.sleep(2000), portal?.shutdown(), relay?.shutdown()]).then(async () => {
+       await herdrCore?.stop({ drain: true });
+       process.exit(0);
+     });
+diff --git a/frontend/ovis/server/machines.ts b/frontend/ovis/server/machines.ts
+index 89de447..105d8aa 100644
+--- a/frontend/ovis/server/machines.ts
++++ b/frontend/ovis/server/machines.ts
+@@ -445,7 +445,9 @@ export class MachineManager {
+   private readonly sshCandidateOptions: SshCandidatesOptions;
+ 
+   constructor(readonly stateDir: string, private push: PushService, private completions: CompletionTracker, private readLocal: () => Promise<SessionSnapshot> = () => this.completions.readSnapshot(sessionSnapshot, labelOmoPanes),
+-    options: { restoreReplaced?: () => boolean; installer?: string; bootId?: string; localFinishEpoch?: () => string; now?: () => number; ownUpdate?: { pollMs?: number; startMs?: number; checkMs?: number; offerMs?: number }; moveOfferMs?: { idle: number; active: number }; relaySocket?: (url: string) => RelaySocket; relayDirectSocket?: (url: string) => RelaySocket; serverId?: () => string | undefined; tailnet?: TailnetPcsOptions; sshCandidates?: SshCandidatesOptions } = {}) {
++    options: { restoreReplaced?: () => boolean; installer?: string; bootId?: string; localFinishEpoch?: () => string; now?: () => number; ownUpdate?: { pollMs?: number; startMs?: number; checkMs?: number; offerMs?: number }; moveOfferMs?: { idle: number; active: number }; relaySocket?: (url: string) => RelaySocket; relayDirectSocket?: (url: string) => RelaySocket; serverId?: () => string | undefined; tailnet?: TailnetPcsOptions; sshCandidates?: SshCandidatesOptions;
++      /** false: this PC's alias alone (Herdgate's local-only profile, server/fork.ts): no saved remote PC, no remote-PC setting and no roster state file is read, and nothing reconnects */
++      remote?: boolean; profileState?: HerdrProfileState } = {}) {
+     this.bootId = options.bootId;
+     this.tailnet = new TailnetPcs(options.tailnet);
+     this.sshCandidateOptions = options.sshCandidates ?? (options.tailnet?.readStatus === undefined ? {} : { readStatus: options.tailnet.readStatus });
+@@ -460,13 +462,14 @@ export class MachineManager {
+     this.moveOfferMs = options.moveOfferMs ?? MOVE_OFFER_MS;
+     this.now = options.now ?? (() => performance.now());
+     if (this.bootId) this.local.source_boot_id = this.bootId;
+-    this.profileState = new HerdrProfileState(stateDir);
++    this.profileState = options.profileState ?? new HerdrProfileState(stateDir);
+     this.statePath = join(stateDir, "machines.json");
+     this.relayStatePath = join(stateDir, "relay-pcs.json");
+     this.addressStatePath = join(stateDir, "address-pcs.json");
+     this.sshDir = join(stateDir, "ssh");
+     this.installer = new PcInstaller({ sshDir: this.sshDir, connect: (request) => this.installConnect(request), onChange: (job) => this.showInstall(job), restore: () => options.restoreReplaced?.() === true, ...(options.installer ? { installer: options.installer } : {}) });
+     this.settingsPath = join(stateDir, "machine-settings.json");
++    if (options.remote !== false) {
+     try {
+       const saved: unknown = JSON.parse(readFileSync(this.settingsPath, "utf8"));
+       if (saved && typeof saved === "object" && typeof (saved as MachineSettings).auto_update_bridges === "boolean") this.preferences.auto_update_bridges = (saved as MachineSettings).auto_update_bridges;
+@@ -511,6 +514,7 @@ export class MachineManager {
+         }
+       }
+     }
++    }
+     void warmSshAddresses([...this.machines.values()].flatMap((runtime) => runtime.machine.kind === "ssh" && runtime.machine.target ? [runtime.machine.target] : []));
+     void this.refreshLocal();
+     this.localTimer = setInterval(() => void this.refreshLocal(), 5000);
+diff --git a/frontend/ovis/server/static.ts b/frontend/ovis/server/static.ts
+index 8b50849..82d7699 100644
+--- a/frontend/ovis/server/static.ts
++++ b/frontend/ovis/server/static.ts
+@@ -9,6 +9,7 @@ import type { BunFile } from "bun";
+ import { existsSync } from "node:fs";
+ import { join, normalize } from "node:path";
+ import { accountServiceOrigin, CSP_DIRECTIVES, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy } from "../shared/web-policy.ts";
++import { forkLane } from "./fork.ts";
+ import { ASSETS } from "./entries.ts";
+ 
+ export { accountServiceOrigin, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy };
+@@ -67,7 +68,8 @@ export function contentSecurityPolicy(origin?: string): string {
+     host = null;
+   }
+   const frameable = host !== null && FRAMEABLE_HOST.test(host);
+-  const account = accountServiceOrigin();
++  // Herdgate's local-only profile has no account service: no origin of it is admitted (server/fork.ts)
++  const account = forkLane() === "herdgate" ? null : accountServiceOrigin();
+   return CSP_DIRECTIVES.map((directive) => {
+     if (directive === "frame-src 'self'" && frameable) return `frame-src 'self' http://${host}:* https://${host}:*`;
+     if (directive === "connect-src 'self'" && account !== null) return `connect-src 'self' ${account}`;
+@@ -143,7 +145,7 @@ export function renameShell(html: string, name: string): string {
+  * none when the account is off. The hosted shell's `ovis-account-service` is another meta.
+  */
+ export function accountShell(html: string): string {
+-  const origin = accountServiceOrigin();
++  const origin = forkLane() === "herdgate" ? null : accountServiceOrigin();
+   return origin === null ? html : html.replace("</head>", `<meta name="ovis-pc-account-service" content="${origin}" />\n</head>`);
+ }
+ 

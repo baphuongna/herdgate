@@ -1,6 +1,12 @@
-shared/access.ts
 server/access.ts
+server/core/status.ts
 server/dispatch.ts
+server/fork-alerts.ts
+server/fork.ts
+server/index.ts
+server/machines.ts
+server/static.ts
+shared/access.ts
 src/components/DevicesPanel.tsx
 src/lib/i18n/devices.ja.ts
 src/lib/i18n/devices.ko.ts

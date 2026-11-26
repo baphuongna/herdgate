@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchFrontend, loadFrontendConfig, startFrontend } from "../src/frontend/supervisor.ts";
+import { FORK_MARKER } from "../src/frontend/config.ts";
 
 const cli = new URL("../bin/herdgate.mjs", import.meta.url).pathname;
 const revision = "a".repeat(40);
@@ -53,7 +54,7 @@ if (handoff) {
 appendFileSync(join(env.OVIS_STATE_DIR, "runs"), JSON.stringify({ pid: process.pid,
   keys: Object.keys(env).filter(k => k !== "PWD").sort(), cwd: process.cwd(),
   state: env.OVIS_STATE_DIR, revision: env.OVIS_REVISION, host: env.HOST, telemetry: env.OVIS_TELEMETRY,
-  dnt: env.DO_NOT_TRACK, secretShape: /^[a-f0-9]{64}$/.test(proof ?? ""), herdr: env.HERDR_SOCKET,
+  dnt: env.DO_NOT_TRACK, secretShape: /^[a-f0-9]{64}$/.test(proof ?? ""), herdr: env.HERDR_SOCKET, fork: env.HERDGATE_FORK,
   handoff, mode, secretInEnv: proof !== undefined && Object.values(env).some(value => value.includes(proof)),
   secretInArgv: proof !== undefined && process.argv.some(value => value.includes(proof)),
 }) + "\\n");
@@ -102,7 +103,8 @@ function waitExit(child: ReturnType<typeof spawn>) {
 test("supervisor allowlists Ovis env and restarts five times, leaving a live degraded proxy", { timeout: 20_000 }, async (t) => {
   const f = image(t);
   const backoffs: number[] = [];
-  const service = await startFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), {
+  // the supervisor's own environment carries a wrong marker: the child's must still be the one the supervisor names
+  const service = await startFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FORK: "not-this-build", OVIS_FORK_TESTS_PRISTINE: "1", HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), {
     waitBackoff: async (ms) => { backoffs.push(ms); },
   });
   t.after(() => service.close());
@@ -112,7 +114,10 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   const runs = () => readFileSync(f.runs, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const [child] = runs();
   assert.deepEqual(child.keys, ["DO_NOT_TRACK", "HERDR_SOCKET", "HOME", "HOST", "LANG", "OVIS_REVISION", "OVIS_STATE_DIR", "OVIS_TELEMETRY",
-    "PATH", "PORT", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "HERDGATE_PROXY_SECRET_FILE"].sort());
+    "PATH", "PORT", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "HERDGATE_PROXY_SECRET_FILE", "HERDGATE_FORK"].sort());
+  // F3 item 2: the supervisor alone names the fork's profile in the child's environment, whatever its own says
+  assert.equal(child.fork, FORK_MARKER);
+  assert.notEqual("not-this-build", FORK_MARKER, "the supervisor's environment named another profile, and was not believed");
   assert.equal(child.cwd, f.ovis);
   assert.equal(child.state, f.ovisState);
   assert.equal(statSync(f.ovisState).mode & 0o777, 0o700);
