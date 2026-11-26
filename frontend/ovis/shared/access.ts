@@ -1,6 +1,11 @@
 import type { PortalSignIn } from "./portal.ts";
 
-export type AccessVia = "local" | "tailscale" | "device" | "token" | "open" | "portal" | "relay";
+/**
+ * How a request got in. `herdgate`: through Herdgate's proxy, which vouched for the request with the server's
+ * startup secret and named the role of its own session (server/access.ts `herdgateProof`); every way of
+ * Ovis's own gave way to it.
+ */
+export type AccessVia = "local" | "tailscale" | "device" | "token" | "open" | "portal" | "relay" | "herdgate";
 export type AccessRefusal = "other_user" | "pairing_required" | "token_required" | "locked" | "strict" | "tailnet_blocked";
 /** What a paired device may do: drive (type, answer, manage) or only watch. */
 export type DeviceRole = "drive" | "watch";

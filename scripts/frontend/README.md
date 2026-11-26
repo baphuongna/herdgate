@@ -25,6 +25,10 @@ manifest, use `node scripts/frontend/vendor-manifest.mjs manifest DIR`.
 `--check --reference` always checks the pristine `frontend/DIST-MANIFEST.sha256`.
 Once `frontend/PATCHED-FILES.txt` declares patches, the vendor build's `--check`
 uses `frontend/PATCHED-DIST-MANIFEST.sha256` instead (never overwrite the baseline).
+A patched source differs from the pin, so its dist differs too: record the patched
+build once in `PATCHED-DIST-MANIFEST.sha256`. `vendor-patches.mjs` accepts a source
+delta only when reversing the patch series on the working tree recovers the pinned
+hashes and re-applying it to the pinned bytes reproduces the working tree exactly.
 
 `$T/ovis-build.git` (`$T` = toolchain directory) is disposable metadata: the
 builder recreates it from the local mirror when absent. Do not remove it while

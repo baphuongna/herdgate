@@ -11,7 +11,7 @@ import type { HealthAuth, ObservedIngress, SecuritySummary, SessionSnapshot } fr
 import { DEFAULT_PORT } from "../shared/protocol.ts";
 import type { Machine } from "../shared/machines.ts";
 import { authClient, deviceAuthorizationValue, deviceCookieValue, bearerMatches, handleAuthRequest, isAuthenticated, isSecureRequest, parseCookies, presentedToken, presentedTokenHeld, recordPresentedTokenFailure, requiresAuth, unauthorizedJson } from "./auth.ts";
-import { bindScope, cameThroughProxy, decideAccess, decideMachineAccess, forwardingHeaders, inTailnet, isLoopbackAddress, isServeOwnerRequest, lanExposed, machineForwardingHeaders, observedIngress, ownerAccess } from "./access.ts";
+import { bindScope, cameThroughProxy, decideAccess, decideMachineAccess, forwardingHeaders, herdgateProof, inTailnet, isLoopbackAddress, isServeOwnerRequest, lanExposed, machineForwardingHeaders, observedIngress, ownerAccess } from "./access.ts";
 import { type DeviceStore, handleDeviceRequest, newStreamKey, streamCookie, streamKeys, type DeviceMatch } from "./devices.ts";
 import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts";
 import { handleSeenRequest, type SeenStore } from "./seen.ts";
@@ -256,6 +256,9 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
   const bridgePath = pathname === "/api/bridge" || pathname === "/api/session" || pathname === SESSION_HISTORY_PATH || pathname === SESSION_RESUME_PATH || pathname === "/api/agents" || pathname === "/api/agent-catalog" || pathname === INSTALL_PATH || pathname === SIGN_IN_PATH || pathname === "/api/agent/rename" || pathname === "/api/agent/commands" || pathname === "/api/integrations" || (pathname === "/api/system" && request.method === "GET") || pathname === "/api/usage/statusline" || pathname === "/api/plugins/actions" || pathname === "/api/plugin/action" || pathname.startsWith("/api/pane/") || pathname.startsWith("/api/workspace/") || pathname.startsWith("/api/worktree/") || pathname.startsWith("/api/tab/") || pathname === "/api/layout/ratio" || pathname.startsWith("/api/fs/") || pathname === "/ws" || bridgeUpdatePath || bridgeMovePath;
   const ip = relayPeer === undefined ? ctx.requestIP(request) : null;
   const loopback = ip !== null && isLoopbackAddress(ip.address);
+  // Herdgate's proxy is on loopback and vouches with the startup secret (server/access.ts herdgateProof): never asked of a relay
+  // peer, of the LAN HTTPS listener, or on the machine profile, whose rule of its own is decideMachineAccess
+  const herdgate = relayPeer === undefined && ctx.lanHttps !== true && options.profile !== "machine" ? herdgateProof({ loopback, headers: request.headers }) : undefined;
   const forwarded = relayPeer === undefined && cameThroughProxy(request.headers);
   const funnel = relayPeer === undefined && request.headers.has("tailscale-funnel-request");
   const tailscaleLogin = relayPeer === undefined ? request.headers.get("tailscale-user-login") : null;
@@ -301,6 +304,7 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
   };
   let access = options.profile === "machine" ? decideMachineAccess({ relayPeer, ownerSocket: ctx.ownerSocket === true, host: requestHost, forwarded: machineForwardingHeaders(request.headers) }) : decideAccess({
     relayPeer,
+    herdgate,
     ...requestShape,
     host: requestHost,
     tokenMatched,

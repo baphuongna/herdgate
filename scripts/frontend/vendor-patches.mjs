@@ -79,6 +79,16 @@ export function verifyVendor(frontend) {
     const restored = fileManifest(scratchImage);
     const expected = pristineText.split("\n").filter((line) => touched.has(line.slice(66))).map((line) => `${line}\n`).join("");
     assert.equal(restored, expected, "Reversing the patch series did not recover pristine source hashes");
+    // A patched path may differ from SOURCE-MANIFEST.txt only when re-applying the series to the pinned
+    // bytes reproduces the working tree exactly. The reversal above has just recovered those pinned bytes,
+    // so apply the series forward, the way UPSTREAM.md tells a re-importer to, and compare byte hashes.
+    for (const patch of patches) apply(["--whitespace=nowarn"], patch);
+    const reapplied = fileManifest(scratchImage);
+    for (const path of touched) {
+      const line = reapplied.split("\n").find((one) => one.slice(66) === path);
+      assert.ok(line, `The patch series did not reproduce ${path}`);
+      assert.equal(line.slice(0, 64), actual.get(path), `The patch series did not reproduce the patched bytes of ${path}`);
+    }
     return [...actual.keys()];
   } finally {
     rmSync(scratch, { recursive: true, force: true });
