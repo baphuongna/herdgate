@@ -1,0 +1,364 @@
+{
+  "phase": "F3 cloud cut",
+  "spec": "docs/specs/2026-11-26-ovis-f3-f5-delivery.md",
+  "at": "2026-11-26T13:34:46.488Z",
+  "commits": [
+    "d741f09 build(frontend): record the patched vendor dist after patch 0003",
+    "bfd0151 test(frontend): F3 legacy-state and runtime-projection proofs, fork dist manifest, smoke refusals",
+    "fd5dad8 feat(frontend): fork app bundle and worker under a build-time flag (patch 0003)",
+    "9684e11 fix(frontend): guard answers through http.ts, shell lane told by the server entry",
+    "c01b8e8 feat(frontend): fork profile and cloud-route retirement"
+  ],
+  "removalInventory": {
+    "groups": [
+      "auth",
+      "account",
+      "devices",
+      "relay",
+      "portal",
+      "telemetry",
+      "push",
+      "updates",
+      "access"
+    ],
+    "machineControls": [
+      "tailnet",
+      "address",
+      "ssh-candidates",
+      "relay",
+      "setup",
+      "settings",
+      "install",
+      "update-all",
+      "runtime"
+    ],
+    "other": [
+      "/api/herdr/update",
+      "/api/runtime/move{,/stop,/stop-all,/install}",
+      "/api/machines/<id>/… (not events, local)",
+      "/callback"
+    ]
+  },
+  "routeMatrix": {
+    "source": "controller probe: signed proxy, private fixtures, both roles; candidate at c01b8e8b (server side, unchanged since)",
+    "drive": {
+      "cases": 89,
+      "retiredNow410": 54,
+      "retiredNoStore": 54,
+      "retiredAlready410InBaseline": 0,
+      "retainedAndUnknown": 35,
+      "retainedUnchanged": 32,
+      "retainedChanged": [
+        "GET /api/machines/events machine=0",
+        "GET /api/machines/local/devices machine=1",
+        "GET /api/machines/local/runtime/move machine=1"
+      ],
+      "retainedChangedExplained": [
+        "GET /api/machines/events machine=0: 200 text/event-stream in both runs (the stream stays open; only the probe's read timeout note differs), as test/frontend-fork-profile.test.ts asserts",
+        "GET /api/machines/local/devices machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
+        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts"
+      ]
+    },
+    "watch": {
+      "cases": 89,
+      "retiredNow410": 54,
+      "retiredNoStore": 54,
+      "retiredAlready410InBaseline": 0,
+      "retainedAndUnknown": 35,
+      "retainedUnchanged": 32,
+      "retainedChanged": [
+        "GET /api/machines/events machine=0",
+        "GET /api/machines/local/devices machine=1",
+        "GET /api/machines/local/runtime/move machine=1"
+      ],
+      "retainedChangedExplained": [
+        "GET /api/machines/events machine=0: 200 text/event-stream in both runs (the stream stays open; only the probe's read timeout note differs), as test/frontend-fork-profile.test.ts asserts",
+        "GET /api/machines/local/devices machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts",
+        "GET /api/machines/local/runtime/move machine=1: the controller's probe itself errored on this case in the candidate run (status 0, \"probe-error\"); the alias rule is measured green for both roles in test/frontend-fork-profile.test.ts"
+      ]
+    }
+  },
+  "legacyState": {
+    "verdict": "passed",
+    "seededFiles": 42,
+    "changedAt60s": 0,
+    "added": 422,
+    "addedOutsideLocalProduct": [],
+    "removed": 0,
+    "modified": 0,
+    "canaryOpens": 0,
+    "canaryReads": 0,
+    "execs": [
+      "/home/bom/.cache/herdgate-console-toolchain/bun-bin/bun",
+      "/home/bom/source/herdgate-f3/frontend/ovis/crates/pty-sidecar/target/release/ovis-pty-sidecar",
+      "/usr/bin/gh",
+      "/usr/bin/infocmp",
+      "/usr/bin/node"
+    ],
+    "legacyHelpers": [],
+    "connects": {
+      "AF_INET": {
+        "loopback": 0,
+        "other": 0
+      },
+      "AF_INET6": {
+        "loopback": 0,
+        "other": 0
+      },
+      "unixOrOther": {
+        "AF_UNIX": 62
+      }
+    },
+    "listenerPids": 1,
+    "exitAfterSigtermMs": null,
+    "note": "under ptrace the SIGTERM drain did not complete within 6 s and SIGKILL closed the server; without strace both lanes exit on SIGTERM in about 2.1 s (measured separately)"
+  },
+  "chrome": {
+    "verdict": "passed",
+    "roles": {
+      "drive": {
+        "mount": {
+          "apiRequests": 13,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "interaction": {
+          "apiRequests": 10,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": null
+        },
+        "staleData": {
+          "apiRequests": 11,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "use": {
+          "apiRequests": 6,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": null
+        },
+        "warm": {
+          "apiRequests": 11,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "restart": {
+          "apiRequests": 12,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "localDataDrawn": {
+          "workspaces": 1,
+          "terminalRows": 50,
+          "warmWorkspaces": 1,
+          "useSeconds": 30,
+          "restarts": 1
+        },
+        "servedWorker": {
+          "forkMarker": true,
+          "identityHandler": true,
+          "skipWaiting": true,
+          "clientsClaim": true
+        },
+        "shell": {
+          "accountMeta": false,
+          "accountOrigin": false
+        },
+        "workerEvents": {
+          "build": "herdgate-fork",
+          "shown": 0,
+          "requests": 0
+        }
+      },
+      "watch": {
+        "mount": {
+          "apiRequests": 11,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "interaction": {
+          "apiRequests": 10,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": null
+        },
+        "staleData": {
+          "apiRequests": 9,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "use": {
+          "apiRequests": 6,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": null
+        },
+        "warm": {
+          "apiRequests": 11,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "restart": {
+          "apiRequests": 12,
+          "retiredRequests": 0,
+          "retiredAttempts": 0,
+          "nonOriginRequests": 0,
+          "exceptions": 0,
+          "drawn": true
+        },
+        "localDataDrawn": {
+          "workspaces": 1,
+          "terminalRows": 40,
+          "warmWorkspaces": 1,
+          "useSeconds": 30,
+          "restarts": 1
+        },
+        "servedWorker": {
+          "forkMarker": true,
+          "identityHandler": true,
+          "skipWaiting": true,
+          "clientsClaim": true
+        },
+        "shell": {
+          "accountMeta": false,
+          "accountOrigin": false
+        },
+        "workerEvents": {
+          "build": "herdgate-fork",
+          "shown": 0,
+          "requests": 0
+        }
+      }
+    },
+    "upgrade": {
+      "drawn": true,
+      "controlMs": 2308,
+      "retiredRequests": 0,
+      "nonOriginRequests": 0,
+      "exceptions": 0,
+      "upstreamWorkerBeforeControl": {
+        "build": "pristine",
+        "shown": 1,
+        "requests": [
+          "GET /api/push",
+          "GET /api/telemetry"
+        ]
+      }
+    }
+  },
+  "upstreamUnitPristineLane": {
+    "candidate": {
+      "testFiles": 1345,
+      "exit0": 1298,
+      "exitNonzero": 47,
+      "pass": 27572,
+      "fail": 167,
+      "skip": 388,
+      "failedFiles": 47
+    },
+    "baseline": {
+      "pass": 27424,
+      "fail": 286,
+      "skip": 256,
+      "failedFiles": 52
+    },
+    "explainedDeltas": [
+      "server/conventions.test.ts (fixed: jsonResponse injection)",
+      "server/static-encoding.test.ts (fixed: setShellLane)",
+      "server/seen-shutdown.test.ts (fail-closed by design; remote-PC bridge entry deferred to F6)",
+      "8 baseline failures were environment artifacts (bun off PATH, missing git fixtures)"
+    ]
+  },
+  "herdgateSuite": {
+    "tests": 523,
+    "pass": 516,
+    "fail": 1,
+    "skipped": 6,
+    "failed": [
+      "loop.status: state dir with state.json + a 30-line loop.log answers the capped shape"
+    ],
+    "note": "the one failure (loop-status-op) answers 6/6 alone and its file is untouched by this work: a 30 s RPC deadline under 4-way concurrency while Chrome, strace and builds ran"
+  },
+  "buildTests": {
+    "tests": 13,
+    "pass": 13,
+    "fail": 0,
+    "skipped": 0
+  },
+  "builds": {
+    "forkCheck": "a fresh --fork --check build matches FORK-DIST-MANIFEST.sha256",
+    "vendorCheck": "a fresh --check build matches PATCHED-DIST-MANIFEST.sha256 (recorded after 0003)",
+    "referenceCheck": "--reference --check matches DIST-MANIFEST.sha256: the pristine dist is untouched by the series",
+    "pristineSwJs": "byte-identical to the pin's (marker false)",
+    "pristineBootScript": "byte-identical theme-bootstrap (the regional redirect moved to its own module; same bytes)"
+  },
+  "runtimeProjection": {
+    "verdict": "passed",
+    "importsOfExcluded": [],
+    "statuses": {
+      "/": 200,
+      "/api/health": 200,
+      "/api/machines": 200,
+      "/api/session": 200,
+      "/api/preferences": 200,
+      "/api/agent-catalog": 200,
+      "/api/herdr-ui": 200,
+      "/sw.js": 200
+    },
+    "herdrProtocol": 22
+  },
+  "smoke": {
+    "refusals": [
+      {
+        "marker": "absent",
+        "exitCode": 1
+      },
+      {
+        "marker": "empty",
+        "exitCode": 1
+      }
+    ],
+    "underMarker": {
+      "health": 200,
+      "html": 200,
+      "herdrProtocol": 22,
+      "portClosed": true
+    }
+  },
+  "notRun": [
+    "the legacy-state proof ran with the host's loopback networking, not in its own offline network namespace (0 AF_INET/AF_INET6 connects were measured; all 62–74 connects were AF_UNIX to the Herdr socket)",
+    "a live watch on the operator's session (by spec, no live run in F3)",
+    "upstream unit baseline re-run on this host (the baseline numbers are the controller's recorded run)"
+  ]
+}

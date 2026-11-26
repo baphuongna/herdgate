@@ -20,6 +20,9 @@ scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # the fork's server re
 node scripts/frontend/acceptance.mjs                     # F2c: Chrome over CDP on two private Herdr fixtures
 node scripts/frontend/inventory.mjs                      # F2c: private filesystem, REST/RPC, CSP, PTY and systemd probes
 node scripts/frontend/f3-browser.mjs                     # F3: the fork's app in Chrome, both roles, and the worker upgrade
+node scripts/frontend/f3-legacy-state.mjs                # F3: the server alone under strace on seeded legacy canaries
+node scripts/frontend/f3-projection.mjs                  # F3: the image without relay/ and site/ boots and serves
+node scripts/frontend/f3-evidence.mjs                    # F3: counts-only index of the above into f3-cloud-cut.json
 ```
 
 ## Two lanes (F3)
@@ -103,3 +106,20 @@ under the fork's worker. It writes counts and route names only to
 retired route, any non-origin request, any uncaught exception, any defect line, a page
 not drawn, or a failed cleanup. `HERDGATE_FRONTEND_TEST_PRISTINE_DIST` names the
 pristine dist for the upgrade (default `/tmp/hg-f3/pristine-dist`).
+
+The legacy-state proof boots the fork's server alone, the way the supervisor
+starts it, under `strace -f` (`%file,read,execve,connect,listen`, `-s 0`: paths
+and counts, never data) with a disposable state and HOME seeded with 42 canary
+records under their upstream names (devices, account-*, relay identity, join
+notices, tailnet nodes, push, telemetry, `~/.ovis`, `~/.ssh/config`). It hashes
+the tree before, after 60 s, and after the stop; every `read` is attributed to
+its path through the `openat` descriptor table per process. It exits nonzero on
+any canary open or read, any legacy helper (`tailscale`, `ssh*`, updater,
+remote entry), any non-loopback `connect`, any changed seeded file, or an added
+file outside the local product records and Bun's own cache. The projection
+proof copies the image without `relay/` and `site/` (their `node_modules` and
+`dist` linked), checks that no file under `server/`, `shared/` or `src/` imports
+either, and boots the fork's server from the copy. Both write counts to
+`experiments/ovis-fork/evidence/f3-{legacy-state,projection}.json`; the Herdr
+socket is a private fixture's (`HERDR_TEST_LIVE=1` is refused).
+
