@@ -3,10 +3,19 @@
   "startingCommit": "795be14",
   "upstreamPin": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
   "runtime": { "node": "22.23.5", "bun": "1.4.4" },
+  "contract": {
+    "proxySecretEnv": "x-herdgate",
+    "proxyHeader": "x-herdgate-proxy",
+    "roleHeader": "x-herdgate-access",
+    "roleValues": ["drive", "watch"],
+    "secretShape": "64 hex",
+    "startInTests": "startFrontend(loadFrontendConfig(env), { readyTimeoutMs, waitBackoff })",
+    "proxyOnly": "startProxy({ port: 0, … })"
+  },
   "tests": {
     "red": { "fileFailures": 3, "reason": "Frontend modules did not yet exist", "log": "/tmp/hg-f2b-red.log" },
     "before": { "total": 469, "pass": 455, "fail": 0, "skip": 14, "exitCode": 0, "log": "/tmp/hg-f2b-baseline.log" },
-    "after": { "total": 491, "pass": 476, "fail": 0, "skip": 15, "exitCode": 0, "log": "/tmp/hg-f2b-full-tests.log" },
+    "after": { "total": 491, "pass": 476, "fail": 0, "skip": 15, "exitCode": 0, "note": "Original run without TEST_PI_BIN or TEST_HERDR_BIN; the full-suite log path is reused below for the review run." },
     "newDefaultSkip": "Real pinned Ovis integration requires HERDGATE_FRONTEND_TEST_OVIS_DIR and HERDGATE_FRONTEND_TEST_BUN.",
     "frontendWithOptIn": { "total": 22, "pass": 22, "fail": 0, "skip": 0, "log": "/tmp/hg-f2b-real.log" },
     "realOvis": {
@@ -24,6 +33,30 @@
       "afterExhaustion": { "upstreamHttpStatus": 502, "healthHttpStatus": 503, "healthStatus": "degraded" }
     }
   },
+  "reviewFollowUp": {
+    "base": "0b12010",
+    "before": { "source": "PM run on main with TEST_PI_BIN and TEST_HERDR_BIN", "total": 491, "pass": 490, "fail": 0, "skip": 1 },
+    "fullRunsWithDefaultAffinity": [
+      { "total": 493, "pass": 491, "fail": 1, "skip": 1, "failure": "Unchanged loop.status: no state dir test timed out waiting for its reply", "log": "/tmp/hg-f2b-review-first-suite.log" },
+      { "total": 493, "pass": 491, "fail": 1, "skip": 1, "failure": "Unchanged loop.status: deferredUntil test timed out waiting for its reply", "log": "/tmp/hg-f2b-review-second-suite.log" }
+    ],
+    "latestFullRun": {
+      "command": "taskset -c 0,1 npm test (with TEST_PI_BIN and TEST_HERDR_BIN)",
+      "total": 493, "pass": 491, "fail": 1, "skip": 1, "exitCode": 1,
+      "failure": "Unchanged loop.status: HERDR_LOOP_STATE_DIR wins test timed out waiting for its reply",
+      "skipReason": "Ovis opt-in env unset; covered by frontendWithOptIn", "log": "/tmp/hg-f2b-full-tests.log"
+    },
+    "baselineLoopReproduction": { "command": "node --test test/loop-status-op.test.ts", "source": "unmodified git archive of 0b12010", "timeoutReproducedOnAttempt": 4, "failure": "loop.status: deferredUntil; no reply in 30000ms", "log": "/tmp/hg-f2b-review-baseline-loop-repeat.log" },
+    "frontendWithOptIn": { "total": 24, "pass": 24, "fail": 0, "skip": 0, "log": "/tmp/hg-f2b-review-real.log" },
+    "schedulerFixture": { "clock": "fake monotonic millisecond clock", "resetAtMs": 60000, "observedBackoffsMs": [1000, 2000, 1000] },
+    "stderrFixture": { "maxTailBytes": 2048, "degradedLogCalls": 1, "rawStderrInHealthOrStatus": false },
+    "typeScript": {
+      "baselineDiagnostics": 209, "finalDiagnostics": 209, "repositoryExitCode": 2, "scopedExitCode": 0,
+      "baselineLog": "/tmp/hg-f2b-review-baseline-check.log", "finalLog": "/tmp/hg-f2b-review-check.log",
+      "comparison": "Byte-identical tsc output on the same worktree before/after follow-up."
+    },
+    "systemdUserVerify": { "exitCode": 0, "log": "/tmp/hg-f2b-review-unit.log", "unitInstalledOrStarted": false }
+  },
   "checks": {
     "npmRunCheck": {
       "baselineExitCode": 2, "baselineDiagnostics": 209, "baselineLog": "/tmp/hg-f2b-baseline-check.log",
@@ -35,14 +68,15 @@
     "dotenvIsolationProbe": { "exitCode": 0, "note": "Pinned Bun ignored a temporary .env with conflicting values while retaining the explicit child env key." }
   },
   "requestForwardingHeadersRemoved": [
-    "forwarded", "x-forwarded-*", "x-original-*", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"
+    "forwarded", "x-forwarded-*", "x-original-*", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request",
+    "cf-connecting-ip", "true-client-ip", "x-client-ip", "fly-client-ip", "x-envoy-external-address", "cdn-loop"
   ],
   "design": {
-    "supervisor": "The foreground Node CLI is the proxy process and launches Bun directly as bun --no-env-file server/index.ts, without a shell. The pinned Ovis startup line identifies the child listener before probing health; both listeners use 127.0.0.1. No child stdout/stderr is relayed. Exhausted retries retain the proxy.",
-    "access": "Preserve browser Host and Origin. Remove hop-by-hop and upstream forwarding headers, then overwrite Herdgate access/proxy headers and set x-forwarded-proto=https only for the configured public authority. x-herdr-machine and cf-access-* pass through. Real public ingress and enforcement of the role by Ovis are out of this phase (F4 and F2c respectively).",
-    "cookie": "Herdgate credentials live in RAM and are stripped before forwarding. Required login follows request authority. Default loopback needs no code; an HTML navigation obtains a local session so every WebSocket upgrade still requires a cookie. Public redeem uses CF-Connecting-IP when valid, then the peer IP; Cloudflare ingress is not configured in this phase.",
-    "control": "Private state directory 0700 and owner-verified Unix control.sock 0600; no persistent credential or port file. Both session sweeps and the control watchdog use a 2s interval.",
-    "scope": "No vendor image changes or deployment. Ovis owns its application CSP. Unit hardening directives ProtectHome and IPAddressDeny remain commented pending live measurement; packaging remains F7."
+    "supervisor": "The foreground Node CLI launches Bun directly as bun --no-env-file server/index.ts. The pinned Ovis startup line identifies the child listener before probing health; both listeners use 127.0.0.1. A monotonic ready window of 60 seconds replenishes the retry budget. Exhausted retries retain the proxy and log one in-memory stderr tail (up to 2048 bytes), dropping lines with 64 hex digits, x-herdgate, or oversized lines. Health/status do not expose raw child logs.",
+    "access": "Preserve browser Host and Origin. Strip hop-by-hop and forwarding metadata including upstream MACHINE_PROXY_HEADERS (client-supplied copies must not change machine access classification). Overwrite Herdgate access/proxy headers and set x-forwarded-proto=https only for the configured public authority. x-herdr-machine and cf-access-* pass through. Real public ingress and enforcement of the role by Ovis are out of this phase (F4 and F2c respectively).",
+    "cookie": "Herdgate credentials live in RAM and are stripped before forwarding. Required login follows request authority. Default loopback needs no code; only HTML navigations requesting text/html outside /api receive an automatic local session. Public redeem uses valid CF-Connecting-IP or the peer IP. F4 assumes cloudflared overwrites CF-Connecting-IP; verify that at rollout and do not trust a client-controlled copy. It is not forwarded to Ovis.",
+    "control": "Private state directory 0700 and owner-verified Unix control.sock 0600; OVIS_STATE_DIR is the separate 0700 ovis child directory. No persistent credential or port file. Status always prints JSON. Both session sweeps and the control watchdog use a 2s interval.",
+    "scope": "No vendor image changes or deployment. Ovis owns its application CSP. F2c must measure the live user unit with ProtectSystem=strict and ReadWritePaths, including state/bridge paths and XDG writes (or direct writable XDG paths into dedicated subdirectories under %S/herdgate/frontend). ProtectHome and IPAddressDeny remain commented pending live measurement; packaging remains F7."
   },
-  "acceptance": "Blocked only on the pre-existing repository-wide TypeScript check; the scoped check and F2b tests are green."
+  "acceptance": "Review findings implemented and verified; the PM TypeScript no-increase gate passes. A zero-fail full-suite run was not achieved in this follow-up: each run encountered an existing loop.status timeout, independently reproduced on the unmodified baseline."
 }
