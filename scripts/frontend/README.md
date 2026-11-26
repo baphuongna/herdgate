@@ -15,6 +15,8 @@ scripts/frontend/build-frontend.sh --check             # compare every file with
 scripts/frontend/build-frontend.sh --reference --out /tmp/ovis-reference-dist
 HERDGATE_FRONTEND_BUILD=1 node --test test/frontend-build.test.ts
 scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # only /api/health and / on an isolated loopback port
+node scripts/frontend/acceptance.mjs                     # F2c live acceptance: Chrome over CDP, real session watched, own session driven
+node scripts/frontend/inventory.mjs                      # F2c inventory: herdr-web-ui, worktree REST/RPC, CSP, PTY build, systemd-run
 ```
 
 `--out DIR` copies the result to a new or empty directory outside the vendor
@@ -47,6 +49,16 @@ cannot read checkout-specific flags. Source and toolchain are read-only mounts;
 only `node_modules/`, `dist/` and disposable `HOME`, `BUN_INSTALL`, `TMPDIR` are
 writable. On cancellation the builder stops and reaps the sandbox before removing
 partial outputs. Delete a stale `node_modules/` to trigger the pinned reinstall.
+
+The acceptance script drives a real Chrome through the proxy: the real Herdr
+session only with role `watch` (read-only CLI calls, no typing), every mutation on
+a private Herdr session with role `drive`. It writes
+`experiments/ovis-fork/evidence/f2c-acceptance.json` (counts, booleans, enums and
+the 17-row section 10 matrix) and keeps screenshots under `/tmp/hg-f2c` (0700).
+The inventory script measures what a real boot touches (`~/.config/herdr-web-ui`),
+the worktree REST/RPC split, the CSP with and without the proxy, the offline PTY
+sidecar build and what `systemd-run` would enforce; it writes
+`experiments/ovis-fork/evidence/f2c-inventory.json`.
 
 The smoke boots the vendored server with disposable HOME/state and no network
 other than its private loopback. It gets `/api/health` and `/`, reports only their
