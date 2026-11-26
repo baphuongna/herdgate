@@ -102,7 +102,7 @@ Trình duyệt / điện thoại / Herdr App
 Upstream phân loại ở một chỗ (`server/access.ts`, dòng 293–328): `relayPeer → token → device → portal → tailscale → loopback&&!forwarded → none/pairing_required`. Bản sửa:
 
 - Thêm `via: "herdgate"` vào union `AccessVia` (và `HealthInfo.auth.via` ở `shared/protocol.ts` nếu là union literal — kiểm ở F2).
-- Nhánh mới **đứng sau** nhánh loopback: chỉ tin header `x-herdgate-access` khi kết nối là loopback **và** mang bí mật proxy sinh mỗi lần khởi service (`x-herdgate-proxy: <random 32 B>`, chỉ proxy và server biết) → `{level:"full", via:"herdgate", role}`. Mọi nhánh pairing/device/token/portal/relay/tailscale vẫn giữ nguyên (không gọi tới sau khi cắt ở F3).
+- Nhánh mới đặt **ngay trước** nhánh `if (input.loopback && !input.forwarded) → local/drive` trong `decideAccess` (đo 26/11: proxy nối từ loopback và đã bỏ header forwarding nên nếu đặt sau nhánh đó sẽ không bao giờ tới; ở chế độ public host request mang `x-forwarded-proto` nên nhánh mới cũng không được phụ thuộc cờ `forwarded`). Chỉ tin header `x-herdgate-access` khi kết nối là loopback **và** mang bí mật proxy sinh mỗi lần khởi service (`x-herdgate-proxy`, chỉ proxy và server biết) → `{level:"full", via:"herdgate", role}`. Vite build không kiểm tra kiểu, nên bản sửa phải chạy typecheck của upstream để bắt map exhaustive phía `src/` (ví dụ `ConnectionRouteMark`). Mọi nhánh pairing/device/token/portal/relay/tailscale vẫn giữ nguyên (không gọi tới sau khi cắt ở F3).
 - Vai `watch` dùng đúng cơ chế của upstream (`role-ack.mode:"observe"`, đã đo ở F1) — Herdgate không tự che nút.
 
 ### 3.4 Mạng và egress
@@ -174,7 +174,7 @@ Số ở cột "FE" là số cặp (helper, đường dẫn) phía frontend gọ
 
 | # | Tệp | Nội dung | Test chứng minh |
 |---|---|---|---|
-| P1 (F2c) | `server/access.ts` (+ `shared/protocol.ts` nếu cần) | nhánh `via:"herdgate"` từ header tin cậy + bí mật proxy, đặt ngay sau nhánh loopback và **không phụ thuộc `forwarded`**; lưu `frontend/patches/0001-*.patch`, ghi `PATCHED-FILES.txt` | unit (phân loại) + qua proxy: `health.auth.via === "herdgate"`, `role-ack.mode === "observe"` ở `watch`, frame `input/keys` → `error read_only` |
+| P1 (F2c) | `server/access.ts` (+ `shared/protocol.ts` nếu cần) | nhánh `via:"herdgate"` từ header tin cậy + bí mật proxy, đặt **ngay trước** nhánh `loopback && !forwarded → local/drive` (proxy nối từ loopback không forwarding nên đặt sau sẽ không bao giờ tới) và **không phụ thuộc `forwarded`** (public host có `x-forwarded-proto`); lưu `frontend/patches/0001-*.patch`, ghi `PATCHED-FILES.txt` | unit (phân loại) + qua proxy: `health.auth.via === "herdgate"`, `role-ack.mode === "observe"` ở `watch`, frame `input/keys` → `error read_only` |
 | P2 | một điểm chặn định tuyến (F3) | nhóm đã bỏ → `410` | test từng nhóm × phương thức; CDP: 0 request tới nhóm đã bỏ |
 | P3 | FE Settings/Sidebar (F3, kiểm kê file chính xác trước khi sửa) | ẩn Account/Devices/Relay/Updates/Push/Telemetry/Add PC | screenshot + DOM không còn điều khiển; bundle diff chỉ ở chunk chứa file đã sửa |
 | P4 | xóa mã đã bỏ (F7, sau khi P2 ổn định qua 1 re-pin) | giảm bề mặt | suite upstream còn xanh cho phần giữ |
