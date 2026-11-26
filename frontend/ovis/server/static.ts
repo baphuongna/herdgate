@@ -9,7 +9,6 @@ import type { BunFile } from "bun";
 import { existsSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { accountServiceOrigin, CSP_DIRECTIVES, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy } from "../shared/web-policy.ts";
-import { forkLane } from "./fork.ts";
 import { ASSETS } from "./entries.ts";
 
 export { accountServiceOrigin, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy };
@@ -59,6 +58,16 @@ export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.join("; ");
 /** A host name or bracketed IPv6 address, nothing that could end or add a directive. */
 const FRAMEABLE_HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/i;
 
+/**
+ * Herdgate's local-only profile (server/fork.ts), as the server's entry tells the shell: `createServer` sets it once from
+ * the lane it decided, before any request. This module imports nothing of the fork (upstream's own tests copy it alone),
+ * and with nothing set it serves the shell as upstream does.
+ */
+let shellLane: "herdgate" | undefined;
+export function setShellLane(lane: "herdgate" | undefined): void {
+  shellLane = lane;
+}
+
 /** The policy for a request from `origin` (requestOrigin): its host's other ports may be framed. */
 export function contentSecurityPolicy(origin?: string): string {
   let host: string | null = null;
@@ -68,8 +77,8 @@ export function contentSecurityPolicy(origin?: string): string {
     host = null;
   }
   const frameable = host !== null && FRAMEABLE_HOST.test(host);
-  // Herdgate's local-only profile has no account service: no origin of it is admitted (server/fork.ts)
-  const account = forkLane() === "herdgate" ? null : accountServiceOrigin();
+  // Herdgate's local-only profile has no account service: no origin of it is admitted (setShellLane, server/index.ts)
+  const account = shellLane === "herdgate" ? null : accountServiceOrigin();
   return CSP_DIRECTIVES.map((directive) => {
     if (directive === "frame-src 'self'" && frameable) return `frame-src 'self' http://${host}:* https://${host}:*`;
     if (directive === "connect-src 'self'" && account !== null) return `connect-src 'self' ${account}`;
@@ -145,7 +154,7 @@ export function renameShell(html: string, name: string): string {
  * none when the account is off. The hosted shell's `ovis-account-service` is another meta.
  */
 export function accountShell(html: string): string {
-  const origin = forkLane() === "herdgate" ? null : accountServiceOrigin();
+  const origin = shellLane === "herdgate" ? null : accountServiceOrigin();
   return origin === null ? html : html.replace("</head>", `<meta name="ovis-pc-account-service" content="${origin}" />\n</head>`);
 }
 

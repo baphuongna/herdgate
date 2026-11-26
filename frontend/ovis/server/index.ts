@@ -111,6 +111,7 @@ import { knownSecrets } from "./memory/secrets.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
 import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
+import { setShellLane } from "./static.ts";
 import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
 import { PiSessionReader } from "./pi-session-metadata.ts";
 import { HerdrSidebarConfig, herdrConfigPath, snapshotWithoutHiddenTokens } from "./herdr-sidebar.ts";
@@ -288,6 +289,8 @@ export function createServer(
   // under it a caller asks for no cloud or remote-PC service
   const lane = forkEntry(provided);
   const herdgate = lane === "herdgate";
+  // the shell (static.ts) serves no account service origin under the profile: told here, as this is the one place the lane is decided
+  setShellLane(herdgate ? "herdgate" : undefined);
   // resolved once: a merge can give the old dir files of its own, after which resolving again could name the other dir
   const stateDir = provided.stateDir ?? defaultStateDir();
   // a second look for the profile's marker (serve() looked before anything else), before anything here reads the

@@ -74,8 +74,12 @@ console.log(JSON.stringify({ first, again, lane: forkLane() }));
 test("fork removal guard: the retired set answers 410 removed_in_herdgate, every method, no-store", async () => {
   // the dispatch's own rule (server/machine-security.ts sameOrigin): a same-origin page, or a read with no Origin at all
   const sameOrigin = (request: Request) => !request.headers.has("origin") || request.headers.get("sec-fetch-site") === "same-origin";
+  // server/http.ts jsonResponse, as the pin spells it (the module itself loads under Bun alone)
+  const jsonResponse = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
+  const rules = { sameOrigin, jsonResponse };
   const ask = (method: string, path: string, headers: Record<string, string> = {}) => {
-    const response = removedRoute(new Request(`http://127.0.0.1${path}`, { method, headers }), path, "herdgate", { sameOrigin });
+    const response = removedRoute(new Request(`http://127.0.0.1${path}`, { method, headers }), path, "herdgate", rules);
     assert.ok(response, `${method} ${path} is retired`);
     return response;
   };
@@ -88,7 +92,7 @@ test("fork removal guard: the retired set answers 410 removed_in_herdgate, every
       }
     }
     // a trailing slash is not a route at all (upstream's not_found comes first), never a 410
-    assert.equal(removedRoute(new Request(`http://127.0.0.1/api/${group}/`), `/api/${group}/`, "herdgate")?.status, 404);
+    assert.equal(removedRoute(new Request(`http://127.0.0.1/api/${group}/`), `/api/${group}/`, "herdgate", { jsonResponse })?.status, 404);
   }
   const retired = ["/api/herdr/update", "/api/herdr/update/x", "/api/runtime/move", "/api/runtime/move/install", "/api/machines/tailnet", "/api/machines/tailnet/x", "/api/machines/address",
     "/api/machines/ssh-candidates", "/api/machines/relay/account/pair", "/api/machines/setup", "/api/machines/0123456789abcdef/session", "/api/machines/0123456789abcdef/agent/start",
@@ -104,30 +108,30 @@ test("fork removal guard: the retired set answers 410 removed_in_herdgate, every
   const codeOf = async (response: Response) => ((JSON.parse(await response.text()) as Json).error as Json).code;
   assert.equal(ask("GET", "/api/machines/local/auth").status, 410, "a read with no Origin at all, as upstream's event stream");
   assert.equal(ask("GET", "/api/machines/local/auth", page).status, 410);
-  const crossSite = removedRoute(new Request("http://127.0.0.1/api/machines/local/auth", { headers: { origin: "http://evil.test", "sec-fetch-site": "cross-site" } }), "/api/machines/local/auth", "herdgate", { sameOrigin });
+  const crossSite = removedRoute(new Request("http://127.0.0.1/api/machines/local/auth", { headers: { origin: "http://evil.test", "sec-fetch-site": "cross-site" } }), "/api/machines/local/auth", "herdgate", rules);
   assert.equal(crossSite?.status, 403, "another page");
   assert.equal(await codeOf(crossSite!), "invalid_origin");
-  const noMarker = removedRoute(new Request("http://127.0.0.1/api/machines/local/auth", { method: "POST", headers: page }), "/api/machines/local/auth", "herdgate", { sameOrigin });
+  const noMarker = removedRoute(new Request("http://127.0.0.1/api/machines/local/auth", { method: "POST", headers: page }), "/api/machines/local/auth", "herdgate", rules);
   assert.equal(noMarker?.status, 403, "a write without the app's marker");
   assert.equal(await codeOf(noMarker!), "invalid_machine_request");
   assert.equal(ask("GET", "/api/machines/local/auth/", page).status, 404, "an empty segment is not a route, before the 410");
   // the alias of a retained route keeps its upstream answer (null: dispatch continues)
-  assert.equal(removedRoute(new Request("http://127.0.0.1/api/machines/local/session", { headers: page }), "/api/machines/local/session", "herdgate", { sameOrigin }), null);
+  assert.equal(removedRoute(new Request("http://127.0.0.1/api/machines/local/session", { headers: page }), "/api/machines/local/session", "herdgate", rules), null);
   // a caller with no origin rule to hand judges no alias: the dispatch's own checks stand
-  assert.equal(removedRoute(new Request("http://127.0.0.1/api/machines/local/auth"), "/api/machines/local/auth", "herdgate"), null);
+  assert.equal(removedRoute(new Request("http://127.0.0.1/api/machines/local/auth"), "/api/machines/local/auth", "herdgate", { jsonResponse }), null);
   // non-canonical spellings of a retired path are the existing not_found (the controller's pristine baseline), never
   // 410: the canonical check comes first
   for (const path of ["/api/account/", "/api//account", "/api/account%2F", "/api/%2Faccount", "/api/machines/local//auth", "/api/machines/local/auth/"]) {
-    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", { sameOrigin })?.status, 404, path);
+    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", rules)?.status, 404, path);
   }
   // an encoded segment is not the retired path at all (segment boundaries only), and the pristine build answers it
   // not_found itself: the guard stands aside so that answer is kept (the integration test measures it through the proxy)
   for (const path of ["/api/%61ccount", "//api/account", "/api/machines/local/%61ccount"]) {
     assert.equal(retiredPath(path), false, path);
-    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", { sameOrigin }), null, path);
+    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", rules), null, path);
   }
-  assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", "pristine"), null, "the pristine lane has upstream behavior");
-  assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", undefined), null, "no lane decided: upstream behavior");
+  assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", "pristine", rules), null, "the pristine lane has upstream behavior");
+  assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", undefined, rules), null, "no lane decided: upstream behavior");
 });
 
 test("fork removal guard (integration): through the proxy, watch and drive alike, retired routes answer 410 and retained routes keep upstream behavior", {

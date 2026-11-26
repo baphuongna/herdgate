@@ -62,7 +62,7 @@ index 41e04af..54a3d1d 100644
    if (machines && capabilities().machines) machines.watchHcMachines(() => listHcMachines(coreConnection()), (machine, signal) => startMachineBridge(machine, options.stateDir ?? defaultStateDir(), signal));
  
 diff --git a/frontend/ovis/server/dispatch.ts b/frontend/ovis/server/dispatch.ts
-index 31191cf..076d9f4 100644
+index 31191cf..34d9672 100644
 --- a/frontend/ovis/server/dispatch.ts
 +++ b/frontend/ovis/server/dispatch.ts
 @@ -17,6 +17,7 @@ import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts
@@ -78,7 +78,7 @@ index 31191cf..076d9f4 100644
    }
    return compressResponse(request, await (async (): Promise<Response | undefined> => {
 +  // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
-+  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin });
++  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin, jsonResponse });
 +  if (removed !== null) return removed;
    const url = new URL(request.url);
    let { pathname } = url;
@@ -416,10 +416,10 @@ index 0000000..69f158a
 +}
 diff --git a/frontend/ovis/server/fork.ts b/frontend/ovis/server/fork.ts
 new file mode 100644
-index 0000000..ad4466e
+index 0000000..df75e3f
 --- /dev/null
 +++ b/frontend/ovis/server/fork.ts
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,385 @@
 +/**
 + * Herdgate's local-only profile of the Ovis server (spec 2026-11-26-ovis-f3-f5-delivery.md, F3).
 + *
@@ -759,10 +759,13 @@ index 0000000..ad4466e
 + * upstream answer, retained and unknown alike. (A dot segment is normalized by Bun before any handler, so `/api/./x`
 + * is `/api/x`.) The matrix, measured on the pristine build and matched here: test/frontend-fork-profile.test.ts.
 + */
-+export function removedRoute(request: Request, pathname: string, lane: ForkLane | undefined = forkLane(), rules: GuardRules = {}): Response | null {
++export function removedRoute(request: Request, pathname: string, lane: ForkLane | undefined, rules: GuardRules): Response | null {
 +  if (lane !== "herdgate") return null;
 +  const method = request.method.toUpperCase();
 +  const nonCanonical = rules.nonCanonicalPath ?? nonCanonicalPath;
++  const json = rules.jsonResponse;
++  const notFound = (): Response => json({ error: { code: "not_found", message: "not found" } }, 404);
++  const refused = (code: string, message: string): Response => json({ error: { code, message } }, 403);
 +  if (pathname.startsWith(LOCAL_ALIAS)) {
 +    // upstream's own checks for the alias (server/machine-api.ts handleMachineRequest), in its order: same origin, an
 +    // empty segment, then the app's marker on anything but a read; then its canonical path is judged. With no origin
@@ -772,50 +775,51 @@ index 0000000..ad4466e
 +    const canonical = `/api/${pathname.slice(LOCAL_ALIAS.length)}`;
 +    if (nonCanonical(pathname)) return notFound();
 +    if (!["GET", "HEAD"].includes(method) && request.headers.get("x-herdr-machine") !== "1") return refused("invalid_machine_request", "Use PC controls from this app");
-+    return retiredPath(canonical) ? removed(method, pathname) : null;
++    return retiredPath(canonical) ? removed(method, pathname, json) : null;
 +  }
 +  // an empty segment or an encoded separator is no route (upstream's not_found, measured on the pristine build for every
 +  // spelling of a retired path): answered here so it comes before any 410, and the same for a retained path
 +  if (pathname.startsWith("/api/") && nonCanonical(pathname)) return notFound();
-+  return retiredPath(pathname) ? removed(method, pathname) : null;
++  return retiredPath(pathname) ? removed(method, pathname, json) : null;
 +}
 +
-+/** What the guard borrows from the dispatch it stands before: the same rules, so a retired path is judged as upstream judges any. */
++function removed(method: string, pathname: string, json: GuardRules["jsonResponse"]): Response {
++  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
++}
++
++/**
++ * What the guard borrows from the dispatch it stands before: the same rules and the same JSON answers, so a retired path
++ * is judged and answered as upstream judges and answers any. This module imports nothing of the server as a value (it must
++ * load under Node's strip-only TypeScript too), so the one caller, `handleRequest`, hands these in.
++ */
 +export interface GuardRules {
-+  /** server/machine-security.ts `sameOrigin` */
++  /** server/machine-security.ts `sameOrigin`; absent, no alias is judged (the dispatch's own checks stand) */
 +  sameOrigin?: (request: Request) => boolean;
 +  /** server/machine-api.ts `nonCanonicalPath` (the same rule is inlined below for a caller that has none) */
 +  nonCanonicalPath?: (pathname: string) => boolean;
++  /** server/http.ts `jsonResponse`: every answer of the guard is built with it */
++  jsonResponse: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
 +}
 +
 +/** server/machine-api.ts `nonCanonicalPath`, as the pin spells it: an empty segment, or an encoded separator. */
 +export function nonCanonicalPath(pathname: string): boolean {
 +  return pathname.includes("//") || (pathname.length > 1 && pathname.endsWith("/")) || /%2f|%5c/i.test(pathname);
 +}
-+
-+function json(body: unknown, status: number, headers: Record<string, string> = {}): Response {
-+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
-+}
-+const notFound = (): Response => json({ error: { code: "not_found", message: "not found" } }, 404);
-+const refused = (code: string, message: string): Response => json({ error: { code, message } }, 403);
-+
-+function removed(method: string, pathname: string): Response {
-+  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
-+}
 diff --git a/frontend/ovis/server/index.ts b/frontend/ovis/server/index.ts
-index 731d66d..5eac833 100644
+index 731d66d..16e27e4 100644
 --- a/frontend/ovis/server/index.ts
 +++ b/frontend/ovis/server/index.ts
-@@ -110,6 +110,8 @@ import { projectKeyOf } from "./memory/project-key.ts";
+@@ -110,6 +110,9 @@ import { projectKeyOf } from "./memory/project-key.ts";
  import { knownSecrets } from "./memory/secrets.ts";
  import { MemoryStore } from "./memory/store.ts";
  import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
 +import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
++import { setShellLane } from "./static.ts";
 +import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
  import { PiSessionReader } from "./pi-session-metadata.ts";
  import { HerdrSidebarConfig, herdrConfigPath, snapshotWithoutHiddenTokens } from "./herdr-sidebar.ts";
  import { closeCodexDaemonSources } from "./codex-daemon.ts";
-@@ -282,6 +284,10 @@ export function createServer(
+@@ -282,6 +285,12 @@ export function createServer(
      agentDetector?: AgentDetector;
    } = {},
  ): ServerInstance {
@@ -823,10 +827,12 @@ index 731d66d..5eac833 100644
 +  // under it a caller asks for no cloud or remote-PC service
 +  const lane = forkEntry(provided);
 +  const herdgate = lane === "herdgate";
++  // the shell (static.ts) serves no account service origin under the profile: told here, as this is the one place the lane is decided
++  setShellLane(herdgate ? "herdgate" : undefined);
    // resolved once: a merge can give the old dir files of its own, after which resolving again could name the other dir
    const stateDir = provided.stateDir ?? defaultStateDir();
    // a second look for the profile's marker (serve() looked before anything else), before anything here reads the
-@@ -309,7 +315,7 @@ export function createServer(
+@@ -309,7 +318,7 @@ export function createServer(
    /** Empty token = gate disabled; every route then behaves exactly as it did before auth existed. */
    const token = options.token ?? process.env["OVIS_TOKEN"] ?? "";
    /** paired devices (server/devices.ts) and the PC's Tailscale login: the two ways in besides the token and this PC itself */
@@ -835,7 +841,7 @@ index 731d66d..5eac833 100644
    // A PC that is pinned to its account's signed list follows it whatever this start is told: the pin is one-way, and
    // with Step 2's parts left out nothing here would know of it, so a member's word could add a device the list does
    // not hold. Its own folder's pin, or its sibling folder's, turns them on
-@@ -320,9 +326,10 @@ export function createServer(
+@@ -320,9 +329,10 @@ export function createServer(
    const ownSibling = typeof provided.siblingStateDir === "string" && sameIdentity(provided.siblingStateDir) ? provided.siblingStateDir : null;
    // so does the word that the list removed this PC under the relay identity it has: with Step 2's parts left out
    // nothing would keep it, and a pairing that stayed could link the PC back into that account
@@ -849,7 +855,7 @@ index 731d66d..5eac833 100644
    if (pinnedHere && !askedOpensAll) console.warn(removedHere ? "[account] this PC's account removed it by its signed list, so it keeps to that although Step 2 is turned off here"
      : "[account] this PC is pinned to its account's signed list, so it follows the list although Step 2 is turned off here");
    const opensAll = askedOpensAll || pinnedHere;
-@@ -340,7 +347,7 @@ export function createServer(
+@@ -340,7 +350,7 @@ export function createServer(
    // behind the rows it numbered, the start is blocked as a merge that could not be made blocks it, and writes nothing
    // to either folder (no merge, fold, repair or legacy pass) until the damage is repaired (S19, S29)
    const damage = (dir: string) => checkedOrder(dir).strict;
@@ -858,7 +864,7 @@ index 731d66d..5eac833 100644
    // a binding is trusted only once the sibling folder's clears are read: a cleared bind_id never stands again (P12, T59)
    if (pcAccount !== null && sibling && damaged === null) pcAccount.takeSibling(sibling);
    // A folder whose other folder holds a pin it does not hold itself is closed by that look (takeSibling), before
-@@ -388,7 +395,7 @@ export function createServer(
+@@ -388,7 +398,7 @@ export function createServer(
      try { tailnetMerge = mergeTailnetNodes(stateDir, sibling); }
      catch (error) { tailnetMerge = `cannot merge the tailnet nodes of ${sibling}: ${error instanceof Error ? error.message : String(error)}`; }
    }
@@ -867,7 +873,7 @@ index 731d66d..5eac833 100644
    const removals = opensAll ? RemovalEvidence.open(stateDir, safetyLog) : null;
    // the journal's first entry makes the safety log too, so a journal never stands without its log (P24)
    const journal = opensAll ? DeviceJournal.open(stateDir, () => safetyLog?.ensureFile()) : null;
-@@ -425,18 +432,19 @@ export function createServer(
+@@ -425,18 +435,19 @@ export function createServer(
      // a row that goes and comes back between two of the record's own steps is not taken for one that stayed
      rowsWritten: () => { opened.witness?.step(); },
    }) : null;
@@ -890,7 +896,7 @@ index 731d66d..5eac833 100644
    // for how long this PC has let each key of its account in: it only records, and nothing decides by it yet (witness.ts)
    const accountWitness = opened.witness = pcAccount === null || accountRows === null ? null : new AccountWitness({
      stateDir,
-@@ -511,8 +519,9 @@ export function createServer(
+@@ -511,8 +522,9 @@ export function createServer(
      now: () => Date.now(),
      pollMs: options.accountListAddPollMs,
    });
@@ -902,7 +908,7 @@ index 731d66d..5eac833 100644
      pendingPath: join(stateDir, "account-pending.json"), completionPath: join(stateDir, "account-completion.json"), holds: accountHolds,
      ...(opensAll ? { snapshot: { account: () => devices.account(), ports: (readmission?: Readmission) => readPorts?.(readmission) ?? null, used: () => accountRows?.store()?.usedReport() ?? [] } } : {}),
      devices, identity: () => ovisRelay.currentIdentity(), ...(accountList ? { list: accountList } : {}),
-@@ -596,10 +605,11 @@ export function createServer(
+@@ -596,10 +608,11 @@ export function createServer(
    const voice = options.voice ?? new VoiceService({ stateDir, env: process.env, fetch });
    /** a login named here is taken as it is: a tagged node has none of its own to read (OVIS_TAILSCALE_OWNER) */
    const namedOwner = options.tailscaleOwner !== undefined ? options.tailscaleOwner : process.env["OVIS_TAILSCALE_OWNER"]?.trim() || undefined;
@@ -916,7 +922,7 @@ index 731d66d..5eac833 100644
      // a login is let in only at this PC's tailnet name or address (access.ts), so a named owner still reads them
      if (namedOwner !== undefined) return { ...(grantPath ? await tailnet.freshIdentity(host) : loginPath ? await tailnet.loginIdentity() : { soleLogin: null, dnsName: null, tailnetIp: null }), owner: namedOwner, tagged: false };
      return grantPath ? tailnet.freshIdentity(host) : loginPath ? tailnet.loginIdentity() : tailnet.identity();
-@@ -792,7 +802,7 @@ export function createServer(
+@@ -792,7 +805,7 @@ export function createServer(
    // A server started with Step 2 off follows no list. Another Ovis on this folder may pin the PC meanwhile: this one
    // looks at the file every few seconds (it reads it only when it changed) and then closes its account part
    let pinFile: string | null = null;
@@ -925,7 +931,7 @@ index 731d66d..5eac833 100644
      let stamp: string | null = null;
      try { const { mtimeMs, size } = statSync(join(stateDir, ADMISSION_FILE)); stamp = `${mtimeMs} ${size}`; } catch { return; }
      if (stamp === pinFile) return;
-@@ -847,7 +857,7 @@ export function createServer(
+@@ -847,7 +860,7 @@ export function createServer(
      },
      removalsPending: () => devices.pendingLockRemovals().length > 0,
    } }) : undefined;
@@ -934,7 +940,7 @@ index 731d66d..5eac833 100644
    const catchUp = accountCatchUp.gate;
    const accountOrder = safetyLog !== null ? AccountOrder.open(stateDir) : null;
    devices.attachAccountOrder(accountOrder, serverIdNow);
-@@ -879,7 +889,7 @@ export function createServer(
+@@ -879,7 +892,7 @@ export function createServer(
        switchRuntime: () => { const answer = options.runtimeService!.request("herdr-core"); return answer.ok ? null : answer.message; },
        ...(options.herdrCoreInstaller ? { installer: options.herdrCoreInstaller } : {}),
      }) : null,
@@ -943,7 +949,7 @@ index 731d66d..5eac833 100644
      get localConfirms() { return devices.screenApprovalActive() ? localConfirms : undefined; },
      get pendingRedemptions() { return devices.screenApprovalActive() ? pendingRedemptions : undefined; },
      get keyProofPairings() { return devices.screenApprovalActive() ? keyProofPairings : undefined; },
-@@ -1034,10 +1044,26 @@ export function createServer(
+@@ -1034,10 +1047,26 @@ export function createServer(
    };
  }
  
@@ -970,7 +976,7 @@ index 731d66d..5eac833 100644
    if (profile && !fleetPreview()) {
      console.error("The machine profile is a preview and was not started; set OVIS_PREVIEW=fleet beside OVIS_PROFILE=machine to start it.");
      process.exit(1);
-@@ -1065,9 +1091,10 @@ export async function serve(): Promise<void> {
+@@ -1065,9 +1094,10 @@ export async function serve(): Promise<void> {
        process.exit(1);
      }
    }
@@ -983,7 +989,7 @@ index 731d66d..5eac833 100644
    // resolved once, for the same reason as in createServer
    const stateDir = ownership?.stateDir ?? defaultStateDir();
    if (!profile && fleetPreview() && process.platform !== "win32") {
-@@ -1121,22 +1148,23 @@ export async function serve(): Promise<void> {
+@@ -1121,22 +1151,23 @@ export async function serve(): Promise<void> {
      console.error(`Ovis cannot start: ${err instanceof Error ? err.message : String(err)}.`);
      process.exit(1);
    }
@@ -1017,7 +1023,7 @@ index 731d66d..5eac833 100644
        ...(lanConfig !== null && !("error" in lanConfig) ? { lanHttps: lanConfig } : {}) });
      ownership?.listening(instance.port, instance.hostname);
      if (profile) {
-@@ -1175,14 +1203,14 @@ export async function serve(): Promise<void> {
+@@ -1175,14 +1206,14 @@ export async function serve(): Promise<void> {
      try { clearDesktopListener = recordDesktopListener(desktopRecord, process.pid); }
      catch (error) { console.error("Cannot record the desktop listener:", error); }
    }
@@ -1034,7 +1040,7 @@ index 731d66d..5eac833 100644
      // the supervisor kills a server 6 s after SIGTERM (server/supervisor.ts): what the drain has not saved by
      // SHUTDOWN_DRAIN_MS the browser sends again, as its request then fails
      let drainTimer: ReturnType<typeof setTimeout> | undefined;
-@@ -1193,7 +1221,7 @@ export async function serve(): Promise<void> {
+@@ -1193,7 +1224,7 @@ export async function serve(): Promise<void> {
      // Attach sidecars need ~1.2s to release herdr's exclusive client slot; Portal unregisters from
      // its relay, and the pipes it logs to must outlive it
      // herdr-core's adapter answers what the stopping server still asks meanwhile
@@ -1083,33 +1089,42 @@ index 89de447..105d8aa 100644
      void this.refreshLocal();
      this.localTimer = setInterval(() => void this.refreshLocal(), 5000);
 diff --git a/frontend/ovis/server/static.ts b/frontend/ovis/server/static.ts
-index 8b50849..82d7699 100644
+index 8b50849..0830863 100644
 --- a/frontend/ovis/server/static.ts
 +++ b/frontend/ovis/server/static.ts
-@@ -9,6 +9,7 @@ import type { BunFile } from "bun";
- import { existsSync } from "node:fs";
- import { join, normalize } from "node:path";
- import { accountServiceOrigin, CSP_DIRECTIVES, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy } from "../shared/web-policy.ts";
-+import { forkLane } from "./fork.ts";
- import { ASSETS } from "./entries.ts";
+@@ -58,6 +58,16 @@ export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.join("; ");
+ /** A host name or bracketed IPv6 address, nothing that could end or add a directive. */
+ const FRAMEABLE_HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/i;
  
- export { accountServiceOrigin, DEFAULT_ACCOUNT_SERVICE, IMMUTABLE_CACHE, REVALIDATE, shellContentSecurityPolicy };
-@@ -67,7 +68,8 @@ export function contentSecurityPolicy(origin?: string): string {
++/**
++ * Herdgate's local-only profile (server/fork.ts), as the server's entry tells the shell: `createServer` sets it once from
++ * the lane it decided, before any request. This module imports nothing of the fork (upstream's own tests copy it alone),
++ * and with nothing set it serves the shell as upstream does.
++ */
++let shellLane: "herdgate" | undefined;
++export function setShellLane(lane: "herdgate" | undefined): void {
++  shellLane = lane;
++}
++
+ /** The policy for a request from `origin` (requestOrigin): its host's other ports may be framed. */
+ export function contentSecurityPolicy(origin?: string): string {
+   let host: string | null = null;
+@@ -67,7 +77,8 @@ export function contentSecurityPolicy(origin?: string): string {
      host = null;
    }
    const frameable = host !== null && FRAMEABLE_HOST.test(host);
 -  const account = accountServiceOrigin();
-+  // Herdgate's local-only profile has no account service: no origin of it is admitted (server/fork.ts)
-+  const account = forkLane() === "herdgate" ? null : accountServiceOrigin();
++  // Herdgate's local-only profile has no account service: no origin of it is admitted (setShellLane, server/index.ts)
++  const account = shellLane === "herdgate" ? null : accountServiceOrigin();
    return CSP_DIRECTIVES.map((directive) => {
      if (directive === "frame-src 'self'" && frameable) return `frame-src 'self' http://${host}:* https://${host}:*`;
      if (directive === "connect-src 'self'" && account !== null) return `connect-src 'self' ${account}`;
-@@ -143,7 +145,7 @@ export function renameShell(html: string, name: string): string {
+@@ -143,7 +154,7 @@ export function renameShell(html: string, name: string): string {
   * none when the account is off. The hosted shell's `ovis-account-service` is another meta.
   */
  export function accountShell(html: string): string {
 -  const origin = accountServiceOrigin();
-+  const origin = forkLane() === "herdgate" ? null : accountServiceOrigin();
++  const origin = shellLane === "herdgate" ? null : accountServiceOrigin();
    return origin === null ? html : html.replace("</head>", `<meta name="ovis-pc-account-service" content="${origin}" />\n</head>`);
  }
  

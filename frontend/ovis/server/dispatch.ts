@@ -232,7 +232,7 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
   }
   return compressResponse(request, await (async (): Promise<Response | undefined> => {
   // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
-  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin });
+  const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin, jsonResponse });
   if (removed !== null) return removed;
   const url = new URL(request.url);
   let { pathname } = url;

@@ -337,10 +337,13 @@ export function retiredPath(pathname: string): boolean {
  * upstream answer, retained and unknown alike. (A dot segment is normalized by Bun before any handler, so `/api/./x`
  * is `/api/x`.) The matrix, measured on the pristine build and matched here: test/frontend-fork-profile.test.ts.
  */
-export function removedRoute(request: Request, pathname: string, lane: ForkLane | undefined = forkLane(), rules: GuardRules = {}): Response | null {
+export function removedRoute(request: Request, pathname: string, lane: ForkLane | undefined, rules: GuardRules): Response | null {
   if (lane !== "herdgate") return null;
   const method = request.method.toUpperCase();
   const nonCanonical = rules.nonCanonicalPath ?? nonCanonicalPath;
+  const json = rules.jsonResponse;
+  const notFound = (): Response => json({ error: { code: "not_found", message: "not found" } }, 404);
+  const refused = (code: string, message: string): Response => json({ error: { code, message } }, 403);
   if (pathname.startsWith(LOCAL_ALIAS)) {
     // upstream's own checks for the alias (server/machine-api.ts handleMachineRequest), in its order: same origin, an
     // empty segment, then the app's marker on anything but a read; then its canonical path is judged. With no origin
@@ -350,33 +353,33 @@ export function removedRoute(request: Request, pathname: string, lane: ForkLane 
     const canonical = `/api/${pathname.slice(LOCAL_ALIAS.length)}`;
     if (nonCanonical(pathname)) return notFound();
     if (!["GET", "HEAD"].includes(method) && request.headers.get("x-herdr-machine") !== "1") return refused("invalid_machine_request", "Use PC controls from this app");
-    return retiredPath(canonical) ? removed(method, pathname) : null;
+    return retiredPath(canonical) ? removed(method, pathname, json) : null;
   }
   // an empty segment or an encoded separator is no route (upstream's not_found, measured on the pristine build for every
   // spelling of a retired path): answered here so it comes before any 410, and the same for a retained path
   if (pathname.startsWith("/api/") && nonCanonical(pathname)) return notFound();
-  return retiredPath(pathname) ? removed(method, pathname) : null;
+  return retiredPath(pathname) ? removed(method, pathname, json) : null;
 }
 
-/** What the guard borrows from the dispatch it stands before: the same rules, so a retired path is judged as upstream judges any. */
+function removed(method: string, pathname: string, json: GuardRules["jsonResponse"]): Response {
+  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
+}
+
+/**
+ * What the guard borrows from the dispatch it stands before: the same rules and the same JSON answers, so a retired path
+ * is judged and answered as upstream judges and answers any. This module imports nothing of the server as a value (it must
+ * load under Node's strip-only TypeScript too), so the one caller, `handleRequest`, hands these in.
+ */
 export interface GuardRules {
-  /** server/machine-security.ts `sameOrigin` */
+  /** server/machine-security.ts `sameOrigin`; absent, no alias is judged (the dispatch's own checks stand) */
   sameOrigin?: (request: Request) => boolean;
   /** server/machine-api.ts `nonCanonicalPath` (the same rule is inlined below for a caller that has none) */
   nonCanonicalPath?: (pathname: string) => boolean;
+  /** server/http.ts `jsonResponse`: every answer of the guard is built with it */
+  jsonResponse: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
 }
 
 /** server/machine-api.ts `nonCanonicalPath`, as the pin spells it: an empty segment, or an encoded separator. */
 export function nonCanonicalPath(pathname: string): boolean {
   return pathname.includes("//") || (pathname.length > 1 && pathname.endsWith("/")) || /%2f|%5c/i.test(pathname);
-}
-
-function json(body: unknown, status: number, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
-}
-const notFound = (): Response => json({ error: { code: "not_found", message: "not found" } }, 404);
-const refused = (code: string, message: string): Response => json({ error: { code, message } }, 403);
-
-function removed(method: string, pathname: string): Response {
-  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
 }
