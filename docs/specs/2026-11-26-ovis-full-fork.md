@@ -1,6 +1,6 @@
 # Spec: Ovis full fork — frontend + server, bỏ pairing, thay access bằng Herdgate
 
-**Trạng thái:** spec đầy đủ (26/11/2026). Chưa có gì trong npm, chưa deploy. Spike F2-S "server gốc trên Herdr thật" đạt (mục 2).
+**Trạng thái:** spec đầy đủ v1.1 (26/11/2026) — sửa sau vòng critic (6 BLOCK / 12 SHOULD / 5 NIT, đều đã tự kiểm lại): P1 có lát riêng (F2c), proxy giữ nguyên Host/Origin, tiêu chí "byte-giống" định nghĩa lại qua git-metadata ở pin, xử lý `.gitignore` lồng nhau, công thức cài offline đã chứng minh. Chưa có gì trong npm, chưa deploy. Spike F2-S "server gốc trên Herdr thật" đạt (mục 2).
 **Nguồn:** Ovis `devswha/ovis` MIT, pin [`fe3058a39947f73fdcca3ef50aaacb55dc5f326b`](https://github.com/devswha/ovis/tree/fe3058a39947f73fdcca3ef50aaacb55dc5f326b) (0.5.9, `bun@1.4.4`). Bằng chứng: [`experiments/ovis-fork/`](../../experiments/ovis-fork/README.md).
 **Thay thế** [`2026-11-26-ovis-frontend-fork.md`](2026-11-26-ovis-frontend-fork.md) về phạm vi (spec cũ: chỉ fork FE + transport tự viết). Spec cũ được giữ làm lịch sử; F0/F1 của nó vẫn là phép đo đúng về boot contract và vai `watch`.
 
@@ -83,7 +83,7 @@ Trình duyệt / điện thoại / Herdr App
          Herdr TUI thật + transcript agent + đĩa
 ```
 
-- `frontend/ovis/` trong repo: **ảnh vendor** của upstream tại pin (`src/`, `server/`, `shared/`, `scripts/`, `crates/`, `package.json`, `bun.lock`, test upstream) + `UPSTREAM.md` + `SOURCE-MANIFEST.txt` + `PATCHES/`. Không nhập `relay/`, `site/` (hạ tầng pairing/demo).
+- `frontend/ovis/` trong repo: **ảnh vendor** của upstream tại pin, sinh bằng `git archive <pin>` từ mirror bare `~/.cache/herdgate-console-toolchain/ovis-pin.git`; giữ `src/`, `server/`, `shared/`, `scripts/`, `crates/`, `public/`, `package.json`, `bun.lock`, test upstream + fixtures. **Không nhập** `docs/` (25 MB ảnh, chỉ được nhắc trong comment), `relay/`, `site/` (hạ tầng pairing/demo), `.github/`, `app/` (shell native 387 file/14 MB). Mọi `.gitignore` của upstream trong ảnh đổi tên thành `.gitignore.upstream` (pattern của nó có hiệu lực trong repo herdgate và sẽ làm mất file khi `git add`). File quản trị trong ảnh: `UPSTREAM.md`, `SOURCE-MANIFEST.txt`; ngoài ảnh: `frontend/patches/`, `frontend/PATCHED-FILES.txt`, `frontend/DIST-MANIFEST.sha256`. Test đối chiếu `git ls-files frontend/ovis` với manifest trên worktree đã commit.
 - `src/frontend/`: mã Herdgate (proxy, đăng nhập, khởi chạy, đóng gói) — kiểu TS như phần còn lại của repo, build bằng `tsc`.
 - **Không còn `/hg/*`, không còn `console-rpc.mjs`**: server Ovis tự nói với Herdr; Herdgate chỉ thêm `/herdgate/*` trên proxy (`login`, `session`, `health`).
 
@@ -115,7 +115,8 @@ Upstream phân loại ở một chỗ (`server/access.ts`, dòng 293–328): `re
 
 - `OVIS_STATE_DIR=~/.local/state/herdgate/frontend` (0700): settings, seen, updates-state của upstream. Không dùng `~/.local/state/ovis`.
 - Upstream ghi thêm `~/.config/herdr-web-ui/bridges/` (registry bridge cho máy SSH) — kiểm kê ở F2, ghi vào runbook.
-- Cookie phiên: `__Host-` trên HTTPS công khai, `HttpOnly`, `SameSite=Strict`, `Secure` khi public host; token chỉ trong RAM của proxy.
+- Cookie phiên theo **authority của request**: Host = public host → `__Host-<tên>; Secure; Path=/; HttpOnly; SameSite=Strict`, không `Domain`; Host loopback → tên thường, `HttpOnly; SameSite=Strict`, không `Secure`. Cookie bắt buộc ⟺ Host = public hoặc `HERDGATE_FRONTEND_LOCAL_LOGIN=1`. Token chỉ trong RAM của proxy.
+- Env của tiến trình server Ovis là **allowlist** (không kế thừa `process.env`): chặn `OVIS_TOKEN`, `OVIS_ACCOUNT_*`, `OVIS_TAILSCALE_*`, `OVIS_CSP`, `OVIS_AUTO_UPDATE`; truyền `OVIS_REVISION` khi cấu hình.
 
 ## 4. Phạm vi theo nhóm tính năng
 
@@ -158,7 +159,7 @@ Số ở cột "FE" là số cặp (helper, đường dẫn) phía frontend gọ
 ### 5.2 WebSocket `/ws` (đo ở F0/F1; đối chiếu phía server khi F2)
 - Client → server: `role`, `presence`, `attach{pane_id,cols,rows,flow_control,receipt_resume_id}`, `conversation-watch`, `ping`, `input`, `keys`, `submit`, `secret`, `insert`, `resize`, `take-over`, `pending-action`.
 - Server → client: `role-ack{mode: observe|…}`, `snapshot`, `pane-geometry`, `pty-data`, `input-ready`, `conversation-changed`, `pane-status`.
-- Proxy chỉ chuyền tuyến; kiểm cookie trên handshake; `Origin` đi qua nguyên để upstream tự kiểm (`ws-proxy-origin.contract.test.ts`); `Host` ghi lại thành `127.0.0.1:7391` để khớp kiểm tra host của upstream (`hostName`, `knownAuthority`, `cameThroughProxy` — đọc kỹ ở F2).
+- Proxy giữ **nguyên `Host` và `Origin`** như trình duyệt gửi: upstream `sameOrigin()` (`server/machine-security.ts`) so `Origin` với origin dựng từ `Host` và dùng cho `/ws` (`dispatch.ts:631`), mọi `/api/*` ghi (`:406`) và máy local (`:593/:601`) — ghi lại Host sẽ thành 403 hàng loạt. Header proxy bị bỏ theo đúng danh sách của upstream (`forwarded`, `x-forwarded-*`, `x-original-*`, `x-real-ip`, `via`); giữ `x-herdr-machine`, `cf-access-*`. Public host HTTPS: proxy **tự đặt** `x-forwarded-proto: https` (không tin giá trị client). Yêu cầu ghi + cookie + thiếu Origin, hoặc `Sec-Fetch-Site ≠ same-origin/none` → proxy từ chối (cookie Herdgate vô hình với upstream, nên proxy là lớp kiểm duy nhất).
 
 ### 5.3 SSE
 - `/api/machines/events` (`{type:"machines",…}`), các stream conversation — proxy phải tắt buffering, giữ kết nối dài, không nối lại thay client.
@@ -173,26 +174,28 @@ Số ở cột "FE" là số cặp (helper, đường dẫn) phía frontend gọ
 
 | # | Tệp | Nội dung | Test chứng minh |
 |---|---|---|---|
-| P1 | `server/access.ts` (+ `shared/protocol.ts` nếu cần) | nhánh `via:"herdgate"` từ header tin cậy | unit (phân loại) + integration qua proxy (`health.auth.via === "herdgate"`) |
+| P1 (F2c) | `server/access.ts` (+ `shared/protocol.ts` nếu cần) | nhánh `via:"herdgate"` từ header tin cậy + bí mật proxy, đặt ngay sau nhánh loopback và **không phụ thuộc `forwarded`**; lưu `frontend/patches/0001-*.patch`, ghi `PATCHED-FILES.txt` | unit (phân loại) + qua proxy: `health.auth.via === "herdgate"`, `role-ack.mode === "observe"` ở `watch`, frame `input/keys` → `error read_only` |
 | P2 | một điểm chặn định tuyến (F3) | nhóm đã bỏ → `410` | test từng nhóm × phương thức; CDP: 0 request tới nhóm đã bỏ |
 | P3 | FE Settings/Sidebar (F3, kiểm kê file chính xác trước khi sửa) | ẩn Account/Devices/Relay/Updates/Push/Telemetry/Add PC | screenshot + DOM không còn điều khiển; bundle diff chỉ ở chunk chứa file đã sửa |
 | P4 | xóa mã đã bỏ (F7, sau khi P2 ổn định qua 1 re-pin) | giảm bề mặt | suite upstream còn xanh cho phần giữ |
 
-Mọi bản sửa lưu dưới `PATCHES/000N-*.patch`, áp bằng `git apply --3way` khi nhập; `SOURCE-MANIFEST.txt` ghi sha256 từng file của ảnh **gốc**, `PATCHED-FILES.txt` liệt kê file được phép khác manifest; test `frontend-manifest.test.ts` đối chiếu.
+Mọi bản sửa lưu dưới `frontend/patches/000N-*.patch`, áp bằng `git apply --3way` khi nhập; `SOURCE-MANIFEST.txt` ghi sha256 từng file của ảnh **gốc**, `frontend/PATCHED-FILES.txt` liệt kê file được phép khác manifest; `test/frontend-vendor.test.ts` đối chiếu (tên test thống nhất: `frontend-vendor`, `frontend-build`, `frontend-service-*`, `frontend-access`). Bản sửa làm `dirty:true` trong `dist/build.json` — tín hiệu trung thực, không che.
 
 ## 7. Bảo mật
 
 - **Xác thực**: mã một lần 120 s, 1 lần, 5 sai (`CODE_ATTEMPTS=5`), 5 mã/phút; redeem 10 lần/10 phút/IP (public host); phiên RAM: idle 30 phút, tuyệt đối 8 giờ, tối đa 32; `randomBytes(32)`, `timingSafeEqual`; watchdog 2 s — kế thừa nguyên hằng số từ `95ef12a:bin/console-service.mjs`.
-- **Host/Origin fail-closed** tại proxy: Host ∈ {`127.0.0.1:41280`, hostname công khai}; Origin phải khớp; bỏ `forwarded`, `x-forwarded-*`, `x-original-*` trước khi chuyển (upstream coi có forwarding là không phải chủ máy).
+- **Host/Origin fail-closed** tại proxy: Host ∈ allowlist (`127.0.0.1`/`localhost` + cổng, hostname công khai); Host và Origin đi qua nguyên cho upstream tự kiểm `sameOrigin`; quy tắc Origin thiếu / `Sec-Fetch-Site` ở mục 5.2; bỏ danh sách header proxy của upstream trước khi chuyển (upstream coi có forwarding là không phải chủ máy — nhánh P1 ở F2c không phụ thuộc cờ này).
 - **CSP**: đo header CSP của upstream ở F2; proxy không thêm CSP thứ hai lên app (hai CSP giao nhau có thể phá app), chỉ áp CSP riêng cho trang đăng nhập của Herdgate. Không cho phép beacon/`connect-src` ngoài cùng origin.
 - **Không bí mật ra ngoài**: không `OVIS_TOKEN`, không account/relay; bí mật proxy-serversinh mỗi boot, chỉ trong env của hai tiến trình.
+- **Lệnh ma**: `herdgate frontend` làm preflight (ảnh có `server/index.ts` + `dist/index.html`, bun) → thiếu thì thông báo rõ, exit ≠ 0; ảnh và template chưa vào npm `files` (F7).
 - **Quyền**: server chạy bằng user, không root; `OVIS_STATE_DIR` 0700; unit `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only` + `ReadWritePaths` cho state (đo khả năng tương thích ở F2 — upstream cần ghi `~/.config/herdr-web-ui/bridges`).
 - **Ghi từ xa**: mặc định `drive` cho phiên có mã; `watch` khi bật; chưa mở public host trước F4; quyền ghi chỉ được coi là đạt sau ma trận L2.
 
 ## 8. Xây dựng, đóng gói, vận hành
 
 - **Build FE**: trong `frontend/ovis/`, bwrap `--unshare-net`, Bun 1.4.4 ghim (`~/.cache/herdgate-console-toolchain/`), lệnh `bun node_modules/vite/bin/vite.js build --configLoader runner` (không để Node trong PATH của sandbox); `bun install --frozen-lockfile --ignore-scripts` với registry cục bộ. Kết quả `dist/` là tài sản server upstream tự phục vụ.
-- **Byte-giống**: khi chưa có bản sửa FE, `dist/` của fork phải trùng sha256 từng file với `dist/` build từ clone sạch cùng pin (test so manifest). Sau P3: chỉ các chunk chứa file đã sửa được khác.
+- **Cài offline (đã chứng minh 26/11 ở pin)**: stub registry cục bộ + `bun install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:<port>` trong cùng một bwrap `--unshare-net`, `HOME`/`BUN_INSTALL` ngoài cây nguồn: 249 gói / 27,55 s / 447 MB.
+- **Byte-giống (định nghĩa lại)**: `vite.config.ts` nhúng `git rev-parse HEAD` và `git status --porcelain` vào `dist/build.json` và `__APP_REVISION__`, nên phép so chỉ có ý nghĩa khi cả hai build có cùng git-metadata ở pin: git dir chỉ chứa metadata (`ovis-build.git` từ mirror bare) + `GIT_WORK_TREE=<cây>` + sparse-checkout đúng các thư mục bị loại + `reapply` (đã chứng minh: ảnh sạch → `revision = pin`, `dirty = false`; sửa một file → `dirty = true`). Khi chưa có bản sửa: `dist/` của ảnh phải trùng sha256 **từng file** với `dist/` build từ bản trích nguyên bản pin (`build.json` kể cả). Sau bản sửa: chỉ các chunk chứa file đã sửa khác.
 - **PTY host**: sidecar Rust chưa build ở spike → Node fallback. F2 đo hiệu năng hai chế độ trên pane 253×78; quyết định build sidecar (cargo, không mạng) hay giữ Node.
 - **Chạy**: `herdgate frontend` (CLI) → systemd user `herdgate-frontend.service` (một unit, hai tiến trình do một supervisor nhỏ quản, cùng bí mật); cổng proxy 41280 loopback, server 7391 loopback; drop-in + smoke ở cổng tạm + `systemd-analyze --user verify` trước restart (gate production).
 - **Cập nhật**: qua release Herdgate (npm, policy 2b); không updater Ovis.
@@ -202,7 +205,9 @@ Mọi bản sửa lưu dưới `PATCHES/000N-*.patch`, áp bằng `git apply --3
 
 | Pha | Việc | Nghiệm thu (đo, không tự báo) |
 |---|---|---|
-| **F2 Nhập và chạy** | ảnh vendor + manifest + `UPSTREAM.md`; tool build; service (proxy + server); P1; kế thừa 11 test `local-web-console-*` từ `95ef12a` đổi tên `frontend-*`; test contract REST/WS/SSE qua proxy; test `watch` từ chối ghi | (a) bundle sinh từ `vite.config.ts` của vendor, entry `src/main.tsx` của vendor, `dist/` byte-giống clone sạch; (b) browser thật trên Herdr: title, sidebar 7 workspace, mirror pane đúng (so `pane.read`), "View only" khi `watch`; (c) khung ghi bị từ chối ở `watch`, đi qua ở `drive`; (d) một lần đọc pane lỗi / pane bị đóng khi đang xem **không** làm mất tab đang xem (hành vi upstream — đo, lỗi thì ghi vào danh sách patch); (e) suite repo xanh, tsc sạch |
+| **F2a Ảnh + build** (worktree riêng) | ảnh vendor qua `git archive` + manifest + `UPSTREAM.md`; script cài offline + build với git-metadata ở pin; test `frontend-vendor`, `frontend-build` | `git ls-files` == manifest; `npm pack` không chứa `frontend/`; `dist/` byte-giống build nguyên bản pin (từng file, kể cả `build.json`); suite + tsc không đổi trừ test mới |
+| **F2b Service** (worktree riêng, song song F2a) | proxy + đăng nhập + supervisor + CLI + unit template; test `frontend-service-*` với upstream giả có `sameOrigin` | ma trận cookie/Host; WS + POST đi qua proxy (không skip); env con allowlist; preflight; 0 fail; tích hợp thật do PM chạy với `ovis-pin-checkout` |
+| **F2c P1 + đo nghiệm thu sống** | bản sửa P1 + `frontend/patches/0001` + `PATCHED-FILES.txt`; service thật + Chrome headless qua CDP (mẫu `ovis-srv/spike.mjs`); kiểm kê `~/.config/herdr-web-ui`, 404 `/api/worktree/list`, CSP upstream, PTY Node vs sidecar, `IPAddressDeny`/`ProtectHome` | (a) `health.auth.via === "herdgate"`; (b) browser thật: title, sidebar 7 workspace, mirror pane đúng (so `pane.read`), "View only" khi `watch`; (c) frame ghi bị từ chối ở `watch`, đi qua ở `drive` trong workspace dùng một lần; (d) pane bị đóng khi đang xem không mất tab; (e) từng dòng mục 10 có số trong `evidence/f2c-acceptance.json` |
 | **F3 Cắt pairing/account/relay/telemetry/updates/push** | P2 + P3; bỏ `relay/`, `site/` khỏi ảnh; xóa lệnh mã cũ | (a) 410 cho mọi nhóm đã bỏ; (b) CDP 30 s: 0 request tới nhóm đã bỏ, 0 exception; (c) `strace`: 0 connect non-loopback qua ma trận L1; (d) suite upstream (`bun test`) số pass không giảm so với baseline tại pin ngoài phần đã cắt |
 | **F4 Public host** | ingress `bom.phuongnb.io.vn` → proxy; `HERDGATE_FRONTEND_PUBLIC_HOST`; Cloudflare Access tùy chọn | (a) chưa đăng nhập: chỉ thấy trang đăng nhập, asset trái 404/303; (b) mã đúng → 200, sai 5 lần → 429; (c) 429 redeem theo IP; (d) header Access đi qua khi bật; (e) điện thoại 390 px: drawer, không tràn; (f) restart tunnel trong cửa sổ bảo trì (SIGHUP = restart, ~10 s) |
 | **F5 Ma trận đầy đủ** | mục 10 trên phiên thật, desktop + điện thoại, cả hai vai | từng dòng có evidence (JSON + ảnh đã strip); lỗi upstream ghi vào danh sách, quyết định patch/báo cáo |
