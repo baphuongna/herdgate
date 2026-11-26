@@ -15,7 +15,7 @@ node "$root/scripts/frontend/vendor-manifest.mjs" generate "$stage/ovis" "$pin" 
 
 if [[ -d "$image" && ! -L "$image" ]]; then
   # Keep local build outputs and never clobber a patched or otherwise changed image.
-  diff -qr --exclude=node_modules --exclude=dist -- "$stage/ovis" "$image" || fail "Existing image differs: $image (preserve it before re-importing)"
+  node "$root/scripts/frontend/vendor-manifest.mjs" check-import "$stage/ovis" "$image"
   printf 'Ovis image already matches %s: %s\n' "$pin" "$image"
 else
   [[ ! -e "$image" && ! -L "$image" ]] || fail "Not an image directory: $image"

@@ -30,9 +30,31 @@ fi
 umask 022
 export LC_ALL=C
 stage=$(mktemp -d /tmp/herdgate-ovis-build.XXXXXX)
-installing=false
+installing=false building=false child=
+# Use Bash's interruptible wait, not a foreground bwrap. With --unshare-pid,
+# stopping bwrap also tears down the sandbox, including the registry and Bun children.
+run_child() {
+  "$@" &
+  child=$!
+  local rc=0
+  wait "$child" || rc=$?
+  child=
+  return "$rc"
+}
 cleanup() {
+  trap '' INT TERM
+  if [[ -n "$child" ]]; then
+    kill -TERM "$child" 2>/dev/null || :
+    local attempt
+    for (( attempt=0; attempt<20; attempt++ )); do
+      kill -0 "$child" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "$child" 2>/dev/null || :
+    wait "$child" 2>/dev/null || :
+  fi
   if $installing; then rm -rf -- "$src/node_modules"; fi
+  if $building; then rm -rf -- "$src/dist"; fi
   rm -rf -- "$stage"
 }
 trap cleanup EXIT
@@ -48,13 +70,18 @@ if $reference; then
   mirror_git archive --format=tar "$pin" | tar -xf - -C "$src"
 fi
 [[ -d "$src" && ! -L "$src" && -f "$src/bun.lock" ]] || fail "No Ovis source at $src (run vendor-import.sh)"
+# Vite loads dotenv independently of Bun. Reject checkout files before Vite sees them;
+# check names only, never read or print contents. The pinned config uses Vite's default envDir.
+if (shopt -s nullglob; files=("$src"/.env*); (( ${#files[@]} ))); then
+  fail 'Checkout dotenv files are not allowed in the build source'
+fi
 [[ ! -L "$src/node_modules" && ! -L "$src/dist" ]] || fail 'node_modules and dist may not be symlinks'
 [[ "$cache" != "$src" && "$cache" != "$src/"* ]] || fail 'Toolchain cache must be outside the source tree'
 
 # Serialize cache metadata changes and builds that share the toolchain. Lock the cache directory
 # itself, so cleanup never leaves a lock file or deletes one a waiter has open.
 exec {lock}<"$cache"
-flock "$lock"
+run_child flock -w 30 "$lock" || fail "Timed out waiting for the Ovis toolchain cache: $cache"
 metadata=$cache/ovis-build.git
 [[ ! -L "$metadata" ]] || fail "Build cache may not be a symlink: $metadata"
 if [[ ! -e "$metadata" ]]; then
@@ -71,6 +98,9 @@ metadata_git() {
 metadata_git cat-file -e "$pin^{commit}" || fail "Delete stale build cache and retry: $metadata"
 metadata_git config core.bare false
 metadata_git config core.sparseCheckout false
+if [[ $(metadata_git config --bool extensions.worktreeConfig || :) == true ]]; then
+  metadata_git config --worktree core.sparseCheckout false
+fi
 metadata_git update-ref --no-deref HEAD "$pin"
 rm -f -- "$metadata/index"
 metadata_git read-tree HEAD
@@ -98,25 +128,30 @@ if ! $reference; then
   printf '/UPSTREAM.md\n/SOURCE-MANIFEST.txt\n' >> "$metadata/info/exclude"
 fi
 
+if [[ ! -d "$src/node_modules" ]]; then
+  installing=true
+  mkdir -- "$src/node_modules"
+fi
+mkdir -p -- "$src/dist"
 sandbox=(bwrap --die-with-parent --new-session --unshare-net --unshare-pid
   --ro-bind / / --dev /dev --proc /proc
-  --bind "$src" "$src" --bind "$cache" "$cache"
+  --ro-bind "$src" "$src" --ro-bind "$cache" "$cache"
+  --bind "$src/node_modules" "$src/node_modules" --bind "$src/dist" "$src/dist"
   --bind "$stage/home" "$stage/home" --bind "$stage/bun-install" "$stage/bun-install" --bind "$stage/tmp" "$stage/tmp"
   --clearenv --chdir "$src"
   --setenv PATH "$cache/bun-bin:$stage/bin" --setenv HOME "$stage/home"
   --setenv BUN_INSTALL "$stage/bun-install" --setenv TMPDIR "$stage/tmp"
-  --setenv LC_ALL C --setenv TZ UTC --setenv CI 1 --setenv GIT_WORK_TREE "$src")
+  --setenv LC_ALL C --setenv TZ UTC --setenv CI 1 --setenv GIT_WORK_TREE "$src" --setenv GIT_OPTIONAL_LOCKS 0)
 for pair in "${git_env[@]}"; do sandbox+=(--setenv "${pair%%=*}" "${pair#*=}"); done
-if [[ ! -d "$src/node_modules" ]]; then
-  installing=true
+if $installing; then
   TIMEFORMAT='install_s=%3R'
-  time "${sandbox[@]}" -- /bin/bash -euc '
+  time run_child "${sandbox[@]}" -- /bin/bash -euc '
     python3 "$1/registry-stub.py" "$1/local-registry" 4873 &
     stub=$!
     trap '\''kill "$stub" 2>/dev/null || :; wait "$stub" 2>/dev/null || :'\'' EXIT
     for (( attempt=0; attempt<100; attempt++ )); do
       if ( : </dev/tcp/127.0.0.1/4873 ) 2>/dev/null; then
-        bun install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:4873
+        bun --no-env-file install --frozen-lockfile --ignore-scripts --registry http://127.0.0.1:4873
         exit
       fi
       kill -0 "$stub" || exit 1
@@ -129,13 +164,16 @@ if [[ ! -d "$src/node_modules" ]]; then
 fi
 [[ -f "$src/node_modules/vite/bin/vite.js" ]] || fail "Incomplete node_modules in $src; remove it to reinstall offline"
 
-status=$("${sandbox[@]}" -- git status --porcelain --untracked-files=normal)
+run_child "${sandbox[@]}" -- git status --porcelain --untracked-files=normal > "$stage/git-status"
 expected_dirty=false
-[[ -z "$status" ]] || expected_dirty=true
+[[ ! -s "$stage/git-status" ]] || expected_dirty=true
 if $reference && $expected_dirty; then fail 'The reference archive is unexpectedly dirty'; fi
 rm -rf -- "$src/dist"
+mkdir -- "$src/dist"
+building=true
 TIMEFORMAT='build_s=%3R'
-time "${sandbox[@]}" --setenv NODE_ENV production -- bun node_modules/vite/bin/vite.js build --configLoader runner
+time run_child "${sandbox[@]}" --setenv NODE_ENV production -- bun --no-env-file node_modules/vite/bin/vite.js build --configLoader runner
+building=false
 node --input-type=module - "$src" "$pin" "$expected_dirty" <<'NODE'
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -143,17 +181,30 @@ const [src, revision, dirty] = process.argv.slice(2);
 assert.deepEqual(JSON.parse(readFileSync(`${src}/dist/build.json`, "utf8")), { revision, dirty: dirty === "true" });
 NODE
 
+manifest=$root/frontend/DIST-MANIFEST.sha256
+if ! $reference && [[ -s "$root/frontend/PATCHED-FILES.txt" ]]; then
+  manifest=$root/frontend/PATCHED-DIST-MANIFEST.sha256
+fi
+node "$root/scripts/frontend/vendor-manifest.mjs" manifest "$src/dist" > "$stage/dist.sha256"
+rc=0
 if $check; then
-  node "$root/scripts/frontend/vendor-manifest.mjs" manifest "$src/dist" > "$stage/dist.sha256"
-  diff -u -- "$root/frontend/DIST-MANIFEST.sha256" "$stage/dist.sha256"
-  printf '%s\n' 'Frontend dist matches frontend/DIST-MANIFEST.sha256'
+  if [[ -f "$manifest" ]]; then
+    diff -u -- "$manifest" "$stage/dist.sha256" || rc=$?
+    if (( rc == 0 )); then printf 'Frontend dist matches frontend/%s\n' "${manifest##*/}"; fi
+  else
+    printf 'Missing dist expectation: %s\n' "$manifest" >&2
+    rc=2
+  fi
 fi
-if [[ -n "$out" ]]; then
-  mkdir -p -- "$out"
-  cp -a -- "$src/dist/." "$out/"
-  printf 'Frontend dist: %s\n' "$out"
-elif $reference; then
-  printf '%s\n' 'Reference build finished; use --out DIR to retain the files'
-else
-  printf 'Frontend dist: %s/dist\n' "$src"
+if (( rc == 0 )); then
+  if [[ -n "$out" ]]; then
+    { mkdir -p -- "$out" && cp -a -- "$src/dist/." "$out/"; } || rc=$?
+    if (( rc == 0 )); then printf 'Frontend dist: %s\n' "$out"; fi
+  elif $reference; then
+    printf '%s\n' 'Reference build finished; use --out DIR to retain the files'
+  else
+    printf 'Frontend dist: %s/dist\n' "$src"
+  fi
 fi
+node "$root/scripts/frontend/vendor-manifest.mjs" dist-summary "$src/dist" "$stage/dist.sha256" "$rc"
+exit "$rc"

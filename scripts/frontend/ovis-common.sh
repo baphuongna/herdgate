@@ -2,7 +2,8 @@
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 image=$root/frontend/ovis
 pin=fe3058a39947f73fdcca3ef50aaacb55dc5f326b
-excluded=(docs relay site .github app)
+# Upstream tests import relay/ and site/ even though the frontend build doesn't.
+excluded=(docs .github app)
 archive_exclusions=()
 for path in "${excluded[@]}"; do archive_exclusions+=(":(exclude)$path"); done
 cache=$(realpath -m -- "${HERDGATE_FRONTEND_TOOLCHAIN:-$HOME/.cache/herdgate-console-toolchain}")

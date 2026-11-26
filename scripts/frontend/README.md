@@ -14,6 +14,7 @@ scripts/frontend/build-frontend.sh                     # frontend/ovis/dist/
 scripts/frontend/build-frontend.sh --check             # compare every file with the committed SHA-256 manifest
 scripts/frontend/build-frontend.sh --reference --out /tmp/ovis-reference-dist
 HERDGATE_FRONTEND_BUILD=1 node --test test/frontend-build.test.ts
+scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # only /api/health and / on an isolated loopback port
 ```
 
 `--out DIR` copies the result to a new or empty directory outside the vendor
@@ -21,6 +22,9 @@ image. `--reference` builds a full, untouched `git archive` of the pin in a
 temporary directory. Without `--out`, its output is discarded at exit (after
 `--check`, if requested). To compare per-file hashes or review a new reference
 manifest, use `node scripts/frontend/vendor-manifest.mjs manifest DIR`.
+`--check --reference` always checks the pristine `frontend/DIST-MANIFEST.sha256`.
+Once `frontend/PATCHED-FILES.txt` declares patches, the vendor build's `--check`
+uses `frontend/PATCHED-DIST-MANIFEST.sha256` instead (never overwrite the baseline).
 
 `$T/ovis-build.git` (`$T` = toolchain directory) is disposable metadata: the
 builder recreates it from the local mirror when absent. Do not remove it while
@@ -34,6 +38,12 @@ outputs are ignored for this status, not for Herdgate's vendor checks.
 
 Bun and its loopback registry run in the same unshared network namespace during
 install. Build also runs without network access, with no Node executable on the
-sandbox PATH. `HOME`, `BUN_INSTALL` and `TMPDIR` are disposable and outside the
-source. Only `node_modules/` and `dist/` are generated in the vendor image.
-Delete an incomplete or stale `node_modules/` to trigger the pinned reinstall.
+sandbox PATH. Bun dotenv loading is disabled and root `.env*` is rejected so Vite
+cannot read checkout-specific flags. Source and toolchain are read-only mounts;
+only `node_modules/`, `dist/` and disposable `HOME`, `BUN_INSTALL`, `TMPDIR` are
+writable. On cancellation the builder stops and reaps the sandbox before removing
+partial outputs. Delete a stale `node_modules/` to trigger the pinned reinstall.
+
+The smoke boots the vendored server with disposable HOME/state and no network
+other than its private loopback. It gets `/api/health` and `/`, reports only their
+status and the Herdr protocol, then checks that the port closed.
