@@ -1,0 +1,224 @@
+{
+ "phase": "F4",
+ "date": "2026-11-27",
+ "candidate": "5dfa8fb",
+ "pinnedRuntime": {
+  "dir": "~/.local/share/herdgate/frontend/5dfa8fb",
+  "source": "git archive of the reviewed commit (never the WIP checkout)",
+  "forkDist": "FORK-DIST-MANIFEST.sha256 matched",
+  "buildId": "a0cf1d324c62",
+  "entrypointsMatchGitBlobs": true,
+  "mode": "0700"
+ },
+ "smoke": {
+  "ports": [
+   41281,
+   7392
+  ],
+  "state": "disposable, 0700",
+  "systemdAnalyzeVerifyExit": 0,
+  "sandbox": {
+   "NoNewPrivileges": true,
+   "PrivateTmp": true,
+   "ProtectSystem": "strict",
+   "ProtectHome": "read-only",
+   "ReadWritePaths": "state dir only"
+  },
+  "checks": {
+   "healthReadyRoleWatch": true,
+   "loopbackAutoAuthViaHerdgate": true,
+   "publicContextUnauth": {
+    "api": 401,
+    "navigation": 303,
+    "location": "/herdgate/login"
+   },
+   "loginNoOrigin": 403,
+   "loginWrongOrigin": 403,
+   "loginCorrect": 200,
+   "cookieFlags": [
+    "__Host-",
+    "Secure",
+    "HttpOnly",
+    "SameSite=Strict",
+    "Path=/",
+    "no Domain"
+   ],
+   "logout": 204,
+   "retiredRoute": {
+    "code": 410,
+    "cacheControl": "no-store"
+   },
+   "forkMetaPresent": true
+  },
+  "cleanedUp": {
+   "unitRemoved": true,
+   "stateRemoved": true,
+   "frontendUnitsLoadedAfter": 0
+  }
+ },
+ "production": {
+  "unit": "herdgate-frontend.service (user manager)",
+  "enabled": true,
+  "active": true,
+  "template": "5dfa8fb:templates/herdgate-frontend.service verbatim",
+  "dropIn": "10-pinned.conf (pinned runtime, role watch, public host, herdr socket path, socket wait at boot, ProtectHome=read-only, ReadWritePaths reset)",
+  "role": "watch",
+  "loginRequired": true,
+  "publicHost": "bom.phuongnb.io.vn",
+  "ports": {
+   "proxy": 41280,
+   "runtime": 7391
+  },
+  "listenersLoopbackOnly": true,
+  "stateMode": "0700",
+  "sandbox": {
+   "ProtectSystem": "strict",
+   "ProtectHome": "read-only",
+   "StateDirectory": "herdgate/frontend"
+  },
+  "health": {
+   "status": "ready",
+   "restarts": 0,
+   "role": "watch"
+  },
+  "apiHealth": {
+   "via": "herdgate",
+   "role": "watch",
+   "herdrProtocol": 22,
+   "relayPhase": "off"
+  }
+ },
+ "ingress": {
+  "rule": "bom.phuongnb.io.vn -> http://127.0.0.1:41280 inserted before the catch-all",
+  "draft": {
+   "validate": true,
+   "rulesMatched": 4
+  },
+  "backup": {
+   "config": "herdgate.yml.bak-before-f4-<timestamp>",
+   "mode": "0600",
+   "byteIdentical": true,
+   "unitDump": true
+  },
+  "dnsChange": false,
+  "dns": {
+   "A": 2,
+   "AAAA": 2
+  },
+  "cloudflareAccess": "not enabled on the hostname (unauthenticated public request reached the origin)",
+  "baselineJustBefore": {
+   "publicHost": 404,
+   "tlsVerify": true,
+   "gateHealth": 200,
+   "sshLegBannerViaTunnel": true
+  },
+  "restart": {
+   "unit": "herdgate-tunnel.service",
+   "onlyThisUnit": true,
+   "gateReachableAgainSeconds": 31.8,
+   "note": "longer than the 10-15 s estimate"
+  },
+  "after": {
+   "publicHealth": {
+    "code": 200,
+    "status": "ready",
+    "role": "watch",
+    "tlsVerify": true
+   },
+   "loginPage": {
+    "code": 200,
+    "contentType": "text/html"
+   },
+   "unauthApi": {
+    "code": 401,
+    "error": "login_required"
+   },
+   "navigation": {
+    "code": 303,
+    "location": "/herdgate/login",
+    "cacheControl": "no-store",
+    "cfCache": "DYNAMIC"
+   },
+   "retiredRouteUnauth": 401,
+   "loginPageHeaders": {
+    "csp": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "xFrameOptions": "DENY"
+   },
+   "gateHealth": 200,
+   "sshLegBannerViaTunnel": true,
+   "originLoopback": "ready"
+  },
+  "rollback": "not needed (procedure and restored-baseline check documented in spec)"
+ },
+ "publicLogin": {
+  "codeIssuedViaControlSocket": true,
+  "login": {
+   "code": 200,
+   "cookie": {
+    "prefix": "__Host-",
+    "secure": true,
+    "httpOnly": true,
+    "sameSite": "Strict",
+    "path": "/",
+    "domain": false
+   }
+  },
+  "authenticatedApi": {
+   "health": 200,
+   "session": 200,
+   "machines": 200,
+   "shell": 200,
+   "retiredDevices": 410
+  },
+  "shellMeta": {
+   "herdgateForkBuild": "a0cf1d324c62"
+  },
+  "ws": {
+   "asked": "interact",
+   "ack": [
+    "observe"
+   ],
+   "frames": {
+    "features": 1,
+    "snapshot": 1,
+    "roleAck": 1
+   },
+   "appWriteFramesSent": 0
+  },
+  "logout": 204,
+  "afterLogoutApi": 401
+ },
+ "boundary": {
+  "windowMs": 600000,
+  "codeVoidAfterWrongAttempts": 5,
+  "correctCodeAfterVoid": 401,
+  "budget": {
+   "attemptsAllowed": 10,
+   "attempt11": 429,
+   "error": "login_rate_limited",
+   "note": "the earlier successful login counted inside the same 10 min window"
+  }
+ },
+ "provenance": {
+  "spoofedCfConnectingIpViaTunnel": {
+   "code": 403,
+   "body": "error code: 1000",
+   "server": "cloudflare",
+   "attributed": "cloudflare edge rejects a client-supplied CF-Connecting-IP"
+  },
+  "spoofedXffViaTunnel": 429,
+  "loopbackIsSeparateBucket": 401,
+  "loopbackWithSuppliedHeader": {
+   "bucketKey": "supplied CF-Connecting-IP (remote address is loopback = cloudflared)",
+   "attemptsAllowed": 10,
+   "attempt11": 429
+  },
+  "originPortReachableOnlyFromLoopback": true
+ },
+ "notRun": [
+  "Cloudflare Access in front (not enabled; dependency recorded)",
+  "browser reconnect / expired session / phone viewport / SSE (F5 rows)",
+  "drive on the public instance (forbidden before F5/L2)"
+ ],
+ "herdrCapabilityNote": "api/health herdr.terminal_attach:true is a capability declared by the Herdr server 0.9.5 (direct_terminal_attach); the controller session was observe-only (role-ack observe, no write frames)"
+}
