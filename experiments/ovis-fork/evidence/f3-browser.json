@@ -1,10 +1,10 @@
 {
   "phase": "F3 browser audit",
-  "at": "2026-11-26T15:46:26.926Z",
+  "at": "2026-11-26T16:29:03.580Z",
   "chrome": "/usr/bin/google-chrome",
   "roles": {
     "drive": {
-      "originPort": 34719,
+      "originPort": 39693,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
@@ -34,7 +34,7 @@
         "console": []
       },
       "mount": {
-        "apiRequests": 13,
+        "apiRequests": 12,
         "apiRoutes": [
           "/api/fs/favicon",
           "/api/health",
@@ -203,10 +203,11 @@
             "version": "a0cf1d324c62"
           }
         },
+        "pageBuild": "a0cf1d324c62",
         "handshakeVersionIsWorkerBuild": true
       },
       "restart": {
-        "apiRequests": 12,
+        "apiRequests": 11,
         "apiRoutes": [
           "/api/connection-diagnostics",
           "/api/health",
@@ -246,7 +247,7 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
@@ -258,13 +259,13 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:34719/ws?machine_id=local&surface=browser&receipt_resume_id=8dad1efe-def1-4401-803d-db19860ba106' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39693/ws?machine_id=local&surface=browser&receipt_resume_id=7850f153-7f80-4980-b7e9-7d17705002e0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
@@ -273,7 +274,7 @@
       }
     },
     "watch": {
-      "originPort": 37259,
+      "originPort": 36397,
       "servedWorker": {
         "forkMarker": true,
         "identityHandler": true,
@@ -387,7 +388,7 @@
         ]
       },
       "staleData": {
-        "apiRequests": 10,
+        "apiRequests": 9,
         "apiRoutes": [
           "/api/fs/favicon",
           "/api/health",
@@ -469,6 +470,7 @@
             "version": "a0cf1d324c62"
           }
         },
+        "pageBuild": "a0cf1d324c62",
         "handshakeVersionIsWorkerBuild": true
       },
       "restart": {
@@ -512,7 +514,7 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
@@ -524,13 +526,13 @@
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           },
           {
             "by": "page",
             "type": "log",
-            "text": "WebSocket connection to 'ws://127.0.0.1:37259/ws?machine_id=local&surface=browser&receipt_resume_id=22131f1e-3539-46a4-af86-5fc8365aa6d2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "text": "WebSocket connection to 'ws://127.0.0.1:36397/ws?machine_id=local&surface=browser&receipt_resume_id=ef7b833a-c25c-44d3-b0da-969570adfaf0' failed: Error during WebSocket handshake: Unexpected response code: 502",
             "path": "/assets/AppCrash-B2J28ofv.js"
           }
         ],
@@ -585,7 +587,7 @@
         "GET /api/telemetry"
       ]
     },
-    "controlMs": 2326,
+    "controlMs": 2332,
     "forkWorkerBuild": "a0cf1d324c62",
     "mount": {
       "apiRequests": 11,
@@ -632,6 +634,32 @@
       "handshakeVersionIsWorkerBuild": true
     }
   },
+  "selfTest": [
+    {
+      "name": "inventory: the hosted shell's prefix and /callback are retired; assets, the worker script and other paths are not",
+      "ok": true
+    },
+    {
+      "name": "phaseFacts: a hosted-shell request from the page is a retired request of its phase",
+      "ok": true
+    },
+    {
+      "name": "verdict: a record without defect passes",
+      "ok": true
+    },
+    {
+      "name": "verdict: one hosted-shell request in any phase fails the audit",
+      "ok": true
+    },
+    {
+      "name": "verdict: the warm reload's page meta id must equal the worker's BUILD (and the reply)",
+      "ok": true
+    },
+    {
+      "name": "verdict: the insecure origin or the upgrade not run leaves the audit incomplete, never passed",
+      "ok": true
+    }
+  ],
   "abortAt": null,
   "cleanup": true,
   "verdict": "passed"

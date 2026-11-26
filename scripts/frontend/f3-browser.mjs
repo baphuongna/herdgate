@@ -27,7 +27,9 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fixtureFrontend, fixtureHerdr, ownChild, scope, until } from "./fixture-runtime.mjs";
 
-const RETIRED = new RegExp("^/api/(?:auth|account|devices|relay|portal|telemetry|push|updates|access)(?:/|$)|^/api/(?:herdr/update|runtime/move)(?:/|$)|^/api/machines/(?!(?:events|local)(?:/|$))[^/]+|^/callback");
+// server/fork.ts's inventory: the retired /api/ groups, and the two retired outside it — the hosted account return page and
+// the hosted relay shell's prefix (`/s`, `/s/…`: hostedShellPath), which the static shell served before the cut
+const RETIRED = new RegExp("^/api/(?:auth|account|devices|relay|portal|telemetry|push|updates|access)(?:/|$)|^/api/(?:herdr/update|runtime/move)(?:/|$)|^/api/machines/(?!(?:events|local)(?:/|$))[^/]+|^/callback(?:/|$)|^/s(?:/|$)");
 const retired = (path) => RETIRED.test(path);
 const evidenceFile = new URL("../../experiments/ovis-fork/evidence/f3-browser.json", import.meta.url);
 const originOf = (url) => url.replace(/^ws/, "http");
@@ -139,6 +141,72 @@ class Chrome {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The verdict, as pure functions of what was recorded, so that a self-test can prove what fails it
+// ---------------------------------------------------------------------------------------------
+const PHASES = ["mount", "interaction", "staleData", "use", "warm", "restart"];
+const DRAWN = ["mount", "staleData", "use", "warm", "restart"];
+const failedPhases = (x, phases = PHASES) => phases.filter((phase) => x[phase].retiredRequests.length || x[phase].retiredAttempts.length || x[phase].nonOriginRequests.length || x[phase].exceptions.length)
+  .concat(phases.filter((phase) => DRAWN.includes(phase) && x[phase].drawn === false));
+/** What is wrong with one role's record; empty when nothing is. */
+const roleDefects = (r) => {
+  const worker = r.servedWorker;
+  const parts = failedPhases(r);
+  if (!worker.forkMarker || worker.pushHandlerRegistered || worker.subscriptionChangeRegistered || worker.telemetryCallUngated || worker.subscribeUngated || !worker.identityHandler) parts.push("servedWorker");
+  if (r.shell.accountMeta || r.shell.accountOrigin) parts.push("shell");
+  if (!worker.skipWaiting || !worker.clientsClaim || !worker.build) parts.push("servedWorker");
+  // every handshake the audit observed answered the served worker's BUILD, and the page's own meta id (mount, and the reloaded page's after the warm reload)
+  if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true || r.mount.pageBuild !== worker.build || r.warm.pageBuild !== worker.build) parts.push("handshakeVersion");
+  if (r.mount.cloudChunksLoaded?.length) parts.push("cloudChunksLoaded");
+  const events = r.workerEvents;
+  if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
+  return parts;
+};
+const upgradeRan = (out) => out.upgrade !== null && out.upgrade.status === undefined;
+const insecureRan = (out) => out.insecure.status !== "not-run";
+const upgradeDefects = (u) => [...failedPhases(u, ["mount"]), ...(!u.seeded.upstreamWorker || u.mount.handshake.reply?.build !== "herdgate-fork" || u.mount.handshakeVersionIsWorkerBuild !== true || u.mount.pageBuild !== u.forkWorkerBuild || u.forkWorkerBuild === null ? ["upgrade"] : [])];
+const insecureDefects = (i) => (i.isSecureContext === false && i.serviceWorker === false && i.gateShown === true && i.drawn === false && /secure context/.test(i.message ?? "") && i.apiRequests === 0 && i.sockets.length === 0 && i.exceptions.length === 0 ? [] : ["insecure"]);
+/** `passed` only when the self-test holds, no role, the upgrade and the insecure origin are without defect, and both ran; a phase not run is `incomplete`, never `passed`. */
+const verdictOf = (out) => out.abortAt ? "aborted"
+  : out.selfTest?.some((check) => !check.ok) || Object.values(out.roles).some((r) => roleDefects(r).length) || (upgradeRan(out) && upgradeDefects(out.upgrade).length) || (insecureRan(out) && insecureDefects(out.insecure).length) ? "failed"
+  : !upgradeRan(out) || !insecureRan(out) || Object.keys(out.roles).length !== 2 ? "incomplete" : "passed";
+
+/**
+ * What must fail the audit, proven without a browser: the inventory (the hosted shell's prefix included), the classification
+ * of a hosted-shell request as retired in a phase, the handshake triple on mount and after the warm reload, and the verdict
+ * on each. Run at the start of every audit (`--self-test` runs it alone).
+ */
+function selfTest() {
+  const build = "a0cf1d324c62";
+  const origin = "http://127.0.0.1:1";
+  const phase = (extra = {}) => ({ apiRequests: 0, apiRoutes: [], retiredRequests: [], retiredAttempts: [], workerRequests: [], nonOriginRequests: [], sockets: [], exceptions: [], console: [], drawn: true, ...extra });
+  const role = () => ({ originPort: 1, servedWorker: { forkMarker: true, identityHandler: true, skipWaiting: true, clientsClaim: true, pushHandlerRegistered: false, subscriptionChangeRegistered: false, telemetryCallUngated: false, subscribeUngated: false, build },
+    shell: { accountMeta: false, accountOrigin: false }, workerEvents: { workerAttached: true, build: "herdgate-fork", shown: [], requests: [], retiredRequests: [], nonOriginRequests: [] },
+    ...Object.fromEntries(PHASES.map((name) => [name, phase()])),
+    mount: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build, cloudChunksLoaded: [] }), warm: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build }) });
+  const out = (extra = {}) => ({ abortAt: null, roles: { drive: role(), watch: role() }, upgrade: { seeded: { upstreamWorker: true }, forkWorkerBuild: build, mount: phase({ handshake: { reply: { build: "herdgate-fork" } }, handshakeVersionIsWorkerBuild: true, pageBuild: build }) },
+    insecure: { isSecureContext: false, serviceWorker: false, gateShown: true, drawn: false, message: "needs a secure context", apiRequests: 0, sockets: [], exceptions: [] }, ...extra });
+  const failedWith = (bad) => verdictOf(out({ roles: { drive: bad, watch: role() } })) === "failed";
+  const check = (name, ok) => ({ name, ok: ok === true });
+  const hosted = phaseFacts({ requests: [{ path: "/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render", origin, by: "page", method: "GET", type: "Document" }, { path: "/assets/index-x.js", origin, by: "page", method: "GET", type: "Script" }],
+    console: [], sockets: [] }, origin, {});
+  return [
+    check("inventory: the hosted shell's prefix and /callback are retired; assets, the worker script and other paths are not",
+      ["/s", "/s/", "/s/<id>/", "/s/<id>/~render", "/callback"].every(retired) && !["/assets/index-x.js", "/sw.js", "/settings", "/sitemap.xml", "/"].some(retired)),
+    check("phaseFacts: a hosted-shell request from the page is a retired request of its phase", JSON.stringify(hosted.retiredRequests) === JSON.stringify(["/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/~render"])),
+    check("verdict: a record without defect passes", verdictOf(out()) === "passed" && roleDefects(role()).length === 0),
+    check("verdict: one hosted-shell request in any phase fails the audit", PHASES.every((name) => { const bad = role(); bad[name] = phase({ ...bad[name], retiredRequests: ["/s/<id>/~render"] }); return roleDefects(bad).includes(name) && failedWith(bad); })),
+    check("verdict: the warm reload's page meta id must equal the worker's BUILD (and the reply)", (() => { const bad = role(); bad.warm.pageBuild = "000000000000"; return roleDefects(bad).includes("handshakeVersion") && failedWith(bad); })()),
+    check("verdict: the insecure origin or the upgrade not run leaves the audit incomplete, never passed",
+      verdictOf(out({ insecure: { status: "not-run", reason: "x" } })) === "incomplete" && verdictOf(out({ upgrade: { status: "not-run", reason: "x" } })) === "incomplete"),
+  ];
+}
+if (process.argv.includes("--self-test")) {
+  const checks = selfTest();
+  console.log(JSON.stringify(checks));
+  process.exit(checks.every((check) => check.ok) ? 0 : 1);
+}
+
 /**
  * Fires the three cloud events at the worker that controls the page, inside that worker (its own DevTools session): a
  * `push` with a payload, a `pushsubscriptionchange`, and a `notificationclick` on a notification whose data names a
@@ -198,7 +266,9 @@ const SETTINGS_NAV = '[role="dialog"] nav button, [role="dialog"] [role="tablist
 function phaseFacts(facts, origin, extra = {}) {
   const api = facts.requests.filter((request) => request.path.startsWith("/api/") || request.path === "/ws");
   const defects = facts.console.filter((line) => /removed in Herdgate/.test(line.text));
-  return { apiRequests: api.length, apiRoutes: routes(api), retiredRequests: retiredRequests(api), retiredAttempts: defects.map((line) => line.text.split(" ")[1]).sort(),
+  // retired requests are counted over every request of the phase, the page's and the worker's, /api/ or not: a hosted-shell
+  // or /callback request is retired wherever it appears
+  return { apiRequests: api.length, apiRoutes: routes(api), retiredRequests: retiredRequests(facts.requests), retiredAttempts: defects.map((line) => line.text.split(" ")[1]).sort(),
     workerRequests: facts.requests.filter((request) => request.by === "worker").map((request) => request.path.split("?")[0]).sort(),
     nonOriginRequests: nonOrigin(facts.requests, origin), sockets: facts.sockets.map((socket) => new URL(socket.url).pathname),
     exceptions: exceptions(facts.console), console: consoleLines(facts.console), ...extra };
@@ -206,7 +276,8 @@ function phaseFacts(facts, origin, extra = {}) {
 
 async function audit() {
   const run = scope(480_000);
-  const out = { phase: "F3 browser audit", at: new Date().toISOString(), chrome: process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", roles: {}, insecure: { status: "not-run", reason: "not reached" }, upgrade: null, abortAt: null, cleanup: false, verdict: null };
+  const out = { phase: "F3 browser audit", at: new Date().toISOString(), chrome: process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", roles: {}, insecure: { status: "not-run", reason: "not reached" }, upgrade: null,
+    selfTest: selfTest(), abortAt: null, cleanup: false, verdict: null };
   let phase = "boot";
   const herdr = await fixtureHerdr(run, { name: "f3browser" });
   try {
@@ -307,7 +378,9 @@ async function audit() {
       await sleep(8_000);
       const warmState = await chrome.eval(tab, pageState);
       const warmHandshake = await chrome.eval(tab, askIdentity);
-      result.warm = phaseFacts(chrome.facts(tab, warmSince), origin, { drawn: warmState.app, workspaces: warmState.workspaces, ghosttyRows: warmState.ghosttyRows, handshake: warmHandshake, handshakeVersionIsWorkerBuild: warmHandshake.reply?.version === result.servedWorker.build });
+      const warmPageBuild = await chrome.eval(tab, pageBuild);
+      result.warm = phaseFacts(chrome.facts(tab, warmSince), origin, { drawn: warmState.app, workspaces: warmState.workspaces, ghosttyRows: warmState.ghosttyRows, handshake: warmHandshake, pageBuild: warmPageBuild,
+        handshakeVersionIsWorkerBuild: warmHandshake.reply?.version === result.servedWorker.build && warmHandshake.reply?.version === warmPageBuild });
       // the server stopped under the page and restarted by the supervisor: the page reconnects and asks nothing retired
       phase = `${role}:restart`;
       const restartSince = Date.now();
@@ -429,35 +502,13 @@ async function audit() {
     out.error = error.message === "fixture condition timed out" ? "timeout" : String(error.message ?? error).slice(0, 300);
   }
   out.cleanup = await run.close();
-  const PHASES = ["mount", "interaction", "staleData", "use", "warm", "restart"];
-  const DRAWN = ["mount", "staleData", "use", "warm", "restart"];
-  const failedPhases = (x, phases = PHASES) => phases.filter((phase) => x[phase].retiredRequests.length || x[phase].retiredAttempts.length || x[phase].nonOriginRequests.length || x[phase].exceptions.length)
-    .concat(phases.filter((phase) => DRAWN.includes(phase) && x[phase].drawn === false));
-  const defects = (r) => {
-    const worker = r.servedWorker;
-    const parts = failedPhases(r);
-    if (!worker.forkMarker || worker.pushHandlerRegistered || worker.subscriptionChangeRegistered || worker.telemetryCallUngated || worker.subscribeUngated || !worker.identityHandler) parts.push("servedWorker");
-    if (r.shell.accountMeta || r.shell.accountOrigin) parts.push("shell");
-    const served = r.servedWorker;
-    if (!served.identityHandler || !served.skipWaiting || !served.clientsClaim || !served.build) parts.push("servedWorker");
-    if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true || r.mount.pageBuild !== r.servedWorker.build) parts.push("handshakeVersion");
-    if (r.mount.cloudChunksLoaded.length) parts.push("cloudChunksLoaded");
-    const events = r.workerEvents;
-    if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
-    return parts;
-  };
-  const failed = Object.entries(out.roles).filter(([, r]) => defects(r).length);
-  // the upgrade and the insecure origin must have run for a verdict of passed: a phase not run leaves the audit incomplete
-  const upgradeRan = out.upgrade !== null && out.upgrade.status === undefined;
-  const insecureRan = out.insecure.status !== "not-run";
-  const upgradeFailed = upgradeRan && (failedPhases(out.upgrade, ["mount"]).length || !out.upgrade.seeded.upstreamWorker || out.upgrade.mount.handshake.reply?.build !== "herdgate-fork"
-    || out.upgrade.mount.handshakeVersionIsWorkerBuild !== true || out.upgrade.mount.pageBuild !== out.upgrade.forkWorkerBuild || out.upgrade.forkWorkerBuild === null);
-  const insecureFailed = insecureRan && !(out.insecure.isSecureContext === false && out.insecure.serviceWorker === false && out.insecure.gateShown === true && out.insecure.drawn === false
-    && /secure context/.test(out.insecure.message ?? "") && out.insecure.apiRequests === 0 && out.insecure.sockets.length === 0 && out.insecure.exceptions.length === 0);
-  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || insecureFailed ? "failed" : !upgradeRan || !insecureRan || Object.keys(out.roles).length !== 2 ? "incomplete" : "passed";
+  const failed = Object.entries(out.roles).filter(([, r]) => roleDefects(r).length);
+  const upgradeFailed = upgradeRan(out) && upgradeDefects(out.upgrade).length > 0;
+  const insecureFailed = insecureRan(out) && insecureDefects(out.insecure).length > 0;
+  out.verdict = verdictOf(out);
   mkdirSync(new URL(".", evidenceFile), { recursive: true });
   writeFileSync(evidenceFile, JSON.stringify(out, null, 2) + "\n");
-  console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, cleanup: out.cleanup, failed: failed.map(([role, r]) => [role, defects(r)]), upgradeFailed,
+  console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, cleanup: out.cleanup, selfTest: out.selfTest.every((check) => check.ok), failed: failed.map(([role, r]) => [role, roleDefects(r)]), upgradeFailed,
     upgradeRan, insecureFailed, roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null,
     insecure: out.insecure?.status ?? { secure: out.insecure.isSecureContext, sw: out.insecure.serviceWorker, gate: out.insecure.gateShown, api: out.insecure.apiRequests } }));
   if (out.verdict !== "passed" || !out.cleanup) process.exitCode = 1;

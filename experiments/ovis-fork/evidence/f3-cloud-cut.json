@@ -1,8 +1,9 @@
 {
   "phase": "F3 cloud cut",
   "spec": "docs/specs/2026-11-26-ovis-f3-f5-delivery.md",
-  "at": "2026-11-26T15:56:53.691Z",
+  "at": "2026-11-26T16:32:27.378Z",
   "commits": [
+    "c39a68c f3: fork dist manifest and evidence after review round 2",
     "c3e1d2c f3: measure review round 2 — worker-only upgrade, cached upgrade, hosted shell matrix, audit verdict",
     "87877b3 f3: review round 2 — the build id covers the worker and rides in index.html; the hosted relay shell is retired whole",
     "b60f6e9 f3: dist manifests and evidence after review round 1",
@@ -159,7 +160,7 @@
     "roles": {
       "drive": {
         "mount": {
-          "apiRequests": 13,
+          "apiRequests": 12,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -199,7 +200,7 @@
           "drawn": true
         },
         "restart": {
-          "apiRequests": 12,
+          "apiRequests": 11,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -256,7 +257,7 @@
           "drawn": null
         },
         "staleData": {
-          "apiRequests": 10,
+          "apiRequests": 9,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -322,7 +323,7 @@
     },
     "upgrade": {
       "drawn": true,
-      "controlMs": 2326,
+      "controlMs": 2332,
       "retiredRequests": 0,
       "nonOriginRequests": 0,
       "exceptions": 0,
