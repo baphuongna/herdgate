@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -123,3 +123,70 @@ Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3.
 The supervisor names the profile (`src/frontend/config.ts` childEnv: `HERDGATE_FORK`),
 never the browser or a request header; a supervisor environment carrying another
 marker is not believed.
+
+### Patch 0003: the fork's app bundle (F3)
+
+`0003-herdgate-fork-app.patch` stacks on 0001 and 0002 (its base is the pin with both
+applied) and touches `src/lib/fork.ts` (new), `src/theme-regional.ts` (new),
+`src/main.tsx`, `src/App.tsx`, `src/lib/api-request-id.ts`, `src/lib/useRelay.ts`,
+`src/lib/push.ts`, `src/lib/usageCounters.ts`, `src/components/SettingsDialog.tsx`,
+`src/components/MachineSidebar.tsx`, `src/theme-bootstrap.ts`,
+`scripts/theme-bootstrap-build.ts`, `public/sw.js` and `vite.config.ts`.
+Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3 item 4.
+
+- **A build-time flag, never a runtime one** (`vite.config.ts`): `HERDGATE_FORK_BUILD=1`
+  in the build environment (set by `scripts/frontend/build-frontend.sh --fork` alone)
+  defines `__HERDGATE_FORK__` as `true`; the pristine build defines it `false`.
+  `src/lib/fork.ts` binds it once (`HERDGATE_FORK`); no request, header, saved record or
+  server build turns it on. The pristine bundle takes none of the branches below.
+- **Entrypoints unchanged, planes excluded** (`src/main.tsx`): the app still mounts
+  `App` from `src/App.tsx`. The hosted relay shell (`lib/relay/boot.ts`) and the account
+  sign-in return (`lib/account/ownWindow.ts`, `components/SignInReturn.tsx`) are
+  dynamic imports behind the flag, spelled `/callback` exactly as `ownWindow.ts` does.
+- **The one browser boundary** (`src/lib/api-request-id.ts` → `retiredRefusal`):
+  `apiFetch` refuses a retired path before any request leaves the page, with the
+  server's own shape (410 `removed_in_herdgate`, `Cache-Control: no-store`), so the
+  caller's `errorFrom` makes the `ApiError` every hook already handles. A retired
+  request attempted by remaining code is a defect of the bundle: it is logged once per
+  path (`console.error`, "still asked for it"), never accepted as a result. The
+  inventory is the server's (`server/fork.ts`), including the local alias
+  `/api/machines/local/<retired>`; nothing else changes for any other path, and `fetch`
+  is never replaced.
+- **Hook and mount boundaries** (measured in Chrome: `scripts/frontend/f3-browser.mjs`):
+  `useRelay` does not poll; `useUpdates`, the herdr self-update, the usage counters
+  (`COUNTS_ON && !HERDGATE_FORK`: nothing counted, kept, asked or told), the telemetry
+  notice and controls, `useSetupGuide` and `useOtherDevice` (device lists), the own
+  window (`useOwnJoins`, `useTailnetNodes`, `useListAdd`), `SidebarAccountPcs` (even
+  under a saved sign-in) and `pushSupported()` (no web push, whatever a saved
+  subscription says) are off. Settings draws this PC and its machines with the local
+  access facts alone: no account, relay, devices, pairing, add-a-connection,
+  remote-PC settings (`/api/machines/settings`), runtime move, hosted update or
+  telemetry controls. Other Settings pages are as upstream.
+- **Boot script** (`src/theme-bootstrap.ts`, `src/theme-regional.ts`,
+  `scripts/theme-bootstrap-build.ts`): the regional-relay redirect moved to its own
+  module, taken by one import line; the pristine boot script is byte-identical to the
+  pin's, and the fork's build takes that module as empty (a Bun `onLoad` on the module,
+  not the entry), so it holds no regional table and calls no other origin.
+- **Worker** (`public/sw.js`): one marker line, `const HERDGATE_FORK = false;`, is
+  rewritten to `true` by the fork build (`swForkBuild`, after the build's own stamping).
+  Under the flag no `push` or `pushsubscriptionchange` handler is registered, the
+  `notificationclick` answer path and its `/api/telemetry` call are not taken, and a
+  `message` handler answers `{type:"sw-identity", build:"herdgate-fork", version: BUILD}`
+  on the port the asker transferred (to the asker alone). `skipWaiting()` on install and
+  `clients.claim()` on activate are upstream's, kept.
+- **Upgrade boundary** (`forkWorkerGate` in `src/lib/fork.ts`): under the flag the page
+  mounts nothing and opens no socket until the worker that controls it answers the
+  handshake through a `MessageChannel` of the page's own; the bound is 15 s, and the
+  failure state is the app's load-failed view with a reload action (never the app under
+  another worker). With no service worker container (a plain http LAN address) nothing
+  is to be proven and the gate is open. Measured: 2.4 s from navigation to fork control
+  over an installed upstream worker.
+- **What is not claimed**: statically imported components stay in the bundle (bytes);
+  what the spec asks at hook and mount boundaries is that they never run, which the
+  audit measures as zero retired requests and zero defect lines on mount, every
+  Settings page, 30 s of use, a warm reload, a server restart and the upgrade.
+
+Tests: `test/main-fork.test.ts` (unit and source contracts; a fork dist when
+`HERDGATE_FRONTEND_TEST_FORK_DIST` is set), `test/frontend-fork-profile.test.ts` (the
+server side, both proxy roles), `scripts/frontend/f3-browser.mjs` (the Chrome audit).
+

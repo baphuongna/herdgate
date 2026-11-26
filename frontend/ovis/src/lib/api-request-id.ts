@@ -1,10 +1,19 @@
+import { retiredRefusal } from "./fork.ts";
 import { getTransport } from "./transport.ts";
 
-/** Only this app's API gets correlation metadata; never change the global fetch function. */
+/**
+ * Only this app's API gets correlation metadata; never change the global fetch function.
+ *
+ * This is also the fork's one boundary in the browser (src/lib/fork.ts): in the fork's bundle a retired route is
+ * refused here, as the server's own 410, before any request leaves the page — nothing else changes for a path that is
+ * not retired, and nothing at all in the pristine bundle.
+ */
 export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   const origin = typeof location === "undefined" ? "http://localhost" : location.origin;
   const target = new URL(url, origin);
   if (target.origin !== origin || !target.pathname.startsWith("/api/")) return getTransport().fetch(url, init);
+  const retired = retiredRefusal(url);
+  if (retired !== null) return Promise.resolve(Response.json({ error: { code: retired.code, message: retired.detail } }, { status: retired.status, headers: { "cache-control": "no-store" } }));
   const headers = new Headers(init?.headers);
   if (!headers.has("x-request-id")) {
     // getRandomValues works on plain-HTTP LAN origins too; randomUUID does not.

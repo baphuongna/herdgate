@@ -2,18 +2,22 @@
 # Build the pinned frontend without network access. See scripts/frontend/README.md.
 set -euo pipefail
 source "$(dirname -- "$0")/ovis-common.sh"
-usage='usage: build-frontend.sh [--check] [--out DIR] [--reference]'
-check=false reference=false out=
+usage='usage: build-frontend.sh [--check] [--out DIR] [--reference] [--fork]'
+check=false reference=false fork=false out=
 while (( $# )); do
   case $1 in
     --check) check=true ;;
     --reference) reference=true ;;
+    # Herdgate's fork build (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3): the vendor image's app bundle with the
+    # cloud planes cut out (vite.config.ts define __HERDGATE_FORK__, public/sw.js marker). Never with --reference.
+    --fork) fork=true ;;
     --out) [[ $# -ge 2 && -n $2 && $2 != --* && -z $out ]] || fail "$usage"; out=$2; shift ;;
     -h|--help) printf '%s\n' "$usage"; exit 0 ;;
     *) fail "$usage" ;;
   esac
   shift
 done
+if $reference && $fork; then fail '--fork builds the patched image; the reference build is never the fork'; fi
 
 require_pin
 bun=$cache/bun-bin/bun
@@ -172,6 +176,7 @@ rm -rf -- "$src/dist"
 mkdir -- "$src/dist"
 building=true
 TIMEFORMAT='build_s=%3R'
+if $fork; then sandbox+=(--setenv HERDGATE_FORK_BUILD 1); fi
 time run_child "${sandbox[@]}" --setenv NODE_ENV production -- bun --no-env-file node_modules/vite/bin/vite.js build --configLoader runner
 building=false
 node --input-type=module - "$src" "$pin" "$expected_dirty" <<'NODE'
@@ -185,6 +190,7 @@ manifest=$root/frontend/DIST-MANIFEST.sha256
 if ! $reference && [[ -s "$root/frontend/PATCHED-FILES.txt" ]]; then
   manifest=$root/frontend/PATCHED-DIST-MANIFEST.sha256
 fi
+if $fork; then manifest=$root/frontend/FORK-DIST-MANIFEST.sha256; fi
 node "$root/scripts/frontend/vendor-manifest.mjs" manifest "$src/dist" > "$stage/dist.sha256"
 rc=0
 if $check; then

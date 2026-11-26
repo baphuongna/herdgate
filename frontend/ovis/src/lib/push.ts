@@ -1,3 +1,4 @@
+import { HERDGATE_FORK } from "./fork.ts";
 import type { AlertPrefs } from "../../shared/notify-policy.ts";
 import { ApiError, fetchPushKey, registerPushSubscription, sendTestPush, unregisterPushSubscription } from "./api.ts";
 import { callNative, hasNativePlugin, PUSH_PLUGIN } from "./nativeApp.ts";
@@ -33,6 +34,9 @@ async function appSubscription(): Promise<AppSubscription | null> {
 const desktopApp = (): boolean => typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent);
 
 export function pushSupported(): boolean {
+  // Herdgate's fork (src/lib/fork.ts) has no web push: its server has no /api/push routes and its worker registers no
+  // push handler, so this build offers no push, whatever the browser or a saved subscription says
+  if (HERDGATE_FORK) return false;
   return appPush() || (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof globalThis.PushManager !== "undefined" && !desktopApp());
 }
 

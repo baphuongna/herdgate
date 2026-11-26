@@ -1,3 +1,5 @@
+public/sw.js
+scripts/theme-bootstrap-build.ts
 server/access.ts
 server/core/status.ts
 server/dispatch.ts
@@ -7,7 +9,19 @@ server/index.ts
 server/machines.ts
 server/static.ts
 shared/access.ts
+src/App.tsx
 src/components/DevicesPanel.tsx
+src/components/MachineSidebar.tsx
+src/components/SettingsDialog.tsx
+src/lib/api-request-id.ts
+src/lib/fork.ts
 src/lib/i18n/devices.ja.ts
 src/lib/i18n/devices.ko.ts
 src/lib/i18n/devices.zh.ts
+src/lib/push.ts
+src/lib/usageCounters.ts
+src/lib/useRelay.ts
+src/main.tsx
+src/theme-bootstrap.ts
+src/theme-regional.ts
+vite.config.ts

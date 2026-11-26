@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PairingCode, RelayStatus } from "../../shared/protocol.ts";
 import { ApiError, fetchRelay, requestRelay, requestRelayDirect } from "./api.ts";
+import { HERDGATE_FORK } from "./fork.ts";
 import { usePageVisible } from "./visibility.ts";
 
 /**
@@ -68,7 +69,8 @@ export function useRelay() {
   }, []);
   const visible = usePageVisible();
   useEffect(() => {
-    if (!visible || unsupported) return;
+    // Herdgate's fork (src/lib/fork.ts) has no relay: the status is never read (/api/relay is retired), and stays null
+    if (HERDGATE_FORK || !visible || unsupported) return;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     async function poll() {

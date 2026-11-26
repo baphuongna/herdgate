@@ -5,6 +5,7 @@
  * first paint, and an inline one is refused by the app's `script-src 'self'`.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
@@ -12,13 +13,38 @@ import type { Plugin } from "vite";
 const ENTRY = fileURLToPath(new URL("../src/theme-bootstrap.ts", import.meta.url));
 export const DEV_PATH = "@theme-bootstrap.js";
 
-export async function bundleThemeBootstrap(entry: string = ENTRY): Promise<string> {
-  const result = await Bun.build({ entrypoints: [entry], target: "browser", format: "iife", minify: true });
+/** The one line of the entry that takes the regional relay redirect (src/theme-regional.ts). */
+export const REGIONAL_IMPORT = 'import "./theme-regional.ts";';
+
+/**
+ * Herdgate's fork (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3 item 4; src/lib/fork.ts) has no regional relay: its
+ * boot script is the entry without the line that takes that module, so the script holds none of the regional table and
+ * the page never calls another origin. The entry must carry the line exactly once, or the build stops: a silently kept
+ * redirect is worse than a failed build.
+ */
+export type ForkMode = boolean;
+
+export async function bundleThemeBootstrap(entry: string = ENTRY, fork: ForkMode = false): Promise<string> {
+  const source = readFileSync(entry, "utf8");
+  if (fork && source.split(REGIONAL_IMPORT).length !== 2) throw new Error(`${entry} must carry \`${REGIONAL_IMPORT}\` exactly once`);
+  const result = await Bun.build({ entrypoints: [entry], target: "browser", format: "iife", minify: true, plugins: fork ? [forkEntry] : [] });
   if (!result.success) throw new Error(`the theme boot script did not build:\n${result.logs.map(String).join("\n")}`);
-  const [output] = result.outputs;
-  if (!output || result.outputs.length !== 1) throw new Error(`the theme boot script built into ${result.outputs.length} files, not one`);
-  return output.text();
+  const [artifact] = result.outputs;
+  if (!artifact || result.outputs.length !== 1) throw new Error(`the theme boot script built into ${result.outputs.length} files, not one`);
+  return artifact.text();
 }
+
+/**
+ * The fork's boot script takes src/theme-regional.ts as an empty module (it is not the entry: an entry replaced in place
+ * bundles to nothing under Bun), so the script holds none of the regional table. The entry must still name that module
+ * exactly once, or the build stops: a silently kept redirect is worse than a failed build.
+ */
+const forkEntry: import("bun").BunPlugin = {
+  name: "herdgate-fork-theme-bootstrap",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]theme-regional\.ts$/ }, () => ({ contents: "", loader: "ts" }));
+  },
+};
 
 export function bootstrapFileName(source: string): string {
   return `assets/theme-bootstrap-${createHash("sha256").update(source).digest("hex").slice(0, 10)}.js`;
@@ -44,7 +70,7 @@ export function injectBootstrap(html: string, src: string): string {
   return `${html.slice(0, end)}\n    <script src="${src}"></script>${html.slice(end)}`;
 }
 
-export function themeBootstrapBuild(entry: string = ENTRY): Plugin {
+export function themeBootstrapBuild(entry: string = ENTRY, fork: ForkMode = false): Plugin {
   let base = "/";
   let command: "build" | "serve" = "build";
   let fileName = "";
@@ -53,7 +79,7 @@ export function themeBootstrapBuild(entry: string = ENTRY): Plugin {
     configResolved(config) { base = config.base; command = config.command; },
     async buildStart() {
       if (command !== "build") return;
-      const source = await bundleThemeBootstrap(entry);
+      const source = await bundleThemeBootstrap(entry, fork);
       fileName = bootstrapFileName(source);
       this.emitFile({ type: "asset", fileName, source });
     },
@@ -63,7 +89,7 @@ export function themeBootstrapBuild(entry: string = ENTRY): Plugin {
         try {
           response.setHeader("content-type", "text/javascript; charset=utf-8");
           response.setHeader("cache-control", "no-store");
-          response.end(await bundleThemeBootstrap(entry));
+          response.end(await bundleThemeBootstrap(entry, fork));
         } catch (error) {
           next(error);
         }

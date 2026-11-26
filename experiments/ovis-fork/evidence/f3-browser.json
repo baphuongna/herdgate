@@ -1,0 +1,601 @@
+{
+  "phase": "F3 browser audit",
+  "at": "2026-11-26T13:00:54.431Z",
+  "chrome": "/usr/bin/google-chrome",
+  "roles": {
+    "drive": {
+      "originPort": 39313,
+      "servedWorker": {
+        "forkMarker": true,
+        "identityHandler": true,
+        "skipWaiting": true,
+        "clientsClaim": true
+      },
+      "shell": {
+        "accountMeta": false,
+        "accountOrigin": false
+      },
+      "workerEvents": {
+        "workerAttached": true,
+        "build": "herdgate-fork",
+        "shown": [],
+        "requests": [],
+        "apiRequests": 1,
+        "apiRoutes": [
+          "/api/session"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": []
+      },
+      "mount": {
+        "apiRequests": 13,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences",
+          "/api/session",
+          "/api/worktree/list"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "path": "/api/worktree/list"
+          }
+        ],
+        "drawn": true,
+        "workspaces": 1,
+        "ghosttyRows": 50,
+        "handshake": {
+          "controller": true,
+          "reply": {
+            "type": "sw-identity",
+            "build": "herdgate-fork",
+            "version": "8583ce20f500"
+          }
+        },
+        "registration": {
+          "scope": "<origin>/",
+          "active": "activated",
+          "script": "/sw.js"
+        },
+        "handshakeBuild": "herdgate-fork"
+      },
+      "interaction": {
+        "apiRequests": 10,
+        "apiRoutes": [
+          "/api/agent-catalog",
+          "/api/alerts/webhook",
+          "/api/cliproxy",
+          "/api/health",
+          "/api/integrations",
+          "/api/machines",
+          "/api/memory",
+          "/api/pane/scroll",
+          "/api/plugins/actions",
+          "/api/voice"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": [],
+        "settingsOpened": true,
+        "pages": 10,
+        "visited": [
+          "Appearance",
+          "Chat",
+          "Terminal",
+          "Alerts",
+          "Agents",
+          "Memory",
+          "Shortcuts",
+          "Devices and PCs",
+          "Experimental",
+          "About"
+        ]
+      },
+      "staleData": {
+        "apiRequests": 11,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences",
+          "/api/worktree/list"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "path": "/api/worktree/list"
+          }
+        ],
+        "drawn": true
+      },
+      "use": {
+        "apiRequests": 6,
+        "apiRoutes": [
+          "/api/health",
+          "/api/machines",
+          "/api/pane/scroll"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": [],
+        "typed": false,
+        "workspaceRows": 1,
+        "seconds": 30
+      },
+      "warm": {
+        "apiRequests": 11,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences",
+          "/api/worktree/list"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+            "path": "/api/worktree/list"
+          }
+        ],
+        "drawn": true,
+        "workspaces": 1,
+        "ghosttyRows": 50,
+        "handshake": {
+          "controller": true,
+          "reply": {
+            "type": "sw-identity",
+            "build": "herdgate-fork",
+            "version": "8583ce20f500"
+          }
+        }
+      },
+      "restart": {
+        "apiRequests": 12,
+        "apiRoutes": [
+          "/api/connection-diagnostics",
+          "/api/health",
+          "/api/machines",
+          "/api/pane/scroll"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws",
+          "/ws",
+          "/ws",
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/health"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/machines"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/health"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39313/ws?machine_id=local&surface=browser&receipt_resume_id=4963c97c-a6cb-4ff8-8527-73be50171dd5' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/connection-diagnostics"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39313/ws?machine_id=local&surface=browser&receipt_resume_id=4963c97c-a6cb-4ff8-8527-73be50171dd5' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:39313/ws?machine_id=local&surface=browser&receipt_resume_id=4963c97c-a6cb-4ff8-8527-73be50171dd5' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          }
+        ],
+        "restarts": 1,
+        "drawn": true
+      }
+    },
+    "watch": {
+      "originPort": 33535,
+      "servedWorker": {
+        "forkMarker": true,
+        "identityHandler": true,
+        "skipWaiting": true,
+        "clientsClaim": true
+      },
+      "shell": {
+        "accountMeta": false,
+        "accountOrigin": false
+      },
+      "workerEvents": {
+        "workerAttached": true,
+        "build": "herdgate-fork",
+        "shown": [],
+        "requests": [],
+        "apiRequests": 1,
+        "apiRoutes": [
+          "/api/session"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": []
+      },
+      "mount": {
+        "apiRequests": 11,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences",
+          "/api/session"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+            "path": "/api/fs/favicon"
+          }
+        ],
+        "drawn": true,
+        "workspaces": 1,
+        "ghosttyRows": 40,
+        "handshake": {
+          "controller": true,
+          "reply": {
+            "type": "sw-identity",
+            "build": "herdgate-fork",
+            "version": "8583ce20f500"
+          }
+        },
+        "registration": {
+          "scope": "<origin>/",
+          "active": "activated",
+          "script": "/sw.js"
+        },
+        "handshakeBuild": "herdgate-fork"
+      },
+      "interaction": {
+        "apiRequests": 10,
+        "apiRoutes": [
+          "/api/agent-catalog",
+          "/api/alerts/webhook",
+          "/api/cliproxy",
+          "/api/health",
+          "/api/integrations",
+          "/api/machines",
+          "/api/memory",
+          "/api/pane/scroll",
+          "/api/plugins/actions",
+          "/api/voice"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": [],
+        "settingsOpened": true,
+        "pages": 10,
+        "visited": [
+          "Appearance",
+          "Chat",
+          "Terminal",
+          "Alerts",
+          "Agents",
+          "Memory",
+          "Shortcuts",
+          "Devices and PCs",
+          "Experimental",
+          "About"
+        ]
+      },
+      "staleData": {
+        "apiRequests": 9,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+            "path": "/api/fs/favicon"
+          }
+        ],
+        "drawn": true
+      },
+      "use": {
+        "apiRequests": 6,
+        "apiRoutes": [
+          "/api/health",
+          "/api/machines",
+          "/api/pane/scroll"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [],
+        "exceptions": [],
+        "console": [],
+        "typed": false,
+        "workspaceRows": 1,
+        "seconds": 30
+      },
+      "warm": {
+        "apiRequests": 11,
+        "apiRoutes": [
+          "/api/fs/favicon",
+          "/api/health",
+          "/api/herdr-ui",
+          "/api/machines",
+          "/api/pane/scroll",
+          "/api/preferences"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+            "path": "/api/fs/favicon"
+          }
+        ],
+        "drawn": true,
+        "workspaces": 1,
+        "ghosttyRows": 40,
+        "handshake": {
+          "controller": true,
+          "reply": {
+            "type": "sw-identity",
+            "build": "herdgate-fork",
+            "version": "8583ce20f500"
+          }
+        }
+      },
+      "restart": {
+        "apiRequests": 12,
+        "apiRoutes": [
+          "/api/connection-diagnostics",
+          "/api/health",
+          "/api/machines",
+          "/api/pane/scroll"
+        ],
+        "retiredRequests": [],
+        "retiredAttempts": [],
+        "workerRequests": [],
+        "nonOriginRequests": [],
+        "sockets": [
+          "/ws",
+          "/ws",
+          "/ws",
+          "/ws"
+        ],
+        "exceptions": [],
+        "console": [
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/health"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/machines"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/health"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:33535/ws?machine_id=local&surface=browser&receipt_resume_id=497e454c-ff70-4d33-84df-e63db57b93e2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+            "path": "/api/connection-diagnostics"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:33535/ws?machine_id=local&surface=browser&receipt_resume_id=497e454c-ff70-4d33-84df-e63db57b93e2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          },
+          {
+            "by": "page",
+            "type": "log",
+            "text": "WebSocket connection to 'ws://127.0.0.1:33535/ws?machine_id=local&surface=browser&receipt_resume_id=497e454c-ff70-4d33-84df-e63db57b93e2' failed: Error during WebSocket handshake: Unexpected response code: 502",
+            "path": "/assets/transport-Dq3IMiqU.js"
+          }
+        ],
+        "restarts": 1,
+        "drawn": true
+      }
+    }
+  },
+  "upgrade": {
+    "seeded": {
+      "active": "activated",
+      "upstreamWorker": true,
+      "pushHandler": true,
+      "localStorage": [
+        "ovis:account-service",
+        "ovis:selection",
+        "ovis:server-id"
+      ]
+    },
+    "upstreamEvents": {
+      "workerAttached": true,
+      "build": "pristine",
+      "shown": [
+        "Ovis"
+      ],
+      "requests": [
+        "GET /api/push",
+        "GET /api/telemetry"
+      ]
+    },
+    "controlMs": 2308,
+    "mount": {
+      "apiRequests": 10,
+      "apiRoutes": [
+        "/api/fs/favicon",
+        "/api/health",
+        "/api/herdr-ui",
+        "/api/machines",
+        "/api/pane/scroll",
+        "/api/preferences",
+        "/api/worktree/list"
+      ],
+      "retiredRequests": [],
+      "retiredAttempts": [],
+      "workerRequests": [],
+      "nonOriginRequests": [],
+      "sockets": [
+        "/ws"
+      ],
+      "exceptions": [],
+      "console": [
+        {
+          "by": "page",
+          "type": "log",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "path": "/api/worktree/list"
+        }
+      ],
+      "drawn": true,
+      "workspaces": 0,
+      "handshake": {
+        "controller": true,
+        "reply": {
+          "type": "sw-identity",
+          "build": "herdgate-fork",
+          "version": "8583ce20f500"
+        }
+      },
+      "registration": {
+        "active": "activated",
+        "script": "/sw.js"
+      }
+    }
+  },
+  "abortAt": null,
+  "cleanup": true,
+  "verdict": "passed"
+}

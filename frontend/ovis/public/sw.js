@@ -15,6 +15,10 @@
 const CACHE_NAME = "ovis-v4-sheep";
 const BUILD = "";
 const BUILD_FILES = null;
+// Herdgate's fork build rewrites this one line to `true` (vite.config.ts swForkBuild): no push subscription, no
+// notification answer and no telemetry call then, and the page waits for this worker's identity before it draws
+// product data (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3 item 4). A build without it ships this file as is.
+const HERDGATE_FORK = false;
 const CACHE = BUILD ? `${CACHE_NAME}-${BUILD}` : CACHE_NAME;
 const FILES = "ovis-files-v1";
 const buildFiles = BUILD_FILES ? new Set(BUILD_FILES) : null;
@@ -127,6 +131,18 @@ async function keptShell() {
 
 // Only the shell build stamps this contract. Server-served workers keep their fetch behavior.
 const RELAY_RESOURCES = null;
+
+// The page's handshake with the fork's worker (src/lib/fork.ts forkWorkerGate): it asks who controls it, and draws no
+// product data and opens /ws only once this worker, of this build, answers. The pristine worker is never asked.
+if (HERDGATE_FORK) self.addEventListener("message", (event) => {
+  if (event.data?.type !== "sw-identity") return;
+  const reply = { type: "sw-identity", build: "herdgate-fork", version: BUILD };
+  // to the window that asked alone: a reply broadcast to every window would let one vouch for another's controller
+  // on the port the asker transferred (its reply stays private to it); a page that sent none is answered through its client
+  const port = event.ports?.[0];
+  if (port && typeof port.postMessage === "function") port.postMessage(reply);
+  else if (event.source && typeof event.source.postMessage === "function") event.source.postMessage(reply);
+});
 
 if (RELAY_RESOURCES) self.addEventListener("message", (event) => {
   if (event.data?.type === "ovis-relay-resources-v1") event.ports[0]?.postMessage({ type: "ovis-relay-resources-v1" });
@@ -393,7 +409,8 @@ async function answerFromAlert(data, index) {
 const latestAlerts = new Map();
 
 // Every push shows a notification: Safari revokes a subscription whose pushes stay silent.
-self.addEventListener("push", (event) => {
+// (The fork has no subscription, so it registers none of this: nothing handles a push, and none arrives.)
+if (!HERDGATE_FORK) self.addEventListener("push", (event) => {
   let payload = {};
   try {
     payload = event.data ? event.data.json() : {};
@@ -444,7 +461,7 @@ let latestNotificationSelection = null;
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const button = /^answer-(\d)$/.exec(event.action || "");
-  if (button && event.notification.data?.prompt_id) {
+  if (!HERDGATE_FORK && button && event.notification.data?.prompt_id) {
     event.waitUntil(answerFromAlert(event.notification.data, Number(button[1])));
     return;
   }
@@ -457,7 +474,7 @@ self.addEventListener("notificationclick", (event) => {
   // a tapped pane alert, for the daily anonymous usage counts (server/telemetry.ts): posted only when
   // the server says the counts are on and their notice was shown, so nothing tells it of a tap while
   // they are off; a refusal (signed out, an older server) changes nothing
-  if (paneId && typeof self.fetch === "function") {
+  if (!HERDGATE_FORK && paneId && typeof self.fetch === "function") {
     event.waitUntil((async () => {
       const status = await self.fetch("/api/telemetry", { cache: "no-store" });
       if (!status.ok) return;
@@ -540,7 +557,7 @@ async function keepPendingPush(serverId, subscription, oldEndpoint) {
 
 // The browser rotated the subscription (Firefox does; Chrome rarely): hand the server
 // the new endpoint and drop the old one, or pushes stop until the app is next opened.
-self.addEventListener("pushsubscriptionchange", (event) => {
+if (!HERDGATE_FORK) self.addEventListener("pushsubscriptionchange", (event) => {
   const serverId = shellServerId();
   if (serverId !== null) {
     event.waitUntil(

@@ -8,18 +8,10 @@
 // first: this script runs before main.tsx, so it moves the settings saved under the old key itself
 import "./lib/legacyStorage.ts";
 import { applyThemeEntry, savedThemeEntry } from "./lib/themeBoot.ts";
-import { regionalAppReady, regionalAppUrl } from "../shared/relay-regions.ts";
 
-// a pairing link for a regional relay opens on the app's copy beside it once that copy answers with
-// this build, while this host is still sending the bundle; not once the app took the offer off the
-// address (src/lib/relay/boot.ts), which means it started pairing here
-const regional = regionalAppUrl(window.location, "Capacitor" in window);
-if (regional !== null) {
-  const offer = window.location.hash;
-  void regionalAppReady(new URL(regional).origin).then((ready) => {
-    if (ready && window.location.hash === offer) window.location.replace(regional);
-  });
-}
+// a pairing link for a regional relay opens on the app's copy beside it: src/theme-regional.ts, which the fork's
+// boot script does not take (scripts/theme-bootstrap-build.ts)
+import "./theme-regional.ts";
 
 const root = document.documentElement;
 const entry = savedThemeEntry(() => window.localStorage);

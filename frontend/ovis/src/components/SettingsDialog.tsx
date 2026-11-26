@@ -47,6 +47,7 @@ import { LOCAL_MACHINE, pairedPc, pcAlertKey, type HerdrCoreFacts, type HerdrRun
 import { canHideMachine, isMachineShown, setHiddenMachines, useHiddenMachines, withMachineHidden } from "../lib/hiddenMachines.ts";
 import { alertFiltersChanged, updateAlertFilters, useAlertFilters } from "../lib/alertFilters.ts";
 import { alertMeWhenChips } from "./AlertChips.tsx";
+import { HERDGATE_FORK } from "../lib/fork.ts";
 import { fetchMachines, fetchMemory, fetchRemoteAccess, requestRelayOffer, fetchVoiceStatus, machineRequest, saveVoiceConfig, switchRuntime, fetchBridgeHealth } from "../lib/api.ts";
 import { isLoopbackHost, labelDevice, phonePlan, tailnetHost, tailscalePlan } from "../lib/phone.ts";
 import type { PushActionResult } from "../lib/pushHealth.ts";
@@ -1237,6 +1238,8 @@ function DevicesPage({ auth, security, onSignOut, onRevokedAll, machines, pcSett
   const [confirmForget, setConfirmForget] = useState(false);
   const [access, setAccess] = useState<RemoteAccess | null | undefined>(undefined);
   const loadAccess = useCallback(() => {
+    // the fork (src/lib/fork.ts) has no remote access to read (/api/access is retired): no plan needs it
+    if (HERDGATE_FORK) { setAccess(null); return; }
     setAccess(undefined);
     fetchRemoteAccess().then(setAccess, () => setAccess(null));
   }, []);
@@ -1312,6 +1315,21 @@ function DevicesPage({ auth, security, onSignOut, onRevokedAll, machines, pcSett
   const readAccountAgain = useCallback(() => setAccountChecks((count) => count + 1), []);
   const touchPhone = useMediaQuery("(pointer: coarse)");
   const selfRelay = touchPhone && relayOffered(relay) && relay.status?.phase === "online" && !relayReadOnly ? <UseRelayHere /> : null;
+  // Herdgate's fork (src/lib/fork.ts) has none of the cloud planes this page shows: no account, relay, devices,
+  // pairing, add-a-connection or remote-PC settings. It draws this PC and its machines alone, with the local access facts.
+  if (HERDGATE_FORK) {
+    return (
+      <>
+        <SettingsGroup section="devices">
+          <div className="settings-item my-devices">
+            <MyPcRows machines={machines} account={null} accountPcs={null} onAccountChanged={() => {}} relayKey="" watching={auth?.role === "watch"} />
+          </div>
+        </SettingsGroup>
+        <SidebarPcsGroup machines={machines} />
+        <AccessFacts facts={security} />
+      </>
+    );
+  }
   return (
     <>
       {/* the account first: the sign-in the relay depends on is not left in More settings */}
@@ -1616,7 +1634,8 @@ function RuntimeFacts({ version, runtime, core, facts: healthFacts, bootId, onSe
   const facts = bridgeFacts ?? healthFacts;
   const served = facts?.serving ?? runtime;
   const known = served === runtime ? version : null;
-  const move = <RuntimeMove key="move" bootId={bootId} hidden={restarting !== null} onServerRestarted={onServerRestarted} onOpenPane={onOpenPane} />;
+  // the fork (src/lib/fork.ts) has no hosted runtime move (/api/runtime/move is retired)
+  const move = HERDGATE_FORK ? null : <RuntimeMove key="move" bootId={bootId} hidden={restarting !== null} onServerRestarted={onServerRestarted} onOpenPane={onOpenPane} />;
   if (restarting !== null) {
     return (
       <SettingsGroup title={t("Terminals")} section="runtime">
@@ -1690,13 +1709,14 @@ function AboutPage({ updates, herdrVersion, herdrRuntime, herdrCore, herdrRuntim
       {/* the facts read as one list, as herdr-app's About */}
       <div className="settings-joined">
       <RuntimeFacts version={herdrVersion} runtime={herdrRuntime} core={herdrCore} facts={herdrRuntimeFacts} bootId={bootId} onServerRestarted={onServerRestarted} onOpenPane={onOpenPane} />
-      <PreviewAppUpdate />
-      <UpdateControls updates={updates} bridgesFollow={bridgesFollow} />
+      {/* the fork (src/lib/fork.ts) has no hosted app update, no herdr self-update and no telemetry: their controls are not mounted */}
+      {!HERDGATE_FORK && <PreviewAppUpdate />}
+      {!HERDGATE_FORK && <UpdateControls updates={updates} bridgesFollow={bridgesFollow} />}
       {/* herdr's own version and update: on herdr-core there is no herdr TUI here, and Terminals names the core */}
-      {herdrRuntime !== "herdr-core" && <HerdrUpdateControls enabled herdrVersion={herdrVersion} showVersion={(herdrRuntimeFacts?.serving ?? herdrRuntime) === null} />}
+      {!HERDGATE_FORK && herdrRuntime !== "herdr-core" && <HerdrUpdateControls enabled herdrVersion={herdrVersion} showVersion={(herdrRuntimeFacts?.serving ?? herdrRuntime) === null} />}
       <PluginsGroup />
       <TerminalCommandRow />
-      <TelemetryControls />
+      {!HERDGATE_FORK && <TelemetryControls />}
       </div>
       <SettingsGroup title={t("About")} className="settings-about" section="about">
         <div className="settings-row">
@@ -1912,7 +1932,7 @@ function OpenSettingsDialog({ section = null, linkPage = null, linkSection = nul
   const [pcSettings, setPcSettings] = useState<MachineSettings | null>(null);
   const [pcSettingsError, setPcSettingsError] = useState<string | null>(null);
   useEffect(() => {
-    if (page !== "devices" && page !== "about" && !searching) return;
+    if (HERDGATE_FORK || page !== "devices" && page !== "about" && !searching) return;
     let live = true;
     machineRequest<MachineSettings>("/settings").then((settings) => { if (live) setPcSettings(settings); }, () => { if (live) setPcSettings(null); });
     return () => { live = false; };

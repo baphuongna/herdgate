@@ -15,6 +15,7 @@
 import { useCallback, useEffect } from "react";
 import { LOCAL_MACHINE } from "../../shared/machines.ts";
 import { COUNTS_ON } from "../../shared/telemetry-notice.ts";
+import { HERDGATE_FORK } from "./fork.ts";
 import { harnessOf, type TelemetryAction, type TelemetryActionSource, type TelemetryCounter, type TelemetryCountsChange, type TelemetryShown, type TelemetryStatus, type TelemetryViewSource, type TelemetryWidth } from "../../shared/telemetry.ts";
 import type { PaneView } from "./actions.ts";
 import { changeTelemetry, fetchTelemetry, onTelemetryStatus } from "./api.ts";
@@ -171,7 +172,8 @@ export function createUsageCounters(options: UsageCountersOptions) {
 export type UsageCounters = ReturnType<typeof createUsageCounters>;
 
 export const usageCounters: UsageCounters = createUsageCounters({
-  on: COUNTS_ON,
+  // Herdgate's fork (src/lib/fork.ts) has no telemetry route (/api/telemetry is retired): nothing is counted, kept, asked or told
+  on: COUNTS_ON && !HERDGATE_FORK,
   send: (counts, keepalive) => changeTelemetry({ counts }, { keepalive }),
   status: fetchTelemetry,
   narrow: () => typeof window !== "undefined" && window.matchMedia?.(SHEET_QUERY).matches === true,

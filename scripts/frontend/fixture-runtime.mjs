@@ -202,11 +202,12 @@ export function childrenOf(pid) {
   }
   return ids;
 }
-export async function fixtureFrontend(run, fixture, role, { bun, ovis, ptyEnv, state = mkdtempSync(join(fixture.root, "web-")), publicHost, localLogin } = {}) {
+// `port` pins the proxy's loopback port (the upgrade audit needs one origin across two builds; the listener must be free).
+export async function fixtureFrontend(run, fixture, role, { bun, ovis, ptyEnv, state = mkdtempSync(join(fixture.root, "web-")), publicHost, localLogin, port: fixedPort } = {}) {
   fixture.snapshot();
   const config = loadFrontendConfig({ ...fixture.env, HERDR_SOCKET: fixture.socket, HERDGATE_FRONTEND_PUBLIC_HOST: publicHost,
     HERDGATE_FRONTEND_LOCAL_LOGIN: localLogin ? "1" : undefined,
-    HERDGATE_FRONTEND_ROLE: role, HERDGATE_FRONTEND_STATE_DIR: state, HERDGATE_FRONTEND_PORT: "0", HERDGATE_FRONTEND_OVIS_PORT: "0",
+    HERDGATE_FRONTEND_ROLE: role, HERDGATE_FRONTEND_STATE_DIR: state, HERDGATE_FRONTEND_PORT: fixedPort ? String(fixedPort) : "0", HERDGATE_FRONTEND_OVIS_PORT: "0",
     HERDGATE_FRONTEND_BUN: bun ?? join(process.env.HOME ?? "/", ".cache/herdgate-console-toolchain/bun-bin/bun"), HERDGATE_FRONTEND_OVIS_DIR: ovis });
   // Inventory's enumerated backend choice only (not ambient Ovis config).
   if (ptyEnv) Object.assign(config.childEnv, ptyEnv);

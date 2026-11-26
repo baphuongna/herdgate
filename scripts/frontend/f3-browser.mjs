@@ -1,0 +1,413 @@
+#!/usr/bin/env node
+// F3 browser audit (docs/specs/2026-11-26-ovis-f3-f5-delivery.md items 4 and 5): the fork's app bundle in a real Chrome,
+// over the real supervisor and proxy, on a private Herdr fixture. Counts and route names only are persisted: never
+// payloads, screenshots or raw DevTools. Opt-in: HERDGATE_FRONTEND_TEST_CHROME (default /usr/bin/google-chrome).
+//
+//   node scripts/frontend/f3-browser.mjs            # writes experiments/ovis-fork/evidence/f3-browser.json
+//
+// The image under test is `frontend/ovis` (HERDGATE_FRONTEND_TEST_OVIS_DIR), whose `dist` must be the fork's build. What it
+// measures, per proxy role, with the page's own requests and those of its service workers classified separately:
+//   mount        — every request from navigation until the app is drawn and 10 s after, by route; a request to a retired
+//                  route is a defect, and so is the bundle's own console line that it asked for one (the server's 410 is
+//                  never what keeps the page quiet)
+//   sw           — the served /sw.js is the fork's worker; the page's controller answers the identity handshake; the worker
+//                  registers no push, pushsubscriptionchange or notification-answer handler and calls no telemetry route
+//   interaction  — Settings opens and every one of its pages is visited: anything that asks a retired route is a defect
+//   staleData    — localStorage holding an account URL, a server id and a relay address: the page still draws, and makes
+//                  no non-origin and no retired request
+//   use          — the terminal takes typing (drive), the sidebar's workspace rows open, then 30 s of polls
+//   warm         — a reload under the installed fork worker
+//   restart      — the Ovis server is stopped under the page and restarted by the supervisor: the page reconnects
+// and once, the upgrade boundary: the SAME origin first serves the pristine build (its worker installs, its page saves
+// an IndexedDB device and a pending push, localStorage an account URL and a server id), then the fork's app: the page
+// draws only under the fork's worker, proven by the handshake.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { fixtureFrontend, fixtureHerdr, ownChild, scope, until } from "./fixture-runtime.mjs";
+
+const RETIRED = new RegExp("^/api/(?:auth|account|devices|relay|portal|telemetry|push|updates|access)(?:/|$)|^/api/(?:herdr/update|runtime/move)(?:/|$)|^/api/machines/(?!(?:events|local)(?:/|$))[^/]+|^/callback");
+const retired = (path) => RETIRED.test(path);
+const evidenceFile = new URL("../../experiments/ovis-fork/evidence/f3-browser.json", import.meta.url);
+const originOf = (url) => url.replace(/^ws/, "http");
+const redact = (text) => text.replace(/https?:\/\/127\.0\.0\.1:\d+/g, "<origin>");
+const consoleLines = (facts) => facts.filter((line) => line.type !== "exception").map((line) => ({ by: line.by, type: line.type, text: redact(line.text), ...(line.path ? { path: line.path } : {}) }));
+const exceptions = (facts) => facts.filter((line) => line.type === "exception").map((line) => redact(line.text));
+const routes = (requests) => [...new Set(requests.map((request) => request.path.split("?")[0]))].sort();
+const retiredRequests = (requests) => requests.filter((request) => retired(request.path)).map((request) => request.path).sort();
+const nonOrigin = (requests, origin) => requests.filter((request) => request.origin !== origin).map((request) => `${request.origin}${request.path.split("?")[0]}`).sort();
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+class Chrome {
+  constructor(run, profile, extra = []) {
+    this.run = run;
+    this.sequence = 0;
+    this.pending = new Map();
+    this.events = [];
+    const child = ownChild(run, process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", [
+      "--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--window-size=1600,1000",
+      "--disable-background-networking", "--no-first-run", "--no-default-browser-check", "--disable-breakpad",
+      "--disable-crash-reporter", "--remote-allow-origins=*", ...extra, "about:blank",
+    ], { env: { PATH: process.env.PATH, HOME: run.root, XDG_CONFIG_HOME: profile, TMPDIR: run.root, LANG: "C.UTF-8" },
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }, async () => {
+      if (!child.stdio[3].destroyed) await this.send("Browser.close", {}, undefined, true).catch(() => {});
+    });
+    this.input = child.stdio[3];
+    this.input.on("error", () => {});
+    let buffer = "";
+    child.stdio[4].setEncoding("utf8").on("data", (chunk) => {
+      buffer += chunk;
+      let end;
+      while ((end = buffer.indexOf("\0")) >= 0) {
+        const message = JSON.parse(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+        if (message.id) this.pending.get(message.id)?.(message);
+        else if (message.sessionId) this.events.push({ at: Date.now(), sessionId: message.sessionId, method: message.method, params: message.params });
+      }
+    });
+  }
+  send(method, params = {}, sessionId, closing = false) {
+    const id = ++this.sequence;
+    const signal = this.run.signal;
+    if (!closing) signal.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      const finish = (value, ok) => {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        signal.removeEventListener("abort", abort);
+        (ok ? resolve : reject)(value);
+      };
+      const abort = () => finish(new Error("CDP deadline"), false);
+      const timer = setTimeout(abort, closing ? 1500 : 10000);
+      if (!closing) signal.addEventListener("abort", abort, { once: true });
+      this.pending.set(id, (msg) => (msg.error ? finish(new Error(`CDP ${method} failed: ${msg.error.message}`), false) : finish(msg.result, true)));
+      this.input.write(JSON.stringify({ id, method, params, sessionId }) + "\0", (error) => {
+        if (error) finish(new Error("CDP pipe closed"), false);
+      });
+    });
+  }
+  async target() {
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+    // the page's own service workers (the fork's, or an installed upstream one) report their network and console here too
+    await this.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
+    for (const domain of ["Network", "Page", "Runtime", "Log"]) await this.send(`${domain}.enable`, {}, sessionId);
+    await this.send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+    return sessionId;
+  }
+  async eval(tab, fn, ...args) {
+    const result = await this.send("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true }, tab);
+    if (result.exceptionDetails) throw new Error(`page probe failed: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
+    return result.result.value;
+  }
+  async click(tab, selector) {
+    const point = await this.eval(tab, (selector) => {
+      const node = document.querySelector(selector);
+      if (!node || node.offsetParent === null) return null;
+      const box = node.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 36) };
+    }, selector);
+    if (!point) return false;
+    await this.send("Input.dispatchMouseEvent", { ...point, type: "mousePressed", button: "left", clickCount: 1 }, tab);
+    await this.send("Input.dispatchMouseEvent", { ...point, type: "mouseReleased", button: "left", clickCount: 1 }, tab);
+    return true;
+  }
+  /** Requests, console and sockets of the page tab `tab` and of the service workers attached to it, since `since`. */
+  facts(tab, since = 0) {
+    const workers = new Set(this.events.filter((event) => event.method === "Target.attachedToTarget" && event.sessionId === tab && /service_worker/.test(event.params.targetInfo.type)).map((event) => event.params.sessionId));
+    const of = (sessionId) => sessionId === tab ? "page" : workers.has(sessionId) ? "worker" : null;
+    const requests = [];
+    const console_ = [];
+    const sockets = [];
+    for (const event of this.events) {
+      const by = of(event.sessionId);
+      if (by === null || event.at < since) continue;
+      if (event.method === "Network.requestWillBeSent") {
+        const url = new URL(event.params.request.url);
+        requests.push({ at: event.at, by, method: event.params.request.method, path: url.pathname + url.search, origin: url.origin, type: event.params.type });
+      } else if (event.method === "Network.webSocketCreated") sockets.push({ at: event.at, by, url: event.params.url });
+      else if (event.method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(event.params.type)) {
+        console_.push({ at: event.at, by, type: event.params.type, text: event.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 300) });
+      } else if (event.method === "Runtime.exceptionThrown") {
+        console_.push({ at: event.at, by, type: "exception", text: String(event.params.exceptionDetails?.exception?.description ?? event.params.exceptionDetails?.text ?? "").slice(0, 300) });
+      } else if (event.method === "Log.entryAdded" && event.params.entry.level === "error") {
+        console_.push({ at: event.at, by, type: "log", text: String(event.params.entry.text).slice(0, 300), path: event.params.entry.url ? new URL(event.params.entry.url).pathname : null });
+      }
+    }
+    return { requests, console: console_, sockets };
+  }
+}
+
+/**
+ * Fires the three cloud events at the worker that controls the page, inside that worker (its own DevTools session): a
+ * `push` with a payload, a `pushsubscriptionchange`, and a `notificationclick` on a notification whose data names a
+ * prompt. Returns what the worker then did: the notifications it showed and the requests it made (counts and routes).
+ */
+async function fireWorkerEvents(chrome, tab) {
+  const worker = chrome.events.find((event) => event.method === "Target.attachedToTarget" && event.sessionId === tab && event.params.targetInfo.type === "service_worker")?.params.sessionId;
+  if (!worker) return { workerAttached: false, shown: null, requests: null };
+  const answer = await chrome.eval(worker, async () => {
+    const shown = [];
+    const requests = [];
+    // a real pane id of this page, if the page carries one: the upstream worker's answer path posts to a pane route
+    const paneId = (await self.clients.matchAll({ includeUncontrolled: true })).map((client) => new URL(client.url).searchParams.get("pane") ?? new URL(client.url).hash.slice(1)).find((id) => id) ?? "f3-audit";
+    const originalShow = self.registration?.showNotification?.bind(self.registration);
+    if (originalShow) self.registration.showNotification = (...args) => { shown.push(String(args[0])); return Promise.resolve(); };
+    const fetch_ = self.fetch;
+    self.fetch = (input, init) => { requests.push(`${init?.method ?? "GET"} ${new URL(typeof input === "string" ? input : input.url, self.location.origin).pathname}`); return new Response("", { status: 410 }); };
+    try {
+      self.dispatchEvent(new PushEvent("push", { data: new Blob([JSON.stringify({ type: "prompt", prompt_id: "f3-audit", title: "f3", body: "f3" })]) }));
+      self.dispatchEvent(new PushEvent("pushsubscriptionchange", { newSubscription: null }));
+    } catch (error) { return { error: String(error?.name ?? error) }; }
+    // NotificationEvent is not constructible in a worker: an Event carrying the notification's fields is what a handler reads
+    const clients = await self.clients.matchAll({ includeUncontrolled: true });
+    const click = new Event("notificationclick");
+    Object.defineProperties(click, { notification: { value: { title: "f3", body: "f3", data: { prompt_id: "f3-audit", type: "prompt", pane_id: paneId }, close() {} } }, action: { value: "" }, client: { value: clients[0] ?? null } });
+    self.dispatchEvent(click);
+    await new Promise((done) => setTimeout(done, 1500));
+    self.fetch = fetch_;
+    if (originalShow) self.registration.showNotification = originalShow;
+    return { workerAttached: true, build: typeof HERDGATE_FORK === "undefined" ? "pristine" : HERDGATE_FORK ? "herdgate-fork" : "pristine", shown, requests };
+  });
+  return answer;
+}
+
+// asks the controlling worker who it is, on a private port, as the fork page's own gate does
+const askIdentity = () => {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return { controller: false };
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (event) => resolve({ controller: true, reply: event.data });
+    worker.postMessage({ type: "sw-identity" }, [channel.port2]);
+    setTimeout(() => resolve({ controller: true, reply: null }), 2000);
+  });
+};
+const pageState = () => ({
+  app: !!document.querySelector(".app"),
+  // real local data drawn: the workspace rows and the terminal rows of this PC (counts only)
+  workspaces: document.querySelectorAll("#workspace-drawer [data-workspace]").length,
+  ghosttyRows: document.querySelectorAll(".pane-frame .ghostty-row").length,
+  gate: !!document.querySelector(".app-crash"),
+});
+const SETTINGS_NAV = '[role="dialog"] nav button, [role="dialog"] [role="tablist"] button, .settings-nav button';
+/** The facts of one phase, in the shape the evidence keeps. */
+function phaseFacts(facts, origin, extra = {}) {
+  const api = facts.requests.filter((request) => request.path.startsWith("/api/") || request.path === "/ws");
+  const defects = facts.console.filter((line) => /removed in Herdgate/.test(line.text));
+  return { apiRequests: api.length, apiRoutes: routes(api), retiredRequests: retiredRequests(api), retiredAttempts: defects.map((line) => line.text.split(" ")[1]).sort(),
+    workerRequests: facts.requests.filter((request) => request.by === "worker").map((request) => request.path.split("?")[0]).sort(),
+    nonOriginRequests: nonOrigin(facts.requests, origin), sockets: facts.sockets.map((socket) => new URL(socket.url).pathname),
+    exceptions: exceptions(facts.console), console: consoleLines(facts.console), ...extra };
+}
+
+async function audit() {
+  const run = scope(480_000);
+  const out = { phase: "F3 browser audit", at: new Date().toISOString(), chrome: process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", roles: {}, upgrade: null, abortAt: null, cleanup: false, verdict: null };
+  let phase = "boot";
+  const herdr = await fixtureHerdr(run, { name: "f3browser" });
+  try {
+    const { root_pane: pane } = herdr.write(["workspace", "create", "--cwd", herdr.root, "--label", "F3 browser", "--no-focus"]);
+    const image = process.env.HERDGATE_FRONTEND_TEST_OVIS_DIR ?? new URL("../../frontend/ovis/", import.meta.url).pathname;
+    const pristineDist = process.env.HERDGATE_FRONTEND_TEST_PRISTINE_DIST ?? "/tmp/hg-f3/pristine-dist";
+    for (const role of ["drive", "watch"]) {
+      phase = `${role}:frontend`;
+      const frontend = await fixtureFrontend(run, herdr, role, { bun: undefined, ovis: image });
+      const origin = frontend.origin;
+      const served = await (await fetch(`${origin}/sw.js`, { signal: run.signal })).text();
+      const shell = await (await fetch(`${origin}/`, { headers: { accept: "text/html" }, signal: run.signal })).text();
+      const profile = join(run.root, `chrome-${role}`);
+      mkdirSync(profile, { mode: 0o700 });
+      const chrome = new Chrome(run, profile);
+      const result = { originPort: Number(new URL(origin).port), servedWorker: { forkMarker: /const HERDGATE_FORK = true;/.test(served), identityHandler: /sw-identity/.test(served), skipWaiting: /skipWaiting\(/.test(served), clientsClaim: /clients\.claim\(/.test(served) },
+        shell: { accountMeta: /ovis-pc-account-service/.test(shell), accountOrigin: /account\.ovis\.sh/.test(shell) } };
+      phase = `${role}:mount`;
+      const tab = await chrome.target();
+      const since = Date.now();
+      await chrome.send("Page.navigate", { url: origin }, tab);
+      // the fork's page draws only after its worker's handshake: give it the bound the page gives itself
+      const settled = await until(run, async () => { const s = await chrome.eval(tab, pageState); return (s.app || s.gate) && s; }, 25_000).catch(() => null);
+      await sleep(10_000);
+      const state = await chrome.eval(tab, pageState);
+      const handshake = await chrome.eval(tab, askIdentity);
+      const registration = await chrome.eval(tab, async () => { const r = await navigator.serviceWorker?.getRegistration(); return r ? { scope: r.scope.replace(location.origin, "<origin>"), active: r.active?.state ?? null, script: r.active ? new URL(r.active.scriptURL).pathname : null } : null; });
+      // the fork's worker, asked to behave as on a push, a subscription change and a notification click (the upstream
+      // worker's three cloud events): whatever it does is counted — requests, notifications — in the worker's own session
+      phase = `${role}:worker-events`;
+      const eventSince = Date.now();
+      const events = await fireWorkerEvents(chrome, tab);
+      await sleep(3000);
+      result.workerEvents = { ...events, ...phaseFacts(chrome.facts(tab, eventSince), origin) };
+      delete result.workerEvents.drawn;
+      result.mount = phaseFacts(chrome.facts(tab, since), origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null });
+      phase = `${role}:interaction`;
+      const interactSince = Date.now();
+      const opened = await chrome.click(tab, '.app-header [aria-label*="ettings" i], button[title*="ettings" i], [data-action="settings"]');
+      await sleep(1500);
+      const pages = await chrome.eval(tab, (nav) => [...document.querySelectorAll(nav)].map((node) => node.textContent?.trim()).filter(Boolean), SETTINGS_NAV);
+      const visited = [];
+      for (let index = 0; index < Math.min(pages.length, 20); index++) {
+        const clicked = await chrome.eval(tab, (nav, index) => { const node = [...document.querySelectorAll(nav)][index]; if (!node) return null; node.click(); return node.textContent?.trim() ?? null; }, SETTINGS_NAV, index);
+        visited.push(clicked);
+        await sleep(700);
+      }
+      result.interaction = phaseFacts(chrome.facts(tab, interactSince), origin, { settingsOpened: opened, pages: pages.length, visited: visited.filter(Boolean) });
+      await chrome.eval(tab, () => { document.querySelector('[role="dialog"] button[aria-label*="lose" i], [role="dialog"] .dialog-close, .settings-dialog .btn-close')?.click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      // stale cloud data must cause no request
+      phase = `${role}:stale-data`;
+      await chrome.eval(tab, () => {
+        localStorage.setItem("ovis:account-service", "https://account.ovis.sh");
+        localStorage.setItem("ovis:server-id", "a".repeat(32));
+        localStorage.setItem("ovis:relay", "wss://relay.ovis.sh");
+        localStorage.setItem("ovis:shell-pc", JSON.stringify({ server_id: "b".repeat(32), relay: "wss://relay.ovis.sh" }));
+      });
+      const staleSince = Date.now();
+      await chrome.send("Page.reload", {}, tab);
+      await until(run, async () => (await chrome.eval(tab, pageState)).app, 25_000).catch(() => null);
+      await sleep(5_000);
+      result.staleData = phaseFacts(chrome.facts(tab, staleSince), origin, { drawn: (await chrome.eval(tab, pageState)).app });
+      // the retained product in use: the terminal takes typing (a drive page), the sidebar's workspace rows open, then 30 s of polls
+      phase = `${role}:use`;
+      const useSince = Date.now();
+      const typed = await chrome.eval(tab, () => {
+        const terminal = document.querySelector('.pane-frame[aria-current="true"] .pane-terminal, .pane-frame .pane-terminal');
+        if (!(terminal instanceof HTMLElement)) return false;
+        terminal.focus();
+        return document.activeElement === terminal;
+      });
+      if (typed && role === "drive") {
+        for (const key of "f3audit") {
+          await chrome.send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key }, tab);
+          await chrome.send("Input.dispatchKeyEvent", { type: "keyUp", key }, tab);
+        }
+        for (let i = 0; i < 7; i++) {
+          await chrome.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }, tab);
+          await chrome.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }, tab);
+        }
+      }
+      const rows = await chrome.eval(tab, () => [...document.querySelectorAll("#workspace-drawer [data-workspace]")].slice(0, 3).map((node) => node.getAttribute("data-workspace")));
+      for (const id of rows) {
+        await chrome.eval(tab, (id) => { const node = document.querySelector(`#workspace-drawer [data-workspace="${CSS.escape(id)}"]`); (node?.closest("button, [role=button], a") ?? node)?.click(); }, id);
+        await sleep(800);
+      }
+      await sleep(30_000);
+      result.use = phaseFacts(chrome.facts(tab, useSince), origin, { typed, workspaceRows: rows.length, seconds: 30 });
+      // warm: a reload under the installed fork worker
+      phase = `${role}:warm`;
+      const warmSince = Date.now();
+      await chrome.send("Page.reload", {}, tab);
+      await until(run, async () => (await chrome.eval(tab, pageState)).app, 25_000).catch(() => null);
+      await sleep(8_000);
+      const warmState = await chrome.eval(tab, pageState);
+      result.warm = phaseFacts(chrome.facts(tab, warmSince), origin, { drawn: warmState.app, workspaces: warmState.workspaces, ghosttyRows: warmState.ghosttyRows, handshake: await chrome.eval(tab, askIdentity) });
+      // the server stopped under the page and restarted by the supervisor: the page reconnects and asks nothing retired
+      phase = `${role}:restart`;
+      const restartSince = Date.now();
+      const before = frontend.status();
+      process.kill(frontend.pid, "SIGTERM");
+      const back = await until(run, async () => { const s = frontend.status(); return s.status === "ready" && (s.restarts ?? 0) > (before.restarts ?? 0) && s; }, 45_000).catch(() => null);
+      await until(run, async () => fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json(), () => null).then((h) => h?.ok === true), 45_000).catch(() => null);
+      await sleep(12_000);
+      result.restart = phaseFacts(chrome.facts(tab, restartSince), origin, { restarts: back?.restarts ?? null, drawn: (await chrome.eval(tab, pageState)).app });
+      await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
+      await frontend.stop();
+      out.roles[role] = result;
+    }
+    // the upgrade boundary, once. Until the fork's worker controls the page, the installed upstream worker may still
+    // handle push, notificationclick and pushsubscriptionchange: so the fork page must draw nothing and open no socket
+    // until the handshake proves its worker.
+    if (!existsSync(join(pristineDist, "sw.js"))) {
+      out.upgrade = { status: "not-run", reason: `pristine dist not found at ${pristineDist} (set HERDGATE_FRONTEND_TEST_PRISTINE_DIST)` };
+    } else {
+      phase = "upgrade:seed";
+      const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".ico": "image/x-icon", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+      const upstream = createServer((request, response) => {
+        const path = new URL(request.url, "http://seed").pathname;
+        const file = join(pristineDist, path === "/" ? "index.html" : path);
+        if (!file.startsWith(pristineDist) || !existsSync(file)) { response.writeHead(404).end(); return; }
+        response.writeHead(200, { "content-type": types[file.slice(file.lastIndexOf("."))] ?? "application/octet-stream", "service-worker-allowed": "/" });
+        createReadStream(file).pipe(response);
+      });
+      await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+      const seedPort = upstream.address().port;
+      const seedOrigin = `http://127.0.0.1:${seedPort}`;
+      const profile = join(run.root, "chrome-upgrade");
+      mkdirSync(profile, { mode: 0o700 });
+      const chrome = new Chrome(run, profile, [`--unsafely-treat-insecure-origin-as-secure=${seedOrigin}`]);
+      const seedTab = await chrome.target();
+      await chrome.send("Page.navigate", { url: `${seedOrigin}/` }, seedTab);
+      await until(run, async () => chrome.eval(seedTab, async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === "activated"), 25_000).catch(() => null);
+      await chrome.eval(seedTab, async () => {
+        localStorage.setItem("ovis:account-service", "https://account.ovis.sh");
+        localStorage.setItem("ovis:server-id", "a".repeat(32));
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open("ovis-relay", 2);
+          request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains("devices")) db.createObjectStore("devices", { keyPath: "id" }); if (!db.objectStoreNames.contains("pending-push")) db.createObjectStore("pending-push", { keyPath: "server_id" }); };
+          request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+        });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(["devices", "pending-push"], "readwrite");
+          tx.objectStore("devices").put({ id: "c".repeat(16), label: "synthetic phone", server_id: "a".repeat(32) });
+          tx.objectStore("pending-push").put({ server_id: "a".repeat(32), endpoint: "https://push.example.test/synthetic", at: Date.now() });
+          tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      });
+      const seeded = await chrome.eval(seedTab, async () => {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        const workerText = reg ? await (await fetch(reg.active?.scriptURL ?? "/sw.js")).text() : "";
+        return { active: reg?.active?.state ?? null, upstreamWorker: workerText.length > 0 && !/const HERDGATE_FORK = true;/.test(workerText), pushHandler: /addEventListener\("push",/.test(workerText), localStorage: Object.keys(localStorage).sort() };
+      });
+      // what the upstream worker does on the three cloud events, by its own code, while it still controls the page:
+      // the residual the spec names (its fetches are answered by the stub here, so nothing leaves Chrome)
+      const upstreamEvents = await fireWorkerEvents(chrome, seedTab);
+      await chrome.send("Page.close", {}, seedTab).catch(() => {});
+      // the pristine static server gives way to the fork's own proxy on the same port
+      await new Promise((resolve) => upstream.close(resolve));
+      phase = "upgrade:fork";
+      const frontend = await fixtureFrontend(run, herdr, "drive", { bun: undefined, ovis: image, port: seedPort });
+      const tab = await chrome.target();
+      const since = Date.now();
+      await chrome.send("Page.navigate", { url: `${seedOrigin}/` }, tab);
+      const settled = await until(run, async () => { const s = await chrome.eval(tab, pageState); return (s.app || s.gate) && s; }, 25_000).catch(() => null);
+      const controlMs = Date.now() - since;
+      await sleep(5_000);
+      const handshake = await chrome.eval(tab, askIdentity);
+      const registration = await chrome.eval(tab, async () => { const r = await navigator.serviceWorker?.getRegistration(); return r ? { active: r.active?.state ?? null, script: r.active ? new URL(r.active.scriptURL).pathname : null } : null; });
+      out.upgrade = { seeded, upstreamEvents, controlMs, mount: phaseFacts(chrome.facts(tab, since), seedOrigin, { drawn: settled?.app === true, workspaces: settled?.workspaces, handshake, registration }) };
+      await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
+      await frontend.stop();
+    }
+  } catch (error) {
+    out.abortAt = phase;
+    out.error = error.message === "fixture condition timed out" ? "timeout" : String(error.message ?? error).slice(0, 300);
+  }
+  out.cleanup = await run.close();
+  const PHASES = ["mount", "interaction", "staleData", "use", "warm", "restart"];
+  const DRAWN = ["mount", "staleData", "use", "warm", "restart"];
+  const failedPhases = (x, phases = PHASES) => phases.filter((phase) => x[phase].retiredRequests.length || x[phase].retiredAttempts.length || x[phase].nonOriginRequests.length || x[phase].exceptions.length)
+    .concat(phases.filter((phase) => DRAWN.includes(phase) && x[phase].drawn === false));
+  const defects = (r) => {
+    const worker = r.servedWorker;
+    const parts = failedPhases(r);
+    if (!worker.forkMarker || worker.pushHandlerRegistered || worker.subscriptionChangeRegistered || worker.telemetryCallUngated || worker.subscribeUngated || !worker.identityHandler) parts.push("servedWorker");
+    if (r.shell.accountMeta || r.shell.accountOrigin) parts.push("shell");
+    const served = r.servedWorker;
+    if (!served.identityHandler || !served.skipWaiting || !served.clientsClaim) parts.push("servedWorker");
+    const events = r.workerEvents;
+    if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
+    return parts;
+  };
+  const failed = Object.entries(out.roles).filter(([, r]) => defects(r).length);
+  const upgradeFailed = out.upgrade === null || out.upgrade.status === undefined && (failedPhases(out.upgrade, ["mount"]).length || !out.upgrade.seeded.upstreamWorker || out.upgrade.mount.handshake.reply?.build !== "herdgate-fork");
+  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || Object.keys(out.roles).length !== 2 ? "failed" : "passed";
+  mkdirSync(new URL(".", evidenceFile), { recursive: true });
+  writeFileSync(evidenceFile, JSON.stringify(out, null, 2) + "\n");
+  console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, cleanup: out.cleanup, failed: failed.map(([role, r]) => [role, defects(r)]), upgradeFailed,
+    roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null }));
+  if (out.verdict !== "passed" || !out.cleanup) process.exitCode = 1;
+}
+
+if (process.env.HERDR_TEST_LIVE === "1") throw new Error("never run the audit against the operator's session");
+await audit();
