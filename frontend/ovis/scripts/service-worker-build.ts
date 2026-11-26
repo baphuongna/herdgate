@@ -1,20 +1,12 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { RELAY_RESOURCE_TARGET, REQUEST_HEADERS, RESPONSE_HEADERS } from "../shared/relay-mux.ts";
+import { buildId } from "./build-id.ts";
+
+export { buildId };
 
 const UNSTAMPED = 'const BUILD = "";';
-
-/**
- * Vite names every file under assets/ after its
- * contents, so two builds that serve the same files share it and any changed file moves it.
- */
-export function buildId(fileNames: Iterable<string>): string {
-  const hash = createHash("sha256");
-  for (const name of [...fileNames].filter((name) => name.startsWith("assets/")).sort()) hash.update(`${name}\0`);
-  return hash.digest("hex").slice(0, 12);
-}
 
 const UNLISTED = "const BUILD_FILES = null;";
 
@@ -43,13 +35,16 @@ export function stampServiceWorker(source: string, build: string, files?: readon
 }
 
 // Vite copies public/ into the out dir before it writes the bundle, so sw.js is stamped in writeBundle.
-export function serviceWorkerBuild(shell = false): Plugin {
+// `workerSource` (Herdgate's fork build) hands the worker's own bytes, read from the public directory, to the id.
+export function serviceWorkerBuild(shell = false, workerSource?: (publicDir: string) => string | undefined): Plugin {
   let build = "";
   let files: string[] = [];
+  let publicDir = "";
   return {
     name: "service-worker-build",
     apply: "build",
-    generateBundle(_options, bundle) { build = buildId(Object.keys(bundle)); files = buildFiles(Object.keys(bundle)); },
+    configResolved(config) { publicDir = config.publicDir; },
+    generateBundle(_options, bundle) { build = buildId(Object.keys(bundle), workerSource?.(publicDir)); files = buildFiles(Object.keys(bundle)); },
     writeBundle(options) {
       const path = options.dir ? join(options.dir, "sw.js") : null;
       if (!path || !existsSync(path)) return;

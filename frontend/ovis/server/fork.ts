@@ -330,6 +330,30 @@ export function retiredPath(pathname: string): boolean {
 }
 
 /**
+ * The hosted relay shell: every PC's shell on the relay's origin lives under a scope of its own, `/s/<server_id>/`
+ * (src/lib/shellMode.ts serverScopePath, public/sw.js shellServerId), holding the scope root, the render host `~render`,
+ * the relay's read-only resources `~<target>` (shared/relay-mux.ts relayResourcePath), the shell's assets, worker and API
+ * under it; and the prefix above the scopes, `/s`. Measured on the pristine build for every shape and method (GET, HEAD,
+ * POST, OPTIONS; test/frontend-fork-profile.test.ts boots it and asks): the app shell, 200 HTML. Retired here whole: this
+ * origin serves no hosted shell. A spelling that is no route comes first (hostedShellNonCanonical).
+ */
+const HOSTED_SHELL_PREFIX = "/s";
+const SHELL_SCOPE_ROOT = /^\/s\/[^/]+\/$/;
+export function hostedShellPath(pathname: string): boolean {
+  return pathname === HOSTED_SHELL_PREFIX || pathname.startsWith(`${HOSTED_SHELL_PREFIX}/`);
+}
+
+/**
+ * A hosted-shell path that is no route: nonCanonicalPath's two rules (an empty segment, an encoded separator), and a
+ * trailing slash — except the prefix root `/s/` and a scope root `/s/<id>/`, whose slash is their own. Answered 404
+ * not_found before any 410, as under /api/ (the pristine build serves the shell for these too). `//s/…` is not under the
+ * prefix (it starts with an empty segment): the pristine build's own answer, the app shell for any unknown path, stands.
+ */
+export function hostedShellNonCanonical(pathname: string): boolean {
+  return pathname.includes("//") || /%2f|%5c/i.test(pathname) || (pathname.endsWith("/") && pathname !== "/s/" && !SHELL_SCOPE_ROOT.test(pathname));
+}
+
+/**
  * Spec F3 item 3. Under the profile only: the retired set answers 410 before upstream auth, dispatch and workers.
  * Order: the local alias `/api/machines/local/<retired>` passes the existing same-origin and `x-herdr-machine` checks
  * first (403 as upstream, in handleMachineRequest's order), then its canonical path is judged; a non-canonical spelling
@@ -358,11 +382,14 @@ export function removedRoute(request: Request, pathname: string, lane: ForkLane 
   // an empty segment or an encoded separator is no route (upstream's not_found, measured on the pristine build for every
   // spelling of a retired path): answered here so it comes before any 410, and the same for a retained path
   if (pathname.startsWith("/api/") && nonCanonical(pathname)) return notFound();
+  // the hosted relay shell's prefix, whole (hostedShellPath): no route for a spelling that is none, then 410 for every
+  // method, before the static shell would answer it
+  if (hostedShellPath(pathname)) return hostedShellNonCanonical(pathname) ? notFound() : removed(method, pathname, json);
   return retiredPath(pathname) ? removed(method, pathname, json) : null;
 }
 
 function removed(method: string, pathname: string, json: GuardRules["jsonResponse"]): Response {
-  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
+  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay and hosted shell, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
 }
 
 /**

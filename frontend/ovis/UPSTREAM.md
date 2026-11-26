@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -190,14 +190,15 @@ Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3 item 4.
     LAN address, an insecure context) the gate does not open. The page shows the
     load-failed view with the reason ("needs a secure context (HTTPS or localhost) with
     service-worker support") and a reload action, and asks nothing.
-  - **One build id, one computation**: the page's `FORK_BUILD_ID` is a placeholder
-    (`"__HERDGATE_FORK_BUILD_ID__"`) the fork build stamps in `generateBundle` with
-    `buildId(Object.keys(bundle))`, the same function and argument the worker's
-    `BUILD` comes from, and the build fails unless the worker's `BUILD` equals it. The
-    gate accepts a reply only when `version === FORK_BUILD_ID` (another build's worker
-    is refused: `timeout`/`version`), and only while `container.controller` is the
-    worker it asked (a reply from a worker that lost control meanwhile is discarded and
-    the new controller is asked).
+  - **One build id, one computation** (as revised by patch 0006): the page's build id is
+    the worker's `BUILD`, from the one computation `buildId` runs (file names and, since
+    0006, the fork worker's own bytes), written into one `<meta>` of `index.html` and read
+    by the page at module load (`servedBuildId`). The gate accepts a reply only when
+    `version` is that id (another build's worker is refused: it never settles the gate,
+    which waits for a new controller and times out otherwise), and only while
+    `container.controller` is the worker it asked (a reply from a worker that lost control
+    meanwhile is discarded and the new controller is asked). A shell without the meta is
+    `unstamped`: fail closed.
   - The sign-in return capture above (`SHOULD2`), with `ownWindow`/`SignInReturn`
     still lazy imports: the audit counts the chunks `SignInReturn-*.js`, `boot-*.js`
     and `shell-*.js` requested by the fork page (zero).
@@ -205,6 +206,41 @@ Spec: `docs/specs/2026-11-26-ovis-f3-f5-delivery.md` F3 item 4.
   what the spec asks at hook and mount boundaries is that they never run, which the
   audit measures as zero retired requests and zero defect lines on mount, every
   Settings page, 30 s of use, a warm reload, a server restart and the upgrade.
+
+### Patch 0006: review round 2 (F3)
+
+`0006-herdgate-fork-review-round-2.patch` stacks on 0001–0005 and touches
+`scripts/build-id.ts` (new), `scripts/service-worker-build.ts`, `scripts/fork-build.ts`
+(new), `vite.config.ts`, `src/lib/fork.ts`, `src/main.tsx` and `server/fork.ts`.
+
+- **The build id covers the worker** (`scripts/build-id.ts`): `buildId(fileNames,
+  workerSource?)` hashes the fork worker's own bytes after the file names —
+  `public/sw.js` with its marker rewritten, its two stamped lines left as the source
+  holds them (the id must not be a function of itself). Measured: one byte added to
+  `public/sw.js` moves the id (`a0cf1d324c62` → `b8125c43149d`) with `assets/`
+  byte-identical. The app build passes nothing (upstream's computation, its test
+  unchanged).
+- **The id rides in `index.html`, never in a chunk** (`scripts/fork-build.ts`): a
+  content-named chunk cannot carry the id and be named after it in one build — the
+  entry is imported by six lazy chunks, so renaming it would cascade through names
+  the id is a function of. `index.html` is the one served file not named after its
+  contents, and the worker's navigation handler fetches it from the network first
+  (`public/sw.js`), so no page ever carries a stale id from a cached chunk. The plugin
+  runs after `vite:build-html` (`enforce: "post"`), stamps one `<meta
+  name="herdgate-fork-build">` after `<head>`, and in `writeBundle` rewrites the
+  worker's marker and checks its `BUILD` against the page's (the build fails on
+  disagreement). `serviceWorkerBuild(shell, workerSource?)` hands the worker's bytes to
+  its own `BUILD` computation under the fork mode alone.
+- **The hosted relay shell is retired whole** (`server/fork.ts` `hostedShellPath`):
+  `/s`, `/s/`, a scope root `/s/<id>/` and everything under it (`~render`, the relay's
+  `~<target>` resources, the shell's assets, worker and API) answer 410
+  `removed_in_herdgate`, `no-store`, every method, before the static shell. Measured on
+  the pristine build first (booted and asked by `test/frontend-fork-profile.test.ts`):
+  52 shape/method pairs answer the app shell, 200 HTML — that fall-through was the
+  defect. A spelling that is no route (a child's trailing slash, an empty segment, an
+  encoded separator) is 404 `not_found` first, as under `/api/`; the prefix root and a
+  scope root keep their own slash. `//s/…` is not under the prefix: the proxy's answer
+  for a leading empty segment (`400 invalid_target`) stands.
 
 ### Patch 0005: the upstream bridge test's environment (test-only)
 

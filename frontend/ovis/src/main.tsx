@@ -14,7 +14,7 @@ import { App } from "./App.tsx";
 import { AppCrash, AppLoadFailed, CrashProbe } from "./components/AppCrash.tsx";
 import { FileReader } from "./components/FileReader.tsx";
 import { RenderBoundary } from "./components/RenderBoundary.tsx";
-import { forkWorkerGate, type WorkerGate } from "./lib/fork.ts";
+import { forkWorkerGate, servedBuildId, type WorkerGate } from "./lib/fork.ts";
 import { readerFromSearch, reloadWhenReaderChanges } from "./lib/fileReader.ts";
 import { pageSearch } from "./lib/pageQuery.ts";
 import { reloadRestoredAppPage } from "./lib/pageRestore.ts";
@@ -86,6 +86,7 @@ function renderShellApp(): Root {
 // state that says why, with the way to try again, and nothing of the app drawn under a worker it cannot vouch for
 const WORKER_GATE_MESSAGES: Record<Exclude<WorkerGate, { ok: true }>["reason"], string> = {
   unsupported: "Ovis could not load: this page needs a secure context (HTTPS or localhost) with service-worker support. Open it on this PC's loopback address or over HTTPS, then try again.",
+  unstamped: "Ovis could not load: this page's shell carries no build id (it is not this build's shell). Reload from this PC's own address.",
   unavailable: "Ovis could not load: no service worker of this build took control of the page. Try again.",
   timeout: "Ovis could not load: the service worker controlling this page is not this build's. Try again.",
 };
@@ -104,7 +105,7 @@ void (relayShell ? import("./lib/relay/boot.ts").then(({ bootRelayShell }) => bo
   // the fork's page draws no product data and opens no socket until its controller proves it is the fork's worker
   if (!HERDGATE_FORK) { renderApp(await rootTree()); return; }
   const workers = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
-  const gate = await forkWorkerGate(workers);
+  const gate = await forkWorkerGate(workers, servedBuildId(document));
   if (gate.ok) { renderApp(await rootTree()); return; }
   console.error(`Ovis: the fork's service worker did not take control of this page (${gate.reason}); nothing was drawn under another worker`);
   renderWorkerGateFailed(gate, () => window.location.reload());

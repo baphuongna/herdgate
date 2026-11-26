@@ -1,4 +1,7 @@
 public/sw.js
+scripts/build-id.ts
+scripts/fork-build.ts
+scripts/service-worker-build.ts
 scripts/theme-bootstrap-build.ts
 server/access.ts
 server/core/status.ts

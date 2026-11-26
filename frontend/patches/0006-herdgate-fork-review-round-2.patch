@@ -1,0 +1,383 @@
+diff --git a/frontend/ovis/scripts/service-worker-build.ts b/frontend/ovis/scripts/service-worker-build.ts
+index 0c5acee..0e6d1e6 100644
+--- a/frontend/ovis/scripts/service-worker-build.ts
++++ b/frontend/ovis/scripts/service-worker-build.ts
+@@ -1,20 +1,12 @@
+-import { createHash } from "node:crypto";
+ import { existsSync, readFileSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+ import type { Plugin } from "vite";
+ import { RELAY_RESOURCE_TARGET, REQUEST_HEADERS, RESPONSE_HEADERS } from "../shared/relay-mux.ts";
++import { buildId } from "./build-id.ts";
+ 
+-const UNSTAMPED = 'const BUILD = "";';
++export { buildId };
+ 
+-/**
+- * Vite names every file under assets/ after its
+- * contents, so two builds that serve the same files share it and any changed file moves it.
+- */
+-export function buildId(fileNames: Iterable<string>): string {
+-  const hash = createHash("sha256");
+-  for (const name of [...fileNames].filter((name) => name.startsWith("assets/")).sort()) hash.update(`${name}\0`);
+-  return hash.digest("hex").slice(0, 12);
+-}
++const UNSTAMPED = 'const BUILD = "";';
+ 
+ const UNLISTED = "const BUILD_FILES = null;";
+ 
+@@ -43,13 +35,16 @@ export function stampServiceWorker(source: string, build: string, files?: readon
+ }
+ 
+ // Vite copies public/ into the out dir before it writes the bundle, so sw.js is stamped in writeBundle.
+-export function serviceWorkerBuild(shell = false): Plugin {
++// `workerSource` (Herdgate's fork build) hands the worker's own bytes, read from the public directory, to the id.
++export function serviceWorkerBuild(shell = false, workerSource?: (publicDir: string) => string | undefined): Plugin {
+   let build = "";
+   let files: string[] = [];
++  let publicDir = "";
+   return {
+     name: "service-worker-build",
+     apply: "build",
+-    generateBundle(_options, bundle) { build = buildId(Object.keys(bundle)); files = buildFiles(Object.keys(bundle)); },
++    configResolved(config) { publicDir = config.publicDir; },
++    generateBundle(_options, bundle) { build = buildId(Object.keys(bundle), workerSource?.(publicDir)); files = buildFiles(Object.keys(bundle)); },
+     writeBundle(options) {
+       const path = options.dir ? join(options.dir, "sw.js") : null;
+       if (!path || !existsSync(path)) return;
+diff --git a/frontend/ovis/server/fork.ts b/frontend/ovis/server/fork.ts
+index df75e3f..1cad3f7 100644
+--- a/frontend/ovis/server/fork.ts
++++ b/frontend/ovis/server/fork.ts
+@@ -329,6 +329,30 @@ export function retiredPath(pathname: string): boolean {
+   return RETIRED_API.test(pathname) || RETIRED_MACHINE.test(pathname) || REMOTE_MACHINE.test(pathname) || HOSTED_CALLBACK.test(pathname);
+ }
+ 
++/**
++ * The hosted relay shell: every PC's shell on the relay's origin lives under a scope of its own, `/s/<server_id>/`
++ * (src/lib/shellMode.ts serverScopePath, public/sw.js shellServerId), holding the scope root, the render host `~render`,
++ * the relay's read-only resources `~<target>` (shared/relay-mux.ts relayResourcePath), the shell's assets, worker and API
++ * under it; and the prefix above the scopes, `/s`. Measured on the pristine build for every shape and method (GET, HEAD,
++ * POST, OPTIONS; test/frontend-fork-profile.test.ts boots it and asks): the app shell, 200 HTML. Retired here whole: this
++ * origin serves no hosted shell. A spelling that is no route comes first (hostedShellNonCanonical).
++ */
++const HOSTED_SHELL_PREFIX = "/s";
++const SHELL_SCOPE_ROOT = /^\/s\/[^/]+\/$/;
++export function hostedShellPath(pathname: string): boolean {
++  return pathname === HOSTED_SHELL_PREFIX || pathname.startsWith(`${HOSTED_SHELL_PREFIX}/`);
++}
++
++/**
++ * A hosted-shell path that is no route: nonCanonicalPath's two rules (an empty segment, an encoded separator), and a
++ * trailing slash — except the prefix root `/s/` and a scope root `/s/<id>/`, whose slash is their own. Answered 404
++ * not_found before any 410, as under /api/ (the pristine build serves the shell for these too). `//s/…` is not under the
++ * prefix (it starts with an empty segment): the pristine build's own answer, the app shell for any unknown path, stands.
++ */
++export function hostedShellNonCanonical(pathname: string): boolean {
++  return pathname.includes("//") || /%2f|%5c/i.test(pathname) || (pathname.endsWith("/") && pathname !== "/s/" && !SHELL_SCOPE_ROOT.test(pathname));
++}
++
+ /**
+  * Spec F3 item 3. Under the profile only: the retired set answers 410 before upstream auth, dispatch and workers.
+  * Order: the local alias `/api/machines/local/<retired>` passes the existing same-origin and `x-herdr-machine` checks
+@@ -358,11 +382,14 @@ export function removedRoute(request: Request, pathname: string, lane: ForkLane
+   // an empty segment or an encoded separator is no route (upstream's not_found, measured on the pristine build for every
+   // spelling of a retired path): answered here so it comes before any 410, and the same for a retained path
+   if (pathname.startsWith("/api/") && nonCanonical(pathname)) return notFound();
++  // the hosted relay shell's prefix, whole (hostedShellPath): no route for a spelling that is none, then 410 for every
++  // method, before the static shell would answer it
++  if (hostedShellPath(pathname)) return hostedShellNonCanonical(pathname) ? notFound() : removed(method, pathname, json);
+   return retiredPath(pathname) ? removed(method, pathname, json) : null;
+ }
+ 
+ function removed(method: string, pathname: string, json: GuardRules["jsonResponse"]): Response {
+-  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
++  return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay and hosted shell, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
+ }
+ 
+ /**
+diff --git a/frontend/ovis/src/lib/fork.ts b/frontend/ovis/src/lib/fork.ts
+index 38cef3c..81a0c48 100644
+--- a/frontend/ovis/src/lib/fork.ts
++++ b/frontend/ovis/src/lib/fork.ts
+@@ -90,24 +90,30 @@ export function reportedRetiredPaths(): readonly string[] {
+ 
+ export const FORK_WORKER_BUILD = "herdgate-fork";
+ /**
+- * This bundle's fork build id: the value the fork build stamps into public/sw.js's `BUILD` (scripts/service-worker-build.ts
+- * `buildId`, a hash of the built files' names). It is a function of the finished bundle, so it cannot be a `define`; the
+- * fork build (vite.config.ts) stamps it into this constant's place after bundling, from the one computation the worker's
+- * stamp uses, and fails the build unless the two agree. A page accepts a controller's answer only for this id: a worker
+- * of another build of the fork (an older one still installed, caching other files) is not vouched for by this page.
+- * Unstamped (no fork build), it matches no worker: the gate fails closed.
++ * This bundle's fork build id: the value the fork build stamps into public/sw.js's `BUILD` (scripts/build-id.ts `buildId`,
++ * a hash of the built files' names and of the fork worker's own bytes), written with the same computation into one
++ * `<meta>` of index.html (scripts/fork-build.ts) and read by the page at module load (`servedBuildId`). It is a function
++ * of the finished bundle, so it cannot be a `define`; and it is not written into a content-named chunk, whose bytes
++ * would then change under an unchanged URL: index.html is the file the worker's navigation handler fetches from the
++ * network first, so a page never carries a stale id. A page accepts a controller's answer only for this id: a worker of
++ * another build of the fork (an older one still installed, caching other files) is not vouched for by this page.
++ * Unstamped (no meta: a shell that is not the fork build's), it matches no worker: the gate fails closed.
+  */
+-export const FORK_BUILD_ID = "__HERDGATE_FORK_BUILD_ID__";
++export const FORK_BUILD_META = "herdgate-fork-build";
++export function servedBuildId(document: Pick<Document, "querySelector">): string | null {
++  return document.querySelector(`meta[name="${FORK_BUILD_META}"]`)?.getAttribute("content") ?? null;
++}
+ /** How long the page waits for its controller to prove itself before it shows the error state. */
+ export const WORKER_GATE_MS = 15_000;
+ 
+ /**
+  * - `unsupported`: this context has no service worker container at all (not a secure context: plain http on an address
+  *   other than loopback; or service workers disabled). Nothing can vouch for the page, so nothing is drawn.
++ * - `unstamped`: the shell carries no build id, so this page cannot say which worker would vouch for it.
+  * - `unavailable`: a container, but no worker took control of the page within the bound.
+  * - `timeout`: a worker controls the page but did not prove itself this build's within the bound.
+  */
+-export type WorkerGate = { ok: true; version: string } | { ok: false; reason: "unsupported" | "unavailable" | "timeout" };
++export type WorkerGate = { ok: true; version: string } | { ok: false; reason: "unsupported" | "unstamped" | "unavailable" | "timeout" };
+ 
+ /**
+  * The page asks the worker that controls it for its identity and accepts only the fork's answer, through a
+@@ -121,9 +127,10 @@ export type WorkerGate = { ok: true; version: string } | { ok: false; reason: "u
+  * changes during the exchange makes the old worker's reply void: it is discarded, and the new controller is asked.
+  * With no service worker container there is nothing to prove and the gate fails closed (`unsupported`).
+  */
+-export function forkWorkerGate(container: ServiceWorkerContainer | undefined, timeoutMs = WORKER_GATE_MS): Promise<WorkerGate> {
++export function forkWorkerGate(container: ServiceWorkerContainer | undefined, expected: string | null, timeoutMs = WORKER_GATE_MS): Promise<WorkerGate> {
+   if (!HERDGATE_FORK) return Promise.resolve({ ok: true, version: "" });
+   if (container === undefined) return Promise.resolve({ ok: false, reason: "unsupported" });
++  if (expected === null) return Promise.resolve({ ok: false, reason: "unstamped" });
+   return new Promise((resolve) => {
+     let settled = false;
+     const ports: MessagePort[] = [];
+@@ -143,11 +150,12 @@ export function forkWorkerGate(container: ServiceWorkerContainer | undefined, ti
+       channel.port1.onmessage = (event) => {
+         const data = event.data as { type?: unknown; build?: unknown; version?: unknown } | null;
+         // the fork's worker, of this build (the id the page and sw.js share), and still the controller when it answers
+-        if (data?.type !== "sw-identity" || data.build !== FORK_WORKER_BUILD || data.version !== FORK_BUILD_ID) return;
++        if (data?.type !== "sw-identity" || data.build !== FORK_WORKER_BUILD || data.version !== expected) return;
+         if (container.controller !== worker) return;
+         finish({ ok: true, version: data.version });
+       };
+-      // a worker of another build never answers this: the gate runs out of time and says so
++      // a worker of another build (an older one, after a worker-only change: its BUILD is not the served one) never
++      // answers this: the gate stays open for the new controller, and runs out of time and says so if none takes over
+       worker.postMessage({ type: "sw-identity" }, [channel.port2]);
+     };
+     const changed = () => ask();
+diff --git a/frontend/ovis/src/main.tsx b/frontend/ovis/src/main.tsx
+index e1409d9..513695c 100644
+--- a/frontend/ovis/src/main.tsx
++++ b/frontend/ovis/src/main.tsx
+@@ -14,7 +14,7 @@ import { App } from "./App.tsx";
+ import { AppCrash, AppLoadFailed, CrashProbe } from "./components/AppCrash.tsx";
+ import { FileReader } from "./components/FileReader.tsx";
+ import { RenderBoundary } from "./components/RenderBoundary.tsx";
+-import { forkWorkerGate, type WorkerGate } from "./lib/fork.ts";
++import { forkWorkerGate, servedBuildId, type WorkerGate } from "./lib/fork.ts";
+ import { readerFromSearch, reloadWhenReaderChanges } from "./lib/fileReader.ts";
+ import { pageSearch } from "./lib/pageQuery.ts";
+ import { reloadRestoredAppPage } from "./lib/pageRestore.ts";
+@@ -86,6 +86,7 @@ function renderShellApp(): Root {
+ // state that says why, with the way to try again, and nothing of the app drawn under a worker it cannot vouch for
+ const WORKER_GATE_MESSAGES: Record<Exclude<WorkerGate, { ok: true }>["reason"], string> = {
+   unsupported: "Ovis could not load: this page needs a secure context (HTTPS or localhost) with service-worker support. Open it on this PC's loopback address or over HTTPS, then try again.",
++  unstamped: "Ovis could not load: this page's shell carries no build id (it is not this build's shell). Reload from this PC's own address.",
+   unavailable: "Ovis could not load: no service worker of this build took control of the page. Try again.",
+   timeout: "Ovis could not load: the service worker controlling this page is not this build's. Try again.",
+ };
+@@ -104,7 +105,7 @@ void (relayShell ? import("./lib/relay/boot.ts").then(({ bootRelayShell }) => bo
+   // the fork's page draws no product data and opens no socket until its controller proves it is the fork's worker
+   if (!HERDGATE_FORK) { renderApp(await rootTree()); return; }
+   const workers = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+-  const gate = await forkWorkerGate(workers);
++  const gate = await forkWorkerGate(workers, servedBuildId(document));
+   if (gate.ok) { renderApp(await rootTree()); return; }
+   console.error(`Ovis: the fork's service worker did not take control of this page (${gate.reason}); nothing was drawn under another worker`);
+   renderWorkerGateFailed(gate, () => window.location.reload());
+diff --git a/frontend/ovis/vite.config.ts b/frontend/ovis/vite.config.ts
+index 7803fa1..9657bfe 100644
+--- a/frontend/ovis/vite.config.ts
++++ b/frontend/ovis/vite.config.ts
+@@ -1,12 +1,13 @@
+ import { buildXtermSource } from "./scripts/build-xterm.ts";
+ import { compressedAssets } from "./scripts/compressed-assets.ts";
+-import { buildId, serviceWorkerBuild } from "./scripts/service-worker-build.ts";
++import { forkBuild, forkWorkerSource } from "./scripts/fork-build.ts";
++import { serviceWorkerBuild } from "./scripts/service-worker-build.ts";
+ import { themeBootstrapBuild } from "./scripts/theme-bootstrap-build.ts";
+ import { defineConfig, normalizePath, type Plugin } from "vite";
+ import react from "@vitejs/plugin-react";
+ import { fileURLToPath } from "node:url";
+ import { execFileSync } from "node:child_process";
+-import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { readFileSync } from "node:fs";
+ import { join } from "node:path";
+ 
+ const patchedXtermSource = normalizePath(buildXtermSource(fileURLToPath(new URL(".", import.meta.url))));
+@@ -36,53 +37,24 @@ const buildRevision: Plugin = {
+ /**
+  * Herdgate's fork build (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3 item 4): named by `HERDGATE_FORK_BUILD=1` in the
+  * environment of scripts/frontend/build-frontend.sh's fork mode alone. It defines `__HERDGATE_FORK__` for the bundle
+- * (src/lib/fork.ts); after bundling it stamps the page with the build id the worker will carry and rewrites the one
+- * marker line of public/sw.js after Vite has copied it, the way serviceWorkerBuild stamps its lines; a build without the
+- * variable leaves both as they are, byte for byte.
+- *
+- * The build id is `buildId` over the finished bundle's file names, the same computation serviceWorkerBuild runs on the
+- * same bundle for sw.js's `BUILD`: the page (src/lib/fork.ts `FORK_BUILD_ID`, the page's side of the worker handshake)
+- * and the worker carry one value from one computation. It cannot be a `define`: the id depends on the output's content
+- * hashes, which a define would change. The build fails if the page's stamp and the worker's ever disagree.
++ * (src/lib/fork.ts); after bundling, scripts/fork-build.ts stamps the page's build id into index.html and rewrites the one
++ * marker line of public/sw.js after serviceWorkerBuild has stamped its lines. The build id is `buildId` over the finished
++ * bundle's file names and the fork worker's own bytes (scripts/build-id.ts), the one computation serviceWorkerBuild runs
++ * for sw.js's `BUILD`: the page (src/lib/fork.ts `servedBuildId`, the page's side of the worker handshake) and the worker
++ * carry one value from one computation. It is not a `define` (it depends on the output's content-addressed names, which a
++ * define would change) and it is not written into a content-named chunk (its bytes would change under an unchanged URL,
++ * and the entry is imported by other chunks, so its name could not follow): it rides in index.html, the one served file
++ * that is not named after its contents and that the worker fetches from the network first. The build fails if the page's
++ * stamp and the worker's `BUILD` ever disagree.
+  */
+ const HERDGATE_FORK = process.env["HERDGATE_FORK_BUILD"] === "1";
+-const SW_FORK_MARKER = "const HERDGATE_FORK = false;";
+-/** src/lib/fork.ts FORK_BUILD_ID as the bundler emits it: one string literal, in one chunk. */
+-const FORK_BUILD_ID_PLACEHOLDER = /["'`]__HERDGATE_FORK_BUILD_ID__["'`]/g;
+-let forkBuildId = "";
+-const swForkBuild: Plugin = {
+-  name: "herdgate-fork-sw",
+-  apply: "build",
+-  generateBundle(_options, bundle) {
+-    if (!HERDGATE_FORK) return;
+-    forkBuildId = buildId(Object.keys(bundle));
+-    const chunks = Object.values(bundle).flatMap((item) => (item.type === "chunk" ? [item] : []));
+-    const holders = chunks.filter((chunk) => { const found = FORK_BUILD_ID_PLACEHOLDER.test(chunk.code); FORK_BUILD_ID_PLACEHOLDER.lastIndex = 0; return found; });
+-    if (holders.length !== 1) throw new Error(`src/lib/fork.ts FORK_BUILD_ID must be in exactly one chunk of the fork build; found ${holders.length}`);
+-    const chunk = holders[0]!;
+-    const count = chunk.code.match(FORK_BUILD_ID_PLACEHOLDER)?.length ?? 0;
+-    FORK_BUILD_ID_PLACEHOLDER.lastIndex = 0;
+-    if (count !== 1) throw new Error(`src/lib/fork.ts FORK_BUILD_ID must appear once in ${chunk.fileName}; found ${count}`);
+-    // the file is already named: the id is a function of the names, so stamping it here changes no name
+-    chunk.code = chunk.code.replace(FORK_BUILD_ID_PLACEHOLDER, () => JSON.stringify(forkBuildId));
+-  },
+-  writeBundle(options) {
+-    const path = options.dir ? join(options.dir, "sw.js") : null;
+-    if (!HERDGATE_FORK || !path || !existsSync(path)) return;
+-    const source = readFileSync(path, "utf8");
+-    const at = source.indexOf(SW_FORK_MARKER);
+-    if (at === -1 || source.indexOf(SW_FORK_MARKER, at + 1) !== -1) throw new Error(`public/sw.js must hold exactly one \`${SW_FORK_MARKER}\` line`);
+-    const stamped = source.replace(SW_FORK_MARKER, () => "const HERDGATE_FORK = true;");
+-    // serviceWorkerBuild (earlier in the series) has stamped BUILD from the same bundle: the page and the worker must agree
+-    const workerBuild = /^const BUILD = "([0-9a-f]+)";$/m.exec(stamped)?.[1];
+-    if (workerBuild !== forkBuildId) throw new Error(`the worker's BUILD (${workerBuild ?? "unstamped"}) and the page's fork build id (${forkBuildId}) differ`);
+-    writeFileSync(path, stamped);
+-  },
+-};
++/** The fork worker's own bytes for the id (scripts/fork-build.ts); the app build hands nothing (upstream's computation). */
++const forkWorker = (publicDir: string) => forkWorkerSource(readFileSync(join(publicDir, "sw.js"), "utf8"));
+ 
+ export default defineConfig(async ({ mode }) => ({
+   // the theme boot script is emitted before compressedAssets and serviceWorkerBuild read the bundle
+-  plugins: [react(), thirdPartyNotices, buildRevision, themeBootstrapBuild(undefined, HERDGATE_FORK), compressedAssets(), serviceWorkerBuild(mode === "shell"), swForkBuild,
++  plugins: [react(), thirdPartyNotices, buildRevision, themeBootstrapBuild(undefined, HERDGATE_FORK), compressedAssets(),
++    serviceWorkerBuild(mode === "shell", HERDGATE_FORK ? forkWorker : undefined), ...(HERDGATE_FORK ? [forkBuild()] : []),
+     ...(mode === "shell" ? [(await import("./scripts/shell-build.ts")).shellBuild()] : [])],
+   define: {
+     __APP_REVISION__: JSON.stringify(revision),
+diff --git a/frontend/ovis/scripts/build-id.ts b/frontend/ovis/scripts/build-id.ts
+new file mode 100644
+index 0000000..4e51ee0
+--- /dev/null
++++ b/frontend/ovis/scripts/build-id.ts
+@@ -0,0 +1,16 @@
++import { createHash } from "node:crypto";
++
++/**
++ * Vite names every file under assets/ after its
++ * contents, so two builds that serve the same files share it and any changed file moves it.
++ *
++ * `workerSource`, when given, is the service worker's own bytes as served (public/sw.js after the build's rewrites,
++ * its stamped lines left as the source holds them): a worker-only change moves the id too, so a page of the new build
++ * never vouches for a worker of the old one (Herdgate's fork build, scripts/fork-build.ts; the app build passes nothing).
++ */
++export function buildId(fileNames: Iterable<string>, workerSource?: string): string {
++  const hash = createHash("sha256");
++  for (const name of [...fileNames].filter((name) => name.startsWith("assets/")).sort()) hash.update(`${name}\0`);
++  if (workerSource !== undefined) hash.update(`\0${workerSource}`);
++  return hash.digest("hex").slice(0, 12);
++}
+diff --git a/frontend/ovis/scripts/fork-build.ts b/frontend/ovis/scripts/fork-build.ts
+new file mode 100644
+index 0000000..650db04
+--- /dev/null
++++ b/frontend/ovis/scripts/fork-build.ts
+@@ -0,0 +1,70 @@
++import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import type { Plugin } from "vite";
++import { FORK_BUILD_META } from "../src/lib/fork.ts";
++import { buildId } from "./build-id.ts";
++
++/** public/sw.js's one marker line; the fork build serves the worker with it rewritten (src/lib/fork.ts HERDGATE_FORK is the bundler's copy of the same fact). */
++export const SW_FORK_MARKER = "const HERDGATE_FORK = false;";
++const FORKED_MARKER = "const HERDGATE_FORK = true;";
++const BUILD_LINE = /^const BUILD = "([0-9a-f]+)";$/m;
++
++/**
++ * The fork worker's own bytes, for the build id: public/sw.js with its marker rewritten, as the build serves it
++ * otherwise. Its two stamped lines (`BUILD`, `BUILD_FILES`) are left as the source holds them: the id must not be a
++ * function of itself. Exactly one marker, or there is no build.
++ */
++export function forkWorkerSource(source: string): string {
++  const at = source.indexOf(SW_FORK_MARKER);
++  if (at === -1 || source.indexOf(SW_FORK_MARKER, at + 1) !== -1) throw new Error(`public/sw.js must hold exactly one \`${SW_FORK_MARKER}\` line`);
++  return source.replace(SW_FORK_MARKER, () => FORKED_MARKER);
++}
++
++/**
++ * The shell with the page's build id: one `<meta name="herdgate-fork-build">` right after `<head>`, read by the page at
++ * module load (src/lib/fork.ts servedBuildId). index.html is the one served file that is not named after its contents
++ * and that the worker's navigation handler fetches from the network first (public/sw.js), so a page never carries a
++ * stale id: the id is not written into any content-named chunk, whose bytes would then change under an unchanged URL.
++ * The template carries no such meta: a second stamp is an error.
++ */
++export function stampShell(html: string, id: string): string {
++  if (!/^[0-9a-f]{12}$/.test(id)) throw new Error(`not a build id: ${id}`);
++  const head = html.indexOf("<head>");
++  if (head === -1 || html.indexOf("<head>", head + 1) !== -1) throw new Error("index.html must hold exactly one <head> tag");
++  if (html.includes(`name="${FORK_BUILD_META}"`)) throw new Error(`index.html already carries a ${FORK_BUILD_META} meta`);
++  const at = head + "<head>".length;
++  return `${html.slice(0, at)}\n    <meta name="${FORK_BUILD_META}" content="${id}" />${html.slice(at)}`;
++}
++
++/**
++ * Herdgate's fork build (docs/specs/2026-11-26-ovis-f3-f5-delivery.md F3 item 4): after vite:build-html put the shell
++ * into the bundle, the page's build id is stamped into it, from the one computation serviceWorkerBuild runs for the
++ * worker's `BUILD` (buildId over the finished bundle's file names and the fork worker's own bytes); in writeBundle the
++ * worker's marker is rewritten and its `BUILD` is checked against the page's. A build without the marker is refused.
++ */
++export function forkBuild(): Plugin {
++  let publicDir = "";
++  let forkBuildId = "";
++  return {
++    name: "herdgate-fork-build",
++    apply: "build",
++    enforce: "post",
++    configResolved(config) { publicDir = config.publicDir; },
++    generateBundle: { order: "post", handler(_options, bundle) {
++      const worker = forkWorkerSource(readFileSync(join(publicDir, "sw.js"), "utf8"));
++      forkBuildId = buildId(Object.keys(bundle), worker);
++      const shell = bundle["index.html"];
++      if (!shell || shell.type !== "asset") throw new Error("index.html is not in the bundle: the fork build stamps the page's build id into the shell after vite:build-html");
++      shell.source = stampShell(String(shell.source), forkBuildId);
++    } },
++    writeBundle(options) {
++      const path = options.dir ? join(options.dir, "sw.js") : null;
++      if (!path || !existsSync(path)) return;
++      const source = readFileSync(path, "utf8");
++      // serviceWorkerBuild (earlier in the series) stamped BUILD from the same computation: the page and the worker must agree
++      const workerBuild = BUILD_LINE.exec(source)?.[1];
++      if (workerBuild !== forkBuildId) throw new Error(`the worker's BUILD (${workerBuild ?? "unstamped"}) and the page's fork build id (${forkBuildId}) differ`);
++      writeFileSync(path, forkWorkerSource(source));
++    },
++  };
++}
