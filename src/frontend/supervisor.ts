@@ -4,27 +4,36 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { privateStateDir, preflightFrontend, PROXY_SECRET_ENV, type FrontendConfig } from "./config.ts";
 import { startProxy } from "./proxy.ts";
+import { createStderrTail } from "./stderr-tail.ts";
 
 export { loadFrontendConfig } from "./config.ts";
 const MAX_RESTARTS = 5;
 const READY_TIMEOUT_MS = 10_000;
 const CHILD_STOP_MS = 6_000;
+const STABLE_READY_MS = 60_000;
+const STDERR_DRAIN_MS = 250;
 
 interface Hooks {
   readyTimeoutMs?: number;
   waitBackoff?: (ms: number, signal: AbortSignal) => Promise<void>;
+  now?: () => number;
+  logDegraded?: (message: string) => void;
 }
 
-function runChild(config: FrontendConfig, secret: string) {
+function runChild(config: FrontendConfig, secret: string, now: () => number) {
   // Bun auto-loads .env files without this flag, which would bypass the env allowlist.
   const process = spawn(config.bun, ["--no-env-file", "server/index.ts"], {
-    cwd: config.ovisDir, env: { ...config.childEnv, [PROXY_SECRET_ENV]: secret }, stdio: ["ignore", "pipe", "ignore"],
+    cwd: config.ovisDir, env: { ...config.childEnv, [PROXY_SECRET_ENV]: secret }, stdio: ["ignore", "pipe", "pipe"],
   });
   let port: number | undefined;
   let reason: string | undefined;
+  let exitedAt: number | undefined;
+  const stderr = createStderrTail();
+  const stderrClosed = new Promise<void>((resolve) => process.stderr.once("close", resolve));
+  process.stderr.setEncoding("utf8").on("data", stderr.append).on("error", () => {});
   const exit = new AbortController();
   const done = new Promise<void>((resolve) => {
-    const finish = (why: string) => { reason = why; exit.abort(); resolve(); };
+    const finish = (why: string) => { reason = why; exitedAt = now(); exit.abort(); resolve(); };
     process.once("exit", (code, signal) => finish(`Ovis exited (${signal ?? `code ${code}`})`));
     process.once("error", () => finish("Ovis could not be executed"));
   });
@@ -50,7 +59,15 @@ function runChild(config: FrontendConfig, secret: string) {
   });
   let terminating: Promise<void> | undefined;
   return {
-    get port() { return port; }, get reason() { return reason; }, exited: exit.signal, done,
+    get port() { return port; }, get reason() { return reason; }, get exitedAt() { return exitedAt; }, exited: exit.signal, done,
+    async drainStderr() {
+      // exit can precede the final pipe bytes. Never wait indefinitely for a
+      // grandchild which still holds the fd, or let it keep the supervisor alive.
+      const deadline = new AbortController();
+      try { await Promise.race([stderrClosed, delay(STDERR_DRAIN_MS, undefined, { signal: deadline.signal })]); }
+      finally { deadline.abort(); process.stderr.destroy(); process.stdout.destroy(); }
+      return stderr.finish();
+    },
     terminate() {
       if (exit.signal.aborted) return done;
       return terminating ??= (async () => {
@@ -86,6 +103,7 @@ async function awaitHealthy(child: ReturnType<typeof runChild>, timeout: number,
 export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
   preflightFrontend(config);
   privateStateDir(config.stateDir, true);
+  privateStateDir(config.ovisStateDir, true);
   const secret = randomBytes(32).toString("hex");
   const controller = new AbortController();
   const { signal } = controller;
@@ -93,14 +111,21 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
   let rejectReady!: (error: unknown) => void;
   const ready = new Promise<void>((resolve, reject) => { publishReady = resolve; rejectReady = reject; });
   const backoff = hooks.waitBackoff ?? ((ms, signal) => delay(ms, undefined, { signal }));
+  const now = hooks.now ?? (() => performance.now());
+  const logDegraded = hooks.logDegraded ?? ((message) => console.error(message));
   let proxy: Awaited<ReturnType<typeof startProxy>> | undefined;
   let closing: Promise<void> | undefined;
   let upstream: number | undefined;
   let restarts = 0;
   let state: "ready" | "starting" | "degraded" = "starting";
   let reason: string | undefined;
+  let stableWindow: { since: number; child: ReturnType<typeof runChild> } | undefined;
 
+  function resetIfStable() {
+    if (stableWindow && (stableWindow.child.exitedAt ?? now()) - stableWindow.since >= STABLE_READY_MS) restarts = 0;
+  }
   function runtimeStatus() {
+    resetIfStable();
     return { status: state, restarts, ...(reason === undefined ? {} : { reason }) };
   }
   function origin() { return proxy ? `http://127.0.0.1:${proxy.port}` : undefined; }
@@ -116,7 +141,8 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
     try {
       for (;;) {
         if (signal.aborted) break;
-        const child = runChild(config, secret);
+        const child = runChild(config, secret, now);
+        let stderrTail = "";
         const stop = () => { void child.terminate(); };
         signal.addEventListener("abort", stop, { once: true });
         try {
@@ -125,21 +151,27 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
           if (upstream && !child.exited.aborted) {
             state = "ready";
             reason = undefined;
+            stableWindow = { since: now(), child };
             await publish();
             await child.done;
+            resetIfStable(); // Apply the reset even if nobody read health/status.
           }
           reason = child.reason ?? "Ovis readiness timed out (expected /api/health ok:true)";
           upstream = undefined;
           state = "starting";
         } finally {
           upstream = undefined;
+          stableWindow = undefined;
           signal.removeEventListener("abort", stop);
           await child.terminate();
+          stderrTail = await child.drainStderr();
         }
         if (signal.aborted) break;
         if (restarts >= MAX_RESTARTS) {
           state = "degraded";
           reason = `Ovis restart budget exhausted: ${reason}`;
+          // Keep child diagnostics out of the browser-accessible health endpoint.
+          logDegraded(`herdgate frontend: ${reason}${stderrTail ? `\nOvis stderr tail:\n${stderrTail}` : ""}`);
           await publish();
           return;
         }

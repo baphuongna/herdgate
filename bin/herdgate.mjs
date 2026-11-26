@@ -59,7 +59,7 @@ const help = `herdgate — every machine, one herd
   herdgate home-tui setup [--adopt] | status | restart | stop
       Manage the Linux TUI publisher as a systemd user service.
   herdgate frontend [login | status [--json]]
-      Run the local Ovis frontend, issue a one-time code, or show its status.`;
+      Run the local Ovis frontend, issue a one-time code, or show its status (always JSON).`;
 
 function arg(name, fallback = undefined) {
   const i = process.argv.indexOf(`--${name}`);

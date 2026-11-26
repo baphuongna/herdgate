@@ -153,8 +153,12 @@ export async function startProxy(options: ProxyOptions) {
     }
     if (path === "/herdgate" || path.startsWith("/herdgate/")) throw new HttpFault(404, "not_found", "Unknown Herdgate route");
 
-    const navigation = req.method === "GET" && path !== "/ws" && !path.startsWith("/api/") &&
-      (req.headers["sec-fetch-mode"] === "navigate" || req.headers.accept?.split(",").some((type) => type.trim().startsWith("text/html")));
+    const acceptsHtml = req.headers.accept?.split(",").some((range) => {
+      const [type, ...params] = range.split(";");
+      return type.trim().toLowerCase() === "text/html" && !params.some((param) => /^\s*q\s*=\s*0(?:\.0*)?\s*$/i.test(param));
+    });
+    const navigation = req.method === "GET" && path !== "/ws" && path !== "/api" && !path.startsWith("/api/") &&
+      (req.headers["sec-fetch-mode"] === "navigate" || acceptsHtml);
     if (c.required && !session) {
       if (navigation) return redirect(res, "/herdgate/login");
       throw unauthorized();
@@ -168,7 +172,8 @@ export async function startProxy(options: ProxyOptions) {
       (upstream, responseHeaders) => {
         // Default loopback access needs no code. A successful page load still gets a
         // short-lived browser session so every WS handshake requires a cookie.
-        if (!session && !c.required && navigation && upstream.statusCode === 200 && upstream.headers["content-type"]?.startsWith("text/html")) {
+        const isHtml = upstream.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() === "text/html";
+        if (!session && !c.required && navigation && acceptsHtml && upstream.statusCode === 200 && isHtml) {
           const existing = responseHeaders["set-cookie"];
           responseHeaders["set-cookie"] = [...(Array.isArray(existing) ? existing : []), sessionCookie(false, sessions.mint(c.authority))];
           responseHeaders["cache-control"] = "no-store";

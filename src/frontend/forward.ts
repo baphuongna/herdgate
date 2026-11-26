@@ -2,9 +2,13 @@ import { request, STATUS_CODES, type IncomingHttpHeaders, type IncomingMessage, 
 import { Transform, type Duplex } from "node:stream";
 import { isSessionPair } from "./session.ts";
 
-// access.ts PROXY_HEADERS + forwardingHeaders() at fe3058a, plus the contract's two
-// prefix families. CF-Access and x-herdr-machine are application headers, not forwarding metadata.
-const PROXY_HEADERS = new Set(["forwarded", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"]);
+// access.ts forwardingHeaders() and MACHINE_PROXY_HEADERS at fe3058a, plus the
+// contract's two prefix families. CF-Access and x-herdr-machine still pass through.
+// CF-Connecting-IP is consumed for public login budgets only; F4 ingress must overwrite it.
+const PROXY_HEADERS = new Set([
+  "forwarded", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request",
+  "cf-connecting-ip", "true-client-ip", "x-client-ip", "fly-client-ip", "x-envoy-external-address", "cdn-loop",
+]);
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
 const PRIVATE = new Set(["x-herdgate-proxy", "x-herdgate-access"]);
 const LOOPBACK = "127.0.0.1";

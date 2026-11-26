@@ -12,6 +12,7 @@ export const PROXY_SECRET_ENV = "x-herdgate"; // F2c reads this as x-herdgate-pr
 export interface FrontendConfig {
   ovisDir: string;
   stateDir: string;
+  ovisStateDir: string;
   bun: string;
   port: number;
   ovisPort: number;
@@ -40,13 +41,14 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   const ovisPort = port("HERDGATE_FRONTEND_OVIS_PORT", 7391);
   if (proxyPort !== 0 && proxyPort === ovisPort) throw new Error("Herdgate frontend and Ovis need distinct ports");
   const stateDir = frontendStateDir(env);
+  const ovisStateDir = join(stateDir, "ovis");
   const childEnv: NodeJS.ProcessEnv = Object.create(null);
   for (const key of CHILD_ENV) if (env[key] !== undefined) childEnv[key] = env[key];
   childEnv.HOME ||= homedir();
-  Object.assign(childEnv, { HOST: "127.0.0.1", PORT: String(ovisPort), OVIS_STATE_DIR: stateDir, OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1" });
+  Object.assign(childEnv, { HOST: "127.0.0.1", PORT: String(ovisPort), OVIS_STATE_DIR: ovisStateDir, OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1" });
   if (env.HERDGATE_FRONTEND_REVISION !== undefined) childEnv.OVIS_REVISION = env.HERDGATE_FRONTEND_REVISION;
   return {
-    ovisDir: resolve(env.HERDGATE_FRONTEND_OVIS_DIR || join(PACKAGE, "frontend", "ovis")), stateDir,
+    ovisDir: resolve(env.HERDGATE_FRONTEND_OVIS_DIR || join(PACKAGE, "frontend", "ovis")), stateDir, ovisStateDir,
     bun: resolve(env.HERDGATE_FRONTEND_BUN || join(env.HOME || homedir(), ".cache", "herdgate-console-toolchain", "bun-bin", "bun")),
     port: proxyPort, ovisPort, role, localLogin: localLogin === "1",
     publicHost: env.HERDGATE_FRONTEND_PUBLIC_HOST ? validatePublicHost(env.HERDGATE_FRONTEND_PUBLIC_HOST) : undefined, childEnv,

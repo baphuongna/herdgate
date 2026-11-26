@@ -1,4 +1,5 @@
-# systemd --user template. Adjust checkout and Node PATH in a drop-in before use.
+# systemd --user template. When upgrading Node, update Environment=PATH in a drop-in.
+# When moving the checkout, clear ExecStart= then set it again with the new checkout path in that drop-in.
 # Ovis source, dist image, and this unit are not packaged in npm until F7.
 [Unit]
 Description=Herdgate frontend for local Ovis
@@ -19,12 +20,14 @@ UMask=0077
 StateDirectory=herdgate/frontend
 StateDirectoryMode=0700
 NoNewPrivileges=yes
-ProtectSystem=strict
 PrivateTmp=yes
+# ProtectSystem and these write exceptions are not yet measured with the live
+# user unit. F2c must verify Ovis state, bridge, and XDG paths under the sandbox.
+ProtectSystem=strict
 ReadWritePaths=%S/herdgate/frontend
 # Ovis writes its bridge registry there; create the directory before starting the unit.
 ReadWritePaths=-%h/.config/herdr-web-ui/bridges
-# Not measured with the live user unit; leave these disabled until F2c.
+# Also not measured with the live user unit; leave these disabled until F2c.
 # ProtectHome=read-only
 # IPAddressDeny=any
 # IPAddressAllow=localhost
