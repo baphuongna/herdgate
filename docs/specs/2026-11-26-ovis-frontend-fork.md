@@ -1,5 +1,7 @@
 # Spec: Ovis frontend fork — thay backend, không viết lại giao diện
 
+> **Đã được thay thế về phạm vi (26/11/2026)** bởi [`2026-11-26-ovis-full-fork.md`](2026-11-26-ovis-full-fork.md): fork cả frontend **và server** Ovis, chỉ bỏ pairing/account/relay, thay access bằng Herdgate. Spec này giữ làm lịch sử; F0/F1 vẫn là phép đo đúng về boot contract và vai `watch`, và là phương án dự phòng "chỉ xem, không chạy server".
+
 **Trạng thái:** F0 + F1 (spike chứng minh) đạt trên máy chủ 26/11/2026; chưa có gì trong npm, chưa deploy.
 **Nguồn:** Ovis `devswha/ovis` MIT, pin [`fe3058a39947f73fdcca3ef50aaacb55dc5f326b`](https://github.com/devswha/ovis/tree/fe3058a39947f73fdcca3ef50aaacb55dc5f326b) (0.5.9, 2026-11-26T02:49Z). Bằng chứng: [`experiments/ovis-fork/`](../../experiments/ovis-fork/README.md).
 

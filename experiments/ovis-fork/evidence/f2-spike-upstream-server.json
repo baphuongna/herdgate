@@ -1,0 +1,103 @@
+{
+  "spike": "F2-S upstream Ovis server on the real Herdr session, unmodified",
+  "date": "2026-11-26",
+  "host": "bom-Inspiron-7559 (LAN 192.168.1.4)",
+  "pin": {
+    "repo": "devswha/ovis",
+    "commit": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+    "version": "0.5.9",
+    "license": "MIT",
+    "bun": "1.4.4",
+    "clone": "/tmp/ovis-pin (clean checkout, node_modules via local registry)"
+  },
+  "server_run": {
+    "command": "bun server/index.ts",
+    "env": {
+      "HOST": "127.0.0.1",
+      "PORT": "7393",
+      "OVIS_STATE_DIR": "/tmp/ovis-srv/state",
+      "OVIS_TELEMETRY": "off",
+      "DO_NOT_TRACK": "1",
+      "HERDR_SOCKET": "~/.config/herdr/herdr.sock"
+    },
+    "home": "real (to read agent transcripts)",
+    "log_lines": [
+      "Runtime: herdr (herdr's TUI is on this PC)",
+      "Rust PTY host unavailable (.../ovis-pty-sidecar: ENOENT)",
+      "PTY host: Node",
+      "Ovis listening on http://127.0.0.1:7393"
+    ]
+  },
+  "health": {
+    "ok": true,
+    "herdr": { "version": "0.9.5", "protocol": 22, "terminal_attach": true },
+    "auth": { "required": false, "authenticated": true, "via": "local", "role": "drive" },
+    "web_ui": { "boot_id": "present", "revision": null },
+    "version": "0.5.9"
+  },
+  "machines": [
+    { "id": "local", "kind": "local", "state": "connected", "workspaces": 7, "tabs": 7, "panes": 7, "agents": 1,
+      "snapshot_keys": ["agents", "finish_epoch", "focused_pane_id", "focused_tab_id", "focused_workspace_id", "herdr_lifetime", "layouts", "order_epoch", "panes", "protocol", "read_seq", "tabs"] },
+    { "kind": "ssh", "state": "disconnected", "origin": "discovered from Herdr/ssh config (label 'Saved in herdr')" }
+  ],
+  "updates": { "managed": false, "auto_update": false, "phase": "idle", "available": false },
+  "build": {
+    "command": "bun node_modules/vite/bin/vite.js build --configLoader runner",
+    "sandbox": "bwrap --unshare-net, HOME and BUN_INSTALL isolated, Node not on PATH",
+    "duration_s": 11.27,
+    "dist_files": 1512,
+    "dist_size": "44M",
+    "node_runtime_fails": "ReferenceError: Bun is not defined (scripts/theme-bootstrap-build.ts plugin uses Bun API)"
+  },
+  "browser": {
+    "tool": "Chrome headless 1440x900 via CDP, foreground tab, 9s",
+    "title": "π - source · Ovis",
+    "dom_chars": 6877,
+    "buttons": 44,
+    "localStorage_keys": 35,
+    "origins": ["http://127.0.0.1:7393"],
+    "api_distinct_paths_first_9s": 14,
+    "api_top": { "/api/pane/scroll": 11, "/api/fs/favicon": 7, "/api/worktree/list": 7, "/api/health": 3, "/api/relay/joins": 3,
+      "/api/devices/tailnet-nodes": 3, "/api/account/list/add": 3, "/api/worktree/inventory": 3 },
+    "errors": ["HTTP 404 /api/worktree/list x3"],
+    "exceptions": 0,
+    "visual": "sidebar: Host + 7 workspaces (names match session); tab 'source' mirrors the live pane; status bar shows model, context %, cost, 'MCP: 9 servers enabled'; Agents panel shows the running agent; no 'View only' glyph (role drive)",
+    "laptop_entry": "grey dot, 'Saved in herdr — Connect once to enable automatic reconnection. Installation and startup need separate approval.'"
+  },
+  "network": {
+    "server_non_loopback_tcp": 0,
+    "server_listen": ["127.0.0.1:7393"],
+    "telemetry_blocked_by": ["OVIS_TELEMETRY=off", "DO_NOT_TRACK=1"]
+  },
+  "files_written_at_boot_real_home": [
+    "~/.config/herdr-web-ui/bridges/<sha256>.json.guard (0 bytes, 0600)",
+    "$OVIS_STATE_DIR/*"
+  ],
+  "access_model_upstream": {
+    "file": "server/access.ts",
+    "level": ["full", "none"],
+    "via": ["relay", "local", "token", "device", "portal", "tailscale"],
+    "role": ["drive", "watch"],
+    "order": ["relayPeer", "tokenMatched", "device", "portal", "tailscale owner", "loopback && !forwarded -> local/drive", "none/pairing_required"],
+    "forwarded_headers": "treated as not the owner -> pairing_required"
+  },
+  "defaults_upstream": {
+    "HOST": "127.0.0.1",
+    "DEFAULT_PORT": 7317,
+    "OVIS_TELEMETRY_off_values": ["0", "false", "off", "no"],
+    "lanExposed_warning": "bind outside loopback without OVIS_TOKEN"
+  },
+  "herdr_rpc_used_by_server": {
+    "read": ["session.snapshot", "events.subscribe", "pane.read", "pane.get", "pane.selection.read", "pane.process_info", "pane.updated",
+      "pane.agent_status_changed", "pane.scroll", "worktree.list", "agent.get", "plugin.list", "plugin.action.list", "plugin.log.list",
+      "integration.list", "server.agent_manifests", "input.log", "workspace.focused"],
+    "write": ["pane.send_text", "pane.send_keys", "pane.split", "pane.close", "pane.move", "pane.swap", "pane.focus", "pane.zoom", "pane.rename",
+      "pane.resize", "pane.clear", "pane.copy_motion", "pane.copy_search", "pane.report_agent", "workspace.create", "workspace.rename",
+      "workspace.move", "workspace.close", "tab.create", "tab.close", "tab.move", "tab.rename", "layout.set_split_ratio", "worktree.create",
+      "worktree.create_checked", "worktree.open", "worktree.remove", "worktree.remove_checked", "agent.start", "agent.rename", "agent.prompt",
+      "plugin.action.invoke"],
+    "diagnostics": ["herdr.rpc", "herdr.rpc.counts", "herdr.rpc.failed", "herdr.rpc.recovered"]
+  },
+  "cleanup": { "server_stopped": true, "port_7393_closed": true, "chrome_stopped": true, "port_9339_closed": true },
+  "not_committed": ["screenshot (session content)", "server logs", "state dir"]
+}

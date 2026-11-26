@@ -34,3 +34,7 @@ bwrap --die-with-parent --new-session --unshare-net --ro-bind / / --bind /tmp/ov
 ```
 
 Gotcha measured here: a CDP target created with `background: true` is `hidden`, and the app defers its calls — measure in a foreground tab.
+
+## F2-S (26/11/2026): server Ovis gốc trên Herdr thật
+
+Bằng chứng cho spec [`2026-11-26-ovis-full-fork.md`](../../docs/specs/2026-11-26-ovis-full-fork.md): server + FE tại pin, 0 dòng sửa, boot trên máy chủ, nối Herdr 0.9.5 (protocol 22), mirror đúng pane thật; 0 kết nối ra ngoài; `managed:false`. Số liệu cấu trúc ở `evidence/f2-spike-upstream-server.json`. Ảnh chụp và log không commit (chứa nội dung phiên).
