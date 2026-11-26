@@ -1,0 +1,71 @@
+{
+  "phase": "F3 legacy-state proof",
+  "at": "2026-11-26T13:17:07.703Z",
+  "abortAt": null,
+  "cleanup": true,
+  "verdict": "passed",
+  "boot": {
+    "seededFiles": 42,
+    "port": 45905,
+    "underProfile": true
+  },
+  "runtime": {
+    "closed": true,
+    "exitAfterSigtermMs": null,
+    "exit": "SIGKILL",
+    "dwellSeconds": 60,
+    "activityStatuses": {
+      "/api/health": 200,
+      "/api/machines": 200,
+      "/api/preferences": 200,
+      "/api/seen": 200,
+      "/api/usage": 200,
+      "/api/alerts/webhook": 200,
+      "/api/memory": 200,
+      "/api/herdr-ui": 200
+    },
+    "eventsStatus": 200
+  },
+  "state": {
+    "seededFiles": 42,
+    "changedAt60s": 0,
+    "added": 422,
+    "addedKinds": [
+      "state/completions.json",
+      "state/http-requests.jsonl",
+      "state/usage-removed.json.guard",
+      "xdg-cache/bun"
+    ],
+    "addedOutsideLocalProduct": [],
+    "removed": [],
+    "modified": []
+  },
+  "trace": {
+    "execs": [
+      "/home/bom/.cache/herdgate-console-toolchain/bun-bin/bun",
+      "/home/bom/source/herdgate-f3/frontend/ovis/crates/pty-sidecar/target/release/ovis-pty-sidecar",
+      "/usr/bin/gh",
+      "/usr/bin/infocmp",
+      "/usr/bin/node"
+    ],
+    "legacyHelpers": [],
+    "connects": {
+      "AF_INET": {
+        "loopback": 0,
+        "other": 0
+      },
+      "AF_INET6": {
+        "loopback": 0,
+        "other": 0
+      },
+      "unixOrOther": {
+        "AF_UNIX": 62
+      }
+    },
+    "listenerPids": 1,
+    "canaryOpens": 0,
+    "canaryReads": 0,
+    "canaryOpenPaths": [],
+    "canaryReadPaths": []
+  }
+}

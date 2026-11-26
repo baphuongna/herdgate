@@ -10,14 +10,34 @@ the dependency preflight; a missing tarball is an error, not an online fallback.
 
 ```sh
 scripts/frontend/vendor-import.sh                       # no-op if identical; preserves local build outputs
-scripts/frontend/build-frontend.sh                     # frontend/ovis/dist/
+scripts/frontend/build-frontend.sh                     # frontend/ovis/dist/ (the patched image, upstream app)
 scripts/frontend/build-frontend.sh --check             # compare every file with the committed SHA-256 manifest
+scripts/frontend/build-frontend.sh --fork --out DIR    # F3: the fork's app bundle and worker (see "Two lanes")
+scripts/frontend/build-frontend.sh --fork --check --out DIR
 scripts/frontend/build-frontend.sh --reference --out /tmp/ovis-reference-dist
 HERDGATE_FRONTEND_BUILD=1 node --test test/frontend-build.test.ts
-scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # only /api/health and / on an isolated loopback port
+scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # the fork's server refuses without its marker, then /api/health and /
 node scripts/frontend/acceptance.mjs                     # F2c: Chrome over CDP on two private Herdr fixtures
 node scripts/frontend/inventory.mjs                      # F2c: private filesystem, REST/RPC, CSP, PTY and systemd probes
+node scripts/frontend/f3-browser.mjs                     # F3: the fork's app in Chrome, both roles, and the worker upgrade
 ```
+
+## Two lanes (F3)
+
+The vendor image carries patches `frontend/patches/0001`–`0003` (`frontend/UPSTREAM.md`).
+**Pristine/reference lane**: `--reference` builds the untouched pin and checks
+`frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
+*server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
+Upstream's own tests run unpatched behavior with `OVIS_FORK_TESTS_PRISTINE=1`.
+**Fork lane**: `--fork` sets `HERDGATE_FORK_BUILD=1` in the sandbox alone, which the
+vendor's `vite.config.ts` and `public/sw.js` read as the build-time flag (the app's
+cloud entrypoints left out, the hooks that asked retired routes off, the worker
+without push handlers and with the identity handshake). Its dist is checked against
+`frontend/FORK-DIST-MANIFEST.sha256`. The fork's *server* is decided at run time by
+the supervisor's child environment alone (`HERDGATE_FORK=ovis-local-only`, fail closed:
+`scripts/frontend/smoke-frontend.sh` shows both refusals). `--fork` never combines with
+`--reference`, and `--out` must be outside the image. Record a fork dist once with
+`node scripts/frontend/vendor-manifest.mjs manifest DIR > frontend/FORK-DIST-MANIFEST.sha256`.
 
 `--out DIR` copies the result to a new or empty directory outside the vendor
 image. `--reference` builds a full, untouched `git archive` of the pin in a
@@ -64,5 +84,22 @@ property enforcement without modifying a service. Results go to
 `experiments/ovis-fork/evidence/f2c-inventory.json`.
 
 The smoke boots the vendored server with disposable HOME/state and no network
-other than its private loopback. It gets `/api/health` and `/`, reports only their
-status and the Herdr protocol, then checks that the port closed.
+other than its private loopback. It first boots it twice without its marker (absent,
+and empty) and requires a nonzero exit before any listener, then boots it with
+`HERDGATE_FORK=ovis-local-only`, gets `/api/health` and `/`, reports only their
+status, the Herdr protocol and the two refusal exit codes, then checks that the port
+closed.
+
+The F3 browser audit serves the image's own `dist` (build it with `--fork` and copy it
+to `frontend/ovis/dist`) through the real supervisor and proxy on a private Herdr
+fixture, in a fresh headless Chrome over the DevTools pipe, per role (watch, drive):
+mount, every Settings page, stale cloud data in localStorage, 30 s of use, a warm
+reload, a server restart, and the worker's behavior on synthetic `push`,
+`pushsubscriptionchange` and `notificationclick` events fired inside it. Once, the
+upgrade boundary: the same origin serves the pristine build (its worker installs;
+IndexedDB and localStorage are seeded), then the fork's app; the page must draw only
+under the fork's worker. It writes counts and route names only to
+`experiments/ovis-fork/evidence/f3-browser.json` and exits nonzero on any request to a
+retired route, any non-origin request, any uncaught exception, any defect line, a page
+not drawn, or a failed cleanup. `HERDGATE_FRONTEND_TEST_PRISTINE_DIST` names the
+pristine dist for the upgrade (default `/tmp/hg-f3/pristine-dist`).

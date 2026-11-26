@@ -1,0 +1,35 @@
+{
+  "phase": "F3 runtime projection",
+  "at": "2026-11-26T13:20:02.500Z",
+  "abortAt": null,
+  "cleanup": true,
+  "verdict": "passed",
+  "static": {
+    "excluded": [
+      "relay",
+      "site"
+    ],
+    "runtimeRoots": [
+      "server",
+      "shared",
+      "src"
+    ],
+    "importsOfExcluded": []
+  },
+  "runtime": {
+    "listened": true,
+    "statuses": {
+      "/": 200,
+      "/api/health": 200,
+      "/api/machines": 200,
+      "/api/session": 200,
+      "/api/preferences": 200,
+      "/api/agent-catalog": 200,
+      "/api/herdr-ui": 200,
+      "/sw.js": 200
+    },
+    "healthOk": true,
+    "herdrProtocol": 22,
+    "exit": 0
+  }
+}
