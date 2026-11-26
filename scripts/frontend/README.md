@@ -31,9 +31,10 @@ node scripts/frontend/f3-evidence.mjs                    # F3: counts-only index
 
 ## Two lanes (F3)
 
-The vendor image carries patches `frontend/patches/0001`–`0005` (`frontend/UPSTREAM.md`;
+The vendor image carries patches `frontend/patches/0001`–`0006` (`frontend/UPSTREAM.md`;
 0004 and 0005 came out of review round 1: the app's gate and sign-in capture, and a
-test-only environment for one upstream bridge test).
+test-only environment for one upstream bridge test; 0006 out of review round 2: the build id
+covering the worker and riding in index.html, and the hosted relay shell retired whole).
 **Pristine/reference lane**: `--reference` builds the untouched pin and checks
 `frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
 *server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
@@ -117,11 +118,14 @@ not drawn, or a failed cleanup. `HERDGATE_FRONTEND_TEST_PRISTINE_DIST` names the
 pristine dist for the upgrade (default `/tmp/hg-f3/pristine-dist`). The audit serves
 the fork's dist from `frontend/ovis/dist` (build `--fork --out DIR`, copy it there,
 restore the vendor dist afterwards). It also checks that every handshake it observes
-carries the served worker's own `BUILD` (mount, warm reload and the upgrade), counts
+carries the served worker's own `BUILD` and the page's `herdgate-fork-build` meta id
+(mount, warm reload and the upgrade), counts
 the cloud chunks the fork page loads (`SignInReturn-*.js`, `boot-*.js`, `shell-*.js`:
 zero), and runs once from an insecure origin (`http://f3-insecure.test:<port>`, a
 name Chrome maps to loopback: no secure context, no service worker container), where
 the page must show the gate's secure-context message, draw nothing and ask nothing.
+The verdict is `passed` only when the insecure-origin run and the upgrade both ran (a
+phase not run leaves it `incomplete`, exit nonzero).
 
 The legacy-state proof boots the fork's server alone, the way the supervisor
 starts it, under `strace -f` (`%file,read,execve,connect,listen`, `-s 0`: paths

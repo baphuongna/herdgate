@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { constants } from "node:fs";
 import { accessSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { type TestContext } from "node:test";
-import { FORK_MARKER, REMOVED_CODE, RETIRED_GROUPS, ForkRefusal, forkEntry, forkProfile, removedRoute, retiredPath } from "../frontend/ovis/server/fork.ts";
+import { FORK_MARKER, REMOVED_CODE, RETIRED_GROUPS, ForkRefusal, forkEntry, forkProfile, hostedShellNonCanonical, hostedShellPath, removedRoute, retiredPath } from "../frontend/ovis/server/fork.ts";
 
 // F3 (docs/specs/2026-11-26-ovis-f3-f5-delivery.md items 2 and 3): the fork's profile is decided once, fail closed, and under
 // it every retired route answers 410 removed_in_herdgate before upstream auth or dispatch.
@@ -167,6 +167,29 @@ test("fork removal guard: the retired set answers 410 removed_in_herdgate, every
     assert.equal(retiredPath(path), false, path);
     assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", rules), null, path);
   }
+  // the hosted relay shell's prefix, whole (hostedShellPath): the prefix, its root, a scope root and everything under it,
+  // every method, 410 no-store; a spelling that is no route (a child's trailing slash, an empty segment, an encoded
+  // separator) is 404 first; `//s/…`, `/sx` and `/` are not under it
+  const id = "a".repeat(32);
+  for (const path of ["/s", "/s/", `/s/${id}`, `/s/${id}/`, `/s/${id}/~render`, `/s/${id}/~api/fs/file`, `/s/${id}/api/health`, `/s/${id}/assets/index-x.js`, `/s/${id}/sw.js`]) {
+    assert.equal(hostedShellPath(path), true, path);
+    assert.equal(hostedShellNonCanonical(path), false, path);
+    for (const method of ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]) {
+      const response = ask(method, path);
+      assert.equal(response.status, 410, `${method} ${path}`);
+      assert.equal(response.headers.get("cache-control"), "no-store", `${method} ${path}`);
+    }
+    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "pristine", rules), null, `pristine ${path}`);
+  }
+  for (const path of [`/s/${id}/x/`, `/s/${id}//x`, `/s/${id}/%2F`, "/s/%2F", "/s//"]) {
+    assert.equal(hostedShellPath(path), true, path);
+    assert.equal(hostedShellNonCanonical(path), true, path);
+    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", rules)?.status, 404, path);
+  }
+  for (const path of [`//s/${id}/x`, "/sx", "/", "/sxx/x"]) {
+    assert.equal(hostedShellPath(path), false, path);
+    assert.equal(removedRoute(new Request(`http://127.0.0.1${path}`), path, "herdgate", rules), null, path);
+  }
   assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", "pristine", rules), null, "the pristine lane has upstream behavior");
   assert.equal(removedRoute(new Request("http://127.0.0.1/api/account"), "/api/account", undefined, rules), null, "no lane decided: upstream behavior");
 });
@@ -181,11 +204,16 @@ test("fork removal guard (integration): through the proxy, watch and drive alike
   const herdr = await fixtureHerdr(scopeRun, { name: "f3" });
   const created = herdr.write(["workspace", "create", "--cwd", herdr.root, "--label", "f3-guard", "--no-focus"]);
   const workspaceId: string = created.workspace.workspace_id;
+  const shellId = "a".repeat(32);
   const cases: [string, string, Record<string, string>?][] = [
     ...RETIRED_GROUPS.flatMap((group) => [["GET", `/api/${group}`, undefined], ["POST", `/api/${group}`, J], ["DELETE", `/api/${group}/x`, undefined]] as [string, string, Record<string, string>?][]),
     ["POST", "/api/herdr/update", J], ["GET", "/api/runtime/move", undefined], ["GET", "/api/machines/tailnet", undefined], ["GET", "/api/machines/address", undefined],
     ["GET", "/api/machines/ssh-candidates", undefined], ["GET", "/api/machines/0123456789abcdef/session", undefined], ["GET", "/callback", undefined],
     ["HEAD", "/api/devices", undefined], ["OPTIONS", "/api/push", undefined], ["PUT", "/api/account", J], ["PATCH", "/api/telemetry", J],
+    // the hosted relay shell's prefix, whole (hostedShellPath): the pristine build answers the app shell for every one of these
+    ["GET", "/s", undefined], ["GET", "/s/", undefined], ["GET", `/s/${shellId}`, undefined], ["GET", `/s/${shellId}/`, undefined], ["HEAD", `/s/${shellId}/~render`, undefined],
+    ["POST", `/s/${shellId}/~api/fs/file?x=1`, J], ["OPTIONS", `/s/${shellId}/api/health`, undefined], ["GET", `/s/${shellId}/assets/index-x.js`, undefined], ["GET", `/s/${shellId}/sw.js`, undefined],
+    ["PUT", `/s/${shellId}/api/session`, J], ["DELETE", `/s/${shellId}/x/y`, undefined],
   ];
   try {
     for (const role of ["watch", "drive"] as const) {
@@ -231,6 +259,15 @@ test("fork removal guard (integration): through the proxy, watch and drive alike
       for (const path of ["/api/./account", "/api/a/../account"]) {
         assert.deepEqual(await ask("GET", path), { status: 410, code: REMOVED_CODE, cache: expectNoStore }, path);
       }
+      // the hosted shell's spellings that are no route: 404 not_found first (the pristine build serves its shell for them)
+      for (const path of [`/s/${shellId}/x/`, `/s/${shellId}//x`, "/s/%2F"]) {
+        const { status, code } = await ask("GET", path);
+        assert.deepEqual([status, code], [404, "not_found"], `${role} ${path}`);
+      }
+      // `//s/…` is not under the prefix (an empty segment leads): the proxy's own answer for such a path (as for `//api/account`),
+      // before the server; the pristine server alone answers the app shell for it (the pristine test above measures that)
+      const { status, code } = await ask("GET", `//s/${shellId}/x`);
+      assert.deepEqual([status, code], [400, "invalid_target"], `${role} //s/<id>/x`);
       // retained and unknown: exactly the pristine build's answers (the controller's baseline, /tmp/hg-f3/controller/baseline.log,
       // measured at 62d27da through the same proxy), for both roles; the two rows that depend on the role are spelled out
       const retained: [string, number, string | null][] = [
@@ -268,3 +305,44 @@ const expectNoStore = "no-store";
 function bunAvailable() {
   try { accessSync(bun, constants.X_OK); return false; } catch { return `pinned Bun is not executable at ${bun}; set HERDGATE_FRONTEND_TEST_BUN`; }
 }
+
+test("fork removal guard: the hosted relay shell's paths are the app shell on the pristine build (measured: it is booted and asked), 410 under the lane", {
+  skip: ovis && !bunAvailable() ? false : "requires HERDGATE_FRONTEND_TEST_OVIS_DIR and the pinned Bun",
+  timeout: 90_000,
+}, async (t) => {
+  // the pristine lane (OVIS_FORK_TESTS_PRISTINE=1, no marker): the server alone, the way the smoke boots it, with nothing to
+  // reach (no herdr socket); what it answers for the hosted shell's path shapes is recorded here, then judged under the lane
+  // by the integration test above (410, or 404 for a spelling that is no route)
+  const dir = mkdtempSync(join(tmpdir(), "hg-f3-pristine-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const home = join(dir, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const env = { PATH: "/usr/bin:/bin", HOME: home, TMPDIR: dir, OVIS_STATE_DIR: join(dir, "state"), HOST: "127.0.0.1", PORT: "0", OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1",
+    HERDR_SOCKET: join(dir, "none.sock"), HERDR_TEST_MODE: "unit", OVIS_FORK_TESTS_PRISTINE: "1" };
+  const server = spawn(bun, ["--no-env-file", join(ovis!, "server", "index.ts")], { cwd: ovis!, env, stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => { server.kill("SIGKILL"); });
+  let log = "";
+  server.stdout.on("data", (chunk) => (log += chunk.toString()));
+  server.stderr.on("data", (chunk) => (log += chunk.toString()));
+  let origin: string | undefined;
+  for (const deadline = Date.now() + 30_000; !origin && Date.now() < deadline;) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    origin = /Ovis listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1];
+  }
+  assert.ok(origin, `the pristine server did not listen: ${log.slice(0, 400)}`);
+  const id = "a".repeat(32);
+  const shapes = ["/s", "/s/", `/s/${id}`, `/s/${id}/`, `/s/${id}/~render`, `/s/${id}/~api/fs/file?x=1`, `/s/${id}/api/health`, `/s/${id}/assets/index-x.js`, `/s/${id}/sw.js`,
+    `/s/${id}/x/`, `/s/${id}//x`, "/s/%2F", `//s/${id}/x`];
+  const measured: Record<string, [number, string]> = {};
+  for (const method of ["GET", "HEAD", "POST", "OPTIONS"]) {
+    for (const path of shapes) {
+      const response = await fetch(`${origin}${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(8_000), ...(method === "POST" ? { headers: J, body: "{}" } : {}) });
+      const type = (response.headers.get("content-type") ?? "").split(";")[0];
+      await response.arrayBuffer();
+      measured[`${method} ${path}`] = [response.status, type];
+      assert.deepEqual([response.status, type], [200, "text/html"], `pristine ${method} ${path}`);
+    }
+  }
+  t.diagnostic(`pristine build: ${Object.keys(measured).length} hosted-shell shape/method pairs answered 200 text/html (the app shell)`);
+  // and the same server's own entry, under the lane, refuses them: measured through the proxy by the integration test
+});

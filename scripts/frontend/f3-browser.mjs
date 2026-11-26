@@ -184,6 +184,8 @@ const askIdentity = () => {
     setTimeout(() => resolve({ controller: true, reply: null }), 2000);
   });
 };
+/** The build id the page's shell carries (index.html's meta, scripts/fork-build.ts): what the handshake must answer. */
+const pageBuild = () => document.querySelector('meta[name="herdgate-fork-build"]')?.getAttribute("content") ?? null;
 const pageState = () => ({
   app: !!document.querySelector(".app"),
   // real local data drawn: the workspace rows and the terminal rows of this PC (counts only)
@@ -242,8 +244,9 @@ async function audit() {
       result.workerEvents = { ...events, ...phaseFacts(chrome.facts(tab, eventSince), origin) };
       delete result.workerEvents.drawn;
       const mountFacts = chrome.facts(tab, since);
-      result.mount = phaseFacts(mountFacts, origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null,
-        handshakeVersionIsWorkerBuild: handshake.reply?.version === result.servedWorker.build, cloudChunksLoaded: mountFacts.requests.filter((request) => /\/(SignInReturn|boot|shell)-[\w-]+\.js/.test(request.path)).map((request) => request.path.split("/").pop().split("-")[0]).sort() });
+      const pageBuildAt = await chrome.eval(tab, pageBuild);
+      result.mount = phaseFacts(mountFacts, origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null, pageBuild: pageBuildAt,
+        handshakeVersionIsWorkerBuild: handshake.reply?.version === result.servedWorker.build && handshake.reply?.version === pageBuildAt, cloudChunksLoaded: mountFacts.requests.filter((request) => /\/(SignInReturn|boot|shell)-[\w-]+\.js/.test(request.path)).map((request) => request.path.split("/").pop().split("-")[0]).sort() });
       phase = `${role}:interaction`;
       const interactSince = Date.now();
       const opened = await chrome.click(tab, '.app-header [aria-label*="ettings" i], button[title*="ettings" i], [data-action="settings"]');
@@ -414,9 +417,10 @@ async function audit() {
       const controlMs = Date.now() - since;
       await sleep(5_000);
       const handshake = await chrome.eval(tab, askIdentity);
+      const pageBuildAt = await chrome.eval(tab, pageBuild);
       const registration = await chrome.eval(tab, async () => { const r = await navigator.serviceWorker?.getRegistration(); return r ? { active: r.active?.state ?? null, script: r.active ? new URL(r.active.scriptURL).pathname : null } : null; });
-      out.upgrade = { seeded, upstreamEvents, controlMs, forkWorkerBuild, mount: phaseFacts(chrome.facts(tab, since), seedOrigin, { drawn: settled?.app === true, workspaces: settled?.workspaces, handshake, registration,
-        handshakeVersionIsWorkerBuild: handshake.reply?.version === forkWorkerBuild }) };
+      out.upgrade = { seeded, upstreamEvents, controlMs, forkWorkerBuild, mount: phaseFacts(chrome.facts(tab, since), seedOrigin, { drawn: settled?.app === true, workspaces: settled?.workspaces, handshake, registration, pageBuild: pageBuildAt,
+        handshakeVersionIsWorkerBuild: handshake.reply?.version === forkWorkerBuild && handshake.reply?.version === pageBuildAt }) };
       await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
       await frontend.stop();
     }
@@ -436,21 +440,25 @@ async function audit() {
     if (r.shell.accountMeta || r.shell.accountOrigin) parts.push("shell");
     const served = r.servedWorker;
     if (!served.identityHandler || !served.skipWaiting || !served.clientsClaim || !served.build) parts.push("servedWorker");
-    if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true) parts.push("handshakeVersion");
+    if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true || r.mount.pageBuild !== r.servedWorker.build) parts.push("handshakeVersion");
     if (r.mount.cloudChunksLoaded.length) parts.push("cloudChunksLoaded");
     const events = r.workerEvents;
     if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
     return parts;
   };
   const failed = Object.entries(out.roles).filter(([, r]) => defects(r).length);
-  const upgradeFailed = out.upgrade === null || out.upgrade.status === undefined && (failedPhases(out.upgrade, ["mount"]).length || !out.upgrade.seeded.upstreamWorker || out.upgrade.mount.handshake.reply?.build !== "herdgate-fork");
-  const insecureFailed = out.insecure.status === "not-run" ? false : !(out.insecure.isSecureContext === false && out.insecure.serviceWorker === false && out.insecure.gateShown === true && out.insecure.drawn === false
+  // the upgrade and the insecure origin must have run for a verdict of passed: a phase not run leaves the audit incomplete
+  const upgradeRan = out.upgrade !== null && out.upgrade.status === undefined;
+  const insecureRan = out.insecure.status !== "not-run";
+  const upgradeFailed = upgradeRan && (failedPhases(out.upgrade, ["mount"]).length || !out.upgrade.seeded.upstreamWorker || out.upgrade.mount.handshake.reply?.build !== "herdgate-fork"
+    || out.upgrade.mount.handshakeVersionIsWorkerBuild !== true || out.upgrade.mount.pageBuild !== out.upgrade.forkWorkerBuild || out.upgrade.forkWorkerBuild === null);
+  const insecureFailed = insecureRan && !(out.insecure.isSecureContext === false && out.insecure.serviceWorker === false && out.insecure.gateShown === true && out.insecure.drawn === false
     && /secure context/.test(out.insecure.message ?? "") && out.insecure.apiRequests === 0 && out.insecure.sockets.length === 0 && out.insecure.exceptions.length === 0);
-  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || insecureFailed || Object.keys(out.roles).length !== 2 ? "failed" : "passed";
+  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || insecureFailed ? "failed" : !upgradeRan || !insecureRan || Object.keys(out.roles).length !== 2 ? "incomplete" : "passed";
   mkdirSync(new URL(".", evidenceFile), { recursive: true });
   writeFileSync(evidenceFile, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, cleanup: out.cleanup, failed: failed.map(([role, r]) => [role, defects(r)]), upgradeFailed,
-    insecureFailed, roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null,
+    upgradeRan, insecureFailed, roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null,
     insecure: out.insecure?.status ?? { secure: out.insecure.isSecureContext, sw: out.insecure.serviceWorker, gate: out.insecure.gateShown, api: out.insecure.apiRequests } }));
   if (out.verdict !== "passed" || !out.cleanup) process.exitCode = 1;
 }
