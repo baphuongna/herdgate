@@ -1,0 +1,7 @@
+shared/access.ts
+server/access.ts
+server/dispatch.ts
+src/components/DevicesPanel.tsx
+src/lib/i18n/devices.ja.ts
+src/lib/i18n/devices.ko.ts
+src/lib/i18n/devices.zh.ts

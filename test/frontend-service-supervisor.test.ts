@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createControlServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchFrontend, loadFrontendConfig, startFrontend } from "../src/frontend/supervisor.ts";
@@ -40,13 +40,22 @@ function image(t: TestContext) {
   writeFileSync(bun, `#!${process.execPath}\nconst [, , flag, entry, ...extra] = process.argv;\nif (flag !== "--no-env-file" || entry !== "server/index.ts" || extra.length) process.exit(97);\nimport(require("node:url").pathToFileURL(require("node:path").resolve(entry)).href).catch(() => process.exit(98));\n`, { mode: 0o700 });
   writeFileSync(join(ovis, "server/index.ts"), `
 import { createServer } from "node:http";
-import { appendFileSync, existsSync, writeSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 const env = process.env;
+const handoff = env.HERDGATE_PROXY_SECRET_FILE;
+let proof, mode;
+if (handoff) {
+  mode = statSync(handoff).mode & 0o777;
+  proof = readFileSync(handoff, "utf8");
+  if (!existsSync(join(env.OVIS_STATE_DIR, "ignore-proof"))) unlinkSync(handoff);
+}
 appendFileSync(join(env.OVIS_STATE_DIR, "runs"), JSON.stringify({ pid: process.pid,
   keys: Object.keys(env).filter(k => k !== "PWD").sort(), cwd: process.cwd(),
   state: env.OVIS_STATE_DIR, revision: env.OVIS_REVISION, host: env.HOST, telemetry: env.OVIS_TELEMETRY,
-  dnt: env.DO_NOT_TRACK, secretShape: /^[a-f0-9]{64}$/.test(env["x-herdgate"] ?? ""), herdr: env.HERDR_SOCKET,
+  dnt: env.DO_NOT_TRACK, secretShape: /^[a-f0-9]{64}$/.test(proof ?? ""), herdr: env.HERDR_SOCKET,
+  handoff, mode, secretInEnv: proof !== undefined && Object.values(env).some(value => value.includes(proof)),
+  secretInArgv: proof !== undefined && process.argv.some(value => value.includes(proof)),
 }) + "\\n");
 if (existsSync(join(env.OVIS_STATE_DIR, "crash"))) {
   if (existsSync(join(env.OVIS_STATE_DIR, "stderr-fixture"))) {
@@ -54,6 +63,7 @@ if (existsSync(join(env.OVIS_STATE_DIR, "crash"))) {
     writeSync(2, "old stderr fixture\\n" + ("filler " + "s".repeat(110) + "\\n").repeat(24));
     writeSync(2, "redact-key X-Herdgate worker\\nredact-value " + "a".repeat(32));
     writeSync(2, "A".repeat(32) + "\\nskip-oversize " + "q".repeat(2200) + "\\n");
+    writeSync(2, "failed reading " + handoff + "\\nHERDGATE_PROXY_SECRET_FILE was set\\n");
     writeSync(2, "last useful diagnostic É");
   }
   process.exit(3);
@@ -63,8 +73,11 @@ const server = createServer((req, res) => {
   if (req.url === "/api/health") {
     const blocked = existsSync(join(env.OVIS_STATE_DIR, "hold-health"));
     if (blocked) appendFileSync(join(env.OVIS_STATE_DIR, "health-probed"), "");
-    res.end(JSON.stringify({ok: !blocked}));
-  } else res.end(JSON.stringify({match: req.headers["x-herdgate-proxy"] === env["x-herdgate"]}));
+    const proven = proof !== undefined && req.headers["x-herdgate-proxy"] === proof && !existsSync(join(env.OVIS_STATE_DIR, "ignore-proof"));
+    const wrongRole = existsSync(join(env.OVIS_STATE_DIR, "wrong-role"));
+    if (!blocked && wrongRole) appendFileSync(join(env.OVIS_STATE_DIR, "wrong-role-probed"), "");
+    res.end(JSON.stringify({ok: !blocked, auth: { via: proven ? "herdgate" : "local", role: proven && !wrongRole ? req.headers["x-herdgate-access"] : "drive" }}));
+  } else res.end(JSON.stringify({match: proof !== undefined && req.headers["x-herdgate-proxy"] === proof}));
 });
 server.listen(Number(env.PORT), env.HOST, () => console.log("Ovis listening on http://127.0.0.1:" + server.address().port));
 `);
@@ -99,7 +112,7 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   const runs = () => readFileSync(f.runs, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const [child] = runs();
   assert.deepEqual(child.keys, ["DO_NOT_TRACK", "HERDR_SOCKET", "HOME", "HOST", "LANG", "OVIS_REVISION", "OVIS_STATE_DIR", "OVIS_TELEMETRY",
-    "PATH", "PORT", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "x-herdgate"].sort());
+    "PATH", "PORT", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "HERDGATE_PROXY_SECRET_FILE"].sort());
   assert.equal(child.cwd, f.ovis);
   assert.equal(child.state, f.ovisState);
   assert.equal(statSync(f.ovisState).mode & 0o777, 0o700);
@@ -109,6 +122,11 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   assert.equal(child.dnt, "1");
   assert.equal(child.herdr, f.env.HERDR_SOCKET);
   assert.equal(child.secretShape, true);
+  assert.equal(child.secretInEnv, false);
+  assert.equal(child.secretInArgv, false);
+  assert.equal(dirname(child.handoff), f.state);
+  assert.equal(child.mode, 0o600);
+  assert.equal(existsSync(child.handoff), false);
   const match = await fetch(`${origin}api/echo`, { signal: AbortSignal.timeout(5_000) });
   assert.deepEqual(await match.json(), { match: true });
   writeFileSync(join(f.ovisState, "crash"), "");
@@ -122,19 +140,23 @@ test("supervisor allowlists Ovis env and restarts five times, leaving a live deg
   assert.equal(status.restarts, 5);
   assert.deepEqual(backoffs, [1000, 2000, 4000, 8000, 16000]);
   assert.equal(runs().length, 6);
+  assert.equal(new Set(runs().map((run) => run.handoff)).size, 6);
+  assert.ok(runs().every((run) => run.mode === 0o600 && !existsSync(run.handoff)));
   assert.equal((await fetch(`${origin}api/echo`)).status, 502);
   assert.equal(/\b[a-f0-9]{64}\b/.test(JSON.stringify(status)), false);
   await service.close();
   for (const { pid } of runs()) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
-test("initial proxy waits for ok:true and a successful restart keeps the original proxy address", { timeout: 15_000 }, async (t) => {
+test("initial proxy waits for ok:true and matching Herdgate role, and a restart keeps its address", { timeout: 15_000 }, async (t) => {
   const f = image(t);
   mkdirSync(f.state, { mode: 0o700 });
   mkdirSync(f.ovisState, { mode: 0o700 });
   const hold = join(f.ovisState, "hold-health");
+  const wrongRole = join(f.ovisState, "wrong-role");
   writeFileSync(hold, "");
-  const service = launchFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), {
+  writeFileSync(wrongRole, "");
+  const service = launchFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0", HERDGATE_FRONTEND_ROLE: "watch" }), {
     waitBackoff: async () => {},
   });
   t.after(() => service.close());
@@ -144,6 +166,11 @@ test("initial proxy waits for ok:true and a successful restart keeps the origina
   assert.equal(service.status().status, "starting");
   assert.equal(service.status().address, undefined);
   rmSync(hold);
+  await waitFor(() => existsSync(join(f.ovisState, "wrong-role-probed")) ? true : undefined, "wrong-role health was not probed");
+  await delay(100);
+  assert.equal(service.status().status, "starting");
+  assert.equal(service.status().address, undefined);
+  rmSync(wrongRole);
   await ready;
   const original = service.status().address;
   assert.ok(original);
@@ -168,6 +195,7 @@ test("degraded supervisor logs one bounded, redacted stderr tail without exposin
   assert.equal(lines.length, 1);
   assert.ok(lines[0].endsWith("last useful diagnostic É"), "keeps the trailing line even without a newline");
   assert.ok(!/redact-|[a-f0-9]{64}|old stderr|stdout-only|skip-oversize/i.test(lines[0]), "retains only recent, safe stderr lines");
+  assert.ok(!/\.proxy-handoff-|HERDGATE_PROXY_SECRET_FILE/i.test(lines[0]), "does not log the handoff path or environment key");
   const tail = lines[0].split("Ovis stderr tail:\n", 2)[1];
   assert.ok(Buffer.byteLength(tail) <= 2048);
   assert.ok(Buffer.byteLength(tail) > 1000, "earlier recent diagnostics survive");
@@ -201,6 +229,29 @@ test("retry budget resets after one continuously ready minute, including when st
   now += 60_000;
   assert.equal(service.status().restarts, 0);
   assert.deepEqual(backoffs, [1000, 2000, 1000]);
+});
+
+test("ordinary Ovis health cannot publish an upstream; unconsumed handoffs are removed on failure and close", { timeout: 12_000 }, async (t) => {
+  const f = image(t);
+  mkdirSync(f.state, { mode: 0o700 });
+  mkdirSync(f.ovisState, { mode: 0o700 });
+  writeFileSync(join(f.ovisState, "ignore-proof"), "");
+  const service = launchFrontend(loadFrontendConfig({ ...f.env, HERDGATE_FRONTEND_LOCAL_LOGIN: "0" }), { readyTimeoutMs: 300, waitBackoff: async () => {} });
+  t.after(() => service.close());
+  await service.ready;
+  assert.equal(service.status().status, "degraded");
+  assert.equal((await fetch(`${service.status().address}/api/echo`)).status, 502);
+  await service.close();
+  assert.deepEqual(readdirSync(f.state).filter(name => name.startsWith(".proxy-handoff-")), []);
+
+  // Cancel a second boot while it still has an unconsumed handoff.
+  const cancelled = launchFrontend(loadFrontendConfig(f.env));
+  t.after(() => cancelled.close());
+  const rejected = assert.rejects(cancelled.ready, /stopped before startup/);
+  assert.equal(readdirSync(f.state).filter(name => name.startsWith(".proxy-handoff-")).length, 1);
+  await cancelled.close();
+  await rejected;
+  assert.deepEqual(readdirSync(f.state).filter(name => name.startsWith(".proxy-handoff-")), []);
 });
 
 test("supervisor does not use a pre-existing process answering health on the configured port", { timeout: 12_000 }, async (t) => {

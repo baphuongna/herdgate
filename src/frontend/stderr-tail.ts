@@ -1,7 +1,8 @@
 import { stripVTControlCharacters } from "node:util";
 
 const MAX_BYTES = 2048;
-const SENSITIVE = /[a-f0-9]{64}|x-herdgate/i;
+// Drop the whole line, including filesystem errors that quote a handoff path.
+const SENSITIVE = /[a-f0-9]{64}|x-herdgate|\.proxy-handoff-|HERDGATE_PROXY_SECRET_FILE/i;
 
 export function createStderrTail() {
   const lines: { text: string; bytes: number }[] = [];

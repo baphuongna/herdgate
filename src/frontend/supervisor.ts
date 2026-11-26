@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { privateStateDir, preflightFrontend, PROXY_SECRET_ENV, type FrontendConfig } from "./config.ts";
+import { privateStateDir, preflightFrontend, PROXY_SECRET_FILE_ENV, type FrontendConfig } from "./config.ts";
 import { startProxy } from "./proxy.ts";
 import { createStderrTail } from "./stderr-tail.ts";
 
@@ -21,10 +23,20 @@ interface Hooks {
 }
 
 function runChild(config: FrontendConfig, secret: string, now: () => number) {
-  // Bun auto-loads .env files without this flag, which would bypass the env allowlist.
-  const process = spawn(config.bun, ["--no-env-file", "server/index.ts"], {
-    cwd: config.ovisDir, env: { ...config.childEnv, [PROXY_SECRET_ENV]: secret }, stdio: ["ignore", "pipe", "pipe"],
-  });
+  const path = join(config.stateDir, `.proxy-handoff-${randomBytes(16).toString("hex")}`);
+  const disposeHandoff = () => rmSync(path, { force: true });
+  const process = (() => {
+    try {
+      writeFileSync(path, secret, { flag: "wx", mode: 0o600 });
+      // Bun auto-loads .env files without this flag, which would bypass the env allowlist.
+      return spawn(config.bun, ["--no-env-file", "server/index.ts"], {
+        cwd: config.ovisDir, env: { ...config.childEnv, [PROXY_SECRET_FILE_ENV]: path }, stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") disposeHandoff();
+      throw error;
+    }
+  })();
   let port: number | undefined;
   let reason: string | undefined;
   let exitedAt: number | undefined;
@@ -59,7 +71,7 @@ function runChild(config: FrontendConfig, secret: string, now: () => number) {
   });
   let terminating: Promise<void> | undefined;
   return {
-    get port() { return port; }, get reason() { return reason; }, get exitedAt() { return exitedAt; }, exited: exit.signal, done,
+    get port() { return port; }, get reason() { return reason; }, get exitedAt() { return exitedAt; }, exited: exit.signal, done, disposeHandoff,
     async drainStderr() {
       // exit can precede the final pipe bytes. Never wait indefinitely for a
       // grandchild which still holds the fd, or let it keep the supervisor alive.
@@ -80,7 +92,7 @@ function runChild(config: FrontendConfig, secret: string, now: () => number) {
   };
 }
 
-async function awaitHealthy(child: ReturnType<typeof runChild>, timeout: number, cancel: AbortSignal) {
+async function awaitHealthy(child: ReturnType<typeof runChild>, timeout: number, cancel: AbortSignal, secret: string, role: FrontendConfig["role"]) {
   const deadline = performance.now() + timeout;
   const signal = AbortSignal.any([cancel, child.exited, AbortSignal.timeout(timeout)]);
   while (!signal.aborted && performance.now() < deadline) {
@@ -88,10 +100,11 @@ async function awaitHealthy(child: ReturnType<typeof runChild>, timeout: number,
       try {
         const response = await fetch(`http://127.0.0.1:${child.port}/api/health`, {
           signal: AbortSignal.any([signal, AbortSignal.timeout(500)]), redirect: "error",
+          headers: { "x-herdgate-proxy": secret, "x-herdgate-access": role },
         });
         if (response.ok) {
-          const body: unknown = await response.json();
-          if (!signal.aborted && body && typeof body === "object" && (body as { ok?: unknown }).ok === true) return child.port;
+          const body = await response.json() as { ok?: unknown; auth?: { via?: string; role?: string } } | null;
+          if (!signal.aborted && body?.ok === true && body.auth?.via === "herdgate" && body.auth.role === role) return child.port;
         } else await response.body?.cancel();
       } catch { /* not ready */ }
     }
@@ -146,9 +159,10 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
         const stop = () => { void child.terminate(); };
         signal.addEventListener("abort", stop, { once: true });
         try {
-          upstream = await awaitHealthy(child, hooks.readyTimeoutMs ?? READY_TIMEOUT_MS, signal);
+          upstream = await awaitHealthy(child, hooks.readyTimeoutMs ?? READY_TIMEOUT_MS, signal, secret, config.role);
           if (signal.aborted) break;
           if (upstream && !child.exited.aborted) {
+            child.disposeHandoff();
             state = "ready";
             reason = undefined;
             stableWindow = { since: now(), child };
@@ -156,15 +170,18 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
             await child.done;
             resetIfStable(); // Apply the reset even if nobody read health/status.
           }
-          reason = child.reason ?? "Ovis readiness timed out (expected /api/health ok:true)";
+          reason = child.reason ?? "Ovis readiness timed out (expected /api/health ok:true with Herdgate proof)";
           upstream = undefined;
           state = "starting";
         } finally {
           upstream = undefined;
           stableWindow = undefined;
           signal.removeEventListener("abort", stop);
-          await child.terminate();
-          stderrTail = await child.drainStderr();
+          try { await child.terminate(); }
+          finally {
+            try { child.disposeHandoff(); }
+            finally { stderrTail = await child.drainStderr(); }
+          }
         }
         if (signal.aborted) break;
         if (restarts >= MAX_RESTARTS) {

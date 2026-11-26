@@ -1,0 +1,143 @@
+{
+  "phase": "F2c round 2",
+  "mode": "two private Herdr fixtures; live watch not-run pending isolation review",
+  "watchHealth": true,
+  "driveHealth": true,
+  "abortAt": null,
+  "cleanup": true,
+  "mandatory": true,
+  "table": [
+    {
+      "row": 1,
+      "status": "pass",
+      "detail": {
+        "workspaceIdsMatch": true,
+        "agentPaneIdsMatch": true,
+        "host": true,
+        "statusesMatchSnapshot": true,
+        "includesWorkingAndIdle": true,
+        "titleMatches": true,
+        "browserAgents": 2,
+        "snapshotAgents": 2
+      }
+    },
+    {
+      "row": 2,
+      "status": "pass",
+      "detail": {
+        "gridMatches": true,
+        "domCols": 120,
+        "domRows": 40,
+        "rpcRows": 40,
+        "wireCols": 120,
+        "wireRows": 40,
+        "layoutCols": 120,
+        "layoutRows": 40,
+        "scope": "visible text and geometry; color, scrollback and clipboard not measured"
+      }
+    },
+    {
+      "row": 3,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 4,
+      "status": "pass",
+      "detail": {
+        "splitInSameTab": true,
+        "selectedBothSplitPanesById": true,
+        "zoomAndUnzoomInSnapshot": true,
+        "selectedTabAndWorkspaceById": true
+      }
+    },
+    {
+      "row": 5,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 6,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 7,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 8,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 9,
+      "status": "pass",
+      "detail": {
+        "scope": "typing only: echo disabled, cat output distinguished from terminal echo by an untyped prefix",
+        "absentBeforeEnter": true,
+        "targetOutput": true,
+        "siblingUnchanged": true
+      }
+    },
+    {
+      "row": 10,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 11,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 12,
+      "status": "pass",
+      "detail": {
+        "width": 390,
+        "height": 844,
+        "drawerOpened": true,
+        "drawerClosed": true,
+        "noOverflow": true,
+        "scope": "viewport and drawer only; chat not measured"
+      }
+    },
+    {
+      "row": 13,
+      "status": "pass",
+      "detail": {
+        "status": 200,
+        "manifest": true,
+        "registered": true
+      }
+    },
+    {
+      "row": 14,
+      "status": "pass",
+      "detail": {
+        "viewOnly": true,
+        "distinctKeysAndInputRefusalsWithReceipt": true
+      }
+    },
+    {
+      "row": 15,
+      "status": "pass",
+      "detail": {
+        "sameTabKept": true,
+        "exactPaneRemoved": true,
+        "sameTabPeerRendered": true
+      }
+    },
+    {
+      "row": 16,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 17,
+      "status": "deferred",
+      "to": "F3"
+    }
+  ]
+}

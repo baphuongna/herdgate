@@ -1,0 +1,128 @@
+{
+  "phase": "F2c round 2",
+  "mode": "private fixtures only",
+  "csp": {
+    "through": {
+      "status": 200,
+      "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd"
+    },
+    "direct": {
+      "status": 200,
+      "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd"
+    },
+    "equal": true
+  },
+  "herdrWebUi": {
+    "before": {
+      "files": 0,
+      "bytes": 0,
+      "guardFiles": 0
+    },
+    "after": {
+      "files": 1,
+      "bytes": 0,
+      "guardFiles": 1
+    },
+    "scope": "~/.config/herdr-web-ui in a fresh fixture home; no real home boot"
+  },
+  "worktree": {
+    "watchRest": 403,
+    "watchError": "read_only",
+    "driveRest": 200,
+    "driveCount": 1,
+    "rpcCount": 1,
+    "spike404": "not reproduced with a private Git workspace and explicit workspace_id; cause unproven"
+  },
+  "dist": {
+    "files": 1512,
+    "changedPaths": 495,
+    "dirty": true,
+    "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b"
+  },
+  "ptySidecar": {
+    "cargoOffline": {
+      "exit": 0,
+      "seconds": 25
+    },
+    "scope": "sequential actual Node/Rust attaches to the same private pane at 253×78; timing includes WS, PTY and visible-text RPC polling, not an isolated throughput benchmark",
+    "node": {
+      "backend": "node",
+      "cols": 253,
+      "rows": 78,
+      "firstPaintMs": 81,
+      "hostRssKiB": 52984,
+      "inputToGeometryMs": [
+        375,
+        276,
+        279,
+        280,
+        273
+      ],
+      "verifiedGeometryProbes": 5
+    },
+    "rust": {
+      "backend": "rust",
+      "cols": 253,
+      "rows": 78,
+      "firstPaintMs": 204,
+      "hostRssKiB": 2408,
+      "inputToGeometryMs": [
+        272,
+        274,
+        272,
+        273,
+        288
+      ],
+      "verifiedGeometryProbes": 5
+    }
+  },
+  "systemdRun": {
+    "protectHome": {
+      "control": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": true,
+        "stateWrite": true
+      },
+      "probe": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": false,
+        "stateWrite": true
+      },
+      "status": "enforced"
+    },
+    "protectSystem": {
+      "control": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": true,
+        "stateWrite": true
+      },
+      "probe": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": false,
+        "stateWrite": true
+      },
+      "status": "enforced"
+    },
+    "ipAddressDeny": {
+      "control": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "denied": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "allowed": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "status": "unsupported"
+    }
+  },
+  "cleanup": true,
+  "complete": true
+}

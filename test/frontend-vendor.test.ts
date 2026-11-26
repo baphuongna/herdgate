@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { checkImport, fileManifest, gitignoreRenames, listFiles } from "../scripts/frontend/vendor-manifest.mjs";
 import { verifyVendor } from "../scripts/frontend/vendor-patches.mjs";
@@ -111,6 +111,44 @@ test("frontend vendor: a declared patch must exactly reproduce the changed sourc
     rmSync(join(tree, "other.ts"));
     writeFileSync(path, "patched\nunlisted extra bytes\n");
     assert.throws(() => verifyVendor(frontend), /patch does not apply|did not recover pristine source hashes/);
+  } finally {
+    rmSync(frontend, { recursive: true, force: true });
+  }
+});
+
+test("frontend vendor: a patched path is accepted only when the series, applied to the pinned bytes, reproduces it", () => {
+  const frontend = mkdtempSync(join(tmpdir(), "hg-vendor-patch-test-"));
+  try {
+    const tree = join(frontend, "ovis");
+    const path = join(tree, "source.ts");
+    mkdirSync(tree);
+    writeFileSync(path, "original\n");
+    writeFileSync(join(tree, "SOURCE-MANIFEST.txt"), fileManifest(tree));
+    writeFileSync(join(tree, "UPSTREAM.md"), "- Herdgate patches: `frontend/patches/0001-demo.patch`\n");
+    mkdirSync(join(frontend, "patches"));
+    writeFileSync(join(frontend, "patches/0001-demo.patch"), [
+      "diff --git a/frontend/ovis/source.ts b/frontend/ovis/source.ts",
+      "--- a/frontend/ovis/source.ts",
+      "+++ b/frontend/ovis/source.ts",
+      "@@ -1 +1 @@",
+      "-original",
+      "+patched", "",
+    ].join("\n"));
+    writeFileSync(join(frontend, "PATCHED-FILES.txt"), "source.ts\n");
+    writeFileSync(path, "patched\n");
+    // A forward `git apply` that changes nothing: reversing still recovers the pristine hash, so only a
+    // re-application onto the pinned bytes can tell that the series does not reproduce the patched source.
+    const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = join(frontend, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$2" in --reverse|--numstat) exec ${git} "$@";; esac\nexit 0\n`, { mode: 0o755 });
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}${delimiter}${saved}`;
+    try {
+      assert.throws(() => verifyVendor(frontend), /did not reproduce/);
+    } finally {
+      process.env.PATH = saved;
+    }
   } finally {
     rmSync(frontend, { recursive: true, force: true });
   }

@@ -7,7 +7,7 @@ import { validatePublicHost } from "./proxy.ts";
 const PACKAGE = fileURLToPath(new URL("../../", import.meta.url));
 const CHILD_ENV = ["PATH", "HOME", "TMPDIR", "LANG", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
   "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "HERDR_SOCKET"] as const;
-export const PROXY_SECRET_ENV = "x-herdgate"; // F2c reads this as x-herdgate-proxy's expected value.
+export const PROXY_SECRET_FILE_ENV = "HERDGATE_PROXY_SECRET_FILE"; // Path only; never put the credential in a child environment.
 
 export interface FrontendConfig {
   ovisDir: string;

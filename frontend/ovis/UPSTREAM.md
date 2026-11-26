@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: none.
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -47,3 +47,24 @@ in the patch list above with comma-separated, backtick-quoted repo-relative patc
 paths in application order. List the affected paths (relative to `frontend/ovis`,
 one per line) in `frontend/PATCHED-FILES.txt`. Review and re-run vendor and build checks
 on each re-pin. Do not put Herdgate patches in Ovis's own `patches/` directory.
+
+### Patch 0001: Herdgate access
+
+`0001-herdgate-access.patch` is `git diff HEAD` of the paths in
+`frontend/PATCHED-FILES.txt`, taken with the build cache's Git metadata
+(`GIT_DIR=$T/ovis-build.git GIT_WORK_TREE=frontend/ovis`), so its base is the pin.
+It lets the server recognize Herdgate's proxy. The supervisor creates a unique `0600`
+handoff file per spawn in its `0700` state directory and passes only its path in
+`HERDGATE_PROXY_SECRET_FILE`. `server/access.ts` validates the file, unlinks it and
+loads exactly 64 hex characters into memory once at startup. A configured invalid
+handoff aborts startup; without a handoff, standalone access is unchanged. The
+supervisor removes any remaining file on readiness or teardown. The server believes
+`x-herdgate-proxy` (compared in constant time) together with `x-herdgate-access:
+drive|watch` from a loopback peer only; `decideAccess`
+grants that before every credential of Ovis's own, `server/dispatch.ts` asks for it,
+and `shared/access.ts` adds `herdgate` to `AccessVia`. Four files outside that list
+are forced by upstream checks: `src/components/DevicesPanel.tsx` (`VIA` is a
+`Record<AccessVia, string>`: the typecheck fails without `herdgate`) and
+`src/lib/i18n/devices.{ko,ja,zh}.ts` (`src/lib/i18n.test.ts` requires every `VIA`
+label in each dictionary). Upstream's typecheck of the patched image shows the four
+baseline diagnostics above and nothing else.

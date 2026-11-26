@@ -40,7 +40,17 @@
  * take precedence; a Portal identity alone does not identify the owner. Invites store their role
  * server-side, never in a visitor-supplied header. Its X-Portal-User and
  * X-Portal-Auth are believed only with the proof Portal sends beside them (`portalLogin`).
+ *
+ * Herdgate (the fork's own ingress, in place of pairing, devices, Portal and the relay): a proxy on this PC
+ * is the only way a browser reaches this server. It names itself with the per-boot secret this server was
+ * started with (read once from a private one-shot file; only its path is passed in the environment)
+ * and states the role its own
+ * session decided for the request (`x-herdgate-access`). Believed only of a loopback peer, and then before
+ * every credential of Ovis's own: on that path the proxy is the whole authority (`herdgateProof`,
+ * `decideAccess`).
  */
+import { createHash, timingSafeEqual } from "node:crypto";
+import { closeSync, constants, fstatSync, openSync, readSync, unlinkSync } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import { PORTAL_SIGN_INS } from "../shared/portal.ts";
 import type { AccessRefusal, AccessVia, BindScope, DeviceRole, ObservedIngress, PortalLogin } from "../shared/protocol.ts";
@@ -49,6 +59,8 @@ import type { DeviceMatch } from "./devices.ts";
 export interface AccessInput {
   /** Authenticated by the relay transport, never derived from request headers or cookies. */
   relayPeer?: DeviceMatch;
+  /** The request came through Herdgate's proxy, which vouched for it with the startup secret (`herdgateProof`); the role is the proxy's word, never a request header's alone. */
+  herdgate?: { role: DeviceRole };
   /** the connection came from this machine: 127/8, ::1 or their IPv4-mapped forms */
   loopback: boolean;
   /** a proxy in front shows in the request (`cameThroughProxy`): tailscale serve and most reverse proxies do */
@@ -236,6 +248,58 @@ export function knownAuthority(input: Pick<AccessInput, "host" | "dnsName" | "ta
   return input.host === null || isLoopbackHost(input.host) || addressesNode(input);
 }
 
+/** Path of the one-shot file, not a credential in the OS environment. */
+const HERDGATE_PROXY_FILE_ENV = "HERDGATE_PROXY_SECRET_FILE";
+/** The request header carrying that secret: Herdgate's proxy overwrites it on every request it forwards. */
+const HERDGATE_PROXY_HEADER = "x-herdgate-proxy";
+/** The request header naming the role Herdgate's own session decided for the request: `drive` or `watch`. */
+const HERDGATE_ACCESS_HEADER = "x-herdgate-access";
+
+function takeHerdgateProxySecret(): string | null {
+  const path = process.env[HERDGATE_PROXY_FILE_ENV];
+  delete process.env[HERDGATE_PROXY_FILE_ENV];
+  if (path === undefined) return null; // standalone Ovis keeps its own access rules
+  try {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const file = fstatSync(fd);
+      if (!file.isFile() || file.uid !== process.getuid?.() || (file.mode & 0o7777) !== 0o600 || file.nlink !== 1 || file.size !== 64) throw new Error();
+      unlinkSync(path); // consume before any startup helper can inherit even a usable pathname
+      const bytes = Buffer.alloc(65);
+      const size = readSync(fd, bytes);
+      const value = bytes.subarray(0, size).toString("utf8");
+      if (size !== 64 || !/^[a-fA-F0-9]{64}$/.test(value)) throw new Error();
+      return value;
+    } finally { closeSync(fd); }
+  } catch {
+    throw new Error("Invalid Herdgate proxy credential handoff");
+  }
+}
+
+const herdgateProxySecret = takeHerdgateProxySecret();
+
+/** In a time that depends on neither where nor how far the two differ: each is hashed first, so their lengths tell nothing either. */
+function sameSecret(presented: string, expected: string): boolean {
+  const digest = (text: string): Buffer => createHash("sha256").update(text, "utf8").digest();
+  return timingSafeEqual(digest(presented), digest(expected));
+}
+
+/**
+ * `AccessInput.herdgate`, or undefined. Believed only of a loopback peer (the proxy listens on 127.0.0.1:
+ * whatever reaches this server from elsewhere is not it, whatever it sends), only with the secret of this boot,
+ * and only naming a role this server knows. It does not look at `forwarded` or the Host: the proxy preserves
+ * both as the browser sent them, a public one included. It is asked nowhere but the ordinary server's path
+ * (never the machine profile, the LAN HTTPS listener or a relay peer), and `decideAccess` is what it decides.
+ */
+export function herdgateProof(input: { loopback: boolean; headers: Headers }): AccessInput["herdgate"] {
+  const expected = herdgateProxySecret;
+  if (expected === null || !input.loopback) return undefined;
+  const presented = input.headers.get(HERDGATE_PROXY_HEADER);
+  const role = input.headers.get(HERDGATE_ACCESS_HEADER);
+  if (presented === null || presented.length > 512 || role === null || !sameSecret(presented, expected)) return undefined;
+  return role === "drive" || role === "watch" ? { role } : undefined;
+}
+
 /** The request shape of the owner's no-login grant: a serve-only install, a forwarded request from loopback with no login, not Funnel. */
 export function isServeOwnerRequest(input: Pick<AccessInput, "serveOnly" | "loopback" | "forwarded" | "funnel" | "tailscaleLogin">): boolean {
   return input.serveOnly && input.loopback && input.forwarded && !input.funnel && input.tailscaleLogin === null;
@@ -296,6 +360,9 @@ export function decideMachineAccess(input: { relayPeer?: DeviceMatch; ownerSocke
 }
 
 export function decideAccess(input: AccessInput): Access {
+  // First, before every credential of Ovis's own: on the proxy's path its proven grant is the one authority, so a
+  // token, a device cookie, Portal or a Tailscale login presented beside it changes nothing, whatever headers say
+  if (input.herdgate !== undefined) return { level: "full", via: "herdgate", role: input.herdgate.role };
   if (input.relayPeer !== undefined) return { level: "full", via: "relay", role: input.relayPeer.role, device: input.relayPeer };
   if (input.tokenMatched) return { level: "full", via: "token", role: "drive" };
   if (input.device !== null) return { level: "full", via: "device", role: input.device.role, device: input.device };
