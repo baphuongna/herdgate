@@ -1,0 +1,50 @@
+{
+  "what": "PM baseline measurements before launching F2c (critic F2c asked for these)",
+  "date": "2026-11-26",
+  "pin": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+  "herdr": { "version": "0.9.5", "protocol": 22 },
+  "csp_upstream_on_html": {
+    "how": "GET http://127.0.0.1:7395/ from the pin checkout server (HOME temp, state temp), headers only",
+    "status": 200,
+    "content_type_is_html": true,
+    "content_security_policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://account.ovis.sh; media-src 'self'; frame-src 'self' http://127.0.0.1:* https://127.0.0.1:*; worker-src 'self'; object-src 'none'; base-uri …(cut at 330 chars)",
+    "other_headers": ["X-Content-Type-Options: nosniff", "Referrer-Policy: no-referrer"],
+    "source": ["server/static.ts → shared/web-policy.ts CSP_DIRECTIVES", "connect-src includes accountServiceOrigin (DEFAULT_ACCOUNT_SERVICE)", "OVIS_CSP=report-only exists for measuring"],
+    "consequence": "F3 must drop https://account.ovis.sh from connect-src when account is cut; the Herdgate proxy must not add a second CSP on app responses"
+  },
+  "worktree_list": {
+    "route": "GET /api/worktree/list?… (server/workspace-routes.ts ~255-265; FE caller src/lib/api.ts ~1347 getJson)",
+    "post_returns": { "status": 400, "code": "method_not_allowed", "message": "use GET" },
+    "get_without_query_returns": 400,
+    "boot_404_hypothesis": "server/http.ts 54-62 maps many Herdr errors to 404 → confirm with error.code on the exact FE query in F2c"
+  },
+  "typecheck_baseline_on_trimmed_image": {
+    "command": "bun run typecheck (scripts/typecheck.ts) in a scratch copy of the pin with node_modules installed, image trimmed like F2a v1.1 (no docs/ relay/ site/ .github/ app/)",
+    "exit": 1,
+    "errors": 38,
+    "by_code": { "TS2307": 37, "TS7006": 1 },
+    "by_missing_target": { "../../relay/bun.ts": 8, "../../relay/pass.ts": 2, "../../relay/pair-room.ts": 2, "../../../relay/core.ts": 2, "../relay/bun.ts": 5, "../../site/demo/fixtures/machines.json": 8, "../site/demo/fixtures/machines.json": 2, "../../app/electron/src/children.ts": 2, "../../app/electron/src/text.ts": 1 },
+    "non_test_files_with_errors": ["scripts/plugin.ts (imports ../app/electron/src/children.ts)"],
+    "runtime_imports_from_excluded_dirs": "none in server/ and shared/ (only scripts/*-regression.ts, test files, scripts/plugin.ts)",
+    "decision": "keep relay/ and site/ in the image (308K + 296K; F3 deletes relay/ with the server relay code); exclude only docs/, .github/, app/; expected baseline = 3 known errors from app/electron, documented in UPSTREAM.md; F2a must also prove the server boots from the image"
+  },
+  "herdr_cli_0_9_5": {
+    "session_option": "herdr --session <name> …",
+    "socket_env": "HERDR_SOCKET",
+    "private_session_recipe_upstream": ["scripts/own-herdr.ts + scripts/check.ts isolate(): XDG_CONFIG_HOME/XDG_STATE_HOME/HOME temp, HERDR_TEST_SESSION", "scripts/test-herdr.ts: herdr --session <name> server (headless), stop with herdr --session <name> server stop", "forbid HERDR_TEST_LIVE=1; HERDR_TEST_MODE=unit for pure tests"],
+    "create_close_by_id": {
+      "workspace create": "[--cwd PATH] [--label TEXT] [--env K=V] [--focus|--no-focus]",
+      "tab create": "[--workspace ID] [--cwd PATH] [--label TEXT] [--env K=V] [--focus|--no-focus]",
+      "pane split": "[--pane ID] [--current] [--direction D] [--ratio R] [--cwd PATH] [--env K=V]",
+      "pane close": "<pane_id>", "tab close": "<tab_id>", "workspace close": "<workspace_id>"
+    },
+    "rule": "real user session = watch only; every write acceptance runs on a private Herdr session; IDs from JSON, --no-focus, cleanup in finally, confirm IDs gone"
+  },
+  "access_decision": {
+    "decideAccess_order_measured": "relayPeer → token → device → portal → tokenConfigured → tailscale → soleLogin → `loopback && !forwarded → local/drive` (server/access.ts 298-330)",
+    "herdgate_branch": "at the TOP of decideAccess, only when the socket is loopback and x-herdgate-proxy matches the secret loaded once at startup and removed from process.env; role from x-herdgate-access; independent of `forwarded`",
+    "files_to_patch": ["server/access.ts", "server/dispatch.ts (builds AccessInput ~257-315)", "shared/access.ts (AccessVia, HealthAuth.via; protocol.ts re-exports)"],
+    "ws_watch_contract": ["server/core/socket.ts 121-129 forces observe even if the client asks interact", "server/core/input.ts 66-69,198-202: {type:\"error\", code:\"read_only\"} for input and keys; input with id also gets input-result ok:false"]
+  },
+  "renderer_note": "Herdr uses libghostty at the pin: visible rows are .ghostty-row; .xterm-rows is hidden (scripts/terminal-ghostty-demo-regression.ts 372-376) — read data-renderer, compare per displayed row"
+}
