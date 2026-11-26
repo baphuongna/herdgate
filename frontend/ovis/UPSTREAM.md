@@ -53,10 +53,14 @@ on each re-pin. Do not put Herdgate patches in Ovis's own `patches/` directory.
 `0001-herdgate-access.patch` is `git diff HEAD` of the paths in
 `frontend/PATCHED-FILES.txt`, taken with the build cache's Git metadata
 (`GIT_DIR=$T/ovis-build.git GIT_WORK_TREE=frontend/ovis`), so its base is the pin.
-It lets the server in on Herdgate's proxy alone. `server/access.ts` reads the per-boot
-secret from the environment `x-herdgate` once as the module loads, removes it from
-`process.env`, and believes `x-herdgate-proxy` (compared in constant time) together
-with `x-herdgate-access: drive|watch`, from a loopback peer only; `decideAccess`
+It lets the server recognize Herdgate's proxy. The supervisor creates a unique `0600`
+handoff file per spawn in its `0700` state directory and passes only its path in
+`HERDGATE_PROXY_SECRET_FILE`. `server/access.ts` validates the file, unlinks it and
+loads exactly 64 hex characters into memory once at startup. A configured invalid
+handoff aborts startup; without a handoff, standalone access is unchanged. The
+supervisor removes any remaining file on readiness or teardown. The server believes
+`x-herdgate-proxy` (compared in constant time) together with `x-herdgate-access:
+drive|watch` from a loopback peer only; `decideAccess`
 grants that before every credential of Ovis's own, `server/dispatch.ts` asks for it,
 and `shared/access.ts` adds `herdgate` to `AccessVia`. Four files outside that list
 are forced by upstream checks: `src/components/DevicesPanel.tsx` (`VIA` is a

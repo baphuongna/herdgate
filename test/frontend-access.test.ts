@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { constants } from "node:fs";
-import { accessSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { request, type IncomingMessage } from "node:http";
@@ -11,16 +11,15 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { type TestContext } from "node:test";
 import WebSocket from "ws";
-import { PROXY_SECRET_ENV } from "../src/frontend/config.ts";
-import { loadFrontendConfig, startFrontend } from "../src/frontend/supervisor.ts";
+import { PROXY_SECRET_FILE_ENV } from "../src/frontend/config.ts";
+const fixtureModule = "../scripts/frontend/fixture-runtime.mjs";
 
 // P1 (docs/specs/2026-11-26-ovis-full-fork.md sections 3.3 and 6): the pinned Ovis server lets a request in on
-// Herdgate's proxy alone, from loopback, when x-herdgate-proxy equals the per-boot secret the supervisor put in the
-// environment, with the role x-herdgate-access names; every other credential Ovis knows gives way to it.
+// Herdgate's proxy alone, from loopback, when x-herdgate-proxy equals the secret in the one-shot boot file, with the role x-herdgate-access names; every other credential Ovis knows gives way to it.
 const image = join(fileURLToPath(new URL("../frontend/ovis/", import.meta.url)), "server", "access.ts");
 const ovis = process.env.HERDGATE_FRONTEND_TEST_OVIS_DIR;
 const bun = process.env.HERDGATE_FRONTEND_TEST_BUN || process.env.HERDGATE_FRONTEND_BUN || join(process.env.HOME ?? "", ".cache", "herdgate-console-toolchain", "bun-bin", "bun");
-const SECRET_ENV = PROXY_SECRET_ENV; // the one name the supervisor's allowlist passes the secret under (src/frontend/config.ts)
+const SECRET_ENV = PROXY_SECRET_FILE_ENV; // Path only; the supervisor never puts the value in the environment.
 const PROXY_HEADER = "x-herdgate-proxy"; // src/frontend/forward.ts overwrites both of these on every forwarded request
 const ACCESS_HEADER = "x-herdgate-access";
 
@@ -52,16 +51,29 @@ function probe(t: TestContext, secret: string | undefined, ask: Json) {
   const home = join(dir, "home");
   mkdirSync(home, { mode: 0o700 });
   const env: Record<string, string> = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: dir, HERDR_TEST_MODE: "unit" };
-  if (secret !== undefined) env[SECRET_ENV] = secret; // synthetic for this run; never printed
+  const handoff = join(dir, "handoff");
+  if (secret !== undefined) {
+    env[SECRET_ENV] = handoff;
+    if (secret !== "missing") {
+      writeFileSync(handoff, secret, { mode: 0o600 });
+      if (secret === "a".repeat(64)) chmodSync(handoff, 0o644);
+    }
+  }
   const run = spawnSync(bun, ["--no-env-file", script], { cwd: dir, env, input: JSON.stringify(ask), encoding: "utf8", timeout: 30_000 });
-  assert.equal(run.status, 0, run.stderr.slice(0, 2_000));
+  if (secret !== undefined && (!/^[a-f0-9]{64}$/.test(secret) || secret === "a".repeat(64))) {
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /Invalid Herdgate proxy credential handoff/);
+    return null;
+  }
+  assert.equal(run.status, 0, "access module failed to start");
+  assert.equal(existsSync(handoff), false);
   return JSON.parse(run.stdout) as { secretLeftInEnv: boolean; proof: unknown[]; decide: unknown[]; machine: unknown };
 }
 
 const headers = (secret: string, role?: string) => ({ [PROXY_HEADER]: secret, ...(role === undefined ? {} : { [ACCESS_HEADER]: role }) });
 
 test("frontend access (unit): decideAccess puts a proven Herdgate proxy before every Ovis credential", { skip: bunAvailable(), timeout: 60_000 }, async (t) => {
-  const secret = `unit-${randomBytes(16).toString("hex")}`;
+  const secret = randomBytes(32).toString("hex");
   const watch = { role: "watch" };
   const drive = { role: "drive" };
   const device = { id: "a".repeat(16), role: "drive", created_at: "1970-01-01T00:00:00.000Z" };
@@ -98,6 +110,7 @@ test("frontend access (unit): decideAccess puts a proven Herdgate proxy before e
     machine: { ownerSocket: false, host: "localhost", forwarded: false },
   });
   // read once as the module loads, and gone from the environment every spawned helper would inherit
+  assert.ok(run);
   assert.equal(run.secretLeftInEnv, false);
   assert.deepEqual(run.proof, [watch, drive, null, null, null, null, null, null, null, null]);
   assert.deepEqual(run.decide, [
@@ -120,11 +133,12 @@ test("frontend access (unit): decideAccess puts a proven Herdgate proxy before e
 test("frontend access (unit): without a well-formed secret at startup the proxy headers prove nothing", { skip: bunAvailable(), timeout: 60_000 }, async (t) => {
   const presented = `unit-${randomBytes(16).toString("hex")}`;
   const proof = [{ loopback: true, headers: headers(presented, "drive") }, { loopback: true, headers: headers(presented, "watch") }];
-  for (const [label, secret] of [["absent", undefined], ["empty", ""], ["blank", "   "], ["too short", "unit-short"], ["a space inside", `unit ${"x".repeat(20)}`]] as const) {
-    const run = probe(t, secret, { proof, decide: [], machine: { ownerSocket: true, host: "localhost", forwarded: false } });
-    assert.equal(run.secretLeftInEnv, false, label);
-    assert.deepEqual(run.proof, [null, null], label);
-    assert.deepEqual(run.machine, { level: "full", via: "local", role: "drive" }, label);
+  const standalone = probe(t, undefined, { proof, decide: [], machine: { ownerSocket: true, host: "localhost", forwarded: false } });
+  assert.ok(standalone);
+  assert.deepEqual(standalone.proof, [null, null]);
+  assert.deepEqual(standalone.machine, { level: "full", via: "local", role: "drive" });
+  for (const invalid of ["missing", "", "f".repeat(63), "g".repeat(64), "a".repeat(64)]) {
+    assert.equal(probe(t, invalid, { proof, decide: [] }), null);
   }
 });
 
@@ -136,9 +150,7 @@ function bunAvailable() {
 // Integration (opt-in): the real supervisor, proxy and patched Ovis, on a Herdr of this test's own. The recipe is
 // scripts/own-herdr.ts, scripts/check.ts `isolate()` and scripts/test-herdr.ts: config, state and HOME of its own
 // (XDG_CONFIG_HOME, XDG_STATE_HOME, HOME), a session of its own, an environment stripped of the Herdr this test may
-// run inside (HERDR_*, OMO_*, SENPI_*, PI_*), and `herdr --session <name> server stop` at the end. Those are Bun
-// files; this is Node, so the recipe is written out here.
-const SESSION = "herdgate-f2c-test";
+// run inside (HERDR_*, OMO_*, SENPI_*, PI_*). Use the private fixture runtime shared with acceptance.
 const publicHost = "f2c.example.test"; // never resolved: the proxy is reached on 127.0.0.1 and told the authority by Host
 
 interface Proc { pid: number; ppid: number; cmd: string }
@@ -166,20 +178,6 @@ function family(pid: number, table = procTable()): Proc[] {
 function alive(pid: number) {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
 }
-/** Whether a same-user process was started with the named variable: presence only, the value is never taken out. */
-function carries(pid: number, name: string) {
-  try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").some((entry) => entry.startsWith(`${name}=`)); } catch { return null; }
-}
-/** One named variable of a process's environment; for the test's own paths, never for anything private. */
-function carried(pid: number, name: string) {
-  try {
-    const entry = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").find((one) => one.startsWith(`${name}=`));
-    return entry === undefined ? null : entry.slice(name.length + 1);
-  } catch { return null; }
-}
-function end(pid: number, signal: NodeJS.Signals) {
-  try { process.kill(pid, signal); return true; } catch { return false; }
-}
 function listeningPorts(pid: number) {
   const ports = new Set<number>();
   for (const line of spawnSync("ss", ["-ltnpH"], { encoding: "utf8" }).stdout.split("\n")) {
@@ -189,23 +187,6 @@ function listeningPorts(pid: number) {
   return [...ports].sort((a, b) => a - b);
 }
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-/** A bounded wait whose timer does not outlive the wait (a bare race would keep the runner alive for the whole timeout). */
-async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([promise, new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), ms); })]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-function answers(socket: string) {
-  return new Promise<boolean>((done) => {
-    const client = connect(socket);
-    client.once("connect", () => { client.destroy(); done(true); });
-    client.once("error", () => done(false));
-    client.setTimeout(1_000, () => { client.destroy(); done(false); });
-  });
-}
 function connects(port: number) {
   return new Promise<boolean>((done) => {
     const client = connect(port, "127.0.0.1");
@@ -213,74 +194,6 @@ function connects(port: number) {
     client.once("error", () => done(false));
     client.setTimeout(2_000, () => { client.destroy(); done(false); });
   });
-}
-
-async function privateHerdr(t: TestContext) {
-  assert.notEqual(process.env.HERDR_TEST_LIVE, "1", "HERDR_TEST_LIVE=1 would run this test in the herdr you work in");
-  const root = mkdtempSync(join(tmpdir(), "hg-f2c-"));
-  for (const subdir of ["home", "config", "state", "tmp"]) mkdirSync(join(root, subdir), { recursive: true, mode: 0o700 });
-  // scripts/disposable-config.ts: what lets Ovis write to herdr's per-user plugin registry: this run's config folder, named and marked
-  writeFileSync(join(root, "config", ".ovis-check-run"), "", { mode: 0o600 });
-  // scripts/test-shell.ts testShellEnv(): a bash that reads none of the user's startup files
-  writeFileSync(join(root, "test-bash"), '#!/bin/sh\nunset BASH_ENV ENV\nn=$#\nwhile [ "$n" -gt 0 ]; do a=$1; shift; n=$((n - 1)); case "$a" in -l|--login) ;; *) set -- "$@" "$a" ;; esac; done\nexec /bin/bash --noprofile --norc "$@"\n', { mode: 0o700 });
-  // scripts/test-herdr.ts: an empty ZDOTDIR, and a stand-in for a CLI no test means to run for real
-  const zdotdir = join(root, "config", "zdotdir");
-  mkdirSync(zdotdir, { recursive: true, mode: 0o700 });
-  writeFileSync(join(zdotdir, ".zshrc"), "");
-  const standIns = join(root, "agent-stand-ins");
-  mkdirSync(standIns, { mode: 0o700 });
-  writeFileSync(join(standIns, "muse"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
-  const socket = join(root, "config", "herdr", "sessions", SESSION, "herdr.sock");
-  assert.ok(socket.length <= 100, "the session's socket path must fit a unix socket address");
-  const env: Record<string, string> = {};
-  for (const [name, value] of Object.entries(process.env)) {
-    if (value !== undefined && !/^(HERDR|OMO|SENPI|PI)_/.test(name)) env[name] = value;
-  }
-  Object.assign(env, {
-    HOME: join(root, "home"), TMPDIR: join(root, "tmp"), XDG_CONFIG_HOME: join(root, "config"), XDG_STATE_HOME: join(root, "state"),
-    HERDR_TEST_DISPOSABLE_CONFIG: join(root, "config"), HERDR_TEST_SESSION: SESSION, HERDR_SOCKET: socket,
-    SHELL: join(root, "test-bash"), ZDOTDIR: zdotdir, LANGUAGE: "en_US:en", PATH: `${standIns}:${env.PATH ?? ""}`,
-  });
-  const leftover = procTable().find((proc) => /herdr --session herdgate-f2c-test server$/.test(proc.cmd));
-  assert.equal(leftover, undefined, `a herdr server of an earlier run is still running (pid ${leftover?.pid})`);
-  const cli = (args: string[], json = true) => {
-    const run = spawnSync("herdr", ["--session", SESSION, ...args], { env, encoding: "utf8", timeout: 15_000 });
-    assert.equal(run.status, 0, `herdr ${args.join(" ")} failed: ${run.stderr.slice(0, 500)}`);
-    return json ? JSON.parse(run.stdout) : run.stdout;
-  };
-  let server: ChildProcess | undefined;
-  const stop = async () => {
-    if (!server) return;
-    const child = server;
-    const pid = child.pid!;
-    server = undefined;
-    // the child stays a zombie until this loop takes its exit: waited for, never assumed from the CLI's exit code
-    const exited = once(child, "exit").then(() => true, () => true);
-    const run = spawnSync("herdr", ["--session", SESSION, "server", "stop"], { env, encoding: "utf8", timeout: 15_000 });
-    await within(exited, 10_000);
-    // what is left is this run's own (its socket and config are under this run's folder), so it is ended by pid:
-    // the child that was started, and any process of that session started with this run's config
-    const owned = [pid, ...procTable().filter((proc) => proc.cmd.endsWith(`herdr --session ${SESSION} server`) && carried(proc.pid, "XDG_CONFIG_HOME") === env.XDG_CONFIG_HOME).map((proc) => proc.pid)];
-    if (owned.some(alive) || await answers(socket)) {
-      for (const one of owned) end(one, "SIGTERM");
-      await within(exited, 5_000);
-      for (const one of owned) end(one, "SIGKILL");
-      for (const deadline = Date.now() + 3_000; Date.now() < deadline && owned.some(alive);) await sleep(50);
-    }
-    assert.ok(!(await answers(socket)) && !owned.some(alive), `the owned herdr session ${SESSION} did not stop (server stop exit ${run.status}, pids ${owned.join(",")})`);
-  };
-  t.after(async () => { await stop(); rmSync(root, { recursive: true, force: true }); });
-  assert.match(String(cli(["status", "server"], false)), /status: not running/);
-  server = spawn("herdr", ["--session", SESSION, "server"], { env, stdio: ["ignore", "ignore", "ignore"] });
-  t.after(() => server?.kill("SIGKILL"));
-  for (const deadline = Date.now() + 15_000; !(await answers(socket));) {
-    assert.ok(Date.now() < deadline && server.exitCode === null, `the owned herdr session ${SESSION} did not start`);
-    await sleep(100);
-  }
-  // before anything is created: the CLI itself says which socket it answers from
-  assert.ok(String(cli(["status", "server"], false)).includes(`socket: ${socket}`), "the CLI must answer from the owned session's socket");
-  const snapshot = () => (cli(["api", "snapshot"]) as { result: { snapshot: Json } }).result.snapshot;
-  return { socket, env, root, cli, snapshot, stop, pid: server.pid! };
 }
 
 function hit(port: number, path: string, headers: Record<string, string>, method = "GET", body?: string) {
@@ -343,34 +256,29 @@ test("frontend access (integration): through the proxy the grant is Herdgate's, 
   skip: ovis && bun ? false : "requires HERDGATE_FRONTEND_TEST_OVIS_DIR and HERDGATE_FRONTEND_TEST_BUN (patched, built Ovis image and pinned Bun)",
   timeout: 180_000,
 }, async (t) => {
-  const herdr = await privateHerdr(t);
-  const cwd = join(herdr.root, "cwd");
-  mkdirSync(cwd, { mode: 0o700 });
-  const created = herdr.cli(["workspace", "create", "--cwd", cwd, "--label", "f2c-access", "--no-focus"]) as { result: { workspace: { workspace_id: string }; root_pane: { pane_id: string } } };
-  const workspaceId = created.result.workspace.workspace_id;
-  const paneId = created.result.root_pane.pane_id;
-  const evidence: Json = { session: SESSION, herdrServerPid: herdr.pid, herdrProtocol: herdr.snapshot().protocol, launches: [] };
+  const { scope, fixtureHerdr, fixtureFrontend } = await import(fixtureModule);
+  const scopeRun = scope();
+  t.after(async () => assert.equal(await scopeRun.close(), true, "owned access fixtures closed"));
+  const herdr = await fixtureHerdr(scopeRun, { name: "access" });
+  // Node's shebang preserves even non-identifier env keys. No raw env or credential is retained.
+  writeFileSync(join(herdr.root, "bin", "tailscale"), `#!${process.execPath}
+require("node:fs").appendFileSync(require("node:path").join(process.env.OVIS_STATE_DIR, "helper-observations"),
+  JSON.stringify({ credential: Object.values(process.env).some(v => /[a-f0-9]{64}/i.test(v)) }) + "\\n", { mode: 0o600 });
+console.log("{}");
+`, { mode: 0o700 });
+  const created = herdr.write(["workspace", "create", "--cwd", herdr.root, "--label", "f2c-access", "--no-focus"]);
+  const workspaceId: string = created.workspace.workspace_id;
+  const paneId: string = created.root_pane.pane_id;
+  const evidence: Json = { herdrProtocol: herdr.snapshot().protocol, launches: [] };
 
   async function launch(role: "watch" | "drive", withPublicHost: boolean) {
-    const config = loadFrontendConfig({
-      PATH: process.env.PATH, HOME: herdr.env.HOME, TMPDIR: herdr.env.TMPDIR, LANG: process.env.LANG,
-      XDG_CONFIG_HOME: herdr.env.XDG_CONFIG_HOME, XDG_STATE_HOME: herdr.env.XDG_STATE_HOME, HERDR_SOCKET: herdr.socket,
-      HERDGATE_FRONTEND_BUN: bun, HERDGATE_FRONTEND_OVIS_DIR: ovis, HERDGATE_FRONTEND_STATE_DIR: join(herdr.root, "frontend"),
-      HERDGATE_FRONTEND_PORT: "0", HERDGATE_FRONTEND_OVIS_PORT: "0", HERDGATE_FRONTEND_ROLE: role,
-      ...(withPublicHost ? { HERDGATE_FRONTEND_PUBLIC_HOST: publicHost } : {}),
-    });
-    const service = await startFrontend(config, { readyTimeoutMs: 20_000, waitBackoff: async () => {} });
-    t.after(() => service.close());
-    // the Bun that runs Ovis is this test's own child, recorded by its pid: never a shell's $!
-    const child = procTable().find((proc) => proc.ppid === process.pid && /server\/index\.ts$/.test(proc.cmd));
-    assert.ok(child, "the supervisor started Ovis as a child of this test");
-    const ports = listeningPorts(child.pid);
-    assert.equal(ports.length, 1, "Ovis listens on exactly one TCP port");
-    return { service, bunPid: child.pid, ovisPort: ports[0]!, proxyPort: Number(new URL(service.origin).port) };
+    const state = mkdtempSync(join(herdr.root, "web-"));
+    const service = await fixtureFrontend(scopeRun, herdr, role, { bun, ovis, state, publicHost: withPublicHost ? publicHost : undefined });
+    return { service, state, bunPid: service.pid as number, ovisPort: service.ovisPort as number, proxyPort: Number(new URL(service.origin).port) };
   }
   type Run = Awaited<ReturnType<typeof launch>>;
   async function closed(run: Run, helpers: number[]) {
-    await run.service.close();
+    await run.service.stop();
     for (const deadline = Date.now() + 8_000; Date.now() < deadline && [run.bunPid, ...helpers].some(alive);) await sleep(100);
     const measured: Json = {
       ovisPort: run.ovisPort, proxyPort: run.proxyPort, bunPid: run.bunPid, bunAlive: alive(run.bunPid), listeningAfterClose: listeningPorts(run.bunPid),
@@ -386,21 +294,28 @@ test("frontend access (integration): through the proxy the grant is Herdgate's, 
     assert.equal(measured.proxyPortConnectable, false);
     return measured;
   }
-  /**
-   * (e) what Ovis and everything it started for the attachment carry, by presence only. The PTY host is the helper
-   * every terminal, agent and shell is started from (server/pty/session.ts copies process.env into it): it must
-   * carry nothing. What else Ovis starts beside an attachment is recorded with it, kind by kind.
-   */
   function inheritance(run: Run) {
-    const kindOf = (cmd: string) => /pty-host\.mjs/.test(cmd) ? "node-pty-host" : /ovis-pty-sidecar/.test(cmd) ? "rust-pty-host"
-      : /terminal attach/.test(cmd) ? "herdr-attach" : /(^|\/)(ps|lsof|ss|tailscale|git)( |$)/.exec(cmd)?.[2] ?? "other";
-    const rows = family(run.bunPid).map((proc) => ({ pid: proc.pid, kind: kindOf(proc.cmd), carries: carries(proc.pid, SECRET_ENV) }));
-    const pty = rows.filter((row) => row.kind.endsWith("pty-host") || row.kind === "herdr-attach");
-    assert.ok(pty.some((row) => row.kind.endsWith("pty-host")), "an attachment started a PTY host");
-    assert.equal(carries(run.bunPid, SECRET_ENV), true, "Ovis itself was started with the secret");
-    assert.deepEqual(pty.map((row) => [row.kind, row.carries]), pty.map((row) => [row.kind, false]), "the PTY host and what it starts carry no secret");
-    return { helpers: rows.map((row) => row.pid), kinds: rows.map((row) => row.kind), carries: rows.map((row) => row.carries),
-      ptyHelpers: pty.length, otherHelpersCarryingSecret: rows.filter((row) => !pty.includes(row) && row.carries === true).map((row) => row.kind) };
+    const descendants = family(run.bunPid);
+    const rows = [run.bunPid, ...descendants.map(proc => proc.pid)];
+    const pty = descendants.filter(proc => /pty-host\.mjs|ovis-pty-sidecar|terminal attach/.test(proc.cmd));
+    assert.ok(pty.some(proc => /pty-host\.mjs|ovis-pty-sidecar/.test(proc.cmd)), "PTY host was observed");
+    for (const pid of rows) {
+      try {
+        const data = readFileSync(`/proc/${pid}/environ`, "utf8");
+        assert.ok(!data.split("\0").some(entry => /[a-f0-9]{64}/i.test(entry.slice(entry.indexOf("=") + 1))), "no credential value in process environment");
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (pid === run.bunPid || pty.some(proc => proc.pid === pid) || !["ENOENT", "EACCES", "ESRCH"].includes(code ?? "")) throw error;
+        // Short-lived helpers can exit or exec between enumeration and read. The tailscale
+        // stub reports from inside the helper, so an unreadable /proc entry cannot mask that regression.
+      }
+    }
+    const state = run.state;
+    const observations = readFileSync(join(state, "helper-observations"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+    assert.ok(observations.length > 0, "Bun spawned the no-env-option tailscale stub");
+    assert.ok(observations.every(row => row.credential === false), "no credential value in helper");
+    assert.ok(!readdirSync(state).some(name => name.startsWith(".proxy-handoff-")), "no leftover handoff");
+    return { helpers: rows.slice(1), ptyHelpers: pty.length, noEnvOptionHelperRuns: observations.length, credentialInherited: false };
   }
 
   try {
@@ -428,6 +343,7 @@ test("frontend access (integration): through the proxy the grant is Herdgate's, 
     assert.equal(page.status, 200);
     const ws = socket(t, `ws://127.0.0.1:${watch.proxyPort}/ws`, { origin: `http://127.0.0.1:${watch.proxyPort}`, cookie: cookieOf(page) });
     await ws.opened;
+    assert.ok(herdr.snapshot().panes.some((pane: { pane_id: string }) => pane.pane_id === paneId));
     await ws.send({ type: "role", mode: "interact" });
     assert.equal((await ws.next((frame) => frame.type === "role-ack", "role-ack")).mode, "observe");
     await ws.send({ type: "attach", pane_id: paneId, cols: 80, rows: 24 });
@@ -451,6 +367,7 @@ test("frontend access (integration): through the proxy the grant is Herdgate's, 
     const shell = await hit(drive.proxyPort, "/", { accept: "text/html,application/xhtml+xml", "sec-fetch-mode": "navigate" });
     const driven = socket(t, `ws://127.0.0.1:${drive.proxyPort}/ws`, { origin: `http://127.0.0.1:${drive.proxyPort}`, cookie: cookieOf(shell) });
     await driven.opened;
+    assert.ok(herdr.snapshot().panes.some((pane: { pane_id: string }) => pane.pane_id === paneId));
     await driven.send({ type: "role", mode: "interact" });
     assert.equal((await driven.next((frame) => frame.type === "role-ack", "role-ack")).mode, "interact", "drive is asked to drive");
     await driven.send({ type: "attach", pane_id: paneId, cols: 80, rows: 24 });
@@ -459,7 +376,7 @@ test("frontend access (integration): through the proxy the grant is Herdgate's, 
     driven.close();
     evidence.launches = [...(evidence.launches as Json[]), { role: "drive", ...drivenIn, afterClose: await closed(drive, drivenIn.helpers) }];
   } finally {
-    herdr.cli(["workspace", "close", workspaceId]);
+    herdr.write(["workspace", "close", workspaceId]);
     assert.equal((herdr.snapshot() as { workspaces: { workspace_id: string }[] }).workspaces.some((one) => one.workspace_id === workspaceId), false, "the workspace is gone");
     t.diagnostic(`frontend-access evidence ${JSON.stringify(evidence)}`);
   }

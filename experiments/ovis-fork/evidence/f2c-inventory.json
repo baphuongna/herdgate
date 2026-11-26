@@ -1,78 +1,128 @@
 {
- "phase": "F2c",
- "when": "2026-11-26T07:35:27.729Z",
- "worktree": {
-  "watchRestStatus": 403,
-  "watchRestErrorCode": "read_only",
-  "herdrWorktreeListStatus": 0,
-  "herdrWorktreeCount": 5,
-  "herdrWorktreeError": null,
-  "driveRestStatus": 200,
-  "driveRestErrorCode": null,
-  "privateHerdrListStatus": 0,
-  "privateHerdrCount": 1,
-  "driveRestWorktrees": 1,
-  "note": "watch refuses the REST call (read_only); the driven call with a workspace_id of a git workspace is the browser's real shape, beside the Herdr RPC of the same workspace"
- },
- "csp": {
-  "throughProxy": {
-   "present": true,
-   "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd",
-   "status": 200
+  "phase": "F2c round 2",
+  "mode": "private fixtures only",
+  "csp": {
+    "through": {
+      "status": 200,
+      "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd"
+    },
+    "direct": {
+      "status": 200,
+      "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd"
+    },
+    "equal": true
   },
-  "direct": {
-   "present": true,
-   "sha256": "421b4e1faa3add787418fb2122e4c0d7c2388c21c9c8fac9aa655b38b811dcbd",
-   "status": 200
+  "herdrWebUi": {
+    "before": {
+      "files": 0,
+      "bytes": 0,
+      "guardFiles": 0
+    },
+    "after": {
+      "files": 1,
+      "bytes": 0,
+      "guardFiles": 1
+    },
+    "scope": "~/.config/herdr-web-ui in a fresh fixture home; no real home boot"
   },
-  "equal": true,
-  "note": "compared as hashes; P1 does not change the CSP (spec section 6)"
- },
- "dist": {
-  "files": 1512,
-  "changedFiles": 495,
-  "dirty": true,
-  "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
-  "changedShapes": 63,
-  "note": "the patched source differs from the pin, so Vite's content-hashed asset names change; PATCHED-DIST-MANIFEST.sha256 records the patched build, DIST-MANIFEST.sha256 keeps the pristine reference (build-frontend.sh --check passes against the patched manifest, dirty:true in dist/build.json)"
- },
- "herdrWebUi": {
-  "before": {
-   "files": 2,
-   "bytes": 0
+  "worktree": {
+    "watchRest": 403,
+    "watchError": "read_only",
+    "driveRest": 200,
+    "driveCount": 1,
+    "rpcCount": 1,
+    "spike404": "not reproduced with a private Git workspace and explicit workspace_id; cause unproven"
   },
-  "after": {
-   "files": 2,
-   "bytes": 0
+  "dist": {
+    "files": 1512,
+    "changedPaths": 495,
+    "dirty": true,
+    "revision": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b"
   },
-  "created": [],
-  "changed": [],
-  "removed": [],
-  "note": "the bridge guard file for this Herdr socket was created by the earlier F2c watch boots (the acceptance run); this boot, with the guard already present, wrote nothing new"
- },
- "ptySidecar": {
-  "cargoOffline": {
-   "exit": 0,
-   "seconds": 10,
-   "firstError": null
-  }
- },
- "systemdRun": {
-  "version": "systemd 255 (255.4-1ubuntu8.16)",
-  "protectHome": {
-   "accepted": true,
-   "homeWriteBlocked": true
+  "ptySidecar": {
+    "cargoOffline": {
+      "exit": 0,
+      "seconds": 25
+    },
+    "scope": "sequential actual Node/Rust attaches to the same private pane at 253×78; timing includes WS, PTY and visible-text RPC polling, not an isolated throughput benchmark",
+    "node": {
+      "backend": "node",
+      "cols": 253,
+      "rows": 78,
+      "firstPaintMs": 81,
+      "hostRssKiB": 52984,
+      "inputToGeometryMs": [
+        375,
+        276,
+        279,
+        280,
+        273
+      ],
+      "verifiedGeometryProbes": 5
+    },
+    "rust": {
+      "backend": "rust",
+      "cols": 253,
+      "rows": 78,
+      "firstPaintMs": 204,
+      "hostRssKiB": 2408,
+      "inputToGeometryMs": [
+        272,
+        274,
+        272,
+        273,
+        288
+      ],
+      "verifiedGeometryProbes": 5
+    }
   },
-  "ipAddressDeny": {
-   "accepted": true,
-   "loopbackPlain": "connected",
-   "loopbackDenied": "connected",
-   "loopbackWithAllow": "connected",
-   "note": "the user manager accepts IPAddressDeny but the loopback probe still connected: the cgroup BPF filter is not attached without CAP_BPF/CAP_NET_ADMIN in the user instance"
+  "systemdRun": {
+    "protectHome": {
+      "control": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": true,
+        "stateWrite": true
+      },
+      "probe": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": false,
+        "stateWrite": true
+      },
+      "status": "enforced"
+    },
+    "protectSystem": {
+      "control": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": true,
+        "stateWrite": true
+      },
+      "probe": {
+        "exit": 0,
+        "read": true,
+        "targetWrite": false,
+        "stateWrite": true
+      },
+      "status": "enforced"
+    },
+    "ipAddressDeny": {
+      "control": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "denied": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "allowed": {
+        "exit": 0,
+        "outcome": "connected"
+      },
+      "status": "unsupported"
+    }
   },
-  "status": {
-   "protectHome": "enforced",
-   "ipAddressDeny": "unsupported"
-  }
- }
+  "cleanup": true,
+  "complete": true
 }

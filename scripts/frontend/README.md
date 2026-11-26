@@ -15,8 +15,8 @@ scripts/frontend/build-frontend.sh --check             # compare every file with
 scripts/frontend/build-frontend.sh --reference --out /tmp/ovis-reference-dist
 HERDGATE_FRONTEND_BUILD=1 node --test test/frontend-build.test.ts
 scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # only /api/health and / on an isolated loopback port
-node scripts/frontend/acceptance.mjs                     # F2c live acceptance: Chrome over CDP, real session watched, own session driven
-node scripts/frontend/inventory.mjs                      # F2c inventory: herdr-web-ui, worktree REST/RPC, CSP, PTY build, systemd-run
+node scripts/frontend/acceptance.mjs                     # F2c: Chrome over CDP on two private Herdr fixtures
+node scripts/frontend/inventory.mjs                      # F2c: private filesystem, REST/RPC, CSP, PTY and systemd probes
 ```
 
 `--out DIR` copies the result to a new or empty directory outside the vendor
@@ -50,14 +50,17 @@ only `node_modules/`, `dist/` and disposable `HOME`, `BUN_INSTALL`, `TMPDIR` are
 writable. On cancellation the builder stops and reaps the sandbox before removing
 partial outputs. Delete a stale `node_modules/` to trigger the pinned reinstall.
 
-The acceptance script drives a real Chrome through the proxy: the real Herdr
-session only with role `watch` (read-only CLI calls, no typing), every mutation on
-a private Herdr session with role `drive`. It writes
-`experiments/ovis-fork/evidence/f2c-acceptance.json` (counts, booleans, enums and
-the 17-row section 10 matrix) and keeps screenshots under `/tmp/hg-f2c` (0700).
-The inventory script measures what a real boot touches (`~/.config/herdr-web-ui`),
-the worktree REST/RPC split, the CSP with and without the proxy, the offline PTY
-sidecar build and what `systemd-run` would enforce; it writes
+Both F2c scripts use unique private fixture roots and verify ownership of their
+Herdr sockets. They ignore inherited Herdr routing; `TEST_HERDR_BIN` optionally
+selects the executable. Acceptance uses separate `watch` and `drive` fixtures
+and Chrome's DevTools pipe (no debugging port). It exits nonzero if a required
+row, service health, or cleanup fails, and writes only filtered results and the
+17-row matrix to `experiments/ovis-fork/evidence/f2c-acceptance.json`. No live
+watch run is part of this script; that measurement requires controller review.
+Inventory records the cold boot's legacy config footprint in a disposable home,
+REST/RPC worktrees, proxied vs direct CSP, and actual Node and offline-built Rust
+PTY hosts on the same 253×78 pane. Transient `systemd-run --user` probes check
+property enforcement without modifying a service. Results go to
 `experiments/ovis-fork/evidence/f2c-inventory.json`.
 
 The smoke boots the vendored server with disposable HOME/state and no network

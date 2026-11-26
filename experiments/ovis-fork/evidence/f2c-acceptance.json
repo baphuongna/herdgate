@@ -1,240 +1,143 @@
 {
- "phase": "F2c",
- "when": "2026-11-26T07:30:19.862Z",
- "seconds": 71,
- "runtime": {
-  "node": "v22.23.5",
-  "chrome": "Google Chrome 150.0.7871.46",
-  "herdr": "herdr 0.9.5",
-  "bun": "1.4.4",
-  "ovis": "frontend/ovis patched with frontend/patches/0001-herdgate-access.patch"
- },
- "roles": {
-  "watch": {
-   "port": 45399,
-   "herdr": "the real session, read-only"
-  },
-  "drive": {
-   "port": 46621,
-   "herdr": "private session herdgate-f2c-accept"
-  }
- },
- "checks": {
-  "a": {
-   "watchViaHerdgate": true,
-   "watchRole": "watch",
-   "driveViaHerdgate": true,
-   "driveRole": "drive",
-   "herdrProtocol": 22,
-   "ovisVersion": "0.5.9"
-  },
-  "c": {
-   "typedTextReachedPane": true,
-   "typedTextRendered": true,
-   "markerLength": 19
-  },
-  "b": {
-   "titleMatches": true,
-   "sidebarMatches": true,
-   "mirrorRowsEqual": true,
-   "viewOnly": true
-  },
-  "d": {
-   "tabsBefore": 2,
-   "tabsAfter": 2,
-   "framesShownBefore": 2,
-   "framesShownAfter": 1,
-   "errorOverlays": 0,
-   "snapshotTabsKept": true
-  }
- },
- "table": [
-  {
-   "row": 1,
-   "status": "pass",
-   "detail": {
-    "sidebarWorkspaces": 7,
-    "snapshotWorkspaces": 7,
-    "agentsSidebar": true,
-    "domAgents": 0,
-    "snapshotAgents": 6,
-    "titleMatches": true,
-    "statusEnums": [
-     "done",
-     "unknown",
-     "idle",
-     "working"
-    ],
-    "statusesKnown": true
-   }
-  },
-  {
-   "row": 2,
-   "status": "pass",
-   "detail": {
-    "mirrorRowsEqual": true,
-    "linesCompared": 56,
-    "domRows": 56,
-    "readRows": 56,
-    "domViewportRows": 78,
-    "paneViewportRows": 78,
-    "viewportMatchesDom": true
-   }
-  },
-  {
-   "row": 3,
-   "status": "deferred",
-   "detail": {
-    "layer": "L1",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 4,
-   "status": "pass",
-   "detail": {
-    "zoomToggled": true,
-    "zoomLabelBefore": "Zoom pane",
-    "zoomLabelWhile": "Unzoom pane",
-    "zoomLabelAfter": "Zoom pane",
-    "tabClick": true,
-    "activeTabBefore": 0,
-    "activeTabAfter": 1,
-    "tabsRendered": 2,
-    "workspaceClick": true,
-    "currentWorkspaceBefore": 0,
-    "currentWorkspaceAfter": 1,
-    "workspacesRendered": 2,
-    "secondWorkspace": "w2"
-   }
-  },
-  {
-   "row": 5,
-   "status": "deferred",
-   "detail": {
-    "layer": "L1",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 6,
-   "status": "deferred",
-   "detail": {
-    "layer": "L1/L2",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 7,
-   "status": "deferred",
-   "detail": {
-    "layer": "L1",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 8,
-   "status": "deferred",
-   "detail": {
-    "layer": "L1",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 9,
-   "status": "pass",
-   "detail": {
-    "scope": "typing only; paste, prompts and approvals are F5",
-    "typedTextReachedPane": true,
-    "typedTextRendered": true
-   }
-  },
-  {
-   "row": 10,
-   "status": "deferred",
-   "detail": {
-    "layer": "L2",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 11,
-   "status": "deferred",
-   "detail": {
-    "layer": "L2",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 12,
-   "status": "pass",
-   "detail": {
-    "scrollWidth": 390,
-    "innerWidth": 390,
-    "drawerToggle": true,
-    "screenshot": "watch-phone-390.png"
-   }
-  },
-  {
-   "row": 13,
-   "status": "pass",
-   "detail": {
-    "swJsStatus": 200,
-    "manifestLink": true,
-    "serviceWorkerRegistered": true
-   }
-  },
-  {
-   "row": 14,
-   "status": "pass",
-   "detail": {
-    "viewOnlyGlyphs": 1,
-    "roleAckMode": "observe",
-    "inputRefused": true,
-    "keysRefused": true
-   }
-  },
-  {
-   "row": 15,
-   "status": "pass",
-   "detail": {
-    "tabsBefore": 2,
-    "tabsAfter": 2,
-    "framesShownBefore": 2,
-    "framesShownAfter": 1,
-    "errorOverlays": 0,
-    "snapshotTabsKept": true
-   }
-  },
-  {
-   "row": 16,
-   "status": "deferred",
-   "detail": {
-    "layer": "—",
-    "to": "F5"
-   }
-  },
-  {
-   "row": 17,
-   "status": "deferred",
-   "detail": {
-    "layer": "—",
-    "to": "F3"
-   }
-  }
- ],
- "screenshots": [
-  "watch-phone-390.png",
-  "drive-after-typing.png",
-  "watch-desktop.png",
-  "drive-final.png"
- ],
- "mandatory": true,
- "cleanup": {
-  "chromeClosed": true,
-  "watchClosed": true,
-  "driveClosed": true,
-  "privateSessionStopped": true,
-  "childrenLeft": []
- }
+  "phase": "F2c round 2",
+  "mode": "two private Herdr fixtures; live watch not-run pending isolation review",
+  "watchHealth": true,
+  "driveHealth": true,
+  "abortAt": null,
+  "cleanup": true,
+  "mandatory": true,
+  "table": [
+    {
+      "row": 1,
+      "status": "pass",
+      "detail": {
+        "workspaceIdsMatch": true,
+        "agentPaneIdsMatch": true,
+        "host": true,
+        "statusesMatchSnapshot": true,
+        "includesWorkingAndIdle": true,
+        "titleMatches": true,
+        "browserAgents": 2,
+        "snapshotAgents": 2
+      }
+    },
+    {
+      "row": 2,
+      "status": "pass",
+      "detail": {
+        "gridMatches": true,
+        "domCols": 120,
+        "domRows": 40,
+        "rpcRows": 40,
+        "wireCols": 120,
+        "wireRows": 40,
+        "layoutCols": 120,
+        "layoutRows": 40,
+        "scope": "visible text and geometry; color, scrollback and clipboard not measured"
+      }
+    },
+    {
+      "row": 3,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 4,
+      "status": "pass",
+      "detail": {
+        "splitInSameTab": true,
+        "selectedBothSplitPanesById": true,
+        "zoomAndUnzoomInSnapshot": true,
+        "selectedTabAndWorkspaceById": true
+      }
+    },
+    {
+      "row": 5,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 6,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 7,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 8,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 9,
+      "status": "pass",
+      "detail": {
+        "scope": "typing only: echo disabled, cat output distinguished from terminal echo by an untyped prefix",
+        "absentBeforeEnter": true,
+        "targetOutput": true,
+        "siblingUnchanged": true
+      }
+    },
+    {
+      "row": 10,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 11,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 12,
+      "status": "pass",
+      "detail": {
+        "width": 390,
+        "height": 844,
+        "drawerOpened": true,
+        "drawerClosed": true,
+        "noOverflow": true,
+        "scope": "viewport and drawer only; chat not measured"
+      }
+    },
+    {
+      "row": 13,
+      "status": "pass",
+      "detail": {
+        "status": 200,
+        "manifest": true,
+        "registered": true
+      }
+    },
+    {
+      "row": 14,
+      "status": "pass",
+      "detail": {
+        "viewOnly": true,
+        "distinctKeysAndInputRefusalsWithReceipt": true
+      }
+    },
+    {
+      "row": 15,
+      "status": "pass",
+      "detail": {
+        "sameTabKept": true,
+        "exactPaneRemoved": true,
+        "sameTabPeerRendered": true
+      }
+    },
+    {
+      "row": 16,
+      "status": "deferred",
+      "to": "F5"
+    },
+    {
+      "row": 17,
+      "status": "deferred",
+      "to": "F3"
+    }
+  ]
 }
