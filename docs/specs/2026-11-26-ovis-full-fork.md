@@ -254,6 +254,8 @@ Quy trình: SDD, NO TEST = NO MERGE, test xanh ≠ review đạt — reviewer đ
 3. Tích hợp receipt/wake của Pi (`pi-wake`, `pi-receipts`) vào dòng "Agents"/trạng thái nếu upstream chưa có.
 4. Windows launcher cho frontend (kế thừa bản bị chặn `console_windows_launcher_blocked`).
 5. Nghiệm tin nhắn trên điện thoại thật (đang cần chủ sở hữu).
+6. Dọn nợ nền: `npm run check` trên `main` đang báo **209 lỗi tsc** (đo 26/11; chủ yếu trong `test/`: `gate-push` 30, `loop-plugin` 29, `loop-audit` 20, `pi-worker` 18, `web-admin` 12…) — gate của các lát F2 là "số lỗi không tăng so với main", việc dọn là chủ đề riêng, ngoài F2.
+7. `sdd.mjs` mặc định model `zai/glm-5.3-flash` trỏ provider rỗng — sửa mặc định (hiện phải truyền `--model cliproxy/glm-5.4` tay).
 
 ## Phụ lục — số liệu kiểm kê tại pin
 
