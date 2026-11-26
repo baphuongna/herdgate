@@ -16,6 +16,10 @@ scripts/frontend/build-frontend.sh --fork --out DIR    # F3: the fork's app bund
 scripts/frontend/build-frontend.sh --fork --check --out DIR
 scripts/frontend/build-frontend.sh --reference --out /tmp/ovis-reference-dist
 HERDGATE_FRONTEND_BUILD=1 node --test test/frontend-build.test.ts
+node --test test/frontend-vendor.test.ts test/main-fork.test.ts   # the series on the pin, the fork's gate and build id
+HERDGATE_FRONTEND_TEST_FORK_DIST=/tmp/fork-dist node --test test/main-fork.test.ts   # + the fork dist's stamped build id
+HERDGATE_FRONTEND_TEST_OVIS_DIR=$PWD/frontend/ovis TEST_HERDR_BIN=/path/to/herdr \
+  node --test test/frontend-fork-profile.test.ts     # the server under both proxy roles; the bridge entry's refusal
 scripts/frontend/smoke-frontend.sh "$HERDR_SOCKET_PATH"   # the fork's server refuses without its marker, then /api/health and /
 node scripts/frontend/acceptance.mjs                     # F2c: Chrome over CDP on two private Herdr fixtures
 node scripts/frontend/inventory.mjs                      # F2c: private filesystem, REST/RPC, CSP, PTY and systemd probes
@@ -27,11 +31,16 @@ node scripts/frontend/f3-evidence.mjs                    # F3: counts-only index
 
 ## Two lanes (F3)
 
-The vendor image carries patches `frontend/patches/0001`–`0003` (`frontend/UPSTREAM.md`).
+The vendor image carries patches `frontend/patches/0001`–`0005` (`frontend/UPSTREAM.md`;
+0004 and 0005 came out of review round 1: the app's gate and sign-in capture, and a
+test-only environment for one upstream bridge test).
 **Pristine/reference lane**: `--reference` builds the untouched pin and checks
 `frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
 *server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
-Upstream's own tests run unpatched behavior with `OVIS_FORK_TESTS_PRISTINE=1`.
+Upstream's own tests run unpatched behavior with `OVIS_FORK_TESTS_PRISTINE=1`
+(`server/seen-shutdown.test.ts` passes it to its own bridge subprocess: patch 0005,
+test-only; the fork lane refuses that entry's options, measured in
+`test/frontend-fork-profile.test.ts`).
 **Fork lane**: `--fork` sets `HERDGATE_FORK_BUILD=1` in the sandbox alone, which the
 vendor's `vite.config.ts` and `public/sw.js` read as the build-time flag (the app's
 cloud entrypoints left out, the hooks that asked retired routes off, the worker
@@ -105,7 +114,14 @@ under the fork's worker. It writes counts and route names only to
 `experiments/ovis-fork/evidence/f3-browser.json` and exits nonzero on any request to a
 retired route, any non-origin request, any uncaught exception, any defect line, a page
 not drawn, or a failed cleanup. `HERDGATE_FRONTEND_TEST_PRISTINE_DIST` names the
-pristine dist for the upgrade (default `/tmp/hg-f3/pristine-dist`).
+pristine dist for the upgrade (default `/tmp/hg-f3/pristine-dist`). The audit serves
+the fork's dist from `frontend/ovis/dist` (build `--fork --out DIR`, copy it there,
+restore the vendor dist afterwards). It also checks that every handshake it observes
+carries the served worker's own `BUILD` (mount, warm reload and the upgrade), counts
+the cloud chunks the fork page loads (`SignInReturn-*.js`, `boot-*.js`, `shell-*.js`:
+zero), and runs once from an insecure origin (`http://f3-insecure.test:<port>`, a
+name Chrome maps to loopback: no secure context, no service worker container), where
+the page must show the gate's secure-context message, draw nothing and ask nothing.
 
 The legacy-state proof boots the fork's server alone, the way the supervisor
 starts it, under `strace -f` (`%file,read,execve,connect,listen`, `-s 0`: paths
@@ -121,5 +137,14 @@ proof copies the image without `relay/` and `site/` (their `node_modules` and
 `dist` linked), checks that no file under `server/`, `shared/` or `src/` imports
 either, and boots the fork's server from the copy. Both write counts to
 `experiments/ovis-fork/evidence/f3-{legacy-state,projection}.json`; the Herdr
-socket is a private fixture's (`HERDR_TEST_LIVE=1` is refused).
+socket is a private fixture's (`HERDR_TEST_LIVE=1` is refused). Run the legacy-state
+proof offline, in a network namespace of its own (the JSON records what procfs shows
+it: interfaces and routes, `netns.offline`):
+
+```
+bwrap --unshare-net --ro-bind / / --dev /dev --proc /proc --bind /tmp /tmp \
+  --bind "$PWD/experiments/ovis-fork/evidence" "$PWD/experiments/ovis-fork/evidence" \
+  --setenv TEST_HERDR_BIN /path/to/herdr --chdir "$PWD" \
+  node scripts/frontend/f3-legacy-state.mjs
+```
 

@@ -204,7 +204,7 @@ function phaseFacts(facts, origin, extra = {}) {
 
 async function audit() {
   const run = scope(480_000);
-  const out = { phase: "F3 browser audit", at: new Date().toISOString(), chrome: process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", roles: {}, upgrade: null, abortAt: null, cleanup: false, verdict: null };
+  const out = { phase: "F3 browser audit", at: new Date().toISOString(), chrome: process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", roles: {}, insecure: { status: "not-run", reason: "not reached" }, upgrade: null, abortAt: null, cleanup: false, verdict: null };
   let phase = "boot";
   const herdr = await fixtureHerdr(run, { name: "f3browser" });
   try {
@@ -220,7 +220,8 @@ async function audit() {
       const profile = join(run.root, `chrome-${role}`);
       mkdirSync(profile, { mode: 0o700 });
       const chrome = new Chrome(run, profile);
-      const result = { originPort: Number(new URL(origin).port), servedWorker: { forkMarker: /const HERDGATE_FORK = true;/.test(served), identityHandler: /sw-identity/.test(served), skipWaiting: /skipWaiting\(/.test(served), clientsClaim: /clients\.claim\(/.test(served) },
+      const result = { originPort: Number(new URL(origin).port), servedWorker: { forkMarker: /const HERDGATE_FORK = true;/.test(served), identityHandler: /sw-identity/.test(served), skipWaiting: /skipWaiting\(/.test(served), clientsClaim: /clients\.claim\(/.test(served),
+        build: /^const BUILD = "([0-9a-f]+)";$/m.exec(served)?.[1] ?? null },
         shell: { accountMeta: /ovis-pc-account-service/.test(shell), accountOrigin: /account\.ovis\.sh/.test(shell) } };
       phase = `${role}:mount`;
       const tab = await chrome.target();
@@ -240,7 +241,9 @@ async function audit() {
       await sleep(3000);
       result.workerEvents = { ...events, ...phaseFacts(chrome.facts(tab, eventSince), origin) };
       delete result.workerEvents.drawn;
-      result.mount = phaseFacts(chrome.facts(tab, since), origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null });
+      const mountFacts = chrome.facts(tab, since);
+      result.mount = phaseFacts(mountFacts, origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null,
+        handshakeVersionIsWorkerBuild: handshake.reply?.version === result.servedWorker.build, cloudChunksLoaded: mountFacts.requests.filter((request) => /\/(SignInReturn|boot|shell)-[\w-]+\.js/.test(request.path)).map((request) => request.path.split("/").pop().split("-")[0]).sort() });
       phase = `${role}:interaction`;
       const interactSince = Date.now();
       const opened = await chrome.click(tab, '.app-header [aria-label*="ettings" i], button[title*="ettings" i], [data-action="settings"]');
@@ -300,7 +303,8 @@ async function audit() {
       await until(run, async () => (await chrome.eval(tab, pageState)).app, 25_000).catch(() => null);
       await sleep(8_000);
       const warmState = await chrome.eval(tab, pageState);
-      result.warm = phaseFacts(chrome.facts(tab, warmSince), origin, { drawn: warmState.app, workspaces: warmState.workspaces, ghosttyRows: warmState.ghosttyRows, handshake: await chrome.eval(tab, askIdentity) });
+      const warmHandshake = await chrome.eval(tab, askIdentity);
+      result.warm = phaseFacts(chrome.facts(tab, warmSince), origin, { drawn: warmState.app, workspaces: warmState.workspaces, ghosttyRows: warmState.ghosttyRows, handshake: warmHandshake, handshakeVersionIsWorkerBuild: warmHandshake.reply?.version === result.servedWorker.build });
       // the server stopped under the page and restarted by the supervisor: the page reconnects and asks nothing retired
       phase = `${role}:restart`;
       const restartSince = Date.now();
@@ -313,6 +317,41 @@ async function audit() {
       await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
       await frontend.stop();
       out.roles[role] = result;
+    }
+    // an insecure origin (plain http under a name that is not loopback: no service worker container): the page fails
+    // closed, says why, and asks nothing. The fork's dist from a static server, reached under a name Chrome resolves to
+    // loopback (--host-resolver-rules), in a Chrome of its own with no origin treated as secure.
+    phase = "insecure";
+    {
+      const dist = join(image, "dist");
+      if (!existsSync(join(dist, "sw.js"))) {
+        out.insecure = { status: "not-run", reason: `no fork dist at ${dist} (build --fork and copy it to frontend/ovis/dist)` };
+      } else {
+        const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".ico": "image/x-icon", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+        const insecureHost = "f3-insecure.test";
+        const static_ = createServer((request, response) => {
+          const path = new URL(request.url, "http://static").pathname;
+          const file = join(dist, path === "/" ? "index.html" : path);
+          if (!file.startsWith(dist) || !existsSync(file)) { response.writeHead(404).end(); return; }
+          response.writeHead(200, { "content-type": types[file.slice(file.lastIndexOf("."))] ?? "application/octet-stream" });
+          createReadStream(file).pipe(response);
+        });
+        await new Promise((resolve) => static_.listen(0, "127.0.0.1", resolve));
+        const origin = `http://${insecureHost}:${static_.address().port}`;
+        const profile = join(run.root, "chrome-insecure");
+        mkdirSync(profile, { mode: 0o700 });
+        const chrome = new Chrome(run, profile, [`--host-resolver-rules=MAP ${insecureHost} 127.0.0.1`]);
+        const tab = await chrome.target();
+        const since = Date.now();
+        await chrome.send("Page.navigate", { url: `${origin}/` }, tab);
+        const settled = await until(run, async () => { const s = await chrome.eval(tab, pageState); return (s.app || s.gate) && s; }, 25_000).catch(() => null);
+        await sleep(4_000);
+        const context = await chrome.eval(tab, () => ({ isSecureContext: window.isSecureContext, serviceWorker: "serviceWorker" in navigator, message: document.querySelector(".app-crash .error-message")?.textContent ?? null, retry: !!document.querySelector(".app-crash button") }));
+        const facts = chrome.facts(tab, since);
+        out.insecure = { ...phaseFacts(facts, origin, { drawn: settled?.app === true, gateShown: settled?.gate === true, ...context }), staticServer: true };
+        await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
+        await new Promise((resolve) => static_.close(resolve));
+      }
     }
     // the upgrade boundary, once. Until the fork's worker controls the page, the installed upstream worker may still
     // handle push, notificationclick and pushsubscriptionchange: so the fork page must draw nothing and open no socket
@@ -367,6 +406,7 @@ async function audit() {
       await new Promise((resolve) => upstream.close(resolve));
       phase = "upgrade:fork";
       const frontend = await fixtureFrontend(run, herdr, "drive", { bun: undefined, ovis: image, port: seedPort });
+      const forkWorkerBuild = /^const BUILD = "([0-9a-f]+)";$/m.exec(await (await fetch(`${seedOrigin}/sw.js`, { signal: run.signal })).text())?.[1] ?? null;
       const tab = await chrome.target();
       const since = Date.now();
       await chrome.send("Page.navigate", { url: `${seedOrigin}/` }, tab);
@@ -375,7 +415,8 @@ async function audit() {
       await sleep(5_000);
       const handshake = await chrome.eval(tab, askIdentity);
       const registration = await chrome.eval(tab, async () => { const r = await navigator.serviceWorker?.getRegistration(); return r ? { active: r.active?.state ?? null, script: r.active ? new URL(r.active.scriptURL).pathname : null } : null; });
-      out.upgrade = { seeded, upstreamEvents, controlMs, mount: phaseFacts(chrome.facts(tab, since), seedOrigin, { drawn: settled?.app === true, workspaces: settled?.workspaces, handshake, registration }) };
+      out.upgrade = { seeded, upstreamEvents, controlMs, forkWorkerBuild, mount: phaseFacts(chrome.facts(tab, since), seedOrigin, { drawn: settled?.app === true, workspaces: settled?.workspaces, handshake, registration,
+        handshakeVersionIsWorkerBuild: handshake.reply?.version === forkWorkerBuild }) };
       await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
       await frontend.stop();
     }
@@ -394,18 +435,23 @@ async function audit() {
     if (!worker.forkMarker || worker.pushHandlerRegistered || worker.subscriptionChangeRegistered || worker.telemetryCallUngated || worker.subscribeUngated || !worker.identityHandler) parts.push("servedWorker");
     if (r.shell.accountMeta || r.shell.accountOrigin) parts.push("shell");
     const served = r.servedWorker;
-    if (!served.identityHandler || !served.skipWaiting || !served.clientsClaim) parts.push("servedWorker");
+    if (!served.identityHandler || !served.skipWaiting || !served.clientsClaim || !served.build) parts.push("servedWorker");
+    if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true) parts.push("handshakeVersion");
+    if (r.mount.cloudChunksLoaded.length) parts.push("cloudChunksLoaded");
     const events = r.workerEvents;
     if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
     return parts;
   };
   const failed = Object.entries(out.roles).filter(([, r]) => defects(r).length);
   const upgradeFailed = out.upgrade === null || out.upgrade.status === undefined && (failedPhases(out.upgrade, ["mount"]).length || !out.upgrade.seeded.upstreamWorker || out.upgrade.mount.handshake.reply?.build !== "herdgate-fork");
-  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || Object.keys(out.roles).length !== 2 ? "failed" : "passed";
+  const insecureFailed = out.insecure.status === "not-run" ? false : !(out.insecure.isSecureContext === false && out.insecure.serviceWorker === false && out.insecure.gateShown === true && out.insecure.drawn === false
+    && /secure context/.test(out.insecure.message ?? "") && out.insecure.apiRequests === 0 && out.insecure.sockets.length === 0 && out.insecure.exceptions.length === 0);
+  out.verdict = out.abortAt ? "aborted" : failed.length || upgradeFailed || insecureFailed || Object.keys(out.roles).length !== 2 ? "failed" : "passed";
   mkdirSync(new URL(".", evidenceFile), { recursive: true });
   writeFileSync(evidenceFile, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, cleanup: out.cleanup, failed: failed.map(([role, r]) => [role, defects(r)]), upgradeFailed,
-    roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null }));
+    insecureFailed, roles: Object.fromEntries(Object.entries(out.roles).map(([role, r]) => [role, { mount: r.mount.apiRoutes.length, use: r.use.apiRequests, restarts: r.restart.restarts }])), upgrade: out.upgrade ? out.upgrade.status ?? { drawn: out.upgrade.mount.drawn, controlMs: out.upgrade.controlMs } : null,
+    insecure: out.insecure?.status ?? { secure: out.insecure.isSecureContext, sw: out.insecure.serviceWorker, gate: out.insecure.gateShown, api: out.insecure.apiRequests } }));
   if (out.verdict !== "passed" || !out.cleanup) process.exitCode = 1;
 }
 

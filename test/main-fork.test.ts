@@ -73,57 +73,121 @@ test("fork bundle: in the pristine bundle nothing is refused and nothing is repo
   assert.equal(pristine.retiredPath("/api/account"), true);
 });
 
-test("fork bundle: the worker gate accepts only the fork worker's own answer, on the port it transferred", async () => {
-  const { forkWorkerGate } = await loadFork(true);
+test("fork bundle: the worker gate fails closed without a container, and accepts only this build's answer from the controller it asked", async () => {
+  const fork = await loadFork(true);
+  const { forkWorkerGate, FORK_BUILD_ID } = fork;
   type Reply = { type?: string; build?: string; version?: string };
-  function container(reply: Reply | "silent" | "none", controllerNow = true) {
+  /** A worker that answers `reply` on the transferred port after `delayMs` (`silent`: never). */
+  function worker(reply: Reply | "silent", delayMs = 0) {
+    return { asks: 0, postMessage(_message: unknown, ports: MessagePort[]) { this.asks++; if (reply === "silent") return; setTimeout(() => ports[0].postMessage(reply), delayMs); } };
+  }
+  type Fake = object;
+  function container(controllerNow: Fake | null) {
     const listeners = new Set<() => void>();
-    const worker = { postMessage(_message: unknown, ports: MessagePort[]) {
-      if (reply === "silent") return;
-      queueMicrotask(() => ports[0].postMessage(reply));
-    } };
-    return { controller: controllerNow ? worker : null, addEventListener(_type: "controllerchange", listener: () => void) { listeners.add(listener); }, removeEventListener(_type: "controllerchange", listener: () => void) { listeners.delete(listener); },
-      change() { for (const listener of listeners) listener(); } };
+    const state = { controller: controllerNow as Fake | null, changes: 0, listening: 0 };
+    const c = { get controller() { return state.controller; }, set controller(value: Fake | null) { state.controller = value; },
+      addEventListener(type: "controllerchange", listener: () => void) { assert.equal(type, "controllerchange"); listeners.add(listener); state.listening = listeners.size; },
+      removeEventListener(type: "controllerchange", listener: () => void) { assert.equal(type, "controllerchange"); listeners.delete(listener); state.listening = listeners.size; },
+      change() { state.changes++; for (const listener of listeners) listener(); } };
+    return { c, state };
   }
-  const forkAnswer = { type: "sw-identity", build: "herdgate-fork", version: "abc" };
-  assert.deepEqual(await forkWorkerGate(container(forkAnswer) as unknown as ServiceWorkerContainer, 2_000), { ok: true, version: "abc" });
-  // an upstream worker: never answers this, so the gate runs out of its bound and says so
-  assert.deepEqual(await forkWorkerGate(container("silent") as unknown as ServiceWorkerContainer, 200), { ok: false, reason: "timeout" });
-  // another build's answer, or a malformed one, is not the fork's
-  for (const wrong of [{ type: "sw-identity", build: "ovis", version: "1" }, { type: "other", build: "herdgate-fork", version: "1" }, { type: "sw-identity", build: "herdgate-fork" }]) {
-    assert.deepEqual(await forkWorkerGate(container(wrong) as unknown as ServiceWorkerContainer, 150), { ok: false, reason: "timeout" }, JSON.stringify(wrong));
+  const thisBuild = { type: "sw-identity", build: "herdgate-fork", version: FORK_BUILD_ID };
+  // no service worker container (an insecure origin, or none disabled): fail closed, at once, with nothing asked
+  assert.deepEqual(await forkWorkerGate(undefined, 10_000), { ok: false, reason: "unsupported" });
+  // this build's answer, from the controller the page asked, on the port it transferred
+  const own = container(worker(thisBuild));
+  assert.deepEqual(await forkWorkerGate(own.c as unknown as ServiceWorkerContainer, 2_000), { ok: true, version: FORK_BUILD_ID });
+  assert.equal(own.state.listening, 0, "the gate stops listening once settled");
+  // another build of the fork, another build name, a malformed answer, or an upstream worker (silent): none is this build's
+  for (const wrong of [{ type: "sw-identity", build: "herdgate-fork", version: `${FORK_BUILD_ID}0` }, { type: "sw-identity", build: "herdgate-fork", version: "abc" },
+    { type: "sw-identity", build: "ovis", version: FORK_BUILD_ID }, { type: "other", build: "herdgate-fork", version: FORK_BUILD_ID }, { type: "sw-identity", build: "herdgate-fork" }, "silent"]) {
+    const asked = worker(wrong as Reply | "silent");
+    assert.deepEqual(await forkWorkerGate(container(asked).c as unknown as ServiceWorkerContainer, 150), { ok: false, reason: "timeout" }, JSON.stringify(wrong));
+    assert.equal(asked.asks, 1);
   }
+  // a container with no controller within the bound
+  assert.deepEqual(await forkWorkerGate(container(null).c as unknown as ServiceWorkerContainer, 150), { ok: false, reason: "unavailable" });
   // no controller yet: the worker that takes control later is asked when controllerchange fires
-  let controlled: object | null = null;
-  const change = new Set<() => void>();
-  const lateWorker = { postMessage(_message: unknown, ports: MessagePort[]) { queueMicrotask(() => ports[0].postMessage(forkAnswer)); } };
-  const late = { get controller() { return controlled; }, addEventListener: (_: "controllerchange", listener: () => void) => { change.add(listener); }, removeEventListener: (_: "controllerchange", listener: () => void) => { change.delete(listener); } };
-  const gate = forkWorkerGate(late as unknown as ServiceWorkerContainer, 2_000);
-  setTimeout(() => { controlled = lateWorker; for (const listener of change) listener(); }, 50);
-  assert.deepEqual(await gate, { ok: true, version: "abc" });
-  assert.equal(change.size, 0, "the gate stops listening once settled");
-  // no container at all (a plain http LAN address): nothing to prove
-  assert.deepEqual(await forkWorkerGate(undefined, 200), { ok: true, version: "" });
+  const lateWorker = worker(thisBuild);
+  const late = container(null);
+  const gate = forkWorkerGate(late.c as unknown as ServiceWorkerContainer, 2_000);
+  setTimeout(() => { late.c.controller = lateWorker; late.c.change(); }, 50);
+  assert.deepEqual(await gate, { ok: true, version: FORK_BUILD_ID });
+  assert.equal(lateWorker.asks, 1);
+  assert.equal(late.state.listening, 0);
+  // the controller swapped mid-handshake (the old worker answers late, after the swap): its valid reply is void, and the
+  // new controller's resolves the gate
+  const stale = worker(thisBuild, 80);
+  const fresh = worker(thisBuild);
+  const swapped = container(stale);
+  let settled = false;
+  const mid = forkWorkerGate(swapped.c as unknown as ServiceWorkerContainer, 2_000).then((result) => { settled = true; return result; });
+  await new Promise((done) => setTimeout(done, 20));
+  swapped.c.controller = fresh; swapped.c.change();
+  assert.deepEqual(await mid, { ok: true, version: FORK_BUILD_ID });
+  assert.equal(fresh.asks, 1, "the new controller was asked");
+  assert.equal(swapped.state.listening, 0);
+  // swapped, but the change is not announced yet when the stale reply lands: that reply is still void, and the new
+  // controller is asked only when the change is announced; the stale worker's reply arriving after its swap is dropped
+  const stale2 = worker(thisBuild, 40);
+  const fresh2 = worker(thisBuild);
+  const swapped2 = container(stale2);
+  let settled2 = false;
+  const mid2 = forkWorkerGate(swapped2.c as unknown as ServiceWorkerContainer, 2_000).then((result) => { settled2 = true; return result; });
+  await new Promise((done) => setTimeout(done, 20));
+  swapped2.c.controller = fresh2;
+  await new Promise((done) => setTimeout(done, 60));
+  assert.equal(settled2, false, "a reply from a worker that no longer controls the page is discarded, announced or not");
+  assert.equal(fresh2.asks, 0);
+  swapped2.c.change();
+  assert.deepEqual(await mid2, { ok: true, version: FORK_BUILD_ID });
+  assert.equal(fresh2.asks, 1);
+  assert.equal(swapped2.state.listening, 0);
+  // the same swap, where the new controller is not this build's: the stale reply stays void and the gate runs out of time
+  const stale3 = worker(thisBuild, 40);
+  const other3 = worker({ type: "sw-identity", build: "herdgate-fork", version: "another-build" });
+  const swapped3 = container(stale3);
+  const mid3 = forkWorkerGate(swapped3.c as unknown as ServiceWorkerContainer, 400);
+  await new Promise((done) => setTimeout(done, 20));
+  swapped3.c.controller = other3; swapped3.c.change();
+  assert.deepEqual(await mid3, { ok: false, reason: "timeout" });
   // the pristine bundle never gates
   const pristine = await loadFork(false);
-  assert.deepEqual(await pristine.forkWorkerGate(container("silent") as unknown as ServiceWorkerContainer, 100), { ok: true, version: "" });
+  assert.deepEqual(await pristine.forkWorkerGate(undefined, 100), { ok: true, version: "" });
+  assert.deepEqual(await pristine.forkWorkerGate(container("silent" as unknown as Fake).c as unknown as ServiceWorkerContainer, 100), { ok: true, version: "" });
 });
 
-test("fork bundle: main.tsx names the account callback path exactly as the module it leaves out, and gates the cloud planes", () => {
+test("fork bundle: main.tsx takes the sign-in return synchronously from one source, and loads the cloud planes lazily or never", async () => {
   const main = read("src/main.tsx");
-  const ownWindow = read("src/lib/account/ownWindow.ts");
-  const spelled = /const SIGN_IN_RETURN_PATH = "(\/callback)";/.exec(main)?.[1];
-  const original = /export const CALLBACK_PATH = "(\/callback)";/.exec(ownWindow)?.[1];
-  assert.equal(spelled, original, "main.tsx must spell the sign-in return path as lib/account/ownWindow.ts does");
-  // the flag is a literal in the module (an imported binding is not folded), and the two planes are dynamic imports behind it
-  assert.match(main, /declare const __HERDGATE_FORK__: boolean;\nconst HERDGATE_FORK = __HERDGATE_FORK__;/);
+  // one source for the callback path and the capture: main.tsx imports it, and spells nothing of its own
+  assert.match(main, /import \{ CALLBACK_PATH, takeReturn \} from "\.\/lib\/account\/signInReturn\.ts";/);
+  assert.doesNotMatch(main, /const SIGN_IN_RETURN_PATH|ownWindow\.ts"\)\.then/);
+  assert.match(main, /const signInReturn: string \| null = HERDGATE_FORK \|\| shellMode\(\) === "relay" \? null\n  : window\.location\.pathname === CALLBACK_PATH \? takeReturn\(window\.location, window\.history\) : null;/);
+  // the fork captures no return (the literal flag makes the expression null), and the page that draws one is a lazy import
+  assert.match(main, /const returned = signInReturn;\n  if \(returned !== null\) \{\n    const \{ SignInReturn \} = await import\("\.\/components\/SignInReturn\.tsx"\);/);
+  assert.match(main, /const relayShell = shellMode\(\) === "relay" && !HERDGATE_FORK;/);
   assert.match(main, /import\("\.\/lib\/relay\/boot\.ts"\)/);
-  assert.match(main, /import\("\.\/lib\/account\/ownWindow\.ts"\)/);
-  assert.match(main, /import\("\.\/components\/SignInReturn\.tsx"\)/);
-  assert.doesNotMatch(main, /^import .*lib\/relay\/boot\.ts|^import .*lib\/account\/ownWindow\.ts|^import .*SignInReturn/m);
-  // the mount waits for the fork's worker; the failure state is drawn, never the app under another worker
+  assert.doesNotMatch(main, /^import .*(lib\/relay\/boot\.ts|lib\/account\/ownWindow\.ts|components\/SignInReturn\.tsx)/m);
+  // ownWindow.ts keeps the names exported (SignInReturn.tsx and the tests import them from there) from the one module
+  const ownWindow = read("src/lib/account/ownWindow.ts");
+  assert.match(ownWindow, /export \{ CALLBACK_PATH, carriesReturn, takeReturn \} from "\.\/signInReturn\.ts";/);
+  assert.doesNotMatch(ownWindow, /export function takeReturn|export const CALLBACK_PATH/);
+  // the mount waits for the fork's worker; a failure is the load-failed view with the reason said, never the app under another worker
   assert.match(main, /if \(!HERDGATE_FORK\) \{ renderApp\(await rootTree\(\)\); return; \}\n  const workers = "serviceWorker" in navigator \? navigator\.serviceWorker : undefined;\n  const gate = await forkWorkerGate\(workers\);\n  if \(gate\.ok\) \{ renderApp\(await rootTree\(\)\); return; \}/);
-  assert.match(main, /renderWorkerGateFailed\(\(\) => window\.location\.reload\(\)\)/);
+  assert.match(main, /renderWorkerGateFailed\(gate, \(\) => window\.location\.reload\(\)\)/);
+  assert.match(main, /unsupported: "Ovis could not load: this page needs a secure context \(HTTPS or localhost\) with service-worker support\./);
+  assert.match(main, /root\.render\(<AppLoadFailed retry=\{retry\} message=\{WORKER_GATE_MESSAGES\[gate\.reason\]\} \/>\)/);
+  // the pristine lane strips the return from the address at once, as upstream's takeReturn did (the same function, on a fake address)
+  const { CALLBACK_PATH, carriesReturn, takeReturn } = await import(`${pathToFileURL(new URL("src/lib/account/signInReturn.ts", image).pathname)}?v=${Date.now()}`);
+  assert.equal(CALLBACK_PATH, "/callback");
+  const replaced: unknown[][] = [];
+  const history = { replaceState(...args: unknown[]) { replaced.push(args); } };
+  assert.equal(takeReturn({ search: "?code=c0de&state=st4te" }, history), "?code=c0de&state=st4te");
+  assert.deepEqual(replaced, [[null, "", "/callback"]]);
+  assert.equal(takeReturn({ search: "" }, { replaceState() {} }), "");
+  assert.equal(carriesReturn("?code=x&state=y"), true);
+  assert.equal(carriesReturn("?code=x"), false);
+  assert.equal(carriesReturn(""), false);
 });
 
 test("fork bundle: the hooks and mounts that reached a retired route are behind the flag", () => {
@@ -176,7 +240,7 @@ test("fork bundle: the worker registers no cloud handler under the flag, keeps i
   assert.match(build, /build\.onLoad\(\{ filter: \/\[\\\\\/\]src\[\\\\\/\]theme-regional\\\.ts\$\/ }, \(\) => \(\{ contents: "", loader: "ts" \}\)\)/);
 });
 
-test("fork bundle: a fork dist, when one is given, is the fork's", { skip: process.env.HERDGATE_FRONTEND_TEST_FORK_DIST ? false : "set HERDGATE_FRONTEND_TEST_FORK_DIST to a dist built by build-frontend.sh --fork" }, () => {
+test("fork bundle: a fork dist, when one is given, is the fork's, stamped with the worker's build id", { skip: process.env.HERDGATE_FRONTEND_TEST_FORK_DIST ? false : "set HERDGATE_FRONTEND_TEST_FORK_DIST to a dist built by build-frontend.sh --fork" }, () => {
   const dist = process.env.HERDGATE_FRONTEND_TEST_FORK_DIST!;
   assert.ok(existsSync(join(dist, "sw.js")), "dist has no worker");
   const worker = readFileSync(join(dist, "sw.js"), "utf8");
@@ -190,7 +254,41 @@ test("fork bundle: a fork dist, when one is given, is the fork's", { skip: proce
   assert.equal(/app-ap\.ovis\.sh/.test(bootText), false, "the fork's boot script holds no regional relay table");
   assert.equal(/location\.replace/.test(bootText), false, "the fork's boot script redirects nowhere");
   assert.match(readFileSync(join(dist, "index.html"), "utf8"), new RegExp(boot!));
-  const entry = assets.filter((name) => /^index-.*\.js$/.test(name)).map((name) => readFileSync(join(dist, "assets", name), "utf8")).join("\n");
+  const chunks = assets.map((name) => ({ name, text: readFileSync(join(dist, "assets", name), "utf8") }));
+  const entry = chunks.filter((chunk) => /^index-.*\.js$/.test(chunk.name)).map((chunk) => chunk.text).join("\n");
   assert.match(entry, /herdgate-fork/);
+  // the page carries the worker's build id (one value, one computation): sw.js's BUILD is stamped once into one chunk, and the placeholder is gone
+  const build = /^const BUILD = "([0-9a-f]+)";$/m.exec(worker)?.[1];
+  assert.ok(build, "the worker carries no BUILD");
+  const quoted = (text: string) => new RegExp(`["'\`]${text}["'\`]`); // the minifier picks the quote style
+  const stamped = chunks.filter((chunk) => quoted(build).test(chunk.text));
+  assert.equal(stamped.length, 1, `the worker's build id ${build} must be stamped into exactly one chunk; found ${stamped.map((chunk) => chunk.name).join(", ")}`);
+  assert.equal(chunks.some((chunk) => chunk.text.includes("__HERDGATE_FORK_BUILD_ID__")), false, "the placeholder must not ship");
+  assert.match(stamped[0]!.text, quoted("herdgate-fork"));
+  // the sign-in return is never loaded: under the literal flag its import is folded away, so no chunk carries the
+  // page's or the own window's code (the fork captures nothing), and the entry names no such chunk
+  assert.equal(chunks.some((chunk) => chunk.name.startsWith("SignInReturn-")), false, "a SignInReturn chunk ships in the fork dist");
+  assert.equal(chunks.some((chunk) => /handOverReturn|carriesReturn/.test(chunk.text)), false, "the own window's sign-in code ships in the fork dist");
+  assert.equal(/SignInReturn-/.test(entry), false, "the entry names a SignInReturn chunk");
+  // the hosted relay's boot and shell are reached through dynamic imports alone: the entry's static closure (its
+  // own imports, transitively) names neither chunk, whichever lazy chunk does the importing
+  const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const staticImports = (text: string) => [...text.matchAll(/(?:^|[;,{}])(?:import|export)\s*(?:[\w$]+\s*,?\s*|\{[^}]*\}\s*|\*\s*as\s*[\w$]+\s*)?from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]!);
+  const seen = new Set<string>(["index"]);
+  const queue = [...chunks.filter((chunk) => /^index-.*\.js$/.test(chunk.name))];
+  for (let chunk = queue.shift(); chunk; chunk = queue.shift()) {
+    for (const name of staticImports(chunk.text)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const next = chunks.find((c) => c.name === name);
+      if (next) queue.push(next);
+    }
+  }
+  for (const name of ["boot", "shell"]) {
+    const chunk = chunks.find((c) => c.name.startsWith(`${name}-`) && c.name.endsWith(".js"));
+    assert.ok(chunk, `no ${name} chunk`);
+    assert.equal(seen.has(chunk.name), false, `the entry's static closure imports the ${name} chunk (${chunk.name})`);
+    assert.ok(chunks.some((c) => new RegExp(`import\\((["'\`])\\.\\/${esc(chunk.name)}\\1\\)`).test(c.text)), `nothing imports the ${name} chunk dynamically`);
+  }
   assert.equal(/ovis-pc-account-service/.test(readFileSync(join(dist, "index.html"), "utf8")), false);
 });

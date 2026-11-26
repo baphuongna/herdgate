@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { constants } from "node:fs";
-import { accessSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { type TestContext } from "node:test";
-import { FORK_MARKER, REMOVED_CODE, RETIRED_GROUPS, forkProfile, removedRoute, retiredPath } from "../frontend/ovis/server/fork.ts";
+import { FORK_MARKER, REMOVED_CODE, RETIRED_GROUPS, ForkRefusal, forkEntry, forkProfile, removedRoute, retiredPath } from "../frontend/ovis/server/fork.ts";
 
 // F3 (docs/specs/2026-11-26-ovis-f3-f5-delivery.md items 2 and 3): the fork's profile is decided once, fail closed, and under
 // it every retired route answers 410 removed_in_herdgate before upstream auth or dispatch.
@@ -40,6 +40,43 @@ test("fork profile requires the exact marker, except for the explicit pristine l
   }
   // the marker alone is not enough for the pristine lane: it must be absent, and the lane must be named
   assert.throws(() => forkProfile({ OVIS_FORK_TESTS_PRISTINE: "true" }), /HERDGATE_FORK/);
+});
+
+test("fork profile: the bridge entry's options are refused under the lane (a remote PC is deferred), and pass in the pristine lane", { skip: bunAvailable(), timeout: 60_000 }, (t) => {
+  // server/remote-entry.ts (the bridge the app starts on a remote PC) asks createServer for `bridgeOnly: true`; under the
+  // lane that option is a refused start, and createServer decides the lane before anything else (server/index.ts). The lane
+  // latches, so every case is a Bun of its own.
+  const script = `import { ForkRefusal, forkEntry } from ${JSON.stringify(pathToFileURL(image).href)};
+const options = JSON.parse(process.env.OPTS!);
+try { console.log(JSON.stringify({ lane: forkEntry(options) })); }
+catch (error) { console.log(JSON.stringify({ refused: error instanceof ForkRefusal ? error.message : String(error) })); process.exitCode = 3; }`;
+  const bridge = { port: 0, hostname: "127.0.0.1", token: "t", machines: false, bridgeOnly: true, stateDir: "/nonexistent/state", shellAgents: {}, agentDetector: {} };
+  const run = (env: Record<string, string | undefined>, options: Record<string, unknown>) => {
+    const result = lane(t, { ...env, OPTS: JSON.stringify(options) }, script);
+    assert.ok(result.status === 0 || result.status === 3, result.stderr); // 3: refused
+    return JSON.parse(result.stdout.trim()) as { lane?: string; refused?: string };
+  };
+  const herdgate = { HERDGATE_FORK: FORK_MARKER };
+  const refused = run(herdgate, bridge);
+  assert.match(refused.refused ?? "", /^createServer\(bridgeOnly\) asks for a cloud or remote-PC service, which the Herdgate local-only profile does not have: no server was started\.$/);
+  assert.equal(refused.lane, undefined);
+  assert.match(run(herdgate, { profile: "machine" }).refused ?? "", /^The machine profile \(a bridge this app starts on a remote PC\) is not part of the Herdgate local-only profile/);
+  // the refusal is the option's, not the lane's: the same options without it decide the lane
+  const { bridgeOnly: _omitted, ...local } = bridge;
+  assert.deepEqual(run(herdgate, local), { lane: "herdgate" });
+  // the pristine lane keeps the bridge
+  assert.deepEqual(run({ OVIS_FORK_TESTS_PRISTINE: "1" }, bridge), { lane: "pristine" });
+  // the entry itself, under the marker, with nothing to connect to: it starts no bridge (its own exit comes before the
+  // refusal or at it; either way no descriptor is registered), and says why
+  const dir = mkdtempSync(join(tmpdir(), "hg-f3-bridge-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const home = join(dir, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const entry = spawnSync(bun, ["--no-env-file", join(ovis ?? join(fileURLToPath(new URL("../frontend/ovis/", import.meta.url))), "server", "remote-entry.ts")], {
+    cwd: dir, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: dir, HERDR_TEST_MODE: "unit", HERDGATE_FORK: FORK_MARKER, XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"), XDG_DATA_HOME: join(home, ".local", "share") }, timeout: 30_000 });
+  t.diagnostic(`remote-entry.ts under HERDGATE_FORK=${FORK_MARKER}, no herdr socket: exit ${entry.status}, stderr ${JSON.stringify(entry.stderr.toString().trim().split("\n")[0].slice(0, 160))}`);
+  assert.notEqual(entry.status, 0);
+  assert.equal(readdirSync(home).some((name) => name.includes("descriptor")), false);
 });
 
 test("fork profile: the lane is latched per process, and a cleared marker reopens nothing", { skip: bunAvailable(), timeout: 60_000 }, (t) => {

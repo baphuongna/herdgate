@@ -99,7 +99,16 @@ function traceFacts(log, canaries) {
 
 async function prove() {
   const run = scope(200_000);
-  const out = { phase: "F3 legacy-state proof", at: new Date().toISOString(), abortAt: null, cleanup: false, verdict: null };
+  // measured, not declared (procfs's network tables are the reader's namespace's): the interfaces and routes this
+  // process has; an offline namespace of its own has loopback alone and no route
+  const netns = (() => {
+    const text = (file) => { try { return readFileSync(file, "utf8"); } catch { return null; } };
+    const dev = text("/proc/net/dev");
+    const interfaces = dev === null ? null : [...dev.matchAll(/^\s*(\S+):/gm)].map((m) => m[1]).sort();
+    const routes = text("/proc/net/route")?.split("\n").filter((line) => line && !line.startsWith("Iface")).length ?? null;
+    return { interfaces, routes, offline: interfaces !== null && routes === 0 && interfaces.every((name) => name === "lo") };
+  })();
+  const out = { phase: "F3 legacy-state proof", at: new Date().toISOString(), abortAt: null, cleanup: false, verdict: null, netns };
   let phase = "boot";
   let herdr;
   try {
@@ -184,7 +193,7 @@ async function prove() {
   if (!out.cleanup) out.verdict = "failed";
   mkdirSync(new URL(".", evidenceFile), { recursive: true });
   writeFileSync(evidenceFile, JSON.stringify(out, null, 2) + "\n");
-  console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, boot: out.boot, state: out.state && { changedAt60s: out.state.changedAt60s.length, added: out.state.added.length, removed: out.state.removed.length, modified: out.state.modified.length },
+  console.log(JSON.stringify({ verdict: out.verdict, abortAt: out.abortAt, error: out.error, netns: out.netns, boot: out.boot, state: out.state && { changedAt60s: out.state.changedAt60s.length, added: out.state.added.length, removed: out.state.removed.length, modified: out.state.modified.length },
     trace: out.trace, cleanup: out.cleanup }));
   if (out.verdict !== "passed") process.exitCode = 1;
 }
