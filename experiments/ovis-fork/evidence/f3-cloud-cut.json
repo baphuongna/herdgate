@@ -1,8 +1,11 @@
 {
   "phase": "F3 cloud cut",
   "spec": "docs/specs/2026-11-26-ovis-f3-f5-delivery.md",
-  "at": "2026-11-26T13:34:46.488Z",
+  "at": "2026-11-26T15:07:39.881Z",
   "commits": [
+    "699eeac f3: measure review round 1 — gate tests, bridge refusal, insecure-origin audit, netns",
+    "6010db8 f3: review round 1 — fail closed without a worker container, one build id, synchronous sign-in capture",
+    "e00b3d3 evidence(frontend): F3 cloud cut counts index",
     "d741f09 build(frontend): record the patched vendor dist after patch 0003",
     "bfd0151 test(frontend): F3 legacy-state and runtime-projection proofs, fork dist manifest, smoke refusals",
     "fd5dad8 feat(frontend): fork app bundle and worker under a build-time flag (patch 0003)",
@@ -111,6 +114,13 @@
     },
     "listenerPids": 1,
     "exitAfterSigtermMs": null,
+    "netns": {
+      "interfaces": [
+        "lo"
+      ],
+      "routes": 0,
+      "offline": true
+    },
     "note": "under ptrace the SIGTERM drain did not complete within 6 s and SIGKILL closed the server; without strace both lanes exit on SIGTERM in about 2.1 s (measured separately)"
   },
   "chrome": {
@@ -150,7 +160,7 @@
           "drawn": null
         },
         "warm": {
-          "apiRequests": 11,
+          "apiRequests": 12,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -176,7 +186,8 @@
           "forkMarker": true,
           "identityHandler": true,
           "skipWaiting": true,
-          "clientsClaim": true
+          "clientsClaim": true,
+          "build": "c22f63cb7c69"
         },
         "shell": {
           "accountMeta": false,
@@ -186,11 +197,18 @@
           "build": "herdgate-fork",
           "shown": 0,
           "requests": 0
+        },
+        "handshake": {
+          "versionIsWorkerBuild": {
+            "mount": true,
+            "warm": true
+          },
+          "cloudChunksLoaded": []
         }
       },
       "watch": {
         "mount": {
-          "apiRequests": 11,
+          "apiRequests": 12,
           "retiredRequests": 0,
           "retiredAttempts": 0,
           "nonOriginRequests": 0,
@@ -248,7 +266,8 @@
           "forkMarker": true,
           "identityHandler": true,
           "skipWaiting": true,
-          "clientsClaim": true
+          "clientsClaim": true,
+          "build": "c22f63cb7c69"
         },
         "shell": {
           "accountMeta": false,
@@ -258,15 +277,23 @@
           "build": "herdgate-fork",
           "shown": 0,
           "requests": 0
+        },
+        "handshake": {
+          "versionIsWorkerBuild": {
+            "mount": true,
+            "warm": true
+          },
+          "cloudChunksLoaded": []
         }
       }
     },
     "upgrade": {
       "drawn": true,
-      "controlMs": 2308,
+      "controlMs": 2352,
       "retiredRequests": 0,
       "nonOriginRequests": 0,
       "exceptions": 0,
+      "versionIsWorkerBuild": true,
       "upstreamWorkerBeforeControl": {
         "build": "pristine",
         "shown": 1,
@@ -276,6 +303,16 @@
         ]
       }
     }
+  },
+  "insecureOrigin": {
+    "isSecureContext": false,
+    "serviceWorker": false,
+    "gateShown": true,
+    "drawn": false,
+    "message": "Ovis could not load: this page needs a secure context (HTTPS or localhost) with service-worker support. Open it on this PC's loopback address or over HTTPS, then try again.",
+    "apiRequests": 0,
+    "sockets": 0,
+    "exceptions": 0
   },
   "upstreamUnitPristineLane": {
     "candidate": {
@@ -293,35 +330,60 @@
       "skip": 256,
       "failedFiles": 52
     },
+    "round1Rerun": {
+      "files": 14,
+      "pass": 229,
+      "fail": 3,
+      "failedFiles": [
+        "scripts/conventions.test.ts (3 ratchet tests reading the pin's git history, absent in the image; failing in the recorded baseline too)"
+      ],
+      "seenShutdown": "2/2 with patch 0005 (was 0/2 in the recorded run)",
+      "invocation": "env -i PATH=<bun dir>:/usr/bin:/bin HOME=<isolated> HERDR_TEST_MODE=unit OVIS_FORK_TESTS_PRISTINE=1 NODE_ENV=test bun test <the 14 files touched by the series and their dependents>"
+    },
     "explainedDeltas": [
       "server/conventions.test.ts (fixed: jsonResponse injection)",
       "server/static-encoding.test.ts (fixed: setShellLane)",
-      "server/seen-shutdown.test.ts (fail-closed by design; remote-PC bridge entry deferred to F6)",
+      "server/seen-shutdown.test.ts (fixed by patch 0005, test-only: its bridge subprocess runs in the labeled pristine lane; 2/2 measured with an isolated HOME; the fork lane refuses that entry's options, see bridgeEntry)",
       "8 baseline failures were environment artifacts (bun off PATH, missing git fixtures)"
     ]
   },
   "herdgateSuite": {
-    "tests": 523,
-    "pass": 516,
-    "fail": 1,
-    "skipped": 6,
-    "failed": [
-      "loop.status: state dir with state.json + a 30-line loop.log answers the capped shape"
+    "tests": 524,
+    "pass": 517,
+    "fail": 0,
+    "skipped": 7,
+    "failed": [],
+    "note": "no failures (round 1, the host otherwise idle; the loop-status-op file that failed once under load in the previous round passed)"
+  },
+  "patches": {
+    "series": [
+      "0001-herdgate-access.patch",
+      "0002-herdgate-fork-server.patch",
+      "0003-herdgate-fork-app.patch",
+      "0004-herdgate-fork-app-review.patch",
+      "0005-herdgate-fork-seen-shutdown-env.patch"
     ],
-    "note": "the one failure (loop-status-op) answers 6/6 alone and its file is untouched by this work: a 30 s RPC deadline under 4-way concurrency while Chrome, strace and builds ran"
+    "base": "fe3058a39947f73fdcca3ef50aaacb55dc5f326b",
+    "patchedFiles": 31,
+    "round1": "0004 (review BLOCK1/BLOCK2/SHOULD2: fork.ts gate, main.tsx, AppCrash.tsx, signInReturn.ts new, ownWindow.ts, vite.config.ts) and 0005 (test-only) apply in order on a fresh git archive of the pin and reverse in reverse order to 0 differences (git archive | tar, git apply, diff -rq)"
+  },
+  "bridgeEntry": {
+    "unit": "forkEntry with remote-entry.ts's options (bridgeOnly: true) is refused under HERDGATE_FORK=ovis-local-only and passes in the pristine lane; profile: machine refused too; the same options without bridgeOnly decide the lane (test/frontend-fork-profile.test.ts)",
+    "process": "server/remote-entry.ts under the marker with no herdr socket: exit 1, no descriptor registered (diagnostic of the same test)"
   },
   "buildTests": {
-    "tests": 13,
-    "pass": 13,
+    "tests": 20,
+    "pass": 20,
     "fail": 0,
     "skipped": 0
   },
   "builds": {
     "forkCheck": "a fresh --fork --check build matches FORK-DIST-MANIFEST.sha256",
-    "vendorCheck": "a fresh --check build matches PATCHED-DIST-MANIFEST.sha256 (recorded after 0003)",
+    "vendorCheck": "a fresh --check build matches PATCHED-DIST-MANIFEST.sha256 (recorded after 0003-0005)",
     "referenceCheck": "--reference --check matches DIST-MANIFEST.sha256: the pristine dist is untouched by the series",
     "pristineSwJs": "byte-identical to the pin's (marker false)",
-    "pristineBootScript": "byte-identical theme-bootstrap (the regional redirect moved to its own module; same bytes)"
+    "pristineBootScript": "byte-identical theme-bootstrap (the regional redirect moved to its own module; same bytes)",
+    "buildId": "the fork dist stamps the page's placeholder with buildId(Object.keys(bundle)), the worker's own computation: the entry chunk carries the worker's BUILD once and no chunk carries the placeholder (test/main-fork.test.ts with HERDGATE_FRONTEND_TEST_FORK_DIST; the build fails on disagreement)"
   },
   "runtimeProjection": {
     "verdict": "passed",
@@ -357,8 +419,7 @@
     }
   },
   "notRun": [
-    "the legacy-state proof ran with the host's loopback networking, not in its own offline network namespace (0 AF_INET/AF_INET6 connects were measured; all 62–74 connects were AF_UNIX to the Herdr socket)",
     "a live watch on the operator's session (by spec, no live run in F3)",
-    "upstream unit baseline re-run on this host (the baseline numbers are the controller's recorded run)"
+    "upstream unit baseline re-run on this host (the baseline numbers are the controller's recorded run; the round-1 deltas were re-run file by file)"
   ]
 }

@@ -1,12 +1,19 @@
 {
   "phase": "F3 legacy-state proof",
-  "at": "2026-11-26T13:17:07.703Z",
+  "at": "2026-11-26T15:00:57.077Z",
   "abortAt": null,
   "cleanup": true,
   "verdict": "passed",
+  "netns": {
+    "interfaces": [
+      "lo"
+    ],
+    "routes": 0,
+    "offline": true
+  },
   "boot": {
     "seededFiles": 42,
-    "port": 45905,
+    "port": 38243,
     "underProfile": true
   },
   "runtime": {
