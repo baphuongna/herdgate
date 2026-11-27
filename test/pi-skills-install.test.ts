@@ -14,9 +14,9 @@ test('Herdgate installs and refreshes its Pi skills without npm cache, settings 
   const settingsDir = join(scratch, 'Pi profile');
   const env = { ...process.env, HOME: scratch, USERPROFILE: scratch, PI_CODING_AGENT_DIR: settingsDir, HERDGATE_NO_PI_SKILLS: undefined };
   const installed = join(settingsDir, 'skills', 'herdgate');
-  const invoke = (command: string[], extraEnv = {}) => {
+  const invoke = (command: string[], extraEnv = {}, expectedExit = 0) => {
     const result = spawnSync(process.execPath, [join(src, 'bin', 'herdgate.mjs'), ...command], { env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 8000 });
-    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(result.status, expectedExit, result.stderr || result.stdout);
     return result;
   };
   try {
@@ -42,7 +42,8 @@ test('Herdgate installs and refreshes its Pi skills without npm cache, settings 
     const dest = join(installed, 'herdr', 'SKILL.md');
     assert.equal(readFileSync(dest, 'utf8'), change);
     writeFileSync(dest, 'user edited this skill');
-    assert.match(invoke(['pi-skills']).stderr, /locally modified/);
+    assert.match(invoke(['pi-skills'], {}, 1).stderr, /locally modified/);
+    assert.match(invoke(['install', '--root', root]).stderr, /locally modified/, 'automatic sync stays best-effort');
     assert.equal(readFileSync(dest, 'utf8'), 'user edited this skill');
     assert.equal(readFileSync(settings, 'utf8'), '{"quietStartup":true}\n');
     assert.equal(readFileSync(join(settingsDir, 'skills', 'custom', 'SKILL.md'), 'utf8'), 'unrelated user skill\n');

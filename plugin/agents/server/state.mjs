@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { writeReport } from "./report.mjs";
+
+export const databasePath = state => join(state, "workers.sqlite");
+const decode = row => ({ ...row, worker: JSON.parse(row.body) });
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code !== "ESRCH"; }
+}
+
+// One database per socket. Lease records serialize terminal writes per worker;
+// SQLite transactions are short and never cover a Herdr call. On a crash the
+// next observation clears a dead lease without redoing any possibly-sent input.
+export class Store {
+  constructor(file, { busyTimeout = 2500 } = {}) {
+    this.state = dirname(file);
+    mkdirSync(this.state, { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(file);
+    try {
+      if (!Number.isSafeInteger(busyTimeout) || busyTimeout < 0) throw new Error("Invalid Agents registry timeout");
+      this.db.exec(`PRAGMA busy_timeout=${busyTimeout}`);
+      const { user_version: version } = this.db.prepare("PRAGMA user_version").get();
+      if (version === 0) this.transaction(() => this.db.exec(`
+        CREATE TABLE IF NOT EXISTS workers (
+          id TEXT PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0,
+          token TEXT, holder INTEGER
+        );
+        PRAGMA user_version=1;
+      `));
+      else if (version !== 1) throw new Error("Unsupported Herdgate Agents database version");
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS placements_in_flight (tab TEXT PRIMARY KEY, holder INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS pending_inbox ON workers(json_extract(body, '$.parent.terminalId'))
+          WHERE token IS NULL AND json_extract(body, '$.request.delivery.phase') = 'pending'
+          AND json_type(body, '$.request.delivery.result') = 'object';
+      `);
+    } catch (error) { this.db.close(); throw error; }
+  }
+
+  close() { this.db.close(); }
+
+  transaction(fn) {
+    this.db.exec("BEGIN IMMEDIATE");
+    this.inTransaction = true;
+    try {
+      const value = fn();
+      this.db.exec("COMMIT");
+      return value;
+    } catch (error) { this.db.exec("ROLLBACK"); throw error; }
+    finally { this.inTransaction = false; }
+  }
+
+  // Serialize the checkpoint with the worker revision, so a stale hook
+  // cannot replace newer evidence. SQLite remains authoritative for delivery.
+  exportReport(worker) {
+    if (!worker.request?.reportPath) return;
+    try { writeReport(this.state, worker); }
+    catch { console.error("herdgate agents: report checkpoint failed; evidence remains in the local registry"); }
+  }
+
+  checkpoint(worker, update, required = false) {
+    if (!required && !worker.request?.reportPath) return update();
+    const save = () => {
+      const result = update();
+      if (required) {
+        if (!result.changes || !worker.request?.reportPath) throw new Error("Required report checkpoint was not recorded");
+        writeReport(this.state, worker);
+      } else if (result.changes) this.exportReport(worker);
+      return result;
+    };
+    return this.inTransaction ? save() : this.transaction(save);
+  }
+
+  add(workers) {
+    this.transaction(() => {
+      const insert = this.db.prepare("INSERT INTO workers (id,body) VALUES (?,?)");
+      for (const worker of workers) insert.run(worker.id, JSON.stringify(worker));
+    });
+  }
+
+  recover(row) {
+    if (row.token && alive(row.holder)) return row;
+    const { worker } = row;
+    const delivery = worker.request?.delivery;
+    if (!row.token && !(delivery?.phase === "sending" && delivery.receiverPid && !alive(delivery.receiverPid))) return row;
+    if (worker.request?.phase === "dispatching") {
+      worker.request = { ...worker.request, phase: "unverified", reason: "controller_exited" };
+    }
+    if (delivery?.phase === "sending" && (!delivery.receiverPid || !alive(delivery.receiverPid))) {
+      // Never replay, but keep the bounded reply: `status` can still show what
+      // the parent may or may not have received.
+      delivery.phase = "uncertain";
+      delete delivery.receiverPid;
+    }
+    if (worker.status === "starting") worker.status = "launch_uncertain";
+    if (worker.request?.retirement?.phase === "closing") worker.request.retirement.phase = "uncertain";
+    const updated = this.checkpoint(worker, () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1, token=NULL, holder=NULL WHERE id=? AND rev=?")
+      .run(JSON.stringify(worker), row.id, row.rev));
+    return updated.changes ? { ...row, worker, rev: row.rev + 1, token: null, holder: null } : this.get(row.id);
+  }
+
+  get(id) {
+    const row = this.db.prepare("SELECT * FROM workers WHERE id=?").get(id);
+    if (!row) throw new Error("Unknown worker");
+    return this.recover(decode(row));
+  }
+
+  rows() { return this.db.prepare("SELECT * FROM workers").all().map(row => this.recover(decode(row))); }
+
+  observe(before, worker, { report = true } = {}) {
+    const body = JSON.stringify(worker);
+    if (!before.token && body !== before.body) {
+      const update = () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1 WHERE id=? AND rev=? AND token IS NULL")
+        .run(body, worker.id, before.rev);
+      return Boolean((report ? this.checkpoint(worker, update) : update()).changes);
+    }
+  }
+
+  inbox(terminal) {
+    return this.db.prepare(`SELECT * FROM workers WHERE token IS NULL
+      AND json_extract(body, '$.parent.terminalId') = ?
+      AND json_extract(body, '$.request.delivery.phase') = 'pending'
+      AND json_type(body, '$.request.delivery.result') = 'object' ORDER BY rowid`).all(terminal).map(decode);
+  }
+
+  // Open records of one parent, for the inbox to decide whether to request a
+  // sweep. Whether a workflow is due is decided from this data alone.
+  retireCandidates(terminal) {
+    return this.db.prepare(`SELECT body FROM workers
+      WHERE json_extract(body, '$.parent.terminalId') = ? AND json_extract(body, '$.status') <> 'closed'`).all(terminal).map(row => JSON.parse(row.body));
+  }
+
+  claimReturn(row) {
+    const delivery = row.worker.request.delivery;
+    delivery.phase = "sending";
+    delivery.receiverPid = process.pid;
+    return this.observe(row, row.worker, { report: false });
+  }
+
+  finishReturn(id, requestId, phase) {
+    if (phase !== "accepted" && phase !== "uncertain") throw new Error("Invalid delivery outcome");
+    // The Pi receiver owns only the delivery fields. Don't overwrite a move,
+    // close, or interruption recorded while the parent was processing it.
+    // `accepted`: Pi recorded the callback, so remove only the delivery copy and
+    // start its quiet period.
+    // `uncertain`: nothing re-sends it (the inbox only offers `pending` rows),
+    // and the reply stays readable in `status` for a human or the parent.
+    const body = phase === "accepted"
+      ? "json_set(json_remove(body, '$.request.delivery.receiverPid', '$.request.delivery.result'), '$.request.delivery.acceptedAt', ?)"
+      : "json_remove(body, '$.request.delivery.receiverPid')";
+    // The ACK is committed even if the file checkpoint fails. The latest
+    // report is reconstructed from SQLite by the diagnostic command.
+    return this.transaction(() => {
+      const row = this.db.prepare(`UPDATE workers SET rev=rev+1, body=json_set(
+        ${body}, '$.request.delivery.phase', ?)
+        WHERE id=? AND token IS NULL AND json_extract(body, '$.request.id') = ?
+        AND json_extract(body, '$.request.delivery.phase') = 'sending'
+        AND json_extract(body, '$.request.delivery.receiverPid') = ? RETURNING body`).get(...(phase === "accepted" ? [Date.now()] : []), phase, id, requestId, process.pid);
+      if (!row) return false;
+      const worker = JSON.parse(row.body);
+      this.exportReport(worker);
+      return true;
+    });
+  }
+
+  placeInTab(tab, fn) {
+    return this.place(tab, fn, "A workflow is already being placed in this Herdr tab; no new pane was created");
+  }
+
+  placeForParent(terminal, fn) {
+    return this.place(`parent:${terminal}`, fn, "This parent's worker capacity is being reserved by another operation; no new pane was created");
+  }
+
+  async place(key, fn, busy) {
+    this.transaction(() => {
+      const holder = this.db.prepare("SELECT holder FROM placements_in_flight WHERE tab=?").get(key)?.holder;
+      if (holder && alive(holder)) throw new Error(busy);
+      this.db.prepare("INSERT OR REPLACE INTO placements_in_flight (tab,holder) VALUES (?,?)").run(key, process.pid);
+    });
+    try { return await fn(); }
+    finally { this.db.prepare("DELETE FROM placements_in_flight WHERE tab=? AND holder=?").run(key, process.pid); }
+  }
+
+  async control(id, fn) {
+    const token = randomUUID();
+    const { worker } = this.transaction(() => {
+      const row = this.get(id);
+      if (row.token) throw new Error("Worker already has a control operation in progress");
+      this.db.prepare("UPDATE workers SET token=?, holder=?, rev=rev+1 WHERE id=?").run(token, process.pid, id);
+      return row;
+    });
+    const save = (value, { requireReport = false } = {}) => {
+      const body = JSON.stringify(value);
+      return this.checkpoint(value, () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1 WHERE id=? AND token=? AND body<>?")
+        .run(body, id, token, body), requireReport);
+    };
+    try { return await fn(worker, save); }
+    finally {
+      this.db.prepare("UPDATE workers SET token=NULL, holder=NULL, rev=rev+1 WHERE id=? AND token=?").run(id, token);
+    }
+  }
+}

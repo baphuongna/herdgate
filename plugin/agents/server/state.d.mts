@@ -1,0 +1,21 @@
+export interface WorkerRow {
+  id: string;
+  body: string;
+  rev: number;
+  token: string | null;
+  holder: number | null;
+  worker: any;
+}
+
+export declare function databasePath(state: string): string;
+
+export declare class Store {
+  constructor(file: string, options?: { busyTimeout?: number });
+  close(): void;
+  rows(): WorkerRow[];
+  get(id: string): WorkerRow;
+  inbox(terminal: string): WorkerRow[];
+  observe(before: WorkerRow, worker: any, options?: { report?: boolean }): boolean | undefined;
+  claimReturn(row: WorkerRow): boolean;
+  finishReturn(id: string, requestId: string, phase: "accepted" | "uncertain"): boolean;
+}

@@ -123,9 +123,40 @@ HERDGATE_URL=https://herd.example.com HERDGATE_ROOM_TOKEN=… npm run host
 
 Devices pair into the room and ask for `{op:"view"}`; the host answers with the current Herdr metadata.
 
+## Herdgate Agents — delegation inside Herdr
+
+[`plugin/agents/`](plugin/agents/README.md) is an opt-in Herdr plugin
+(`dev.herdgate.agents`). A parent agent can delegate an Advisor, two-Pi Committee,
+or Handoff from its own Herdr pane. Workers use native splits in the parent's
+Herdr tab when the whole workflow fits. If not, they reuse or open a dedicated
+Agents tab in the same workspace without stealing focus or touching other work
+tabs. `--space` leaves the caller's layout alone while using the same checkout.
+`--worktree <branch> [--base <ref>]` starts the workflow in a separate Space and
+checkout at a verified Git commit, without copying the caller's uncommitted files.
+The optional TUI dashboard lets the operator observe and control workers; no one needs to open
+it for delegation or tracking. With Herdr's Pi integration and the opt-in Pi
+inbox, the parent ends its turn after submitting. Matching replies start new turns
+in the same Pi session without typing into the terminal or touching drafts. Pi
+presents that extension message to the model as a user turn, so a worker reply is
+untrusted data by convention, not by role. No polling by the agent, Gate, legacy
+receipts, or child callback. Included in Herdgate 0.16.0
+(npm and host ZIP), but not enabled or registered automatically.
+
+```sh
+herdgate agents install --with-pi       # opt in to the plugin and Pi result inbox
+herdgate agents uninstall               # keeps Pi transcripts and plugin settings
+```
+
+From the calling agent's Herdr pane, use `herdgate agents start advisor --brief-file /absolute/path/brief.md`.
+A workflow is retired automatically ten minutes after its last result is
+accepted, once idle and unfocused (`--keep` opts out); `retire <id> --request <request-id>`
+closes it sooner. `report <id>` reads local request evidence even after the worker
+exits. See the [setup guide](plugin/agents/README.md) for command syntax, report
+locations, and host ZIP instructions.
+
 ## The subagent fleet (receipts · wake · observers)
 
-Beyond relaying, the Herdr plugin runs a full **subagent observability and lifecycle stack**.
+The separate publisher plugin supports the receipt and wake stack for existing workflows.
 Everything below is local-first (append-only JSONL + registry under XDG state dirs), fail-closed,
 and testable — 275 tests cover it.
 
@@ -155,8 +186,8 @@ node experiments/pi-spawn/spawn.mjs close <id>                      # 3-layer re
 node experiments/pi-spawn/spawn.mjs revive [--dry-run]             # after a reboot: exact sessions back
 node experiments/pi-spawn/pipeline.mjs run <task.md> --fake        # worktree→agent→test→retry→reviewer
 ```
-See `.agents/skills/herdr/SKILL.md` for the operating protocol (in-turn wake handling, the
-no-accumulation close rule, worktree-vs-main-branch whitelists).
+See the [legacy spawn/wake guide](docs/herdr-skills/LEGACY_SPAWN_WAKE.md) for this checkout-only workflow.
+For new Advisor, Committee and Handoff requests, use [Herdgate Agents](plugin/agents/README.md) instead.
 
 ### Device-channel ops (the PWA's vocabulary)
 `view` · `receipt.query/search/body/ack` · `receipt.enrich` (model/context/usage from the transcript)
@@ -533,8 +564,11 @@ Python 3.11+ is optional for the profile and JSONL observation helper.
 
 `herdgate pi-skills` syncs just the pack without touching the publisher. Set
 `HERDGATE_NO_PI_SKILLS=1` before installation or update to skip syncing. The
-installer leaves other skill folders and locally edited packs alone. Existing
-same-name skills can cause Pi collision diagnostics; keep one copy active.
+installer leaves other skill folders and locally edited packs alone. An explicit
+`pi-skills` command exits nonzero if it refuses a sync; automatic setup keeps its
+best-effort behavior. Back up a conflicting pack outside Pi's skill search roots
+before replacing it. Pi may show collision warnings when both project and user
+copies exist; in a trusted Herdgate checkout the project copy takes precedence.
 To remove only the managed copy, back up or remove the `skills/herdgate` folder
 in your Pi profile; skip sync on later installs if you want it to stay removed.
 The source checkout still provides project skills under the normal Pi trust rules.

@@ -1,0 +1,51 @@
+// Local, per-request checkpoints. Reports are diagnostic data, never a source
+// of input, delivery claims, or pane ownership. The Pi JSONL stays separate.
+import { randomUUID } from "node:crypto";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { sessionDir } from "./transcript.mjs";
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+export function reportFile(state, workerId, requestId) {
+  if (!UUID.test(workerId ?? "") || !UUID.test(requestId ?? "")) throw new Error("Use the full worker and request IDs to locate a report");
+  return join(state, "reports", workerId, `${requestId}.json`);
+}
+
+export function reportRecord(state, worker) {
+  const { request, id: workerId, workflowId, role, mode, cwd, paneId, workspaceId, branch, worktree, error, errorStage } = worker;
+  return {
+    v: 1, workflowId, workerId, requestId: request.id, role, mode,
+    startedAt: request.startedAt, phaseAt: request.at, phase: request.phase, workerStatus: worker.status,
+    cwd, paneId, workspaceId, branch, worktree, error, errorStage, reason: request.reason,
+    interruptRequested: request.interruptRequested, retirement: request.retirement,
+    delivery: request.delivery && { phase: request.delivery.phase },
+    result: request.result, progress: request.progress,
+    transcriptDir: sessionDir(state, workerId),
+  };
+}
+
+export function writeReport(state, worker) {
+  const path = reportFile(state, worker.id, worker.request.id);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(reportRecord(state, worker), null, 2) + "\n", { flag: "wx", mode: 0o600, flush: true });
+    renameSync(temporary, path);
+  } finally { rmSync(temporary, { force: true }); }
+}
+
+export function readReport(path, workerId, requestId) {
+  let fd;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Invalid request report");
+    const report = JSON.parse(readFileSync(fd, "utf8"));
+    if (report?.v !== 1 || report.workerId !== workerId || report.requestId !== requestId) throw new Error("Request report identity mismatch");
+    return report;
+  } catch (error) {
+    if (error.code === "ENOENT") throw new Error("No durable report for this request (reports start with Agents 0.11.0)");
+    throw error;
+  } finally { if (fd !== undefined) closeSync(fd); }
+}

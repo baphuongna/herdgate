@@ -61,6 +61,10 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     // The compiled cloud has to be IN the tarball: Node will not run the .ts entry from there.
     assert.ok(shipped.has("dist/cloud-runtime/cloud/main.js"), "the tarball carries the compiled cloud");
     assert.ok(shipped.has("dist/cloud-runtime/protocol/envelope.js"), "…with its compiled protocol");
+    const agentsHelp = execFileSync(process.execPath, [join(pkg, "bin", "herdgate.mjs"), "agents", "--help"], { cwd: stage, env, encoding: "utf8", timeout: 5000 });
+    assert.match(agentsHelp, /install \[--disabled\]/);
+    assert.match(agentsHelp, /uninstall/);
+    assert.match(agentsHelp, /start <advisor\|committee\|handoff> --brief-file/);
     for (const page of ["admin.html", "admin.js", "admin.css", "admin-model.js", "sw.js", "push-decision.js", "e2e.js", "app.webmanifest"]) {
       assert.ok(shipped.has(`src/web/${page}`), `the tarball carries src/web/${page}`);
     }

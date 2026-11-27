@@ -6,10 +6,12 @@ DIR=$(cd "$(dirname "$0")/.." && pwd)
 DEST=${1:-"$DIR/src/web/herdgate-host.zip"}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-mkdir -p "$OUT/host/mod/herdgate" "$OUT/host/plugin/server" "$OUT/host/windows" "$OUT/host/templates"
+mkdir -p "$OUT/host/mod/herdgate" "$OUT/host/plugin/server" "$OUT/host/plugin/agents/server" "$OUT/host/windows" "$OUT/host/templates"
 cp "$DIR/app-mod/herdgate/"{main.js,mod.json,herdgate.svg} "$OUT/host/mod/herdgate/"
 cp "$DIR/plugin/herdr-plugin.toml" "$OUT/host/plugin/"
 cp "$DIR/plugin/server/"*.mjs "$OUT/host/plugin/server/"
+cp "$DIR/plugin/agents/"{herdr-plugin.toml,README.md} "$OUT/host/plugin/agents/"
+cp "$DIR/plugin/agents/server/"*.mjs "$OUT/host/plugin/agents/server/"
 cp "$DIR/windows/"*.mjs "$OUT/host/windows/"
 cp "$DIR/templates/herdgate-via.mjs" "$OUT/host/templates/"
 cp "$DIR/dist-readme.md" "$OUT/host/README.md"

@@ -12,7 +12,7 @@ import { homedir, hostname } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { listClouds, manageCloud, resolveCloud } from "./cloud-config.mjs";
-import { trySyncPiSkills } from "./pi-skills.mjs";
+import { syncPiSkills, trySyncPiSkills } from "./pi-skills.mjs";
 import { readConfig } from "../plugin/server/common.mjs";
 import { withLatest } from "../windows/npm-update.mjs";
 import { windowsNode } from "../windows/node-runtime.mjs";
@@ -24,6 +24,9 @@ const help = `herdgate — every machine, one herd
 
   herdgate install [--no-path]        Install the persistent Windows command (no publisher restart).
   herdgate pi-skills                   Sync the bundled skills into your Pi profile.
+  herdgate agents install [--disabled] [--with-pi] | uninstall
+      Add or remove the optional Herdr TUI plugin without changing the publisher.
+  herdgate agents --help               Delegate from the calling Herdr pane; dashboard optional.
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
@@ -281,8 +284,8 @@ function runNode(file, args, env = process.env) {
 /** A long-running node child that must die with this process. `runNode` blocks in spawnSync,
  *  which cannot forward a signal: a SIGTERM to `cloud serve` killed only this wrapper and left
  *  the gate running with no parent (found by test/npm-pack-boot.test.ts, 2026-11-25). */
-async function runNodeAttached(file, args, env = process.env) {
-  const child = spawn(process.execPath, [file, ...args], { env, stdio: "inherit", shell: false, windowsHide: true });
+async function runNodeAttached(file, args, env = process.env, nodeArgs = []) {
+  const child = spawn(process.execPath, [...nodeArgs, file, ...args], { env, stdio: "inherit", shell: false, windowsHide: true });
   const forward = (signal) => () => {
     if (child.exitCode === null && child.signalCode === null) child.kill(signal);
   };
@@ -579,7 +582,8 @@ try {
   if (cmd === "setup-host") {
     setupHost();
     trySyncPiSkills();
-  } else if (cmd === "pi-skills" && !args.length) trySyncPiSkills();
+  } else if (cmd === "pi-skills" && !args.length) syncPiSkills();
+  else if (cmd === "agents") await runNodeAttached(join(ROOT, "plugin", "agents", "server", "index.mjs"), args, process.env, ["--disable-warning=ExperimentalWarning"]);
   else if (cmd === "cloud" && args.length === 1 && args[0] === "serve") {
     // The compiled cloud first: an npm install lives under node_modules, where Node refuses to
     // strip TypeScript (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING). The .ts entry still serves

@@ -38,7 +38,7 @@ const digest = files => {
 };
 const readPack = root => piSkillFiles.map(name => [name, readFileSync(join(root, name))]);
 
-function syncPiSkills() {
+export function syncPiSkills() {
   if (process.env.HERDGATE_NO_PI_SKILLS === '1' || !stat(source)) return;
   const home = homedir();
   const override = process.env.PI_CODING_AGENT_DIR;

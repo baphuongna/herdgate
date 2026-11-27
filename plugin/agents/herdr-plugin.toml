@@ -1,0 +1,77 @@
+id = "dev.herdgate.agents"
+name = "Herdgate Agents"
+version = "0.11.0"
+min_herdr_version = "0.9.5"
+description = "Start, observe and control Advisor, Committee and Handoff workers in Herdr. No agent reporting protocol or Gate required."
+platforms = ["linux", "macos", "windows"]
+
+[[actions]]
+id = "open"
+title = "Herdgate Agents: manage subagents"
+contexts = ["workspace"]
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "open"]
+
+[[actions]]
+id = "advisor"
+title = "Herdgate Agents: new Advisor"
+contexts = ["workspace"]
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "advisor"]
+
+[[actions]]
+id = "committee"
+title = "Herdgate Agents: new Committee"
+contexts = ["workspace"]
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "committee"]
+
+[[actions]]
+id = "handoff"
+title = "Herdgate Agents: new Handoff"
+contexts = ["workspace"]
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "handoff"]
+
+# Internal bootstrap for callers already in a Herdr pane. Publishes the
+# state path supplied by Herdr, never opens UI or starts a worker.
+[[actions]]
+id = "prepare"
+title = "Herdgate Agents: initialize session"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "prepare"]
+
+# Catch completions that came in while the dispatch lease was held.
+[[actions]]
+id = "inbox-scan"
+title = "Herdgate Agents: reconcile pending results"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "inbox-scan"]
+
+[[panes]]
+id = "control"
+title = "Herdgate Agents"
+placement = "popup"
+width = "90%"
+height = "80%"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "panel"]
+
+# Reconcile existing records and pending returns, never start a worker at boot.
+[[startup]]
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "startup"]
+
+# Reconcile results on worker or parent lifecycle events. Only registered
+# results may be returned; the hooks never start workers or replay tasks.
+[[events]]
+on = "pane.agent_status_changed"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "event"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "event"]
+
+[[events]]
+on = "pane.moved"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "event"]
+
+[[events]]
+on = "pane.exited"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "event"]
+
+[[events]]
+on = "pane.closed"
+command = ["node", "--disable-warning=ExperimentalWarning", "server/index.mjs", "event"]

@@ -86,6 +86,7 @@ Cài ZIP không tự migrate hay nâng cấp máy nhà, Gate hoặc VPS.
     mod/herdgate/          → copy vào mods/ của herdr-app
     plugin/server/*.mjs    → publisher (mod tự spawn bằng node)
     plugin/herdr-plugin.toml → nếu bạn dùng herdr TUI thay vì app
+    plugin/agents/        → plugin tùy chọn; `node plugin/agents/server/index.mjs install --with-pi` hoặc `uninstall` (xem README riêng)
     windows/               → bộ cài và CLI publisher Windows
     templates/herdgate-via.mjs → cầu SSH qua WSS/443
 

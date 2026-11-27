@@ -100,7 +100,12 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     assert.ok(cloudFiles.includes(`${cloudName}/runtime/cloud/ssh-tcp-edge.js`));
     assert.ok(cloudFiles.includes(`${cloudName}/package-lock.json`));
     assert.ok(npmFiles.includes('package/.agents/skills/herdr/SKILL.md'));
-    assert.ok(run(out, 'unzip', '-Z1', hostZip).split('\n').includes('templates/herdgate-via.mjs'));
+    const hostFiles = run(out, 'unzip', '-Z1', hostZip).split('\n');
+    assert.ok(hostFiles.includes('templates/herdgate-via.mjs'));
+    for (const file of ['herdr-plugin.toml', 'README.md', 'server/index.mjs', 'server/install.mjs', 'server/delegate.mjs', 'server/pi-inbox.mjs', 'server/return.mjs', 'server/layout.mjs', 'server/control.mjs', 'server/herdr.mjs', 'server/state.mjs', 'server/panel.mjs', 'server/transcript.mjs', 'server/report.mjs', 'server/config.mjs', 'server/lifecycle.mjs']) {
+      assert.ok(hostFiles.includes(`plugin/agents/${file}`), `host ZIP carries Agents ${file}`);
+      assert.ok(npmFiles.includes(`package/plugin/agents/${file}`), `npm carries Agents ${file}`);
+    }
     for (const file of [...cloudFiles, ...npmFiles]) {
       assert.doesNotMatch(file, /\/(?:\.env|owner-token|state\.json|vapid\.json|ssh_host_ed25519\.json|node_modules|herdgate-win-[^/]+|[^/]+\.tgz)(?:\/|$)/);
     }

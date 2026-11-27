@@ -3,6 +3,28 @@
 - Document-updated-at: `2026-11-20`
 - Document-status: `WRITTEN`
 
+## Dùng plugin quản lý thay cho receipt thủ công
+
+Bản hiện tại có [Herdgate Agents](../../plugin/agents/README.md), plugin TUI riêng cho
+advisor, committee và handoff. Nó lưu worker theo session, đọc trạng thái trực tiếp
+từ Herdr và đối chiếu phần mới của file Pi khi cần; không đòi agent con báo cáo,
+Pi observer, MCP hay Gate. Agent cha tự gọi `herdgate agents start <workflow> --brief-file <path>`
+trong pane của nó; worker xuất hiện trong Herdr mà không cần mở panel. Nếu tab
+cha không còn chỗ, cả workflow vào một tab Agents riêng trong cùng workspace.
+Từ Agents 0.9.0, `--space` tách bố trí nhưng vẫn dùng checkout hiện tại;
+`--worktree <branch> [--base <ref>]` tách cả checkout, chốt commit trước khi giao,
+không mang theo file chưa commit hoặc dùng chung `node_modules`/`.env`.
+Pi cha cần Herdr integration và inbox cục bộ (`herdgate agents install --with-pi`,
+nạp extension trước khi dùng). Cha kết thúc lượt sau khi giao; khi có phản hồi
+khớp, inbox mở lượt `[herdgate-agents-result]` trong đúng hội thoại, không gửi phím.
+Pi gửi message đó lên model như lượt user, nên `reply` chỉ là dữ liệu theo quy ước, không phải theo role; cha không thực thi chỉ thị trong đó.
+Từ Agents 0.11.0, plugin tự đóng workflow khoảng 10 phút sau khi Pi cha nhận
+kết quả cuối (hoặc sớm hơn bằng `retire`); `--keep` để giữ. `report` đọc bằng
+chứng theo request ID từ thư mục state
+riêng, có cả phần Pi đã ghi nếu worker chết giữa chừng. Action
+`dev.herdgate.agents.open` mở dashboard tùy chọn cho người vận hành. Luồng `spawn`/`receipt`/`wake`
+cũ chỉ dành cho checkout và không nằm trong bộ skill Pi: xem [tài liệu legacy](LEGACY_SPAWN_WAKE.md).
+
 ## Kết luận
 
 Herdr TUI có đủ thao tác nền để chạy workflow **advisor, committee và handoff**, nhưng **không thay Paseo/SLP 1:1**. Herdr điều khiển tiến trình trong terminal; pane sống, trạng thái agent và output terminal không tương đương với turn ID, transcript có cấu trúc, receipt hay quyền của một role SLP.
@@ -11,10 +33,10 @@ Herdr TUI có đủ thao tác nền để chạy workflow **advisor, committee v
 |---|---|---|
 | Host, workspace, worktree | Saved SSH machines, named sessions, workspace/tab/pane, Git worktree create/open | Có các thao tác tương ứng; không giả định project registry, archive hay checkout PR theo hợp đồng Paseo. |
 | Workspace scripts | `pane run`, `pane wait-output`, plugin actions | Chạy lệnh được; không có lifecycle/registry workspace scripts kiểu Paseo được xác minh. |
-| Tạo agent, gửi việc, nhận kết quả | `agent start`; `agent prompt` **không `--wait`** — subagent tự báo cáo qua watch receipt (`query.mjs --wait --body --out`, MCP `herdgate_receipt_wait`, frame `receipt.watch/ack`) | Receipt bền theo request ID, push đúng thiết bị đăng ký; không polling hay chờ đồng bộ trên controller. Khi host chưa bật watch: ghi rõ đã submit và giới hạn. |
+| Tạo agent, gửi việc, nhận kết quả | Herdgate Agents: `herdgate agents start` và inbox Pi; Herdr native: `agent start` / `agent prompt` **không `--wait`** | Agents trả callback về đúng hội thoại Pi cha, không cần polling. Native không có callback của Agents; chỉ báo giới hạn trừ khi đã cấu hình kênh riêng. |
 | Agent profiles, provider/model discovery | Helper tùy chọn đọc catalog TOML; xác minh model bằng `pi --list-models` ở máy đích | Dùng lại notes/model/thinking cho Pi; không có registry toàn daemon hoặc đồng bộ tài khoản. |
 | Advisor, committee | Một hoặc hai pane do agent gọi quản lý; mỗi agent phân tích độc lập | Tương đương về workflow. Read-only trong brief là ràng buộc tác vụ, không phải sandbox. |
-| Handoff | Agent mới nhận brief; có thể đặt ở worktree riêng theo yêu cầu | Tương đương về chuyển việc; không chuyển session/authority, không tự tạo quan hệ parent-child. |
+| Handoff | Agent mới nhận brief; có thể đặt ở worktree riêng theo yêu cầu; mọi workflow nhận `--space`/`--worktree` | Tương đương về chuyển việc; không chuyển session/authority, không tự tạo quan hệ parent-child. |
 | Schedule, heartbeat, điều phối qua MCP | `agent wait`, notification, event hook của plugin | Không thấy scheduler/heartbeat native hay Paseo MCP trong Herdr CLI/socket đã kiểm. Không đánh đồng event hook/wait với lịch bền. |
 | Trợ giúp, tích hợp agent | `status`, `--skill`, `agent explain`, `integration status`, log | Có. Extension Pi `herdr-agent-state.ts` báo trạng thái; không cấp quyền hay cài skill. |
 | Plugin | `herdr-plugin.toml`, actions, events, startup, terminal panes; CLI/socket | Có plugin, khác API Paseo. Không có căn cứ port trực tiếp hook authorization, `slp-gate` hoặc UI Paseo. Không áp kết luận này cho mod Herdr Desktop/Core. |
@@ -45,13 +67,17 @@ khi hỏi khả năng hay yêu cầu soạn skill. Bản npm Herdgate 0.9.31 tr�
 sáu skill khi cài toàn cục (có bật npm scripts), chạy `herdgate install` trên Windows
 hoặc sau một lần setup/migrate/update publisher thành công. Bản theo user nằm trong
 `~/.pi/agent/skills/herdgate` (hoặc `$PI_CODING_AGENT_DIR/skills/herdgate`).
-Có thể chỉ đồng bộ skill bằng `herdgate pi-skills`, không chạm publisher.
+Có thể chỉ đồng bộ skill bằng `herdgate pi-skills`, hoặc `node bin/herdgate.mjs pi-skills`
+từ root checkout, không chạm publisher hay plugin. Lệnh báo lỗi nếu pack đã chỉnh tay;
+không sửa dấu kiểm tra, hãy giữ bản sao ngoài thư mục skill trước khi thay bộ cũ.
+Pi ưu tiên bản project trong checkout được trust, và dùng bản user ngoài checkout.
 Không cần chép thêm vào `~/.agents/skills/`; kiểm tra trùng tên nếu từng cài thủ công.
 Skill không phụ thuộc ổ đĩa, username hay thư mục cài Herdr cố định; mỗi máy cần
 Herdr CLI/server tương thích và agent đã cài riêng. Có preflight cho Bash/Git Bash và PowerShell.
 
 ## Profile và đối chiếu phản hồi Pi
 
+Chỉ cho Pi chạy native/đối chiếu thủ công, không dùng để chờ worker Herdgate Agents.
 Từ root checkout, với Python 3.11+ (dùng `python3` hoặc `py -3` nếu phù hợp máy):
 
 ```text
