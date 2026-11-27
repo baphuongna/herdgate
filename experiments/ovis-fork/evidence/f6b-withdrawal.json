@@ -1,0 +1,19 @@
+{
+  "schema": "herdgate.evidence/1",
+  "phase": "F6b withdrawal: saved-machine preview and TUI entry removed",
+  "date": "2026-11-27",
+  "revision": "53af2a287",
+  "reverted": ["d720686", "37d9498", "ebc4b0b"],
+  "kept": "the two Linux probe fixes in plugin/server/herdr-ssh.mjs",
+  "tree_vs_b315c9e83": { "files": 2, "paths": ["docs/specs/2026-11-27-herdgate-native-remote.md", "plugin/server/herdr-ssh.mjs"] },
+  "gates": {
+    "suite_offline_bwrap": { "tests": 608, "pass": 597, "fail": 6, "skip": 5, "failures": "five need npm pack or a writable HOME (sandbox), one is the pre-existing agents-plugin-e2e advisor timeout" },
+    "rerun_outside_sandbox": { "tests": 66, "pass": 61, "fail": 0, "skip": 5 },
+    "smoke_isolated_unit": {"checks":19,"pass":19},
+    "public_domain_chrome_and_node": {"gating":22,"pass":22,"counts":{"savedMachines":1,"enabledSavedMachines":1},"error":null}
+  },
+  "image": { "dist_matches_fork_manifest": true, "dist_same_as_b315c9e83_image": true, "tracked_files_match_commit": true, "production_deps_installed_from_lockfile": true },
+  "deploy": { "pin": "ebc4b0b52 -> 53af2a287", "grant_dropin_removed": "20-remote-review.conf", "restarted_units": ["herdgate-frontend.service"],
+    "gate_and_tunnel_unchanged": true, "health": "ready/drive", "remote_grant_env_count": 0 },
+  "main": { "fast_forward": true, "wip_preserved": true, "pushed": false }
+}
