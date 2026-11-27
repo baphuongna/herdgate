@@ -1,13 +1,12 @@
 {
   "phase": "F4b browser audit",
-  "at": "2026-11-27T00:59:33.327Z",
-  "chrome": "/usr/bin/google-chrome",
+  "chromeFound": true,
   "cases": {
     "delayed": {
       "hook": true,
       "capability": "unknown",
-      "invocations": [],
-      "cdpRequests": [],
+      "invocations": 0,
+      "cdpRequests": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -15,11 +14,11 @@
         "signInButtons": 0,
         "hubCard": false,
         "settingsLockedNote": false,
-        "noAccountsHint": true,
+        "noAccountsHint": false,
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": null
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -30,8 +29,8 @@
     "failed": {
       "hook": true,
       "capability": "unknown",
-      "invocations": [],
-      "cdpRequests": [],
+      "invocations": 0,
+      "cdpRequests": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -39,11 +38,11 @@
         "signInButtons": 0,
         "hubCard": false,
         "settingsLockedNote": false,
-        "noAccountsHint": true,
+        "noAccountsHint": false,
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": null
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -54,8 +53,8 @@
     "notFound": {
       "hook": true,
       "capability": "unknown",
-      "invocations": [],
-      "cdpRequests": [],
+      "invocations": 0,
+      "cdpRequests": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -63,11 +62,11 @@
         "signInButtons": 0,
         "hubCard": false,
         "settingsLockedNote": false,
-        "noAccountsHint": true,
+        "noAccountsHint": false,
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": null
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -78,8 +77,8 @@
     "locked": {
       "hook": true,
       "capability": "locked",
-      "invocations": [],
-      "cdpRequests": [],
+      "invocations": 0,
+      "cdpRequests": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": true,
@@ -91,7 +90,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on."
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -102,36 +101,10 @@
     "unlocked": {
       "hook": true,
       "capability": "unlocked",
-      "invocations": [
-        "GET /api/cliproxy"
-      ],
-      "cdpRequests": [
-        "GET /api/cliproxy"
-      ],
-      "apiRoutes": [
-        "GET /api/agent-catalog",
-        "GET /api/cliproxy",
-        "GET /api/fs/favicon",
-        "GET /api/health",
-        "GET /api/health",
-        "GET /api/herdgate/fork",
-        "GET /api/herdgate/fork",
-        "GET /api/herdgate/fork",
-        "GET /api/herdr-ui",
-        "GET /api/integrations",
-        "GET /api/machines",
-        "GET /api/memory",
-        "GET /api/pane/scroll",
-        "GET /api/pane/scroll",
-        "GET /api/pane/scroll",
-        "GET /api/pane/scroll",
-        "GET /api/pane/scroll",
-        "GET /api/preferences",
-        "GET /api/usage",
-        "GET /api/usage",
-        "GET /api/usage/statusline",
-        "GET /api/worktree/list"
-      ],
+      "invocations": 1,
+      "cdpRequests": 1,
+      "hubStatusAsked": true,
+      "usageReportAsked": true,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -143,7 +116,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": null
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -155,53 +128,25 @@
       "hook": true,
       "capability": "locked",
       "history": [
-        [
-          "unknown",
-          1795741259310
-        ],
-        [
-          "unlocked",
-          1795741259913
-        ],
-        [
-          "unknown",
-          1795741259932
-        ],
-        [
-          "unlocked",
-          1795741259964
-        ],
-        [
-          "unknown",
-          1795741269996
-        ],
-        [
-          "locked",
-          1795741276055
-        ],
-        [
-          "unknown",
-          1795741279063
-        ],
-        [
-          "locked",
-          1795741279073
-        ]
+        "unknown",
+        "unlocked",
+        "unknown",
+        "unlocked",
+        "unknown",
+        "locked",
+        "unknown",
+        "locked"
       ],
+      "transition": true,
       "dialogOpen": true,
       "dialogGone": true,
-      "invocationsBefore": 2,
-      "invocations": [
-        "GET /api/cliproxy",
-        "GET /api/usage/login"
-      ],
-      "newInvocations": [],
-      "cdpBefore": 2,
-      "cdpRequests": [
-        "GET /api/cliproxy",
-        "GET /api/usage/login"
-      ],
-      "newCdpRequests": [],
+      "held": true,
+      "lateAnswerDiscarded": true,
+      "invocations": 2,
+      "invocationsNew": 0,
+      "cdpRequests": 2,
+      "cdpRequestsNew": 0,
+      "prefixStable": true,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": true,
@@ -213,7 +158,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteText": "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on."
+        "noteMatches": true
       },
       "surfaces": {
         "settings": true,
@@ -224,28 +169,16 @@
         "settings": true,
         "agentsPage": true,
         "guide": true
-      },
-      "transition": false
+      }
     }
   },
   "endpoint": {
     "inPage": "locked",
-    "drive": {
-      "fork": "herdgate",
-      "usage_vendors": "locked"
-    },
-    "watch": {
-      "fork": "herdgate",
-      "usage_vendors": "locked"
-    },
-    "unlocked": {
-      "fork": "herdgate",
-      "usage_vendors": "unlocked"
-    },
-    "restarted": {
-      "fork": "herdgate",
-      "usage_vendors": "locked"
-    }
+    "drive": "locked",
+    "watch": "locked",
+    "unlocked": "unlocked",
+    "restarted": "locked",
+    "fork": true
   },
   "noteLocales": {
     "en": true,
@@ -255,43 +188,60 @@
   },
   "selfTest": [
     {
-      "name": "inventory: the eight locked paths and their children are the locked surface, query or not; the report, the status line, neighbours and assets are not",
+      "name": "inventory",
       "ok": true
     },
     {
-      "name": "verdict: one locally blocked invocation — recorded at apiFetch's entry, refused before it is sent — fails every quiet case",
+      "name": "worker-counted",
       "ok": true
     },
     {
-      "name": "verdict: one server-blocked request — seen by CDP on its way to the server — fails every quiet case",
+      "name": "local-invocation-fails",
       "ok": true
     },
     {
-      "name": "verdict: a quiet case with a vendor control drawn fails",
+      "name": "cdp-request-fails",
       "ok": true
     },
     {
-      "name": "verdict: the locked case needs both notes with the exact scoped text",
+      "name": "vendor-control-fails",
       "ok": true
     },
     {
-      "name": "verdict: the unlocked case needs the upstream controls and the upstream requests",
+      "name": "capability-fails",
       "ok": true
     },
     {
-      "name": "verdict: the restart case fails on a new invocation or a new CDP request after the transition, or a dialog left open",
+      "name": "surfaces-fail",
       "ok": true
     },
     {
-      "name": "verdict: a case not run leaves the audit incomplete, never passed",
+      "name": "locked-notes-fail",
       "ok": true
     },
     {
-      "name": "verdict: a record without defect passes, and the self-test's own checks count",
+      "name": "unlocked-controls-fail",
+      "ok": true
+    },
+    {
+      "name": "restart-observations-fail",
+      "ok": true
+    },
+    {
+      "name": "endpoint-locales-fail",
+      "ok": true
+    },
+    {
+      "name": "incomplete-not-passed",
+      "ok": true
+    },
+    {
+      "name": "clean-record-passes",
       "ok": true
     }
   ],
   "abortAt": null,
+  "errored": false,
   "cleanup": true,
   "verdict": "passed"
 }

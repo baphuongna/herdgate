@@ -249,6 +249,45 @@ console.log(JSON.stringify({ afterAsk, lost, held, noAsk, discarded, back }));`;
   assert.deepEqual(answer["back"], { fetches: 2, capability: "unlocked" });
 });
 
+test("usage vendor hook: the health poll's first boot_id answers, the identity change re-asks, and the ask stays askable", { skip: bunAvailable(), timeout: 120_000 }, (t) => {
+  const script = `
+globalThis.__HERDGATE_FORK__ = true;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { createElement, act } = await import(${JSON.stringify(pathToFileURL(join(image, "node_modules/react")).href)});
+const TestRenderer = (await import(${JSON.stringify(pathToFileURL(join(image, "node_modules/react-test-renderer")).href)})).default;
+const fork = await import(${JSON.stringify(pathToFileURL(join(image, "src/lib/fork.ts")).href)});
+const { useUsageVendorsConnection } = await import(${JSON.stringify(pathToFileURL(join(image, "src/lib/usageVendors.ts")).href)});
+let fetches = 0;
+const body = { fork: "herdgate", usage_vendors: "locked" };
+globalThis.fetch = () => { fetches++; return Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })); };
+let connected = true, bootId = null;
+function Probe() { useUsageVendorsConnection({ connected, bootId }); return null; }
+let renderer;
+await act(async () => { renderer = TestRenderer.create(createElement(Probe)); });
+const mount = { fetches, capability: fork.usageVendors() };
+bootId = "b1";
+await act(async () => { renderer.update(createElement(Probe)); });
+const healthArrived = { fetches, capability: fork.usageVendors(), askable: fork.usageVendorsAskable() };
+connected = false;
+await act(async () => { renderer.update(createElement(Probe)); });
+const lost = { fetches, capability: fork.usageVendors() };
+connected = true;
+await act(async () => { renderer.update(createElement(Probe)); });
+const back = { fetches, capability: fork.usageVendors() };
+console.log(JSON.stringify({ mount, healthArrived, lost, back }));`;
+  const run = lane(t, {}, script);
+  assert.equal(run.status, 0, run.stderr);
+  const answer = JSON.parse(run.stdout.trim()) as Record<string, Json>;
+  // mount, connected before the first health answer: the ask leaves and settles
+  assert.deepEqual(answer["mount"], { fetches: 1, capability: "locked" });
+  // the health poll's first boot_id is an identity change, not a lost connection: the mount ask is voided, a fresh
+  // ask leaves at once and settles — the store stays askable (an earlier build marked it offline here and never recovered)
+  assert.deepEqual(answer["healthArrived"], { fetches: 2, capability: "locked", askable: true });
+  // a real lost connection still loses the capability and holds the ask
+  assert.deepEqual(answer["lost"], { fetches: 2, capability: "unknown" });
+  assert.deepEqual(answer["back"], { fetches: 3, capability: "locked" });
+});
+
 // ---------------------------------------------------------------------------------------------
 // The fork server itself: booted the way the supervisor starts it, asked directly with the signed proxy header
 // ---------------------------------------------------------------------------------------------

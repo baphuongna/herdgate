@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api-request-id.ts";
-import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAskable, usageVendorsAttempt, usageVendorsReachable, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
+import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAskable, usageVendorsAttempt, usageVendorsLost, usageVendorsReachable, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
 
 /**
  * The page's ask of the fork server for its Usage vendor lock (spec 2026-11-27-ovis-usage-vendors-lock.md, App
@@ -42,20 +42,18 @@ export function useUsageVendors(): UsageVendorsCapability {
 
 /** The page's own wiring of the store: the ask at mount, and the loss of the server it asked. */
 export function useUsageVendorsConnection({ connected, bootId }: { connected: boolean; bootId: string | null }): void {
-  useEffect(() => {
-    if (!HERDGATE_FORK) return;
-    refreshUsageVendors();
-  }, []);
   // a lost connection says nothing about the lock, but the server behind it may be another one: unknown at once, and
   // no ask leaves and no answer settles until the connection is back (usageVendorsReachable holds both), when the ask
-  // begins again — before any vendor control or request is allowed
+  // begins again — before any vendor control or request is allowed. The server's identity changing while connected is
+  // not a lost connection: the ask begins again at once, with the old one's answer voided — the health poll's first
+  // answer arriving is one such change (bootId null to real), so the mount ask must not be left as the only one.
   const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!HERDGATE_FORK) return;
     usageVendorsReachable(connected);
     if (!connected) return;
-    if (seen.current === undefined) { seen.current = bootId; return; }
-    if (seen.current !== bootId) { seen.current = bootId; usageVendorsReachable(false); }
+    if (seen.current === undefined) seen.current = bootId;
+    else if (seen.current !== bootId) { seen.current = bootId; usageVendorsLost(); }
     refreshUsageVendors();
   }, [connected, bootId]);
 }
