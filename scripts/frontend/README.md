@@ -27,14 +27,29 @@ node scripts/frontend/f3-browser.mjs                     # F3: the fork's app in
 node scripts/frontend/f3-legacy-state.mjs                # F3: the server alone under strace on seeded legacy canaries
 node scripts/frontend/f3-projection.mjs                  # F3: the image without relay/ and site/ boots and serves
 node scripts/frontend/f3-evidence.mjs                    # F3: counts-only index of the above into f3-cloud-cut.json
+node scripts/frontend/f4b-browser.mjs                     # F4b: the fork's app in Chrome under the usage vendor lock
 ```
+
+## The usage vendor lock (F4b)
+
+`HERDGATE_FRONTEND_USAGE_VENDORS` = `off` (default) | `on` is the Herdgate supervisor's
+setting (`src/frontend/config.ts`): `on` puts exactly `HERDGATE_FORK_USAGE_VENDORS=1` into
+the Ovis child's env, `off` never does, anything else refuses to start the frontend. The
+fork server latches it once at boot (`server/fork.ts`): locked builds no provider, no Hub
+client and no sign-in service, answers the eight vendor routes `403 usage_vendors_locked`
+for every method before auth, and reports `{ providers: [], vendors: "locked" }` on
+`/api/usage`; the app learns the state from `GET /api/herdgate/fork` and renders no vendor
+control while it is not `unlocked`. `herdgate frontend status --json` reports
+`usage_vendors: "off" | "on"`. `node scripts/frontend/f4b-browser.mjs` audits the app's
+gating in Chrome (spec E8).
 
 ## Two lanes (F3)
 
-The vendor image carries patches `frontend/patches/0001`–`0006` (`frontend/UPSTREAM.md`;
+The vendor image carries patches `frontend/patches/0001`–`0007` (`frontend/UPSTREAM.md`;
 0004 and 0005 came out of review round 1: the app's gate and sign-in capture, and a
 test-only environment for one upstream bridge test; 0006 out of review round 2: the build id
-covering the worker and riding in index.html, and the hosted relay shell retired whole).
+covering the worker and riding in index.html, and the hosted relay shell retired whole;
+0007 the usage vendor lock of F4b above).
 **Pristine/reference lane**: `--reference` builds the untouched pin and checks
 `frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
 *server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
