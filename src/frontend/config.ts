@@ -12,6 +12,13 @@ export const PROXY_SECRET_FILE_ENV = "HERDGATE_PROXY_SECRET_FILE"; // Path only;
  *  environment, before any startup service or data discovery; never taken from the supervisor's own environment, a request
  *  header or the browser. The fork server refuses to start without it. */
 export const FORK_MARKER = "ovis-local-only";
+/** The Ovis fork's Usage vendor setting (docs/specs/2026-11-27-ovis-usage-vendors-lock.md): `on` puts exactly
+ *  `HERDGATE_FORK_USAGE_VENDORS=1` into the child's environment, `off` (the default, and the only safe default) never
+ *  does, so the fork server latches the Usage feature's vendor access locked and answers its routes 403. The value is
+ *  the operator's alone: the passthrough list above never carries a `HERDGATE_FORK_*` name, so a stray
+ *  `HERDGATE_FORK_USAGE_VENDORS=1` in this process's own environment changes nothing. */
+export const USAGE_VENDORS_ENV = "HERDGATE_FRONTEND_USAGE_VENDORS";
+export const USAGE_VENDORS_MARKER = "1";
 
 export interface FrontendConfig {
   ovisDir: string;
@@ -23,6 +30,8 @@ export interface FrontendConfig {
   publicHost?: string;
   role: "watch" | "drive";
   localLogin: boolean;
+  /** the operator's Usage vendor setting, latched into the child's environment at launch (USAGE_VENDORS_ENV) */
+  usageVendors: "off" | "on";
   childEnv: NodeJS.ProcessEnv;
 }
 
@@ -41,6 +50,8 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   if (role !== "drive" && role !== "watch") throw new Error("HERDGATE_FRONTEND_ROLE must be drive or watch");
   const localLogin = env.HERDGATE_FRONTEND_LOCAL_LOGIN ?? "0";
   if (localLogin !== "0" && localLogin !== "1") throw new Error("HERDGATE_FRONTEND_LOCAL_LOGIN must be 0 or 1");
+  const usageVendors = env[USAGE_VENDORS_ENV] ?? "off";
+  if (usageVendors !== "off" && usageVendors !== "on") throw new Error(`${USAGE_VENDORS_ENV} must be off or on`);
   const proxyPort = port("HERDGATE_FRONTEND_PORT", 41280);
   const ovisPort = port("HERDGATE_FRONTEND_OVIS_PORT", 7391);
   if (proxyPort !== 0 && proxyPort === ovisPort) throw new Error("Herdgate frontend and Ovis need distinct ports");
@@ -50,11 +61,13 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   for (const key of CHILD_ENV) if (env[key] !== undefined) childEnv[key] = env[key];
   childEnv.HOME ||= homedir();
   Object.assign(childEnv, { HOST: "127.0.0.1", PORT: String(ovisPort), OVIS_STATE_DIR: ovisStateDir, OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1", HERDGATE_FORK: FORK_MARKER });
+  // the Usage vendor lock, latched by the fork server at boot: exactly the marker when on, never set when off
+  if (usageVendors === "on") childEnv.HERDGATE_FORK_USAGE_VENDORS = USAGE_VENDORS_MARKER;
   if (env.HERDGATE_FRONTEND_REVISION !== undefined) childEnv.OVIS_REVISION = env.HERDGATE_FRONTEND_REVISION;
   return {
     ovisDir: resolve(env.HERDGATE_FRONTEND_OVIS_DIR || join(PACKAGE, "frontend", "ovis")), stateDir, ovisStateDir,
     bun: resolve(env.HERDGATE_FRONTEND_BUN || join(env.HOME || homedir(), ".cache", "herdgate-console-toolchain", "bun-bin", "bun")),
-    port: proxyPort, ovisPort, role, localLogin: localLogin === "1",
+    port: proxyPort, ovisPort, role, localLogin: localLogin === "1", usageVendors,
     publicHost: env.HERDGATE_FRONTEND_PUBLIC_HOST ? validatePublicHost(env.HERDGATE_FRONTEND_PUBLIC_HOST) : undefined, childEnv,
   };
 }

@@ -55,6 +55,21 @@ is bounded per client (10 per 10 minutes) and globally (256 pending). Matching l
 `e2e-host.json` in backups; on a key-change warning verify the identity with the host
 admin rather than clearing browser data. Noise does not cover the separate SSH leg.
 
+## The local Ovis frontend (Herdgate's fork)
+
+`herdgate frontend` (unit template `templates/herdgate-frontend.service`) runs the
+pinned Ovis fork behind a loopback proxy. `HERDGATE_FRONTEND_ROLE`, `HERDGATE_FRONTEND_PUBLIC_HOST`
+and `HERDGATE_FRONTEND_LOCAL_LOGIN` shape access as before. The fork's **Usage vendor
+access is off by default**: with `HERDGATE_FRONTEND_USAGE_VENDORS` unset (or `off`),
+the Ovis child latches the Usage feature locked at boot — no subscription sign-in is
+read, no usage provider or Hub is called, and the vendor routes (`/api/usage/login*`,
+`/api/usage/accounts`, `/api/cliproxy*`) answer `403 usage_vendors_locked`. Set
+`HERDGATE_FRONTEND_USAGE_VENDORS=on` to give the child exactly
+`HERDGATE_FORK_USAGE_VENDORS=1` and restore upstream Usage behavior; any other value
+refuses to start. `herdgate frontend status --json` reports `usage_vendors: "off" | "on"`
+from the running service. The setting lives in the supervisor's environment alone: a
+`HERDGATE_FORK_*` value in the manager's own environment is never passed through.
+
 ## Source checkout behind cloudflared
 
 If you are developing or already run from the checkout, bind the cloud to
