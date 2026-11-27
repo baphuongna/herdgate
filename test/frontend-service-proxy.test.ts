@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request, type IncomingMessage } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
@@ -312,7 +313,11 @@ test("login page has standalone CSP, browser form works, logout closes authentic
   const login = await f.hit("/herdgate/login");
   assert.equal(login.status, 200);
   assert.match(login.body, /<form[^>]*action="\/herdgate\/login"/);
-  assert.match(String(login.headers["content-security-policy"] ?? ""), /default-src 'none'.*form-action 'self'/);
+  const css = /<style>([\s\S]+?)<\/style>/.exec(login.body)?.[1];
+  assert.ok(css, "the login card styles are self-contained");
+  const hash = createHash("sha256").update(css).digest("base64");
+  assert.equal(login.headers["content-security-policy"], `default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-${hash}'`);
+  assert.equal(login.headers["x-frame-options"], "DENY");
   assert.equal(login.headers["cache-control"], "no-store");
   // Native form navigation with no-referrer serializes Origin as null.
   assert.equal(login.headers["referrer-policy"], "same-origin");
@@ -329,6 +334,43 @@ test("login page has standalone CSP, browser form works, logout closes authentic
   await closed;
   assert.equal((await f.hit("/herdgate/session", { cookie })).status, 401);
   assert.equal((await f.hit("/herdgate/unknown", { cookie })).status, 404);
+});
+
+test("form errors stay in the login card without echoing the submitted code; JSON and Origin rules are unchanged", async (t) => {
+  const f = await fixture(t, { publicHost });
+  const origin = `https://${publicHost}`;
+  const form = { host: publicHost, origin, "content-type": "application/x-www-form-urlencoded" };
+  const invalid = "invalid-fixture-code";
+  const failed = await f.hit("/herdgate/login", form, "POST", `code=${invalid}`);
+  const login = await f.hit("/herdgate/login", { host: publicHost });
+  assert.equal(failed.status, 401);
+  assert.match(String(failed.headers["content-type"]), /^text\/html/);
+  assert.equal(failed.headers["cache-control"], "no-store");
+  assert.equal(failed.headers["referrer-policy"], "same-origin");
+  assert.equal(failed.headers["content-security-policy"], login.headers["content-security-policy"]);
+  assert.equal(failed.headers["set-cookie"], undefined);
+  assert.match(failed.body, /role="alert"[^>]*>That code is invalid or expired\./);
+  assert.match(failed.body, /aria-describedby="login-error" aria-invalid="true"/);
+  assert.equal(failed.body.includes(invalid), false);
+  const badOrigin = await f.hit("/herdgate/login", { ...form, origin: "null" }, "POST", `code=${invalid}`);
+  assert.equal(badOrigin.status, 403);
+  assert.equal(JSON.parse(badOrigin.body).error.code, "invalid_origin");
+
+  const api = { ...form, "content-type": "application/json" };
+  const badJsonLogin = await f.hit("/herdgate/login", api, "POST", JSON.stringify({ code: invalid }));
+  assert.equal(badJsonLogin.status, 401);
+  assert.equal(JSON.parse(badJsonLogin.body).error.code, "invalid_code");
+  for (let attempt = 0; attempt < 8; attempt++) {
+    assert.equal((await f.hit("/herdgate/login", form, "POST", `code=${invalid}`)).status, 401);
+  }
+  const limited = await f.hit("/herdgate/login", form, "POST", `code=${invalid}`);
+  assert.equal(limited.status, 429);
+  assert.match(limited.body, /role="alert"[^>]*>Too many sign-in attempts\./);
+  assert.doesNotMatch(limited.body, /<input[^>]*aria-invalid="true"/);
+  const limitedApi = await f.hit("/herdgate/login", api, "POST", JSON.stringify({ code: invalid }));
+  assert.equal(limitedApi.status, 429);
+  assert.equal(JSON.parse(limitedApi.body).error.code, "login_rate_limited");
+  assert.equal(f.calls(), 0);
 });
 
 test("ordinary local navigation starts a cookie-backed WS without a login code", async (t) => {

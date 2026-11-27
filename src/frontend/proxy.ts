@@ -1,18 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP, type AddressInfo, type Socket } from "node:net";
 import { forwardHttp, forwardUpgrade, rejectUpgrade, upstreamHeaders } from "./forward.ts";
+import { LOGIN_CSP, loginPage } from "./login-page.ts";
 import { SAVED_MACHINE_CATALOG_PATH, type SavedMachine } from "./machine-catalog.ts";
 import { COOKIE, PUBLIC_COOKIE, HttpFault, WATCHDOG_INTERVAL_MS, createSessions, sessionCookie, sessionPairValue, type SessionTtl } from "./session.ts";
 
 const MAX_LOGIN_BYTES = 16 * 1024;
-const LOGIN_CSP = "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const LOGIN_PAGE = `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Herdgate sign in</title><h1>Herdgate sign in</h1>
-<p>Run <code>herdgate frontend login</code> on the server for a one-time code.</p>
-<form method="post" action="/herdgate/login">
-<label>One-time code <input name="code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="64" required></label>
-<button>Sign in</button></form></html>`;
 
 export interface ProxyOptions {
   port: number;
@@ -57,10 +50,15 @@ function fault(res: ServerResponse, error: unknown) {
   json(res, err.status, { error: { code: err.code, message: err.message } });
 }
 
-async function loginBody(req: IncomingMessage) {
-  const mime = req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
-  const form = mime === "application/x-www-form-urlencoded";
-  if (!form && mime !== "application/json") throw new HttpFault(415, "unsupported_media_type", "Use a login form or application/json");
+function sendLoginPage(res: ServerResponse, status: number, error?: Parameters<typeof loginPage>[0]) {
+  localHeaders(res);
+  // A native form POST under no-referrer sends Origin: null. Keep the
+  // same-origin check intact and still withhold referrers cross-origin.
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "content-security-policy": LOGIN_CSP, "x-frame-options": "DENY" }).end(loginPage(error));
+}
+
+async function loginBody(req: IncomingMessage, form: boolean) {
   const tooLarge = () => new HttpFault(413, "request_too_large", "Login body exceeds 16 KiB");
   if (Number(req.headers["content-length"]) > MAX_LOGIN_BYTES) throw tooLarge();
   const body = await new Promise<string>((resolve, reject) => {
@@ -75,11 +73,11 @@ async function loginBody(req: IncomingMessage) {
     req.once("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.once("error", () => reject(new HttpFault(400, "invalid_request", "Login body could not be read")));
   });
-  if (form) return { form, code: new URLSearchParams(body).get("code") };
+  if (form) return new URLSearchParams(body).get("code");
   try {
     const payload: unknown = JSON.parse(body);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error();
-    return { form, code: "code" in payload ? payload.code : undefined };
+    return "code" in payload ? payload.code : undefined;
   } catch { throw new HttpFault(400, "invalid_json", "Expected a JSON object"); }
 }
 
@@ -127,20 +125,26 @@ export async function startProxy(options: ProxyOptions) {
       return json(res, runtime.status === "ready" ? 200 : 503, { ...runtime, role });
     }
     if (path === "/herdgate/login" && req.method === "GET") {
-      localHeaders(res);
-      // A native form POST under no-referrer sends Origin: null. Keep the
-      // same-origin check intact and still withhold referrers cross-origin.
-      res.setHeader("Referrer-Policy", "same-origin");
-      return res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": LOGIN_CSP, "x-frame-options": "DENY" }).end(LOGIN_PAGE);
+      return sendLoginPage(res, 200);
     }
     if (path === "/herdgate/login" && req.method === "POST") {
       if (!c.originPresent) throw invalidOrigin();
-      if (c.isPublic) {
-        const supplied = req.headers["cf-connecting-ip"];
-        sessions.budget(typeof supplied === "string" && isIP(supplied) ? supplied : req.socket.remoteAddress ?? "loopback");
+      const mime = req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
+      const form = mime === "application/x-www-form-urlencoded";
+      let token: string;
+      try {
+        if (c.isPublic) {
+          const supplied = req.headers["cf-connecting-ip"];
+          sessions.budget(typeof supplied === "string" && isIP(supplied) ? supplied : req.socket.remoteAddress ?? "loopback");
+        }
+        if (!form && mime !== "application/json") throw new HttpFault(415, "unsupported_media_type", "Use a login form or application/json");
+        token = sessions.redeem(await loginBody(req, form), c.authority);
+      } catch (error) {
+        if (!form || !(error instanceof HttpFault) || (error.code !== "invalid_code" && error.code !== "login_rate_limited")) throw error;
+        req.resume();
+        return sendLoginPage(res, error.status, error.code);
       }
-      const { form, code } = await loginBody(req);
-      res.setHeader("Set-Cookie", sessionCookie(c.isPublic, sessions.redeem(code, c.authority)));
+      res.setHeader("Set-Cookie", sessionCookie(c.isPublic, token));
       if (form) return redirect(res, "/");
       return json(res, 200, { authenticated: true, role });
     }
