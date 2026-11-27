@@ -31,6 +31,7 @@ import { worktreesStartHere } from "./lib/repositoryWorkspaces.ts";
 import { UnsentTextDialog } from "./components/UnsentText.tsx";
 import { useUnsentRecovery } from "./lib/useUnsentRecovery.ts";
 import { HERDGATE_FORK } from "./lib/fork.ts";
+import { useUsageVendorsConnection } from "./lib/usageVendors.ts";
 import { sessionHistoryAgent, sessionHistoryListAgent, sessionHistorySourcePane } from "./lib/sessionHistory.ts";
 import { usePreferencesSync } from "./lib/preferencesSync.ts";
 import { setTabLabelLearning, settleTabLabels, subscribeTabLabels } from "./lib/tabLabels.ts";
@@ -349,6 +350,10 @@ export function App() {
   }, []);
   usePairFromAddress({ locked, pairCode, auth, consumePairCode, onPaired, loadHealth });
   const { snapshotRequests, recovery, reorderCoordinator, load, scheduleRefetch, onRosterStream, rosterConnection } = useRosterLoader({ locked, healthFailing: localFreshness === "unknown" || localFreshness === "unavailable", rosterIn, setMachines, setMachineRosterLoaded, setError, setLocked, loadHealth, lockedRef, refetchTimer });
+  // Herdgate's fork (src/lib/usageVendors.ts): the Usage vendor capability follows the server this page talks to — the
+  // ask at mount, unknown at once when the roster connection is lost, and asked again when it returns or the boot id
+  // names another server (a restart under an open page may have latched another value)
+  useUsageVendorsConnection({ connected: rosterConnection === null, bootId: shownHealth?.web_ui?.boot_id ?? null });
 
   const { dropIn, chime, onRoster, onPaneStatus, onPaneExited } = useAlertSignals({ settings, selectionRef, drawerOpenRef: inbox.coveredRef, splitRef, splitShownRef, machinesRef, alertsRef, alertsOnRef, pushOnRef, statusRef, turnStartRef, lastTurnRef, alertSoundRef });
 

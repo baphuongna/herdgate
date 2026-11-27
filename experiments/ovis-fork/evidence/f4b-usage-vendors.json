@@ -1,0 +1,283 @@
+{
+  "phase": "F4b browser audit",
+  "chromeFound": true,
+  "cases": {
+    "delayed": {
+      "hook": true,
+      "capability": "unknown",
+      "invocations": 0,
+      "cdpRequests": 0,
+      "workerFailures": 0,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": false,
+        "addAccountButtons": 0,
+        "signInButtons": 0,
+        "hubCard": false,
+        "settingsLockedNote": false,
+        "noAccountsHint": false,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": null
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    },
+    "failed": {
+      "hook": true,
+      "capability": "unknown",
+      "invocations": 0,
+      "cdpRequests": 0,
+      "workerFailures": 0,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": false,
+        "addAccountButtons": 0,
+        "signInButtons": 0,
+        "hubCard": false,
+        "settingsLockedNote": false,
+        "noAccountsHint": false,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": null
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    },
+    "notFound": {
+      "hook": true,
+      "capability": "unknown",
+      "invocations": 0,
+      "cdpRequests": 0,
+      "workerFailures": 0,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": false,
+        "addAccountButtons": 0,
+        "signInButtons": 0,
+        "hubCard": false,
+        "settingsLockedNote": false,
+        "noAccountsHint": false,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": null
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    },
+    "locked": {
+      "hook": true,
+      "capability": "locked",
+      "invocations": 0,
+      "cdpRequests": 0,
+      "workerFailures": 0,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": true,
+        "addAccountButtons": 0,
+        "signInButtons": 0,
+        "hubCard": false,
+        "settingsLockedNote": true,
+        "noAccountsHint": false,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": true
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    },
+    "unlocked": {
+      "hook": true,
+      "capability": "unlocked",
+      "invocations": 1,
+      "cdpRequests": 1,
+      "workerFailures": 0,
+      "hubStatusAsked": true,
+      "usageReportAsked": true,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": false,
+        "addAccountButtons": 1,
+        "signInButtons": 1,
+        "hubCard": false,
+        "settingsLockedNote": false,
+        "noAccountsHint": true,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": null
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    },
+    "restart": {
+      "hook": true,
+      "capability": "locked",
+      "history": [
+        "unknown",
+        "unlocked",
+        "unknown",
+        "unlocked",
+        "unknown",
+        "locked",
+        "unknown",
+        "locked"
+      ],
+      "workerFailures": 0,
+      "transition": true,
+      "dialogOpen": true,
+      "dialogGone": true,
+      "heldCapability": true,
+      "heldProviderList": true,
+      "staleCapabilityDelivered": true,
+      "staleCapabilityDiscarded": true,
+      "providerListDelivered": false,
+      "providerListCanceled": true,
+      "providerListIgnored": true,
+      "invocations": 2,
+      "invocationsNew": 0,
+      "cdpRequests": 2,
+      "cdpRequestsNew": 0,
+      "prefixStable": true,
+      "controls": {
+        "usageMeters": 0,
+        "usageLockedNote": true,
+        "addAccountButtons": 0,
+        "signInButtons": 0,
+        "hubCard": false,
+        "settingsLockedNote": true,
+        "noAccountsHint": false,
+        "accountDialog": false,
+        "setupSignInLinks": 0,
+        "signInDialog": false,
+        "noteMatches": true
+      },
+      "surfaces": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": false
+      },
+      "surfacesAfter": {
+        "settings": true,
+        "agentsPage": true,
+        "guide": true
+      }
+    }
+  },
+  "endpoint": {
+    "inPage": "locked",
+    "drive": "locked",
+    "watch": "locked",
+    "unlocked": "unlocked",
+    "restarted": "locked",
+    "fork": true
+  },
+  "noteLocales": {
+    "en": true,
+    "ja": true,
+    "ko": true,
+    "zh": true
+  },
+  "selfTest": [
+    {
+      "name": "inventory",
+      "ok": true
+    },
+    {
+      "name": "worker-counted",
+      "ok": true
+    },
+    {
+      "name": "local-invocation-fails",
+      "ok": true
+    },
+    {
+      "name": "cdp-request-fails",
+      "ok": true
+    },
+    {
+      "name": "vendor-control-fails",
+      "ok": true
+    },
+    {
+      "name": "capability-fails",
+      "ok": true
+    },
+    {
+      "name": "surfaces-fail",
+      "ok": true
+    },
+    {
+      "name": "locked-notes-fail",
+      "ok": true
+    },
+    {
+      "name": "unlocked-controls-fail",
+      "ok": true
+    },
+    {
+      "name": "restart-observations-fail",
+      "ok": true
+    },
+    {
+      "name": "endpoint-locales-fail",
+      "ok": true
+    },
+    {
+      "name": "worker-instrumentation-fails",
+      "ok": true
+    },
+    {
+      "name": "accounts-hint-fails",
+      "ok": true
+    },
+    {
+      "name": "transition-slicing",
+      "ok": true
+    },
+    {
+      "name": "stale-delivery-classes",
+      "ok": true
+    },
+    {
+      "name": "note-mismatch-sticky",
+      "ok": true
+    },
+    {
+      "name": "incomplete-not-passed",
+      "ok": true
+    },
+    {
+      "name": "clean-record-passes",
+      "ok": true
+    }
+  ],
+  "abortAt": null,
+  "errored": false,
+  "cleanup": true,
+  "verdict": "passed",
+  "workerControl": {
+    "requests": 1,
+    "byWorker": 1,
+    "workerFailures": 0
+  }
+}

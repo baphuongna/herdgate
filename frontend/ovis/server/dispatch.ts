@@ -17,7 +17,7 @@ import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts
 import { handleSeenRequest, type SeenStore } from "./seen.ts";
 import { openTailscaleApp, remoteAccess, serveTailscale, tailscaleBinary, type TailnetNode } from "./tailscale.ts";
 import { handleTailnetNodeRequest, tailnetNodeGate, type TailnetNodes } from "./tailnet-nodes.ts";
-import { forkLane, removedRoute } from "./fork.ts";
+import { forkLane, herdgateForkAnswer, lockedUsageReport, lockedUsageRoute, removedRoute, usageVendorsLocked } from "./fork.ts";
 import { TAILSCALE_CONTROLS } from "./dispatch-routes.ts";
 import { badRequest, errorResponse, jsonResponse, readJsonObject, setRequestRoute, wordedHeaders, wordHerdrFailures } from "./http.ts";
 import { requestOrigin, serveStatic } from "./static.ts";
@@ -234,6 +234,10 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
   // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
   const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin, jsonResponse });
   if (removed !== null) return removed;
+  // and, under the same precedence, the Usage vendor lock (server/fork.ts, spec 2026-11-27): the locked surface answers
+  // 403 usage_vendors_locked for every method — non-canonical 404 first, then this, then the origin, role and auth checks
+  const lockedUsage = lockedUsageRoute(request, new URL(request.url).pathname, forkLane(), usageVendorsLocked(), { jsonResponse });
+  if (lockedUsage !== null) return lockedUsage;
   const url = new URL(request.url);
   let { pathname } = url;
   const relayPeer = ctx.peer.kind === "relay" ? ctx.peer.device : undefined;
@@ -765,7 +769,22 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
 
   if (pathname === "/api/system") { setRequestRoute(pathname); return handleSystemRequest(request, ctx.services.systemSampler); }
   if (pathname === USER_FONTS_PATH || pathname.startsWith(`${USER_FONTS_PATH}/`)) return handleUserFontsRequest(request, pathname, ctx.services.fontsDir, url.search);
-  if (pathname === "/api/usage") { setRequestRoute(pathname); return handleUsageRequest(request, url, ctx.services.usageAccounts); }
+  // Herdgate's fork lane alone: the identity the app asks for at run time to learn the Usage vendor lock
+  // (server/fork.ts, spec 2026-11-27 App behavior). Readable by every authenticated caller, both roles; changes nothing.
+  if (pathname === "/api/herdgate/fork") {
+    // the fork lane alone: the pristine lane never answers it, and falls through to the pin's own 404
+    if (forkLane() === "herdgate") {
+      setRequestRoute(pathname);
+      if (request.method !== "GET") return jsonResponse({ error: { code: "method_not_allowed", message: "Use GET /api/herdgate/fork" } }, 405, { allow: "GET" });
+      return herdgateForkAnswer(jsonResponse, usageVendorsLocked());
+    }
+  }
+  if (pathname === "/api/usage") {
+    setRequestRoute(pathname);
+    // locked (server/fork.ts): the report names the lock and lists nothing; unlocked keeps the upstream answer
+    if (usageVendorsLocked() === true) return lockedUsageReport(request, jsonResponse);
+    return handleUsageRequest(request, url, ctx.services.usageAccounts);
+  }
   if (pathname === "/api/usage/accounts") { setRequestRoute(pathname); return ctx.services.usageAccounts.handle(request); }
   // on or off only: the server decides what is installed and where (server/statusline-install.ts)
   if (pathname === "/api/usage/statusline") { setRequestRoute(pathname); return handleStatuslineRequest(request, usage); }

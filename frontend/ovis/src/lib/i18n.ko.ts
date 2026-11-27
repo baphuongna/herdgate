@@ -578,6 +578,7 @@ const BASE: Record<string, string> = {
   "Weekly": "주간",
   "Open terminal": "터미널 열기",
   "Sign in to {agent}": "{agent}에 로그인",
+  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "이 호스트에서는 벤더 사용량이 잠겨 있습니다. 관리자가 켜기 전까지 Usage 기능은 구독 로그인을 읽지 않고 사용량 프로바이더에 요청하지 않습니다.",
   "Approve": "승인",
   "Devices waiting for approval": "승인을 기다리는 기기",
   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name}에서 릴레이로 연결하려고 합니다. 그 화면에 다음 숫자가 보일 때만 승인하세요:",

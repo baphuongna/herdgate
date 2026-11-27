@@ -7,7 +7,8 @@ import { HttpFault, WATCHDOG_INTERVAL_MS, isToken } from "./session.ts";
 const MAX_LINE = 4096;
 const CONTROL_TIMEOUT_MS = 1_000;
 type Command = "login" | "status";
-type Status = { status: "starting" | "ready" | "degraded" | "stopped"; address?: string; restarts?: number; role?: "drive" | "watch"; sessions?: number; reason?: string };
+/** `usage_vendors`: the running service's latched Usage vendor setting (src/frontend/config.ts); a stopped reply carries none. */
+type Status = { status: "starting" | "ready" | "degraded" | "stopped"; address?: string; restarts?: number; role?: "drive" | "watch"; usage_vendors?: "off" | "on"; sessions?: number; reason?: string };
 type Reply = { ok: true; status: Status } | { ok: true; code: string } | { ok: false; code: string };
 
 function controlPath(dir: string) {

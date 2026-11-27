@@ -111,6 +111,7 @@ import type { VoiceConfigUpdate, VoiceStatus } from "../../shared/voice.ts";
 import { MAX_ATTACHMENT_BYTES } from "../../shared/attachments.ts";
 import { uploadableImage } from "./composerImageMime.ts";
 import { t } from "./i18n.ts";
+import { usageVendorsRefusal } from "./fork.ts";
 import { chatReadDeadlineMs, withChatReadDeadline } from "./chatReadDeadline.ts";
 import { movingHerdrFocus } from "./followFocus.ts";
 import { observeWaitingClock, waitingKey } from "./sentWaiting.ts";
@@ -142,7 +143,12 @@ export async function sendUsageLoginCode(request: UsageLoginCode): Promise<void>
 /** A handoff must see a failure rather than start beside it. */
 export async function cancelUsageLogin(login: string): Promise<void> {
   const url = "/api/usage/login/cancel";
-  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-herdr-machine": "1" }, body: JSON.stringify({ login }), keepalive: true });
+  // Herdgate's fork (src/lib/fork.ts): this one goes out with keepalive rather than through apiFetch, so the lock's
+  // own boundary is asked here — while the capability is not unlocked the cleanup request is not sent at all
+  const init = { method: "POST", headers: { "content-type": "application/json", "x-herdr-machine": "1" }, body: JSON.stringify({ login }), keepalive: true } as RequestInit;
+  const locked = usageVendorsRefusal(url, init);
+  if (locked !== null) return;
+  const response = await fetch(url, init);
   if (!response.ok) throw await errorFrom(url, response);
 }
 

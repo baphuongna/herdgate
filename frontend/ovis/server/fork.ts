@@ -33,6 +33,8 @@ import type { DeviceStore } from "./devices.ts";
 import type { JoinNotices } from "./join-notices.ts";
 import type { TailnetNodes as TailnetNodesClass } from "./tailnet-nodes.ts";
 import type { HerdrProfileState } from "./herdr-profile-state.ts";
+import type { CLIProxyService } from "./cliproxy.ts";
+import type { UsageLoginService } from "./usage-login.ts";
 
 export type ForkLane = "herdgate" | "pristine";
 
@@ -72,21 +74,50 @@ export function forkProfile(env: NodeJS.ProcessEnv): ForkLane {
   throw new ForkRefusal(`HERDGATE_FORK=${JSON.stringify(marker)} does not name this build's profile: it must be exactly ${FORK_MARKER}, so no server was started.`);
 }
 
-let latched: ForkLane | undefined;
+/**
+ * Whether the Usage feature may touch vendor sign-ins (spec 2026-11-27-ovis-usage-vendors-lock.md). `HERDGATE_FORK_USAGE_VENDORS`
+ * is set by the Herdgate supervisor alone, from `HERDGATE_FRONTEND_USAGE_VENDORS`: absent locks the vendor access, exactly `1`
+ * unlocks it, any other value (empty included) is a refused start — the same rule as the fork marker. The pristine test lane
+ * ignores the marker: it runs upstream behavior and never sets it. Like the lane, the answer is a property of this host
+ * deployment, latched once: the browser, a request header or a mid-run environment change cannot turn it on or off.
+ */
+export type UsageVendors = "locked" | "unlocked";
+
+export function usageVendorsProfile(env: NodeJS.ProcessEnv, lane: ForkLane): UsageVendors {
+  if (lane !== "herdgate") return "unlocked";
+  const marker = env["HERDGATE_FORK_USAGE_VENDORS"];
+  if (marker === undefined) return "locked";
+  if (marker === "1") return "unlocked";
+  throw new ForkRefusal(`HERDGATE_FORK_USAGE_VENDORS=${JSON.stringify(marker)} does not name this build's Usage vendor setting: it must be exactly 1 (HERDGATE_FRONTEND_USAGE_VENDORS=on) or absent (off), so no server was started.`);
+}
+
+let latched: { lane: ForkLane; usageVendors: UsageVendors } | undefined;
 
 /**
  * The profile this process runs, decided once. The environment is read on the first call alone and the answer stands
  * for the life of the process: a marker cleared or changed afterwards changes nothing (no cloud path reopens, and a
- * pristine process never becomes the fork), so nothing may re-read the environment to find its lane.
+ * pristine process never becomes the fork), so nothing may re-read the environment to find its lane. The Usage vendor
+ * setting is latched in the same read: a marker changed afterwards reopens no vendor path either.
  */
 export function decideForkLane(env: NodeJS.ProcessEnv = process.env): ForkLane {
-  if (latched === undefined) latched = forkProfile(env);
-  return latched;
+  if (latched === undefined) {
+    const lane = forkProfile(env);
+    latched = { lane, usageVendors: usageVendorsProfile(env, lane) };
+  }
+  return latched.lane;
 }
 
 /** The latched profile; undefined before `decideForkLane` (a library caller, or a test that builds its own context). */
 export function forkLane(): ForkLane | undefined {
-  return latched;
+  return latched?.lane;
+}
+
+/**
+ * The latched Usage vendor setting: `true` only under the fork lane with the marker absent. Undefined before
+ * `decideForkLane`, as `forkLane` is; false in the pristine lane, which runs the Usage feature as upstream does.
+ */
+export function usageVendorsLocked(): boolean | undefined {
+  return latched === undefined ? undefined : latched.lane === "herdgate" && latched.usageVendors === "locked";
 }
 
 /** The cloud services and remote-PC options `createServer` does not take under the profile: one is a refused start. */
@@ -94,6 +125,9 @@ const CLOUD_OPTIONS = ["relay", "accountService", "updates", "herdrUpdate", "her
   "portal", "telemetry", "lanHttps", "registerBridge", "herdrProfiles", "siblingStateDir", "tailnet", "tailscaleOwner", "tailscaleServeOnly", "tailscaleBinary",
   "tailnetPcs", "sshCandidates", "relayPcSocket", "relayPcDirectSocket", "pcUpdateTimings", "bridgeOnly", "desktopOwner", "accountOpensAll",
   "accountAddRelayMs", "accountListAddPollMs", "accountListMemberWaitMs", "pushLoopbackHttp"] as const;
+
+/** The Usage vendor services `createServer` does not take under the locked setting (spec 2026-11-27, item 1). */
+const USAGE_OPTIONS = ["usage", "usageLogin", "cliProxy"] as const;
 
 /** `createServer`'s first act: the profile, then (under it) that nothing asks for a cloud service. Before any read. */
 export function forkEntry(options: Record<string, unknown>, env: NodeJS.ProcessEnv = process.env): ForkLane {
@@ -104,6 +138,15 @@ export function forkEntry(options: Record<string, unknown>, env: NodeJS.ProcessE
       const value = options[key];
       const present = value !== undefined && value !== null && value !== false;
       if (present) throw new ForkRefusal(`createServer(${key}) asks for a cloud or remote-PC service, which the Herdgate local-only profile does not have: no server was started.`);
+    }
+    // spec 2026-11-27 (usage vendor lock) item 1: no injectable bypass. Under the locked setting a test double or a
+    // configured Hub handed to createServer is a refused start, exactly as a cloud service is; unlocked keeps upstream
+    // injection, as upstream's own tests need it.
+    if (usageVendorsLocked() === true) {
+      for (const key of USAGE_OPTIONS) {
+        const value = options[key];
+        if (value !== undefined && value !== null) throw new ForkRefusal(`createServer(${key}) asks for a Usage vendor service, which the locked usage vendor setting does not allow: no server was started.`);
+      }
     }
   }
   return lane;
@@ -119,11 +162,8 @@ type Surface<T> = { [K in keyof T]: T[K] };
  * A stand-in for an instance of the class whose prototype it proxies: `surface` is all it answers for. Every other
  * member (read, call or write) throws, so a retained path that reaches for a cloud operation fails where it stands.
  */
-function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string): T {
+function absentAs<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string, refuse: (key: string | symbol) => never): T {
   const prototype = ctor.prototype as T;
-  const refuse = (key: string | symbol): never => {
-    throw new RemovedInHerdgate(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
-  };
   return new Proxy(prototype, {
     get(target, key) {
       if (!Object.hasOwn(surface, key)) return refuse(key);
@@ -136,6 +176,12 @@ function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: 
     getPrototypeOf: () => prototype,
     ownKeys: () => Reflect.ownKeys(surface),
     getOwnPropertyDescriptor: (_target, key) => (Object.hasOwn(surface, key) ? { enumerable: true, configurable: true, writable: false, value: (surface as Record<string | symbol, unknown>)[key] } : undefined),
+  });
+}
+
+function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string): T {
+  return absentAs(ctor, surface, name, (key): never => {
+    throw new RemovedInHerdgate(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
   });
 }
 
@@ -288,6 +334,65 @@ export function absentHerdrProfileState<C extends { new (...args: never[]): Herd
   return absent(HerdrProfileState, {} as Surface<Partial<HerdrProfileState>>, "profileState");
 }
 
+// ---------------------------------------------------------------------------------------------
+// The Usage vendor services under the locked setting (spec 2026-11-27-ovis-usage-vendors-lock.md, item 3)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A member of a Usage vendor service the lock keeps out: loud, never a quiet success. The real `CLIProxyService` reads
+ * `cliproxy.json` (a management key) in its constructor and the real `UsageLoginService` spawns CLIs and connects to
+ * vendors, so under the lock neither is constructed: whatever would reach one of those members fails where it stands.
+ */
+export class LockedUsageVendor extends Error {
+  readonly member: string;
+  constructor(member: string) {
+    super(`${member} is locked on this host: this Ovis server runs with the Usage feature's vendor access off (HERDGATE_FRONTEND_USAGE_VENDORS), so no Hub client, vendor sign-in or provider read exists in it`);
+    this.name = "LockedUsageVendor";
+    this.member = member;
+  }
+}
+
+const lockedUsageRefuse = (name: string) => (key: string | symbol): never => {
+  throw new LockedUsageVendor(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
+};
+
+/**
+ * The Hub client's inert stand-in. Retained callers (index.ts's hidden-account wiring and preference listeners) touch
+ * `hiddenChanged`, `hiddenUnsaved` and `skipAccounts` alone: they change nothing here. Every other member — the status,
+ * save, check and remove of the Hub, `call`, `report`, `invalidate` — would read `cliproxy.json`, connect to the Hub or
+ * list its accounts, so it throws `LockedUsageVendor` instead of pretending the Hub answered.
+ */
+export type CliProxySurface = Pick<CLIProxyService, "hiddenChanged" | "hiddenUnsaved" | "skipAccounts">;
+export function absentCliProxy<C extends { new (...args: never[]): CLIProxyService }>(CLIProxy: C): CLIProxyService {
+  const surface: CliProxySurface = {
+    // no Hub is configured here and none is asked: nothing to tell the usage report about
+    hiddenChanged: nothing,
+    hiddenUnsaved: () => false,
+    skipAccounts: nothing,
+  };
+  return absentAs(CLIProxy, surface, "cliProxy", lockedUsageRefuse("cliProxy"));
+}
+
+/**
+ * The vendor sign-in service's inert stand-in. Retained callers touch its lifecycle alone: `persistTo`, the
+ * `onLoginEnded` listener, `stopAll` on shutdown, and `ended`/`settled`/`changed` from the status hub's pane-ended path
+ * (no sign-in ever runs here, so `ended` names no provider and the waits resolve at once). `handle` and `handlePrompt`
+ * — the routes that start, follow and type into vendor sign-ins — throw `LockedUsageVendor`; the route guard answers
+ * those paths before dispatch ever reaches them.
+ */
+export type UsageLoginSurface = Pick<UsageLoginService, "persistTo" | "onLoginEnded" | "stopAll" | "ended" | "settled" | "changed">;
+export function absentUsageLogin<C extends { new (...args: never[]): UsageLoginService }>(UsageLogin: C): UsageLoginService {
+  const surface: UsageLoginSurface = {
+    persistTo: nothing,
+    onLoginEnded: nothing,
+    stopAll: () => Promise.resolve(),
+    ended: () => undefined,
+    settled: () => Promise.resolve(),
+    changed: () => Promise.resolve(),
+  };
+  return absentAs(UsageLogin, surface, "usageLogin", lockedUsageRefuse("usageLogin"));
+}
+
 
 // ---------------------------------------------------------------------------------------------
 // The removal guard
@@ -390,6 +495,61 @@ export function removedRoute(request: Request, pathname: string, lane: ForkLane 
 
 function removed(method: string, pathname: string, json: GuardRules["jsonResponse"]): Response {
   return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay and hosted shell, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The usage vendor lock's routes (spec 2026-11-27-ovis-usage-vendors-lock.md, items 4 and 5)
+// ---------------------------------------------------------------------------------------------
+
+/** The fork server's error code for the locked Usage vendor surface, as the app and the tests read it. */
+export const USAGE_VENDORS_LOCKED_CODE = "usage_vendors_locked";
+
+/**
+ * The Usage surface the lock keeps closed: the vendor sign-in routes and their dialog's prompt/code/cancel, the
+ * account list (a POST restores and a DELETE removes an account whose credentials the same files hold), and the Hub's
+ * routes whole (`/api/cliproxy` and everything under it). Segment boundaries only, as the retired set is judged:
+ * `/api/usage`, `/api/usage/statusline` and `/api/cliproxyx` are not in it.
+ */
+const LOCKED_USAGE_PREFIXES = ["/api/usage/login", "/api/cliproxy"] as const;
+const LOCKED_USAGE_PATHS = ["/api/usage/accounts"] as const;
+
+export function lockedUsagePath(pathname: string): boolean {
+  if ((LOCKED_USAGE_PATHS as readonly string[]).includes(pathname)) return true;
+  return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/**
+ * Spec item 4. Under the fork lane with the lock on, the locked surface answers 403 `usage_vendors_locked`, no-store,
+ * for every method (HEAD and OPTIONS included) — `GET /api/usage/accounts`, which upstream answers 405 with `Allow`
+ * when unlocked, is answered by the guard here, not by the method rule. Precedence, as for the retired routes: a
+ * non-canonical spelling is the existing `not_found` 404 first, then this guard, and only then the origin, role and
+ * auth checks for whatever is not locked. The answer is the same for every caller of this server; through Herdgate's
+ * proxy the proxy's own refusals come first, as they do today. Unlocked, or the pristine lane: upstream behavior (null).
+ */
+export function lockedUsageRoute(request: Request, pathname: string, lane: ForkLane | undefined, locked: boolean | undefined, rules: GuardRules): Response | null {
+  if (lane !== "herdgate" || locked !== true) return null;
+  if (!pathname.startsWith("/api/")) return null;
+  // an empty segment or an encoded separator is no route (upstream's not_found), before any 403: as under /api/ above
+  const nonCanonical = rules.nonCanonicalPath ?? nonCanonicalPath;
+  if (nonCanonical(pathname)) return rules.jsonResponse({ error: { code: "not_found", message: "not found" } }, 404);
+  if (!lockedUsagePath(pathname)) return null;
+  const method = request.method.toUpperCase();
+  return rules.jsonResponse({ error: { code: USAGE_VENDORS_LOCKED_CODE, message: `${method} ${pathname} is locked on this host: the Usage feature's vendor access is off (HERDGATE_FRONTEND_USAGE_VENDORS), so no vendor sign-in, account change or Hub request is answered.` } }, 403, { "cache-control": "no-store" });
+}
+
+/**
+ * Spec item 5. `GET /api/usage[?refresh=1]` under the lock: the report names the lock and lists nothing, no-store, and
+ * no `missing_commands` (no provider was asked). The method rule stays upstream's (405 with `Allow` for anything but
+ * GET); the status-line route is not this one and keeps its upstream answer entirely.
+ */
+export function lockedUsageReport(request: Request, json: GuardRules["jsonResponse"]): Response {
+  if (request.method !== "GET") return json({ error: { code: "method_not_allowed", message: "Use GET /api/usage" } }, 405, { allow: "GET" });
+  return json({ server_time: new Date().toISOString(), providers: [], vendors: "locked" }, 200, { "cache-control": "no-store" });
+}
+
+/** The fork-lane identity the app asks for at run time (spec, App behavior): `{ fork, usage_vendors }`, no-store. */
+export function herdgateForkAnswer(json: GuardRules["jsonResponse"], locked: boolean | undefined): Response {
+  return json({ fork: "herdgate", usage_vendors: locked === true ? "locked" : "unlocked" }, 200, { "cache-control": "no-store" });
 }
 
 /**

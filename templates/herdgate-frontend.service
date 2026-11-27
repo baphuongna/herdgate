@@ -1,6 +1,9 @@
 # systemd --user template. When upgrading Node, update Environment=PATH in a drop-in.
 # When moving the checkout, clear ExecStart= then set it again with the new checkout path in that drop-in.
 # Ovis source, dist image, and this unit are not packaged in npm until F7.
+# Usage vendor access of the Ovis fork is off unless HERDGATE_FRONTEND_USAGE_VENDORS=on is set
+# in a drop-in: with it off, the fork server latches Usage locked (no provider read, no vendor
+# sign-in, no Hub) and answers those routes 403 usage_vendors_locked.
 [Unit]
 Description=Herdgate frontend for local Ovis
 After=network.target

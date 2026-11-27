@@ -585,6 +585,7 @@ const BASE: Record<string, string> = {
   "Weekly": "每周",
   "Open terminal": "打开终端",
   "Sign in to {agent}": "登录 {agent}",
+  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "此主机上的供应商用量已锁定。除非管理员开启，Usage 功能不会读取订阅登录信息，也不会调用用量提供商。",
   "Approve": "批准",
   "Devices waiting for approval": "等待批准的设备",
   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name} 想通过中继配对。只有它的屏幕显示以下数字时才批准:",

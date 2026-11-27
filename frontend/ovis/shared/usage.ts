@@ -126,6 +126,12 @@ export interface UsageReport {
   readonly missing_commands?: readonly MissingCommand[];
   /** Accounts this PC still lists that were removed from Ovis (POST /api/usage/accounts restores one). Absent when there are none. */
   readonly removed?: readonly ProviderUsage[];
+  /**
+   * Herdgate's fork: the vendor access of this Usage feature is locked on this host, so no provider is listed and no
+   * sign-in is read (the operator's HERDGATE_FRONTEND_USAGE_VENDORS is off). Absent otherwise; the pristine build never
+   * sends it. Additive: an older client ignores it.
+   */
+  readonly vendors?: "locked";
 }
 
 export interface MissingCommand {

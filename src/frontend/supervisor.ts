@@ -207,7 +207,7 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
 
   return {
     ready,
-    status() { return { ...runtimeStatus(), address: origin(), role: config.role, sessions: proxy?.sessionCount() ?? 0 }; },
+    status() { return { ...runtimeStatus(), address: origin(), role: config.role, usage_vendors: config.usageVendors, sessions: proxy?.sessionCount() ?? 0 }; },
     issueLoginCode() {
       if (!proxy) throw new Error("Frontend is still starting");
       return proxy.issueLoginCode();

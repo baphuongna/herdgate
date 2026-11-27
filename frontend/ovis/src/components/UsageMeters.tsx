@@ -8,6 +8,7 @@ import { useT, type Translate } from "../lib/i18n.ts";
 import { useSettings, type UsageCount, type UsageGlance } from "../lib/settings.ts";
 import { usePhoneSheetBack } from "../lib/sheetHistory.ts";
 import { canSignInAgain, creditsText, formatPercent, formatResetIn, glanceWindow, HIGH_PERCENT, meterPercent, meterText, orderProviders, PROVIDER_MARK, PROVIDER_NAME, recordedNote, usageName, useStatuslineSwitch, useUsage, windowLabel } from "../lib/usage.ts";
+import { useUsageVendors } from "../lib/usageVendors.ts";
 import { AgentMark } from "./AgentMark.tsx";
 import { UsageSignInAgain } from "./UsageLocalLogin.tsx";
 import { UsageSignInDialog } from "./UsageSignInDialog.tsx";
@@ -125,6 +126,9 @@ export function UsageMeters({ onLocalLogin, watching = false }: { /** opens a si
   const t = useT();
   const { settings } = useSettings();
   const { report, loading, refresh } = useUsage(settings.showUsage);
+  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, no vendor
+  // control of the Usage feature renders — locked shows the scoped note where the meters would be, unknown nothing
+  const vendors = useUsageVendors();
   const [open, setOpen] = useState(false);
   const shown = report ? orderProviders(report.providers, settings.usageOrder).filter((usage) => !settings.usageHidden.includes(usage.key)) : [];
   const drawn = settings.showUsage && shown.length > 0;
@@ -187,6 +191,13 @@ export function UsageMeters({ onLocalLogin, watching = false }: { /** opens a si
   });
 
   const count = settings.usageCount;
+  // the lock's note replaces the meters (spec 2026-11-27): locked with plan limits on shows it where the strip would be
+  if (vendors === "locked") {
+    if (!settings.showUsage) return null;
+    return <p className="usage-note usage-locked" role="status" title={t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}>{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>;
+  }
+  // unknown: nothing of the vendor surface renders — the capability is asked again before any control is allowed
+  if (vendors === "unknown") return null;
   if (!drawn) return null;
   const fits = room ?? { all: FALLBACK_CHIPS, folding: FALLBACK_CHIPS - 1 };
   const chips = shown.length > fits.all ? shown.slice(0, fits.folding) : shown;
