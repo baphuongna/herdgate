@@ -32,6 +32,8 @@ export interface FrontendConfig {
   localLogin: boolean;
   /** the operator's Usage vendor setting, latched into the child's environment at launch (USAGE_VENDORS_ENV) */
   usageVendors: "off" | "on";
+  remoteRead?: string;
+  remoteDrive?: boolean;
   childEnv: NodeJS.ProcessEnv;
 }
 
@@ -52,6 +54,12 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   if (localLogin !== "0" && localLogin !== "1") throw new Error("HERDGATE_FRONTEND_LOCAL_LOGIN must be 0 or 1");
   const usageVendors = env[USAGE_VENDORS_ENV] ?? "off";
   if (usageVendors !== "off" && usageVendors !== "on") throw new Error(`${USAGE_VENDORS_ENV} must be off or on`);
+  const remoteRead = env.HERDGATE_FRONTEND_REMOTE_READ;
+  if (remoteRead !== undefined && !/^[a-f0-9]{64}$/.test(remoteRead)) throw new Error("HERDGATE_FRONTEND_REMOTE_READ must pin one saved Herdr profile");
+  const remoteDrive = env.HERDGATE_FRONTEND_REMOTE_DRIVE;
+  if (remoteDrive !== undefined && (!remoteRead || remoteDrive !== remoteRead || role !== "drive")) {
+    throw new Error("HERDGATE_FRONTEND_REMOTE_DRIVE must match the read grant and requires the drive role");
+  }
   const proxyPort = port("HERDGATE_FRONTEND_PORT", 41280);
   const ovisPort = port("HERDGATE_FRONTEND_OVIS_PORT", 7391);
   if (proxyPort !== 0 && proxyPort === ovisPort) throw new Error("Herdgate frontend and Ovis need distinct ports");
@@ -67,7 +75,7 @@ export function loadFrontendConfig(env: NodeJS.ProcessEnv = process.env): Fronte
   return {
     ovisDir: resolve(env.HERDGATE_FRONTEND_OVIS_DIR || join(PACKAGE, "frontend", "ovis")), stateDir, ovisStateDir,
     bun: resolve(env.HERDGATE_FRONTEND_BUN || join(env.HOME || homedir(), ".cache", "herdgate-console-toolchain", "bun-bin", "bun")),
-    port: proxyPort, ovisPort, role, localLogin: localLogin === "1", usageVendors,
+    port: proxyPort, ovisPort, role, localLogin: localLogin === "1", usageVendors, remoteRead, remoteDrive: remoteDrive !== undefined,
     publicHost: env.HERDGATE_FRONTEND_PUBLIC_HOST ? validatePublicHost(env.HERDGATE_FRONTEND_PUBLIC_HOST) : undefined, childEnv,
   };
 }

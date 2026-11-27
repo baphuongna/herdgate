@@ -41,6 +41,7 @@ import { ExternalLink } from "../lib/externalLink.ts";
 import { HERDGATE_FORK } from "../lib/fork.ts";
 import { useHerdrMachineCatalog } from "../lib/herdrMachineCatalog.ts";
 import { MachineOffLine, useRecheck } from "./MachineOffLine.tsx";
+import { SavedMachineTree } from "./SavedMachineTree.tsx";
 import { outOfReachReason } from "./relayPcState.tsx";
 
 export const DRAWER_QUERY = "(max-width: 768px)";
@@ -284,7 +285,7 @@ export function MachineSidebar(props: Props) {
           <h2 id={treeTitleId} className="machine-tree-heading">{t("Machines")}</h2>
           <ul className="machine-tree" aria-labelledby={treeTitleId}>
             {machineRows}
-            {savedShown.map((machine) => <li key={machine.id} className="machine-tree-saved">
+            {savedShown.map((machine) => machine.remote_read === true ? <SavedMachineTree key={machine.id} machine={machine} watching={props.watching} /> : <li key={machine.id} className="machine-tree-saved">
               <span className="sidebar-mark" aria-hidden="true"><Monitor /></span>
               <div className="machine-tree-saved-text">
                 <span className="machine-name" title={machine.label}>{machine.label}</span>

@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`, `frontend/patches/0008-herdgate-web-identity.patch`, `frontend/patches/0009-herdgate-herdr-machine-tree.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`, `frontend/patches/0008-herdgate-web-identity.patch`, `frontend/patches/0009-herdgate-herdr-machine-tree.patch`, `frontend/patches/0010-herdgate-native-remote.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched

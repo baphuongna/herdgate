@@ -10,6 +10,7 @@ export const MARKER = "\nherdr-remote-output-ready:1\n";
 const HEAD = "printf '\n%s\n' 'herdr-remote-output-ready:1'\n";
 const q = (s) => /^[a-zA-Z0-9@%_+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 const sh = (script) => `/bin/sh -c ${q(script)}`;
+const framedApi = (script) => `/bin/sh -c 'exec 3<&0; echo ${Buffer.from(script).toString("base64")} | (base64 --decode 2>/dev/null || base64 -d 2>/dev/null || base64 -D 2>/dev/null) | /bin/sh -s'`;
 
 function executable(bin) {
   try {
@@ -71,15 +72,39 @@ export function translateHerdr(input, { bin, session = "default", stdin = false,
   const prefix = [path, ...sessionArgs].join(" ");
   const reply = (s) => ({ reply: MARKER + s });
   const run = (args, closeStdin = stdin) => ({ args, closeStdin });
+  const api = `${path} --session ${session} remote-api-bridge`;
   if (body === "command -v herdr") return reply(`${bin}\n`);
+  const version = /^version=\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][a-zA-Z0-9.+-]{1,64})?$/m;
+  // Match the entire upstream probe except its version token. Return only
+  // the publisher-owned local binary; never evaluate received shell text.
+  const apiDiscovery = `set -f
+candidates=$(
+command -v herdr
+${candidates(os)}
+)
+IFS='
+'
+for candidate in $candidates; do
+    case "$candidate" in
+        */mise/shims/herdr) continue ;;
+        /*) ;;
+        *) continue ;;
+    esac
+    [ -x "$candidate" ] || continue
+    if capability=$("$candidate" --session ${session} remote-api-bridge --check </dev/null 2>/dev/null) && [ "$capability" = herdr-api-bridge-v1 ]; then
+        printf '%s\\n' "$candidate"
+        exit 0
+    fi
+done
+printf '%s\\n' 'remote Herdr does not support machine API forwarding; update Herdr on this machine' >&2
+exit 2`;
+  if (!stdin && input.replace(version, "version=<client-version>") === sh(HEAD + apiDiscovery)) return reply(`${bin}\n`);
   if (stdin) {
     if (body === "uname -s\nuname -m") {
       return reply(`${os === "linux" ? "Linux" : "Darwin"}\n${{ x64: "x86_64", arm64: "aarch64" }[arch] ?? arch}\n`);
     }
-    // Herdr embeds the client build ID in the probe. Ignore just that token;
-    // the rest of the script must match and the result is always the host binary.
-    const discovery = body?.replace(/^version=\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][a-zA-Z0-9.+-]{1,64})?$/m, "version=<client-version>");
-    if (discovery !== body && discovery === candidates(os).trimEnd()) return reply(`${bin}\n`);
+    const discovery = body?.replace(version, "version=<client-version>");
+    if (discovery === candidates(os).trimEnd() || discovery === apiDiscovery) return reply(`${bin}\n`);
     if (body === `test -x ${path} && ${path} status client --json`) return run(["status", "client", "--json"]);
     if (body === `${prefix} status server --json`) return run([...sessionArgs, "status", "server", "--json"]);
     if (body === `exec ${prefix} remote-client-bridge </dev/null`) return run([...sessionArgs, "remote-client-bridge"]);
@@ -89,14 +114,15 @@ export function translateHerdr(input, { bin, session = "default", stdin = false,
         return run([...sessionArgs, "remote-client-bridge", ...(option ? [option.trim()] : [])]);
       }
     }
-    const api = `${path} --session ${session} remote-api-bridge`;
     const cached = `if capability=$(${api} --check </dev/null 2>/dev/null) && [ "$capability" = herdr-api-bridge-v1 ]; then
 ${HEAD}exec ${api}
 else
     printf '%s\\n' 'herdr-machine-metadata-stale-v1' >&2
     exit 78
 fi`;
-    if (input === sh(cached) || body === `exec ${api}`) return run(["--session", session, "remote-api-bridge"]);
+    if (input === sh(cached) || input === framedApi(cached.replace(`exec ${api}\n`, `exec ${api} <&3\n`)) || body === `exec ${api}`) {
+      return run(["--session", session, "remote-api-bridge"]);
+    }
   }
   return null;
 }

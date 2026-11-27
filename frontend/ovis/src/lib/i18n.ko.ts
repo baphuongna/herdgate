@@ -33,6 +33,15 @@ import { MEMORY_KO } from "./i18n/memory.ko.ts";
  * braces keep their English names.
  */
 const BASE: Record<string, string> = {
+  "Open Herdr TUI": "Herdr TUI 열기",
+  "Controlling the existing Herdr session": "기존 Herdr 세션 제어 중",
+  "Remote TUI disconnected": "원격 TUI 연결이 끊겼습니다",
+  "Worktree": "워크트리",
+  "Workspace": "워크스페이스",
+  "Tab": "탭",
+  "Remote workspace preview": "원격 작업공간 미리보기",
+  "Could not read the remote Herdr session": "원격 Herdr 세션을 읽지 못했습니다",
+  "No remote workspaces": "원격 작업공간이 없습니다",
   "Type the number": "숫자 입력",
   "A key may not have reached the terminal: the connection ended before it was confirmed.": "키가 터미널에 닿지 않았을 수 있습니다: 확인되기 전에 연결이 끊겼습니다.",
   "Open PC": "PC 열기",

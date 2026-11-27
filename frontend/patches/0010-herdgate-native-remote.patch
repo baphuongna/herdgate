@@ -1,0 +1,428 @@
+diff --git a/frontend/ovis/src/components/MachineSidebar.tsx b/frontend/ovis/src/components/MachineSidebar.tsx
+index 3d4337e..45a172e 100644
+--- a/frontend/ovis/src/components/MachineSidebar.tsx
++++ b/frontend/ovis/src/components/MachineSidebar.tsx
+@@ -41,6 +41,7 @@ import { ExternalLink } from "../lib/externalLink.ts";
+ import { HERDGATE_FORK } from "../lib/fork.ts";
+ import { useHerdrMachineCatalog } from "../lib/herdrMachineCatalog.ts";
+ import { MachineOffLine, useRecheck } from "./MachineOffLine.tsx";
++import { SavedMachineTree } from "./SavedMachineTree.tsx";
+ import { outOfReachReason } from "./relayPcState.tsx";
+ 
+ export const DRAWER_QUERY = "(max-width: 768px)";
+@@ -284,7 +285,7 @@ export function MachineSidebar(props: Props) {
+           <h2 id={treeTitleId} className="machine-tree-heading">{t("Machines")}</h2>
+           <ul className="machine-tree" aria-labelledby={treeTitleId}>
+             {machineRows}
+-            {savedShown.map((machine) => <li key={machine.id} className="machine-tree-saved">
++            {savedShown.map((machine) => machine.remote_read === true ? <SavedMachineTree key={machine.id} machine={machine} watching={props.watching} /> : <li key={machine.id} className="machine-tree-saved">
+               <span className="sidebar-mark" aria-hidden="true"><Monitor /></span>
+               <div className="machine-tree-saved-text">
+                 <span className="machine-name" title={machine.label}>{machine.label}</span>
+diff --git a/frontend/ovis/src/components/Machines.css b/frontend/ovis/src/components/Machines.css
+index fe0bcdb..f40a174 100644
+--- a/frontend/ovis/src/components/Machines.css
++++ b/frontend/ovis/src/components/Machines.css
+@@ -46,6 +46,57 @@
+   font-size: var(--fs-xs);
+ }
+ 
++.machine-tree-remote {
++  display: block;
++  padding: 0 var(--side-gutter) var(--space-1);
++}
++
++.saved-tree-toggle {
++  display: flex;
++  align-items: center;
++  width: 100%;
++  min-height: var(--side-row-2);
++  padding: 0;
++  border: 0;
++  border-radius: var(--radius-md);
++  background: transparent;
++  color: inherit;
++  text-align: start;
++  cursor: pointer;
++}
++
++@media (hover: hover) {
++  .saved-tree-toggle:hover { background: var(--side-hover); }
++}
++
++.saved-tree-branches {
++  color: var(--text);
++  font-size: var(--fs-sm);
++  overflow-wrap: anywhere;
++}
++
++.saved-tree-branches ul {
++  margin: 0;
++  padding-inline-start: var(--space-4);
++}
++
++.saved-tree-branches .btn { margin: var(--space-2); }
++
++.saved-tui[open] {
++  display: grid;
++  grid-template-rows: auto auto minmax(0, 1fr);
++  inline-size: min(98dvw, 1200px);
++  block-size: min(95dvh, 900px);
++  max-inline-size: none;
++  max-block-size: none;
++  margin: auto;
++  overflow: hidden;
++}
++
++.saved-tui::backdrop { background: var(--scrim); }
++.saved-tui-status { margin: var(--space-1) var(--space-3); color: var(--text-dim); }
++.saved-tui-terminal { background: var(--bg); min-inline-size: 0; min-block-size: 0; overflow: hidden; }
++
+ .machine-group {
+   --machine-indent: calc(var(--side-gutter) + var(--side-box));
+ }
+diff --git a/frontend/ovis/src/lib/herdrMachineCatalog.ts b/frontend/ovis/src/lib/herdrMachineCatalog.ts
+index 9decb08..df6f2ba 100644
+--- a/frontend/ovis/src/lib/herdrMachineCatalog.ts
++++ b/frontend/ovis/src/lib/herdrMachineCatalog.ts
+@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
+ import { apiFetch } from "./api-request-id.ts";
+ import { HERDGATE_FORK } from "./fork.ts";
+ 
+-export interface SavedHerdrMachine { id: string; label: string; enabled: boolean }
++export interface SavedHerdrMachine { id: string; label: string; enabled: boolean; remote_read?: true; remote_drive?: true }
+ type Catalog = { state: "loading" | "unavailable" } | { state: "ready"; machines: SavedHerdrMachine[] };
+ const REFRESH_MS = 15_000;
+ 
+-/** These rows are display-only; they must never be added to the active MachineSessions roster. */
++/** Saved SSH rows (including read-only trees) are not in the active MachineSessions roster. */
+ export function useHerdrMachineCatalog(): Catalog {
+   const [catalog, setCatalog] = useState<Catalog>({ state: "loading" });
+   useEffect(() => {
+@@ -21,13 +21,16 @@ export function useHerdrMachineCatalog(): Catalog {
+         try {
+           const response = await apiFetch("/api/herdgate/machine-catalog", { cache: "no-store", signal: request.signal });
+           if (!response.ok) throw new Error("Saved machines unavailable");
+-          const { machines } = await response.json() as { machines?: unknown };
++          const { machines, remote_drive } = await response.json() as { machines?: unknown; remote_drive?: unknown };
+           if (!Array.isArray(machines) || !machines.every((row: unknown): row is SavedHerdrMachine => {
+             if (!row || typeof row !== "object") return false;
+-            const { id, label, enabled } = row as Partial<SavedHerdrMachine>;
+-            return typeof id === "string" && typeof label === "string" && typeof enabled === "boolean";
++            const { id, label, enabled, remote_read } = row as Partial<SavedHerdrMachine>;
++            return typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && typeof label === "string" && typeof enabled === "boolean" &&
++              (remote_read === undefined || (enabled && remote_read === true));
+           })) throw new Error("Invalid machine catalog");
+-          if (live) setCatalog({ state: "ready", machines });
++          if (live) setCatalog({ state: "ready", machines: machines.map(machine => ({ ...machine,
++            remote_drive: machine.remote_read === true && remote_drive === true ? true : undefined,
++          })) });
+         } catch { if (live) setCatalog({ state: "unavailable" }); }
+         finally { clearTimeout(timeout); request = undefined; }
+       }
+diff --git a/frontend/ovis/src/lib/i18n.ja.ts b/frontend/ovis/src/lib/i18n.ja.ts
+index 6b92c0c..63553b2 100644
+--- a/frontend/ovis/src/lib/i18n.ja.ts
++++ b/frontend/ovis/src/lib/i18n.ja.ts
+@@ -35,6 +35,15 @@ import { MEMORY_JA } from "./i18n/memory.ja.ts";
+  * in English. Placeholders in braces keep their English names.
+  */
+ const BASE: Record<string, string> = {
++  "Open Herdr TUI": "Herdr TUI を開く",
++  "Controlling the existing Herdr session": "既存の Herdr セッションを操作中",
++  "Remote TUI disconnected": "リモート TUI の接続が切れました",
++  "Worktree": "ワークツリー",
++  "Workspace": "ワークスペース",
++  "Tab": "タブ",
++  "Remote workspace preview": "リモートワークスペースのプレビュー",
++  "Could not read the remote Herdr session": "リモートの Herdr セッションを読み込めません",
++  "No remote workspaces": "リモートワークスペースがありません",
+   "Type the number": "番号を入力",
+   "A key may not have reached the terminal: the connection ended before it was confirmed.": "キーがターミナルに届いていない可能性があります: 確認される前に接続が切れました。",
+   "Open PC": "PC を開く",
+diff --git a/frontend/ovis/src/lib/i18n.ko.ts b/frontend/ovis/src/lib/i18n.ko.ts
+index 0ce235c..d131caf 100644
+--- a/frontend/ovis/src/lib/i18n.ko.ts
++++ b/frontend/ovis/src/lib/i18n.ko.ts
+@@ -33,6 +33,15 @@ import { MEMORY_KO } from "./i18n/memory.ko.ts";
+  * braces keep their English names.
+  */
+ const BASE: Record<string, string> = {
++  "Open Herdr TUI": "Herdr TUI 열기",
++  "Controlling the existing Herdr session": "기존 Herdr 세션 제어 중",
++  "Remote TUI disconnected": "원격 TUI 연결이 끊겼습니다",
++  "Worktree": "워크트리",
++  "Workspace": "워크스페이스",
++  "Tab": "탭",
++  "Remote workspace preview": "원격 작업공간 미리보기",
++  "Could not read the remote Herdr session": "원격 Herdr 세션을 읽지 못했습니다",
++  "No remote workspaces": "원격 작업공간이 없습니다",
+   "Type the number": "숫자 입력",
+   "A key may not have reached the terminal: the connection ended before it was confirmed.": "키가 터미널에 닿지 않았을 수 있습니다: 확인되기 전에 연결이 끊겼습니다.",
+   "Open PC": "PC 열기",
+diff --git a/frontend/ovis/src/lib/i18n.zh.ts b/frontend/ovis/src/lib/i18n.zh.ts
+index d07ec5b..899f910 100644
+--- a/frontend/ovis/src/lib/i18n.zh.ts
++++ b/frontend/ovis/src/lib/i18n.zh.ts
+@@ -37,6 +37,15 @@ import { MEMORY_ZH } from "./i18n/memory.zh.ts";
+  * Placeholders in braces keep their English names.
+  */
+ const BASE: Record<string, string> = {
++  "Open Herdr TUI": "打开 Herdr TUI",
++  "Controlling the existing Herdr session": "正在控制已有的 Herdr 会话",
++  "Remote TUI disconnected": "远程 TUI 已断开",
++  "Worktree": "工作树",
++  "Workspace": "工作区",
++  "Tab": "标签页",
++  "Remote workspace preview": "远程工作区预览",
++  "Could not read the remote Herdr session": "无法读取远程 Herdr 会话",
++  "No remote workspaces": "没有远程工作区",
+   "Type the number": "输入数字",
+   "A key may not have reached the terminal: the connection ended before it was confirmed.": "按键可能未送达终端：确认之前连接已断开。",
+   "Open PC": "打开 PC",
+diff --git a/frontend/ovis/src/lib/i18n/composer.ja.ts b/frontend/ovis/src/lib/i18n/composer.ja.ts
+index b703b64..e8c6d96 100644
+--- a/frontend/ovis/src/lib/i18n/composer.ja.ts
++++ b/frontend/ovis/src/lib/i18n/composer.ja.ts
+@@ -153,7 +153,6 @@ export const COMPOSER_JA: Record<string, string> = {
+   "Dismiss notice": "通知を閉じる",
+   "Notices": "お知らせ",
+   "Working folder": "作業フォルダ",
+-  "Worktree": "ワークツリー",
+   "Insert text without Enter": "Enter なしでテキストを挿入",
+   "Insert text": "挿入",
+   "Insert takes one line. Send several lines, or insert them one at a time.": "挿入できるのは 1 行だけです。複数行は送信するか、1 行ずつ挿入してください。",
+diff --git a/frontend/ovis/src/lib/i18n/composer.ko.ts b/frontend/ovis/src/lib/i18n/composer.ko.ts
+index dbe2b74..24c340b 100644
+--- a/frontend/ovis/src/lib/i18n/composer.ko.ts
++++ b/frontend/ovis/src/lib/i18n/composer.ko.ts
+@@ -153,7 +153,6 @@ export const COMPOSER_KO: Record<string, string> = {
+   "Dismiss notice": "알림 닫기",
+   "Notices": "알림 메시지",
+   "Working folder": "작업 폴더",
+-  "Worktree": "워크트리",
+   "Insert text without Enter": "Enter 없이 텍스트 넣기",
+   "Insert text": "넣기",
+   "Insert takes one line. Send several lines, or insert them one at a time.": "넣기는\u00a0한\u00a0줄만\u00a0됩니다. 여러\u00a0줄은\u00a0보내거나 한\u00a0줄씩\u00a0넣으세요.",
+diff --git a/frontend/ovis/src/lib/i18n/composer.zh.ts b/frontend/ovis/src/lib/i18n/composer.zh.ts
+index 6932ab4..4ebf89f 100644
+--- a/frontend/ovis/src/lib/i18n/composer.zh.ts
++++ b/frontend/ovis/src/lib/i18n/composer.zh.ts
+@@ -153,7 +153,6 @@ export const COMPOSER_ZH: Record<string, string> = {
+   "Dismiss notice": "关闭提示",
+   "Notices": "提示",
+   "Working folder": "工作文件夹",
+-  "Worktree": "工作树",
+   "Insert text without Enter": "插入文本，不按 Enter",
+   "Insert text": "插入",
+   "Insert takes one line. Send several lines, or insert them one at a time.": "插入只能一行。多行请发送，或逐行插入。",
+diff --git a/frontend/ovis/src/lib/i18n/palette.ja.ts b/frontend/ovis/src/lib/i18n/palette.ja.ts
+index 59d8f20..18d8489 100644
+--- a/frontend/ovis/src/lib/i18n/palette.ja.ts
++++ b/frontend/ovis/src/lib/i18n/palette.ja.ts
+@@ -11,7 +11,6 @@ export const PALETTE_JA: Record<string, string> = {
+   "Close command palette": "ペインとコマンドの検索を閉じる",
+   "Filter panes by status": "状態でペインを絞り込む",
+   "Status filter": "状態フィルター",
+-  "Workspace": "ワークスペース",
+   "Unknown workspace": "不明なワークスペース",
+   "Actions": "操作",
+   "Plugin actions": "プラグインの操作",
+diff --git a/frontend/ovis/src/lib/i18n/palette.ko.ts b/frontend/ovis/src/lib/i18n/palette.ko.ts
+index c9983e1..a862ad1 100644
+--- a/frontend/ovis/src/lib/i18n/palette.ko.ts
++++ b/frontend/ovis/src/lib/i18n/palette.ko.ts
+@@ -11,7 +11,6 @@ export const PALETTE_KO: Record<string, string> = {
+   "Close command palette": "패널과 명령 검색 닫기",
+   "Filter panes by status": "상태별 패널 필터",
+   "Status filter": "상태 필터",
+-  "Workspace": "워크스페이스",
+   "Unknown workspace": "알 수 없는 워크스페이스",
+   "Actions": "동작",
+   "Plugin actions": "플러그인 동작",
+diff --git a/frontend/ovis/src/lib/i18n/palette.zh.ts b/frontend/ovis/src/lib/i18n/palette.zh.ts
+index 858d0a9..d4d04f4 100644
+--- a/frontend/ovis/src/lib/i18n/palette.zh.ts
++++ b/frontend/ovis/src/lib/i18n/palette.zh.ts
+@@ -11,7 +11,6 @@ export const PALETTE_ZH: Record<string, string> = {
+   "Close command palette": "关闭窗格和命令搜索",
+   "Filter panes by status": "按状态筛选窗格",
+   "Status filter": "状态筛选",
+-  "Workspace": "工作区",
+   "Unknown workspace": "未知工作区",
+   "Actions": "操作",
+   "Plugin actions": "插件操作",
+diff --git a/frontend/ovis/shared/herdgate-remote.ts b/frontend/ovis/shared/herdgate-remote.ts
+new file mode 100644
+index 0000000..1a151f7
+--- /dev/null
++++ b/frontend/ovis/shared/herdgate-remote.ts
+@@ -0,0 +1,6 @@
++/** The read-only projection; no Herdr addresses, tokens, IDs or terminal text. */
++export interface RemoteMachineTree {
++  workspaces: { label: string; worktree: boolean; tabs: { label: string; agents: { label: string; status: RemoteAgentStatus }[] }[] }[];
++}
++
++export type RemoteAgentStatus = "working" | "blocked" | "idle" | "done" | "unknown";
+diff --git a/frontend/ovis/src/components/SavedMachineTree.tsx b/frontend/ovis/src/components/SavedMachineTree.tsx
+new file mode 100644
+index 0000000..8befd2d
+--- /dev/null
++++ b/frontend/ovis/src/components/SavedMachineTree.tsx
+@@ -0,0 +1,69 @@
++import { useEffect, useId, useRef, useState } from "react";
++import { ChevronDown, ChevronRight, Monitor } from "lucide-react";
++import type { RemoteMachineTree, RemoteAgentStatus } from "../../shared/herdgate-remote.ts";
++import { apiFetch } from "../lib/api-request-id.ts";
++import type { SavedHerdrMachine } from "../lib/herdrMachineCatalog.ts";
++import { useT } from "../lib/i18n.ts";
++import { SavedMachineTui } from "./SavedMachineTui.tsx";
++
++const STATE: Record<RemoteAgentStatus, string> = {
++  working: "Working", blocked: "Needs input", idle: "Idle", done: "Done", unknown: "Agent state unknown",
++};
++
++type Load = { phase: "closed" | "loading" | "error" } | { phase: "ready"; tree: RemoteMachineTree };
++
++export function SavedMachineTree({ machine, watching }: { machine: SavedHerdrMachine; watching?: boolean }) {
++  const t = useT();
++  const id = useId();
++  const [load, setLoad] = useState<Load>({ phase: "closed" });
++  const [tui, setTui] = useState(false);
++  const canDrive = !watching && machine.remote_drive === true;
++  const current = useRef<AbortController | null>(null);
++  useEffect(() => { if (!canDrive) setTui(false); }, [canDrive]);
++  useEffect(() => () => current.current?.abort(), []);
++
++  const dismiss = () => {
++    current.current?.abort();
++    setLoad({ phase: "closed" });
++  };
++  const read = async () => {
++    current.current?.abort();
++    const controller = new AbortController();
++    current.current = controller;
++    setLoad({ phase: "loading" });
++    try {
++      const response = await apiFetch(`/api/herdgate/machine-catalog/${machine.id}/tree`, { cache: "no-store", signal: controller.signal });
++      if (!response.ok) throw new Error("Remote tree unavailable");
++      const tree = await response.json() as RemoteMachineTree;
++      if (!controller.signal.aborted) setLoad({ phase: "ready", tree });
++    } catch { if (!controller.signal.aborted) setLoad({ phase: "error" }); }
++  };
++
++  const open = load.phase !== "closed";
++  return <li className="machine-tree-saved machine-tree-remote">
++    <button type="button" className="saved-tree-toggle" aria-expanded={open} aria-controls={id} onClick={() => open ? dismiss() : void read()}>
++      <span className="sidebar-mark" aria-hidden="true">{open ? <ChevronDown /> : <ChevronRight />}</span>
++      <span className="sidebar-mark" aria-hidden="true"><Monitor /></span>
++      <span className="machine-tree-saved-text"><span className="machine-name" title={machine.label}>{machine.label}</span>
++        <span className="machine-tree-saved-state">{t("Remote workspace preview")}</span></span>
++    </button>
++    <div id={id} className="machine-branches saved-tree-branches" hidden={!open}>
++      {load.phase === "loading" && <p className="tree-state" role="status">{t("Loading…")}</p>}
++      {load.phase === "error" && <p className="tree-state" role="status">{t("Could not read the remote Herdr session")}</p>}
++      {load.phase === "ready" && (load.tree.workspaces.length === 0 ? <p className="tree-state">{t("No remote workspaces")}</p> : (
++        <ul>{load.tree.workspaces.map((workspace, i) => <li key={i}>
++          <span>{workspace.label || t("Workspace")}</span>{workspace.worktree && <span className="machine-tree-saved-state"> · {t("Worktree")}</span>}
++          <ul>{workspace.tabs.map((tab, j) => <li key={j}>
++            <span>{tab.label || t("Tab")}</span>
++            {tab.agents.length > 0 && <ul>{tab.agents.map((agent, k) => <li key={k}>
++              <span>{agent.label}</span><span className="machine-tree-saved-state"> · {t(STATE[agent.status])}</span>
++            </li>)}</ul>}
++          </li>)}</ul>
++        </li>)}</ul>
++      ))}
++      {(load.phase === "ready" || load.phase === "error") && <button type="button" className="btn" onClick={() => void read()}>{load.phase === "error" ? t("Retry") : t("Refresh")}</button>}
++      {canDrive && open && <button type="button" className="btn saved-tui-open" onClick={() => setTui(true)}>{t("Open Herdr TUI")}</button>}
++    </div>
++    {canDrive && tui && <SavedMachineTui machine={machine} onClose={() => setTui(false)} />}
++  </li>;
++}
+diff --git a/frontend/ovis/src/components/SavedMachineTui.tsx b/frontend/ovis/src/components/SavedMachineTui.tsx
+new file mode 100644
+index 0000000..3743596
+--- /dev/null
++++ b/frontend/ovis/src/components/SavedMachineTui.tsx
+@@ -0,0 +1,81 @@
++import { useEffect, useId, useRef, useState } from "react";
++import { createPortal } from "react-dom";
++import { Terminal } from "@xterm/xterm";
++import { FitAddon } from "@xterm/addon-fit";
++import "@xterm/xterm/css/xterm.css";
++import { useT } from "../lib/i18n.ts";
++import type { SavedHerdrMachine } from "../lib/herdrMachineCatalog.ts";
++
++export function SavedMachineTui({ machine, onClose }: { machine: SavedHerdrMachine; onClose(): void }) {
++  const t = useT();
++  const title = useId();
++  const dialog = useRef<HTMLDialogElement>(null);
++  const surface = useRef<HTMLDivElement>(null);
++  const [phase, setPhase] = useState<"connecting" | "ready" | "closed">("connecting");
++  useEffect(() => {
++    const modal = dialog.current!;
++    const host = surface.current!;
++    modal.showModal();
++    const term = new Terminal({ cols: 100, rows: 32, scrollback: 0, disableStdin: true, fontSize: 13 });
++    const fit = new FitAddon();
++    term.loadAddon(fit);
++    term.open(host);
++    const url = new URL(`/api/herdgate/machine-catalog/${machine.id}/tui`, location.href);
++    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
++    const ws = new WebSocket(url);
++    ws.binaryType = "arraybuffer";
++    let ready = false;
++    let writing = 0;
++    const end = () => { ready = false; ws.close(); };
++    const send = (frame: object) => {
++      if (!ready || ws.readyState !== WebSocket.OPEN) return;
++      if (ws.bufferedAmount > 512 * 1024) { end(); return; }
++      ws.send(JSON.stringify(frame));
++    };
++    const resize = () => {
++      if (!ready) return;
++      const size = fit.proposeDimensions();
++      if (!size) return;
++      const c = Math.min(350, Math.max(2, size.cols));
++      const r = Math.min(120, Math.max(2, size.rows));
++      term.resize(c, r);
++      send({ t: "r", c, r });
++    };
++    const input = term.onData(d => send({ t: "i", d }));
++    const observer = new ResizeObserver(resize);
++    observer.observe(host);
++    ws.onmessage = ({ data }) => {
++      if (data === '{"type":"ready"}' && !ready) {
++        ready = true;
++        term.options.disableStdin = false;
++        setPhase("ready");
++        resize();
++        term.focus();
++      } else if (ready && data instanceof ArrayBuffer && writing + data.byteLength <= 512 * 1024) {
++        writing += data.byteLength;
++        term.write(new Uint8Array(data), () => { writing -= data.byteLength; });
++      } else end();
++    };
++    ws.onclose = () => { ready = false; term.options.disableStdin = true; setPhase("closed"); };
++    window.addEventListener("pagehide", end);
++    return () => {
++      window.removeEventListener("pagehide", end);
++      ws.onmessage = null;
++      ws.onclose = null;
++      end();
++      observer.disconnect();
++      input.dispose();
++      term.dispose();
++      modal.close();
++    };
++  }, [machine.id]);
++
++  return createPortal(<dialog ref={dialog} className="modal saved-tui" aria-labelledby={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
++    <header className="modal-header">
++      <h2 className="modal-title" id={title}>{machine.label} · {t("Herdr TUI")}</h2>
++      <button type="button" className="btn" onClick={onClose}>{t("Close")}</button>
++    </header>
++    <p role="status" className="saved-tui-status">{t(phase === "ready" ? "Controlling the existing Herdr session" : phase === "closed" ? "Remote TUI disconnected" : "Connecting…")}</p>
++    <div ref={surface} className="saved-tui-terminal" />
++  </dialog>, document.body);
++}

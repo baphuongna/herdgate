@@ -29,6 +29,7 @@ interface Session {
   authority: string;
   createdAt: number;
   lastSeen: number;
+  explicitLogin: boolean;
   close: Set<() => void>;
 }
 
@@ -79,12 +80,12 @@ export function createSessions(now = Date.now, ttl: SessionTtl = { idleMs: IDLE_
     }
   }
 
-  function mint(authority: string) {
+  function mint(authority: string, explicitLogin = false) {
     expire();
     const token = randomBytes(32).toString("hex");
     const digest = hash(token);
     const time = now();
-    sessions.set(digest.toString("hex"), { digest, authority, createdAt: time, lastSeen: time, close: new Set() });
+    sessions.set(digest.toString("hex"), { digest, authority, createdAt: time, lastSeen: time, explicitLogin, close: new Set() });
     if (sessions.size > MAX_SESSIONS) {
       const oldest = sessions.keys().next();
       if (!oldest.done) remove(oldest.value);
@@ -96,19 +97,19 @@ export function createSessions(now = Date.now, ttl: SessionTtl = { idleMs: IDLE_
     expire();
     if (code && timingSafeEqual(hash(isToken(value) ? value : ""), code.digest)) {
       code = undefined;
-      return mint(authority);
+      return mint(authority, true);
     }
     if (code && ++code.attempts >= CODE_ATTEMPTS) code = undefined;
     throw new HttpFault(401, "invalid_code", "Login code is invalid or expired");
   }
 
-  function authenticate(value: string | undefined, authority: string) {
+  function authenticate(value: string | undefined, authority: string, explicitLogin = false) {
     expire();
     if (!isToken(value)) return;
     const digest = hash(value);
     const key = digest.toString("hex");
     const session = sessions.get(key);
-    if (session?.authority !== authority || !timingSafeEqual(digest, session.digest)) return;
+    if (session?.authority !== authority || (explicitLogin && !session.explicitLogin) || !timingSafeEqual(digest, session.digest)) return;
     session.lastSeen = now();
     return key;
   }

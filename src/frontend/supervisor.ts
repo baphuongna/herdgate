@@ -7,6 +7,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { privateStateDir, preflightFrontend, PROXY_SECRET_FILE_ENV, type FrontendConfig } from "./config.ts";
 import { startProxy } from "./proxy.ts";
 import { createMachineCatalog } from "./machine-catalog.ts";
+import { createRemoteTrees } from "./remote-tree.ts";
+import { createRemoteTui } from "./remote-tui.ts";
 import { createStderrTail } from "./stderr-tail.ts";
 
 export { loadFrontendConfig } from "./config.ts";
@@ -121,7 +123,9 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
   const secret = randomBytes(32).toString("hex");
   const controller = new AbortController();
   const { signal } = controller;
-  const readSavedMachines = createMachineCatalog(config.childEnv, signal);
+  const readSavedMachines = createMachineCatalog(config.childEnv, signal, undefined, config.remoteRead);
+  const readRemoteTree = config.remoteRead === undefined ? undefined : createRemoteTrees(readSavedMachines, signal);
+  const openRemoteTui = config.remoteDrive ? createRemoteTui(readSavedMachines, config.ovisDir, signal) : undefined;
   let publishReady!: () => void;
   let rejectReady!: (error: unknown) => void;
   const ready = new Promise<void>((resolve, reject) => { publishReady = resolve; rejectReady = reject; });
@@ -147,7 +151,7 @@ export function launchFrontend(config: FrontendConfig, hooks: Hooks = {}) {
   async function publish() {
     if (!proxy) proxy = await startProxy({
       port: config.port, secret, publicHost: config.publicHost, localLogin: config.localLogin, role: config.role,
-      upstreamPort: () => upstream, runtimeStatus, readSavedMachines,
+      upstreamPort: () => upstream, runtimeStatus, readSavedMachines, readRemoteTree, openRemoteTui,
     });
     if (!signal.aborted) publishReady();
   }
