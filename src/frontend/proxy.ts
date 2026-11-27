@@ -126,6 +126,9 @@ export async function startProxy(options: ProxyOptions) {
     }
     if (path === "/herdgate/login" && req.method === "GET") {
       localHeaders(res);
+      // A native form POST under no-referrer sends Origin: null. Keep the
+      // same-origin check intact and still withhold referrers cross-origin.
+      res.setHeader("Referrer-Policy", "same-origin");
       return res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": LOGIN_CSP, "x-frame-options": "DENY" }).end(LOGIN_PAGE);
     }
     if (path === "/herdgate/login" && req.method === "POST") {

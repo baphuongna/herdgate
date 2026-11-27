@@ -292,6 +292,8 @@ test("login page has standalone CSP, browser form works, logout closes authentic
   assert.match(login.body, /<form[^>]*action="\/herdgate\/login"/);
   assert.match(String(login.headers["content-security-policy"] ?? ""), /default-src 'none'.*form-action 'self'/);
   assert.equal(login.headers["cache-control"], "no-store");
+  // Native form navigation with no-referrer serializes Origin as null.
+  assert.equal(login.headers["referrer-policy"], "same-origin");
   const origin = `http://${f.host}`;
   const form = await f.hit("/herdgate/login", { origin, "content-type": "application/x-www-form-urlencoded" }, "POST", `code=${f.proxy.issueLoginCode()}`);
   assert.equal(form.status, 303);
