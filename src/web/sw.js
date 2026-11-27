@@ -8,8 +8,8 @@
 //
 // Bump VERSION when a shell file changes; old caches are dropped on activate.
 
-const VERSION = "herdgate-v18";
-const SHELL = ["/", "/app.css", "/e2e.js", "/app.js", "/app.webmanifest", "/icons/icon.svg", "/push-decision.js"];
+const VERSION = "herdgate-v19";
+const SHELL = ["/", "/app.css", "/e2e.js", "/app.js", "/fuzzy.js", "/app.webmanifest", "/icons/icon.svg", "/push-decision.js"];
 
 // The push decision table lives in its own plain file so Node tests can load it too
 // (importScripts works in a classic worker; the file assigns onto `self`).

@@ -22,6 +22,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
+import { hgFuzzy } from "../src/web/fuzzy.js";
 
 const root = join(import.meta.dirname, "..");
 
@@ -90,11 +91,11 @@ function loadApp(): WebApi {
   // Module imports are browser-only wiring (e2e crypto, fuzzy scoring); the VM
   // runs the app as a classic script, so every import line is stripped.
   const source = readFileSync(join(root, "src/web/app.js"), "utf8").replace(/^import .*$/gm, "");
-  const fuzzy = readFileSync(join(root, "src/web/fuzzy.js"), "utf8");
   const doc = new Element();
   const $ = (id: string) => doc.querySelector(id);
   const api: Record<string, unknown> = {};
-  runInNewContext(fuzzy + "\n" + source, {
+  runInNewContext(source, {
+    hgFuzzy,
     document: Object.assign(doc, { getElementById: $, createElement: () => new Element() }),
     Element,
     navigator: { userAgent: "web-enrich-test" },

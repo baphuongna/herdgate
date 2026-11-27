@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
@@ -114,6 +115,11 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     assert.equal((await request(base, '/healthz', { headers: { Host: 'other.fixture.invalid' } })).status, 421);
     assert.equal(await (await request(base, '/healthz')).text(), 'ok');
     assert.match(await (await request(base, '/')).text(), /id="signin"/);
+    assert.match(await (await request(base, '/app.js')).text(), /import \{ hgFuzzy \} from "\/fuzzy\.js"/);
+    assert.equal((await request(base, '/fuzzy.js')).status, 200, 'the PWA entry module can load its fuzzy search dependency');
+    const { hgFuzzy } = await import(pathToFileURL(join(cloud, 'runtime/web/fuzzy.js')).href);
+    assert.equal(typeof hgFuzzy?.matchAndRank, 'function', 'the shipped JS actually has the named export');
+    assert.match(await (await request(base, '/sw.js')).text(), /const SHELL = \[[^\n]*"\/fuzzy\.js"/, 'the dependency is available on an offline reload');
     // The owner's console ships with the release set and answers under its pretty URL.
     for (const file of ['admin.html', 'admin.js', 'admin.css', 'admin-model.js']) {
       assert.ok(cloudFiles.includes(`${cloudName}/runtime/web/${file}`), `the release set carries ${file}`);

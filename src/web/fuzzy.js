@@ -1,10 +1,8 @@
 /* Fuzzy file matcher — the herdr-file-viewer scoring (fuzzy.rs) in web form:
  * case-insensitive subsequence over the whole path, with a basename bonus (a
  * match landing wholly inside the file's own name outranks one that needs
- * directory characters) and shorter-path tie-breaks. Pure, no I/O; loaded by
- * app.js as a module and by Node tests through the globalThis assignment. */
-(function (root) {
-  "use strict";
+ * directory characters) and shorter-path tie-breaks. Pure, no I/O. */
+export const hgFuzzy = (() => {
 
   /** score(path, lowercased query chars) → number | null (null = no match).
    * Lower is better. Basename-only matches beat anything needing directories;
@@ -59,5 +57,5 @@
     }
   }
 
-  root.hgFuzzy = { matchAndRank, searchLine };
-})(typeof self !== "undefined" ? self : globalThis);
+  return { matchAndRank, searchLine };
+})();

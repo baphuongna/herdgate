@@ -5,6 +5,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { setTimeout as delay } from "node:timers/promises";
 import { startCloud } from "../src/cloud/gateway.ts";
+import { hgFuzzy } from "../src/web/fuzzy.js";
 import { DeviceSock } from "./util2.ts";
 import { DeviceChannel, HostChannel, fingerprint, generateKeyPair } from "../plugin/server/e2e.mjs";
 
@@ -79,8 +80,8 @@ test("web: the worker panel submits, tracks the settle push, fetches the report,
     const source = readFileSync(new URL("../src/web/app.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
     const doc = new Element();
     const $ = (id: string) => doc.querySelector(id);
-    const fuzzy = readFileSync(new URL("../src/web/fuzzy.js", import.meta.url), "utf8");
-    runInNewContext(fuzzy + "\n" + source, {
+    runInNewContext(source, {
+      hgFuzzy,
       document: Object.assign(doc, { getElementById: $, createElement: () => new Element() }), Element,
       navigator: { userAgent: "test" }, location: { origin: base },
       localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },
@@ -264,8 +265,8 @@ test("web: separate room pairings survive reload, and pinned rooms reject plaint
     const browser = (realCrypto = false) => {
       const doc = new Element();
       const $ = (id: string) => doc.querySelector(id);
-      const fuzzy = readFileSync(new URL("../src/web/fuzzy.js", import.meta.url), "utf8");
-      runInNewContext(fuzzy + "\n" + source, {
+      runInNewContext(source, {
+        hgFuzzy,
         document: Object.assign(doc, { getElementById: $, createElement: () => new Element() }), Element,
         navigator: { userAgent: "test" }, location: { origin: base },
         localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },

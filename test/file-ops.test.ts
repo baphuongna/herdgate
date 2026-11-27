@@ -15,7 +15,7 @@ import { performance } from 'node:perf_hooks';
 import { startCloud } from '../src/cloud/gateway.ts';
 import { State } from '../src/cloud/stores.ts';
 import { DeviceSock } from './util2.ts';
-import { pathToFileURL } from 'node:url';
+import { hgFuzzy } from '../src/web/fuzzy.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const hasGit = await new Promise<boolean>((resolve) => execFile('git', ['--version'], (err) => resolve(!err)));
@@ -161,9 +161,8 @@ test('file ops e2e: tracked tree, status overlay, hardened reads', { skip: !hasG
   }
 });
 
-test('fuzzy: basename-weighted subsequence ranking + smartcase search', async () => {
-  await import(pathToFileURL(join(root, 'src/web/fuzzy.js')).href);
-  const { matchAndRank, searchLine } = (globalThis as { hgFuzzy: { matchAndRank: (q: string, c: string[]) => number[]; searchLine: (l: string, q: string) => number[][] } }).hgFuzzy;
+test('fuzzy: basename-weighted subsequence ranking + smartcase search', () => {
+  const { matchAndRank, searchLine } = hgFuzzy;
   const files = ['src/cloud/gateway.ts', 'src/web/app.js', 'test/web.test.ts', 'app.css'];
   // "appj" — the basename of app.js eats the whole query: beats longer paths.
   const ranked = matchAndRank('appj', files);
