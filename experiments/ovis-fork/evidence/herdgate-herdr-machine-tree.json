@@ -1,0 +1,83 @@
+{
+  "frontend": {
+    "pass": 67,
+    "fail": 0,
+    "skip": 0
+  },
+  "browser": {
+    "roles": {
+      "drive": {
+        "desktop": {
+          "title": true,
+          "workspace": true,
+          "agent": true,
+          "rail": true,
+          "expanded": true,
+          "createMatchesRole": true,
+          "saved": true,
+          "nonInteractive": true,
+          "visible": true
+        },
+        "narrow": {
+          "title": true,
+          "workspace": true,
+          "agent": true,
+          "rail": true,
+          "expanded": true,
+          "createMatchesRole": true,
+          "saved": true,
+          "nonInteractive": true,
+          "visible": true
+        },
+        "folded": true,
+        "filtered": true,
+        "savedRouteCalls": 0
+      },
+      "watch": {
+        "desktop": {
+          "title": true,
+          "workspace": true,
+          "agent": true,
+          "rail": true,
+          "expanded": true,
+          "createMatchesRole": true,
+          "saved": true,
+          "nonInteractive": true,
+          "visible": true
+        },
+        "narrow": {
+          "title": true,
+          "workspace": true,
+          "agent": true,
+          "rail": true,
+          "expanded": true,
+          "createMatchesRole": true,
+          "saved": true,
+          "nonInteractive": true,
+          "visible": true
+        },
+        "folded": true,
+        "filtered": true,
+        "savedRouteCalls": 0
+      }
+    },
+    "cleanup": true,
+    "unavailableClearsRows": true
+  },
+  "builds": {
+    "pristineMatched": true,
+    "vendorMatched": true,
+    "forkMatched": true
+  },
+  "nativeCatalog": {
+    "sshExec": 0,
+    "inetConnectAttempts": 0,
+    "listExecutions": 4
+  },
+  "upstreamConventions": {
+    "pass": 62,
+    "baselineFailure": 1,
+    "reason": "excluded-app-web"
+  },
+  "productionChanged": false
+}

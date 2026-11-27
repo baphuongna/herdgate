@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`, `frontend/patches/0008-herdgate-web-identity.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`, `frontend/patches/0008-herdgate-web-identity.patch`, `frontend/patches/0009-herdgate-herdr-machine-tree.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -25,6 +25,9 @@ The fork lane brands the shell and PWA as **Herdgate**, emits the upstream
 `OVIS-LICENSE.txt`, and reuses the Gate PWA artwork from `src/web/icons/`. It
 retains manifest identity, app storage and worker protocol. The upstream build
 stays Ovis. See `docs/specs/2026-11-27-herdgate-web-identity.md`.
+The fork draws a machine tree with saved Herdr catalog rows from the Herdgate
+proxy. Those rows are display-only; the active Ovis roster remains local-only.
+See `docs/specs/2026-11-27-herdgate-herdr-machine-tree.md`.
 
 `frontend/DIST-MANIFEST.sha256` records the SHA-256 of every file in the
 pristine dist. Keep it for the reference build; a patched image uses the separate

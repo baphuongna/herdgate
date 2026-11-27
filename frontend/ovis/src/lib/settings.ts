@@ -8,6 +8,7 @@ import { MAX_PINS, mirrorPalette, SHARED_SETTING_KEYS, type SharedSettingKey } f
 import { browserBlockedSites } from "../../shared/browser-policy.ts";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_THEME, terminalColors, themeColor as themeTableColor, type DrawnTheme, type ThemeId } from "./themes.ts";
+import { HERDGATE_FORK } from "./fork.ts";
 import { bootRows, drawnTheme, NO_CUSTOM_THEMES, sanitizeCustomThemes, type CustomThemes } from "./customThemes.ts";
 import { LANGUAGE_SETTINGS, LOCALE_TAGS, resolveLanguage, setCurrentLanguage, type Language, type LanguageSetting } from "./i18n.ts";
 import type { AlertPrefs, DoneAlerts } from "../../shared/notify-policy.ts";
@@ -342,7 +343,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarFilter: false,
   sidebarContext: false,
   foldHelpers: false,
-  sidebarAgentTree: false,
+  sidebarAgentTree: HERDGATE_FORK,
   pcLoad: null,
   agentOrder: "waiting",
   agentGroups: false,

@@ -5,6 +5,10 @@
  * Register and fixed terms follow ../i18n.ja.ts; a key another feature also uses goes there.
  */
 export const MACHINES_JA: Record<string, string> = {
+  "Machines": "マシン",
+  "Not connected to web": "Web に未接続",
+  "Disabled in Herdr": "Herdr で無効",
+  "Saved machines unavailable": "保存済みマシンを読み込めません",
   "Inbox": "受信トレイ",
   "{where} refused the SSH connection: the PC may be off, or nothing answers on that port.": "{where} が SSH 接続を拒否しました。PC の電源が切れているか、そのポートで応答するものがない可能性があります。",
   "{where} is not a name this web server can look up: check the address.": "{where} はこのウェブサーバーが解決できない名前です。アドレスを確認してください。",

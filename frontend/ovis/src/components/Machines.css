@@ -8,6 +8,44 @@
 
 .machine-list > .tree-state { padding-left: calc(var(--side-gutter) + var(--side-box)); }
 
+.machine-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.machine-tree-heading {
+  margin: var(--space-2) var(--side-gutter);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.machine-branches {
+  margin-inline-start: calc(var(--side-gutter) + var(--side-box) / 2);
+  border-inline-start: var(--hairline) solid var(--border-strong);
+  padding-inline-start: var(--space-1);
+}
+
+.machine-tree-saved {
+  display: flex;
+  align-items: center;
+  min-height: var(--side-row);
+  padding: var(--space-1) var(--side-gutter);
+}
+
+.machine-tree-saved-text {
+  display: grid;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.machine-tree-saved-state {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
 .machine-group {
   --machine-indent: calc(var(--side-gutter) + var(--side-box));
 }

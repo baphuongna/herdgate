@@ -5,6 +5,10 @@
  * Register and fixed terms follow ../i18n.zh.ts; a key another feature also uses goes there.
  */
 export const MACHINES_ZH: Record<string, string> = {
+  "Machines": "机器",
+  "Not connected to web": "未连接到网页端",
+  "Disabled in Herdr": "已在 Herdr 中禁用",
+  "Saved machines unavailable": "无法读取已保存的机器",
   "Inbox": "收件箱",
   "{where} refused the SSH connection: the PC may be off, or nothing answers on that port.": "{where} 拒绝了 SSH 连接：PC 可能已关机，或该端口上没有服务响应。",
   "{where} is not a name this web server can look up: check the address.": "{where} 不是此 Web 服务器能解析的名称：请检查地址。",

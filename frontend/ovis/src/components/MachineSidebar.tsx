@@ -1,6 +1,6 @@
 import { tally } from "../lib/usageCounters.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Download, EyeOff, Inbox, Pencil, Plug, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Trash2, Unplug, X } from "lucide-react";
+import { Download, EyeOff, Inbox, Monitor, Pencil, Plug, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Trash2, Unplug, X } from "lucide-react";
 import { OWN_UPDATE_OFFER, pairedPc, type Machine, type MachineState, type MachineUpdate, type RemoteOvis } from "../../shared/machines.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { AppLayoutContext, FULL_LAYOUT, MachineContext, type LayoutOffer } from "../lib/machineContext.tsx";
@@ -39,6 +39,7 @@ import { serverIdOfPath, shellMode } from "../lib/shellMode.ts";
 import { canHideMachine, HIDDEN_MACHINES_MAX, setHiddenMachines, useHiddenMachines, withMachineHidden } from "../lib/hiddenMachines.ts";
 import { ExternalLink } from "../lib/externalLink.ts";
 import { HERDGATE_FORK } from "../lib/fork.ts";
+import { useHerdrMachineCatalog } from "../lib/herdrMachineCatalog.ts";
 import { MachineOffLine, useRecheck } from "./MachineOffLine.tsx";
 import { outOfReachReason } from "./relayPcState.tsx";
 
@@ -129,8 +130,12 @@ export function MachineSidebar(props: Props) {
   const unnamed = useMemo(() => new Set(headerless ? [loneHost] : []), [headerless, loneHost]);
   const filter = useMemo(() => sidebarFilter(query, props.machines, { machineId: props.selectedMachineId, paneId: props.selectedPaneId }, t, branchLabels, unnamed), [query, props.machines, props.selectedMachineId, props.selectedPaneId, t, branchLabels, unnamed]);
   const filterView = useMemo(() => ({ filter, reportBranches }), [filter, reportBranches]);
-  // the field offers the labels the rows show, as the browser's own suggestions: nothing typed is kept
-  const suggestions = useMemo(() => filterSuggestions(props.machines, branchLabels, unnamed), [props.machines, branchLabels, unnamed]);
+  const catalog = useHerdrMachineCatalog();
+  const saved = useMemo(() => catalog.state === "ready" ? catalog.machines : [], [catalog]);
+  const savedQuery = query.trim().toLocaleLowerCase();
+  const savedShown = filter.active ? saved.filter((machine) => machine.label.toLocaleLowerCase().includes(savedQuery)) : saved;
+  // Suggestions include the saved-machine labels, but those rows never join the actionable machine roster.
+  const suggestions = useMemo(() => [...new Set([...filterSuggestions(props.machines, branchLabels, unnamed), ...saved.map((machine) => machine.label)])], [props.machines, branchLabels, unnamed, saved]);
   const { settings } = useSettings();
   const shell = useRef<HTMLDivElement>(null);
   const [filterAsked, setFilterAsked] = useState(false);
@@ -225,6 +230,7 @@ export function MachineSidebar(props: Props) {
   const hiddenIds = useHiddenMachines();
   const roster = props.allMachines ?? props.machines;
   const listId = useId();
+  const treeTitleId = useId();
   const machineList = useRef<HTMLDivElement>(null);
   useEdgeFades(machineList);
   const order: SplitOrder = settings.agentGroups ? "agents" : "pcs";
@@ -255,7 +261,11 @@ export function MachineSidebar(props: Props) {
   useEffect(() => { if (!drawerOpen) { setQuery(""); setFilterAsked(false); } }, [drawerOpen]);
   const loadingWords = useAnnouncedText(props.machines.length === 0 ? t("Loading PCs…") : null);
   const unanswered = props.machines.some((machine) => machine.snapshot === null);
-  const noMatchWords = useAnnouncedText(filter.active && filter.matches === 0 && props.machines.length > 0 ? `${t(unanswered ? "No workspaces or agents match on the PCs that answered" : "No workspaces or agents match")}\n${t("Try other words, or clear the filter.")}` : null);
+  const noMatchWords = useAnnouncedText(filter.active && filter.matches === 0 && savedShown.length === 0 && props.machines.length > 0 ? `${t(unanswered ? "No workspaces or agents match on the PCs that answered" : "No workspaces or agents match")}\n${t("Try other words, or clear the filter.")}` : null);
+  const machineRows = props.machines.map((machine) => {
+    const row = <MachineGroup key={machine.id} {...props} watching={props.watching || machine.view_only === true} machine={machine} headerless={headerless && machine.id === loneHost} canHide={canHideMachine(roster, hiddenIds, machine.id)} onHide={() => hideMachine(machine.id)} />;
+    return HERDGATE_FORK ? <li key={machine.id} className="machine-tree-active">{row}</li> : row;
+  });
   const agentList = <AgentSidebar key="agents" foldRequest={agentsFold} listId={agentsListId} machines={props.machines} selectedMachineId={props.selectedMachineId} selectedPaneId={props.selectedPaneId} stateWord={(machine) => t(STATE_WORD[machine.state])} watching={props.watching} onSelect={props.onSelect} />;
   return <SidebarActivityProvider value={activity}><SidebarFilterProvider value={filterView}><div ref={shell} className={`sidebar-shell${order === "agents" ? " is-agents-first" : ""}`} onBlur={onSidebarBlur} onKeyDown={stepRows}>
     {filterShown && <div className="sidebar-filter" role="search" aria-label={t("Filter workspaces and agents")}>
@@ -270,7 +280,20 @@ export function MachineSidebar(props: Props) {
     <section className="pcs-sidebar" aria-label={t("PCs")}>
       <div ref={machineList} className="machine-list" id={listId} aria-label={t("PCs and workspaces")}>
         <p className={noMatchWords === null ? "visually-hidden" : "tree-state sidebar-filter-empty"} role="status">{noMatchWords}</p>
-        {props.machines.map((machine) => <MachineGroup key={machine.id} {...props} watching={props.watching || machine.view_only === true} machine={machine} headerless={headerless && machine.id === loneHost} canHide={canHideMachine(roster, hiddenIds, machine.id)} onHide={() => hideMachine(machine.id)} />)}
+        {HERDGATE_FORK ? <>
+          <h2 id={treeTitleId} className="machine-tree-heading">{t("Machines")}</h2>
+          <ul className="machine-tree" aria-labelledby={treeTitleId}>
+            {machineRows}
+            {savedShown.map((machine) => <li key={machine.id} className="machine-tree-saved">
+              <span className="sidebar-mark" aria-hidden="true"><Monitor /></span>
+              <div className="machine-tree-saved-text">
+                <span className="machine-name" title={machine.label}>{machine.label}</span>
+                <span className="machine-tree-saved-state">{machine.enabled ? t("Not connected to web") : t("Disabled in Herdr")}</span>
+              </div>
+            </li>)}
+          </ul>
+          {catalog.state === "unavailable" && <p className="tree-state" role="status">{t("Saved machines unavailable")}</p>}
+        </> : machineRows}
         {/* a driving window on any PC, the phone app and the hosted shell too: the account's PCs this PC does not list yet, added to it one by one */}
         {/* not in Herdgate's fork (src/lib/fork.ts): there is no account whose PCs could be listed, whatever a saved sign-in says */}
         {!HERDGATE_FORK && !props.watching && <SidebarAccountPcs machines={roster} hidden={filter.active} onAdded={props.actions.connectPc} onListed={setAccountRows} openable={ownLinks} />}
@@ -508,7 +531,7 @@ function MachineGroup({ machine, headerless = false, canHide, onHide, ...props }
       onConfirm={async () => { await mutate("DELETE", undefined, true); setConfirmRemove(false); }} onClose={() => setConfirmRemove(false)} />}
     {error && <p className="machine-error" role="alert">{error}</p>}
     {!quiet && !folded && !online && !machine.snapshot && (machine.state === "disconnected" || machine.state === "error") && <p className="tree-state machine-empty" role="status">{t("No saved sessions")}</p>}
-    {(!folded || filtered !== null) && (machine.snapshot !== null || online) && <div className={online ? "" : "machine-offline"} inert={!online} hidden={folded}>
+    {(!folded || filtered !== null) && (machine.snapshot !== null || online) && <div className={`${online ? "" : "machine-offline "}${HERDGATE_FORK ? "machine-branches" : ""}`.trim()} inert={!online} hidden={folded}>
       <MachineContext.Provider value={machine.id}><AppLayoutContext.Provider value={props.appLayout?.(machine.id) ?? FULL_LAYOUT}><Sidebar snapshot={machine.snapshot} online={online} selectedPaneId={props.selectedMachineId === machine.id ? props.selectedPaneId : null} actions={actions} watching={props.watching} /></AppLayoutContext.Provider></MachineContext.Provider>
     </div>}
     {headerless && (!compact || drawer) && online && machine.snapshot?.workspaces.length !== 0 && !filter.active && <button type="button" className="machine-new-row" disabled={!canCreate} title={props.watching ? createTitle : undefined} onClick={() => props.onNew(machine.id)}><span className="sidebar-mark" aria-hidden="true"><Plus /></span><span className="machine-new-row-label">{t("New workspace")}</span></button>}

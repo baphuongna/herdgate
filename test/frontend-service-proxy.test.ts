@@ -162,6 +162,28 @@ for (const configured of [false, true]) {
   }
 }
 
+for (const role of ["watch", "drive"] as const) {
+  test(`saved machine catalog: ${role} sees labels only after same-authority login`, async (t) => {
+    const machines = [{ id: "opaque", label: "Saved box", enabled: false }];
+    let reads = 0;
+    const f = await fixture(t, { publicHost, role, readSavedMachines: async () => { reads++; return machines; } });
+    const path = "/api/herdgate/machine-catalog";
+    assert.equal((await f.hit(path, { host: publicHost })).status, 401);
+    const cookie = cookieOf(await f.redeem(f.proxy.issueLoginCode(), publicHost));
+    const headers = { host: publicHost, origin: `https://${publicHost}`, cookie };
+    assert.equal((await f.hit(path, { ...headers, origin: "https://other.example.test" })).status, 403);
+    assert.equal((await f.hit(path, headers, "POST")).status, 405);
+    assert.equal((await f.hit(`${path}?target=ignored`, headers)).status, 400);
+    assert.equal(reads, 0);
+    const reply = await f.hit(path, headers);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers["cache-control"], "no-store");
+    assert.deepEqual(JSON.parse(reply.body), { machines });
+    assert.equal(reads, 1);
+    assert.equal(f.calls(), 0, "the catalog is not forwarded to Ovis");
+  });
+}
+
 test("one-use code expires at 120s, five wrong attempts invalidate it, five issues per minute", async (t) => {
   const f = await fixture(t, { localLogin: true });
   const redeemed = f.proxy.issueLoginCode();

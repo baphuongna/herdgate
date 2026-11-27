@@ -23,6 +23,7 @@ src/components/AppCrash.tsx
 src/components/DevicesPanel.tsx
 src/components/FileReader.tsx
 src/components/MachineSidebar.tsx
+src/components/Machines.css
 src/components/OvisMark.tsx
 src/components/SettingsDialog.tsx
 src/components/SetupGuide.tsx
@@ -33,13 +34,18 @@ src/lib/account/signInReturn.ts
 src/lib/api-request-id.ts
 src/lib/api.ts
 src/lib/fork.ts
+src/lib/herdrMachineCatalog.ts
 src/lib/i18n.ja.ts
 src/lib/i18n.ko.ts
 src/lib/i18n.zh.ts
 src/lib/i18n/devices.ja.ts
 src/lib/i18n/devices.ko.ts
 src/lib/i18n/devices.zh.ts
+src/lib/i18n/machines.ja.ts
+src/lib/i18n/machines.ko.ts
+src/lib/i18n/machines.zh.ts
 src/lib/push.ts
+src/lib/settings.ts
 src/lib/usageCounters.ts
 src/lib/usageVendors.ts
 src/lib/useRelay.ts

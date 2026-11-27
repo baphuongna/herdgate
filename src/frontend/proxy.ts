@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP, type AddressInfo, type Socket } from "node:net";
 import { forwardHttp, forwardUpgrade, rejectUpgrade, upstreamHeaders } from "./forward.ts";
+import { SAVED_MACHINE_CATALOG_PATH, type SavedMachine } from "./machine-catalog.ts";
 import { COOKIE, PUBLIC_COOKIE, HttpFault, WATCHDOG_INTERVAL_MS, createSessions, sessionCookie, sessionPairValue, type SessionTtl } from "./session.ts";
 
 const MAX_LOGIN_BYTES = 16 * 1024;
@@ -22,6 +23,7 @@ export interface ProxyOptions {
   role?: "drive" | "watch";
   now?: () => number;
   sessionTtl?: SessionTtl;
+  readSavedMachines?: () => Promise<readonly SavedMachine[]>;
   runtimeStatus?: () => { status: "ready" | "starting" | "degraded"; reason?: string; restarts: number };
 }
 
@@ -165,6 +167,20 @@ export async function startProxy(options: ProxyOptions) {
     if (c.required && !session) {
       if (navigation) return redirect(res, "/herdgate/login");
       throw unauthorized();
+    }
+    if (path === SAVED_MACHINE_CATALOG_PATH) {
+      if (req.method !== "GET") {
+        res.setHeader("Allow", "GET");
+        throw new HttpFault(405, "method_not_allowed", "Use GET for the saved machine catalog");
+      }
+      if (req.url !== path || req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) !== 0) {
+        throw new HttpFault(400, "invalid_target", "Use the saved machine catalog without parameters");
+      }
+      let machines: readonly SavedMachine[] | undefined;
+      try { machines = await options.readSavedMachines?.(); } catch { /* no CLI diagnostic or address in HTTP */ }
+      if (c.required && sessions.authenticate(c.cookie.value, c.authority) !== session) throw unauthorized();
+      if (!machines) throw new HttpFault(503, "machine_catalog_unavailable", "Could not read saved Herdr machines");
+      return json(res, 200, { machines });
     }
     const upstream = options.upstreamPort();
     if (!upstream) throw unavailable();

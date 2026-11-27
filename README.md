@@ -55,8 +55,9 @@ test/           57 files / 275 tests: relay e2e, plugin ops over the device chan
 
 `herdgate frontend` serves Herdgate Web, built from the pinned Ovis fork. It
 uses the Herdgate name and icon in the browser and when installed as a PWA.
-The sidebar shows the current host and its workspaces; remote Herdgate machines
-remain available through the separate Gate interface, not this sidebar. See
+The sidebar shows the current host, its workspace tree, and all SSH machines
+saved by the service user's Herdr. Saved machines are listed without connecting
+to them. Gate's paired machines are still managed separately. See
 [DEPLOY.md](DEPLOY.md#the-local-ovis-frontend-herdgates-fork) for configuration.
 Usage vendor access is **off by default**
 (`HERDGATE_FRONTEND_USAGE_VENDORS`): locked, the Usage feature reads no subscription

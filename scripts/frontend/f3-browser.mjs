@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createReadStream } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { fixtureFrontend, fixtureHerdr, ownChild, scope, until } from "./fixture-runtime.mjs";
 
 // server/fork.ts's inventory: the retired /api/ groups, and the two retired outside it — the hosted account return page and
@@ -44,7 +45,7 @@ const retiredRequests = (requests) => requests.filter((request) => retired(reque
 const nonOrigin = (requests, origin) => requests.filter((request) => request.origin !== origin).map((request) => `${request.origin}${request.path.split("?")[0]}`).sort();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-class Chrome {
+export class Chrome {
   constructor(run, profile, extra = []) {
     this.run = run;
     this.sequence = 0;
@@ -219,7 +220,8 @@ function selfTest() {
       verdictOf(out({ insecure: { status: "not-run", reason: "x" } })) === "incomplete" && verdictOf(out({ upgrade: { status: "not-run", reason: "x" } })) === "incomplete"),
   ];
 }
-if (process.argv.includes("--self-test")) {
+const invoked = process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (invoked && process.argv.includes("--self-test")) {
   const checks = selfTest();
   console.log(JSON.stringify(checks));
   process.exit(checks.every((check) => check.ok) ? 0 : 1);
@@ -596,5 +598,7 @@ async function audit() {
   if (out.verdict !== "passed" || !out.cleanup) process.exitCode = 1;
 }
 
-if (process.env.HERDR_TEST_LIVE === "1") throw new Error("never run the audit against the operator's session");
-await audit();
+if (invoked) {
+  if (process.env.HERDR_TEST_LIVE === "1") throw new Error("never run the audit against the operator's session");
+  await audit();
+}

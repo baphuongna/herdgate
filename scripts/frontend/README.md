@@ -28,6 +28,7 @@ node scripts/frontend/f3-legacy-state.mjs                # F3: the server alone 
 node scripts/frontend/f3-projection.mjs                  # F3: the image without relay/ and site/ boots and serves
 node scripts/frontend/f3-evidence.mjs                    # F3: counts-only index of the above into f3-cloud-cut.json
 node scripts/frontend/f4b-browser.mjs                     # F4b: the fork's app in Chrome under the usage vendor lock
+TEST_HERDR_BIN=/absolute/path/to/herdr node scripts/frontend/machine-tree-browser.mjs  # F6a: native saved catalog and sidebar tree
 ```
 
 ## The usage vendor lock (F4b)
@@ -45,11 +46,11 @@ gating in Chrome (spec E8).
 
 ## Two lanes (F3)
 
-The vendor image carries patches `frontend/patches/0001`–`0008` (`frontend/ovis/UPSTREAM.md`;
+The vendor image carries patches `frontend/patches/0001`–`0009` (`frontend/ovis/UPSTREAM.md`;
 0004 and 0005 came out of review round 1: the app's gate and sign-in capture, and a
 test-only environment for one upstream bridge test; 0006 out of review round 2: the build id
 covering the worker and riding in index.html, and the hosted relay shell retired whole;
-0007 the usage vendor lock of F4b above; 0008 the Herdgate web identity and always-visible local machine header).
+0007 the usage vendor lock of F4b above; 0008 the Herdgate web identity and always-visible local machine header; 0009 the saved Herdr machine tree).
 **Pristine/reference lane**: `--reference` builds the untouched pin and checks
 `frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
 *server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
