@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { type TestContext } from "node:test";
 import { USAGE_VENDORS_ENV, loadFrontendConfig } from "../src/frontend/config.ts";
@@ -444,7 +444,7 @@ test("pristine lane (E7): no vendors field, no /api/herdgate/fork, upstream beha
 // E2 through Herdgate's proxy: the proxy's own refusals come first, an authenticated caller of either role gets the guard's 403
 // ---------------------------------------------------------------------------------------------
 
-test("locked through the Herdgate proxy (E2): drive and watch get 403 usage_vendors_locked; unauthenticated and invalid-origin are the proxy's own refusals", {
+test("locked through the Herdgate proxy (E2): drive and watch get 403 usage_vendors_locked; the full watch matrix through the public authority — unauthenticated, invalid-origin and session-authenticated, every path and method", {
   skip: serverTests,
   timeout: 240_000,
 }, async (t) => {
@@ -505,19 +505,36 @@ test("locked through the Herdgate proxy (E2): drive and watch get 403 usage_vend
         outgoing.once("error", reject);
         outgoing.end(body);
       });
-    const unauthenticated = await hit("/api/usage/login", publicHeaders);
-    assert.deepEqual([unauthenticated.status, ((JSON.parse(unauthenticated.body) as Json)["error"] as Json | undefined)?.["code"]], [401, "login_required"], "unauthenticated public");
-    const invalidOrigin = await hit("/api/usage/login", { ...publicHeaders, origin: "https://evil.test", "sec-fetch-site": "cross-site" });
-    assert.deepEqual([invalidOrigin.status, ((JSON.parse(invalidOrigin.body) as Json)["error"] as Json | undefined)?.["code"]], [403, "invalid_origin"], "invalid origin through the public authority");
-    // a session on the public authority is forwarded as watch, and gets the guard's 403
+    // the full matrix through the public authority: every locked path and method, unauthenticated (the login the
+    // proxy demands, never the guard's answer) and with a wrong origin (refused before the login is even asked)
+    const codeOf = (body: string): string | null => {
+      try { return ((JSON.parse(body) as Json)["error"] as Json | undefined)?.["code"] as string ?? null; } catch { return null; }
+    };
+    for (const path of LOCKED_PATHS) {
+      for (const method of ["GET", "POST", "HEAD", "OPTIONS", "DELETE"] as const) {
+        const unauthenticated = await hit(path, publicHeaders, method);
+        assert.equal(unauthenticated.status, 401, `unauthenticated public ${method} ${path}`);
+        if (method !== "HEAD") assert.equal(codeOf(unauthenticated.body), "login_required", `unauthenticated public ${method} ${path}`);
+        const invalidOrigin = await hit(path, { ...publicHeaders, origin: "https://evil.test", "sec-fetch-site": "cross-site" }, method);
+        assert.equal(invalidOrigin.status, 403, `invalid origin ${method} ${path}`);
+        if (method !== "HEAD") assert.equal(codeOf(invalidOrigin.body), "invalid_origin", `invalid origin ${method} ${path}`);
+      }
+    }
+    // a session on the public authority is forwarded as watch: the guard's 403 for every path and method
     const code = watch.issueLoginCode();
     const login = await hit("/herdgate/login", { ...publicHeaders, "sec-fetch-site": "same-origin" }, "POST", JSON.stringify({ code }));
     assert.equal(login.status, 200, "the login code redeems");
     const issued = login.headers["set-cookie"] ?? [];
     const cookie = (Array.isArray(issued) ? issued : [issued]).map((line) => line.split(";")[0])[0] ?? "";
     assert.ok(cookie, "a session cookie was issued");
-    const forwarded = await hit("/api/usage/login", { ...publicHeaders, "sec-fetch-site": "same-origin", cookie });
-    assert.deepEqual([forwarded.status, JSON.parse(forwarded.body).error.code], [403, USAGE_VENDORS_LOCKED_CODE], "authenticated public watch");
+    for (const path of LOCKED_PATHS) {
+      for (const method of ["GET", "POST", "HEAD", "OPTIONS", "DELETE"] as const) {
+        const forwarded = await hit(path, { ...publicHeaders, "sec-fetch-site": "same-origin", cookie, ...(["POST", "DELETE"].includes(method) ? machine : {}) }, method);
+        assert.equal(forwarded.status, 403, `authenticated public watch ${method} ${path}`);
+        if (method !== "HEAD") assert.equal(codeOf(forwarded.body), USAGE_VENDORS_LOCKED_CODE, `authenticated public watch ${method} ${path}`);
+        else assert.equal(forwarded.body, "", `HEAD ${path} carries no body`);
+      }
+    }
     await watch.stop();
   } finally {
     herdr.write(["workspace", "close", workspaceId]);
@@ -668,6 +685,165 @@ process.on("SIGTERM", () => { console.log("COUNTERS " + JSON.stringify({ fetch: 
     t.diagnostic(`unlocked doubles: read=${counted.read} fetch=${counted.fetch.length} keychain=${counted.keychain} hubRequests=${hubRequests.length}`);
   } finally {
     herdr.write(["workspace", "close", workspaceId]);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// E6, per provider: a disposable fake credential under HOME/XDG, read when unlocked, not read at all when locked
+// ---------------------------------------------------------------------------------------------
+
+/** A fake JWT the readers' claim decoders accept: payload claims, any signature (none is ever checked). */
+const fixtureJwt = (claims: Json): string => `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.fixture`;
+
+test("usage vendor lock (E6): a fixture credential is not read at all while locked — a FIFO nobody opened, per provider", {
+  skip: serverTests, timeout: 180_000,
+}, async (t) => {
+  const { home, stateDir } = disposable(t, "e6notread");
+  // every provider's credential under this disposable HOME/XDG is a FIFO: opening one for reading blocks until a
+  // writer appears, so any read of it would hang the request that caused it. The guard answers before the login
+  // route runs (E2), and no vendor service is even constructed while locked (E3), so no request may touch them.
+  const fifos: string[] = [];
+  const fifo = (path: string) => {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    assert.equal(spawnSync("mkfifo", ["-m", "600", path]).status, 0, path);
+    fifos.push(path);
+  };
+  fifo(join(home, ".claude", ".credentials.json")); // Claude Code's token
+  fifo(join(home, ".claude.json")); // Claude Code's account
+  fifo(join(home, ".codex", "auth.json")); // Codex
+  fifo(join(home, ".config", "Cursor", "User", "globalStorage", "state.vscdb")); // Cursor's app database
+  fifo(join(home, ".config", "github-copilot", "hosts.json")); // Copilot's editor sign-in
+  fifo(join(home, ".config", "github-copilot", "apps.json"));
+  fifo(join(home, ".grok", "auth.json")); // Grok
+  fifo(join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")); // Antigravity's CLI
+  fifo(join(home, ".local", "share", "opencode", "auth.json")); // OpenCode 1's file
+  fifo(join(home, ".local", "share", "opencode", "opencode.db")); // OpenCode 2's store
+  const server = await bootForkServer(t, { vendors: "off", home, stateDir, herdrSocket: join(stateDir, "none.sock") });
+  for (const id of PROVIDERS) {
+    const answer = await server.ask("GET", `/api/usage/login?provider=${id}`);
+    assert.deepEqual([answer.status, answer.code, answer.cache], [403, USAGE_VENDORS_LOCKED_CODE, "no-store"], id);
+  }
+  assert.equal((await server.ask("GET", "/api/usage/login")).status, 403, "the provider list as well");
+  // and no FIFO was ever opened for reading: a write to one would complete at once if a reader were waiting on it
+  for (const path of fifos) {
+    const probe = spawnSync("timeout", ["2", "sh", "-c", `: > ${JSON.stringify(path)}`]);
+    assert.equal(probe.status, 124, `nobody opened ${path} for reading`);
+  }
+});
+
+test("usage vendor unlock (E6): a fixture credential is picked up per provider — every provider the login service supports", {
+  skip: serverTests, timeout: 180_000,
+}, async (t) => {
+  const { home, stateDir } = disposable(t, "e6picked");
+  const secret = secretOf();
+  const handoff = join(stateDir, "handoff");
+  writeFileSync(handoff, secret, { mode: 0o600 });
+  const put = (path: string, body: unknown) => {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileSync(path, JSON.stringify(body), { mode: 0o600 });
+  };
+  // the file credentials, each provider's own layout under the disposable HOME/XDG, with a fixed account label
+  put(join(home, ".claude", ".credentials.json"), { claudeAiOauth: { accessToken: "fixture-claude-token", expiresAt: 4102444800000, subscriptionType: "Pro" } });
+  put(join(home, ".claude.json"), { oauthAccount: { accountUuid: "fixture-claude-uuid", emailAddress: "claude@fixture.test" } });
+  put(join(home, ".codex", "auth.json"), { tokens: { access_token: fixtureJwt({
+    "https://api.openai.com/auth": { chatgpt_account_user_id: "fixture-codex-acct", chatgpt_plan_type: "team" },
+    "https://api.openai.com/profile": { email: "codex@fixture.test" },
+  }) } });
+  put(join(home, ".config", "github-copilot", "hosts.json"), { "github.com": { oauth_token: "fixture-copilot-token", user: "fixture-copilot-login" } });
+  put(join(home, ".grok", "auth.json"), { "fixture-grok-source": { key: "fixture-grok-key", user_id: "fixture-grok-user", email: "grok@fixture.test" } });
+  put(join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"), {
+    token: { access_token: "fixture-antigravity-token", expiry: 4102444800000 },
+    id_token: fixtureJwt({ email: "antigravity@fixture.test", sub: "fixture-antigravity-sub" }),
+  });
+  // Cursor's app database and OpenCode's store are SQLite: the server script writes them with the image's bun:sqlite
+  const cursorToken = fixtureJwt({ sub: "fixture-cursor-sub" });
+  const opencodeValue = JSON.stringify({
+    type: "oauth", access: "fixture-opencode-token", expires: 4102444800000,
+    metadata: { accountID: "fixture-opencode-acct", orgID: "fixture-opencode-org", email: "opencode@fixture.test", server: "https://opencode.ai/console" },
+  });
+  const script = join(stateDir, "server.ts");
+  writeFileSync(script, [
+    'import { createServer } from ' + JSON.stringify(pathToFileURL(join(ovis!, "server/index.ts")).href) + ';',
+    'import { UsageService, type UsageContext } from ' + JSON.stringify(pathToFileURL(join(ovis!, "server/usage.ts")).href) + ';',
+    'import { UsageLoginService } from ' + JSON.stringify(pathToFileURL(join(ovis!, "server/usage-login.ts")).href) + ';',
+    'import { CLIProxyService } from ' + JSON.stringify(pathToFileURL(join(ovis!, "server/cliproxy.ts")).href) + ';',
+    'import { mkdirSync } from "node:fs";',
+    'import { join } from "node:path";',
+    'import { Database } from "bun:sqlite";',
+    `const home = ${JSON.stringify(home)};`,
+    'const cursorDir = join(home, ".config", "Cursor", "User", "globalStorage");',
+    'mkdirSync(cursorDir, { recursive: true });',
+    'const cursorDb = new Database(join(cursorDir, "state.vscdb"));',
+    'cursorDb.exec("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)");',
+    `cursorDb.query("INSERT INTO ItemTable (key, value) VALUES (?, ?)").run("cursorAuth/accessToken", ${JSON.stringify(cursorToken)});`,
+    'cursorDb.query("INSERT INTO ItemTable (key, value) VALUES (?, ?)").run("cursorAuth/cachedEmail", "cursor@fixture.test");',
+    'cursorDb.close();',
+    'const opencodeDir = join(home, ".local", "share", "opencode");',
+    'mkdirSync(opencodeDir, { recursive: true });',
+    'const opencodeDb = new Database(join(opencodeDir, "opencode.db"));',
+    'opencodeDb.exec("CREATE TABLE session_v2 (id TEXT)");',
+    'opencodeDb.exec("CREATE TABLE credential (id TEXT, label TEXT, active INTEGER, time_created INTEGER, integration_id TEXT, value TEXT)");',
+    'opencodeDb.query("INSERT INTO credential (id, label, active, time_created, integration_id, value) VALUES (?, ?, 1, 1, ?, ?)").run("fixture-row", "opencode@fixture.test", "opencode", ' + JSON.stringify(opencodeValue) + ');',
+    'opencodeDb.close();',
+    // no gh, no secret-tool, no keychain on this host: the sign-ins come from the files and stores alone
+    'const ctx: UsageContext = { home, env: process.env, platform: "linux", fetch: async () => Response.json({}), keychain: async () => ({ status: "missing" }), run: async () => null, has: () => false, now: () => Date.now() };',
+    'const server = createServer({',
+    `  stateDir: ${JSON.stringify(stateDir)}, hostname: "127.0.0.1", port: 0, token: "",`,
+    '  usage: new UsageService(ctx, [], async () => []),',
+    '  usageLogin: new UsageLoginService(home, { ...process.env, PATH: process.env["PATH"] ?? "" }, ctx),',
+    `  cliProxy: new CLIProxyService(${JSON.stringify(stateDir)}),`,
+    '});',
+    'console.log("READY " + server.port);',
+    'process.on("SIGTERM", () => { void server.stop(); process.exit(0); });',
+  ].join("\n"), { mode: 0o600 });
+  const server = spawn(bun, ["--no-env-file", script], {
+    cwd: stateDir,
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: stateDir, LANG: "C.UTF-8",
+      XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"), XDG_DATA_HOME: join(home, ".local", "share"),
+      OVIS_STATE_DIR: stateDir, HOST: "127.0.0.1", OVIS_TELEMETRY: "off", DO_NOT_TRACK: "1",
+      HERDR_SOCKET: join(stateDir, "none.sock"), HERDR_TEST_MODE: "unit",
+      HERDGATE_FORK: FORK_MARKER, HERDGATE_FORK_USAGE_VENDORS: "1", HERDGATE_PROXY_SECRET_FILE: handoff,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  server.stdout.setEncoding("utf8").on("data", (chunk: string) => (log += chunk));
+  server.stderr.setEncoding("utf8").on("data", (chunk: string) => (log += chunk));
+  t.after(() => { server.kill("SIGKILL"); });
+  let port: number | undefined;
+  for (const deadline = Date.now() + 30_000; !port && Date.now() < deadline;) {
+    port = /READY (\d+)/.exec(log)?.[1] ? Number(/READY (\d+)/.exec(log)![1]) : undefined;
+    if (!port) await sleep(100);
+  }
+  assert.ok(port, `the unlocked server did not start: ${log.slice(0, 600)}`);
+  const origin = `http://127.0.0.1:${port}`;
+  const ask = async (method: string, path: string, body?: unknown): Promise<Answer> => {
+    const response = await fetch(`${origin}${path}`, { method, headers: { "x-herdgate-proxy": secret, "x-herdgate-access": "drive", ...(body !== undefined ? { ...J, ...machine } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+    const text = await response.text();
+    let code: string | null = null;
+    try { code = ((JSON.parse(text) as Json).error as Json | undefined)?.code as string ?? null; } catch { code = null; }
+    return { status: response.status, code, cache: response.headers.get("cache-control") ?? "", body: text.startsWith("{") ? JSON.parse(text) : text };
+  };
+  try {
+    // the fixture credential of every supported provider is read: each is listed with its fixture account
+    const expected: Record<string, string[]> = {
+      claude: ["claude@fixture.test"],
+      codex: ["codex@fixture.test"],
+      cursor: ["cursor@fixture.test"],
+      copilot: ["fixture-copilot-login"],
+      grok: ["grok@fixture.test"],
+      antigravity: ["antigravity@fixture.test"],
+      opencode: ["opencode@fixture.test"],
+    };
+    assert.deepEqual(Object.keys(expected).sort(), [...PROVIDERS].sort(), "every provider the login service supports has a fixture");
+    for (const [id, accounts] of Object.entries(expected)) {
+      const answer = await ask("GET", `/api/usage/login?provider=${id}`);
+      assert.equal(answer.status, 200, id);
+      assert.deepEqual((answer.body as Json)["accounts"], accounts, `${id} picked up its fixture credential`);
+    }
+  } finally {
+    server.kill("SIGTERM");
   }
 });
 
