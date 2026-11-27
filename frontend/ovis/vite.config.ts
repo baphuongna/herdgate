@@ -1,6 +1,7 @@
 import { buildXtermSource } from "./scripts/build-xterm.ts";
 import { compressedAssets } from "./scripts/compressed-assets.ts";
 import { forkBuild, forkWorkerSource } from "./scripts/fork-build.ts";
+import { herdgateBrandBuild } from "./scripts/herdgate-brand-build.ts";
 import { serviceWorkerBuild } from "./scripts/service-worker-build.ts";
 import { themeBootstrapBuild } from "./scripts/theme-bootstrap-build.ts";
 import { defineConfig, normalizePath, type Plugin } from "vite";
@@ -54,6 +55,7 @@ const forkWorker = (publicDir: string) => forkWorkerSource(readFileSync(join(pub
 export default defineConfig(async ({ mode }) => ({
   // the theme boot script is emitted before compressedAssets and serviceWorkerBuild read the bundle
   plugins: [react(), thirdPartyNotices, buildRevision, themeBootstrapBuild(undefined, HERDGATE_FORK), compressedAssets(),
+    ...(HERDGATE_FORK ? [herdgateBrandBuild()] : []),
     serviceWorkerBuild(mode === "shell", HERDGATE_FORK ? forkWorker : undefined), ...(HERDGATE_FORK ? [forkBuild()] : []),
     ...(mode === "shell" ? [(await import("./scripts/shell-build.ts")).shellBuild()] : [])],
   define: {

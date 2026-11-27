@@ -19,6 +19,16 @@ declare const __HERDGATE_FORK__: boolean;
 /** This bundle is the fork's: decided at build time, never at run time. */
 export const HERDGATE_FORK: boolean = typeof __HERDGATE_FORK__ === "boolean" && __HERDGATE_FORK__;
 
+export const HERDGATE_APP_NAME = "Herdgate";
+export const HERDGATE_APP_MARK = "/icons/herdgate-192.png";
+export const APP_NAME = HERDGATE_FORK ? HERDGATE_APP_NAME : "Ovis";
+export const APP_MARK = HERDGATE_FORK ? HERDGATE_APP_MARK : "/icons/icon-192.png?v=sheep1";
+
+/** Apply to translated copy about this app, never to upstream credits, keys, or user-supplied text. */
+export function appCopy(text: string): string {
+  return HERDGATE_FORK ? text.replace(/\bOvis\b/g, HERDGATE_APP_NAME) : text;
+}
+
 export const REMOVED_CODE = "removed_in_herdgate";
 
 /** The route groups the fork's server does not have (server/fork.ts RETIRED_GROUPS, the same inventory). */

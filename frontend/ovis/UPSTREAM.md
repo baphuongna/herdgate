@@ -6,7 +6,7 @@
 - Version: `0.5.9`
 - License: [MIT](LICENSE)
 - Excluded: `docs/`, `.github/`, `app/`
-- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`
+- Herdgate patches: `frontend/patches/0001-herdgate-access.patch`, `frontend/patches/0002-herdgate-fork-server.patch`, `frontend/patches/0003-herdgate-fork-app.patch`, `frontend/patches/0004-herdgate-fork-app-review.patch`, `frontend/patches/0005-herdgate-fork-seen-shutdown-env.patch`, `frontend/patches/0006-herdgate-fork-review-round-2.patch`, `frontend/patches/0007-herdgate-fork-usage-vendors.patch`, `frontend/patches/0008-herdgate-web-identity.patch`
 
 Generated with `scripts/frontend/vendor-import.sh` using `git archive` from the
 local bare mirror. [SOURCE-MANIFEST.txt](SOURCE-MANIFEST.txt) hashes the unpatched
@@ -20,6 +20,11 @@ image after the following renames, so upstream ignore rules do not apply in Herd
 | `crates/pty-sidecar/.gitignore` | `crates/pty-sidecar/.gitignore.upstream` | `306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368` |
 
 ## Build expectations
+
+The fork lane brands the shell and PWA as **Herdgate**, emits the upstream
+`OVIS-LICENSE.txt`, and reuses the Gate PWA artwork from `src/web/icons/`. It
+retains manifest identity, app storage and worker protocol. The upstream build
+stays Ovis. See `docs/specs/2026-11-27-herdgate-web-identity.md`.
 
 `frontend/DIST-MANIFEST.sha256` records the SHA-256 of every file in the
 pristine dist. Keep it for the reference build; a patched image uses the separate

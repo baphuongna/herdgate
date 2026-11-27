@@ -257,7 +257,7 @@ test("fork bundle: the hooks and mounts that reached a retired route are behind 
   behind("src/lib/push.ts", /export function pushSupported\(\): boolean \{\n  \/\/ Herdgate's fork[\s\S]*?if \(HERDGATE_FORK\) return false;/);
   // every one of them takes the flag from the one module
   for (const path of ["src/App.tsx", "src/components/MachineSidebar.tsx", "src/components/SettingsDialog.tsx", "src/lib/useRelay.ts", "src/lib/usageCounters.ts", "src/lib/push.ts"]) {
-    assert.match(read(path), /import \{ HERDGATE_FORK \} from "[./]*lib\/fork\.ts";|import \{ HERDGATE_FORK \} from "\.\/fork\.ts";/, path);
+    assert.match(read(path), /import \{[^}]*\bHERDGATE_FORK\b[^}]*\} from "(?:\.\/fork|[./]*lib\/fork)\.ts";/, path);
   }
 });
 
@@ -299,6 +299,30 @@ test("fork bundle: the worker registers no cloud handler under the flag, keeps i
   assert.match(build, /build\.onLoad\(\{ filter: \/\[\\\\\/\]src\[\\\\\/\]theme-regional\\\.ts\$\/ }, \(\) => \(\{ contents: "", loader: "ts" \}\)\)/);
 });
 
+test("fork dist: Herdgate is the initial and installed-app name without changing PWA identity", { skip: !process.env.HERDGATE_FRONTEND_TEST_FORK_DIST }, () => {
+  const dist = process.env.HERDGATE_FRONTEND_TEST_FORK_DIST!;
+  const html = readFileSync(join(dist, "index.html"), "utf8");
+  const manifest = JSON.parse(readFileSync(join(dist, "manifest.webmanifest"), "utf8"));
+  assert.match(html, /<title>Herdgate<\/title>/);
+  assert.match(html, /name="apple-mobile-web-app-title" content="Herdgate"/);
+  assert.match(html, /property="og:title" content="Herdgate"/);
+  assert.match(html, /Loading Herdgate/);
+  assert.doesNotMatch(html, /https:\/\/ovis\.sh|sheep1/);
+  assert.match(html, /rel="apple-touch-icon" href="\/icons\/herdgate-192\.png"/);
+  assert.equal(readFileSync(join(dist, "OVIS-LICENSE.txt"), "utf8"), read("LICENSE"));
+  assert.equal(manifest.name, "Herdgate");
+  assert.equal(manifest.short_name, "Herdgate");
+  assert.deepEqual([manifest.id, manifest.scope, manifest.start_url, manifest.display], ["/", "/", "/", "standalone"]);
+  assert.deepEqual(manifest.icons.map((icon: { sizes: string }) => icon.sizes), ["192x192", "512x512"]);
+  for (const icon of manifest.icons) {
+    assert.match(icon.src, /^\/icons\/herdgate-\d+\.png$/);
+    const png = readFileSync(join(dist, icon.src));
+    assert.equal(png.readUInt32BE(16), Number(icon.sizes.split("x")[0]));
+    assert.equal(png.readUInt32BE(20), png.readUInt32BE(16));
+    assert.deepEqual(png, readFileSync(new URL(`../src/web/icons/icon-${png.readUInt32BE(16)}.png`, import.meta.url)));
+  }
+});
+
 test("fork bundle: a fork dist, when one is given, is the fork's: the page's build id is the worker's, in the shell alone", { skip: process.env.HERDGATE_FRONTEND_TEST_FORK_DIST ? false : "set HERDGATE_FRONTEND_TEST_FORK_DIST to a dist built by build-frontend.sh --fork" }, () => {
   const dist = process.env.HERDGATE_FRONTEND_TEST_FORK_DIST!;
   assert.ok(existsSync(join(dist, "sw.js")), "dist has no worker");
@@ -315,7 +339,6 @@ test("fork bundle: a fork dist, when one is given, is the fork's: the page's bui
   assert.match(readFileSync(join(dist, "index.html"), "utf8"), new RegExp(boot!));
   const chunks = assets.map((name) => ({ name, text: readFileSync(join(dist, "assets", name), "utf8") }));
   const entry = chunks.filter((chunk) => /^index-.*\.js$/.test(chunk.name)).map((chunk) => chunk.text).join("\n");
-  assert.match(entry, /herdgate-fork/);
   // the page carries the worker's build id (one value, one computation): sw.js's BUILD and index.html's one meta agree,
   // and no content-named chunk carries it (nothing changes under an unchanged URL: a cached old chunk is never an old page)
   const build = /^const BUILD = "([0-9a-f]+)";$/m.exec(worker)?.[1];
@@ -325,7 +348,6 @@ test("fork bundle: a fork dist, when one is given, is the fork's: the page's bui
   assert.deepEqual(metas.map((m) => m[1]), [build], "index.html carries the worker's build id in exactly one meta");
   const quoted = (text: string) => new RegExp(`["'\`]${text}["'\`]`); // the minifier picks the quote style
   assert.equal(chunks.some((chunk) => quoted(build).test(chunk.text)), false, `the build id ${build} is stamped into no chunk`);
-  assert.match(entry, quoted("herdgate-fork"));
   // the shell names the entry chunk the dist holds, and the worker's precache list names it too
   const entryName = /src="\/assets\/(index-[\w-]+\.js)"/.exec(shell)?.[1];
   assert.ok(entryName && chunks.some((chunk) => chunk.name === entryName), "index.html names the entry chunk");
@@ -339,9 +361,11 @@ test("fork bundle: a fork dist, when one is given, is the fork's: the page's bui
   // own imports, transitively) names neither chunk, whichever lazy chunk does the importing
   const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const staticImports = (text: string) => [...text.matchAll(/(?:^|[;,{}])(?:import|export)\s*(?:[\w$]+\s*,?\s*|\{[^}]*\}\s*|\*\s*as\s*[\w$]+\s*)?from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]!);
-  const seen = new Set<string>(["index"]);
-  const queue = [...chunks.filter((chunk) => /^index-.*\.js$/.test(chunk.name))];
+  const seen = new Set<string>([entryName!]);
+  const queue = [chunks.find((chunk) => chunk.name === entryName)!];
+  let hasWorkerHandshake = false;
   for (let chunk = queue.shift(); chunk; chunk = queue.shift()) {
+    hasWorkerHandshake ||= quoted("herdgate-fork").test(chunk.text) && quoted("sw-identity").test(chunk.text);
     for (const name of staticImports(chunk.text)) {
       if (seen.has(name)) continue;
       seen.add(name);
@@ -349,6 +373,7 @@ test("fork bundle: a fork dist, when one is given, is the fork's: the page's bui
       if (next) queue.push(next);
     }
   }
+  assert.ok(hasWorkerHandshake, "the entry or its static imports carry the worker handshake");
   for (const name of ["boot", "shell"]) {
     const chunk = chunks.find((c) => c.name.startsWith(`${name}-`) && c.name.endsWith(".js"));
     assert.ok(chunk, `no ${name} chunk`);

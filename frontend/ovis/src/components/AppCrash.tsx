@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { copyText } from "../lib/clipboard.ts";
 import { crashProbe, type CrashRegion } from "../lib/crashProbe.ts";
+import { appCopy } from "../lib/fork.ts";
 import { resolveLanguage, t, translate, useT, type Language } from "../lib/i18n.ts";
 import { loadSettings } from "../lib/settings.ts";
 import "./AppCrash.css";
@@ -52,7 +53,7 @@ export function AppLoadFailed({ retry, message }: { retry: () => void; message?:
   return (
     <main className="app-crash">
       <div className="app-crash-card error-state" role="alert">
-        <p className="error-message">{t(message ?? "Ovis could not load. Check your connection, then try again.")}</p>
+        <p className="error-message">{appCopy(t(message ?? "Ovis could not load. Check your connection, then try again."))}</p>
         <div className="app-crash-actions">
           <button type="button" className="btn btn-primary" onClick={retry}>{t("Try again")}</button>
         </div>

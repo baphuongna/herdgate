@@ -8,6 +8,7 @@ import { OpenFileContext } from "../lib/filePaths.ts";
 import { MachineContext } from "../lib/machineContext.tsx";
 import { useT } from "../lib/i18n.ts";
 import { readerFromSearch, readerHref, resolveFromDocument, type ReaderTarget } from "../lib/fileReader.ts";
+import { APP_NAME } from "../lib/fork.ts";
 import { pageSearch } from "../lib/pageQuery.ts";
 import type { AccessRefusal } from "../../shared/protocol.ts";
 
@@ -44,7 +45,7 @@ export function FileReader({ target }: { target: ReaderTarget }) {
   }, []);
 
   useEffect(() => {
-    document.title = `${path.split("/").pop() || path} · Ovis`;
+    document.title = `${path.split("/").pop() || path} · ${APP_NAME}`;
   }, [path]);
 
   const open = useCallback((linked: string) => {

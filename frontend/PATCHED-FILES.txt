@@ -1,6 +1,9 @@
 public/sw.js
 scripts/build-id.ts
 scripts/fork-build.ts
+scripts/herdgate-brand-build.ts
+scripts/herdgate-brand/icon-192.png
+scripts/herdgate-brand/icon-512.png
 scripts/service-worker-build.ts
 scripts/theme-bootstrap-build.ts
 server/access.ts
@@ -18,7 +21,9 @@ src/App.tsx
 src/components/AgentsSettings.tsx
 src/components/AppCrash.tsx
 src/components/DevicesPanel.tsx
+src/components/FileReader.tsx
 src/components/MachineSidebar.tsx
+src/components/OvisMark.tsx
 src/components/SettingsDialog.tsx
 src/components/SetupGuide.tsx
 src/components/UsageMeters.css

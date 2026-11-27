@@ -30,7 +30,7 @@ import { WorktreeRequestDialog } from "./components/WorktreeDialog.tsx";
 import { worktreesStartHere } from "./lib/repositoryWorkspaces.ts";
 import { UnsentTextDialog } from "./components/UnsentText.tsx";
 import { useUnsentRecovery } from "./lib/useUnsentRecovery.ts";
-import { HERDGATE_FORK } from "./lib/fork.ts";
+import { APP_MARK, APP_NAME, HERDGATE_FORK, appCopy } from "./lib/fork.ts";
 import { useUsageVendorsConnection } from "./lib/usageVendors.ts";
 import { sessionHistoryAgent, sessionHistoryListAgent, sessionHistorySourcePane } from "./lib/sessionHistory.ts";
 import { usePreferencesSync } from "./lib/preferencesSync.ts";
@@ -180,7 +180,6 @@ import { OvisMark } from "./components/OvisMark.tsx";
 import { catchTypeAhead } from "./lib/typeAhead.ts";
 import { goalStatusWord, sessionMenuLines, sizeWords, useSessionStats, workedWords } from "./lib/sessionStats.ts";
 
-const APP_TITLE = "Ovis";
 const KEY_FOCUS_MS = 1000;
 
 function SlotSessions({ slot, machineIds, children }: { slot: SplitSlot; machineIds: readonly string[]; children: ReactNode }) {
@@ -217,7 +216,8 @@ function ConnectionChip({ connected, word, title, quiet }: { connected: boolean;
 function SidebarBrand({ dark }: { dark: boolean }) {
   return (
     <div className="brand sidebar-brand">
-      <img src={dark ? logoDark : logoLight} alt="Ovis" width="68" height="24" />
+      {HERDGATE_FORK ? <><img src={APP_MARK} alt="" width="24" height="24" /><span>{APP_NAME}</span></>
+        : <img src={dark ? logoDark : logoLight} alt={APP_NAME} width="68" height="24" />}
     </div>
   );
 }
@@ -239,10 +239,8 @@ function DrawerHeadTitle({ machine, workspace, connection, watching }: { machine
 function Brand() {
   return (
     <h1 className="brand">
-      <img src="/icons/icon-192.png?v=sheep1" alt="" width="22" height="22" className="brand-mark" />
-      <span className="brand-name">
-        Ovis
-      </span>
+      <img src={APP_MARK} alt="" width="22" height="22" className="brand-mark" />
+      <span className="brand-name">{APP_NAME}</span>
     </h1>
   );
 }
@@ -583,7 +581,7 @@ export function App() {
 
   const tabTitle = selectedPane && !inbox.shown ? tabPaneTitle(selectedPane) : null;
   useEffect(() => {
-    document.title = tabTitle ? `${tabTitle} · Ovis` : APP_TITLE;
+    document.title = tabTitle ? `${tabTitle} · ${APP_NAME}` : APP_NAME;
   }, [tabTitle]);
 
   const newTabTarget = (target?: { machineId: string; workspaceId: string }) => {
@@ -887,7 +885,7 @@ export function App() {
   const modeLeadItems: RowMenuItem[] = [
     // a phone's way to another PC stays first in the inbox mode too
     ...fromMore("add-pc"),
-    { id: "exit-inbox", label: t("Back to Ovis"), icon: PanelsTopLeft, glyph: <OvisMark />, run: leaveMode },
+    { id: "exit-inbox", label: appCopy(t("Back to Ovis")), icon: PanelsTopLeft, glyph: <OvisMark />, run: leaveMode },
     ...fromMore("palette"),
   ];
   const modeEndItems: RowMenuItem[] = [
@@ -935,7 +933,7 @@ export function App() {
           <main className="terminal-host">
             <div className="terminal-placeholder">
               <div className="terminal-placeholder-inner">
-                <span>{t("Connecting to Ovis…")}</span>
+                <span>{appCopy(t("Connecting to Ovis…"))}</span>
               </div>
             </div>
           </main>

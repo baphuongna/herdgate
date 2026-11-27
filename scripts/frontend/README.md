@@ -45,11 +45,11 @@ gating in Chrome (spec E8).
 
 ## Two lanes (F3)
 
-The vendor image carries patches `frontend/patches/0001`–`0007` (`frontend/UPSTREAM.md`;
+The vendor image carries patches `frontend/patches/0001`–`0008` (`frontend/ovis/UPSTREAM.md`;
 0004 and 0005 came out of review round 1: the app's gate and sign-in capture, and a
 test-only environment for one upstream bridge test; 0006 out of review round 2: the build id
 covering the worker and riding in index.html, and the hosted relay shell retired whole;
-0007 the usage vendor lock of F4b above).
+0007 the usage vendor lock of F4b above; 0008 the Herdgate web identity and always-visible local machine header).
 **Pristine/reference lane**: `--reference` builds the untouched pin and checks
 `frontend/DIST-MANIFEST.sha256`; the vendor build without `--fork` is the patched
 *server* with the upstream app, checked against `frontend/PATCHED-DIST-MANIFEST.sha256`.
@@ -121,7 +121,7 @@ closed.
 The F3 browser audit serves the image's own `dist` (build it with `--fork` and copy it
 to `frontend/ovis/dist`) through the real supervisor and proxy on a private Herdr
 fixture, in a fresh headless Chrome over the DevTools pipe, per role (watch, drive):
-mount, every Settings page, stale cloud data in localStorage, 30 s of use, a warm
+mount, Herdgate brand and machine header (desktop and phone-width drawer), every Settings page, stale cloud data in localStorage, 30 s of use, a warm
 reload, a server restart, and the worker's behavior on synthetic `push`,
 `pushsubscriptionchange` and `notificationclick` events fired inside it. Once, the
 upgrade boundary: the same origin serves the pristine build (its worker installs;

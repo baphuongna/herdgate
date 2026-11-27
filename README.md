@@ -51,11 +51,14 @@ test/           57 files / 275 tests: relay e2e, plugin ops over the device chan
                 wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
 ```
 
-## The local Ovis frontend
+## Herdgate Web
 
-`herdgate frontend` serves the pinned Ovis fork on loopback (see
-[DEPLOY.md](DEPLOY.md#the-local-ovis-frontend-herdgates-fork) for the settings).
-The fork's Usage vendor access is **off by default**
+`herdgate frontend` serves Herdgate Web, built from the pinned Ovis fork. It
+uses the Herdgate name and icon in the browser and when installed as a PWA.
+The sidebar shows the current host and its workspaces; remote Herdgate machines
+remain available through the separate Gate interface, not this sidebar. See
+[DEPLOY.md](DEPLOY.md#the-local-ovis-frontend-herdgates-fork) for configuration.
+Usage vendor access is **off by default**
 (`HERDGATE_FRONTEND_USAGE_VENDORS`): locked, the Usage feature reads no subscription
 sign-in and calls no usage provider, and those routes answer `403 usage_vendors_locked`.
 

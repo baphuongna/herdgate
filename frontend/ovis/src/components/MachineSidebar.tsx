@@ -124,8 +124,8 @@ export function MachineSidebar(props: Props) {
   const shellPcs = useMemo(() => ({ ...pagePcs, pcs: unlistedShellPcs(pagePcs.pcs, listedPcs, accountRows) }), [pagePcs, listedPcs, accountRows]);
   // the account's rows stand in for this device's own links while those PCs are added: they open them as the links do
   const ownLinks = useMemo(() => new Set(pagePcs.pcs.map((pc) => pc.server_id)), [pagePcs.pcs]);
-  // the lone host goes unnamed only while it is drawn without its header: beside other PCs its name is shown, and found
-  const headerless = loneHost !== null && shellPcs.pcs.length === 0;
+  // The fork always names the current host. Upstream can omit the lone host’s header and its filter label.
+  const headerless = !HERDGATE_FORK && loneHost !== null && shellPcs.pcs.length === 0;
   const unnamed = useMemo(() => new Set(headerless ? [loneHost] : []), [headerless, loneHost]);
   const filter = useMemo(() => sidebarFilter(query, props.machines, { machineId: props.selectedMachineId, paneId: props.selectedPaneId }, t, branchLabels, unnamed), [query, props.machines, props.selectedMachineId, props.selectedPaneId, t, branchLabels, unnamed]);
   const filterView = useMemo(() => ({ filter, reportBranches }), [filter, reportBranches]);

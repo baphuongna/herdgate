@@ -1,0 +1,67 @@
+{
+  "frontendTests": {
+    "pass": 64,
+    "fail": 0,
+    "skip": 0
+  },
+  "browser": {
+    "verdict": "passed",
+    "cleanup": true,
+    "roles": {
+      "drive": {
+        "identity": {
+          "title": true,
+          "wordmark": true,
+          "appleTitle": true,
+          "manifest": true
+        },
+        "localMachine": {
+          "named": true,
+          "canCreate": true,
+          "workspaces": true,
+          "refolds": true,
+          "narrow": true
+        },
+        "attribution": true
+      },
+      "watch": {
+        "identity": {
+          "title": true,
+          "wordmark": true,
+          "appleTitle": true,
+          "manifest": true
+        },
+        "localMachine": {
+          "named": true,
+          "canCreate": true,
+          "workspaces": true,
+          "refolds": true,
+          "narrow": true
+        },
+        "attribution": true
+      }
+    },
+    "upstreamWorkerUpgrade": true,
+    "insecureRejected": true
+  },
+  "previousForkUpgrade": {
+    "before": true,
+    "sameOrigin": true,
+    "after": true,
+    "newWorker": true,
+    "cleanup": true
+  },
+  "builds": {
+    "pristineMatched": true,
+    "patchedManifestMatched": true,
+    "forkManifestMatched": true
+  },
+  "upstreamFocused": {
+    "candidatePass": 62,
+    "baselinePass": 62,
+    "candidateFail": 1,
+    "baselineFail": 1,
+    "reason": "excluded-app-web"
+  },
+  "productionChanged": false
+}

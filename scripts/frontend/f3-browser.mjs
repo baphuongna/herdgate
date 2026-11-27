@@ -7,7 +7,8 @@
 //
 // The image under test is `frontend/ovis` (HERDGATE_FRONTEND_TEST_OVIS_DIR), whose `dist` must be the fork's build. What it
 // measures, per proxy role, with the page's own requests and those of its service workers classified separately:
-//   mount        — every request from navigation until the app is drawn and 10 s after, by route; a request to a retired
+//   mount        — Herdgate wordmark, title and PWA name; current host and workspace permissions in desktop/phone drawer;
+//                  every request from navigation until the app is drawn and 10 s after, by route; a request to a retired
 //                  route is a defect, and so is the bundle's own console line that it asked for one (the server's 410 is
 //                  never what keeps the page quiet)
 //   sw           — the served /sw.js is the fork's worker; the page's controller answers the identity handshake; the worker
@@ -160,6 +161,9 @@ const roleDefects = (r) => {
   // every handshake the audit observed answered the served worker's BUILD, and the page's own meta id (mount, and the reloaded page's after the warm reload)
   if (r.mount.handshakeVersionIsWorkerBuild !== true || r.warm.handshakeVersionIsWorkerBuild !== true || r.mount.pageBuild !== worker.build || r.warm.pageBuild !== worker.build) parts.push("handshakeVersion");
   if (r.mount.cloudChunksLoaded?.length) parts.push("cloudChunksLoaded");
+  const { identity, machine } = r.mount;
+  if (!identity.title || !identity.wordmark || !identity.appleTitle || !identity.manifest || !r.interaction.attribution ||
+      !machine.named || !machine.canCreate || !machine.workspaces || !machine.refolds || !machine.narrow) parts.push("herdgateIdentity");
   const events = r.workerEvents;
   if (!events.workerAttached || events.build !== "herdgate-fork" || events.shown?.length || events.requests?.length || events.retiredRequests.length || events.nonOriginRequests.length) parts.push("workerEvents");
   return parts;
@@ -185,7 +189,9 @@ function selfTest() {
   const role = () => ({ originPort: 1, servedWorker: { forkMarker: true, identityHandler: true, skipWaiting: true, clientsClaim: true, pushHandlerRegistered: false, subscriptionChangeRegistered: false, telemetryCallUngated: false, subscribeUngated: false, build },
     shell: { accountMeta: false, accountOrigin: false }, workerEvents: { workerAttached: true, build: "herdgate-fork", shown: [], requests: [], retiredRequests: [], nonOriginRequests: [] },
     ...Object.fromEntries(PHASES.map((name) => [name, phase()])),
-    mount: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build, cloudChunksLoaded: [] }), warm: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build }) });
+    mount: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build, cloudChunksLoaded: [], identity: { title: true, wordmark: true, appleTitle: true, manifest: true },
+      machine: { named: true, canCreate: true, workspaces: true, refolds: true, narrow: true } }),
+    interaction: phase({ attribution: true }), warm: phase({ handshakeVersionIsWorkerBuild: true, pageBuild: build }) });
   const out = (extra = {}) => ({ abortAt: null, roles: { drive: role(), watch: role() }, upgrade: { seeded: { upstreamWorker: true }, forkWorkerBuild: build, mount: phase({ handshake: { reply: { build: "herdgate-fork" } }, handshakeVersionIsWorkerBuild: true, pageBuild: build }) },
     insecure: { isSecureContext: false, serviceWorker: false, gateShown: true, drawn: false, message: "needs a secure context", apiRequests: 0, sockets: [], exceptions: [] }, ...extra });
   const failedWith = (bad) => verdictOf(out({ roles: { drive: bad, watch: role() } })) === "failed";
@@ -206,6 +212,7 @@ function selfTest() {
       return facts.retiredRequests.length === 1 && roleDefects(bad).includes(name) && failedWith(bad);
     }))),
     check("verdict: a record without defect passes", verdictOf(out()) === "passed" && roleDefects(role()).length === 0),
+    check("verdict: an unnamed single local machine fails", (() => { const bad = role(); bad.mount.machine.named = false; return failedWith(bad); })()),
     check("verdict: one hosted-shell request in any phase fails the audit", PHASES.every((name) => { const bad = role(); bad[name] = phase({ ...bad[name], retiredRequests: ["/s/<id>/~render"] }); return roleDefects(bad).includes(name) && failedWith(bad); })),
     check("verdict: the warm reload's page meta id must equal the worker's BUILD (and the reply)", (() => { const bad = role(); bad.warm.pageBuild = "000000000000"; return roleDefects(bad).includes("handshakeVersion") && failedWith(bad); })()),
     check("verdict: the insecure origin or the upgrade not run leaves the audit incomplete, never passed",
@@ -272,6 +279,63 @@ const pageState = () => ({
   ghosttyRows: document.querySelectorAll(".pane-frame .ghostty-row").length,
   gate: !!document.querySelector(".app-crash"),
 });
+const machineDrawer = (name, drive, toggle = false) => {
+  const drawer = document.querySelector("#workspace-drawer");
+  const groups = drawer?.querySelectorAll(".machine-group") ?? [];
+  const row = groups[0];
+  const title = row?.querySelector(".machine-header button.machine-title");
+  const create = row?.querySelector(".machine-header button.machine-new");
+  const workspace = row?.querySelector("[data-workspace]");
+  const visible = (node) => node?.getBoundingClientRect().width > 0 && node?.getBoundingClientRect().height > 0;
+  const named = groups.length === 1 && visible(title) && title.querySelector(".machine-name")?.textContent === name;
+  const canCreate = visible(create) && create.disabled === !drive;
+  const workspaces = visible(workspace);
+  if (!toggle) return { named, canCreate, workspaces };
+  if (!named || !workspaces || title.getAttribute("aria-expanded") !== "true") return false;
+  title.click();
+  return true;
+};
+
+async function checkBrand(chrome, tab, run, origin, role) {
+  const [{ machines }, manifest] = await Promise.all(["/api/machines", "/manifest.webmanifest"].map(async (path) => {
+    const response = await fetch(`${origin}${path}`, { signal: run.signal });
+    if (!response.ok) throw new Error(`fixture did not serve ${path}`);
+    return await response.json();
+  }));
+  const identity = await chrome.eval(tab, () => ({
+    title: /^(?:.* · )?Herdgate$/.test(document.title),
+    wordmark: [...document.querySelectorAll(".brand")].some((el) => el.getClientRects().length > 0 && el.textContent.trim() === "Herdgate" && el.querySelector('img[src="/icons/herdgate-192.png"]')?.naturalWidth === 192),
+    appleTitle: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content === "Herdgate",
+  }));
+  identity.manifest = manifest.name === "Herdgate" && manifest.short_name === "Herdgate" && manifest.id === "/";
+  const local = machines.find((machine) => machine.kind === "local");
+  const drive = role === "drive";
+  const desktop = await chrome.eval(tab, machineDrawer, local?.name ?? null, drive);
+  const title = "#workspace-drawer .machine-header .machine-title";
+  const collapsed = (open) => chrome.eval(tab, (selector, open) => document.querySelector(selector)?.getAttribute("aria-expanded") === String(open), title, open);
+  let refolds = false;
+  if (await chrome.eval(tab, machineDrawer, local?.name ?? null, drive, true)) {
+    await until(run, () => collapsed(false));
+    await chrome.click(tab, title);
+    refolds = await until(run, () => collapsed(true));
+  }
+  let narrow = false;
+  await chrome.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false }, tab);
+  try {
+    await until(run, () => chrome.eval(tab, () => innerWidth === 390));
+    // The layout may already have the drawer open; don't click it closed in that case.
+    const shown = () => chrome.eval(tab, () => document.querySelector("#drawer-toggle")?.getAttribute("aria-expanded") === "true");
+    if (!await shown()) await chrome.click(tab, "#drawer-toggle");
+    if (await until(run, shown, 3000).catch(() => false)) {
+      const fields = await chrome.eval(tab, machineDrawer, local?.name ?? null, drive);
+      narrow = fields.named && fields.canCreate && fields.workspaces;
+    }
+  } finally {
+    await chrome.send("Emulation.clearDeviceMetricsOverride", {}, tab);
+  }
+  return { identity, machine: { ...desktop, refolds, narrow } };
+}
+
 const SETTINGS_NAV = '[role="dialog"] nav button, [role="dialog"] [role="tablist"] button, .settings-nav button';
 /** The facts of one phase, in the shape the evidence keeps. */
 function phaseFacts(facts, origin, extra = {}) {
@@ -325,9 +389,11 @@ async function audit() {
       await sleep(3000);
       result.workerEvents = { ...events, ...phaseFacts(chrome.facts(tab, eventSince), origin) };
       delete result.workerEvents.drawn;
+      phase = `${role}:brand`;
+      const brand = await checkBrand(chrome, tab, run, origin, role);
       const mountFacts = chrome.facts(tab, since);
       const pageBuildAt = await chrome.eval(tab, pageBuild);
-      result.mount = phaseFacts(mountFacts, origin, { drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null, pageBuild: pageBuildAt,
+      result.mount = phaseFacts(mountFacts, origin, { ...brand, drawn: settled?.app === true, workspaces: state.workspaces, ghosttyRows: state.ghosttyRows, handshake, registration, handshakeBuild: handshake.reply?.build ?? null, pageBuild: pageBuildAt,
         handshakeVersionIsWorkerBuild: handshake.reply?.version === result.servedWorker.build && handshake.reply?.version === pageBuildAt, cloudChunksLoaded: mountFacts.requests.filter((request) => /\/(SignInReturn|boot|shell)-[\w-]+\.js/.test(request.path)).map((request) => request.path.split("/").pop().split("-")[0]).sort() });
       phase = `${role}:interaction`;
       const interactSince = Date.now();
@@ -335,12 +401,17 @@ async function audit() {
       await sleep(1500);
       const pages = await chrome.eval(tab, (nav) => [...document.querySelectorAll(nav)].map((node) => node.textContent?.trim()).filter(Boolean), SETTINGS_NAV);
       const visited = [];
+      let attribution = false;
       for (let index = 0; index < Math.min(pages.length, 20); index++) {
         const clicked = await chrome.eval(tab, (nav, index) => { const node = [...document.querySelectorAll(nav)][index]; if (!node) return null; node.click(); return node.textContent?.trim() ?? null; }, SETTINGS_NAV, index);
         visited.push(clicked);
         await sleep(700);
+        attribution ||= await chrome.eval(tab, () => {
+          const link = document.querySelector('.settings-about a[href="https://github.com/devswha/ovis"]');
+          return !!link?.getClientRects().length && link.textContent.trim() === "Ovis (MIT)";
+        });
       }
-      result.interaction = phaseFacts(chrome.facts(tab, interactSince), origin, { settingsOpened: opened, pages: pages.length, visited: visited.filter(Boolean) });
+      result.interaction = phaseFacts(chrome.facts(tab, interactSince), origin, { settingsOpened: opened, pages: pages.length, visited: visited.filter(Boolean), attribution });
       await chrome.eval(tab, () => { document.querySelector('[role="dialog"] button[aria-label*="lose" i], [role="dialog"] .dialog-close, .settings-dialog .btn-close')?.click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
       // stale cloud data must cause no request
       phase = `${role}:stale-data`;
