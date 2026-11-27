@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api-request-id.ts";
-import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAttempt, usageVendorsLost, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
+import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAskable, usageVendorsAttempt, usageVendorsReachable, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
 
 /**
  * The page's ask of the fork server for its Usage vendor lock (spec 2026-11-27-ovis-usage-vendors-lock.md, App
  * behavior): `GET /api/herdgate/fork`, through `apiFetch`, `no-store`. A newer ask, a lost connection or a server
  * identity change (usageVendorsLost) voids this one's answer while it is still in flight; a failed ask or a 404 from
- * an older server leaves the capability `unknown`, never `unlocked`. The pristine bundle never asks.
+ * an older server leaves the capability `unknown`, never `unlocked`. While the page's connection is down no ask leaves
+ * (`usageVendorsAskable`): the server behind it may be another one when it returns. The pristine bundle never asks —
+ * its capability is `unlocked` by construction (src/lib/fork.ts).
  */
 export function refreshUsageVendors(): void {
-  if (!HERDGATE_FORK) return;
+  if (!usageVendorsAskable()) return;
   const attempt = usageVendorsAttempt();
   void apiFetch("/api/herdgate/fork", { cache: "no-store" })
     .then(async (response) => usageVendorsSettled(attempt, response.ok ? await response.json().catch(() => null) : null), () => usageVendorsSettled(attempt, null));
@@ -45,13 +47,15 @@ export function useUsageVendorsConnection({ connected, bootId }: { connected: bo
     refreshUsageVendors();
   }, []);
   // a lost connection says nothing about the lock, but the server behind it may be another one: unknown at once, and
-  // the ask begins again the moment the connection returns
+  // no ask leaves and no answer settles until the connection is back (usageVendorsReachable holds both), when the ask
+  // begins again — before any vendor control or request is allowed
   const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!HERDGATE_FORK) return;
-    if (!connected) { usageVendorsLost(); return; }
+    usageVendorsReachable(connected);
+    if (!connected) return;
     if (seen.current === undefined) { seen.current = bootId; return; }
-    if (seen.current !== bootId) { seen.current = bootId; usageVendorsLost(); }
+    if (seen.current !== bootId) { seen.current = bootId; usageVendorsReachable(false); }
     refreshUsageVendors();
   }, [connected, bootId]);
 }

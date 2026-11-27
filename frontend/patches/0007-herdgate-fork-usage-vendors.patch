@@ -371,7 +371,7 @@ index 01969b5..09536dc 100644
    const { dropIn, chime, onRoster, onPaneStatus, onPaneExited } = useAlertSignals({ settings, selectionRef, drawerOpenRef: inbox.coveredRef, splitRef, splitShownRef, machinesRef, alertsRef, alertsOnRef, pushOnRef, statusRef, turnStartRef, lastTurnRef, alertSoundRef });
  
 diff --git a/frontend/ovis/src/components/AgentsSettings.tsx b/frontend/ovis/src/components/AgentsSettings.tsx
-index de162dd..6c02e9d 100644
+index de162dd..5cc0658 100644
 --- a/frontend/ovis/src/components/AgentsSettings.tsx
 +++ b/frontend/ovis/src/components/AgentsSettings.tsx
 @@ -28,6 +28,7 @@ import { UsageAccountDialog } from "./UsageAccountDialog.tsx";
@@ -475,7 +475,7 @@ index de162dd..6c02e9d 100644
          </SettingsGroup>)}
 -        {settings.showUsage && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
 +        {settings.showUsage && vendors === "locked" && <p className="settings-note settings-hint usage-locked" role="status">{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>}
-+        {settings.showUsage && vendors !== "locked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
++        {settings.showUsage && vendors === "unlocked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
          {hubError && <p className="settings-hint account-error" role="alert">{hubError}</p>}
 -        {hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
 +        {vendors === "unlocked" && hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
@@ -649,10 +649,10 @@ index b6ae2d8..0d948ef 100644
  }
  
 diff --git a/frontend/ovis/src/lib/fork.ts b/frontend/ovis/src/lib/fork.ts
-index 81a0c48..8b63136 100644
+index 81a0c48..ef0041b 100644
 --- a/frontend/ovis/src/lib/fork.ts
 +++ b/frontend/ovis/src/lib/fork.ts
-@@ -84,6 +84,137 @@ export function reportedRetiredPaths(): readonly string[] {
+@@ -84,6 +84,158 @@ export function reportedRetiredPaths(): readonly string[] {
    return [...logged];
  }
  
@@ -680,8 +680,14 @@ index 81a0c48..8b63136 100644
 +  return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 +}
 +
-+let usageVendorsCapability: UsageVendorsCapability = "unknown";
++// The pristine bundle is upstream by construction: the capability is `unlocked` before anything is asked, no ask is
++// ever made (lib/usageVendors.ts refreshUsageVendors no-ops there) and no refusal is ever returned, so every control
++// upstream renders, renders. The fork build starts `unknown` and asks.
++let usageVendorsCapability: UsageVendorsCapability = HERDGATE_FORK ? "unknown" : "unlocked";
 +let usageVendorsAttemptId = 0;
++// while the page's connection to the server is down, no ask leaves and no answer settles: the server behind it may be
++// another one when it returns, so a new answer may not reopen controls before the reconnection is seen (spec 2026-11-27)
++let usageVendorsOnline = true;
 +const usageVendorsListeners = new Set<() => void>();
 +const lockedUsageRequestsMade: { readonly method: string; readonly path: string; readonly at: number }[] = [];
 +const lockedUsageReported = new Set<string>();
@@ -708,10 +714,12 @@ index 81a0c48..8b63136 100644
 +
 +/**
 + * The answer of one ask, `body` null when the request failed or answered nothing usable (a 404 from an older server is
-+ * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded.
++ * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded;
++ * while the connection is down every answer is discarded — the ask that carried it was begun before the loss, and the
++ * page re-asks only once it is connected again.
 + */
 +export function usageVendorsSettled(attempt: number, body: { fork?: unknown; usage_vendors?: unknown } | null): void {
-+  if (attempt !== usageVendorsAttemptId) return;
++  if (attempt !== usageVendorsAttemptId || !usageVendorsOnline) return;
 +  const answer = body !== null && body.fork === "herdgate" && (body.usage_vendors === "locked" || body.usage_vendors === "unlocked")
 +    ? (body.usage_vendors as "locked" | "unlocked") : "unknown";
 +  if (answer === usageVendorsCapability) return;
@@ -729,6 +737,19 @@ index 81a0c48..8b63136 100644
 +  if (usageVendorsCapability === "unknown") return;
 +  usageVendorsCapability = "unknown";
 +  usageVendorsChanged();
++}
++
++/** The page's connection to the server, as the roster hook sees it: down loses the capability at once and holds every
++ *  ask and answer until the connection is back — `usageVendorsAskable` is what `refreshUsageVendors` asks under, and
++ *  the caller re-asks once connected. The pristine build never needs it: its capability is `unlocked` by construction. */
++export function usageVendorsReachable(online: boolean): void {
++  usageVendorsOnline = online;
++  if (!online) usageVendorsLost();
++}
++
++/** Whether an ask may leave the page now: the fork build with its connection up. */
++export function usageVendorsAskable(): boolean {
++  return HERDGATE_FORK && usageVendorsOnline;
 +}
 +
 +/** Every invocation of the locked surface this bundle made, recorded at `apiFetch`'s entry before any client guard. */
@@ -828,22 +849,24 @@ index 8125d5f..d07ec5b 100644
    "{name} wants to pair through the relay. Approve it only if its screen shows": "{name} 想通过中继配对。只有它的屏幕显示以下数字时才批准:",
 diff --git a/frontend/ovis/src/lib/usageVendors.ts b/frontend/ovis/src/lib/usageVendors.ts
 new file mode 100644
-index 0000000..44864e8
+index 0000000..8ccb2ef
 --- /dev/null
 +++ b/frontend/ovis/src/lib/usageVendors.ts
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,61 @@
 +import { useEffect, useRef, useState } from "react";
 +import { apiFetch } from "./api-request-id.ts";
-+import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAttempt, usageVendorsLost, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
++import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAskable, usageVendorsAttempt, usageVendorsReachable, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
 +
 +/**
 + * The page's ask of the fork server for its Usage vendor lock (spec 2026-11-27-ovis-usage-vendors-lock.md, App
 + * behavior): `GET /api/herdgate/fork`, through `apiFetch`, `no-store`. A newer ask, a lost connection or a server
 + * identity change (usageVendorsLost) voids this one's answer while it is still in flight; a failed ask or a 404 from
-+ * an older server leaves the capability `unknown`, never `unlocked`. The pristine bundle never asks.
++ * an older server leaves the capability `unknown`, never `unlocked`. While the page's connection is down no ask leaves
++ * (`usageVendorsAskable`): the server behind it may be another one when it returns. The pristine bundle never asks —
++ * its capability is `unlocked` by construction (src/lib/fork.ts).
 + */
 +export function refreshUsageVendors(): void {
-+  if (!HERDGATE_FORK) return;
++  if (!usageVendorsAskable()) return;
 +  const attempt = usageVendorsAttempt();
 +  void apiFetch("/api/herdgate/fork", { cache: "no-store" })
 +    .then(async (response) => usageVendorsSettled(attempt, response.ok ? await response.json().catch(() => null) : null), () => usageVendorsSettled(attempt, null));
@@ -879,13 +902,15 @@ index 0000000..44864e8
 +    refreshUsageVendors();
 +  }, []);
 +  // a lost connection says nothing about the lock, but the server behind it may be another one: unknown at once, and
-+  // the ask begins again the moment the connection returns
++  // no ask leaves and no answer settles until the connection is back (usageVendorsReachable holds both), when the ask
++  // begins again — before any vendor control or request is allowed
 +  const seen = useRef<string | null | undefined>(undefined);
 +  useEffect(() => {
 +    if (!HERDGATE_FORK) return;
-+    if (!connected) { usageVendorsLost(); return; }
++    usageVendorsReachable(connected);
++    if (!connected) return;
 +    if (seen.current === undefined) { seen.current = bootId; return; }
-+    if (seen.current !== bootId) { seen.current = bootId; usageVendorsLost(); }
++    if (seen.current !== bootId) { seen.current = bootId; usageVendorsReachable(false); }
 +    refreshUsageVendors();
 +  }, [connected, bootId]);
 +}

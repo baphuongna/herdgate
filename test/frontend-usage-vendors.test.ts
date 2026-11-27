@@ -179,6 +179,76 @@ test("usage vendor setting (E9): off by default, on puts exactly the marker in t
   }
 });
 
+test("pristine bundle: the capability is unlocked by construction — no ask leaves, nothing is refused, the components see upstream", async () => {
+  // Under Node the build-time constant is absent, so src/lib/fork.ts loads exactly as the pristine bundle builds it
+  // (`__HERDGATE_FORK__` replaced with false): upstream's Usage surface must render untouched.
+  const fork = await import("../frontend/ovis/src/lib/fork.ts");
+  assert.equal(fork.HERDGATE_FORK, false);
+  assert.equal(fork.usageVendors(), "unlocked", "unlocked before anything is asked");
+  assert.equal(fork.usageVendorsAskable(), false, "no ask is ever allowed");
+  for (const path of LOCKED_PATHS) assert.equal(fork.usageVendorsRefusal(path), null, path);
+  assert.equal(fork.usageVendorsRefusal("http://localhost/api/cliproxy", { method: "PUT" }), null, "a URL form too");
+  assert.deepEqual(fork.lockedUsageRequests(), [], "no invocation is recorded");
+  const { refreshUsageVendors, useUsageVendors } = await import("../frontend/ovis/src/lib/usageVendors.ts");
+  let fetches = 0;
+  const original = globalThis.fetch;
+  globalThis.fetch = (() => { fetches++; return Promise.resolve(new Response("{}", { headers: { "content-type": "application/json" } })); }) as unknown as typeof fetch;
+  try {
+    refreshUsageVendors();
+    // non-literal specifiers: the vendor image's React has no declarations here, and the runtime shape is all this needs
+    const reactModule = "../frontend/ovis/node_modules/react/index.js";
+    const react = await import(reactModule);
+    const React = ((react as Record<string, unknown>)["default"] ?? react) as { createElement: (type: unknown, props: unknown, ...children: unknown[]) => unknown };
+    const serverModule = "../frontend/ovis/node_modules/react-dom/server.node.js";
+    const server = await import(serverModule);
+    const draw = ((server as Record<string, unknown>)["renderToString"] ?? (server as { default?: Record<string, unknown> }).default!["renderToString"]) as (element: unknown) => string;
+    const Probe = (): unknown => { const capability = useUsageVendors(); return React.createElement("p", null, capability); };
+    assert.equal(draw(React.createElement(Probe, null)), "<p>unlocked</p>", "a component asking the hook renders upstream's controls");
+    await sleep(50);
+  } finally { globalThis.fetch = original; }
+  assert.equal(fetches, 0, "no request left the pristine page");
+});
+
+test("usage vendor ask while disconnected: no ask leaves, no answer settles, the re-ask follows the reconnection", { skip: bunAvailable(), timeout: 120_000 }, (t) => {
+  const script = `
+globalThis.__HERDGATE_FORK__ = true;
+const fork = await import(${JSON.stringify(pathToFileURL(join(image, "src/lib/fork.ts")).href)});
+const { refreshUsageVendors } = await import(${JSON.stringify(pathToFileURL(join(image, "src/lib/usageVendors.ts")).href)});
+let fetches = 0;
+const answer = () => new Response(JSON.stringify({ fork: "herdgate", usage_vendors: "unlocked" }), { headers: { "content-type": "application/json" } });
+globalThis.fetch = () => { fetches++; return Promise.resolve(answer()); };
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+refreshUsageVendors();
+await wait(100);
+const afterAsk = { fetches, capability: fork.usageVendors() };
+fork.usageVendorsReachable(false);
+const lost = fork.usageVendors();
+const held = { capability: fork.usageVendors() };
+refreshUsageVendors();
+await wait(100);
+const noAsk = { fetches, capability: fork.usageVendors() };
+const attempt = fork.usageVendorsAttempt();
+fork.usageVendorsSettled(attempt, { fork: "herdgate", usage_vendors: "unlocked" });
+const discarded = fork.usageVendors();
+fork.usageVendorsReachable(true);
+refreshUsageVendors();
+await wait(100);
+const back = { fetches, capability: fork.usageVendors() };
+console.log(JSON.stringify({ afterAsk, lost, held, noAsk, discarded, back }));`;
+  const run = lane(t, {}, script);
+  assert.equal(run.status, 0, run.stderr);
+  const answer = JSON.parse(run.stdout.trim()) as Record<string, Json>;
+  // connected: the ask leaves and settles unlocked
+  assert.deepEqual(answer["afterAsk"], { fetches: 1, capability: "unlocked" });
+  // the loss: unknown at once
+  assert.equal(answer["lost"], "unknown");
+  // while disconnected: no ask leaves, and even a well-formed answer to a fresh attempt is discarded
+  assert.deepEqual(answer["noAsk"], { fetches: 1, capability: "unknown" });
+  assert.equal(answer["discarded"], "unknown", "an answer that would reopen controls is discarded while disconnected");
+  // reconnected: the ask leaves again and settles
+  assert.deepEqual(answer["back"], { fetches: 2, capability: "unlocked" });
+});
+
 // ---------------------------------------------------------------------------------------------
 // The fork server itself: booted the way the supervisor starts it, asked directly with the signed proxy header
 // ---------------------------------------------------------------------------------------------

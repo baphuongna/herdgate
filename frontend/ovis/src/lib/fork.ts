@@ -108,8 +108,14 @@ export function usageVendorsSurface(pathname: string): boolean {
   return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-let usageVendorsCapability: UsageVendorsCapability = "unknown";
+// The pristine bundle is upstream by construction: the capability is `unlocked` before anything is asked, no ask is
+// ever made (lib/usageVendors.ts refreshUsageVendors no-ops there) and no refusal is ever returned, so every control
+// upstream renders, renders. The fork build starts `unknown` and asks.
+let usageVendorsCapability: UsageVendorsCapability = HERDGATE_FORK ? "unknown" : "unlocked";
 let usageVendorsAttemptId = 0;
+// while the page's connection to the server is down, no ask leaves and no answer settles: the server behind it may be
+// another one when it returns, so a new answer may not reopen controls before the reconnection is seen (spec 2026-11-27)
+let usageVendorsOnline = true;
 const usageVendorsListeners = new Set<() => void>();
 const lockedUsageRequestsMade: { readonly method: string; readonly path: string; readonly at: number }[] = [];
 const lockedUsageReported = new Set<string>();
@@ -136,10 +142,12 @@ export function usageVendorsAttempt(): number {
 
 /**
  * The answer of one ask, `body` null when the request failed or answered nothing usable (a 404 from an older server is
- * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded.
+ * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded;
+ * while the connection is down every answer is discarded — the ask that carried it was begun before the loss, and the
+ * page re-asks only once it is connected again.
  */
 export function usageVendorsSettled(attempt: number, body: { fork?: unknown; usage_vendors?: unknown } | null): void {
-  if (attempt !== usageVendorsAttemptId) return;
+  if (attempt !== usageVendorsAttemptId || !usageVendorsOnline) return;
   const answer = body !== null && body.fork === "herdgate" && (body.usage_vendors === "locked" || body.usage_vendors === "unlocked")
     ? (body.usage_vendors as "locked" | "unlocked") : "unknown";
   if (answer === usageVendorsCapability) return;
@@ -157,6 +165,19 @@ export function usageVendorsLost(): void {
   if (usageVendorsCapability === "unknown") return;
   usageVendorsCapability = "unknown";
   usageVendorsChanged();
+}
+
+/** The page's connection to the server, as the roster hook sees it: down loses the capability at once and holds every
+ *  ask and answer until the connection is back — `usageVendorsAskable` is what `refreshUsageVendors` asks under, and
+ *  the caller re-asks once connected. The pristine build never needs it: its capability is `unlocked` by construction. */
+export function usageVendorsReachable(online: boolean): void {
+  usageVendorsOnline = online;
+  if (!online) usageVendorsLost();
+}
+
+/** Whether an ask may leave the page now: the fork build with its connection up. */
+export function usageVendorsAskable(): boolean {
+  return HERDGATE_FORK && usageVendorsOnline;
 }
 
 /** Every invocation of the locked surface this bundle made, recorded at `apiFetch`'s entry before any client guard. */

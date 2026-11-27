@@ -486,7 +486,7 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
           <ProviderAccounts id={id} providers={providers} removed={removed} onLocalLogin={vendors === "unlocked" && !watching ? onLocalLogin : undefined} onFollow={setSigningIn} />
         </SettingsGroup>)}
         {settings.showUsage && vendors === "locked" && <p className="settings-note settings-hint usage-locked" role="status">{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>}
-        {settings.showUsage && vendors !== "locked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
+        {settings.showUsage && vendors === "unlocked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
         {hubError && <p className="settings-hint account-error" role="alert">{hubError}</p>}
         {vendors === "unlocked" && hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
           <div className="settings-item usage-connection">
