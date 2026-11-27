@@ -110,7 +110,7 @@ import { projectKeyOf } from "./memory/project-key.ts";
 import { knownSecrets } from "./memory/secrets.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
-import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
+import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentCliProxy, absentDevices, absentJoins, absentRelay, absentTailnetNodes, absentUsageLogin, decideForkLane, forkEntry, usageVendorsLocked, type ForkLane } from "./fork.ts";
 import { setShellLane } from "./static.ts";
 import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
 import { PiSessionReader } from "./pi-session-metadata.ts";
@@ -571,11 +571,18 @@ export function createServer(
     console.error(`cannot remove the unused claude hooks folder: ${error instanceof Error ? error.message : String(error)}`);
   }
   const herdrSidebar = new HerdrSidebarConfig(options.herdrConfigPath ?? herdrConfigPath());
-  const cliProxy = options.cliProxy ?? new CLIProxyService(stateDir);
+  // Herdgate's fork, usage vendors locked (server/fork.ts, spec 2026-11-27 item 3): the real CLIProxyService (its
+  // constructor reads cliproxy.json, which holds the Hub's management key) and the real UsageLoginService are not
+  // constructed at all, and UsageService runs with no providers and no Hub report hook — no credential file is opened,
+  // no keychain helper or CLI is spawned, no vendor endpoint is asked. The status line stays upstream: it is Claude's
+  // local configuration, and no vendor request starts from it. `UsageAccountList` keeps its own state file.
+  const usageLocked = herdgate && usageVendorsLocked() === true;
+  const cliProxy = usageLocked ? absentCliProxy(CLIProxyService) : options.cliProxy ?? new CLIProxyService(stateDir);
   const cliProxyRoutes = new CLIProxyRoutes(cliProxy);
-  const usageLogin = options.usageLogin ?? new UsageLoginService();
+  const usageLogin = usageLocked ? absentUsageLogin(UsageLoginService) : options.usageLogin ?? new UsageLoginService();
   usageLogin.persistTo(stateDir);
-  const usage = options.usage ?? new UsageService(undefined, undefined, (refresh, skipped) => cliProxy.report(refresh, skipped));
+  const usage = usageLocked ? new UsageService(undefined, [], async () => [])
+    : options.usage ?? new UsageService(undefined, undefined, (refresh, skipped) => cliProxy.report(refresh, skipped));
   const usageAccounts = new UsageAccountList(stateDir, usage, () => cliProxy.hiddenChanged());
   const hiddenAccounts = (hidden: unknown): Set<string> => new Set(Array.isArray(hidden) ? hidden.filter((key): key is string => typeof key === "string") : []);
   // an account hidden in Settings (the shared usageHidden) or removed from Ovis has its sign-in looked up no more (#3333)

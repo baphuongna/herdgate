@@ -580,6 +580,7 @@ const BASE: Record<string, string> = {
   "Weekly": "週次",
   "Open terminal": "ターミナルを開く",
   "Sign in to {agent}": "{agent} にサインイン",
+  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "このホストではベンダーの利用状況はロックされています。管理者が有効にしない限り、Usage機能はサブスクリプションのサインインを読み取らず、利用状況プロバイダーへの問い合わせも行いません。",
   "Approve": "承認",
   "Devices waiting for approval": "承認待ちのデバイス",
   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name} がリレー経由でペアリングしようとしています。その画面に次の数字が表示されている場合だけ承認してください:",

@@ -282,3 +282,13 @@
     animation: none;
   }
 }
+
+/* Herdgate's fork: the usage vendor lock's scoped note, where the meters would be (lib/usageVendors.ts) */
+.usage-locked {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}

@@ -28,6 +28,7 @@ import { UsageAccountDialog } from "./UsageAccountDialog.tsx";
 import { UsageSignInAgain } from "./UsageLocalLogin.tsx";
 import { UsageSignInDialog } from "./UsageSignInDialog.tsx";
 import { UsageRemoveAccount, UsageRemovedAccounts } from "./UsageRemoveAccount.tsx";
+import { useUsageVendors } from "../lib/usageVendors.ts";
 import "./UsageSettings.css";
 import "./AgentsSettings.css";
 
@@ -245,7 +246,7 @@ function stateLine(entry: AgentsPageRow, read: boolean, t: Translate): { text: s
   }
 }
 
-function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsOn, local, watching, integrationsRead, onLocalLogin, onAddAccount, onFollow }: {
+function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsOn, local, watching, integrationsRead, vendorControls, onLocalLogin, onAddAccount, onFollow }: {
   entry: AgentsPageRow;
   open: boolean;
   onToggle: () => void;
@@ -256,6 +257,8 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
   local: boolean;
   watching: boolean;
   integrationsRead: boolean;
+  /** Herdgate's fork: false while the usage vendor lock is not known to be off, so no sign-in control renders (lib/usageVendors.ts) */
+  vendorControls: boolean;
   onLocalLogin: (paneId: string) => void;
   onAddAccount: (provider: UsageProviderId) => void;
   onFollow: (request: FollowedSignIn) => void;
@@ -267,7 +270,7 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
   // an account another tool recorded is listed here, but the agent itself is still to be signed in
   const signedIn = accounts.filter(isSignIn);
   const detailsId = `agents-details-${agent.id}`;
-  const action = open || watching || !read || provider === null || (entry.missing !== null && signedIn.length === 0) ? null
+  const action = open || watching || !read || !vendorControls || provider === null || (entry.missing !== null && signedIn.length === 0) ? null
     : again.length === 1 ? <UsageSignInAgain usage={again[0]!} onStarted={onLocalLogin} onFollow={onFollow} />
       : signedIn.length === 0 ? <button type="button" className="btn agents-row-action" aria-label={t("Sign in to {agent}", { agent: agent.name })} onClick={() => provider === "claude" || provider === "codex" ? onFollow({ provider, default: true }) : onAddAccount(provider)}><KeyRound aria-hidden="true" /><span className="agents-row-action-label">{t("Sign in")}</span></button>
         : null;
@@ -295,9 +298,9 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
           {entry.missing !== null && <p className="agents-detail-note settings-condition" role="status">{t("Ovis reads {agent}'s sign-in from the desktop keyring with {command}, which this PC does not have. Install it (the libsecret-tools package on Debian and Ubuntu, libsecret on Fedora and Arch), then open this page again.", { agent: agent.name, command: entry.missing })}</p>}
           <div className="agents-detail-head">
             <span>{t("Accounts")} <span className="usage-account-count">{accounts.length}</span></span>
-            {!watching && <button type="button" className="btn btn-ghost" onClick={() => onAddAccount(provider)}><Plus aria-hidden="true" />{t("Add account")}</button>}
+            {!watching && vendorControls && <button type="button" className="btn btn-ghost" onClick={() => onAddAccount(provider)}><Plus aria-hidden="true" />{t("Add account")}</button>}
           </div>
-          {(entry.missing === null || accounts.length > 0) && <ProviderAccounts id={provider} providers={allProviders} removed={removed} onLocalLogin={watching ? undefined : onLocalLogin} onFollow={onFollow} />}
+          {(entry.missing === null || accounts.length > 0) && <ProviderAccounts id={provider} providers={allProviders} removed={removed} onLocalLogin={vendorControls && !watching ? onLocalLogin : undefined} onFollow={onFollow} />}
         </> : <p className="agents-detail-note" role="status">{limitsOn ? t("Loading…") : t("Turn on plan limits to see accounts.")}</p>)}
         {provider === null && signIn !== null && (local && signIn.provider === null
           ? <p className="agents-detail-note">{signIn.in_agent !== null ? t("{agent} signs in inside the agent ({how}). Ovis cannot read that sign-in, so it shows none here.", { agent: agent.name, how: signIn.in_agent }) : t("Ovis cannot read {agent}'s sign-in, so it shows none here.", { agent: agent.name })}</p>
@@ -385,6 +388,10 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
 
   // the existing switch still decides whether sign-ins are sent to usage endpoints
   const usage = useUsage(settings.showUsage);
+  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, no vendor
+  // control of the Usage feature renders and no request of the locked surface leaves the page — the Hub's status is
+  // not asked on mount, an open dialog or a retry is gated the same way, and locked shows the scoped note below
+  const vendors = useUsageVendors();
   const [hub, setHub] = useState<CLIProxyStatus | null>(null);
   const [hubError, setHubError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ kind: "add"; provider: UsageProviderId | null } | { kind: "hub" } | null>(null);
@@ -392,11 +399,14 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
   const [signingIn, setSigningIn] = useState<FollowedSignIn | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (vendors !== "unlocked") return;
     const controller = new AbortController();
     void cliProxyRequest<CLIProxyStatus>("", { signal: controller.signal }).then(setHub)
       .catch((cause: unknown) => { if (!controller.signal.aborted) setHubError(cause instanceof Error ? cause.message : t("Hub request failed")); });
     return () => controller.abort();
-  }, [t]);
+  }, [t, vendors]);
+  // a capability that is no longer unlocked leaves no stale Hub answer behind: the card it fed is gone with it
+  useEffect(() => { if (vendors !== "unlocked") { setHub(null); setHubError(null); } }, [vendors]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string): void => setOpen((current) => {
     const next = new Set(current);
@@ -441,7 +451,7 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
             : page.rows.length === 0 ? <div className="settings-card"><p className="settings-item settings-hint">{page.installsUnknown ? t("Ovis cannot tell which agents this PC has. Install them from a terminal on it.") : t("None on this PC yet.")}</p></div>
               : <ul className="settings-card agents-card">
                 {page.rows.map((entry) => <AgentItem key={entry.agent.id} entry={entry} open={open.has(entry.agent.id)} onToggle={() => toggle(entry.agent.id)}
-                  allProviders={providers} removed={removed} read={settings.showUsage && usage.report !== null} limitsOn={settings.showUsage} local={local} watching={watching} integrationsRead={integrationOutcome?.kind === "list"}
+                  allProviders={providers} removed={removed} read={settings.showUsage && usage.report !== null} limitsOn={settings.showUsage} local={local} watching={watching} integrationsRead={integrationOutcome?.kind === "list"} vendorControls={vendors === "unlocked"}
                   onLocalLogin={onLocalLogin} onAddAccount={(provider) => setDialog({ kind: "add", provider })} onFollow={setSigningIn} />)}
               </ul>}
         {integrationNote}
@@ -465,7 +475,7 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
         <SettingsGroup>
           <SettingsRow icon={Users} label={t("Other accounts")} description={t("Accounts of providers that none of the agents listed above signs in to, such as Cursor or an agent this PC does not have.")}
             condition={!settings.showUsage ? <span className="settings-condition">{t("Turn on plan limits to see accounts.")}</span> : !local ? <span className="settings-condition">{t("Accounts are read on the PC Ovis runs on.")}</span> : undefined}>
-            {!watching ? <button ref={addButton} className="btn btn-ghost" type="button" onClick={() => setDialog({ kind: "add", provider: null })}><Plus aria-hidden="true" />{t("Add account")}</button> : <span />}
+            {!watching && vendors === "unlocked" ? <button ref={addButton} className="btn btn-ghost" type="button" onClick={() => setDialog({ kind: "add", provider: null })}><Plus aria-hidden="true" />{t("Add account")}</button> : <span />}
           </SettingsRow>
         </SettingsGroup>
         {settings.showUsage && otherProviders.map((id) => <SettingsGroup key={id} className="usage-accounts usage-provider" section={page === null ? undefined : `accounts-${id}`}>
@@ -473,11 +483,12 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
             <AgentMark agent={PROVIDER_MARK[id]} size={20} /><span>{PROVIDER_NAME[id]}</span>
             <span className="usage-account-count">{providers.filter((entry) => entry.id === id).length}</span>
           </div>
-          <ProviderAccounts id={id} providers={providers} removed={removed} onLocalLogin={watching ? undefined : onLocalLogin} onFollow={setSigningIn} />
+          <ProviderAccounts id={id} providers={providers} removed={removed} onLocalLogin={vendors === "unlocked" && !watching ? onLocalLogin : undefined} onFollow={setSigningIn} />
         </SettingsGroup>)}
-        {settings.showUsage && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
+        {settings.showUsage && vendors === "locked" && <p className="settings-note settings-hint usage-locked" role="status">{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>}
+        {settings.showUsage && vendors !== "locked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
         {hubError && <p className="settings-hint account-error" role="alert">{hubError}</p>}
-        {hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
+        {vendors === "unlocked" && hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
           <div className="settings-item usage-connection">
             <Network size={20} aria-hidden="true" />
             <div className="usage-connection-info"><span className="settings-label">{t("Hub")}</span><span className="settings-hint" role="status">{hub.url} · {hub.ok ? t("Connected") : hub.problem ?? t("Check the hub connection")}</span></div>
@@ -507,15 +518,15 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
 
       <PlanLimits watching={watching} />
 
-      {confirmRemoval && <ConfirmDialog title={t("Remove hub?")}
+      {vendors === "unlocked" && confirmRemoval && <ConfirmDialog title={t("Remove hub?")}
         body={t("Its accounts disappear from this list. The hub itself is not changed.")}
         confirmLabel={t("Remove")} onClose={() => setConfirmRemoval(false)} onConfirm={async () => {
           const status = await cliProxyRequest<CLIProxyStatus>("", { method: "DELETE" });
           setHub(status); setConfirmRemoval(false); usage.refresh();
           requestAnimationFrame(() => addButton.current?.focus());
         }} />}
-      {signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onLocalLogin(paneId); }} onSignedIn={usage.refresh} onClose={() => setSigningIn(null)} />}
-      {dialog && <UsageAccountDialog editHub={dialog.kind === "hub"} provider={dialog.kind === "add" ? dialog.provider : null} hub={hub} onHubChanged={setHub} onAccountsChanged={usage.refresh} onLocalLogin={onLocalLogin} onClose={() => setDialog(null)} />}
+      {vendors === "unlocked" && signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onLocalLogin(paneId); }} onSignedIn={usage.refresh} onClose={() => setSigningIn(null)} />}
+      {vendors === "unlocked" && dialog && <UsageAccountDialog editHub={dialog.kind === "hub"} provider={dialog.kind === "add" ? dialog.provider : null} hub={hub} onHubChanged={setHub} onAccountsChanged={usage.refresh} onLocalLogin={onLocalLogin} onClose={() => setDialog(null)} />}
     </SettingsBare.Provider>
   );
 }

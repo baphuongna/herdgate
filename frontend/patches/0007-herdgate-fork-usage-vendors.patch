@@ -1,0 +1,891 @@
+diff --git a/frontend/ovis/server/dispatch.ts b/frontend/ovis/server/dispatch.ts
+index 34d9672..3ba663c 100644
+--- a/frontend/ovis/server/dispatch.ts
++++ b/frontend/ovis/server/dispatch.ts
+@@ -17,7 +17,7 @@ import { handlePreferencesRequest, type PreferenceStore } from "./preferences.ts
+ import { handleSeenRequest, type SeenStore } from "./seen.ts";
+ import { openTailscaleApp, remoteAccess, serveTailscale, tailscaleBinary, type TailnetNode } from "./tailscale.ts";
+ import { handleTailnetNodeRequest, tailnetNodeGate, type TailnetNodes } from "./tailnet-nodes.ts";
+-import { forkLane, removedRoute } from "./fork.ts";
++import { forkLane, herdgateForkAnswer, lockedUsageReport, lockedUsageRoute, removedRoute, usageVendorsLocked } from "./fork.ts";
+ import { TAILSCALE_CONTROLS } from "./dispatch-routes.ts";
+ import { badRequest, errorResponse, jsonResponse, readJsonObject, setRequestRoute, wordedHeaders, wordHerdrFailures } from "./http.ts";
+ import { requestOrigin, serveStatic } from "./static.ts";
+@@ -234,6 +234,10 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
+   // Herdgate's local-only profile: a retired route answers 410 here, before any auth, dispatch or worker (server/fork.ts)
+   const removed = removedRoute(request, new URL(request.url).pathname, forkLane(), { sameOrigin, jsonResponse });
+   if (removed !== null) return removed;
++  // and, under the same precedence, the Usage vendor lock (server/fork.ts, spec 2026-11-27): the locked surface answers
++  // 403 usage_vendors_locked for every method — non-canonical 404 first, then this, then the origin, role and auth checks
++  const lockedUsage = lockedUsageRoute(request, new URL(request.url).pathname, forkLane(), usageVendorsLocked(), { jsonResponse });
++  if (lockedUsage !== null) return lockedUsage;
+   const url = new URL(request.url);
+   let { pathname } = url;
+   const relayPeer = ctx.peer.kind === "relay" ? ctx.peer.device : undefined;
+@@ -765,7 +769,22 @@ export async function handleRequest(request: Request, ctx: ServerContext): Promi
+ 
+   if (pathname === "/api/system") { setRequestRoute(pathname); return handleSystemRequest(request, ctx.services.systemSampler); }
+   if (pathname === USER_FONTS_PATH || pathname.startsWith(`${USER_FONTS_PATH}/`)) return handleUserFontsRequest(request, pathname, ctx.services.fontsDir, url.search);
+-  if (pathname === "/api/usage") { setRequestRoute(pathname); return handleUsageRequest(request, url, ctx.services.usageAccounts); }
++  // Herdgate's fork lane alone: the identity the app asks for at run time to learn the Usage vendor lock
++  // (server/fork.ts, spec 2026-11-27 App behavior). Readable by every authenticated caller, both roles; changes nothing.
++  if (pathname === "/api/herdgate/fork") {
++    // the fork lane alone: the pristine lane never answers it, and falls through to the pin's own 404
++    if (forkLane() === "herdgate") {
++      setRequestRoute(pathname);
++      if (request.method !== "GET") return jsonResponse({ error: { code: "method_not_allowed", message: "Use GET /api/herdgate/fork" } }, 405, { allow: "GET" });
++      return herdgateForkAnswer(jsonResponse, usageVendorsLocked());
++    }
++  }
++  if (pathname === "/api/usage") {
++    setRequestRoute(pathname);
++    // locked (server/fork.ts): the report names the lock and lists nothing; unlocked keeps the upstream answer
++    if (usageVendorsLocked() === true) return lockedUsageReport(request, jsonResponse);
++    return handleUsageRequest(request, url, ctx.services.usageAccounts);
++  }
+   if (pathname === "/api/usage/accounts") { setRequestRoute(pathname); return ctx.services.usageAccounts.handle(request); }
+   // on or off only: the server decides what is installed and where (server/statusline-install.ts)
+   if (pathname === "/api/usage/statusline") { setRequestRoute(pathname); return handleStatuslineRequest(request, usage); }
+diff --git a/frontend/ovis/server/fork.ts b/frontend/ovis/server/fork.ts
+index 1cad3f7..47fc876 100644
+--- a/frontend/ovis/server/fork.ts
++++ b/frontend/ovis/server/fork.ts
+@@ -33,6 +33,8 @@ import type { DeviceStore } from "./devices.ts";
+ import type { JoinNotices } from "./join-notices.ts";
+ import type { TailnetNodes as TailnetNodesClass } from "./tailnet-nodes.ts";
+ import type { HerdrProfileState } from "./herdr-profile-state.ts";
++import type { CLIProxyService } from "./cliproxy.ts";
++import type { UsageLoginService } from "./usage-login.ts";
+ 
+ export type ForkLane = "herdgate" | "pristine";
+ 
+@@ -72,21 +74,50 @@ export function forkProfile(env: NodeJS.ProcessEnv): ForkLane {
+   throw new ForkRefusal(`HERDGATE_FORK=${JSON.stringify(marker)} does not name this build's profile: it must be exactly ${FORK_MARKER}, so no server was started.`);
+ }
+ 
+-let latched: ForkLane | undefined;
++/**
++ * Whether the Usage feature may touch vendor sign-ins (spec 2026-11-27-ovis-usage-vendors-lock.md). `HERDGATE_FORK_USAGE_VENDORS`
++ * is set by the Herdgate supervisor alone, from `HERDGATE_FRONTEND_USAGE_VENDORS`: absent locks the vendor access, exactly `1`
++ * unlocks it, any other value (empty included) is a refused start — the same rule as the fork marker. The pristine test lane
++ * ignores the marker: it runs upstream behavior and never sets it. Like the lane, the answer is a property of this host
++ * deployment, latched once: the browser, a request header or a mid-run environment change cannot turn it on or off.
++ */
++export type UsageVendors = "locked" | "unlocked";
++
++export function usageVendorsProfile(env: NodeJS.ProcessEnv, lane: ForkLane): UsageVendors {
++  if (lane !== "herdgate") return "unlocked";
++  const marker = env["HERDGATE_FORK_USAGE_VENDORS"];
++  if (marker === undefined) return "locked";
++  if (marker === "1") return "unlocked";
++  throw new ForkRefusal(`HERDGATE_FORK_USAGE_VENDORS=${JSON.stringify(marker)} does not name this build's Usage vendor setting: it must be exactly 1 (HERDGATE_FRONTEND_USAGE_VENDORS=on) or absent (off), so no server was started.`);
++}
++
++let latched: { lane: ForkLane; usageVendors: UsageVendors } | undefined;
+ 
+ /**
+  * The profile this process runs, decided once. The environment is read on the first call alone and the answer stands
+  * for the life of the process: a marker cleared or changed afterwards changes nothing (no cloud path reopens, and a
+- * pristine process never becomes the fork), so nothing may re-read the environment to find its lane.
++ * pristine process never becomes the fork), so nothing may re-read the environment to find its lane. The Usage vendor
++ * setting is latched in the same read: a marker changed afterwards reopens no vendor path either.
+  */
+ export function decideForkLane(env: NodeJS.ProcessEnv = process.env): ForkLane {
+-  if (latched === undefined) latched = forkProfile(env);
+-  return latched;
++  if (latched === undefined) {
++    const lane = forkProfile(env);
++    latched = { lane, usageVendors: usageVendorsProfile(env, lane) };
++  }
++  return latched.lane;
+ }
+ 
+ /** The latched profile; undefined before `decideForkLane` (a library caller, or a test that builds its own context). */
+ export function forkLane(): ForkLane | undefined {
+-  return latched;
++  return latched?.lane;
++}
++
++/**
++ * The latched Usage vendor setting: `true` only under the fork lane with the marker absent. Undefined before
++ * `decideForkLane`, as `forkLane` is; false in the pristine lane, which runs the Usage feature as upstream does.
++ */
++export function usageVendorsLocked(): boolean | undefined {
++  return latched === undefined ? undefined : latched.lane === "herdgate" && latched.usageVendors === "locked";
+ }
+ 
+ /** The cloud services and remote-PC options `createServer` does not take under the profile: one is a refused start. */
+@@ -95,6 +126,9 @@ const CLOUD_OPTIONS = ["relay", "accountService", "updates", "herdrUpdate", "her
+   "tailnetPcs", "sshCandidates", "relayPcSocket", "relayPcDirectSocket", "pcUpdateTimings", "bridgeOnly", "desktopOwner", "accountOpensAll",
+   "accountAddRelayMs", "accountListAddPollMs", "accountListMemberWaitMs", "pushLoopbackHttp"] as const;
+ 
++/** The Usage vendor services `createServer` does not take under the locked setting (spec 2026-11-27, item 1). */
++const USAGE_OPTIONS = ["usage", "usageLogin", "cliProxy"] as const;
++
+ /** `createServer`'s first act: the profile, then (under it) that nothing asks for a cloud service. Before any read. */
+ export function forkEntry(options: Record<string, unknown>, env: NodeJS.ProcessEnv = process.env): ForkLane {
+   const lane = decideForkLane(env);
+@@ -105,6 +139,15 @@ export function forkEntry(options: Record<string, unknown>, env: NodeJS.ProcessE
+       const present = value !== undefined && value !== null && value !== false;
+       if (present) throw new ForkRefusal(`createServer(${key}) asks for a cloud or remote-PC service, which the Herdgate local-only profile does not have: no server was started.`);
+     }
++    // spec 2026-11-27 (usage vendor lock) item 1: no injectable bypass. Under the locked setting a test double or a
++    // configured Hub handed to createServer is a refused start, exactly as a cloud service is; unlocked keeps upstream
++    // injection, as upstream's own tests need it.
++    if (usageVendorsLocked() === true) {
++      for (const key of USAGE_OPTIONS) {
++        const value = options[key];
++        if (value !== undefined && value !== null) throw new ForkRefusal(`createServer(${key}) asks for a Usage vendor service, which the locked usage vendor setting does not allow: no server was started.`);
++      }
++    }
+   }
+   return lane;
+ }
+@@ -119,11 +162,8 @@ type Surface<T> = { [K in keyof T]: T[K] };
+  * A stand-in for an instance of the class whose prototype it proxies: `surface` is all it answers for. Every other
+  * member (read, call or write) throws, so a retained path that reaches for a cloud operation fails where it stands.
+  */
+-function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string): T {
++function absentAs<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string, refuse: (key: string | symbol) => never): T {
+   const prototype = ctor.prototype as T;
+-  const refuse = (key: string | symbol): never => {
+-    throw new RemovedInHerdgate(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
+-  };
+   return new Proxy(prototype, {
+     get(target, key) {
+       if (!Object.hasOwn(surface, key)) return refuse(key);
+@@ -139,6 +179,12 @@ function absent<T extends object>(ctor: { new (...args: never[]): T }, surface:
+   });
+ }
+ 
++function absent<T extends object>(ctor: { new (...args: never[]): T }, surface: Surface<Partial<T>>, name: string): T {
++  return absentAs(ctor, surface, name, (key): never => {
++    throw new RemovedInHerdgate(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
++  });
++}
++
+ const nothing = (): void => {};
+ const unsubscribe = (): (() => void) => nothing;
+ 
+@@ -288,6 +334,65 @@ export function absentHerdrProfileState<C extends { new (...args: never[]): Herd
+   return absent(HerdrProfileState, {} as Surface<Partial<HerdrProfileState>>, "profileState");
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// The Usage vendor services under the locked setting (spec 2026-11-27-ovis-usage-vendors-lock.md, item 3)
++// ---------------------------------------------------------------------------------------------
++
++/**
++ * A member of a Usage vendor service the lock keeps out: loud, never a quiet success. The real `CLIProxyService` reads
++ * `cliproxy.json` (a management key) in its constructor and the real `UsageLoginService` spawns CLIs and connects to
++ * vendors, so under the lock neither is constructed: whatever would reach one of those members fails where it stands.
++ */
++export class LockedUsageVendor extends Error {
++  readonly member: string;
++  constructor(member: string) {
++    super(`${member} is locked on this host: this Ovis server runs with the Usage feature's vendor access off (HERDGATE_FRONTEND_USAGE_VENDORS), so no Hub client, vendor sign-in or provider read exists in it`);
++    this.name = "LockedUsageVendor";
++    this.member = member;
++  }
++}
++
++const lockedUsageRefuse = (name: string) => (key: string | symbol): never => {
++  throw new LockedUsageVendor(`${name}.${typeof key === "symbol" ? key.toString() : key}`);
++};
++
++/**
++ * The Hub client's inert stand-in. Retained callers (index.ts's hidden-account wiring and preference listeners) touch
++ * `hiddenChanged`, `hiddenUnsaved` and `skipAccounts` alone: they change nothing here. Every other member — the status,
++ * save, check and remove of the Hub, `call`, `report`, `invalidate` — would read `cliproxy.json`, connect to the Hub or
++ * list its accounts, so it throws `LockedUsageVendor` instead of pretending the Hub answered.
++ */
++export type CliProxySurface = Pick<CLIProxyService, "hiddenChanged" | "hiddenUnsaved" | "skipAccounts">;
++export function absentCliProxy<C extends { new (...args: never[]): CLIProxyService }>(CLIProxy: C): CLIProxyService {
++  const surface: CliProxySurface = {
++    // no Hub is configured here and none is asked: nothing to tell the usage report about
++    hiddenChanged: nothing,
++    hiddenUnsaved: () => false,
++    skipAccounts: nothing,
++  };
++  return absentAs(CLIProxy, surface, "cliProxy", lockedUsageRefuse("cliProxy"));
++}
++
++/**
++ * The vendor sign-in service's inert stand-in. Retained callers touch its lifecycle alone: `persistTo`, the
++ * `onLoginEnded` listener, `stopAll` on shutdown, and `ended`/`settled`/`changed` from the status hub's pane-ended path
++ * (no sign-in ever runs here, so `ended` names no provider and the waits resolve at once). `handle` and `handlePrompt`
++ * — the routes that start, follow and type into vendor sign-ins — throw `LockedUsageVendor`; the route guard answers
++ * those paths before dispatch ever reaches them.
++ */
++export type UsageLoginSurface = Pick<UsageLoginService, "persistTo" | "onLoginEnded" | "stopAll" | "ended" | "settled" | "changed">;
++export function absentUsageLogin<C extends { new (...args: never[]): UsageLoginService }>(UsageLogin: C): UsageLoginService {
++  const surface: UsageLoginSurface = {
++    persistTo: nothing,
++    onLoginEnded: nothing,
++    stopAll: () => Promise.resolve(),
++    ended: () => undefined,
++    settled: () => Promise.resolve(),
++    changed: () => Promise.resolve(),
++  };
++  return absentAs(UsageLogin, surface, "usageLogin", lockedUsageRefuse("usageLogin"));
++}
++
+ 
+ // ---------------------------------------------------------------------------------------------
+ // The removal guard
+@@ -392,6 +497,61 @@ function removed(method: string, pathname: string, json: GuardRules["jsonRespons
+   return json({ error: { code: REMOVED_CODE, message: `${method} ${pathname} is removed in Herdgate: the Ovis account, relay and hosted shell, device pairing, web push, hosted updates and remote-PC routes are not part of this build.` } }, 410, { "cache-control": "no-store" });
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// The usage vendor lock's routes (spec 2026-11-27-ovis-usage-vendors-lock.md, items 4 and 5)
++// ---------------------------------------------------------------------------------------------
++
++/** The fork server's error code for the locked Usage vendor surface, as the app and the tests read it. */
++export const USAGE_VENDORS_LOCKED_CODE = "usage_vendors_locked";
++
++/**
++ * The Usage surface the lock keeps closed: the vendor sign-in routes and their dialog's prompt/code/cancel, the
++ * account list (a POST restores and a DELETE removes an account whose credentials the same files hold), and the Hub's
++ * routes whole (`/api/cliproxy` and everything under it). Segment boundaries only, as the retired set is judged:
++ * `/api/usage`, `/api/usage/statusline` and `/api/cliproxyx` are not in it.
++ */
++const LOCKED_USAGE_PREFIXES = ["/api/usage/login", "/api/cliproxy"] as const;
++const LOCKED_USAGE_PATHS = ["/api/usage/accounts"] as const;
++
++export function lockedUsagePath(pathname: string): boolean {
++  if ((LOCKED_USAGE_PATHS as readonly string[]).includes(pathname)) return true;
++  return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
++}
++
++/**
++ * Spec item 4. Under the fork lane with the lock on, the locked surface answers 403 `usage_vendors_locked`, no-store,
++ * for every method (HEAD and OPTIONS included) — `GET /api/usage/accounts`, which upstream answers 405 with `Allow`
++ * when unlocked, is answered by the guard here, not by the method rule. Precedence, as for the retired routes: a
++ * non-canonical spelling is the existing `not_found` 404 first, then this guard, and only then the origin, role and
++ * auth checks for whatever is not locked. The answer is the same for every caller of this server; through Herdgate's
++ * proxy the proxy's own refusals come first, as they do today. Unlocked, or the pristine lane: upstream behavior (null).
++ */
++export function lockedUsageRoute(request: Request, pathname: string, lane: ForkLane | undefined, locked: boolean | undefined, rules: GuardRules): Response | null {
++  if (lane !== "herdgate" || locked !== true) return null;
++  if (!pathname.startsWith("/api/")) return null;
++  // an empty segment or an encoded separator is no route (upstream's not_found), before any 403: as under /api/ above
++  const nonCanonical = rules.nonCanonicalPath ?? nonCanonicalPath;
++  if (nonCanonical(pathname)) return rules.jsonResponse({ error: { code: "not_found", message: "not found" } }, 404);
++  if (!lockedUsagePath(pathname)) return null;
++  const method = request.method.toUpperCase();
++  return rules.jsonResponse({ error: { code: USAGE_VENDORS_LOCKED_CODE, message: `${method} ${pathname} is locked on this host: the Usage feature's vendor access is off (HERDGATE_FRONTEND_USAGE_VENDORS), so no vendor sign-in, account change or Hub request is answered.` } }, 403, { "cache-control": "no-store" });
++}
++
++/**
++ * Spec item 5. `GET /api/usage[?refresh=1]` under the lock: the report names the lock and lists nothing, no-store, and
++ * no `missing_commands` (no provider was asked). The method rule stays upstream's (405 with `Allow` for anything but
++ * GET); the status-line route is not this one and keeps its upstream answer entirely.
++ */
++export function lockedUsageReport(request: Request, json: GuardRules["jsonResponse"]): Response {
++  if (request.method !== "GET") return json({ error: { code: "method_not_allowed", message: "Use GET /api/usage" } }, 405, { allow: "GET" });
++  return json({ server_time: new Date().toISOString(), providers: [], vendors: "locked" }, 200, { "cache-control": "no-store" });
++}
++
++/** The fork-lane identity the app asks for at run time (spec, App behavior): `{ fork, usage_vendors }`, no-store. */
++export function herdgateForkAnswer(json: GuardRules["jsonResponse"], locked: boolean | undefined): Response {
++  return json({ fork: "herdgate", usage_vendors: locked === true ? "locked" : "unlocked" }, 200, { "cache-control": "no-store" });
++}
++
+ /**
+  * What the guard borrows from the dispatch it stands before: the same rules and the same JSON answers, so a retired path
+  * is judged and answered as upstream judges and answers any. This module imports nothing of the server as a value (it must
+diff --git a/frontend/ovis/server/index.ts b/frontend/ovis/server/index.ts
+index 16e27e4..6225eda 100644
+--- a/frontend/ovis/server/index.ts
++++ b/frontend/ovis/server/index.ts
+@@ -110,7 +110,7 @@ import { projectKeyOf } from "./memory/project-key.ts";
+ import { knownSecrets } from "./memory/secrets.ts";
+ import { MemoryStore } from "./memory/store.ts";
+ import { loopbackRelay, registerBridge, relayTarget } from "./bridge.ts";
+-import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentDevices, absentJoins, absentRelay, absentTailnetNodes, decideForkLane, forkEntry, type ForkLane } from "./fork.ts";
++import { absentAccountCatchUp, absentAccountHolds, absentAccountIntroductions, absentAccountMailbox, absentCliProxy, absentDevices, absentJoins, absentRelay, absentTailnetNodes, absentUsageLogin, decideForkLane, forkEntry, usageVendorsLocked, type ForkLane } from "./fork.ts";
+ import { setShellLane } from "./static.ts";
+ import { RelayPairingApprovals } from "./relay/pairing-approvals.ts";
+ import { PiSessionReader } from "./pi-session-metadata.ts";
+@@ -571,11 +571,18 @@ export function createServer(
+     console.error(`cannot remove the unused claude hooks folder: ${error instanceof Error ? error.message : String(error)}`);
+   }
+   const herdrSidebar = new HerdrSidebarConfig(options.herdrConfigPath ?? herdrConfigPath());
+-  const cliProxy = options.cliProxy ?? new CLIProxyService(stateDir);
++  // Herdgate's fork, usage vendors locked (server/fork.ts, spec 2026-11-27 item 3): the real CLIProxyService (its
++  // constructor reads cliproxy.json, which holds the Hub's management key) and the real UsageLoginService are not
++  // constructed at all, and UsageService runs with no providers and no Hub report hook — no credential file is opened,
++  // no keychain helper or CLI is spawned, no vendor endpoint is asked. The status line stays upstream: it is Claude's
++  // local configuration, and no vendor request starts from it. `UsageAccountList` keeps its own state file.
++  const usageLocked = herdgate && usageVendorsLocked() === true;
++  const cliProxy = usageLocked ? absentCliProxy(CLIProxyService) : options.cliProxy ?? new CLIProxyService(stateDir);
+   const cliProxyRoutes = new CLIProxyRoutes(cliProxy);
+-  const usageLogin = options.usageLogin ?? new UsageLoginService();
++  const usageLogin = usageLocked ? absentUsageLogin(UsageLoginService) : options.usageLogin ?? new UsageLoginService();
+   usageLogin.persistTo(stateDir);
+-  const usage = options.usage ?? new UsageService(undefined, undefined, (refresh, skipped) => cliProxy.report(refresh, skipped));
++  const usage = usageLocked ? new UsageService(undefined, [], async () => [])
++    : options.usage ?? new UsageService(undefined, undefined, (refresh, skipped) => cliProxy.report(refresh, skipped));
+   const usageAccounts = new UsageAccountList(stateDir, usage, () => cliProxy.hiddenChanged());
+   const hiddenAccounts = (hidden: unknown): Set<string> => new Set(Array.isArray(hidden) ? hidden.filter((key): key is string => typeof key === "string") : []);
+   // an account hidden in Settings (the shared usageHidden) or removed from Ovis has its sign-in looked up no more (#3333)
+diff --git a/frontend/ovis/shared/usage.ts b/frontend/ovis/shared/usage.ts
+index ad1830d..cd384ac 100644
+--- a/frontend/ovis/shared/usage.ts
++++ b/frontend/ovis/shared/usage.ts
+@@ -126,6 +126,12 @@ export interface UsageReport {
+   readonly missing_commands?: readonly MissingCommand[];
+   /** Accounts this PC still lists that were removed from Ovis (POST /api/usage/accounts restores one). Absent when there are none. */
+   readonly removed?: readonly ProviderUsage[];
++  /**
++   * Herdgate's fork: the vendor access of this Usage feature is locked on this host, so no provider is listed and no
++   * sign-in is read (the operator's HERDGATE_FRONTEND_USAGE_VENDORS is off). Absent otherwise; the pristine build never
++   * sends it. Additive: an older client ignores it.
++   */
++  readonly vendors?: "locked";
+ }
+ 
+ export interface MissingCommand {
+diff --git a/frontend/ovis/src/App.tsx b/frontend/ovis/src/App.tsx
+index 01969b5..09536dc 100644
+--- a/frontend/ovis/src/App.tsx
++++ b/frontend/ovis/src/App.tsx
+@@ -31,6 +31,7 @@ import { worktreesStartHere } from "./lib/repositoryWorkspaces.ts";
+ import { UnsentTextDialog } from "./components/UnsentText.tsx";
+ import { useUnsentRecovery } from "./lib/useUnsentRecovery.ts";
+ import { HERDGATE_FORK } from "./lib/fork.ts";
++import { useUsageVendorsConnection } from "./lib/usageVendors.ts";
+ import { sessionHistoryAgent, sessionHistoryListAgent, sessionHistorySourcePane } from "./lib/sessionHistory.ts";
+ import { usePreferencesSync } from "./lib/preferencesSync.ts";
+ import { setTabLabelLearning, settleTabLabels, subscribeTabLabels } from "./lib/tabLabels.ts";
+@@ -349,6 +350,10 @@ export function App() {
+   }, []);
+   usePairFromAddress({ locked, pairCode, auth, consumePairCode, onPaired, loadHealth });
+   const { snapshotRequests, recovery, reorderCoordinator, load, scheduleRefetch, onRosterStream, rosterConnection } = useRosterLoader({ locked, healthFailing: localFreshness === "unknown" || localFreshness === "unavailable", rosterIn, setMachines, setMachineRosterLoaded, setError, setLocked, loadHealth, lockedRef, refetchTimer });
++  // Herdgate's fork (src/lib/usageVendors.ts): the Usage vendor capability follows the server this page talks to — the
++  // ask at mount, unknown at once when the roster connection is lost, and asked again when it returns or the boot id
++  // names another server (a restart under an open page may have latched another value)
++  useUsageVendorsConnection({ connected: rosterConnection === null, bootId: shownHealth?.web_ui?.boot_id ?? null });
+ 
+   const { dropIn, chime, onRoster, onPaneStatus, onPaneExited } = useAlertSignals({ settings, selectionRef, drawerOpenRef: inbox.coveredRef, splitRef, splitShownRef, machinesRef, alertsRef, alertsOnRef, pushOnRef, statusRef, turnStartRef, lastTurnRef, alertSoundRef });
+ 
+diff --git a/frontend/ovis/src/components/AgentsSettings.tsx b/frontend/ovis/src/components/AgentsSettings.tsx
+index de162dd..6c02e9d 100644
+--- a/frontend/ovis/src/components/AgentsSettings.tsx
++++ b/frontend/ovis/src/components/AgentsSettings.tsx
+@@ -28,6 +28,7 @@ import { UsageAccountDialog } from "./UsageAccountDialog.tsx";
+ import { UsageSignInAgain } from "./UsageLocalLogin.tsx";
+ import { UsageSignInDialog } from "./UsageSignInDialog.tsx";
+ import { UsageRemoveAccount, UsageRemovedAccounts } from "./UsageRemoveAccount.tsx";
++import { useUsageVendors } from "../lib/usageVendors.ts";
+ import "./UsageSettings.css";
+ import "./AgentsSettings.css";
+ 
+@@ -245,7 +246,7 @@ function stateLine(entry: AgentsPageRow, read: boolean, t: Translate): { text: s
+   }
+ }
+ 
+-function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsOn, local, watching, integrationsRead, onLocalLogin, onAddAccount, onFollow }: {
++function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsOn, local, watching, integrationsRead, vendorControls, onLocalLogin, onAddAccount, onFollow }: {
+   entry: AgentsPageRow;
+   open: boolean;
+   onToggle: () => void;
+@@ -256,6 +257,8 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
+   local: boolean;
+   watching: boolean;
+   integrationsRead: boolean;
++  /** Herdgate's fork: false while the usage vendor lock is not known to be off, so no sign-in control renders (lib/usageVendors.ts) */
++  vendorControls: boolean;
+   onLocalLogin: (paneId: string) => void;
+   onAddAccount: (provider: UsageProviderId) => void;
+   onFollow: (request: FollowedSignIn) => void;
+@@ -267,7 +270,7 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
+   // an account another tool recorded is listed here, but the agent itself is still to be signed in
+   const signedIn = accounts.filter(isSignIn);
+   const detailsId = `agents-details-${agent.id}`;
+-  const action = open || watching || !read || provider === null || (entry.missing !== null && signedIn.length === 0) ? null
++  const action = open || watching || !read || !vendorControls || provider === null || (entry.missing !== null && signedIn.length === 0) ? null
+     : again.length === 1 ? <UsageSignInAgain usage={again[0]!} onStarted={onLocalLogin} onFollow={onFollow} />
+       : signedIn.length === 0 ? <button type="button" className="btn agents-row-action" aria-label={t("Sign in to {agent}", { agent: agent.name })} onClick={() => provider === "claude" || provider === "codex" ? onFollow({ provider, default: true }) : onAddAccount(provider)}><KeyRound aria-hidden="true" /><span className="agents-row-action-label">{t("Sign in")}</span></button>
+         : null;
+@@ -295,9 +298,9 @@ function AgentItem({ entry, open, onToggle, allProviders, removed, read, limitsO
+           {entry.missing !== null && <p className="agents-detail-note settings-condition" role="status">{t("Ovis reads {agent}'s sign-in from the desktop keyring with {command}, which this PC does not have. Install it (the libsecret-tools package on Debian and Ubuntu, libsecret on Fedora and Arch), then open this page again.", { agent: agent.name, command: entry.missing })}</p>}
+           <div className="agents-detail-head">
+             <span>{t("Accounts")} <span className="usage-account-count">{accounts.length}</span></span>
+-            {!watching && <button type="button" className="btn btn-ghost" onClick={() => onAddAccount(provider)}><Plus aria-hidden="true" />{t("Add account")}</button>}
++            {!watching && vendorControls && <button type="button" className="btn btn-ghost" onClick={() => onAddAccount(provider)}><Plus aria-hidden="true" />{t("Add account")}</button>}
+           </div>
+-          {(entry.missing === null || accounts.length > 0) && <ProviderAccounts id={provider} providers={allProviders} removed={removed} onLocalLogin={watching ? undefined : onLocalLogin} onFollow={onFollow} />}
++          {(entry.missing === null || accounts.length > 0) && <ProviderAccounts id={provider} providers={allProviders} removed={removed} onLocalLogin={vendorControls && !watching ? onLocalLogin : undefined} onFollow={onFollow} />}
+         </> : <p className="agents-detail-note" role="status">{limitsOn ? t("Loading…") : t("Turn on plan limits to see accounts.")}</p>)}
+         {provider === null && signIn !== null && (local && signIn.provider === null
+           ? <p className="agents-detail-note">{signIn.in_agent !== null ? t("{agent} signs in inside the agent ({how}). Ovis cannot read that sign-in, so it shows none here.", { agent: agent.name, how: signIn.in_agent }) : t("Ovis cannot read {agent}'s sign-in, so it shows none here.", { agent: agent.name })}</p>
+@@ -385,6 +388,10 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+ 
+   // the existing switch still decides whether sign-ins are sent to usage endpoints
+   const usage = useUsage(settings.showUsage);
++  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, no vendor
++  // control of the Usage feature renders and no request of the locked surface leaves the page — the Hub's status is
++  // not asked on mount, an open dialog or a retry is gated the same way, and locked shows the scoped note below
++  const vendors = useUsageVendors();
+   const [hub, setHub] = useState<CLIProxyStatus | null>(null);
+   const [hubError, setHubError] = useState<string | null>(null);
+   const [dialog, setDialog] = useState<{ kind: "add"; provider: UsageProviderId | null } | { kind: "hub" } | null>(null);
+@@ -392,11 +399,14 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+   const [signingIn, setSigningIn] = useState<FollowedSignIn | null>(null);
+   const addButton = useRef<HTMLButtonElement>(null);
+   useEffect(() => {
++    if (vendors !== "unlocked") return;
+     const controller = new AbortController();
+     void cliProxyRequest<CLIProxyStatus>("", { signal: controller.signal }).then(setHub)
+       .catch((cause: unknown) => { if (!controller.signal.aborted) setHubError(cause instanceof Error ? cause.message : t("Hub request failed")); });
+     return () => controller.abort();
+-  }, [t]);
++  }, [t, vendors]);
++  // a capability that is no longer unlocked leaves no stale Hub answer behind: the card it fed is gone with it
++  useEffect(() => { if (vendors !== "unlocked") { setHub(null); setHubError(null); } }, [vendors]);
+   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+   const toggle = (id: string): void => setOpen((current) => {
+     const next = new Set(current);
+@@ -441,7 +451,7 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+             : page.rows.length === 0 ? <div className="settings-card"><p className="settings-item settings-hint">{page.installsUnknown ? t("Ovis cannot tell which agents this PC has. Install them from a terminal on it.") : t("None on this PC yet.")}</p></div>
+               : <ul className="settings-card agents-card">
+                 {page.rows.map((entry) => <AgentItem key={entry.agent.id} entry={entry} open={open.has(entry.agent.id)} onToggle={() => toggle(entry.agent.id)}
+-                  allProviders={providers} removed={removed} read={settings.showUsage && usage.report !== null} limitsOn={settings.showUsage} local={local} watching={watching} integrationsRead={integrationOutcome?.kind === "list"}
++                  allProviders={providers} removed={removed} read={settings.showUsage && usage.report !== null} limitsOn={settings.showUsage} local={local} watching={watching} integrationsRead={integrationOutcome?.kind === "list"} vendorControls={vendors === "unlocked"}
+                   onLocalLogin={onLocalLogin} onAddAccount={(provider) => setDialog({ kind: "add", provider })} onFollow={setSigningIn} />)}
+               </ul>}
+         {integrationNote}
+@@ -465,7 +475,7 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+         <SettingsGroup>
+           <SettingsRow icon={Users} label={t("Other accounts")} description={t("Accounts of providers that none of the agents listed above signs in to, such as Cursor or an agent this PC does not have.")}
+             condition={!settings.showUsage ? <span className="settings-condition">{t("Turn on plan limits to see accounts.")}</span> : !local ? <span className="settings-condition">{t("Accounts are read on the PC Ovis runs on.")}</span> : undefined}>
+-            {!watching ? <button ref={addButton} className="btn btn-ghost" type="button" onClick={() => setDialog({ kind: "add", provider: null })}><Plus aria-hidden="true" />{t("Add account")}</button> : <span />}
++            {!watching && vendors === "unlocked" ? <button ref={addButton} className="btn btn-ghost" type="button" onClick={() => setDialog({ kind: "add", provider: null })}><Plus aria-hidden="true" />{t("Add account")}</button> : <span />}
+           </SettingsRow>
+         </SettingsGroup>
+         {settings.showUsage && otherProviders.map((id) => <SettingsGroup key={id} className="usage-accounts usage-provider" section={page === null ? undefined : `accounts-${id}`}>
+@@ -473,11 +483,12 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+             <AgentMark agent={PROVIDER_MARK[id]} size={20} /><span>{PROVIDER_NAME[id]}</span>
+             <span className="usage-account-count">{providers.filter((entry) => entry.id === id).length}</span>
+           </div>
+-          <ProviderAccounts id={id} providers={providers} removed={removed} onLocalLogin={watching ? undefined : onLocalLogin} onFollow={setSigningIn} />
++          <ProviderAccounts id={id} providers={providers} removed={removed} onLocalLogin={vendors === "unlocked" && !watching ? onLocalLogin : undefined} onFollow={setSigningIn} />
+         </SettingsGroup>)}
+-        {settings.showUsage && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
++        {settings.showUsage && vendors === "locked" && <p className="settings-note settings-hint usage-locked" role="status">{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>}
++        {settings.showUsage && vendors !== "locked" && providers.length === 0 && <p className="settings-note settings-hint">{usage.loading ? t("Loading…") : t("No accounts yet.")}</p>}
+         {hubError && <p className="settings-hint account-error" role="alert">{hubError}</p>}
+-        {hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
++        {vendors === "unlocked" && hub?.configured && <SettingsGroup className="usage-connection-card" section="usage-connection">
+           <div className="settings-item usage-connection">
+             <Network size={20} aria-hidden="true" />
+             <div className="usage-connection-info"><span className="settings-label">{t("Hub")}</span><span className="settings-hint" role="status">{hub.url} · {hub.ok ? t("Connected") : hub.problem ?? t("Check the hub connection")}</span></div>
+@@ -507,15 +518,15 @@ export function AgentsSettings({ watching, agentCalls = false, onLocalLogin, onO
+ 
+       <PlanLimits watching={watching} />
+ 
+-      {confirmRemoval && <ConfirmDialog title={t("Remove hub?")}
++      {vendors === "unlocked" && confirmRemoval && <ConfirmDialog title={t("Remove hub?")}
+         body={t("Its accounts disappear from this list. The hub itself is not changed.")}
+         confirmLabel={t("Remove")} onClose={() => setConfirmRemoval(false)} onConfirm={async () => {
+           const status = await cliProxyRequest<CLIProxyStatus>("", { method: "DELETE" });
+           setHub(status); setConfirmRemoval(false); usage.refresh();
+           requestAnimationFrame(() => addButton.current?.focus());
+         }} />}
+-      {signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onLocalLogin(paneId); }} onSignedIn={usage.refresh} onClose={() => setSigningIn(null)} />}
+-      {dialog && <UsageAccountDialog editHub={dialog.kind === "hub"} provider={dialog.kind === "add" ? dialog.provider : null} hub={hub} onHubChanged={setHub} onAccountsChanged={usage.refresh} onLocalLogin={onLocalLogin} onClose={() => setDialog(null)} />}
++      {vendors === "unlocked" && signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onLocalLogin(paneId); }} onSignedIn={usage.refresh} onClose={() => setSigningIn(null)} />}
++      {vendors === "unlocked" && dialog && <UsageAccountDialog editHub={dialog.kind === "hub"} provider={dialog.kind === "add" ? dialog.provider : null} hub={hub} onHubChanged={setHub} onAccountsChanged={usage.refresh} onLocalLogin={onLocalLogin} onClose={() => setDialog(null)} />}
+     </SettingsBare.Provider>
+   );
+ }
+diff --git a/frontend/ovis/src/components/SetupGuide.tsx b/frontend/ovis/src/components/SetupGuide.tsx
+index 3a367d3..d68659f 100644
+--- a/frontend/ovis/src/components/SetupGuide.tsx
++++ b/frontend/ovis/src/components/SetupGuide.tsx
+@@ -48,6 +48,7 @@ import { ExternalLink } from "../lib/externalLink.ts";
+ import { failureText, RelayPairing, statusText } from "./RelayPanel.tsx";
+ import "./SetupGuide.css";
+ import { RelayOnlyWarning } from "./RelayOnlyWarning.tsx";
++import { useUsageVendors } from "../lib/usageVendors.ts";
+ 
+ type KnownAgent = Pick<AgentCatalogEntry, "id" | "name" | "kind">;
+ const HOME = "~";
+@@ -304,6 +305,9 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
+   const [signedHere, setSignedHere] = useState<readonly string[]>([]);
+   const unsigned = machineId === "local" && auth?.role !== "watch" && signedIn !== null ? installed.filter((agent) => (agent.id === "claude" || agent.id === "codex") && !signedIn.includes(agent.id) && !signedHere.includes(agent.id)) : [];
+   const [signingIn, setSigningIn] = useState<{ provider: "claude" | "codex"; default: true } | null>(null);
++  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, the
++  // guide's vendor sign-in step and its dialog do not render, and no request of the locked surface leaves the page
++  const vendors = useUsageVendors();
+   // the tiles whose install runs: Look again waits for them (a fresh read would end their watch);
+   // Start does not: an install runs on in its tab whatever the guide does
+   const [installing, setInstalling] = useState<readonly string[]>([]);
+@@ -362,7 +366,7 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
+   const setPhone = (next: PhoneBoxOpening | null): void => { setPhoneState(next); if (next === null) onPhoneClosed(); };
+   const startLabel = madeWithout !== null ? t("Open the workspace") : t("Start");
+   const version = chosen?.state.installed === true ? chosen.state.version : null;
+-  const signInChosen = chosen !== null && unsigned.some((agent) => agent.id === chosen.id);
++  const signInChosen = chosen !== null && vendors === "unlocked" && unsigned.some((agent) => agent.id === chosen.id);
+   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+   const drawnSide: Mode = settings.theme === "system" ? (systemDark ? "dark" : "light") : settings.theme;
+   const themeSummary = [t(settings.theme === "system" ? "System" : settings.theme === "dark" ? "Dark" : "Light"), drawnThemeName(t, settings, drawnSide)].filter(Boolean).join(" · ");
+@@ -384,7 +388,7 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
+   const alertsSummary = alertsDone === "done" && alertKinds.length > 0 ? alertKinds.join(", ") : null;
+   const usageNote = signedIn !== null && signedIn.length > 0 && (settings.showUsage || usageOn) && <p className="setup-note"><Gauge aria-hidden="true" />{t("Your plan usage shows in the sidebar.")}</p>;
+   const errorLine = error !== null && <p className="setup-error" role="alert">{error}</p>;
+-  const signInDialog = signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onOpenTerminal(paneId); }} onSignedIn={() => setSignedHere((done) => [...done, signingIn.provider])} onClose={() => setSigningIn(null)} />;
++  const signInDialog = signingIn && vendors === "unlocked" && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onOpenTerminal(paneId); }} onSignedIn={() => setSignedHere((done) => [...done, signingIn.provider])} onClose={() => setSigningIn(null)} />;
+ 
+   if (page === "theme") return (
+     <>
+diff --git a/frontend/ovis/src/components/UsageMeters.css b/frontend/ovis/src/components/UsageMeters.css
+index d407602..114b53a 100644
+--- a/frontend/ovis/src/components/UsageMeters.css
++++ b/frontend/ovis/src/components/UsageMeters.css
+@@ -282,3 +282,13 @@
+     animation: none;
+   }
+ }
++
++/* Herdgate's fork: the usage vendor lock's scoped note, where the meters would be (lib/usageVendors.ts) */
++.usage-locked {
++  flex: 1 1 auto;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  cursor: help;
++}
+diff --git a/frontend/ovis/src/components/UsageMeters.tsx b/frontend/ovis/src/components/UsageMeters.tsx
+index afe55ce..978df58 100644
+--- a/frontend/ovis/src/components/UsageMeters.tsx
++++ b/frontend/ovis/src/components/UsageMeters.tsx
+@@ -8,6 +8,7 @@ import { useT, type Translate } from "../lib/i18n.ts";
+ import { useSettings, type UsageCount, type UsageGlance } from "../lib/settings.ts";
+ import { usePhoneSheetBack } from "../lib/sheetHistory.ts";
+ import { canSignInAgain, creditsText, formatPercent, formatResetIn, glanceWindow, HIGH_PERCENT, meterPercent, meterText, orderProviders, PROVIDER_MARK, PROVIDER_NAME, recordedNote, usageName, useStatuslineSwitch, useUsage, windowLabel } from "../lib/usage.ts";
++import { useUsageVendors } from "../lib/usageVendors.ts";
+ import { AgentMark } from "./AgentMark.tsx";
+ import { UsageSignInAgain } from "./UsageLocalLogin.tsx";
+ import { UsageSignInDialog } from "./UsageSignInDialog.tsx";
+@@ -125,6 +126,9 @@ export function UsageMeters({ onLocalLogin, watching = false }: { /** opens a si
+   const t = useT();
+   const { settings } = useSettings();
+   const { report, loading, refresh } = useUsage(settings.showUsage);
++  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, no vendor
++  // control of the Usage feature renders — locked shows the scoped note where the meters would be, unknown nothing
++  const vendors = useUsageVendors();
+   const [open, setOpen] = useState(false);
+   const shown = report ? orderProviders(report.providers, settings.usageOrder).filter((usage) => !settings.usageHidden.includes(usage.key)) : [];
+   const drawn = settings.showUsage && shown.length > 0;
+@@ -187,6 +191,13 @@ export function UsageMeters({ onLocalLogin, watching = false }: { /** opens a si
+   });
+ 
+   const count = settings.usageCount;
++  // the lock's note replaces the meters (spec 2026-11-27): locked with plan limits on shows it where the strip would be
++  if (vendors === "locked") {
++    if (!settings.showUsage) return null;
++    return <p className="usage-note usage-locked" role="status" title={t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}>{t("Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.")}</p>;
++  }
++  // unknown: nothing of the vendor surface renders — the capability is asked again before any control is allowed
++  if (vendors === "unknown") return null;
+   if (!drawn) return null;
+   const fits = room ?? { all: FALLBACK_CHIPS, folding: FALLBACK_CHIPS - 1 };
+   const chips = shown.length > fits.all ? shown.slice(0, fits.folding) : shown;
+diff --git a/frontend/ovis/src/lib/api-request-id.ts b/frontend/ovis/src/lib/api-request-id.ts
+index 3598e6c..f263b05 100644
+--- a/frontend/ovis/src/lib/api-request-id.ts
++++ b/frontend/ovis/src/lib/api-request-id.ts
+@@ -1,4 +1,4 @@
+-import { retiredRefusal } from "./fork.ts";
++import { retiredRefusal, usageVendorsRefusal } from "./fork.ts";
+ import { getTransport } from "./transport.ts";
+ 
+ /**
+@@ -6,12 +6,15 @@ import { getTransport } from "./transport.ts";
+  *
+  * This is also the fork's one boundary in the browser (src/lib/fork.ts): in the fork's bundle a retired route is
+  * refused here, as the server's own 410, before any request leaves the page — nothing else changes for a path that is
+- * not retired, and nothing at all in the pristine bundle.
++ * not retired, and nothing at all in the pristine bundle. The Usage vendor surface is refused the same way while the
++ * capability is not `unlocked` (src/lib/usageVendors.ts), its invocation recorded first, before any client guard.
+  */
+ export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+   const origin = typeof location === "undefined" ? "http://localhost" : location.origin;
+   const target = new URL(url, origin);
+   if (target.origin !== origin || !target.pathname.startsWith("/api/")) return getTransport().fetch(url, init);
++  const locked = usageVendorsRefusal(url, init);
++  if (locked !== null) return Promise.resolve(Response.json({ error: { code: locked.code, message: locked.detail } }, { status: locked.status, headers: { "cache-control": "no-store" } }));
+   const retired = retiredRefusal(url);
+   if (retired !== null) return Promise.resolve(Response.json({ error: { code: retired.code, message: retired.detail } }, { status: retired.status, headers: { "cache-control": "no-store" } }));
+   const headers = new Headers(init?.headers);
+diff --git a/frontend/ovis/src/lib/api.ts b/frontend/ovis/src/lib/api.ts
+index b6ae2d8..0d948ef 100644
+--- a/frontend/ovis/src/lib/api.ts
++++ b/frontend/ovis/src/lib/api.ts
+@@ -111,6 +111,7 @@ import type { VoiceConfigUpdate, VoiceStatus } from "../../shared/voice.ts";
+ import { MAX_ATTACHMENT_BYTES } from "../../shared/attachments.ts";
+ import { uploadableImage } from "./composerImageMime.ts";
+ import { t } from "./i18n.ts";
++import { usageVendorsRefusal } from "./fork.ts";
+ import { chatReadDeadlineMs, withChatReadDeadline } from "./chatReadDeadline.ts";
+ import { movingHerdrFocus } from "./followFocus.ts";
+ import { observeWaitingClock, waitingKey } from "./sentWaiting.ts";
+@@ -142,7 +143,12 @@ export async function sendUsageLoginCode(request: UsageLoginCode): Promise<void>
+ /** A handoff must see a failure rather than start beside it. */
+ export async function cancelUsageLogin(login: string): Promise<void> {
+   const url = "/api/usage/login/cancel";
+-  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-herdr-machine": "1" }, body: JSON.stringify({ login }), keepalive: true });
++  // Herdgate's fork (src/lib/fork.ts): this one goes out with keepalive rather than through apiFetch, so the lock's
++  // own boundary is asked here — while the capability is not unlocked the cleanup request is not sent at all
++  const init = { method: "POST", headers: { "content-type": "application/json", "x-herdr-machine": "1" }, body: JSON.stringify({ login }), keepalive: true } as RequestInit;
++  const locked = usageVendorsRefusal(url, init);
++  if (locked !== null) return;
++  const response = await fetch(url, init);
+   if (!response.ok) throw await errorFrom(url, response);
+ }
+ 
+diff --git a/frontend/ovis/src/lib/fork.ts b/frontend/ovis/src/lib/fork.ts
+index 81a0c48..8b63136 100644
+--- a/frontend/ovis/src/lib/fork.ts
++++ b/frontend/ovis/src/lib/fork.ts
+@@ -84,6 +84,137 @@ export function reportedRetiredPaths(): readonly string[] {
+   return [...logged];
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// The usage vendor capability (spec 2026-11-27-ovis-usage-vendors-lock.md, App behavior)
++// ---------------------------------------------------------------------------------------------
++
++export const USAGE_VENDORS_LOCKED_CODE = "usage_vendors_locked";
++
++/**
++ * What the app knows about the server's Usage vendor lock: `unknown` until the fork server answered `GET /api/herdgate/fork`
++ * (and again after a failed ask, a 404 from an older server, a lost connection, or a server identity change), `locked` or
++ * `unlocked` from that answer. A missing capability is never `unlocked`: while it is not, no vendor control renders and
++ * no request of the locked surface leaves the page. The pristine bundle never asks and never refuses: it stays `unknown`
++ * with `HERDGATE_FORK` false, and `usageVendorsRefusal` answers null before any of this is consulted.
++ */
++export type UsageVendorsCapability = "unknown" | "locked" | "unlocked";
++
++/** The locked surface the server's guard refuses (server/fork.ts lockedUsagePath): the same eight paths, judged the same way. */
++const LOCKED_USAGE_PREFIXES = ["/api/usage/login", "/api/cliproxy"] as const;
++const LOCKED_USAGE_PATHS = ["/api/usage/accounts"] as const;
++
++export function usageVendorsSurface(pathname: string): boolean {
++  if ((LOCKED_USAGE_PATHS as readonly string[]).includes(pathname)) return true;
++  return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
++}
++
++let usageVendorsCapability: UsageVendorsCapability = "unknown";
++let usageVendorsAttemptId = 0;
++const usageVendorsListeners = new Set<() => void>();
++const lockedUsageRequestsMade: { readonly method: string; readonly path: string; readonly at: number }[] = [];
++const lockedUsageReported = new Set<string>();
++
++/** The capability as this page knows it, `unknown` until the fork server answers. */
++export function usageVendors(): UsageVendorsCapability {
++  return usageVendorsCapability;
++}
++
++/** Every listener told when the capability changes; the hook in lib/usageVendors.ts subscribes with this. */
++export function subscribeUsageVendors(listener: () => void): () => void {
++  usageVendorsListeners.add(listener);
++  return () => { usageVendorsListeners.delete(listener); };
++}
++
++const usageVendorsChanged = (): void => {
++  for (const listener of usageVendorsListeners) listener();
++};
++
++/** Begins one ask of the fork server: the attempt id its answer must still carry to count. */
++export function usageVendorsAttempt(): number {
++  return ++usageVendorsAttemptId;
++}
++
++/**
++ * The answer of one ask, `body` null when the request failed or answered nothing usable (a 404 from an older server is
++ * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded.
++ */
++export function usageVendorsSettled(attempt: number, body: { fork?: unknown; usage_vendors?: unknown } | null): void {
++  if (attempt !== usageVendorsAttemptId) return;
++  const answer = body !== null && body.fork === "herdgate" && (body.usage_vendors === "locked" || body.usage_vendors === "unlocked")
++    ? (body.usage_vendors as "locked" | "unlocked") : "unknown";
++  if (answer === usageVendorsCapability) return;
++  usageVendorsCapability = answer;
++  usageVendorsChanged();
++}
++
++/**
++ * The connection was lost, or the server this page talks to is another one (a restart under an open page may have latched
++ * another value): the capability is `unknown` at once, every in-flight answer is void, and it is asked again before any
++ * vendor control or request is allowed.
++ */
++export function usageVendorsLost(): void {
++  usageVendorsAttemptId++;
++  if (usageVendorsCapability === "unknown") return;
++  usageVendorsCapability = "unknown";
++  usageVendorsChanged();
++}
++
++/** Every invocation of the locked surface this bundle made, recorded at `apiFetch`'s entry before any client guard. */
++export function lockedUsageRequests(): readonly { readonly method: string; readonly path: string; readonly at: number }[] {
++  return lockedUsageRequestsMade;
++}
++
++/**
++ * The audit hook of the fork build (spec 2026-11-27, E8): read-only, on `window` alone, never a build input. It carries the
++ * invocation counter and the capability as this page knows it, with the times both changed, so the browser audit
++ * (scripts/frontend/f4b-browser.mjs) can tell an invocation issued before a transition from one issued after it.
++ */
++export interface HerdgateForkAudit {
++  readonly usageVendors: () => UsageVendorsCapability;
++  readonly lockedUsageRequests: () => readonly { readonly method: string; readonly path: string; readonly at: number }[];
++  readonly history: readonly { readonly capability: UsageVendorsCapability; readonly at: number }[];
++}
++if (HERDGATE_FORK && typeof window !== "undefined") {
++  const history: { capability: UsageVendorsCapability; at: number }[] = [{ capability: usageVendorsCapability, at: Date.now() }];
++  (window as { __herdgateForkAudit?: HerdgateForkAudit }).__herdgateForkAudit = { usageVendors, lockedUsageRequests, history };
++  subscribeUsageVendors(() => history.push({ capability: usageVendors(), at: Date.now() }));
++}
++
++/** The facts of the fork's local refusal of a locked-surface request, as `ApiError` shapes them. */
++export interface UsageVendorsRefusal {
++  readonly method: string;
++  readonly path: string;
++  readonly status: 403;
++  readonly code: typeof USAGE_VENDORS_LOCKED_CODE;
++  readonly detail: string;
++}
++
++/**
++ * The fork's boundary for the locked surface, before any request leaves the page: the invocation is recorded first (so
++ * a locally refused call still counts, whatever guard refused it), and while the capability is not `unlocked` the request
++ * is refused here as the server's own 403 — the app must not lean on the server's answer. Null when the path is not of
++ * the locked surface, when the capability is unlocked (upstream behavior), or in the pristine bundle.
++ */
++export function usageVendorsRefusal(url: string, init?: RequestInit): UsageVendorsRefusal | null {
++  if (!HERDGATE_FORK) return null;
++  let pathname: string;
++  try {
++    pathname = new URL(url, typeof location === "undefined" ? "http://localhost" : location.origin).pathname;
++  } catch {
++    return null;
++  }
++  if (!usageVendorsSurface(pathname)) return null;
++  const method = (init?.method ?? "GET").toUpperCase();
++  lockedUsageRequestsMade.push({ method, path: pathname, at: Date.now() });
++  if (usageVendorsCapability === "unlocked") return null;
++  const key = `${method} ${pathname}`;
++  if (!lockedUsageReported.has(key)) {
++    lockedUsageReported.add(key);
++    console.error(`Ovis: ${method} ${pathname} is locked on this host, and this build's code still asked for it (a defect of this build, not a server answer)`);
++  }
++  return { method, path: pathname, status: 403, code: USAGE_VENDORS_LOCKED_CODE, detail: `${pathname} is locked on this host: the Usage feature's vendor access is off, so no vendor sign-in, account change or Hub request is answered.` };
++}
++
+ // ---------------------------------------------------------------------------------------------
+ // The worker gate (spec F3 item 4, "Upgrade boundary")
+ // ---------------------------------------------------------------------------------------------
+diff --git a/frontend/ovis/src/lib/i18n.ja.ts b/frontend/ovis/src/lib/i18n.ja.ts
+index 959827f..6b92c0c 100644
+--- a/frontend/ovis/src/lib/i18n.ja.ts
++++ b/frontend/ovis/src/lib/i18n.ja.ts
+@@ -580,6 +580,7 @@ const BASE: Record<string, string> = {
+   "Weekly": "週次",
+   "Open terminal": "ターミナルを開く",
+   "Sign in to {agent}": "{agent} にサインイン",
++  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "このホストではベンダーの利用状況はロックされています。管理者が有効にしない限り、Usage機能はサブスクリプションのサインインを読み取らず、利用状況プロバイダーへの問い合わせも行いません。",
+   "Approve": "承認",
+   "Devices waiting for approval": "承認待ちのデバイス",
+   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name} がリレー経由でペアリングしようとしています。その画面に次の数字が表示されている場合だけ承認してください:",
+diff --git a/frontend/ovis/src/lib/i18n.ko.ts b/frontend/ovis/src/lib/i18n.ko.ts
+index 4d3d489..0ce235c 100644
+--- a/frontend/ovis/src/lib/i18n.ko.ts
++++ b/frontend/ovis/src/lib/i18n.ko.ts
+@@ -578,6 +578,7 @@ const BASE: Record<string, string> = {
+   "Weekly": "주간",
+   "Open terminal": "터미널 열기",
+   "Sign in to {agent}": "{agent}에 로그인",
++  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "이 호스트에서는 벤더 사용량이 잠겨 있습니다. 관리자가 켜기 전까지 Usage 기능은 구독 로그인을 읽지 않고 사용량 프로바이더에 요청하지 않습니다.",
+   "Approve": "승인",
+   "Devices waiting for approval": "승인을 기다리는 기기",
+   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name}에서 릴레이로 연결하려고 합니다. 그 화면에 다음 숫자가 보일 때만 승인하세요:",
+diff --git a/frontend/ovis/src/lib/i18n.zh.ts b/frontend/ovis/src/lib/i18n.zh.ts
+index 8125d5f..d07ec5b 100644
+--- a/frontend/ovis/src/lib/i18n.zh.ts
++++ b/frontend/ovis/src/lib/i18n.zh.ts
+@@ -585,6 +585,7 @@ const BASE: Record<string, string> = {
+   "Weekly": "每周",
+   "Open terminal": "打开终端",
+   "Sign in to {agent}": "登录 {agent}",
++  "Vendor usage is locked on this host. The Usage feature does not read subscription sign-ins or call usage providers unless the operator turns it on.": "此主机上的供应商用量已锁定。除非管理员开启，Usage 功能不会读取订阅登录信息，也不会调用用量提供商。",
+   "Approve": "批准",
+   "Devices waiting for approval": "等待批准的设备",
+   "{name} wants to pair through the relay. Approve it only if its screen shows": "{name} 想通过中继配对。只有它的屏幕显示以下数字时才批准:",
+diff --git a/frontend/ovis/src/lib/usageVendors.ts b/frontend/ovis/src/lib/usageVendors.ts
+new file mode 100644
+index 0000000..44864e8
+--- /dev/null
++++ b/frontend/ovis/src/lib/usageVendors.ts
+@@ -0,0 +1,57 @@
++import { useEffect, useRef, useState } from "react";
++import { apiFetch } from "./api-request-id.ts";
++import { HERDGATE_FORK, subscribeUsageVendors, usageVendors, usageVendorsAttempt, usageVendorsLost, usageVendorsSettled, type UsageVendorsCapability } from "./fork.ts";
++
++/**
++ * The page's ask of the fork server for its Usage vendor lock (spec 2026-11-27-ovis-usage-vendors-lock.md, App
++ * behavior): `GET /api/herdgate/fork`, through `apiFetch`, `no-store`. A newer ask, a lost connection or a server
++ * identity change (usageVendorsLost) voids this one's answer while it is still in flight; a failed ask or a 404 from
++ * an older server leaves the capability `unknown`, never `unlocked`. The pristine bundle never asks.
++ */
++export function refreshUsageVendors(): void {
++  if (!HERDGATE_FORK) return;
++  const attempt = usageVendorsAttempt();
++  void apiFetch("/api/herdgate/fork", { cache: "no-store" })
++    .then(async (response) => usageVendorsSettled(attempt, response.ok ? await response.json().catch(() => null) : null), () => usageVendorsSettled(attempt, null));
++}
++
++/** How long the page waits before asking again while the capability stays `unknown` (a page opened before the server answered, or one whose ask failed). */
++const RETRY_MS = 15_000;
++
++/**
++ * The capability as this page knows it, and the ask that keeps it current: unknown is asked at once and retried, and
++ * `usageVendorsLost` (a lost connection, another server) makes it unknown again with the next ask begun by whoever
++ * noticed. While it is not `unlocked`, the components that hold a vendor control render nothing of it.
++ */
++export function useUsageVendors(): UsageVendorsCapability {
++  const [capability, setCapability] = useState<UsageVendorsCapability>(usageVendors);
++  useEffect(() => {
++    setCapability(usageVendors());
++    if (usageVendors() === "unknown") refreshUsageVendors();
++    return subscribeUsageVendors(() => setCapability(usageVendors()));
++  }, []);
++  useEffect(() => {
++    if (capability !== "unknown") return;
++    const timer = setInterval(() => { if (usageVendors() === "unknown") refreshUsageVendors(); }, RETRY_MS);
++    return () => clearInterval(timer);
++  }, [capability]);
++  return capability;
++}
++
++/** The page's own wiring of the store: the ask at mount, and the loss of the server it asked. */
++export function useUsageVendorsConnection({ connected, bootId }: { connected: boolean; bootId: string | null }): void {
++  useEffect(() => {
++    if (!HERDGATE_FORK) return;
++    refreshUsageVendors();
++  }, []);
++  // a lost connection says nothing about the lock, but the server behind it may be another one: unknown at once, and
++  // the ask begins again the moment the connection returns
++  const seen = useRef<string | null | undefined>(undefined);
++  useEffect(() => {
++    if (!HERDGATE_FORK) return;
++    if (!connected) { usageVendorsLost(); return; }
++    if (seen.current === undefined) { seen.current = bootId; return; }
++    if (seen.current !== bootId) { seen.current = bootId; usageVendorsLost(); }
++    refreshUsageVendors();
++  }, [connected, bootId]);
++}

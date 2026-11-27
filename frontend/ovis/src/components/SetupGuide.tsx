@@ -48,6 +48,7 @@ import { ExternalLink } from "../lib/externalLink.ts";
 import { failureText, RelayPairing, statusText } from "./RelayPanel.tsx";
 import "./SetupGuide.css";
 import { RelayOnlyWarning } from "./RelayOnlyWarning.tsx";
+import { useUsageVendors } from "../lib/usageVendors.ts";
 
 type KnownAgent = Pick<AgentCatalogEntry, "id" | "name" | "kind">;
 const HOME = "~";
@@ -304,6 +305,9 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
   const [signedHere, setSignedHere] = useState<readonly string[]>([]);
   const unsigned = machineId === "local" && auth?.role !== "watch" && signedIn !== null ? installed.filter((agent) => (agent.id === "claude" || agent.id === "codex") && !signedIn.includes(agent.id) && !signedHere.includes(agent.id)) : [];
   const [signingIn, setSigningIn] = useState<{ provider: "claude" | "codex"; default: true } | null>(null);
+  // Herdgate's fork (src/lib/usageVendors.ts): while the server's usage vendor lock is not known to be off, the
+  // guide's vendor sign-in step and its dialog do not render, and no request of the locked surface leaves the page
+  const vendors = useUsageVendors();
   // the tiles whose install runs: Look again waits for them (a fresh read would end their watch);
   // Start does not: an install runs on in its tab whatever the guide does
   const [installing, setInstalling] = useState<readonly string[]>([]);
@@ -362,7 +366,7 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
   const setPhone = (next: PhoneBoxOpening | null): void => { setPhoneState(next); if (next === null) onPhoneClosed(); };
   const startLabel = madeWithout !== null ? t("Open the workspace") : t("Start");
   const version = chosen?.state.installed === true ? chosen.state.version : null;
-  const signInChosen = chosen !== null && unsigned.some((agent) => agent.id === chosen.id);
+  const signInChosen = chosen !== null && vendors === "unlocked" && unsigned.some((agent) => agent.id === chosen.id);
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const drawnSide: Mode = settings.theme === "system" ? (systemDark ? "dark" : "light") : settings.theme;
   const themeSummary = [t(settings.theme === "system" ? "System" : settings.theme === "dark" ? "Dark" : "Light"), drawnThemeName(t, settings, drawnSide)].filter(Boolean).join(" · ");
@@ -384,7 +388,7 @@ function Steps({ page, setPage, onEnableAlerts, notifications, settingsOpen = fa
   const alertsSummary = alertsDone === "done" && alertKinds.length > 0 ? alertKinds.join(", ") : null;
   const usageNote = signedIn !== null && signedIn.length > 0 && (settings.showUsage || usageOn) && <p className="setup-note"><Gauge aria-hidden="true" />{t("Your plan usage shows in the sidebar.")}</p>;
   const errorLine = error !== null && <p className="setup-error" role="alert">{error}</p>;
-  const signInDialog = signingIn && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onOpenTerminal(paneId); }} onSignedIn={() => setSignedHere((done) => [...done, signingIn.provider])} onClose={() => setSigningIn(null)} />;
+  const signInDialog = signingIn && vendors === "unlocked" && <UsageSignInDialog request={signingIn} onOpenTerminal={(paneId) => { setSigningIn(null); onOpenTerminal(paneId); }} onSignedIn={() => setSignedHere((done) => [...done, signingIn.provider])} onClose={() => setSigningIn(null)} />;
 
   if (page === "theme") return (
     <>

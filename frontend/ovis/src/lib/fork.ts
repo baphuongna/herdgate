@@ -85,6 +85,137 @@ export function reportedRetiredPaths(): readonly string[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The usage vendor capability (spec 2026-11-27-ovis-usage-vendors-lock.md, App behavior)
+// ---------------------------------------------------------------------------------------------
+
+export const USAGE_VENDORS_LOCKED_CODE = "usage_vendors_locked";
+
+/**
+ * What the app knows about the server's Usage vendor lock: `unknown` until the fork server answered `GET /api/herdgate/fork`
+ * (and again after a failed ask, a 404 from an older server, a lost connection, or a server identity change), `locked` or
+ * `unlocked` from that answer. A missing capability is never `unlocked`: while it is not, no vendor control renders and
+ * no request of the locked surface leaves the page. The pristine bundle never asks and never refuses: it stays `unknown`
+ * with `HERDGATE_FORK` false, and `usageVendorsRefusal` answers null before any of this is consulted.
+ */
+export type UsageVendorsCapability = "unknown" | "locked" | "unlocked";
+
+/** The locked surface the server's guard refuses (server/fork.ts lockedUsagePath): the same eight paths, judged the same way. */
+const LOCKED_USAGE_PREFIXES = ["/api/usage/login", "/api/cliproxy"] as const;
+const LOCKED_USAGE_PATHS = ["/api/usage/accounts"] as const;
+
+export function usageVendorsSurface(pathname: string): boolean {
+  if ((LOCKED_USAGE_PATHS as readonly string[]).includes(pathname)) return true;
+  return LOCKED_USAGE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+let usageVendorsCapability: UsageVendorsCapability = "unknown";
+let usageVendorsAttemptId = 0;
+const usageVendorsListeners = new Set<() => void>();
+const lockedUsageRequestsMade: { readonly method: string; readonly path: string; readonly at: number }[] = [];
+const lockedUsageReported = new Set<string>();
+
+/** The capability as this page knows it, `unknown` until the fork server answers. */
+export function usageVendors(): UsageVendorsCapability {
+  return usageVendorsCapability;
+}
+
+/** Every listener told when the capability changes; the hook in lib/usageVendors.ts subscribes with this. */
+export function subscribeUsageVendors(listener: () => void): () => void {
+  usageVendorsListeners.add(listener);
+  return () => { usageVendorsListeners.delete(listener); };
+}
+
+const usageVendorsChanged = (): void => {
+  for (const listener of usageVendorsListeners) listener();
+};
+
+/** Begins one ask of the fork server: the attempt id its answer must still carry to count. */
+export function usageVendorsAttempt(): number {
+  return ++usageVendorsAttemptId;
+}
+
+/**
+ * The answer of one ask, `body` null when the request failed or answered nothing usable (a 404 from an older server is
+ * one: `unknown`, never `unlocked`). An answer whose attempt is no longer current is a stale in-flight ask, discarded.
+ */
+export function usageVendorsSettled(attempt: number, body: { fork?: unknown; usage_vendors?: unknown } | null): void {
+  if (attempt !== usageVendorsAttemptId) return;
+  const answer = body !== null && body.fork === "herdgate" && (body.usage_vendors === "locked" || body.usage_vendors === "unlocked")
+    ? (body.usage_vendors as "locked" | "unlocked") : "unknown";
+  if (answer === usageVendorsCapability) return;
+  usageVendorsCapability = answer;
+  usageVendorsChanged();
+}
+
+/**
+ * The connection was lost, or the server this page talks to is another one (a restart under an open page may have latched
+ * another value): the capability is `unknown` at once, every in-flight answer is void, and it is asked again before any
+ * vendor control or request is allowed.
+ */
+export function usageVendorsLost(): void {
+  usageVendorsAttemptId++;
+  if (usageVendorsCapability === "unknown") return;
+  usageVendorsCapability = "unknown";
+  usageVendorsChanged();
+}
+
+/** Every invocation of the locked surface this bundle made, recorded at `apiFetch`'s entry before any client guard. */
+export function lockedUsageRequests(): readonly { readonly method: string; readonly path: string; readonly at: number }[] {
+  return lockedUsageRequestsMade;
+}
+
+/**
+ * The audit hook of the fork build (spec 2026-11-27, E8): read-only, on `window` alone, never a build input. It carries the
+ * invocation counter and the capability as this page knows it, with the times both changed, so the browser audit
+ * (scripts/frontend/f4b-browser.mjs) can tell an invocation issued before a transition from one issued after it.
+ */
+export interface HerdgateForkAudit {
+  readonly usageVendors: () => UsageVendorsCapability;
+  readonly lockedUsageRequests: () => readonly { readonly method: string; readonly path: string; readonly at: number }[];
+  readonly history: readonly { readonly capability: UsageVendorsCapability; readonly at: number }[];
+}
+if (HERDGATE_FORK && typeof window !== "undefined") {
+  const history: { capability: UsageVendorsCapability; at: number }[] = [{ capability: usageVendorsCapability, at: Date.now() }];
+  (window as { __herdgateForkAudit?: HerdgateForkAudit }).__herdgateForkAudit = { usageVendors, lockedUsageRequests, history };
+  subscribeUsageVendors(() => history.push({ capability: usageVendors(), at: Date.now() }));
+}
+
+/** The facts of the fork's local refusal of a locked-surface request, as `ApiError` shapes them. */
+export interface UsageVendorsRefusal {
+  readonly method: string;
+  readonly path: string;
+  readonly status: 403;
+  readonly code: typeof USAGE_VENDORS_LOCKED_CODE;
+  readonly detail: string;
+}
+
+/**
+ * The fork's boundary for the locked surface, before any request leaves the page: the invocation is recorded first (so
+ * a locally refused call still counts, whatever guard refused it), and while the capability is not `unlocked` the request
+ * is refused here as the server's own 403 — the app must not lean on the server's answer. Null when the path is not of
+ * the locked surface, when the capability is unlocked (upstream behavior), or in the pristine bundle.
+ */
+export function usageVendorsRefusal(url: string, init?: RequestInit): UsageVendorsRefusal | null {
+  if (!HERDGATE_FORK) return null;
+  let pathname: string;
+  try {
+    pathname = new URL(url, typeof location === "undefined" ? "http://localhost" : location.origin).pathname;
+  } catch {
+    return null;
+  }
+  if (!usageVendorsSurface(pathname)) return null;
+  const method = (init?.method ?? "GET").toUpperCase();
+  lockedUsageRequestsMade.push({ method, path: pathname, at: Date.now() });
+  if (usageVendorsCapability === "unlocked") return null;
+  const key = `${method} ${pathname}`;
+  if (!lockedUsageReported.has(key)) {
+    lockedUsageReported.add(key);
+    console.error(`Ovis: ${method} ${pathname} is locked on this host, and this build's code still asked for it (a defect of this build, not a server answer)`);
+  }
+  return { method, path: pathname, status: 403, code: USAGE_VENDORS_LOCKED_CODE, detail: `${pathname} is locked on this host: the Usage feature's vendor access is off, so no vendor sign-in, account change or Hub request is answered.` };
+}
+
+// ---------------------------------------------------------------------------------------------
 // The worker gate (spec F3 item 4, "Upgrade boundary")
 // ---------------------------------------------------------------------------------------------
 
