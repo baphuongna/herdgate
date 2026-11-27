@@ -25,7 +25,7 @@ const browser = process.env.TEST_HERDR_BROWSER === "1";
 // Opt-in: TEST_HERDR_BIN=/absolute/path/to/herdr node --test test/herdr-tui-e2e.test.ts
 // Uses the actual publisher, SSH over WS and Herdr on both ends, without
 // accessing the developer's running server, keys or saved machine registry.
-for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use existing pane over SSH/WS (${windowsProbe ? "Windows bootstrap simulated" : "native Linux publisher"})`, { skip: !bin, timeout: browser ? 140_000 : 90_000 }, async () => {
+for (const windowsProbe of [false, true]) test(`real Herdr: saved machine tree and Herdr's own client over SSH/WS (${windowsProbe ? "Windows bootstrap simulated" : "native Linux publisher"})`, { skip: !bin, timeout: browser ? 220_000 : 120_000 }, async () => {
   assert.ok(bin && bin.startsWith("/"));
   const dir = mkdtempSync(join(tmpdir(), "hg-tui-"));
   const session = windowsProbe ? "default" : "browser-fixture";
@@ -68,7 +68,7 @@ for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use
     const base = `http://127.0.0.1:${cloud.port}`;
     const publisherConfig = join(dir, "pub");
     mkdirSync(publisherConfig);
-    writeFileSync(join(publisherConfig, "herdgate.env"), `HERDGATE_URL=${base}\nHERDGATE_ROOM_TOKEN=${token}\nHERDGATE_BROWSER_TUI_DEVICE=${device.id}\nHERDGATE_HERDR_SESSION=${session}\n`, { mode: 0o600 });
+    writeFileSync(join(publisherConfig, "herdgate.env"), `HERDGATE_URL=${base}\nHERDGATE_ROOM_TOKEN=${token}\nHERDGATE_HERDR_SESSION=${session}\n`, { mode: 0o600 });
     const root = join(import.meta.dirname, "..");
     if (windowsProbe) {
       const bridge = createSshBridge({
@@ -115,42 +115,40 @@ for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use
     const tree = await readTree(remote.id, request.signal);
     assert.ok(tree.workspaces.some(workspace => workspace.label === "preexisting-demo" && workspace.tabs.length > 0));
     assert.equal(JSON.stringify(tree).includes("host-pane-preexisting"), false);
-    if (!windowsProbe) {
-      symlinkSync(bin, join(wrapperDir, "herdr"));
-      const proxy = await startProxy({ port: 0, role: "drive", secret: "f".repeat(64), upstreamPort: () => undefined,
-        openRemoteTui: createRemoteTui(catalog, join(root, "frontend/ovis"), request.signal) });
-      const origin = `http://127.0.0.1:${proxy.port}`;
-      let ws: WebSocket | undefined;
-      try {
-        const login = await fetch(`${origin}/herdgate/login`, { method: "POST", headers: { origin, "content-type": "application/json" },
-          body: JSON.stringify({ code: proxy.issueLoginCode() }) });
-        assert.equal(login.status, 200);
-        const cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
-        assert.ok(cookie);
-        ws = new WebSocket(origin.replace("http:", "ws:") + `/api/herdgate/machine-catalog/${remote.id}/tui`, { headers: { origin, cookie } });
-        let paint = "";
-        let ready = false;
-        ws.on("error", () => {});
-        ws.on("message", (chunk, binary) => { if (binary) paint = (paint + chunk.toString()).slice(-128_000); else ready ||= chunk.toString() === '{"type":"ready"}'; });
-        await waitFor(() => ready && paint.includes("host-pane-preexisting"));
-        ws.send(JSON.stringify({ t: "r", c: 96, r: 30 }));
-        ws.send(JSON.stringify({ t: "i", d: "printf 'web-pane-%s\\n' roundtrip\r" }));
-        await waitFor(async () => (await host(["pane", "read", pane, "--source", "recent"])).stdout.includes("web-pane-roundtrip"));
-        await waitFor(() => paint.includes("web-pane-roundtrip"));
-        const closed = once(ws, "close");
-        assert.equal((await fetch(`${origin}/herdgate/logout`, { method: "POST", headers: { origin, cookie } })).status, 204);
-        await closed;
-      } finally { ws?.terminate(); request.abort(); await proxy.close(); }
-      if (browser) {
-        const { checkNativeTuiBrowser } = await import("../scripts/frontend/native-tui-browser.mjs");
-        await checkNativeTuiBrowser({ clientEnv, grant, id: remote.id, ovis: join(root, "frontend/ovis"),
-          readPane: async () => (await host(["pane", "read", pane, "--source", "recent"])).stdout,
-          paneGeometry: async () => {
-            const current = JSON.parse((await host(["pane", "get", pane])).stdout).result.pane;
-            assert.equal(current.pane_id, pane);
-            return current.scroll as { viewport_rows: number; offset_from_bottom: number; max_offset_from_bottom: number };
-          } });
-      }
+    symlinkSync(bin, join(wrapperDir, "herdr"));
+    const proxy = await startProxy({ port: 0, role: "drive", secret: "f".repeat(64), upstreamPort: () => undefined,
+      openRemoteTui: createRemoteTui(catalog, join(root, "frontend/ovis"), request.signal) });
+    const origin = `http://127.0.0.1:${proxy.port}`;
+    let ws: WebSocket | undefined;
+    try {
+      const login = await fetch(`${origin}/herdgate/login`, { method: "POST", headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ code: proxy.issueLoginCode() }) });
+      assert.equal(login.status, 200);
+      const cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
+      assert.ok(cookie);
+      ws = new WebSocket(origin.replace("http:", "ws:") + `/api/herdgate/machine-catalog/${remote.id}/tui`, { headers: { origin, cookie } });
+      let paint = "";
+      let ready = false;
+      ws.on("error", () => {});
+      ws.on("message", (chunk, binary) => { if (binary) paint = (paint + chunk.toString()).slice(-128_000); else ready ||= chunk.toString() === '{"type":"ready"}'; });
+      await waitFor(() => ready && paint.includes("host-pane-preexisting"));
+      ws.send(JSON.stringify({ t: "r", c: 96, r: 30 }));
+      ws.send(JSON.stringify({ t: "i", d: "printf 'web-pane-%s\\n' roundtrip\r" }));
+      await waitFor(async () => (await host(["pane", "read", pane, "--source", "recent"])).stdout.includes("web-pane-roundtrip"));
+      await waitFor(() => paint.includes("web-pane-roundtrip"));
+      const closed = once(ws, "close");
+      assert.equal((await fetch(`${origin}/herdgate/logout`, { method: "POST", headers: { origin, cookie } })).status, 204);
+      await closed;
+    } finally { ws?.terminate(); request.abort(); await proxy.close(); }
+    if (browser) {
+      const { checkNativeTuiBrowser } = await import("../scripts/frontend/native-tui-browser.mjs");
+      await checkNativeTuiBrowser({ clientEnv, grant, id: remote.id, ovis: join(root, "frontend/ovis"),
+        readPane: async () => (await host(["pane", "read", pane, "--source", "recent"])).stdout,
+        paneGeometry: async () => {
+          const current = JSON.parse((await host(["pane", "get", pane])).stdout).result.pane;
+          assert.equal(current.pane_id, pane);
+          return current.scroll as { viewport_rows: number; offset_from_bottom: number; max_offset_from_bottom: number };
+        } });
     }
     // The browser may have filled the viewport with test scrollback. Make a fresh marker
     // in the same pane, without clearing or depending on old text remaining visible.

@@ -31,44 +31,6 @@ test("TUI bridge accepts only fixed commands, bound to the publisher session and
   assert.equal((calls[0][2] as { shell: boolean }).shell, false);
 });
 
-test("native web TUI requires the configured act device and exact publisher session", () => {
-  const calls: unknown[][] = [];
-  const messages: Record<string, unknown>[] = [];
-  const killed: string[] = [];
-  let scope: "act" | "read" = "read";
-  const proc = Object.assign(new EventEmitter(), {
-    stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(),
-    kill(signal: string) { killed.push(signal); return true; },
-  });
-  const bridge = createSshBridge({
-    browserTuiDevice: "browser", session: "sample", resolveHerdrBin: () => bin,
-    scopeOf: device => device === "browser" ? scope : device === "other" ? "act" : undefined,
-    send: (_, message) => messages.push(message),
-    spawnImpl: (...args) => { calls.push(args); return proc as unknown as ChildProcess; },
-  });
-  const cmd = "herdgate-herdr-client-v1 sample";
-  const open = (device: string, command: string) => bridge.handle(device, { op: "ssh.open", ch: "one", cmd: command });
-  open("browser", cmd);
-  assert.equal(messages.at(-1)?.op, "ssh.denied");
-  scope = "act";
-  for (const [device, command] of [["other", cmd], ["unpaired", cmd], ["browser", "herdgate-herdr-client-v1 other"], ["browser", `${cmd} extra`]]) {
-    open(device, command);
-    assert.equal(messages.at(-1)?.op, "ssh.denied");
-  }
-  assert.equal(calls.length, 0);
-  open("browser", cmd);
-  assert.equal(messages.at(-1)?.op, "ssh.granted");
-  assert.equal(calls.length, 1);
-  const [node, argv, opts] = calls[0] as [string, string[], { shell: boolean }];
-  assert.equal(node, process.execPath);
-  assert.equal(argv.length, 3);
-  assert.ok(argv[0].endsWith("/browser-tui-host.mjs"));
-  assert.deepEqual(argv.slice(1), [bin, "sample"]);
-  assert.equal(opts.shell, false);
-  bridge.dropDevice("browser");
-  assert.deepEqual(killed, ["SIGTERM"]);
-});
-
 test("Windows bootstrap advertises the configured executable, never runs uploaded PowerShell, and requires act", () => {
   const winBin = String.raw`C:\Users\Test User\Herdr\herdr.exe`;
   const header = "[Console]::Out.WriteLine(); [Console]::Out.WriteLine('herdr-remote-output-ready:1'); [Console]::Out.Flush(); $ProgressPreference = 'SilentlyContinue'; ";

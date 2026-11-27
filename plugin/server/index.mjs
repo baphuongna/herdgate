@@ -540,7 +540,6 @@ async function publisherLoop() {
   const ssh = createSshBridge({
     session: cfg.HERDGATE_HERDR_SESSION || undefined,
     tuiOnly: process.env.HERDGATE_TUI_ONLY === "1",
-    browserTuiDevice: /^d_[a-z0-9]{8}$/.test(cfg.HERDGATE_BROWSER_TUI_DEVICE ?? "") ? cfg.HERDGATE_BROWSER_TUI_DEVICE : null,
     mobileHcBin: process.env.HERDGATE_MOBILE_HC_BIN || null,
     mobileTuiAdapter: process.env.HERDGATE_MOBILE_TUI_DEVICE ? {
       device: process.env.HERDGATE_MOBILE_TUI_DEVICE,

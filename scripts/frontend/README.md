@@ -47,8 +47,10 @@ gating in Chrome (spec E8).
 ## Native remote TUI (F6b prototype)
 
 Both grants are unset by default. See [the F6b spec](../../docs/specs/2026-11-27-herdgate-native-remote.md)
-for the supervisor and publisher settings and gates. The browser test uses a
-private Linux publisher, Gate, SSH key, saved profile and named Herdr session.
+for the supervisor settings and gates. The web TUI runs Herdr's own `herdr --remote`
+client, so the remote machine's publisher is unchanged. The test uses a private Linux
+publisher, a simulated Windows publisher, Gate, SSH key, saved profile and named Herdr
+session, and drives the real Herdr client through both.
 It writes only to the fixture pane. Do not point it at a live endpoint. Build
 with `--fork` first; use Node 22, Herdr 0.9.5, `tmux`, OpenSSH, `bwrap` and Chrome.
 
@@ -58,8 +60,8 @@ bwrap --die-with-parent --unshare-net --ro-bind / / --dev /dev --proc /proc --bi
   --chdir "$PWD" -- node --test test/herdr-tui-e2e.test.ts test/herdr-bridge.test.ts test/frontend-service-proxy.test.ts test/frontend-remote-tree.test.ts
 ```
 
-The Windows bootstrap case is simulated. It does not exercise Windows pipes
-or establish laptop, phone or production readiness.
+The Windows bootstrap case is simulated with the real Herdr client. It does not
+establish laptop, phone or production readiness.
 
 ## Two lanes (F3)
 

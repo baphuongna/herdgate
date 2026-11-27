@@ -12,7 +12,6 @@ export interface SshBridgeOptions {
   mobileHcBin?: string | null;
   mobileTuiAdapter?: { device: string; script: string; scope?: "read" | "act" } | null;
   trustedReadCore?: string | null;
-  browserTuiDevice?: string | null;
   spawnImpl?: (bin: string, args: string[], opts: { stdio: ("pipe" | null)[]; shell: boolean; windowsHide?: boolean; env?: NodeJS.ProcessEnv }) => ChildProcess;
 }
 

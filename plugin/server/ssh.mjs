@@ -13,9 +13,6 @@ import { MARKER, resolveHerdr, translateHerdr } from "./herdr-ssh.mjs";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const BROWSER_TUI_HOST = fileURLToPath(new URL("./browser-tui-host.mjs", import.meta.url));
 
 export const READ_METHODS = new Set([
   "hello",
@@ -85,7 +82,7 @@ function translateMobileCore(cmd) {
 
 export { translateMobileCore };
 
-export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resolveHc, resolveHerdrBin = resolveHerdr, session = process.env.HERDGATE_HERDR_SESSION || process.env.HERDR_SESSION || "default", platform = process.platform, tuiOnly = false, mobileHcBin = null, mobileTuiAdapter = null, trustedReadCore = null, browserTuiDevice = null, spawnImpl = spawn }) {
+export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resolveHc, resolveHerdrBin = resolveHerdr, session = process.env.HERDGATE_HERDR_SESSION || process.env.HERDR_SESSION || "default", platform = process.platform, tuiOnly = false, mobileHcBin = null, mobileTuiAdapter = null, trustedReadCore = null, spawnImpl = spawn }) {
   const channels = new Map();
   const key = (device, ch) => `${device}:${ch}`;
 
@@ -171,9 +168,9 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
     sendOut(c, true, 130, reason);
   };
 
-  const start = (device, ch, scope, bin, args, tui = false, closeStdin = false, mobile = false, browser = false) => {
-    const env = tui || mobile || browser ? { ...process.env, HERDR_SESSION: session } : undefined;
-    if (mobile || browser) {
+  const start = (device, ch, scope, bin, args, tui = false, closeStdin = false, mobile = false) => {
+    const env = tui || mobile ? { ...process.env, HERDR_SESSION: session } : undefined;
+    if (mobile) {
       delete env.HERDGATE_ROOM_TOKEN;
       delete env.HERDGATE_ACCOUNT_TOKEN;
       delete env.HERDGATE_BRIDGE_TOKEN;
@@ -187,7 +184,7 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
     }
     // Only the dedicated local read-only adapter may parse framed read RPC itself.
     const trusted = !tui && scope === "read" && (trustedReadCore === bin || mobile);
-    const lowLatency = browser || (mobile && scope === "act" && args.includes("connect"));
+    const lowLatency = mobile && scope === "act" && args.includes("connect");
     const c = { device, ch, scope, proc, trustedReadCore: trusted, lowLatency, inBuf: Buffer.alloc(0), outBuf: Buffer.alloc(0), flushTimer: null, malformed: 0, closed: false };
     channels.set(key(device, ch), c);
     const onData = (chunk) => {
@@ -199,7 +196,7 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       else scheduleFlush(c);
     };
     proc.stdout?.on("data", onData);
-    if (tui || trusted || browser) {
+    if (tui || trusted) {
       if (tui) send(device, { op: "ssh.data", ch, b64: Buffer.from(MARKER).toString("base64") });
       proc.stderr?.on("data", (buf) => {
         if (!c.closed) send(device, { op: "ssh.data", ch, stderr: true, b64: buf.toString("base64") });
@@ -231,7 +228,7 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       channels.delete(key(device, ch));
       sendOut(c, true, code ?? (signal ? 130 : 1), signal ? `terminated by ${signal}` : undefined);
     });
-    if (!browser) log(`ssh: ${device}/${ch} → ${tui ? "herdr " : "hc "}${args.join(" ")} (${scope})`);
+    log(`ssh: ${device}/${ch} → ${tui ? "herdr " : "hc "}${args.join(" ")} (${scope})`);
   };
 
   const handleTui = (device, ch, scope, bin, result) => {
@@ -258,16 +255,6 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
         }
         const cmd = typeof payload.cmd === "string" ? payload.cmd.trim() : "";
         if (!ch || channels.has(key(device, ch))) return true;
-        if (cmd === "herdgate-herdr-client-v1" || cmd.startsWith("herdgate-herdr-client-v1 ")) {
-          const bin = scope === "act" && device === browserTuiDevice && cmd === `herdgate-herdr-client-v1 ${session}` && resolveHerdrBin();
-          if (!bin) {
-            send(device, { op: "ssh.denied", ch, reason: "native browser TUI not granted" });
-            return true;
-          }
-          send(device, { op: "ssh.granted", ch, scope });
-          start(device, ch, scope, process.execPath, [BROWSER_TUI_HOST, bin, session], false, false, false, true);
-          return true;
-        }
         if (scope === "act") {
           const bin = resolveHerdrBin();
           const result = translateHerdr(cmd, { bin, session, os: platform });
