@@ -16,7 +16,6 @@ server/machines.ts
 server/seen-shutdown.test.ts
 server/static.ts
 shared/access.ts
-shared/herdgate-remote.ts
 shared/usage.ts
 src/App.tsx
 src/components/AgentsSettings.tsx
@@ -26,8 +25,6 @@ src/components/FileReader.tsx
 src/components/MachineSidebar.tsx
 src/components/Machines.css
 src/components/OvisMark.tsx
-src/components/SavedMachineTree.tsx
-src/components/SavedMachineTui.tsx
 src/components/SettingsDialog.tsx
 src/components/SetupGuide.tsx
 src/components/UsageMeters.css
@@ -41,18 +38,12 @@ src/lib/herdrMachineCatalog.ts
 src/lib/i18n.ja.ts
 src/lib/i18n.ko.ts
 src/lib/i18n.zh.ts
-src/lib/i18n/composer.ja.ts
-src/lib/i18n/composer.ko.ts
-src/lib/i18n/composer.zh.ts
 src/lib/i18n/devices.ja.ts
 src/lib/i18n/devices.ko.ts
 src/lib/i18n/devices.zh.ts
 src/lib/i18n/machines.ja.ts
 src/lib/i18n/machines.ko.ts
 src/lib/i18n/machines.zh.ts
-src/lib/i18n/palette.ja.ts
-src/lib/i18n/palette.ko.ts
-src/lib/i18n/palette.zh.ts
 src/lib/push.ts
 src/lib/settings.ts
 src/lib/usageCounters.ts

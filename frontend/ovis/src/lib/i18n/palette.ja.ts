@@ -11,6 +11,7 @@ export const PALETTE_JA: Record<string, string> = {
   "Close command palette": "ペインとコマンドの検索を閉じる",
   "Filter panes by status": "状態でペインを絞り込む",
   "Status filter": "状態フィルター",
+  "Workspace": "ワークスペース",
   "Unknown workspace": "不明なワークスペース",
   "Actions": "操作",
   "Plugin actions": "プラグインの操作",

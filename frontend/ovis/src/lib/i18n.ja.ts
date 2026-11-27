@@ -35,15 +35,6 @@ import { MEMORY_JA } from "./i18n/memory.ja.ts";
  * in English. Placeholders in braces keep their English names.
  */
 const BASE: Record<string, string> = {
-  "Open Herdr TUI": "Herdr TUI を開く",
-  "Controlling the existing Herdr session": "既存の Herdr セッションを操作中",
-  "Remote TUI disconnected": "リモート TUI の接続が切れました",
-  "Worktree": "ワークツリー",
-  "Workspace": "ワークスペース",
-  "Tab": "タブ",
-  "Remote workspace preview": "リモートワークスペースのプレビュー",
-  "Could not read the remote Herdr session": "リモートの Herdr セッションを読み込めません",
-  "No remote workspaces": "リモートワークスペースがありません",
   "Type the number": "番号を入力",
   "A key may not have reached the terminal: the connection ended before it was confirmed.": "キーがターミナルに届いていない可能性があります: 確認される前に接続が切れました。",
   "Open PC": "PC を開く",

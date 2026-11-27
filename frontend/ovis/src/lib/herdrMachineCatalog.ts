@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api-request-id.ts";
 import { HERDGATE_FORK } from "./fork.ts";
 
-export interface SavedHerdrMachine { id: string; label: string; enabled: boolean; remote_read?: true; remote_drive?: true }
+export interface SavedHerdrMachine { id: string; label: string; enabled: boolean }
 type Catalog = { state: "loading" | "unavailable" } | { state: "ready"; machines: SavedHerdrMachine[] };
 const REFRESH_MS = 15_000;
 
-/** Saved SSH rows (including read-only trees) are not in the active MachineSessions roster. */
+/** These rows are display-only; they must never be added to the active MachineSessions roster. */
 export function useHerdrMachineCatalog(): Catalog {
   const [catalog, setCatalog] = useState<Catalog>({ state: "loading" });
   useEffect(() => {
@@ -21,16 +21,13 @@ export function useHerdrMachineCatalog(): Catalog {
         try {
           const response = await apiFetch("/api/herdgate/machine-catalog", { cache: "no-store", signal: request.signal });
           if (!response.ok) throw new Error("Saved machines unavailable");
-          const { machines, remote_drive } = await response.json() as { machines?: unknown; remote_drive?: unknown };
+          const { machines } = await response.json() as { machines?: unknown };
           if (!Array.isArray(machines) || !machines.every((row: unknown): row is SavedHerdrMachine => {
             if (!row || typeof row !== "object") return false;
-            const { id, label, enabled, remote_read } = row as Partial<SavedHerdrMachine>;
-            return typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && typeof label === "string" && typeof enabled === "boolean" &&
-              (remote_read === undefined || (enabled && remote_read === true));
+            const { id, label, enabled } = row as Partial<SavedHerdrMachine>;
+            return typeof id === "string" && typeof label === "string" && typeof enabled === "boolean";
           })) throw new Error("Invalid machine catalog");
-          if (live) setCatalog({ state: "ready", machines: machines.map(machine => ({ ...machine,
-            remote_drive: machine.remote_read === true && remote_drive === true ? true : undefined,
-          })) });
+          if (live) setCatalog({ state: "ready", machines });
         } catch { if (live) setCatalog({ state: "unavailable" }); }
         finally { clearTimeout(timeout); request = undefined; }
       }

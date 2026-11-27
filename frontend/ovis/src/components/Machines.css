@@ -46,57 +46,6 @@
   font-size: var(--fs-xs);
 }
 
-.machine-tree-remote {
-  display: block;
-  padding: 0 var(--side-gutter) var(--space-1);
-}
-
-.saved-tree-toggle {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--side-row-2);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .saved-tree-toggle:hover { background: var(--side-hover); }
-}
-
-.saved-tree-branches {
-  color: var(--text);
-  font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
-}
-
-.saved-tree-branches ul {
-  margin: 0;
-  padding-inline-start: var(--space-4);
-}
-
-.saved-tree-branches .btn { margin: var(--space-2); }
-
-.saved-tui[open] {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  inline-size: min(98dvw, 1200px);
-  block-size: min(95dvh, 900px);
-  max-inline-size: none;
-  max-block-size: none;
-  margin: auto;
-  overflow: hidden;
-}
-
-.saved-tui::backdrop { background: var(--scrim); }
-.saved-tui-status { margin: var(--space-1) var(--space-3); color: var(--text-dim); }
-.saved-tui-terminal { background: var(--bg); min-inline-size: 0; min-block-size: 0; overflow: hidden; }
-
 .machine-group {
   --machine-indent: calc(var(--side-gutter) + var(--side-box));
 }

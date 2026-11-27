@@ -37,15 +37,6 @@ import { MEMORY_ZH } from "./i18n/memory.zh.ts";
  * Placeholders in braces keep their English names.
  */
 const BASE: Record<string, string> = {
-  "Open Herdr TUI": "打开 Herdr TUI",
-  "Controlling the existing Herdr session": "正在控制已有的 Herdr 会话",
-  "Remote TUI disconnected": "远程 TUI 已断开",
-  "Worktree": "工作树",
-  "Workspace": "工作区",
-  "Tab": "标签页",
-  "Remote workspace preview": "远程工作区预览",
-  "Could not read the remote Herdr session": "无法读取远程 Herdr 会话",
-  "No remote workspaces": "没有远程工作区",
   "Type the number": "输入数字",
   "A key may not have reached the terminal: the connection ended before it was confirmed.": "按键可能未送达终端：确认之前连接已断开。",
   "Open PC": "打开 PC",

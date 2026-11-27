@@ -1,8 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP, type AddressInfo, type Socket } from "node:net";
-import { WebSocketServer, type WebSocket } from "ws";
 import { forwardHttp, forwardUpgrade, rejectUpgrade, upstreamHeaders } from "./forward.ts";
-import type { RemoteMachineTree } from "../../frontend/ovis/shared/herdgate-remote.ts";
 import { LOGIN_CSP, loginPage } from "./login-page.ts";
 import { SAVED_MACHINE_CATALOG_PATH, type SavedMachine } from "./machine-catalog.ts";
 import { COOKIE, PUBLIC_COOKIE, HttpFault, WATCHDOG_INTERVAL_MS, createSessions, sessionCookie, sessionPairValue, type SessionTtl } from "./session.ts";
@@ -19,8 +17,6 @@ export interface ProxyOptions {
   now?: () => number;
   sessionTtl?: SessionTtl;
   readSavedMachines?: () => Promise<readonly SavedMachine[]>;
-  readRemoteTree?: (id: string, signal: AbortSignal) => Promise<RemoteMachineTree>;
-  openRemoteTui?: (id: string, ws: WebSocket, signal: AbortSignal, touch: () => boolean) => Promise<void>;
   runtimeStatus?: () => { status: "ready" | "starting" | "degraded"; reason?: string; restarts: number };
 }
 
@@ -91,8 +87,6 @@ export async function startProxy(options: ProxyOptions) {
   const sessions = createSessions(options.now, options.sessionTtl);
   const sockets = new Set<Socket>();
   let port = options.port;
-  const openRemoteTui = role === "drive" ? options.openRemoteTui : undefined;
-  const nativeWss = openRemoteTui ? new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 100 * 1024 }) : undefined;
 
   function context(req: IncomingMessage) {
     const authority = req.headers.host?.toLowerCase();
@@ -190,36 +184,7 @@ export async function startProxy(options: ProxyOptions) {
       try { machines = await options.readSavedMachines?.(); } catch { /* no CLI diagnostic or address in HTTP */ }
       if (c.required && sessions.authenticate(c.cookie.value, c.authority) !== session) throw unauthorized();
       if (!machines) throw new HttpFault(503, "machine_catalog_unavailable", "Could not read saved Herdr machines");
-      // The ordinary loopback Ovis session is not a remote access grant.
-      if (!session || sessions.authenticate(c.cookie.value, c.authority, true) !== session) {
-        machines = machines.map(({ id, label, enabled }) => ({ id, label, enabled }));
-      }
-      return json(res, 200, { machines, ...(openRemoteTui && machines.some((m) => m.remote_read === true) ? { remote_drive: true } : {}) });
-    }
-    if (path.startsWith(SAVED_MACHINE_CATALOG_PATH + "/")) {
-      if (!session || sessions.authenticate(c.cookie.value, c.authority, true) !== session) throw unauthorized();
-      const hit = /^([a-f0-9]{64})\/tree$/.exec(path.slice(SAVED_MACHINE_CATALOG_PATH.length + 1));
-      if (!hit || !options.readRemoteTree) throw new HttpFault(404, "not_found", "Unknown machine endpoint");
-      if (req.method !== "GET") {
-        res.setHeader("Allow", "GET");
-        throw new HttpFault(405, "method_not_allowed", "Use GET to read the remote tree");
-      }
-      if (req.url !== path || req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) !== 0) {
-        throw new HttpFault(400, "invalid_target", "Use the remote tree endpoint without parameters");
-      }
-      const controller = new AbortController();
-      const cancel = () => controller.abort();
-      res.once("close", cancel);
-      const untrack = sessions.track(session, cancel);
-      try {
-        const tree = await options.readRemoteTree(hit[1]!, controller.signal);
-        if (sessions.authenticate(c.cookie.value, c.authority) !== session) throw unauthorized();
-        if (!res.destroyed) json(res, 200, tree);
-        return;
-      } finally {
-        untrack();
-        res.off("close", cancel);
-      }
+      return json(res, 200, { machines });
     }
     const upstream = options.upstreamPort();
     if (!upstream) throw unavailable();
@@ -251,28 +216,8 @@ export async function startProxy(options: ProxyOptions) {
     socket.on("error", () => socket.destroy());
     try {
       const c = context(req);
-      if (req.method !== "GET" || req.headers.upgrade?.toLowerCase() !== "websocket" ||
+      if (c.path !== "/ws" || req.method !== "GET" || req.headers.upgrade?.toLowerCase() !== "websocket" ||
         req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) !== 0) {
-        throw new HttpFault(400, "invalid_upgrade", "Invalid WebSocket upgrade");
-      }
-      const tui = c.path.startsWith(SAVED_MACHINE_CATALOG_PATH + "/") && /^([a-f0-9]{64})\/tui$/.exec(c.path.slice(SAVED_MACHINE_CATALOG_PATH.length + 1));
-      if (tui) {
-        if (req.url !== c.path) throw new HttpFault(400, "invalid_upgrade", "Expected a literal remote TUI route");
-        if (!c.originPresent) throw invalidOrigin();
-        const key = sessions.authenticate(c.cookie.value, c.authority, true);
-        if (!key) throw unauthorized();
-        if (!openRemoteTui || !nativeWss) throw new HttpFault(403, "remote_drive_locked", "Remote control is not granted");
-        nativeWss.handleUpgrade(req, socket, head, (ws) => {
-          const cancel = new AbortController();
-          const untrack = sessions.track(key, () => { cancel.abort(); ws.terminate(); });
-          const finished = () => { cancel.abort(); untrack(); };
-          ws.once("close", finished);
-          ws.on("error", () => ws.terminate());
-          void openRemoteTui(tui[1]!, ws, cancel.signal, () => sessions.touch(key)).catch(() => ws.terminate()).finally(finished);
-        });
-        return;
-      }
-      if (c.path !== "/ws") {
         throw new HttpFault(400, "invalid_upgrade", "Only /ws WebSocket upgrades are supported");
       }
       if (!c.originPresent && (c.hasCookie || c.required)) throw invalidOrigin();
@@ -304,7 +249,6 @@ export async function startProxy(options: ProxyOptions) {
       return closing ??= new Promise<void>((resolveClose) => {
         clearInterval(watchdog);
         sessions.clear();
-        nativeWss?.close();
         server.close(() => resolveClose());
         for (const socket of sockets) socket.destroy();
       });

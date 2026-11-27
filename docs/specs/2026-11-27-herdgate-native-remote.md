@@ -1,31 +1,51 @@
-# F6b: open saved Herdr machines in Herdgate Web
+# F6b: saved Herdr machines in Herdgate Web — withdrawn
 
-Target: from the Machines tree, reach the exact saved Herdr endpoint and named session, see its workspaces, worktrees, tabs and agents, then interact with its panes. A status badge or successful SSH authentication is not parity. The local Ovis app, Herdgate login, Usage lock and retired Ovis account/relay routes stay as they are.
+Status: **withdrawn** on 2026-11-27 at the operator's instruction. The read-only "Remote workspace preview" tree and the
+"Open Herdr TUI" entry were reverted from `main` and from the public frontend. The Herdgate Web requirement stands:
+a saved Herdr machine must be shown **the way the local machine is shown**, by the app's own interface. A partial
+view (a tree, a status badge, or a terminal rendering of the Herdr client) does not meet it and is not wanted as a stopgap.
 
-## F6b.1 — open the remote tree (read only)
+## Why the two prototypes were withdrawn
 
-- Disabled at boot unless the operator pins one exact enabled Herdr profile. `HERDGATE_FRONTEND_REMOTE_READ` is the lowercase SHA-256 of UTF-8 `JSON.stringify([id,target,session])` from the server account's `herdr machine list --json`. Changing the target or named session requires a fresh grant; renaming the label does not. A disabled or absent profile is never usable.
-- The existing catalog remains passive. It may mark an authorized row with `remote_read: true`; its unpinned/disabled row format stays unchanged. The browser requests one snapshot when the user presses the machine disclosure, with manual retry/refresh. No SSH during page load, polling the catalog, or collapsing a row.
-- `GET /api/herdgate/machine-catalog/<opaque-id>/tree`: actual Herdgate session required even on default loopback; same Host/origin policy, literal path, no query/body. No target, command, path, shell text or credential from the browser determines the SSH invocation. The supervisor reads the current local machine catalog and runs exactly `herdr --machine <validated-native-id> api snapshot`, pinning the chosen profile in a private disposable catalog for that process only. Herdr does native host-key checking and uses the existing SSH route. No install, server start/stop, command passthrough, cloud dependency, or session fallback.
-- Use one active operation at a time, bounded time/output and an explicit retry interval. Use a private directory, disable managed SSH config in this one-shot process, discard stdout after projection and do not print stderr. Cancel the process group on disconnect, logout/expiry or supervisor shutdown; recheck session/profile before returning. Errors stay generic. Never send raw snapshots, credentials, workspace tokens, paths, session/terminal identifiers or terminal text into this API. The projection contains labels, nesting, worktree presence and enumerated agent states. No writes in either watch or drive lane.
+- **Tree preview (F6b.1)** projected one `herdr --machine <id> api snapshot` into labels. It is a report, not the app.
+- **TUI entry (F6b.2)** ran Herdr's own `herdr --remote <target> --session <session>` in a PTY and drew it with xterm.
+  It reaches the right session with no change on the remote machine, and the fixture E2E and a real attach proved it,
+  but it is a terminal inside a dialog, not the app's workspace, tab, pane and agent interface.
 
-## F6b.2 — native Herdr TUI (prototype)
+Two independent fixes stay: `plugin/server/herdr-ssh.mjs` accepts Herdr 0.9.5's framed API discovery and API bridge
+probes on Linux publishers, so `herdr --machine` works there.
 
-- **Open Herdr TUI** starts an authenticated, same-origin WebSocket on the pinned machine's `/tui` route only after a click. It runs Herdr's own remote client in a local PTY and draws its ANSI stream with xterm, so display, keybindings and features are those of the Herdr the operator already runs. The tree is a preview, not the source of terminal output. There is no `pane.read` emulation, new frontend protocol, or automatic replay/reconnect.
-- The frontend requires `HERDGATE_FRONTEND_ROLE=drive`, `HERDGATE_FRONTEND_REMOTE_DRIVE` equal to the configured read grant, and a redeemed Herdgate login (not an implicit loopback session). All explicitly authenticated sessions on that frontend share the operator's grant; this is not per-user access control. Keep the drive grant unset on a read-only frontend.
-- The frontend runs exactly `herdr --remote <target> --session <session>` for the server-owned, freshly verified profile: the command the operator types, with the target and session taken only from the pinned Herdr profile. Herdr performs its own discovery, server check and client bridge, so the publisher needs nothing beyond the fixed Herdr 0.9.5 probe and bridge commands it already accepts. No publisher, device or host setting is required on the remote machine. Host-key checking is strict; SSH config, alias resolution, `ProxyCommand`, known hosts and credentials belong to the operator. Never take an address, command, session or socket path from the browser.
-- Containment equals the tree reader's, plus a private config, data and state directory: a PID namespace, a read-only system, the operator's SSH setup, and one writable directory holding the disposable config (managed SSH config off) and a catalog with only that profile. The client cannot see a live Herdr socket or Herdr configuration of its own host. It may render untrusted ANSI.
-- Herdr decides what attaches. With the saved machine's Herdr present and compatible it attaches without prompting, as it does locally; its bridge may start that machine's Herdr server when none is running. If the remote binary is missing or incompatible, Herdr asks in the terminal to install or restart, as it does locally, and over this publisher such requests are refused because only Herdr's fixed probe and bridge commands are recognized. The stream is a raw native client stream with the privileges of a local Herdr client, not a restricted pane-only API. An `act` SSH credential is not made read-only by this feature.
-- One concurrent stream per frontend, a handshake timeout, bounded input and buffering. Logout, expiry, disconnect and frontend shutdown end the stream; fresh catalog checks end it after a disabled or changed grant is detected. Browser close or page exit ends Herdr's client, not the Herdr server. Never log session bytes.
+## What "identical to local" requires (findings, 2026-11-27)
 
-## Acceptance and rollout gates
+- The local machine is shown through Herdr's **API socket**: one JSON-lines connection per request
+  (`server/herdr/client.ts`: "the herdr server closes the connection after a single response"), long-lived
+  `events.subscribe` connections, and pane mirrors that poll every 80 ms when active and 400 ms when idle
+  (`server/mirror.ts`).
+- Upstream Ovis shows another PC by running **Ovis's own server on that PC** (`server/remote-entry.ts`, installed and
+  started over SSH) and proxying `/api/machines/<id>/…` to it, or, for a machine of the Herdr core, by starting that
+  machine's server on loopback (`server/herdr-core/machine-bridge.ts`, `machine-entry.ts`). Both need a channel the
+  remote machine's publisher does not offer today.
+- Herdr's `remote-api-bridge` is a byte pipe from one SSH session to one API connection. Through the relay it cannot
+  carry the app's traffic: every request would be a new SSH exec, the Gate allows **3 concurrent channels per device**
+  (`src/cloud/sshd.ts`), each one starts a PowerShell and a Herdr process on a Windows machine
+  (`plugin/server/herdr-ssh-win.mjs`), and each pays a relay round trip. The measured bootstrap of three such
+  sessions is 9–30 s.
+- Features that read the machine's own disk (file viewer and editor, transcript and conversation readers, repository
+  views) are served on that machine by upstream's remote server. No Herdr API method carries them across.
 
-- Linux fixture: actual Chrome → frontend supervisor/proxy → PTY Herdr client → SSH/Gate → publisher → existing named Herdr session. Check 1440px/390px input and paint on the same pane, desktop wheel scroll and pane viewport resize, explicit close/reopen, native SSH handoff, and unchanged local/Ovis behavior. Viewport emulation is not phone, touch or cellular acceptance.
-- Confirm fail-closed origin/authority, role, off setting, login, profile and publisher device/session gates. Check logout, expiry, grant and device revocation, frame limits and cleanup. Read-tree tests count requests and validate projection; production labels, paths and terminal bytes must not be recorded.
-- Before deployment: review the pinned export independently, prove attach/no-start on disposable Windows named pipes, and verify installed service/publisher and SSH routing in an approved test lane. Do not enable grants on the public frontend or update the real laptop publisher on the strength of the Linux result. Rollback is removal of the grants and restoration of the pinned frontend/publisher artifacts; disconnect active streams before restoring. A write test against the real laptop requires separate approval and a disposable session.
+**Conclusion:** the display cannot be made identical to local from the web server alone. It needs a component on the
+remote machine. The two real options, both of which change the laptop:
 
-## Rollout record
+1. **A persistent multiplexed API bridge in the laptop's publisher** (one long-lived exec that opens one local API
+   connection per request). The web server then runs upstream's `machine-entry` pattern locally against it. This yields
+   the native workspace, tab, pane, terminal and agent interface, at relay latency; file, transcript and repository
+   features stay unavailable.
+2. **Ovis's remote server on the laptop**, as upstream runs it, carried over the relay. Full parity, including the
+   features that read the machine's disk, at the cost of installing and updating it there.
 
-- 2026-11-27: at the operator's instruction, and in place of the gates above, the prototype was merged to `main` and pinned on the public frontend for the operator's own review. Both grants are set there, for the one saved laptop profile only. The laptop's publisher was not changed in that step: it has no `HERDGATE_BROWSER_TUI_DEVICE` and no browser TUI host, so **Open Herdr TUI** is expected to end in "Remote TUI disconnected" until it has one. The public TUI entry is unproven until it has attached through the real publisher on a disposable session. Rollback is the previous pinned revision with the grant drop-in removed.
-- 2026-11-27, later: at the operator's request ("identical to local, why change the laptop") the prototype's private `herdgate-herdr-client-v1` command, its publisher helper and `HERDGATE_BROWSER_TUI_DEVICE` were removed. The web TUI now runs Herdr's own `herdr --remote <target> --session <session>`, which the publishers already deployed accept; no laptop change is needed. The fixture E2E and its Chrome check drive the real Herdr client through both the Linux publisher and the simulated Windows publisher, whose bridge and Windows translation files are those of `b315c9e` (only two Linux-only probe fixes remain in `herdr-ssh.mjs`). The 30-minute lease was dropped; session expiry, revocation and grant checks still end the stream.
-- The same smoke caught that the clean export could not boot: the proxy now serves the native TUI WebSocket with `ws`, and an archive never bundles `node_modules` (`docs/runbooks/gate-migration.md`). Every pinned frontend image therefore also carries the package's locked production dependencies, installed with `npm ci --omit=dev --omit=optional --ignore-scripts --offline` next to `package.json`.
+Neither is started. The decision, and any write to the laptop, belong to the operator.
+
+## Rollback of the withdrawal
+
+The withdrawn code is `d720686`, `37d9498` and `ebc4b0b` on `feat/frontend-native-herdr-client`; `git revert` of the
+withdrawal commit restores it.

@@ -203,10 +203,10 @@ export function childrenOf(pid) {
   return ids;
 }
 // `port` pins the proxy's loopback port (the upgrade audit needs one origin across two builds; the listener must be free).
-export async function fixtureFrontend(run, fixture, role, { bun, ovis, ptyEnv, state = mkdtempSync(join(fixture.root, "web-")), publicHost, localLogin, port: fixedPort, usageVendors, remoteRead, remoteDrive } = {}) {
+export async function fixtureFrontend(run, fixture, role, { bun, ovis, ptyEnv, state = mkdtempSync(join(fixture.root, "web-")), publicHost, localLogin, port: fixedPort, usageVendors } = {}) {
   fixture.snapshot();
   const config = loadFrontendConfig({ ...fixture.env, HERDR_SOCKET: fixture.socket, HERDGATE_FRONTEND_PUBLIC_HOST: publicHost,
-    HERDGATE_FRONTEND_LOCAL_LOGIN: localLogin ? "1" : undefined, HERDGATE_FRONTEND_REMOTE_READ: remoteRead, HERDGATE_FRONTEND_REMOTE_DRIVE: remoteDrive,
+    HERDGATE_FRONTEND_LOCAL_LOGIN: localLogin ? "1" : undefined,
     // the fixture's operator setting for the Usage vendor lock (src/frontend/config.ts): on puts the marker in the child env
     HERDGATE_FRONTEND_USAGE_VENDORS: usageVendors,
     HERDGATE_FRONTEND_ROLE: role, HERDGATE_FRONTEND_STATE_DIR: state, HERDGATE_FRONTEND_PORT: fixedPort ? String(fixedPort) : "0", HERDGATE_FRONTEND_OVIS_PORT: "0",
