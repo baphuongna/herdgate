@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
-import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -531,6 +531,7 @@ test("locked through the Herdgate proxy (E2): drive and watch get 403 usage_vend
       for (const method of ["GET", "POST", "HEAD", "OPTIONS", "DELETE"] as const) {
         const forwarded = await hit(path, { ...publicHeaders, "sec-fetch-site": "same-origin", cookie, ...(["POST", "DELETE"].includes(method) ? machine : {}) }, method);
         assert.equal(forwarded.status, 403, `authenticated public watch ${method} ${path}`);
+        assert.equal((forwarded.headers["cache-control"] ?? "").includes("no-store"), true, `no-store on the guard's answer ${method} ${path}`);
         if (method !== "HEAD") assert.equal(codeOf(forwarded.body), USAGE_VENDORS_LOCKED_CODE, `authenticated public watch ${method} ${path}`);
         else assert.equal(forwarded.body, "", `HEAD ${path} carries no body`);
       }
@@ -558,9 +559,18 @@ test("unlocked fork server (E6): upstream behavior — providers listed, vendors
     const stateDir = join(root, "state");
     const bin = join(root, "bin");
     for (const dir of [home, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
-    // a fake CLI the sign-in start can find and run (upstream behavior: the official CLI in a herdr tab)
+    // one fake CLI per provider the login service can start (upstream behavior: the official CLI in a herdr tab),
+    // each logging its own argv and the credential-home variables the start points it at. Antigravity gets none:
+    // upstream refuses its start with a direction before any CLI is looked for.
     const cliRuns = join(root, "cli-runs");
-    writeFileSync(join(bin, "claude"), `#!/bin/sh\nprintf '%s\\n' "claude fake: $*" >> ${JSON.stringify(cliRuns)}\nif [ "$1" = "auth" ]; then printf 'usage: claude auth login\\n'; fi\nexit 0\n`, { mode: 0o700 });
+    const fakeCli = (name: string, help: string, env: string) =>
+      writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "${name} fake: $* ${env}" >> ${JSON.stringify(cliRuns)}\n${help}\nexit 0\n`, { mode: 0o700 });
+    fakeCli("claude", 'if [ "$1" = "auth" ]; then printf "usage: claude auth login\\n"; fi', 'CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR-}');
+    fakeCli("codex", 'if [ "$1" = "login" ]; then printf "usage: codex login\\n"; fi', 'CODEX_HOME=${CODEX_HOME-}');
+    fakeCli("agent", 'if [ "$1" = "login" ]; then printf "usage: agent login\\n"; fi', 'NO_OPEN_BROWSER=${NO_OPEN_BROWSER-}');
+    fakeCli("gh", 'if [ "$1" = "auth" ]; then printf "usage: gh auth login\\n"; fi', '');
+    fakeCli("grok", 'if [ "$1" = "login" ]; then printf "usage: grok login\\n"; fi', '');
+    fakeCli("opencode", 'if [ "$1" = "auth" ]; then printf "usage: opencode auth login\\n"; fi', 'XDG_DATA_HOME=${XDG_DATA_HOME-}');
     const secret = secretOf();
     const handoff = join(stateDir, "handoff");
     writeFileSync(handoff, secret, { mode: 0o600 });
@@ -588,7 +598,7 @@ const ctx: UsageContext = {
   home: ${JSON.stringify(home)}, env: process.env, platform: "linux",
   fetch: async (url) => { counters.fetch.push(String(url)); return Response.json({ object: "list", data: [] }); },
   keychain: async () => { counters.keychain++; return { status: "missing" }; },
-  run: async (argv) => { counters.run.push(argv.join(" ")); return "fake-account"; },
+  run: async (argv) => { counters.run.push(argv.join(" ")); return null; },
   has: (command) => command === "claude", now: () => Date.now(),
 };
 const provider: UsageProvider = {
@@ -654,10 +664,36 @@ process.on("SIGTERM", () => { console.log("COUNTERS " + JSON.stringify({ fetch: 
         assert.equal(accounts.status, 200, id);
         assert.ok(Array.isArray((accounts.body as Json)["accounts"]), id);
       }
-      // a sign-in start runs the fake CLI in a herdr tab of the fixture, as upstream does
-      const started = await ask("POST", "/api/usage/login", { provider: "claude", name: "acct" });
-      assert.equal(started.status, 200, "the sign-in starts");
-      assert.equal(typeof (started.body as Json)["pane_id"], "string");
+      // a sign-in start through each supported provider's own implementation: the fake CLI of that provider runs in
+      // a herdr tab of the fixture, pointed at the credential home the start chose for it. Antigravity's start is
+      // upstream's direction only (no CLI exists to run), and nothing of it is invoked.
+      const starts: Array<{ id: string; body: Json; line: string }> = [
+        { id: "claude", body: { provider: "claude", name: "acct" }, line: `claude fake: auth login CLAUDE_CONFIG_DIR=${join(home, ".claude-acct")}` },
+        { id: "codex", body: { provider: "codex", name: "acct" }, line: `codex fake: login CODEX_HOME=${join(home, ".codex-acct")}` },
+        { id: "cursor", body: { provider: "cursor" }, line: "agent fake: login NO_OPEN_BROWSER=1" },
+        { id: "copilot", body: { provider: "copilot" }, line: "gh fake: auth login --hostname github.com " },
+        { id: "grok", body: { provider: "grok" }, line: "grok fake: login " },
+        { id: "opencode", body: { provider: "opencode" }, line: `opencode fake: auth login XDG_DATA_HOME=${join(home, ".local", "share")}` },
+      ];
+      for (const { id, body, line } of starts) {
+        const started = await ask("POST", "/api/usage/login", body);
+        assert.equal(started.status, 200, `the ${id} sign-in starts`);
+        assert.equal(typeof (started.body as Json)["pane_id"], "string", `the ${id} sign-in opened a tab`);
+      }
+      // the CLIs ran, each with its provider's own argv and credential home
+      for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
+        if (existsSync(cliRuns) && starts.every(({ line }) => readFileSync(cliRuns, "utf8").includes(line))) break;
+        await sleep(200);
+      }
+      const runs = existsSync(cliRuns) ? readFileSync(cliRuns, "utf8") : "";
+      for (const { id, line } of starts) assert.ok(runs.includes(line), `the ${id} CLI ran: ${line}`);
+      // Antigravity: upstream's direction only — refused before any CLI is looked for, and nothing ran for it
+      const directions = await ask("POST", "/api/usage/login", { provider: "antigravity" });
+      assert.deepEqual([directions.status, directions.code], [409, "login_not_supported"], "Antigravity's start is a direction, upstream's own");
+      assert.ok(!existsSync(join(bin, "agy")), "no Antigravity helper exists to invoke");
+      assert.equal(runs.split("\n").filter((line) => line.includes("agy")).length, 0, "zero helper calls for the direction-only provider");
+      // each provider's own implementation ran twice: its `--help` probe, then the CLI in its herdr tab
+      assert.equal(runs.split("\n").filter((line) => line.includes("fake:")).length, starts.length * 2, "each supported provider's CLI ran its help probe and its tab");
       // the Hub: configured and checked against the fixture, its route upstream's
       const hubStatus = await ask("GET", "/api/cliproxy");
       assert.equal(hubStatus.status, 200);
