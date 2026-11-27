@@ -297,14 +297,14 @@ console.log("{}");
     const descendants = family(run.bunPid);
     const rows = [run.bunPid, ...descendants.map(proc => proc.pid)];
     const pty = descendants.filter(proc => /pty-host\.mjs|ovis-pty-sidecar|terminal attach/.test(proc.cmd));
-    assert.ok(pty.some(proc => /pty-host\.mjs|ovis-pty-sidecar/.test(proc.cmd)), "PTY host was observed");
+    assert.deepEqual(pty, [], "the Herdgate lane must not spawn a PTY host or claim a native terminal");
     for (const pid of rows) {
       try {
         const data = readFileSync(`/proc/${pid}/environ`, "utf8");
         assert.ok(!data.split("\0").some(entry => /[a-f0-9]{64}/i.test(entry.slice(entry.indexOf("=") + 1))), "no credential value in process environment");
       } catch (error) {
         const { code } = error as NodeJS.ErrnoException;
-        if (pid === run.bunPid || pty.some(proc => proc.pid === pid) || !["ENOENT", "EACCES", "ESRCH"].includes(code ?? "")) throw error;
+        if (pid === run.bunPid || !["ENOENT", "EACCES", "ESRCH"].includes(code ?? "")) throw error;
         // Short-lived helpers can exit or exec between enumeration and read. The tailscale
         // stub reports from inside the helper, so an unreadable /proc entry cannot mask that regression.
       }
@@ -349,6 +349,7 @@ console.log("{}");
     await ws.send({ type: "role", mode: "interact" });
     assert.equal((await ws.next((frame) => frame.type === "role-ack", "role-ack")).mode, "observe");
     await ws.send({ type: "attach", pane_id: paneId, cols: 80, rows: 24 });
+    assert.equal((await ws.next((frame) => frame.type === "pane-geometry" && frame.pane_id === paneId, "mirrored geometry")).fixed, true);
     const ready = await ws.next((frame) => frame.type === "input-ready" && frame.pane_id === paneId, "input-ready");
     assert.notEqual(ready.ready, false);
     const watched = inheritance(watch); // (e)
@@ -373,6 +374,7 @@ console.log("{}");
     await driven.send({ type: "role", mode: "interact" });
     assert.equal((await driven.next((frame) => frame.type === "role-ack", "role-ack")).mode, "interact", "drive is asked to drive");
     await driven.send({ type: "attach", pane_id: paneId, cols: 80, rows: 24 });
+    assert.equal((await driven.next((frame) => frame.type === "pane-geometry" && frame.pane_id === paneId, "mirrored geometry")).fixed, true);
     assert.notEqual((await driven.next((frame) => frame.type === "input-ready" && frame.pane_id === paneId, "input-ready")).ready, false);
     const drivenIn = inheritance(drive);
     driven.close();
