@@ -27,6 +27,7 @@
 // note's four locales, and the restart's transition and dialog included — and the self-test proves that one locally
 // blocked invocation and one server-blocked request each fail it, and that every missing observation does too.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { join } from "node:path";
 import { fixtureFrontend, fixtureHerdr, ownChild, scope, until } from "./fixture-runtime.mjs";
 
@@ -62,7 +63,7 @@ const vendorControls = (note) => {
     accountDialog: !!document.querySelector(".usage-account-dialog"),
     setupSignInLinks: document.querySelectorAll(".setup-link").length,
     signInDialog: !!document.querySelector(".usage-sign-in-dialog"),
-    noteMatches: noteNode === null || (noteNode.textContent ?? null) === note,
+    noteMatches: noteNode === null ? null : (noteNode.textContent ?? null) === note,
   };
 };
 /** The fork build's audit hook, when the page carries one (the pristine build never does). Internal: times included. */
@@ -98,9 +99,18 @@ export function requestsOf(events, tab, since = 0) {
 export function lockedRequestsOf(events, tab, since = 0) {
   return requestsOf(events, tab, since).filter((request) => lockedSurface(request.path));
 }
-/** The requests paused by a held response (Fetch domain), chronological. */
+/** The identities at or before a moment in time, from timestamped [identity, at] pairs — the restart's prefix. */
+export const identitiesUpTo = (pairs, at) => pairs.filter(([, time]) => time <= at).map(([identity]) => identity);
+/** The identities strictly after a moment in time — the restart's "new" set: an invocation between the real
+ *  transition and its observation, or during the post-lock surface tour, lands here and fails the audit. */
+export const identitiesAfter = (pairs, at) => pairs.filter(([, time]) => time > at).map(([identity]) => identity);
+/** The requests paused by a held response (Fetch domain), chronological (internal: url and method stay here,
+ *  the evidence carries only counts and booleans). */
 export function pausedRequestsOf(events) {
-  return events.filter((event) => event.method === "Fetch.requestPaused").map((event) => ({ requestId: event.params.requestId, at: event.at, sessionId: event.sessionId }));
+  return events.filter((event) => event.method === "Fetch.requestPaused").map((event) => {
+    const url = URL.parse(event.params.request?.url ?? "");
+    return { requestId: event.params.requestId, at: event.at, sessionId: event.sessionId, method: event.params.request?.method ?? "GET", path: url?.pathname ?? "" };
+  });
 }
 
 class Chrome {
@@ -110,6 +120,9 @@ class Chrome {
     this.pending = new Map();
     this.events = [];
     this.hold = null;
+    /** failed worker instrumentations this instance saw: a worker whose requests Network cannot see would make
+     *  the audit blind exactly where the app could hide vendor traffic, so every failure is a defect. */
+    this.workerInstrumentationFailures = 0;
     const child = ownChild(run, process.env.HERDGATE_FRONTEND_TEST_CHROME ?? "/usr/bin/google-chrome", [
       "--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--window-size=1600,1000",
       "--disable-background-networking", "--no-first-run", "--no-default-browser-check", "--disable-breakpad",
@@ -134,8 +147,8 @@ class Chrome {
           // not evaded (review round 1) — also while a response hold is active
           if (message.method === "Target.attachedToTarget" && /service_worker/.test(message.params.targetInfo.type)) {
             const worker = message.params.sessionId;
-            void this.send("Network.enable", {}, worker).catch(() => {});
-            if (this.hold) void this.send("Fetch.enable", { patterns: [{ urlPattern: this.hold.pattern, requestStage: "Response" }] }, worker).catch(() => {});
+            void this.send("Network.enable", {}, worker).then(() => {}, () => { this.workerInstrumentationFailures++; });
+            if (this.hold) void this.send("Fetch.enable", { patterns: [{ urlPattern: this.hold.pattern, requestStage: "Response" }] }, worker).then(() => {}, () => { this.workerInstrumentationFailures++; });
           }
         }
       }
@@ -204,9 +217,21 @@ class Chrome {
     }
     for (const session of this.hold.sessions) await this.send("Fetch.enable", { patterns: [{ urlPattern: pattern, requestStage: "Response" }] }, session);
   }
-  /** Delivers a held response's answer late, as the body the server would have sent. */
-  async fulfillHeld(requestId, body, tab) {
-    await this.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(body)).toString("base64") }, tab);
+  /** Delivers a held response's answer late, as the body the server would have sent. The answer says whether the
+   *  delivery itself succeeded — an error here would otherwise be swallowed and read as "discarded by the app". */
+  async fulfillHeld(request, body) {
+    await this.send("Fetch.fulfillRequest", { requestId: request.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(body)).toString("base64") }, request.sessionId).catch((error) => {
+      if (process.env.F4B_DEBUG) console.error(`fulfill ${request.method} ${request.path} session=${request.sessionId === undefined ? "page" : "worker"}: ${error.message}`);
+      throw error;
+    });
+    return true;
+  }
+  /** Moves the hold to another pattern: requests already paused stay paused (their answers still wait), while
+   *  only requests matching the new pattern are intercepted from now on. */
+  async retargetHold(tab, pattern) {
+    if (!this.hold) return;
+    this.hold.pattern = pattern;
+    for (const session of this.hold.sessions) await this.send("Fetch.enable", { patterns: [{ urlPattern: pattern, requestStage: "Response" }] }, session);
   }
   async releaseHold(tab) {
     if (!this.hold) return;
@@ -228,6 +253,8 @@ const caseDefects = (name, c) => {
   const parts = [];
   if (!c.hook) parts.push("hook");
   if (c.capability !== expectedCapability(name)) parts.push("capability");
+  // a worker CDP could not instrument would make every counter blind exactly where traffic could hide
+  if ((c.workerFailures ?? 0) !== 0) parts.push("workerInstrumentation");
   if (name === "restart") {
     if (!c.surfaces?.settings || !c.surfaces?.agentsPage || !surfacesVisited(c.surfacesAfter)) parts.push("surfaces");
   } else if (!surfacesVisited(c.surfaces)) parts.push("surfaces");
@@ -235,8 +262,10 @@ const caseDefects = (name, c) => {
     if (c.invocations !== 0) parts.push("invocations");
     if (c.cdpRequests !== 0) parts.push("cdpRequests");
     if (anyVendorControl(c.controls)) parts.push("vendorControl");
+    // the accounts hint is an unlocked-only control: unknown draws nothing of the vendor surface either
+    if (c.controls.noAccountsHint) parts.push("accountsHint");
     if (name === "locked" && (!c.controls.usageLockedNote || !c.controls.settingsLockedNote || c.controls.noteMatches !== true)) parts.push("lockNote");
-    if (name !== "locked" && (c.controls.usageLockedNote || c.controls.settingsLockedNote)) parts.push("lockNote");
+    if (name !== "locked" && (c.controls.usageLockedNote || c.controls.settingsLockedNote || c.controls.noteMatches === false)) parts.push("lockNote");
   }
   if (name === "unlocked") {
     if (!c.controls.addAccountButtons || !c.controls.noAccountsHint || c.controls.usageLockedNote || c.controls.settingsLockedNote) parts.push("controls");
@@ -247,21 +276,34 @@ const caseDefects = (name, c) => {
     if (c.transition !== true) parts.push("transition");
     if (c.dialogOpen !== true) parts.push("dialogOpen");
     if (c.dialogGone !== true) parts.push("dialogCleanup");
-    if (c.held !== true || c.lateAnswerDiscarded !== true) parts.push("heldRequest");
+    // both held requests existed: the stale capability ask of the previous boot, and the dialog's provider list
+    if (c.heldCapability !== true || c.heldProviderList !== true) parts.push("heldRequest");
+    // both late deliveries left Chrome successfully — an error here must not read as "discarded by the app"
+    if (c.staleCapabilityDelivered !== true) parts.push("staleDelivery");
+    if (c.providerListDelivered !== true && c.providerListCanceled !== true) parts.push("staleDelivery");
+    // the stale unlock answer is discarded: the capability stays locked, no vendor control appears
+    if (c.staleCapabilityDiscarded !== true) parts.push("staleDiscarded");
+    // the dialog's own answer arrives and is ignored: the dialog stays gone, nothing of it is drawn
+    if (c.providerListIgnored !== true) parts.push("staleDiscarded");
     if (c.prefixStable !== true) parts.push("prefixStable");
     if (c.invocationsNew !== 0) parts.push("newInvocations");
     if (c.cdpRequestsNew !== 0) parts.push("newCdpRequests");
     if (anyVendorControl(c.controls)) parts.push("vendorControl");
+    if (c.controls.noAccountsHint) parts.push("accountsHint");
     if (c.history?.at(-1) !== "locked") parts.push("historyEndsLocked");
   }
   return parts;
 };
+/** What is wrong with the instrumentation control (a real service worker's request of the locked surface on an
+ *  isolated fixture); empty when the counters provably see worker traffic. */
+const workerControlDefects = (control) => !control || control.byWorker < 1 || control.workerFailures !== 0 ? ["workerControl"] : [];
 /** What is wrong with the endpoint's answers; empty when nothing is. */
 const endpointDefects = (endpoint) => !endpoint || endpoint.fork !== true || ["inPage", "drive", "watch", "restarted"].some((key) => endpoint[key] !== "locked") || endpoint.unlocked !== "unlocked" ? ["endpoint"] : [];
 /** `passed` only when every case ran without defect, the endpoint answered as expected and the note is in all four
  *  locales; anything not observed leaves the audit `incomplete`, never `passed`. */
 const verdictOf = (out) => out.abortAt ? "aborted"
-  : out.selfTest?.some((check) => !check.ok) || CASES.some((name) => out.cases[name] && caseDefects(name, out.cases[name]).length) || endpointDefects(out.endpoint).length || Object.values(out.noteLocales ?? {}).some((present) => present !== true) ? "failed"
+  : out.selfTest?.some((check) => !check.ok) || CASES.some((name) => out.cases[name] && caseDefects(name, out.cases[name]).length) || endpointDefects(out.endpoint).length
+    || !["en", "ja", "ko", "zh"].every((language) => out.noteLocales?.[language] === true) || workerControlDefects(out.workerControl).length ? "failed"
   : CASES.some((name) => !out.cases[name]) ? "incomplete" : "passed";
 
 /**
@@ -278,11 +320,11 @@ function selfTest() {
   const case_ = (name, extra = {}) => ({ hook: true, capability: expectedCapability(name), invocations: 0, cdpRequests: 0,
     controls: name === "locked" ? lockedControls() : name === "unlocked" ? unlockedControls() : controls(), surfaces: surfaces(),
     ...(name === "unlocked" ? { hubStatusAsked: true, usageReportAsked: true } : {}),
-    ...(name === "restart" ? { transition: true, dialogOpen: true, dialogGone: true, held: true, lateAnswerDiscarded: true, prefixStable: true, invocationsNew: 0, cdpRequestsNew: 0, history: ["unknown", "unlocked", "unknown", "locked"], surfacesAfter: surfaces() } : {}),
+    ...(name === "restart" ? { transition: true, dialogOpen: true, dialogGone: true, heldCapability: true, heldProviderList: true, staleCapabilityDelivered: true, staleCapabilityDiscarded: true, providerListDelivered: true, providerListCanceled: false, providerListIgnored: true, prefixStable: true, invocationsNew: 0, cdpRequestsNew: 0, history: ["unknown", "unlocked", "unknown", "locked"], surfacesAfter: surfaces() } : {}),
     ...extra });
   const endpoint = () => ({ fork: true, inPage: "locked", drive: "locked", watch: "locked", unlocked: "unlocked", restarted: "locked" });
   const out = (extra = {}) => ({ abortAt: null, cases: Object.fromEntries(CASES.map((name) => [name, case_(name)])), endpoint: endpoint(),
-    noteLocales: { en: true, ja: true, ko: true, zh: true }, ...extra });
+    noteLocales: { en: true, ja: true, ko: true, zh: true }, workerControl: { requests: 1, byWorker: 1, workerFailures: 0 }, ...extra });
   const check = (name, ok) => ({ name, ok: ok === true });
   // a page tab, a worker attached to it, and one request each: the worker's counts like the page's
   const tab = "tab";
@@ -342,7 +384,9 @@ function selfTest() {
       (() => {
         const defects = {
           transition: { transition: false }, dialogOpen: { dialogOpen: false }, dialogCleanup: { dialogGone: false },
-          heldRequest: { held: false, lateAnswerDiscarded: false }, prefixStable: { prefixStable: false },
+          heldRequest: { heldCapability: false, heldProviderList: false },
+          staleDelivery: { staleCapabilityDelivered: false, providerListDelivered: false, providerListCanceled: false },
+          staleDiscarded: { staleCapabilityDiscarded: false, providerListIgnored: false }, prefixStable: { prefixStable: false },
           newInvocations: { invocationsNew: 1 }, newCdpRequests: { cdpRequestsNew: 1 },
           historyEndsLocked: { history: ["unknown", "unlocked"] }, surfaces: { surfacesAfter: { settings: true, agentsPage: true, guide: false } },
         };
@@ -354,7 +398,52 @@ function selfTest() {
       const keys = ["inPage", "drive", "watch", "restarted", "unlocked", "fork"];
       const badEndpoint = (key, value) => verdictOf(out({ endpoint: { ...endpoint(), [key]: value } })) === "failed";
       return keys.every((key) => badEndpoint(key, key === "unlocked" ? "locked" : key === "fork" ? false : "unlocked"))
-        && verdictOf(out({ noteLocales: { en: true, ja: false, ko: true, zh: true } })) === "failed";
+        && verdictOf(out({ noteLocales: { en: true, ja: false, ko: true, zh: true } })) === "failed"
+        && verdictOf(out({ noteLocales: { en: true, ja: true, ko: true } })) === "failed"
+        && verdictOf(out({ noteLocales: null })) === "failed";
+    })()),
+    check(  // verdict: a case whose worker instrumentation failed is failed, and so is a control that saw no worker traffic
+    "worker-instrumentation-fails", (() => {
+      const workerFailed = case_("locked", { workerFailures: 1 });
+      return caseDefects("locked", workerFailed).includes("workerInstrumentation")
+        && verdictOf(out({ workerControl: { requests: 1, byWorker: 0, workerFailures: 0 } })) === "failed"
+        && verdictOf(out({ workerControl: { requests: 1, byWorker: 1, workerFailures: 1 } })) === "failed"
+        && verdictOf(out({ workerControl: null })) === "failed";
+    })()),
+    check(  // verdict: the accounts hint is an unlocked-only control — a quiet case that draws it fails, locked or unknown
+    "accounts-hint-fails", QUIET_CASES.every((name) => {
+      const bad = case_(name);
+      bad.controls = { ...bad.controls, noAccountsHint: true };
+      return caseDefects(name, bad).includes("accountsHint");
+    })),
+    check(  // slicing: identities are split at the transition's own time — before it the prefix, after it the new set,
+    // so an invocation between the real transition and its observation, or during the tour, is counted as new
+    "transition-slicing", (() => {
+      const pairs = [["GET /api/cliproxy", 10], ["GET /api/usage/login", 20], ["POST /api/usage/login", 30], ["GET /api/cliproxy", 40]];
+      const transitionAt = 25;
+      const prefix = identitiesUpTo(pairs, transitionAt);
+      const fresh = identitiesAfter(pairs, transitionAt);
+      return JSON.stringify(prefix) === JSON.stringify(["GET /api/cliproxy", "GET /api/usage/login"])
+        && JSON.stringify(fresh) === JSON.stringify(["POST /api/usage/login", "GET /api/cliproxy"])
+        && identitiesUpTo(pairs, 0).length === 0 && identitiesAfter(pairs, 40).length === 0
+        && identitiesUpTo(pairs, 20).length === 2 && identitiesAfter(pairs, 20).length === 2;
+    })()),
+    check(  // verdict: the dialog's own reply may be torn down by the app's unmount-abort — a canceled interception with
+    // the dialog already gone is the app's discard; a failure without that attribution is a defect
+    "stale-delivery-classes", (() => {
+      const delivered = case_("restart");
+      const canceled = case_("restart", { providerListDelivered: false, providerListCanceled: true });
+      const unexplained = case_("restart", { providerListDelivered: false, providerListCanceled: false });
+      return caseDefects("restart", delivered).length === 0
+        && caseDefects("restart", canceled).length === 0
+        && caseDefects("restart", unexplained).includes("staleDelivery");
+    })()),
+    check(  // verdict: a note mismatch cannot be masked by a probe where no note exists (a sticky false in the merge)
+    "note-mismatch-sticky", (() => {
+      const mismatch = mergeControls({ usageLockedNote: true, noteMatches: false }, { usageLockedNote: false, noteMatches: null });
+      const masked = mergeControls({ usageLockedNote: false, noteMatches: null }, { usageLockedNote: true, noteMatches: true });
+      return mismatch.noteMatches === false && caseDefects("locked", case_("locked", { controls: { ...lockedControls(), noteMatches: false } })).includes("lockNote")
+        && masked.noteMatches === true;
     })()),
     check(  // verdict: a case not run leaves the audit incomplete, never passed
     "incomplete-not-passed", verdictOf(out({ cases: Object.fromEntries(CASES.slice(0, 5).map((name) => [name, case_(name)])) })) === "incomplete"),
@@ -362,12 +451,6 @@ function selfTest() {
     "clean-record-passes", verdictOf(out()) === "passed"),
   ];
 }
-if (process.argv.includes("--self-test")) {
-  const checks = selfTest();
-  console.log(JSON.stringify(checks));
-  process.exit(checks.every((check) => check.ok) ? 0 : 1);
-}
-
 // the page's own fetch wrapped, before the app loads, for the three capability-answer cases: the wrap is the page's,
 // and the app's every other request passes through untouched
 const intercept = (mode) => `(() => {
@@ -412,7 +495,7 @@ const mergeControls = (a, b) => {
   for (const [key, first] of Object.entries(a ?? {})) {
     const second = (b ?? {})[key];
     if (typeof first === "number" || typeof second === "number") merged[key] = Math.max(first ?? 0, second ?? 0);
-    else if (key === "noteMatches") merged[key] = first === true || second === true ? true : first === false && second === false ? false : first ?? second ?? null;
+    else if (key === "noteMatches") merged[key] = first === false || second === false ? false : first === true || second === true ? true : first ?? second ?? null;
     else merged[key] = first === true || second === true ? true : first === false || second === false ? false : first ?? second ?? false;
   }
   for (const [key, second] of Object.entries(b ?? {})) if (!(key in merged)) merged[key] = second;
@@ -498,7 +581,8 @@ async function audit() {
       await sleep(3000);
       const facts = await chrome.eval(tab, auditFacts);
       const cdp = chrome.lockedRequests(tab, since);
-      out.cases[name] = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length,
+      const workerFailures = chrome.workerInstrumentationFailures;
+      out.cases[name] = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length, workerFailures,
         controls: mergeControls(controls, await chrome.eval(tab, vendorControls, NOTE)), surfaces: opened };
       await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
       await frontend.stop();
@@ -522,7 +606,8 @@ async function audit() {
       await sleep(3000);
       const facts = await chrome.eval(tab, auditFacts);
       const cdp = chrome.lockedRequests(tab, since);
-      out.cases.locked = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length,
+      const workerFailures = chrome.workerInstrumentationFailures;
+      out.cases.locked = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length, workerFailures,
         controls: mergeControls(controls, await chrome.eval(tab, vendorControls, NOTE)), surfaces: opened };
       // the endpoint the app asked with, as the page settled it, and as it answers through the proxy (both roles)
       const driveJson = await fetch(`${origin}/api/herdgate/fork`, { signal: run.signal }).then((response) => response.json()).catch(() => null);
@@ -554,8 +639,9 @@ async function audit() {
       await sleep(3000);
       const facts = await chrome.eval(tab, auditFacts);
       const cdp = chrome.lockedRequests(tab, since);
+      const workerFailures = chrome.workerInstrumentationFailures;
       const api = chrome.apiRequests(tab, since);
-      out.cases.unlocked = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length,
+      out.cases.unlocked = { hook: facts.hook, capability: facts.capability, invocations: facts.invocations.length, cdpRequests: cdp.length, workerFailures,
         hubStatusAsked: cdp.some((request) => request.method === "GET" && request.path === "/api/cliproxy"),
         usageReportAsked: api.some((request) => request.method === "GET" && request.path === "/api/usage"),
         controls: mergeControls(controls, await chrome.eval(tab, vendorControls, NOTE)), surfaces: opened };
@@ -566,10 +652,14 @@ async function audit() {
       await frontend.stop();
     }
 
-    // (f): unlocked, the add-account dialog open with its provider-list request held in flight at the response stage,
-    // then the frontend restarts as locked on the same port. From the capability's real transition to unknown: zero
-    // new invocations and zero new locked-surface requests — both counters compared as chronological prefixes — the
-    // dialog is gone with its cleanup gated, and the held answer, delivered late as one that would unlock, is discarded.
+    // (f): unlocked, with TWO answers held in flight — the page's own capability ask of the previous boot (the mount
+    // ask, held before anything else, unlock-shaped when delivered) and the add-account dialog's provider-list request
+    // — then the frontend restarts as locked on the same port. From the capability's real transition to unknown, its
+    // time read from the page's history, zero new invocations and zero new locked-surface requests through
+    // stabilization AND the post-lock surface tour — the counters sliced at the transition's time and compared as
+    // chronological prefixes — the dialog is gone with its cleanup gated, and both late deliveries leave Chrome
+    // successfully and are discarded by the app: the stale unlock answer (capability stays locked) and the dialog's
+    // own provider-list answer (nothing of it is drawn), each in its real response shape.
     phase = "case:restart";
     {
       const port = await freePort(run);
@@ -581,14 +671,20 @@ async function audit() {
       const chrome = new Chrome(run, profile);
       const tab = await chrome.target();
       const since = Date.now();
+      // the stale capability reply of the previous boot: the mount ask is held at the response stage from the start,
+      // before anything else — its answer will only ever arrive after the restart, as one that would unlock
+      await chrome.holdResponses(tab, `${origin}/api/herdgate/fork*`);
       await chrome.send("Page.navigate", { url: origin }, tab);
       await until(run, async () => (await chrome.eval(tab, pageDrawn).catch(() => false)), 25_000).catch(() => null);
-      await sleep(4000);
+      const staleAsk = await until(run, async () => chrome.pausedRequests().find((request) => request.path === "/api/herdgate/fork") ?? null, 15_000).catch(() => null);
+      // the hold moves to the dialog's surface: later capability asks pass through, the mount ask stays paused
+      await chrome.retargetHold(tab, `${origin}/api/usage/login*`);
+      await until(run, async () => (await chrome.eval(tab, () => window.__herdgateForkAudit?.usageVendors() === "unlocked").catch(() => false)), 25_000).catch(() => null);
+      await sleep(2000);
       // Settings → Agents open, the guide not yet (it would cover the dialog the restart needs in flight)
       const { opened, controls: before } = await openSurfaces(run, chrome, tab, { guide: false });
       await sleep(1000);
       // the dialog, and its provider-list request held at the response stage: the request leaves, its answer does not
-      await chrome.holdResponses(tab, `${origin}/api/usage/login*`);
       const dialogClick = await chrome.eval(tab, () => {
         const node = [...document.querySelectorAll("button")].find((button) => /Add account/.test(button.textContent ?? ""));
         if (!node) return false;
@@ -596,44 +692,77 @@ async function audit() {
         return true;
       });
       await sleep(1500);
-      const paused = chrome.pausedRequests();
+      const listAsk = chrome.pausedRequests().find((request) => request.path.startsWith("/api/usage/login")) ?? null;
       const dialogDrawn = await chrome.eval(tab, () => !!document.querySelector(".usage-account-dialog"));
-      const dialogOpen = dialogClick === true && dialogDrawn === true && paused.length > 0;
-      // the request is in flight now: restart the frontend, as locked, on the same origin
+      const dialogOpen = dialogClick === true && dialogDrawn === true && listAsk !== null;
+      // no more interceptions: everything the restarted page asks passes through
+      await chrome.retargetHold(tab, `${origin}/herdgate-nothing-matches*`);
+      // the requests are in flight now: restart the frontend, as locked, on the same origin
       await first.stop();
       const second = await fixtureFrontend(run, herdr, "drive", { bun: undefined, ovis: image, usageVendors: "off", port });
       await usageOn(origin).catch(() => {});
-      // the real transition to unknown after the capability had settled, then the locked answer: the page's history
-      // tells both, and the counters are snapshotted at the transition as chronological prefixes
+      // the real transition to unknown after the capability had settled — its time is where the counters are sliced
       const transition = await until(run, async () => {
         const facts = await chrome.eval(tab, auditFacts).catch(() => null);
-        return facts && facts.hook && lossTransitionAt(facts.history) !== null && facts;
+        return facts && facts.hook && lossTransitionAt(facts.history) !== null ? { at: lossTransitionAt(facts.history).at } : null;
       }, 30_000).catch(() => null);
-      const invocationsBefore = transition ? (await chrome.eval(tab, () => window.__herdgateForkAudit.lockedUsageRequests().map((entry) => `${entry.method} ${entry.path}`))) : null;
-      const cdpBefore = transition ? chrome.lockedRequests(tab, since).map((request) => `${request.method} ${request.path}`) : null;
+      const transitionAt = transition?.at ?? null;
       await until(run, async () => (await chrome.eval(tab, () => window.__herdgateForkAudit?.usageVendors() === "locked").catch(() => false)), 60_000).catch(() => null);
       await sleep(4000);
-      // the held answer arrives late, as one that would unlock: it must be discarded — the capability stays locked
-      const lateBody = { fork: "herdgate", usage_vendors: "unlocked" };
-      for (const request of paused) await chrome.fulfillHeld(request.requestId, lateBody, tab).catch(() => {});
+      // late delivery 1: the stale capability answer of the previous boot, unlock-shaped, through the real response
+      // shape the fork endpoint answers with — it must leave Chrome successfully and be discarded by the app
+      const staleCapabilityDelivered = staleAsk !== null ? await chrome.fulfillHeld(staleAsk, { fork: "herdgate", usage_vendors: "unlocked" }).then(() => true, () => false) : false;
+      // late delivery 2: the dialog's own provider-list answer, its real upstream shape — delivered successfully and
+      // ignored: the dialog is gone, nothing of it may be drawn
+      const providerListBody = { providers: [
+        { id: "claude", cli: "Claude Code", installed: true, local: true, separate_home: true },
+        { id: "codex", cli: "Codex CLI", installed: true, local: true, separate_home: true },
+        { id: "cursor", cli: "Cursor CLI (agent)", installed: true, local: true, separate_home: false },
+        { id: "copilot", cli: "GitHub CLI (gh)", installed: true, local: true, separate_home: false },
+        { id: "grok", cli: "Grok", installed: true, local: true, separate_home: false },
+        { id: "antigravity", cli: "Antigravity CLI (agy)", installed: true, local: true, separate_home: false },
+        { id: "opencode", cli: "opencode", installed: true, local: true, separate_home: false },
+      ] };
+      // late delivery 2: the dialog's own provider-list answer, its real upstream shape. The app may have torn the
+      // request down itself at the capability flip — the dialog's unmount aborts its fetch, the app's own discard,
+      // stronger than ignoring an answer — so a delivery that fails as an invalidated interception while the dialog
+      // is already unmounted is the app's cancellation, attributed with both facts; anything else fails the audit.
+      let providerListDelivered = false;
+      let providerListCanceled = false;
+      if (listAsk !== null) {
+        const dialogGoneBefore = !(await chrome.eval(tab, () => !!document.querySelector(".usage-account-dialog")));
+        const outcome = await chrome.fulfillHeld(listAsk, providerListBody)
+          .then(() => "delivered", (error) => /InterceptionId/i.test(String(error?.message)) ? "canceled" : "failed");
+        providerListDelivered = outcome === "delivered";
+        providerListCanceled = outcome === "canceled" && dialogGoneBefore;
+      }
       await sleep(2500);
       const facts = await chrome.eval(tab, auditFacts);
       const settled = await chrome.eval(tab, vendorControls, NOTE);
-      const invocationsAfter = facts.invocations.map(([route]) => route);
-      const cdpAfter = chrome.lockedRequests(tab, since).map((request) => `${request.method} ${request.path}`);
-      const prefixStable = invocationsBefore !== null && cdpBefore !== null
-        && JSON.stringify(invocationsAfter.slice(0, invocationsBefore.length)) === JSON.stringify(invocationsBefore)
-        && JSON.stringify(cdpAfter.slice(0, cdpBefore.length)) === JSON.stringify(cdpBefore);
+      const staleCapabilityDiscarded = facts.capability === "locked" && !anyVendorControl(settled);
+      const providerListIgnored = staleCapabilityDiscarded && !(await chrome.eval(tab, () => !!document.querySelector(".usage-account-dialog")));
       // the third surface once the lock settled: the setup guide opens and stays quiet, like the settings page before it
       const toured = await openSurfaces(run, chrome, tab).catch(() => ({ opened: {}, controls: {} }));
       await sleep(3000);
-      const after = await chrome.eval(tab, auditFacts);
+      // the final counters, read after the tour: sliced at the transition's time, compared as chronological prefixes,
+      // with nothing at all after the transition — neither between it and this observation, nor during the tour
+      const final = await chrome.eval(tab, auditFacts);
+      const invocationPairs = final.invocations.map(([route, at]) => [route, at]);
+      const cdpPairs = chrome.lockedRequests(tab, since).map((request) => [`${request.method} ${request.path}`, request.at]);
+      const invocationsAfter = invocationPairs.map(([identity]) => identity);
+      const invocationsBefore = transitionAt !== null ? identitiesUpTo(invocationPairs, transitionAt) : null;
+      const cdpAfter_ = cdpPairs.map(([identity]) => identity);
+      const cdpBefore = transitionAt !== null ? identitiesUpTo(cdpPairs, transitionAt) : null;
+      const prefixStable = invocationsBefore !== null && cdpBefore !== null
+        && JSON.stringify(invocationsAfter.slice(0, invocationsBefore.length)) === JSON.stringify(invocationsBefore)
+        && JSON.stringify(cdpAfter_.slice(0, cdpBefore.length)) === JSON.stringify(cdpBefore);
       await chrome.releaseHold(tab);
-      out.cases.restart = { hook: facts.hook, capability: facts.capability, history: facts.history.map(([capability]) => capability),
-        transition: transition !== null, dialogOpen, dialogGone: dialogOpen !== true || (await chrome.eval(tab, () => !document.querySelector(".usage-account-dialog"))),
-        held: paused.length > 0, lateAnswerDiscarded: facts.capability === "locked" && !anyVendorControl(settled),
-        invocations: invocationsAfter.length, invocationsNew: Math.max(0, invocationsAfter.length - (invocationsBefore?.length ?? 0)),
-        cdpRequests: cdpAfter.length, cdpRequestsNew: Math.max(0, cdpAfter.length - (cdpBefore?.length ?? 0)),
+      out.cases.restart = { hook: facts.hook, capability: final.capability, history: final.history.map(([capability]) => capability), workerFailures: chrome.workerInstrumentationFailures,
+        transition: transitionAt !== null, dialogOpen, dialogGone: dialogOpen !== true || providerListIgnored,
+        heldCapability: staleAsk !== null, heldProviderList: listAsk !== null,
+        staleCapabilityDelivered, staleCapabilityDiscarded, providerListDelivered, providerListCanceled, providerListIgnored,
+        invocations: invocationsAfter.length, invocationsNew: transitionAt !== null ? identitiesAfter(invocationPairs, transitionAt).length : 0,
+        cdpRequests: cdpAfter_.length, cdpRequestsNew: transitionAt !== null ? identitiesAfter(cdpPairs, transitionAt).length : 0,
         prefixStable, controls: mergeControls(settled, mergeControls(toured.controls, await chrome.eval(tab, vendorControls, NOTE))),
         surfaces: opened, surfacesAfter: toured.opened };
       const json = await fetch(`${origin}/api/herdgate/fork`, { signal: run.signal }).then((response) => response.json()).catch(() => null);
@@ -641,6 +770,39 @@ async function audit() {
       if (json?.fork !== "herdgate") out.endpoint.fork = false;
       await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
       await second.stop();
+    }
+
+    // the instrumentation's own control, a negative one: a purpose-built isolated fixture — no Ovis app, no Herdr
+    // session, its own Chrome — whose service worker fetches a locked-surface path. The counters must SEE the
+    // worker's request, or they are blind exactly where vendor traffic could hide; a failed worker instrumentation
+    // fails here too, before any case is believed.
+    phase = "case:workerControl";
+    {
+      const fixtureOrigin = await new Promise((resolve) => {
+        const server = createHttpServer((request, response) => {
+          if (request.url === "/sw.js") {
+            response.writeHead(200, { "content-type": "application/javascript" }).end(
+              'self.addEventListener("message", (event) => { if (event.data === "ask") event.waitUntil(fetch("/api/usage/login").catch(() => {})); });\n');
+          } else if (request.url === "/") {
+            response.writeHead(200, { "content-type": "text/html" }).end(
+              '<!doctype html><script>(async () => { const registration = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; registration.active.postMessage("ask"); })();</script>');
+          } else {
+            response.writeHead(403, { "content-type": "application/json" }).end("{}");
+          }
+        });
+        server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`));
+        run.defer(() => { server.close(); });
+      });
+      const profile = join(run.root, "chrome-worker-control");
+      mkdirSync(profile, { mode: 0o700 });
+      const chrome = new Chrome(run, profile);
+      const tab = await chrome.target();
+      const since = Date.now();
+      await chrome.send("Page.navigate", { url: fixtureOrigin }, tab);
+      await until(run, async () => chrome.lockedRequests(tab, since).some((request) => request.by === "worker"), 20_000).catch(() => null);
+      const requests = chrome.lockedRequests(tab, since);
+      out.workerControl = { requests: requests.length, byWorker: requests.filter((request) => request.by === "worker").length, workerFailures: chrome.workerInstrumentationFailures };
+      await chrome.send("Browser.close", {}, undefined, true).catch(() => {});
     }
   } catch (error) {
     out.abortAt = phase;
@@ -672,4 +834,9 @@ async function freePort(run) {
 }
 
 if (process.env.HERDR_TEST_LIVE === "1") throw new Error("never run the audit against the operator's session");
+if (process.argv.includes("--self-test")) {
+  const checks = selfTest();
+  console.log(JSON.stringify(checks));
+  process.exit(checks.every((check) => check.ok) ? 0 : 1);
+}
 await audit();

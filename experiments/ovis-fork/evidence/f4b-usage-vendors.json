@@ -7,6 +7,7 @@
       "capability": "unknown",
       "invocations": 0,
       "cdpRequests": 0,
+      "workerFailures": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -18,7 +19,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteMatches": true
+        "noteMatches": null
       },
       "surfaces": {
         "settings": true,
@@ -31,6 +32,7 @@
       "capability": "unknown",
       "invocations": 0,
       "cdpRequests": 0,
+      "workerFailures": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -42,7 +44,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteMatches": true
+        "noteMatches": null
       },
       "surfaces": {
         "settings": true,
@@ -55,6 +57,7 @@
       "capability": "unknown",
       "invocations": 0,
       "cdpRequests": 0,
+      "workerFailures": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": false,
@@ -66,7 +69,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteMatches": true
+        "noteMatches": null
       },
       "surfaces": {
         "settings": true,
@@ -79,6 +82,7 @@
       "capability": "locked",
       "invocations": 0,
       "cdpRequests": 0,
+      "workerFailures": 0,
       "controls": {
         "usageMeters": 0,
         "usageLockedNote": true,
@@ -103,6 +107,7 @@
       "capability": "unlocked",
       "invocations": 1,
       "cdpRequests": 1,
+      "workerFailures": 0,
       "hubStatusAsked": true,
       "usageReportAsked": true,
       "controls": {
@@ -116,7 +121,7 @@
         "accountDialog": false,
         "setupSignInLinks": 0,
         "signInDialog": false,
-        "noteMatches": true
+        "noteMatches": null
       },
       "surfaces": {
         "settings": true,
@@ -137,11 +142,17 @@
         "unknown",
         "locked"
       ],
+      "workerFailures": 0,
       "transition": true,
       "dialogOpen": true,
       "dialogGone": true,
-      "held": true,
-      "lateAnswerDiscarded": true,
+      "heldCapability": true,
+      "heldProviderList": true,
+      "staleCapabilityDelivered": true,
+      "staleCapabilityDiscarded": true,
+      "providerListDelivered": false,
+      "providerListCanceled": true,
+      "providerListIgnored": true,
       "invocations": 2,
       "invocationsNew": 0,
       "cdpRequests": 2,
@@ -232,6 +243,26 @@
       "ok": true
     },
     {
+      "name": "worker-instrumentation-fails",
+      "ok": true
+    },
+    {
+      "name": "accounts-hint-fails",
+      "ok": true
+    },
+    {
+      "name": "transition-slicing",
+      "ok": true
+    },
+    {
+      "name": "stale-delivery-classes",
+      "ok": true
+    },
+    {
+      "name": "note-mismatch-sticky",
+      "ok": true
+    },
+    {
       "name": "incomplete-not-passed",
       "ok": true
     },
@@ -243,5 +274,10 @@
   "abortAt": null,
   "errored": false,
   "cleanup": true,
-  "verdict": "passed"
+  "verdict": "passed",
+  "workerControl": {
+    "requests": 1,
+    "byWorker": 1,
+    "workerFailures": 0
+  }
 }
