@@ -37,11 +37,14 @@ try {
   const page = await browser.page(`${origin}/`, { width: 1280, height: 800 });
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), "workbench drew the pane");
 
-  // The worker is registered by the web build and its shell manifest is served.
+  // The worker is registered by the web build and its shell manifest is served. A registration
+  // exists before the browser has activated the worker, so wait for the state, not the object.
   const shell = await page.until(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
-    return registration ? { scope: registration.scope, active: !!registration.active } : null;
-  }, "service worker registered", 8000);
+    if (!registration) return null;
+    const worker = registration.active ?? registration.installing ?? registration.waiting;
+    return worker?.state === "activated" ? { scope: registration.scope, active: true, state: worker.state } : null;
+  }, "the shell worker activates", 15_000);
   assert.equal(shell.active, true, "the shell worker activates");
   const manifest = await page.eval(async () => {
     const response = await fetch("/shell.json");
@@ -78,13 +81,20 @@ try {
   await page.click('[data-section="appearance"]');
   await page.until(() => location.hash === "#settings/appearance", "a section has its own link");
   const beforeTheme = await page.eval(() => getComputedStyle(document.body).backgroundColor);
+  // The stored pref starts at `system`, and headless Firefox reports a light scheme, so pin dark
+  // first: the pair must differ whichever side the browser starts on.
+  await page.click('[data-testid="s8-theme-dark"]');
+  await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
+  const darkTheme = await page.eval(() => ({ page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color }));
+  assert.notEqual(darkTheme.page, beforeTheme, "the page colour changes with the theme");
   await page.click('[data-testid="s8-theme-light"]');
   await page.until(() => document.documentElement.dataset.theme === "light", "light theme applies");
   const lightTheme = await page.eval(() => ({
     page: getComputedStyle(document.body).backgroundColor,
     ink: getComputedStyle(document.body).color,
   }));
-  assert.notEqual(lightTheme.page, beforeTheme, "the page colour changes with the theme");
+  assert.notEqual(lightTheme.page, darkTheme.page, "the page colour changes with the theme");
+  assert.notEqual(lightTheme.ink, darkTheme.ink, "the ink changes with the theme");
   await page.click('[data-testid="s8-theme-dark"]');
   await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
 
@@ -154,8 +164,12 @@ try {
   await page.until(() => !!document.querySelector('[data-testid="s8-error-page"]'), "the error page replaces the view");
   const message = await page.eval(() => document.querySelector(".hv-s8-error-title")?.textContent);
   assert.equal(message, "Something went wrong");
-  await page.textClick("Details");
-  await page.until(() => (document.querySelector(".hv-s8-error-stack")?.textContent ?? "").includes("Herdview test error"), "the stack names the thrown error");
+  // The disclosure is a `<details>/<summary>` pair, so the clickable label is the summary. Firefox's
+  // BiDi sandbox omits the message from `Error#stack`, so the stack is checked for content here and
+  // the thrown message is checked in the collected console error below.
+  await page.click('[data-testid="s8-error-page"] .hv-s8-details summary');
+  await page.until(() => (document.querySelector(".hv-s8-error-stack")?.textContent ?? "").length > 20, "Details shows a stack");
+  assert.ok(page.err().some((text) => /Herdview test error/.test(text)), "the console names the thrown error");
   await page.click('[data-testid="s8-error-retry"]');
   await page.until(() => !document.querySelector('[data-testid="s8-error-page"]'), "Retry returns to the app");
   await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench renders again after Retry");
@@ -189,7 +203,10 @@ try {
   assert.deepEqual(tui.inputs, [], "no input on the TUI backend");
   assert.deepEqual(tui.resizes, [], "no resize on the TUI backend");
   assert.deepEqual(tui.focuses, [], "no focus change on the TUI backend");
-  assert.deepEqual(page.err(), []);
+  // The two lines the deliberate crash produced are the only console errors allowed (an uncaught
+  // error is logged by the browser, then by the boundary's own `console.error`).
+  const unexpected = page.err().filter((text) => !/Herdview (?:test error|render error)/.test(text));
+  assert.deepEqual(unexpected, [], "no console error other than the deliberate crash");
 
   console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, read-scope only`);
 } finally {
