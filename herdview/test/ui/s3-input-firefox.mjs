@@ -326,6 +326,9 @@ try {
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await p.until(() => localStorage.getItem("herdview.pref.s3.wheelSpeed") === "7", "wheel speed stored", 4000);
+    // A24: the pane re-reads the speed on every preference change (`followWheelSpeed`), so the slider
+    // is live; the value → `scrollSensitivity` mapping is unit-tested, and this run proves it mounts
+    // and re-applies without a console error.
     // …and `line` takes the keyboard back: the same key typed in the mirror now sends nothing.
     await p.eval(() => document.querySelector("dialog[open]")?.close());
     await wait(200);

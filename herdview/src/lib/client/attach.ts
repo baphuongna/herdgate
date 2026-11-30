@@ -12,6 +12,7 @@ import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
+import { subscribePrefs } from "./prefs.ts";
 import { offerOsc52, parseOsc52 } from "./osc52.ts";
 
 /** The one clipboard write the pane uses: a refusal is reported, never retried. */
@@ -20,6 +21,16 @@ function writeClipboard(text: string): Promise<void> {
 }
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * A24: the wheel speed is a live per-device preference — the sheet changes it while a pane is open,
+ * so the pane follows instead of waiting for a remount. Returns the unsubscribe.
+ */
+function followWheelSpeed(term: Xterm): () => void {
+  const apply = (): void => { term.options.scrollSensitivity = storedRange(WHEEL_SPEED_PREF, 3); };
+  apply();
+  return subscribePrefs(apply);
+}
 
 /**
  * B11: copy what is selected when the drag that selected it is let go, when this device asks for
@@ -146,6 +157,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   // A24: the wheel scrolls a mirror by the same per-device speed as the live stream.
   const term = new Xterm({ ...BASE, allowProposedApi: true, cols: options.cols, rows: options.rows, fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: true, disableStdin: !options.interactive, ignoreBracketedPasteMode: true, scrollSensitivity: storedRange(WHEEL_SPEED_PREF, 3) });
   term.loadAddon(new WebLinksAddon());
+  const unfollowWheel = followWheelSpeed(term);
   term.open(container);
   const fit = (): void => {
     const size = fittingFontSize(term, container);
@@ -235,6 +247,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       observer.disconnect();
       osc.dispose();
       stopCopy();
+      unfollowWheel();
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
@@ -265,6 +278,7 @@ export function mountXterm(
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new WebLinksAddon());
+  const unfollowWheel = followWheelSpeed(term);
   const find = attachSearch(term);
   term.open(container);
   try {
@@ -395,6 +409,7 @@ export function mountXterm(
       observer.disconnect();
       osc.dispose();
       stopCopy();
+      unfollowWheel();
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
