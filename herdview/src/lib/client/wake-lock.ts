@@ -34,14 +34,16 @@ export function probeWakeLock(
 }
 
 /**
- * Holds a screen lock while the page is visible and something asked for it; releases it on
- * `hidden` (a lock is dropped by the browser then anyway) and takes it again on `visible`.
- * Returns a disposer that releases whatever is held.
+ * Takes a screen lock only when something asked for it, and gives it back when that stops:
+ * `isWanted` is re-read on every `wantedChange` (the composer re-arms it when the pane is touched
+ * and drops it when the pane has been idle), and on every visibility change (a hidden page has no
+ * lock anyway). A refused request is silent. Returns a disposer that releases whatever is held.
  */
 export function holdWakeLock(
   onVisibleChange: (listener: () => void) => () => void,
-  isVisible: () => boolean,
+  isWanted: () => boolean,
   wakeLock: WakeLockLike | undefined = globalThis.navigator?.wakeLock,
+  onWantedChange: (listener: () => void) => () => void = () => () => undefined,
 ): () => void {
   if (!wakeLock) return () => undefined;
   let released = false;
@@ -52,19 +54,56 @@ export function holdWakeLock(
     if (held) void held.release().catch(() => undefined);
   };
   const take = (): void => {
-    if (released || sentinel || !isVisible()) return;
-    // A request may settle after the page hid or the component left: release that late lock too.
+    if (released || sentinel || !isWanted()) return;
+    // A request may settle after the page hid or the pane stopped wanting it: release that late lock too.
     void wakeLock.request("screen").then((lock) => {
-      if (released || !isVisible()) void lock.release().catch(() => undefined);
+      if (released || !isWanted()) void lock.release().catch(() => undefined);
       else sentinel = lock;
     }).catch(() => undefined);
   };
-  const sync = (): void => { if (isVisible()) take(); else drop(); };
-  const off = onVisibleChange(sync);
+  const sync = (): void => { if (isWanted()) take(); else drop(); };
+  const offVisible = onVisibleChange(sync);
+  const offWanted = onWantedChange(sync);
   sync();
   return () => {
     released = true;
-    off();
+    offVisible();
+    offWanted();
     drop();
+  };
+}
+
+/**
+ * B19: a lock is worth taking when the user touched a terminal recently — a page left open on a
+ * desk should not keep a phone's screen on for ever. `noteInteraction()` marks "now"; the wanted
+ * window is a pure function so the rule is testable.
+ */
+export const WAKE_LOCK_IDLE_MS = 5 * 60_000;
+
+export function wakeWanted(lastInteraction: number, now: number, enabled: boolean): boolean {
+  return enabled && lastInteraction > 0 && now - lastInteraction < WAKE_LOCK_IDLE_MS;
+}
+
+/** A tiny "the pane was just used" clock with a re-check timer so an idle page drops its lock. */
+export function interactionClock(now: () => number = Date.now) {
+  let last = 0;
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const notify = (): void => { for (const listener of listeners) listener(); };
+  return {
+    note(): void {
+      last = now();
+      notify();
+      if (timer !== null) clearTimeout(timer);
+      // The re-check only exists so an idle page can let go of the lock; it must never be the reason
+      // a process stays alive (a test runner, or a background tab's teardown).
+      timer = setTimeout(() => { timer = null; notify(); }, WAKE_LOCK_IDLE_MS);
+      (timer as { unref?: () => void }).unref?.();
+    },
+    last: (): number => last,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
   };
 }

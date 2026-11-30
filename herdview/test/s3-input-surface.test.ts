@@ -28,7 +28,7 @@ const {
   setBinding, stepPrefix, terminalHasFocus,
 } = await import("../src/lib/client/key-bindings.ts");
 const { copyOnSelect, pushRecentPath, storedRange } = await import("../src/lib/client/input-mode.ts");
-const { holdWakeLock, probeWakeLock, wakeLockSupported } = await import("../src/lib/client/wake-lock.ts");
+const { WAKE_LOCK_IDLE_MS, holdWakeLock, interactionClock, probeWakeLock, wakeLockSupported, wakeWanted } = await import("../src/lib/client/wake-lock.ts");
 const { TerminalInputQueue, queuedInputCount, subscribeQueuedInput } = await import("../src/lib/client/input-queue.ts");
 const { offerOsc52, osc52Policy, parseOsc52, pendingOsc52, resolveOsc52, subscribeOsc52 } = await import("../src/lib/client/osc52.ts");
 const { getPref, setPref } = await import("../src/lib/client/prefs.ts");
@@ -170,7 +170,7 @@ test("a wake lock is requested when visible, dropped when hidden, and released o
   assert.deepEqual(calls, ["request:screen"], "a visible pane takes the lock at once");
   visible = false;
   hooks.listener?.();
-  assert.deepEqual(calls, ["request:screen", "release"], "hiding the page gives it back");
+  assert.deepEqual(calls, ["request:screen", "release"], "losing the want gives it back");
   visible = true;
   hooks.listener?.();
   await new Promise((resolve) => setImmediate(resolve));
@@ -179,6 +179,28 @@ test("a wake lock is requested when visible, dropped when hidden, and released o
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.at(-1), "release", "disposing releases what is held");
   assert.equal(hooks.listener, null, "and unsubscribes");
+});
+
+test("a lock is only wanted after a touch, and only for a few minutes", () => {
+  assert.equal(wakeWanted(0, 1000, true), false, "a page nobody touched keeps no screen lit");
+  assert.equal(wakeWanted(0, 1000, false), false);
+  const touched = 1_000_000;
+  assert.equal(wakeWanted(touched, touched, true), true, "the touch itself wants it");
+  assert.equal(wakeWanted(touched, touched + WAKE_LOCK_IDLE_MS - 1, true), true, "and so does the quiet minute after");
+  assert.equal(wakeWanted(touched, touched + WAKE_LOCK_IDLE_MS, true), false, "an idle pane lets the screen sleep");
+  assert.equal(wakeWanted(touched, touched + 1, false), false, "the switch off means off");
+
+  let now = 5_000;
+  const clock = interactionClock(() => now);
+  let heard = 0;
+  const stop = clock.subscribe(() => { heard++; });
+  assert.equal(clock.last(), 0, "nothing has used the pane yet");
+  clock.note();
+  assert.equal(clock.last(), 5_000);
+  assert.ok(heard >= 1, "the holder is told to take the lock");
+  now = 5_000 + WAKE_LOCK_IDLE_MS;
+  assert.equal(wakeWanted(clock.last(), now, true), false, "and that it is no longer wanted once idle");
+  stop();
 });
 
 test("a refused wake lock is silent, and a lock that arrives late is let go", async () => {

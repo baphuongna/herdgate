@@ -47,7 +47,7 @@ import {
   type BindAction,
   type Binding,
 } from "@/lib/client/key-bindings";
-import { holdWakeLock, probeWakeLock } from "@/lib/client/wake-lock";
+import { holdWakeLock, interactionClock, probeWakeLock, wakeWanted } from "@/lib/client/wake-lock";
 import { queuedInputCount, subscribeQueuedInput, type QueuedInput } from "@/lib/client/input-queue";
 
 /**
@@ -135,8 +135,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   useEffect(() => subscribeQueuedInput(() => setQueued(queuedInputCount())), []);
 
   // B19: a screen lock is offered only where the browser actually grants one (probed once, because
-  // Firefox exposes `navigator.wakeLock` and then rejects), held while the pane is open and released
-  // by the page going hidden.
+  // Firefox exposes `navigator.wakeLock` and then rejects), and it is held only after the user
+  // touched this pane — an untouched page on a desk must not keep a screen lit — for a few minutes.
   const [wakeAvailable, setWakeAvailable] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -145,12 +145,16 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   }, []);
   useEffect(() => {
     if (!wakeAvailable || !wakeLock) return;
+    const clock = interactionClock();
+    clock.note();
     const off = holdWakeLock(
       (listener) => {
         document.addEventListener("visibilitychange", listener);
         return () => document.removeEventListener("visibilitychange", listener);
       },
-      () => !document.hidden,
+      () => !document.hidden && wakeWanted(clock.last(), Date.now(), true),
+      globalThis.navigator?.wakeLock,
+      (listener) => clock.subscribe(listener),
     );
     return off;
   }, [wakeAvailable, wakeLock]);

@@ -20,6 +20,26 @@ function writeClipboard(text: string): Promise<void> {
 }
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * B11: copy what is selected when the drag that selected it is let go, when this device asks for
+ * that (`copyOnSelect`: a touch screen yes, a mouse only through Ctrl+C or the copy button). Both
+ * panes own their own selection, so both call this with the terminal they draw in.
+ */
+function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
+  const touch = matchMediaTouch();
+  const released = (event: PointerEvent): void => {
+    if (!copyOnSelect(touch)) return;
+    // A touch drag selects in xterm; a mouse drag also selects, so only take the gesture the device wants.
+    if (event.pointerType === "mouse" && touch) return;
+    if (event.pointerType === "touch" && !touch) return;
+    if (!isActive() || !term.hasSelection()) return;
+    const text = term.getSelection();
+    if (text) void writeClipboard(text).catch(() => undefined);
+  };
+  document.addEventListener("pointerup", released);
+  return () => document.removeEventListener("pointerup", released);
+}
 import { type AttachController, type Session } from "./session";
 
 /** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
@@ -145,15 +165,9 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     options.onPaste(text);
   };
   container.addEventListener("paste", paste, true);
-  // B11: on a touch screen, letting go of a drag copies what was selected, as a terminal selection
-  // does; a mouse selection is left to the copy button (the desktop gesture already exists).
-  const touch = matchMediaTouch();
-  const released = (event: PointerEvent): void => {
-    if (!touch || !interactive || event.pointerType !== "touch" || !term.hasSelection()) return;
-    if (!copyOnSelect()) return;
-    writeClipboard(term.getSelection());
-  };
-  document.addEventListener("pointerup", released);
+  // B11: letting go of a selection drag copies it on a device that asks for that (a touch screen);
+  // a mouse keeps Ctrl+C and the copy button, which the desktop already has.
+  const stopCopy = copyOnRelease(term, () => interactive);
   // B13: a program's OSC 52 goes through the gesture gate, never straight to the clipboard.
   const osc = term.parser.registerOscHandler(52, (data) => {
     const parsed = parseOsc52(data);
@@ -209,7 +223,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       osc.dispose();
-      document.removeEventListener("pointerup", released);
+      stopCopy();
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
@@ -262,14 +276,8 @@ export function mountXterm(
     if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
     return true;
   });
-  // B11: releasing a touch drag copies the selection when the device asks for it.
-  const touch = matchMediaTouch();
-  const released = (event: PointerEvent): void => {
-    if (!touch || !act || event.pointerType !== "touch" || !term.hasSelection()) return;
-    if (!copyOnSelect()) return;
-    writeClipboard(term.getSelection());
-  };
-  document.addEventListener("pointerup", released);
+  // B11: the same gesture on the live pane, gated by the same device decision.
+  const stopCopy = copyOnRelease(term, () => act);
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const syncScope = (): void => {
@@ -375,7 +383,7 @@ export function mountXterm(
       unsubscribe();
       observer.disconnect();
       osc.dispose();
-      document.removeEventListener("pointerup", released);
+      stopCopy();
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
