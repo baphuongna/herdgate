@@ -287,6 +287,8 @@ export const PREF_KEYS = {
   muted: "s5.muted",
   background: "s5.background",
   followFocus: "s5.followFocus",
+  /** `worktree.list` is only read when the operator asks for branch lines (D13). */
+  branches: "s5.branches",
   recentFolders: "s5.recentFolders",
   lastPane: (window: string) => `s5.lastPane.${window}`,
 } as const;

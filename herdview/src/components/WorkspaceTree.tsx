@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -13,6 +13,7 @@ import {
   Folder,
   FolderOpen,
   FolderTree,
+  GitBranch,
   Layers,
   LocateFixed,
   Lock,
@@ -60,8 +61,9 @@ import { normalizeText } from "@/lib/text";
 import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
-import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRef, worktreesFrom } from "@/components/workbench/s5";
-import { PREFS, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
+import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
+import { PREFS, branchesOn, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
+import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
 import { setPref } from "@/lib/client/prefs";
 import { orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
 import "@/styles/s5.css";
@@ -156,7 +158,6 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const [levelRename, setLevelRename] = useState<{ kind: "workspace" | "tab"; id: string; label: string } | null>(null);
   const [levelValue, setLevelValue] = useState("");
   const [closeLevel, setCloseLevel] = useState<{ kind: "tab" | "workspace"; id: string; label: string; panes: number; tabs: number; agents: number } | null>(null);
-  const [worktrees, setWorktrees] = useState<WorktreeRef[]>([]);
   const [marksVersion, setMarksVersion] = useState(0);
   const [moveSource, setMoveSource] = useState<Terminal | null>(null);
   const [peekKey, setPeekKey] = useState<string | null>(null);
@@ -165,16 +166,15 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const mark = (): void => setMarksVersion((version) => version + 1);
   void marksVersion;
 
-  // `worktree.list` is a read: branches, repositories, and which workspace opened where.
+  // D13: `worktree.list` is a read, but it is only issued when the operator asks for branch
+  // lines, so a read-only connection is not polled for them on every load.
+  const [branchLines, setBranchLines] = useState(branchesOn);
+  // The fetch itself lives in `workbench/worktreeCache`, shared with the status bar.
+  const worktrees = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
   useEffect(() => {
-    if (!tuiOnline || state.status !== "online") { setWorktrees([]); return; }
-    let live = true;
-    void session.listWorktrees().then(
-      (result) => { if (live) setWorktrees(worktreesFrom(result)); },
-      () => { if (live) setWorktrees([]); },
-    );
-    return () => { live = false; };
-  }, [tuiOnline, state.status, state.snapshotAt]);
+    if (!branchLines || !tuiOnline || state.status !== "online") { forgetWorktrees(); return; }
+    worktreesFor(state.snapshotAt);
+  }, [branchLines, tuiOnline, state.status, state.snapshotAt, worktrees]);
 
   // C22: remember the pane this window shows; `workbench-ops/LastPane` restores it on reload.
   useEffect(() => {
@@ -457,7 +457,8 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       icon: <PinIcon className="size-3.5" aria-hidden="true" />,
       onSelect: () => { toggleIn(PREFS.pinned, markId); mark(); },
     });
-    if (isWorkspace && tuiOnline) {
+    // A device-local order is this browser's own memory, like a pin; it is not a Herdr write.
+    if (isWorkspace) {
       items.push(
         {
           label: background.includes(markId) ? "Show in the normal list" : "Move to background workspaces",
@@ -687,6 +688,16 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
               aria-pressed={followOn}
               icon={<LocateFixed className="size-3.5" aria-hidden="true" />}
               onClick={() => { setPref(PREFS.followFocus, !followOn); mark(); }}
+              disabled={!tuiOnline}
+            />
+          </Tooltip>
+          <Tooltip content={branchLines ? "Hide the branch lines (no worktree.list read)" : "Show branch lines in the tree (reads worktree.list)"}>
+            <IconButton
+              size="sm"
+              label={branchLines ? "Hide branch lines" : "Show branch lines"}
+              aria-pressed={branchLines}
+              icon={<GitBranch className="size-3.5" aria-hidden="true" />}
+              onClick={() => { setPref(PREFS.branches, !branchLines); setBranchLines(!branchLines); }}
               disabled={!tuiOnline}
             />
           </Tooltip>

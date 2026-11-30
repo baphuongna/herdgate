@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { displayTitle } from "@/lib/model";
 import { useSession } from "@/lib/client/session";
-import { session } from "@/lib/client/session";
 import { backendOnline } from "@/components/workbench/availability";
-import { worktreesFrom, type WorktreeRef } from "@/components/workbench/s5";
+import { branchesOn } from "@/components/workbench/s5Prefs";
+import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
+import type { WorktreeRef } from "@/components/workbench/s5";
 import "@/styles/s5.css";
 
 /**
@@ -20,20 +21,16 @@ export function StatusBar({
   worktrees?: readonly WorktreeRef[];
   waiting?: number;
 }): React.ReactNode {
-  const { status, hello, terminals, selected, metaByKey, inventory, syncStatus, lastEvent, detail } = useSession();
-  const [listed, setListed] = useState<WorktreeRef[]>([]);
-  // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path guess.
+  const { status, hello, terminals, selected, metaByKey, inventory, syncStatus, lastEvent, detail, snapshotAt } = useSession();
+  // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path
+  // guess — through the same cache and the same opt-in the Explorer uses.
+  const listed = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
   const online = backendOnline({ status, hello }, "tui");
   useEffect(() => {
-    if (!online || worktrees.length > 0) { if (!online) setListed([]); return; }
-    let live = true;
-    void session.listWorktrees().then(
-      (result) => { if (live) setListed(worktreesFrom(result)); },
-      () => { if (live) setListed([]); },
-    );
-    return () => { live = false; };
-  }, [online, worktrees.length]);
-  const trees = worktrees.length > 0 ? worktrees : listed;
+    if (!online || !branchesOn()) { forgetWorktrees(); return; }
+    worktreesFor(snapshotAt);
+  }, [online, snapshotAt, listed]);
+  const trees: readonly WorktreeRef[] = worktrees.length > 0 ? worktrees : listed;
   const terminal = selected ? terminals.find((item) => item.key === selected) ?? null : null;
   const meta = terminal ? metaByKey[terminal.key] : undefined;
 

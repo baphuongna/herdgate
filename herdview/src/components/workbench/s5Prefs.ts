@@ -34,6 +34,11 @@ export function rememberedPane(window: string): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+/** D13: branch lines are off until the operator asks for them, so a read scope is not polled. */
+export function branchesOn(): boolean {
+  return getPref<boolean>(PREFS.branches, false);
+}
+
 /** D15: "Follow its focus" is off until the operator turns it on (one boolean preference). */
 export function followFocusOn(): boolean {
   return getPref<boolean>(PREFS.followFocus, false);
