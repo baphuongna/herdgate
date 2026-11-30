@@ -118,9 +118,10 @@ export function startRpcSummary(counter: RpcCounter = rpcCounter, options: RpcSu
   on("beforeExit", report);
   const stop = (): void => {
     if (stopped) return;
-    stopped = true;
+    // The last line is written first: `report` is a no-op once stopped is set.
     clearIntervalFn(timer);
     report();
+    stopped = true;
     summaries.delete(counter);
   };
   summaries.set(counter, stop);
