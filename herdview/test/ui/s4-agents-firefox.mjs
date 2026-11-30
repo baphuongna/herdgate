@@ -20,6 +20,8 @@ const hcState = new Map([
   ["same", { turn: 4, labels: {}, status: "blocked" }],
   ["busy", { turn: 2, labels: { "herdr.seen": "2" }, status: "working" }],
   ["later", { turn: 3, labels: { "herdr.seen": "3" }, status: "idle" }],
+  // A terminal whose program ended: it has a turn, but a receipt on it would say nothing to the next reader.
+  ["expired", { turn: 7, labels: {}, status: "idle", state: "finished" }],
 ]);
 let hcBlocked = true;
 
@@ -29,7 +31,7 @@ function fakeHc() {
   hc.rpc = (method, params, scope) => {
     const row = (id) => {
       const known = hcState.get(id);
-      return { address: id, name: `hc ${id}`, turn: known.turn, labels: known.labels, state: "live", status: { state: known.status } };
+      return { address: id, name: `hc ${id}`, turn: known.turn, labels: known.labels, state: known.state ?? "live", status: { state: known.status } };
     };
     hc.rpcResult = method === "terminal.list" ? {
       machines: [{ id: "local", name: "This PC", state: "connected", target: "local" }],
@@ -102,7 +104,7 @@ try {
       if (holder.__realNow) Date.now = holder.__realNow;
     });
     const groups = await page.eval(() => [...document.querySelectorAll(".hv-s4-group > h2")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(groups.slice(0, 3), ["? Waiting · 1", "• Working · 1", "Ready · 2"],
+    assert.deepEqual(groups.slice(0, 3), ["? Waiting · 1", "• Working · 1", "Ready · 3"],
       `groups read waiting, working, ready in that order: ${JSON.stringify(groups)}`);
     assert.ok(groups.at(-1).includes("No state"), `a row with no reported state comes last: ${JSON.stringify(groups.at(-1))}`);
     assert.match(await text(page, 'section[aria-labelledby="hv-s4-stats"]'), /Working time: 0s[\s\S]*Turns finished: 0/, "the session totals start at zero");
@@ -190,6 +192,12 @@ try {
     await page.textClick("Mark unread");
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
       && params.terminal === "same" && JSON.stringify(params.labels) === JSON.stringify({ "herdr.seen": "4" })), 6000);
+    // A finished terminal keeps its turn but takes no label write: the guard reads the terminal's own state.
+    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark seen at turn 7"), "the finished row's control", 6000);
+    await page.textClick("Mark seen at turn 7");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.deepEqual(hc.rpcCalls.filter(({ method, params }) => method === "terminal.label" && params.terminal === "expired"), [],
+      "a terminal whose program ended takes no herdr.seen write");
     // Act scope changes exactly one method beyond the reads: `terminal.label`, and never the TUI's.
     const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label"]);
     const unexpected = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ method }) => !permitted.has(method));

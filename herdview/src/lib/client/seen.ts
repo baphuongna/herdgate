@@ -65,18 +65,38 @@ export function unreadLabels(turn: number | null | undefined, labels: Readonly<R
   return { [SEEN_LABEL]: String(Math.floor(turn) - 1) };
 }
 
-/** What a row needs before a seen write can be made for it: the backend and address hc knows. */
+/**
+ * What a row needs before a seen write can be made for it: the backend and address hc knows.
+ */
 export interface SeenTarget {
   key: string;
   backend: string;
   id: string;
+  /**
+   * The terminal's own `state` from `terminal.get` (`live` | `finished` | …). A terminal whose program
+   * has ended is not marked seen or unread: Ovis's `seen-label.ts` refuses the same write, because a
+   * receipt on a dead terminal says nothing to the next client that lists it.
+   */
+  state?: string | null;
+}
+
+/** Whether a write is worth making at all: it needs a live herdr-core terminal. */
+function writable(target: SeenTarget): boolean {
+  return target.backend === "hc" && (target.state === undefined || target.state === "live");
 }
 
 /**
  * The write a "Mark seen" needs, or null when the row is not on herdr-core (a Herdr TUI pane keeps no
- * such label) or already read. Kept pure so the view can decide before it calls `session.rpc`.
+ * such label), already read, or no longer live. Kept pure so the view can decide before it calls `session.rpc`.
  */
 export function markSeenCall(target: SeenTarget, turn: number | null | undefined, labels: Readonly<Record<string, string>> | undefined): { method: "terminal.label"; params: Record<string, unknown> } | null {
-  if (target.backend !== "hc" || !needsSeenWrite(turn, labels)) return null;
+  if (!writable(target) || !needsSeenWrite(turn, labels)) return null;
   return { method: "terminal.label", params: { terminal: target.id, labels: seenLabels(turn!) } };
+}
+
+/** The write a "Mark unread" needs, or null for the same reasons as `markSeenCall`. */
+export function markUnreadCall(target: SeenTarget, turn: number | null | undefined, labels: Readonly<Record<string, string>> | undefined): { method: "terminal.label"; params: Record<string, unknown> } | null {
+  if (!writable(target)) return null;
+  const lowered = unreadLabels(turn, labels);
+  return lowered === null ? null : { method: "terminal.label", params: { terminal: target.id, labels: lowered } };
 }

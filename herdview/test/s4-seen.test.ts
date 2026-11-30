@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isUnread, markSeenCall, needsSeenWrite, seenLabels, seenTurnOf, unreadLabels } from "../src/lib/client/seen.ts";
+import { isUnread, markSeenCall, markUnreadCall, needsSeenWrite, seenLabels, seenTurnOf, unreadLabels } from "../src/lib/client/seen.ts";
 
 test("a label names a turn only when a client wrote one as a number", () => {
   assert.equal(seenTurnOf({ "herdr.seen": "3" }), 3);
@@ -32,6 +32,21 @@ test("marking seen writes the turn, and writes nothing where there is nothing to
   });
   assert.equal(markSeenCall({ key: "hc:t5", backend: "hc", id: "t5" }, 4, { "herdr.seen": "4" }), null);
   assert.equal(markSeenCall({ key: "tui:p1", backend: "tui", id: "p1" }, 4, {}), null, "a Herdr TUI pane keeps no such label");
+});
+
+test("a write is only made to a live herdr-core terminal, and unread lowers through the same guard", () => {
+  const live = { key: "hc:t5", backend: "hc", id: "t5", state: "live" };
+  const finished = { key: "hc:t3", backend: "hc", id: "t3", state: "finished" };
+  assert.equal(markSeenCall(live, 4, {})?.method, "terminal.label");
+  assert.equal(markSeenCall(finished, 4, {}), null, "a terminal whose program ended is not marked seen");
+  assert.equal(markUnreadCall(live, 4, {})?.method, "terminal.label");
+  assert.equal(markUnreadCall(finished, 4, {}), null);
+  assert.deepEqual(markUnreadCall(live, 4, { "herdr.seen": "4" }), {
+    method: "terminal.label", params: { terminal: "t5", labels: { "herdr.seen": "3" } },
+  });
+  assert.equal(markUnreadCall({ key: "tui:p1", backend: "tui", id: "p1" }, 4, {}), null);
+  // A row whose read carried no `state` is still writable: the guard never invents a refusal.
+  assert.equal(markSeenCall({ key: "hc:t5", backend: "hc", id: "t5" }, 4, {})?.method, "terminal.label");
 });
 
 test("mark unread lowers one below the turn, and only when it lowers something", () => {

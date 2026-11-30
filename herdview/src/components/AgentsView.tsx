@@ -13,7 +13,7 @@ import {
   type Clock, type ClockState, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
 import { advanceAlerts, chime, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
-import { isUnread, markSeenCall, unreadLabels } from "@/lib/client/seen";
+import { isUnread, markSeenCall, markUnreadCall, type SeenTarget } from "@/lib/client/seen";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { AlertChips, SeenControls, SessionStats, TimeBadge } from "@/components/agents/s4-bits";
 import "@/styles/s4.css";
@@ -39,6 +39,18 @@ function usePref<T extends string | boolean | string[]>(key: string, fallback: T
   return [value, (next: T) => { setPref(key, next); setValue(next); }];
 }
 
+/** What `terminal.get` said about a row: its turn, its labels, and whether it is still live. */
+interface SeenReceipt {
+  turn: number | null;
+  labels: Record<string, string>;
+  state: string | null;
+}
+
+/** The target a seen/unread write needs, carrying the state the receipt read (unknown until then). */
+function seenTarget(terminal: Terminal, receipt: SeenReceipt | undefined): SeenTarget {
+  return { key: terminal.key, backend: terminal.backend, id: terminal.id, state: receipt?.state ?? undefined };
+}
+
 /**
  * A "handled" mark hides a waiting row on this device only, and only for the wait it was given in:
  * when the status changes (or the row leaves and returns), the mark no longer applies.
@@ -61,7 +73,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   const [indicatorPref, setIndicatorPref] = usePref<string>(PREF.indicators, "classic");
   const indicators = indicatorStyleOf(indicatorPref);
   const [busy, setBusy] = useState<string | null>(null);
-  const [receipts, setReceipts] = useState<Record<string, { turn: number | null; labels: Record<string, string> }>>({});
+  const [receipts, setReceipts] = useState<Record<string, SeenReceipt>>({});
   const [tick, setTick] = useState(0);
   const muted = usePref<string[]>("s5.muted", [])[0];
   const played = useRef<string | null>(null);
@@ -107,10 +119,13 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
           const row = result as Record<string, unknown>;
           const turn = typeof row["turn"] === "number" ? row["turn"] : null;
           const labels = row["labels"] !== null && typeof row["labels"] === "object" ? row["labels"] as Record<string, string> : {};
+          // `state` is the terminal's own word ("live" | "finished"), which decides whether a label write
+          // is worth making at all: a receipt on a finished terminal says nothing to the next reader.
+          const state = typeof row["state"] === "string" ? row["state"] : null;
           const before = receiptsRef.current[terminal.key];
-          if (before !== undefined && before.turn === turn && JSON.stringify(before.labels) === JSON.stringify(labels)) continue;
+          if (before !== undefined && before.turn === turn && before.state === state && JSON.stringify(before.labels) === JSON.stringify(labels)) continue;
           if (cancelled) return;
-          setReceipts((prev) => ({ ...prev, [terminal.key]: { turn, labels } }));
+          setReceipts((prev) => ({ ...prev, [terminal.key]: { turn, labels, state } }));
         } catch {
           /* a row whose read failed simply shows no receipt; nothing is inferred */
         }
@@ -146,7 +161,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
 
   const markSeen = async (terminal: Terminal): Promise<void> => {
     const receipt = receipts[terminal.key];
-    const call = markSeenCall({ key: terminal.key, backend: terminal.backend, id: terminal.id }, receipt?.turn ?? null, receipt?.labels ?? {});
+    const call = markSeenCall(seenTarget(terminal, receipt), receipt?.turn ?? null, receipt?.labels ?? {});
     if (call === null) return;
     setBusy(terminal.key);
     try {
@@ -159,11 +174,11 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   };
   const markUnread = async (terminal: Terminal): Promise<void> => {
     const receipt = receipts[terminal.key];
-    const labels = unreadLabels(receipt?.turn ?? null, receipt?.labels ?? {});
-    if (labels === null) return;
+    const call = markUnreadCall(seenTarget(terminal, receipt), receipt?.turn ?? null, receipt?.labels ?? {});
+    if (call === null) return;
     setBusy(terminal.key);
     try {
-      await session.rpc("hc", "terminal.label", { terminal: terminal.id, labels });
+      await session.rpc("hc", "terminal.label", call.params);
     } catch (error) {
       session.notify({ badge: "Seen", title: "Could not mark unread", text: (error as Error).message, terminalKey: terminal.key });
     } finally {
@@ -330,7 +345,7 @@ function StateMark({ state, style }: { state: ClockState; style: IndicatorStyle 
 function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = false, onHandled, receipt, onMarkSeen, onMarkUnread, indicators = "classic" }: {
   terminal: Terminal; meta?: TerminalMeta; since: number | null; canAct: boolean; busy: boolean;
   onOpen?: () => void; rechecking?: boolean; onHandled?: () => void;
-  receipt?: { turn: number | null; labels: Record<string, string> };
+  receipt?: SeenReceipt;
   onMarkSeen: () => void; onMarkUnread: () => void;
   indicators?: IndicatorStyle;
 }) {
