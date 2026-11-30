@@ -17,25 +17,20 @@ export function wakeLockSupported(): boolean {
   return globalThis.isSecureContext === true && typeof globalThis.navigator?.wakeLock?.request === "function";
 }
 
-let probe: Promise<boolean> | null = null;
-
 /**
  * Ask the browser once, for real: request a screen lock and release it at once. Firefox exposes
  * `navigator.wakeLock` but rejects here, and a switch that could never work is worse than none.
  */
-export function probeWakeLock(wakeLock: WakeLockLike | undefined = globalThis.navigator?.wakeLock): Promise<boolean> {
-  if (probe) return probe;
-  probe = (async (): Promise<boolean> => {
-    if (!wakeLockSupported() || !wakeLock) return false;
-    try {
-      const sentinel = await wakeLock.request("screen");
-      void sentinel.release().catch(() => undefined);
-      return true;
-    } catch {
-      return false;
-    }
-  })();
-  return probe;
+export function probeWakeLock(
+  wakeLock: WakeLockLike | undefined = globalThis.navigator?.wakeLock,
+  secure: boolean = globalThis.isSecureContext === true,
+): Promise<boolean> {
+  if (!secure || typeof wakeLock?.request !== "function") return Promise.resolve(false);
+  return wakeLock.request("screen").then((sentinel) => {
+    // The probe's own lock is let go at once; the composer takes a real one when it wants it.
+    void sentinel.release().catch(() => undefined);
+    return true;
+  }).catch(() => false);
 }
 
 /**
