@@ -235,6 +235,7 @@ try {
     console.log("PASS IME: a composing Enter (229 and isComposing) commits the preedit and sends nothing, and the composer is not left stuck");
 
     // 2g. Insert a path, and the recent list remembers it (B14).
+    await composerOpen(p);
     await p.textClick("Insert path");
     await p.eval(() => {
       const field = document.querySelector('input[aria-label="Path to insert"]');
@@ -255,11 +256,36 @@ try {
     assert.equal(sends().length, before, "the keyboard toggle is not a key press");
     console.log("PASS keyboard toggle: it only moves the focus, it never sends a key");
 
+    // 2h2. On this phone `auto` already means the input line: the mirror takes no key at all (B21).
+    before = sends().length;
+    const mirrorTyped = await p.eval(() => {
+      const mirror = document.querySelector(".xterm-helper-textarea");
+      if (!mirror) return "no mirror textarea";
+      mirror.focus();
+      for (const key of ["a", "Enter"]) {
+        mirror.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        mirror.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
+      }
+      return `focused:${document.activeElement === mirror}`;
+    });
+    await wait(300);
+    assert.equal(sends().length, before, `a phone's line mode sends nothing from the mirror (${mirrorTyped})`);
+    console.log("PASS input line mode (390×740, auto on a phone): the mirror takes no key; the composer is the only way in");
+
     // 2i. Input settings: the mode is stored per device and the sheet reports what this browser lacks (B21/B19).
     await p.textClick("Input settings");
     await p.until(() => !!document.querySelector('dialog[open] input[aria-label="Wheel speed"]'), "the input sheet", 4000);
     await p.textClick("Type in terminal", 'dialog[open] button');
     await p.until(() => localStorage.getItem("herdview.pref.s3.inputMode") === '"direct"', "direct stored", 4000);
+    // `direct` opens the mirror again: its textarea stops being read-only, which is what `line`
+    // mode had closed. (A real keystroke reaching Herdr is the older terminal-input case's job; a
+    // synthetic one cannot reproduce xterm's keyboard pipeline.)
+    await p.eval(() => document.querySelector("dialog[open]")?.close());
+    await wait(300);
+    assert.equal(await p.eval(() => document.querySelector(".xterm-helper-textarea")?.readOnly === false), true,
+      "direct mode hands the mirror the keyboard");
+    await p.textClick("Input settings");
+    await p.until(() => !!document.querySelector('dialog[open] input[aria-label="Wheel speed"]'), "the sheet", 4000);
     await p.textClick("Input line", 'dialog[open] button');
     await p.until(() => localStorage.getItem("herdview.pref.s3.inputMode") === '"line"', "line stored", 4000);
     // B19: the switch is offered only where a screen lock is really granted. This Firefox (152,
@@ -272,10 +298,24 @@ try {
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await p.until(() => localStorage.getItem("herdview.pref.s3.wheelSpeed") === "7", "wheel speed stored", 4000);
-    console.log("PASS input settings: input mode and wheel speed are stored per device; the wake-lock switch is offered because this browser grants one");
+    // …and `line` takes the keyboard back: the same key typed in the mirror now sends nothing.
+    await p.eval(() => document.querySelector("dialog[open]")?.close());
+    await wait(200);
+    before = sends().length;
+    await p.eval(() => {
+      const mirror = document.querySelector(".xterm-helper-textarea");
+      mirror.focus();
+      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "y", bubbles: true, cancelable: true }));
+    });
+    await wait(300);
+    assert.equal(sends().length, before, "line mode hands the keyboard back to the composer");
+    console.log("PASS input settings: the mode is stored per device and changes who owns the keyboard; the wheel speed is stored; the wake-lock switch is offered because this browser grants one");
 
     // 2j. The shortcut recorder takes a chord the page can have and refuses a browser one (B17).
+    await p.textClick("Input settings");
+    await p.until(() => !!document.querySelector("dialog[open]"), "the input sheet", 4000);
     await p.textClick("Edit shortcuts…");
+    await wait(150);
     await p.until(() => !!document.querySelector("dialog[open]") && document.querySelector("dialog[open]").textContent.includes("Next pane"), "the shortcuts sheet", 4000);
     await p.textClick("Record Next pane");
     await p.eval(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", ctrlKey: true, bubbles: true, cancelable: true })));
