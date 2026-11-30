@@ -498,7 +498,8 @@ export function mountXterm(
     if (act === next) return;
     act = next;
     term.options.disableStdin = !act;
-    term.options.cursorBlink = act;
+    // A27: a cursor blinks only while this view may be typed into, and then only if the device asked.
+    term.options.cursorBlink = act ? readCursorBlink() : false;
     if (act) {
       // The viewport may have resized while writes were disabled.
       controller?.resize(term.cols, term.rows);
@@ -563,8 +564,10 @@ export function mountXterm(
     find,
     focus: () => { if (act) term.focus(); },
     applyReading() {
-      applyReading(term, { cursor: true });
-      // xterm re-measures its cells on a font change; the fit must follow so the grid stays in the version.
+      // The mirror takes the blink preference; on the live grid a blinking cursor means "you may type",
+      // so it follows the scope and only then the preference.
+      applyReading(term, { cursor: true, blink: act });
+      // xterm re-measures its cells on a font change; the fit must follow so the grid stays in the viewport.
       try { fit.fit(); } catch { /* a transient layout still catches up on the observer */ }
     },
     setFontSize(size) {
