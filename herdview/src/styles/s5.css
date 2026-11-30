@@ -1,0 +1,176 @@
+/* Slice S5 workbench styles: pinned/background rows, the tab strip, drop previews and the desktop
+ * status line. Loaded only by the S5 components, so the base workbench sheet stays untouched. */
+
+.hv-s5-statusbar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid var(--aui-border);
+  background: var(--hv-rail);
+  padding: 0.25rem 0.75rem;
+  font-size: 11px;
+  color: var(--aui-muted);
+}
+
+.hv-s5-statusbar-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--aui-ink);
+}
+
+.hv-s5-statusbar-sep {
+  opacity: 0.5;
+}
+
+.hv-s5-statusbar-event {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A tab strip that scrolls instead of shrinking its tabs (C12). */
+.hv-s5-tabstrip {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--aui-border);
+  background: var(--hv-rail);
+  padding: 0.25rem 0.5rem;
+}
+
+.hv-s5-tabstrip-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 14rem;
+  border: 1px solid transparent;
+  border-radius: var(--aui-radius-sm);
+  padding: 0.15rem 0.45rem;
+  font-size: 12px;
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+.hv-s5-tabstrip-tab[aria-selected="true"] {
+  border-color: var(--aui-border-strong);
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-s5-tabstrip-tab[data-droptarget="true"] {
+  border-color: var(--aui-primary);
+  outline: 2px dashed var(--aui-primary);
+  outline-offset: -2px;
+}
+
+.hv-s5-tabstrip-tab[data-dragging="true"] {
+  opacity: 0.55;
+}
+
+/* Drop preview while a pane is dragged beside another (C13). */
+.hv-s5-dropzone {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  border: 2px dashed var(--aui-primary);
+  background: color-mix(in srgb, var(--aui-primary) 14%, transparent);
+  border-radius: var(--aui-radius-sm);
+}
+
+.hv-s5-dropzone[data-edge="right"] { inset: 0 0 0 50%; }
+.hv-s5-dropzone[data-edge="down"] { inset: 50% 0 0 0; }
+.hv-s5-dropzone[data-edge="tab"] { inset: 0; }
+
+.hv-s5-pane-dragging {
+  outline: 1px dashed var(--aui-primary);
+  outline-offset: -2px;
+}
+
+/* Rows the device marked (D02 pinned, D16 background) without touching the tree component. */
+.hv-s5-row-badge {
+  margin-left: 0.25rem;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--aui-muted);
+}
+
+.hv-s5-grouped-workspace > ul {
+  margin-left: 0.5rem;
+  border-left: 1px dashed var(--aui-border-strong);
+}
+
+.hv-s5-divider {
+  position: absolute;
+  z-index: 30;
+  background: transparent;
+}
+
+.hv-s5-divider[data-direction="right"] {
+  width: 9px;
+  cursor: col-resize;
+  transform: translateX(-50%);
+}
+
+.hv-s5-divider[data-direction="down"] {
+  height: 9px;
+  cursor: row-resize;
+  transform: translateY(-50%);
+}
+
+.hv-s5-divider:hover,
+.hv-s5-divider:focus-visible {
+  background: color-mix(in srgb, var(--aui-primary) 35%, transparent);
+}
+
+.hv-s5-divider-hint {
+  position: absolute;
+  z-index: 31;
+  pointer-events: none;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  padding: 0.05rem 0.35rem;
+  font-size: 10px;
+  color: var(--aui-ink);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+}
+
+/* Pane peek card (D03) reuses the hover-card surface; only the console-like body is styled here. */
+.hv-s5-peek-body {
+  max-height: 12rem;
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--aui-font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre;
+  color: var(--aui-ink);
+}
+
+.hv-s5-peek-note {
+  margin: 0.25rem 0 0;
+  font-size: 11px;
+  color: var(--aui-muted);
+}
+
+/* Recent-folder chips in the New terminal/workspace dialog (C05). */
+.hv-s5-chips button {
+  min-width: 0;
+  max-width: 12rem;
+  color: var(--aui-muted);
+}
+
+.hv-s5-chips button:hover:not(:disabled) {
+  color: var(--aui-ink);
+}
+
+.hv-s5-tabstrip-error {
+  word-break: break-word;
+}

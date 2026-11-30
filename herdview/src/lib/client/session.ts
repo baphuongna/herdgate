@@ -84,6 +84,10 @@ export interface SessionState {
   events: SessionEventRecord[];
   notices: SessionNotice[];
   log: string[];
+  /** The pane Herdr focused last, as the inventory reports it (`focused_pane_id` / hc's `focused`). */
+  focusedKey: string | null;
+  /** Pane id → the reason Herdr gave for not restoring it after a restart (`PaneInfo.restore_error`). */
+  restoreErrors: Record<string, string>;
 }
 
 const BACKENDS = ["hc", "tui"] as const;
@@ -120,6 +124,22 @@ const tuiInventory = (value: unknown) => {
   return inventoryRows(snapshot?.panes, "pane_id") ? value : null;
 };
 const RPC_DEADLINE_MS = 15_000; // both adapters normally answer/timeout within 10s
+
+/** `session.snapshot` panes Herdr did not restore, with its own reason (`PaneInfo.restore_error`, protocol 22). */
+function restoreErrorsOf(raw: unknown): Record<string, string> {
+  const root = inventoryObject(raw);
+  const snapshot = root && ("snapshot" in root ? inventoryObject(root.snapshot) : root);
+  const panes = snapshot?.["panes"];
+  const out: Record<string, string> = {};
+  if (!Array.isArray(panes)) return out;
+  for (const pane of panes) {
+    const row = inventoryObject(pane);
+    const id = row?.["pane_id"];
+    const reason = row?.["restore_error"];
+    if (typeof id === "string" && typeof reason === "string" && reason) out[id] = reason;
+  }
+  return out;
+}
 const encoder = new TextEncoder();
 export const COMPOSER_LIMIT_BYTES = 32 * 1024;
 
@@ -168,6 +188,8 @@ export class Session {
     events: [],
     notices: [],
     log: [],
+    focusedKey: null,
+    restoreErrors: {},
   };
   #listeners = new Set<() => void>();
   #transport: Transport | null = null;
@@ -323,6 +345,8 @@ export class Session {
       layouts: [],
       selected: null,
       splitKey: null,
+      focusedKey: null,
+      restoreErrors: {},
       snapshotAt: null,
     });
     endStreams();
@@ -621,6 +645,9 @@ export class Session {
     }
 
     const validKeys = new Set(nextTerminals.map((t) => t.key));
+    // What the backend itself reports as focused, for "follow its focus" and for a restored window.
+    const focusedKey = tuiExtra?.focusedPaneId ? `tui:${tuiExtra.focusedPaneId}`
+      : nextTerminals.find((t) => t.backend === "hc" && t.focused)?.key ?? null;
     const selected = this.#state.selected && validKeys.has(this.#state.selected)
       ? this.#state.selected
       : (nextTerminals.find((t) => t.focused)?.key ?? nextTerminals[0]?.key ?? null);
@@ -637,10 +664,12 @@ export class Session {
       metaByKey: nextMeta,
       machines: hcExtra?.machines ?? (hcGone ? [] : this.#state.machines),
       workspaces: tuiExtra?.workspaces ?? (tuiGone ? [] : this.#state.workspaces),
+      restoreErrors: tuiRaw != null ? restoreErrorsOf(tuiRaw) : tuiGone ? {} : this.#state.restoreErrors,
       tabs: tuiExtra?.tabs ?? (tuiGone ? [] : this.#state.tabs),
       layouts: tuiExtra?.layouts ?? (tuiGone ? [] : this.#state.layouts),
       selected,
       splitKey,
+      focusedKey,
       snapshotAt: hcRaw != null || tuiRaw != null || !this.#staleBackends.size ? now : this.#state.snapshotAt,
       notices: freshNotices.length > 0 ? [...freshNotices, ...this.#state.notices].slice(0, 6) : this.#state.notices,
     });
@@ -866,6 +895,113 @@ export class Session {
       await this.rpc("hc", "terminal.kill", { terminal: terminal.id });
     }
     if (generation === this.#generation) await this.#refreshBackend(terminal.backend);
+  }
+
+  // ---- S5: workspace, tab and pane arrangement (Herdr TUI only; herdr-core has no such layout) ----
+
+  #tuiGeneration(): number {
+    if (!this.canAct) throw new Error("A current snapshot and an interactive host connection are required.");
+    if (this.#state.inventory.tui === "unavailable" || this.#state.inventory.tui === "offline") throw new Error("The Herdr TUI session is not connected.");
+    return this.#generation;
+  }
+
+  /** Rename a workspace, tab or pane at its own level; herdr-core panes keep their label path. */
+  async renameLevel(target: { kind: "workspace" | "tab"; id: string }, label: string): Promise<void>;
+  async renameLevel(target: { kind: "pane"; terminal: Terminal }, label: string): Promise<void>;
+  async renameLevel(target: { kind: "workspace" | "tab"; id: string } | { kind: "pane"; terminal: Terminal }, label: string): Promise<void> {
+    const clean = label.trim();
+    if (!clean) return;
+    if (target.kind === "pane") return this.renameTerminal(target.terminal, clean);
+    const generation = this.#tuiGeneration();
+    if (target.kind === "workspace") await this.rpc("tui", "workspace.rename", { workspace_id: target.id, label: clean });
+    else await this.rpc("tui", "tab.rename", { tab_id: target.id, label: clean });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  async closeTuiTab(tabId: string): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "tab.close", { tab_id: tabId });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /** Without `closeGroup` Herdr keeps a workspace that still holds tabs and answers with an error. */
+  async closeTuiWorkspace(workspaceId: string, closeGroup = false): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "workspace.close", { workspace_id: workspaceId, close_group: closeGroup });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /** Herdr's own tab order (`tab.move insert_index`), not a device-local preference. */
+  async moveTuiTab(tabId: string, insertIndex: number): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "tab.move", { tab_id: tabId, insert_index: Math.max(0, Math.floor(insertIndex)) });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  async moveTuiWorkspace(workspaceId: string, insertIndex: number): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "workspace.move", { workspace_id: workspaceId, insert_index: Math.max(0, Math.floor(insertIndex)) });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /** Move a pane beside another of its tab (C13); `focus: false` leaves the reader where it was. */
+  async moveTuiPane(paneId: string, targetPaneId: string, split: "right" | "down"): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "pane.move", {
+      pane_id: paneId,
+      focus: false,
+      destination: { type: "tab", tab_id: this.#state.terminals.find((item) => item.key === `tui:${targetPaneId}`)?.tabId ?? "", target_pane_id: targetPaneId, split },
+    });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  async swapTuiPanes(paneId: string, otherPaneId: string): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "pane.swap", { source_pane_id: paneId, target_pane_id: otherPaneId });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  async zoomTuiPane(paneId: string, mode: "toggle" | "on" | "off" = "toggle"): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "pane.zoom", { pane_id: paneId, mode });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /** The ratio a divider drag asks for; `path` is the split's address inside the tab's layout. */
+  async setSplitRatio(tabId: string, path: readonly boolean[], ratio: number): Promise<void> {
+    const generation = this.#tuiGeneration();
+    await this.rpc("tui", "layout.set_split_ratio", { tab_id: tabId, path: [...path], ratio: Math.max(0.1, Math.min(0.9, ratio)) });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /** `worktree.list` is read-only; the branch/group rows of the tree come from it. */
+  async listWorktrees(): Promise<unknown> {
+    if (this.#state.status !== "online" || !this.#state.hello) throw new Error("Adapter not connected");
+    return this.rpc("tui", "worktree.list", {});
+  }
+
+  async createTuiWorktree(options: { label?: string; branch?: string; base?: string; path?: string; workspaceId?: string }): Promise<void> {
+    const generation = this.#tuiGeneration();
+    const label = options.label?.trim();
+    const branch = options.branch?.trim();
+    const base = options.base?.trim();
+    const path = options.path?.trim();
+    const result = await this.rpc("tui", "worktree.create", {
+      focus: false,
+      ...(label ? { label } : {}),
+      ...(branch ? { branch } : {}),
+      ...(base ? { base } : {}),
+      ...(path ? { path } : {}),
+      ...(options.workspaceId ? { workspace_id: options.workspaceId } : {}),
+    });
+    const record = typeof result === "object" && result !== null ? result as Record<string, unknown> : null;
+    const workspaceId = typeof record?.["workspace_id"] === "string" ? record["workspace_id"] as string : undefined;
+    if (generation !== this.#generation) return;
+    await this.#refreshBackend("tui");
+    const root = record && typeof record["root_pane"] === "object" ? record["root_pane"] as Record<string, unknown> : null;
+    const paneId = typeof root?.["pane_id"] === "string" ? root["pane_id"] as string : undefined;
+    if (generation === this.#generation && paneId && this.terminal(`tui:${paneId}`)) this.select(`tui:${paneId}`);
+    else if (generation === this.#generation && workspaceId) this.#log(`worktree created (${workspaceId})`);
   }
 }
 

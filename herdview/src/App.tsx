@@ -21,6 +21,7 @@ import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { TerminalPane } from "@/components/TerminalPane";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { WorkspaceTree } from "@/components/WorkspaceTree";
+import { StatusBar } from "@/components/workbench-ops/StatusBar";
 import { backendOnline } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
@@ -321,6 +322,7 @@ export function App() {
           )}
           <span>{terminals.length} panes · {state.workspaces.length} workspaces</span>
           {state.lastEvent && <span className="truncate">· {state.lastEvent.backend}: {state.lastEvent.type}</span>}
+          <StatusBar waiting={roster.waitingKeys.size} />
           <span className="ml-auto hidden xl:inline">frame ≤ 256 KB · 60 msg/s</span>
         </footer>
       )}

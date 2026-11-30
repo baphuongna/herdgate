@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  BellOff,
   Bot,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -9,13 +13,20 @@ import {
   Folder,
   FolderOpen,
   FolderTree,
+  GitBranch,
   Layers,
+  LocateFixed,
+  Lock,
+  Maximize2,
+  Pin,
   Plus,
   RefreshCw,
   Rows2,
   Search,
   Terminal as TerminalIcon,
   Trash2,
+  Unlock,
+  X as XIcon,
 } from "lucide-react";
 import { Badge, type BadgeTone } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
@@ -45,10 +56,17 @@ import { Tooltip } from "@confluence/components/tooltip/index";
 import "@confluence/components/tooltip/index.css";
 import { TreeView, type TreeNode as CatalogTreeNode } from "@confluence/components/tree-view/index";
 import "@confluence/components/tree-view/index.css";
-import { displayTitle, type Status, type Terminal, type TerminalMeta, type TreeNode } from "@/lib/model";
+import { displayTitle, type Status, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
 import { session, useSession } from "@/lib/client/session";
-import { backendOnline } from "@/components/workbench/availability";
+import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
+import { backendOnline, opAvailable } from "@/components/workbench/availability";
+import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
+import { PREFS, branchesOn, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
+import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
+import { setPref } from "@/lib/client/prefs";
+import { groupByRepository, orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
+import "@/styles/s5.css";
 
 type TreeFilter = "all" | "working" | "blocked" | "hc" | "tui";
 type TreeMode = "sessions" | "layout";
@@ -71,6 +89,32 @@ function statusBadge(status: Status | null | undefined, focused?: boolean): Reac
   );
 }
 
+const PinIcon = Pin;
+
+/** How many panes under a tab carry a device mute (C15); 0 draws nothing. */
+function mutedPanes(kids: readonly CatalogTreeNode[], muted: readonly string[]): number {
+  const marks = new Set(muted);
+  return kids.filter((kid) => marks.has(kid.id)).length;
+}
+
+/** The branch line a Herdr workspace row carries in S5 (D13). */
+function branchLine(branch: string | null): ReactNode {
+  return branch ? (
+    <span className="hv-s5-row-badge" data-testid="s5-branch" title={`git branch: ${branch}`}>
+      {branch}
+    </span>
+  ) : null;
+}
+
+/** A pane Herdr did not restore after a restart: shown with Herdr's own reason, never opened. */
+function notRestored(reason: string): ReactNode {
+  return (
+    <span className="hv-s5-row-badge" data-testid="s5-not-restored" title={reason} style={{ color: "var(--aui-danger)" }}>
+      not restored: {reason}
+    </span>
+  );
+}
+
 function collectBranchIds(nodes: readonly CatalogTreeNode[]): string[] {
   const out: string[] = [];
   const walk = (list: readonly CatalogTreeNode[]): void => {
@@ -87,7 +131,7 @@ function collectBranchIds(nodes: readonly CatalogTreeNode[]): string[] {
 
 export function WorkspaceTree({ onPicked, compact = false, visible = true, waitingKeys }: { onPicked?: () => void; compact?: boolean; visible?: boolean; waitingKeys: ReadonlySet<string> }) {
   const state = useSession();
-  const { tree, hcDocTree, selected, splitKey, status, snapshotAt, terminals, metaByKey, inventory } = state;
+  const { tree, hcDocTree, selected, splitKey, status, snapshotAt, terminals, metaByKey, inventory, restoreErrors } = state;
   const canAct = session.canAct;
 
   const [query, setQuery] = useState("");
@@ -104,6 +148,48 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const surface = useRef<HTMLElement>(null);
   const actionsButton = useRef<HTMLButtonElement>(null);
   const renameInput = useRef<HTMLInputElement>(null);
+
+  // ---- S5: this device's own marks (order, pins, background, mutes) and Herdr's worktree rows ----
+  const pinned = readList(PREFS.pinned);
+  const background = readList(PREFS.background);
+  const muted = readList(PREFS.muted);
+  const locked = readList(PREFS.locked);
+  const savedOrder = readList(PREFS.workspaceOrder);
+  const [levelRename, setLevelRename] = useState<{ kind: "workspace" | "tab"; id: string; label: string } | null>(null);
+  const [levelValue, setLevelValue] = useState("");
+  const [closeLevel, setCloseLevel] = useState<{ kind: "tab" | "workspace"; id: string; label: string; panes: number; tabs: number; agents: number } | null>(null);
+  const [marksVersion, setMarksVersion] = useState(0);
+  const [moveSource, setMoveSource] = useState<Terminal | null>(null);
+  const [peekKey, setPeekKey] = useState<string | null>(null);
+  const levelInput = useRef<HTMLInputElement>(null);
+  const tuiOnline = backendOnline(state, "tui");
+  const mark = (): void => setMarksVersion((version) => version + 1);
+  void marksVersion;
+
+  // D13: `worktree.list` is a read, but it is only issued when the operator asks for branch
+  // lines, so a read-only connection is not polled for them on every load.
+  const [branchLines, setBranchLines] = useState(branchesOn);
+  // The fetch itself lives in `workbench/worktreeCache`, shared with the status bar.
+  const worktrees = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
+  useEffect(() => {
+    if (!branchLines || !tuiOnline || state.status !== "online") { forgetWorktrees(); return; }
+    worktreesFor(state.snapshotAt);
+  }, [branchLines, tuiOnline, state.status, state.snapshotAt, worktrees]);
+
+  // C22: remember the pane this window shows; `workbench-ops/LastPane` restores it on reload.
+  useEffect(() => {
+    if (!selected) return;
+    const terminal = state.terminals.find((item) => item.key === selected);
+    if (!terminal || state.inventory[terminal.backend] !== "current") return;
+    rememberPane(windowNameOf(), selected);
+  }, [selected, state.terminals, state.inventory]);
+
+  // D15 "Follow its focus": when the Herdr session moves its focused pane and the device opted in,
+  // open the same pane here. Only a confirmed inventory is followed (not `revalidating`).
+  useEffect(() => {
+    if (!followFocusOn() || !state.focusedKey || state.inventory.tui !== "current") return;
+    if (state.focusedKey !== state.selected) session.select(state.focusedKey);
+  }, [state.focusedKey, state.selected, state.inventory.tui, state.snapshotAt]);
 
   // AlertDialog keeps the confirmation open on rejection. Other callers receive a handled failure.
   const mutate = async (verb: string, run: () => Promise<unknown>, inDialog = false): Promise<void> => {
@@ -206,8 +292,14 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             meta: (
               <span className="inline-flex items-center gap-1">
                 {isSplit && <Badge size="sm" tone="purple">split</Badge>}
-                {term.status?.state === "blocked" && !waitingKeys.has(term.key)
-                  ? <Badge size="sm">{inventory[term.backend] === "revalidating" ? "Re-checking" : inventory[term.backend] === "pending" ? "Syncing" : "Unavailable"}</Badge> : statusBadge(term.status, term.focused)}
+                {restoreErrors[term.id]
+                  ? notRestored(restoreErrors[term.id]!)
+                  : term.status?.state === "blocked" && !waitingKeys.has(term.key)
+                    ? <Badge size="sm">{inventory[term.backend] === "revalidating" ? "Re-checking" : inventory[term.backend] === "pending" ? "Syncing" : "Unavailable"}</Badge>
+                    : statusBadge(term.status, term.focused)}
+                {pinned.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-pinned">pinned</span>}
+                {locked.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-locked" title="Locked on this device">locked</span>}
+                {muted.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-muted" title="Alerts muted on this device">muted</span>}
               </span>
             ),
           });
@@ -219,6 +311,8 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
 
         const isHcRoot = node.id === "hc";
         const isWorkspace = node.id.startsWith("ws:");
+        const isTab = node.id.startsWith("tab:");
+        const branch = isWorkspace ? branchOf(node.id.slice(3), worktrees) : null;
         result.push({
           id: node.id,
           label: node.label,
@@ -244,6 +338,9 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             : {}),
           meta: (
             <span className="inline-flex items-center gap-1 text-[11px] text-(--aui-muted)">
+              {pinned.includes(node.id) && <span className="hv-s5-row-badge" data-testid="s5-pinned">pinned</span>}
+              {isTab && mutedPanes(kids, muted) > 0 && <span className="hv-s5-row-badge" title="Panes with alerts muted on this device">muted {mutedPanes(kids, muted)}</span>}
+              {branch && branchLine(branch)}
               {kids.length > 0 ? kids.length : "0"}
             </span>
           ),
@@ -253,8 +350,16 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       return result;
     };
 
-    return decorate(tree);
-  }, [tree, hcDocTree, mode, query, filter, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory]);
+    // C11 order (device-local), D02 pins first, D16 background workspaces split into their own branch.
+    const ordered = orderWithPins(decorate(tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
+    const orderedById = new Map<string, CatalogTreeNode>(ordered.map((node) => [node.id, node]));
+    const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
+      .map((id) => orderedById.get(id))
+      .filter((node): node is CatalogTreeNode => node !== undefined);
+    // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
+    const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
+    return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
+  }, [tree, hcDocTree, mode, query, filter, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors]);
 
   const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
   const expanded = useMemo(
@@ -287,28 +392,113 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     setDialogError(null);
   };
 
-  const nodeActions = (nodeId: string, opener?: HTMLElement): ContextMenuItem[] => {
-    if (nodeId.startsWith("ws:") && canAct && backendOnline(state, "tui")) {
-      const wsId = nodeId.slice(3);
-      return [
-        {
+  /** Workspace and tab rows: rename/close at their own level, pins, and the device's own order. */
+  const levelActions = (nodeId: string, opener?: HTMLElement): ContextMenuItem[] => {
+    const isWorkspace = nodeId.startsWith("ws:");
+    const isTab = nodeId.startsWith("tab:");
+    if (!isWorkspace && !isTab) return [];
+    const id = nodeId.slice(isWorkspace ? 3 : 4);
+    const row = isWorkspace
+      ? state.workspaces.find((item) => item.id === id)
+      : state.tabs.find((item) => item.id === id);
+    if (!row) return [];
+    const label = row.label;
+    const writeOk = canAct && tuiOnline;
+    const items: ContextMenuItem[] = [];
+    if (writeOk) {
+      items.push({
+        label: "Rename…",
+        icon: <Edit3 className="size-3.5" aria-hidden="true" />,
+        disabled: busy,
+        onSelect: () => {
+          rememberOpener(opener);
+          setLevelRename({ kind: isWorkspace ? "workspace" : "tab", id, label });
+          setLevelValue(label);
+        },
+      });
+      if (isWorkspace) {
+        items.push({
           label: "New tab in workspace",
           icon: <Plus className="size-3.5" aria-hidden="true" />,
           disabled: busy,
           onSelect: () => {
             void mutate("create tab", () => {
-              if (!backendOnline(session.state, "tui") || !session.state.workspaces.some((ws) => ws.id === wsId)) throw new Error("This workspace is no longer available.");
-              return session.createTuiTab(wsId, "shell");
+              if (!backendOnline(session.state, "tui") || !session.state.workspaces.some((ws) => ws.id === id)) throw new Error("This workspace is no longer available.");
+              return session.createTuiTab(id, "shell");
             }).catch(() => {});
+          },
+        });
+      }
+      items.push({
+        label: isWorkspace ? "Close workspace…" : "Close tab…",
+        divider: true,
+        danger: true,
+        icon: <Trash2 className="size-3.5" aria-hidden="true" />,
+        disabled: busy,
+        onSelect: () => {
+          rememberOpener(opener);
+          const panes = isWorkspace
+            ? state.terminals.filter((term) => term.backend === "tui" && term.workspaceId === id)
+            : state.terminals.filter((term) => term.backend === "tui" && term.tabId === id);
+          setCloseLevel({
+            kind: isWorkspace ? "workspace" : "tab",
+            id,
+            label,
+            panes: panes.length,
+            tabs: isWorkspace ? state.tabs.filter((tab) => tab.workspaceId === id).length : 1,
+            agents: panes.filter((term) => term.status?.state === "working" || term.status?.state === "blocked").length,
+          });
+        },
+      });
+    }
+    // Device-local: a pin is this browser's mark, so it is offered without scope `act`.
+    const markId = isWorkspace ? nodeId : nodeId;
+    items.push({
+      label: pinned.includes(markId) ? "Unpin from this device" : "Pin on this device",
+      divider: items.length > 0,
+      icon: <PinIcon className="size-3.5" aria-hidden="true" />,
+      onSelect: () => { toggleIn(PREFS.pinned, markId); mark(); },
+    });
+    // A device-local order is this browser's own memory, like a pin; it is not a Herdr write.
+    if (isWorkspace) {
+      items.push(
+        {
+          label: background.includes(markId) ? "Show in the normal list" : "Move to background workspaces",
+          icon: <Layers className="size-3.5" aria-hidden="true" />,
+          onSelect: () => { toggleIn(PREFS.background, markId); mark(); },
+        },
+        {
+          label: "Move workspace up",
+          icon: <ArrowUp className="size-3.5" aria-hidden="true" />,
+          onSelect: () => {
+            const ids = state.workspaces.map((ws) => `ws:${ws.id}`);
+            writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, -1));
+            mark();
           },
         },
         {
-          label: "Refresh snapshot",
-          icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
-          onSelect: () => void session.refresh(),
+          label: "Move workspace down",
+          icon: <ArrowDown className="size-3.5" aria-hidden="true" />,
+          onSelect: () => {
+            const ids = state.workspaces.map((ws) => `ws:${ws.id}`);
+            writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, 1));
+            mark();
+          },
         },
-      ];
+      );
     }
+    items.push({
+      label: "Refresh snapshot",
+      divider: true,
+      icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
+      onSelect: () => void session.refresh(),
+    });
+    return items;
+  };
+
+  const nodeActions = (nodeId: string, opener?: HTMLElement): ContextMenuItem[] => {
+    const level = levelActions(nodeId, opener);
+    if (level.length > 0) return level;
 
     const term = terminalByKey.get(nodeId);
     if (!term) return [];
@@ -377,6 +567,60 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         },
       });
     }
+
+    // C13/C14: moving, swapping and zooming a pane beyond another of its own tab (Herdr only).
+    if (term.backend === "tui" && term.tabId && opAvailable(state, "pane.move", canAct, "tui") === "ok") {
+      const siblings = terminals.filter((other) => other.backend === "tui" && other.tabId === term.tabId && other.id !== term.id);
+      if (siblings.length > 0) {
+        items.push(
+          {
+            label: "Move beside another pane…",
+            divider: true,
+            icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
+            onSelect: () => { rememberOpener(opener); setMoveSource(term); },
+          },
+          ...siblings.slice(0, 6).map((other): ContextMenuItem => ({
+            label: `Swap with ${displayTitle(other, metaByKey[other.key])}`,
+            icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
+            disabled: busy,
+            onSelect: () => {
+              void mutate("swap panes", () => withLiveTerminal(term, () => session.swapTuiPanes(term.id, other.id))).catch(() => {});
+            },
+          })),
+        );
+      }
+    }
+    if (term.backend === "tui" && opAvailable(state, "pane.zoom", canAct, "tui") === "ok") {
+      const zoomed = state.layouts.find((layout) => layout.tabId === term.tabId)?.zoomed === true;
+      items.push({
+        label: zoomed ? "Restore split sizes" : "Zoom this pane",
+        icon: <Maximize2 className="size-3.5" aria-hidden="true" />,
+        disabled: busy,
+        onSelect: () => {
+          void mutate(zoomed ? "restore pane sizes" : "zoom pane", () => withLiveTerminal(term, () => session.zoomTuiPane(term.id, zoomed ? "off" : "on"))).catch(() => {});
+        },
+      });
+    }
+
+    // C15/D02: a lock or a mute is this device's own mark; neither reaches the backend.
+    items.push(
+      {
+        label: muted.includes(term.key) ? "Unmute alerts on this device" : "Mute alerts on this device",
+        divider: !canAct,
+        icon: <BellOff className="size-3.5" aria-hidden="true" />,
+        onSelect: () => { toggleIn(PREFS.muted, term.key); mark(); },
+      },
+      {
+        label: locked.includes(term.key) ? "Unlock this pane" : "Lock this pane",
+        icon: locked.includes(term.key) ? <Unlock className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />,
+        onSelect: () => { toggleIn(PREFS.locked, term.key); mark(); },
+      },
+      {
+        label: pinned.includes(term.key) ? "Unpin from this device" : "Pin on this device",
+        icon: <PinIcon className="size-3.5" aria-hidden="true" />,
+        onSelect: () => { toggleIn(PREFS.pinned, term.key); mark(); },
+      },
+    );
     return items;
   };
 
@@ -385,6 +629,18 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     return mode === "sessions" && row?.dataset.id ? nodeActions(row.dataset.id, row) : [];
   };
 
+  const saveLevelRename = () => {
+    if (!levelRename || !levelValue.trim() || inFlight.current) return;
+    void mutate(`rename ${levelRename.kind}`, () => session.renameLevel(levelRename.kind === "workspace" ? { kind: "workspace", id: levelRename.id } : { kind: "tab", id: levelRename.id }, levelValue), true)
+      .then(() => setLevelRename(null), () => {});
+  };
+
+  const movers = moveSource && moveSource.tabId
+    ? terminals.filter((other) => other.backend === "tui" && other.tabId === moveSource.tabId && other.id !== moveSource.id)
+    : [];
+
+  const peekTerminal = peekKey ? terminalByKey.get(peekKey) ?? null : null;
+
   const filterItems: ToggleGroupItem<TreeFilter>[] = [
     { value: "all", label: "All" },
     { value: "working", label: "Working" },
@@ -392,6 +648,8 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     { value: "hc", label: "hc" },
     { value: "tui", label: "tui" },
   ];
+
+  const followOn = followFocusOn();
 
   const modeOptions: SegmentOption<TreeMode>[] = [
     { value: "sessions", label: "Sessions" },
@@ -423,6 +681,26 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
               label="Collapse all"
               icon={<ChevronsDownUp className="size-3.5" aria-hidden="true" />}
               onClick={() => setCollapsedIds(new Set(allBranchIds))}
+            />
+          </Tooltip>
+          <Tooltip content={followOn ? "Stop following the Herdr TUI focus" : "Follow the Herdr TUI focus"}>
+            <IconButton
+              size="sm"
+              label={followOn ? "Stop following the Herdr TUI focus" : "Follow the Herdr TUI focus"}
+              aria-pressed={followOn}
+              icon={<LocateFixed className="size-3.5" aria-hidden="true" />}
+              onClick={() => { setPref(PREFS.followFocus, !followOn); mark(); }}
+              disabled={!tuiOnline}
+            />
+          </Tooltip>
+          <Tooltip content={branchLines ? "Hide the branch lines (no worktree.list read)" : "Show branch lines in the tree (reads worktree.list)"}>
+            <IconButton
+              size="sm"
+              label={branchLines ? "Hide branch lines" : "Show branch lines"}
+              aria-pressed={branchLines}
+              icon={<GitBranch className="size-3.5" aria-hidden="true" />}
+              onClick={() => { setPref(PREFS.branches, !branchLines); setBranchLines(!branchLines); }}
+              disabled={!tuiOnline}
             />
           </Tooltip>
           <Tooltip content="Refresh backends">
@@ -512,7 +790,13 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             />
           ) : (
             <ContextMenu items={buildContextMenu} aria-label="Workspace actions">
-              <div onKeyDownCapture={(event) => {
+              <div data-testid="s5-tree" onPointerOver={(event) => {
+                // D03: a hover card peeks at a Herdr pane through `pane.read` (read-only, no focus).
+                const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+                const id = row?.dataset.id;
+                if (!id || !id.startsWith("tui:")) return;
+                setPeekKey((current) => (current === id ? current : id));
+              }} onPointerLeave={() => setPeekKey(null)} onKeyDownCapture={(event) => {
                 if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation();
               }}>
                 <TreeView
@@ -533,6 +817,21 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           )}
         </div>
       </ScrollArea>
+
+      {peekTerminal && (
+        <div className="hv-s5-peek border-t border-(--aui-border) px-2 py-1.5" data-testid="s5-peek">
+          <div className="flex items-center gap-1 text-[11px]">
+            <span className="mr-auto truncate font-medium">{displayTitle(peekTerminal, metaByKey[peekTerminal.key])}</span>
+            <IconButton
+              size="sm"
+              label="Close pane peek"
+              icon={<XIcon className="size-3" aria-hidden="true" />}
+              onClick={() => setPeekKey(null)}
+            />
+          </div>
+          <PanePeek terminal={peekTerminal} />
+        </div>
+      )}
 
       <Dialog
         open={renameTarget !== null}
@@ -592,6 +891,137 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       >
         {dialogError && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
       </AlertDialog>
+
+      {/* C08: the same rename dialog, one level up for a workspace or a tab. */}
+      <Dialog
+        open={levelRename !== null}
+        initialFocus={levelInput}
+        onOpenChange={(open) => { if (!open && !inFlight.current) setLevelRename(null); }}
+        title={levelRename?.kind === "workspace" ? "Rename workspace" : "Rename tab"}
+        description={levelRename?.id}
+        size="sm"
+        className="hv-workbench-dialog"
+        closeButton={!busy}
+        closeOnBackdrop={!busy}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { if (!inFlight.current) setLevelRename(null); }}>Cancel</Button>
+            <Button variant="primary" size="sm" loading={busy} disabled={busy || !canAct || !levelValue.trim()} onClick={saveLevelRename}>Save</Button>
+          </div>
+        }
+      >
+        <TextField
+          ref={levelInput}
+          label="New label"
+          value={levelValue}
+          disabled={busy || !canAct}
+          onChange={(event) => setLevelValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            if (!event.repeat && canAct) saveLevelRename();
+          }}
+        />
+        {dialogError && <p role="alert" className="mt-2 wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
+      </Dialog>
+
+      {/* C09: closing a tab or a workspace asks with the count and any live agent it would stop. */}
+      <AlertDialog
+        open={closeLevel !== null}
+        onOpenChange={(open) => { if (!open) setCloseLevel(null); }}
+        className="hv-workbench-dialog"
+        title={closeLevel ? closePrompt(closeLevel.kind, { title: closeLevel.label, id: closeLevel.id, panes: closeLevel.panes, tabs: closeLevel.tabs, activeAgents: closeLevel.agents }).title : undefined}
+        description={closeLevel ? closePrompt(closeLevel.kind, { title: closeLevel.label, id: closeLevel.id, panes: closeLevel.panes, tabs: closeLevel.tabs, activeAgents: closeLevel.agents }).description : undefined}
+        onKeyDownCapture={(event) => {
+          if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        danger
+        confirmLabel={closeLevel?.kind === "workspace" ? "Close workspace" : "Close tab"}
+        onConfirm={async () => {
+          if (!closeLevel) return;
+          await mutate(closeLevel.kind === "workspace" ? "close workspace" : "close tab", () => (
+            closeLevel.kind === "workspace" ? session.closeTuiWorkspace(closeLevel.id, true) : session.closeTuiTab(closeLevel.id)
+          ), true);
+          setCloseLevel(null);
+        }}
+      >
+        {dialogError && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
+      </AlertDialog>
+
+      {/* C13: moving a pane beside another of its tab; the choice is the drop target. */}
+      <Dialog
+        open={moveSource !== null}
+        onOpenChange={(open) => { if (!open && !inFlight.current) setMoveSource(null); }}
+        title="Move pane beside another"
+        description={moveSource ? `${displayTitle(moveSource, metaByKey[moveSource.key])} (${moveSource.id})` : undefined}
+        size="sm"
+        className="hv-workbench-dialog"
+      >
+        {movers.length === 0 ? (
+          <p className="text-sm text-(--aui-muted)">This tab has no other pane to move beside. Split it first.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {movers.map((other) => (
+              <li key={other.key} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm">{displayTitle(other, metaByKey[other.key])}</span>
+                {(["right", "down"] as const).map((split) => (
+                  <Button
+                    key={split}
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy || !canAct}
+                    onClick={() => {
+                      if (!moveSource) return;
+                      void mutate("move pane", () => session.moveTuiPane(moveSource.id, other.id, split))
+                        .then(() => setMoveSource(null), () => {});
+                    }}
+                  >
+                    {split === "right" ? "Beside →" : "Below ↓"}
+                  </Button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+        {dialogError && <p role="alert" className="mt-2 wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
+      </Dialog>
     </section>
+  );
+}
+
+/**
+ * D03: a read-only peek at a Herdr pane's recent output. It rides the existing `pane.read`
+ * coordinator (`workbench-reads`), so it never opens a second read per pane and never writes:
+ * the peek goes away with the pointer and leaves the terminal and the focus untouched.
+ */
+function PanePeek({ terminal }: { terminal: Terminal }): ReactNode {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reads = paneReadsFor(session);
+
+  useEffect(() => {
+    if (terminal.backend !== "tui") return;
+    setText(null);
+    setError(null);
+    return reads.watch(terminal.id, {
+      source: "visible",
+      onRead: (result) => setText(paneText(result)),
+      onError: (reason) => setError(reason.message),
+    });
+  }, [terminal.id, terminal.backend, reads]);
+
+  if (terminal.backend !== "tui") {
+    return <p className="hv-s5-peek-note">herdr-core panes have a live stream: open the pane to read it.</p>;
+  }
+  const lines = (text ?? "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split("\n").slice(-12).join("\n");
+  return (
+    <>
+      {error ? <p role="status" className="hv-s5-peek-note">Peek unavailable: {error}</p> : null}
+      <pre className="hv-s5-peek-body" aria-label={`Recent output of ${terminal.id}`}>{lines || (error ? "" : "Reading the pane…")}</pre>
+      <p className="hv-s5-peek-note">Read-only peek: no input, resize or focus reaches the pane.</p>
+    </>
   );
 }

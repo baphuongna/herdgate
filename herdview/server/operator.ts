@@ -8,7 +8,15 @@ import { createBridge } from "./bridge.ts";
 const COOKIE = "__Host-herdview_operator";
 const METHODS = {
   hc: new Set(["terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys"]),
-  tui: new Set(["session.snapshot", "pane.read", "workspace.create", "tab.create", "pane.split", "pane.close", "pane.rename", "pane.send_text", "pane.send_keys", "pane.send_input", "agent.prompt"]),
+  // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
+  tui: new Set([
+    "session.snapshot", "pane.read", "pane.layout", "layout.export",
+    "workspace.create", "workspace.rename", "workspace.move", "workspace.close",
+    "tab.create", "tab.rename", "tab.move", "tab.close",
+    "pane.split", "pane.swap", "pane.move", "pane.zoom", "pane.rename", "pane.resize", "pane.close",
+    "layout.set_split_ratio",
+    "pane.send_text", "pane.send_keys", "pane.send_input", "agent.prompt",
+  ]),
 };
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
 const HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herdview · Terminal</title><style>body{color-scheme:dark;background:#12100e;color:#f2ebdf;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100dvh}main{box-sizing:border-box;width:min(calc(100% - 32px),420px);padding:24px;background:#211e1a;border:1px solid #3e3830;border-radius:12px}h1{font-size:22px;margin:0}p{color:#c1b6a6}label{display:block;margin-bottom:6px}input,button{box-sizing:border-box;width:100%;border-radius:6px;padding:.65em;font:inherit}input{background:#12100e;border:1px solid #6b6258}button{margin-top:12px;background:#f0a830;color:#1b1407;border:0;font-weight:600}</style><main><h1>Herdview · Terminal</h1><p>Phiên điều khiển riêng. Lệnh chạy trên máy chủ đã kết nối.</p><form method="post" action="/__operator/login"><label for="pass">Mật khẩu điều khiển</label><input id="pass" name="password" type="text" required autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="96"><button type="submit">Mở Terminal</button></form></main></html>`;

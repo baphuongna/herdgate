@@ -136,3 +136,14 @@ test("vendor source remains plain text and nosniff, never falls back to the SPA"
   assert.equal(head.body.length, 0);
   assert.equal((await get("/herdview/vendor/catalog/missing")).status, 404);
 });
+
+test("The local bridge classifies every S5 layout method the operator allow-list names", async () => {
+  // Rule 3 of slice S5: a method the UI can call must be classified by the core (read/write) and be
+  // in a backend's method list. The operator's narrower allow-list is asserted in operator.test.ts.
+  const { classify } = await import("../src/lib/protocol/hv.ts");
+  const writes = ["workspace.rename", "workspace.move", "workspace.close", "tab.rename", "tab.move", "tab.close", "pane.move", "pane.swap", "pane.zoom", "pane.rename", "layout.set_split_ratio", "worktree.create", "worktree.open"];
+  for (const method of writes) assert.equal(classify("tui", method), "write", method);
+  for (const method of ["worktree.list", "pane.layout", "layout.export"]) assert.equal(classify("tui", method), "read", method);
+  // herdr-core has no workspace/tab/layout surface at all: the same names are unknown there.
+  for (const method of writes) assert.equal(classify("hc", method), "unknown", method);
+});
