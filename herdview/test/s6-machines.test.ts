@@ -21,6 +21,7 @@ import { savedDevice, savedGates, savedHosts } from "../src/lib/client/cloudHost
 import { CloudDevice, type CredentialStorage } from "../src/lib/client/cloudCredentials.ts";
 import type { SessionState } from "../src/lib/client/session.ts";
 import type { Terminal } from "../src/lib/model.ts";
+import { creationTargets } from "../src/components/workbench/availability.ts";
 
 const GATE = "wss://gate.example/v1/device/ws";
 
@@ -287,4 +288,22 @@ test("saved hosts come from the credential storage as metadata only, with their 
     JSON.stringify({ gate: GATE, id: "legacy", roomId: "room-3", name: "Old PC", secret: "secret-value-three" }));
   assert.equal(savedHosts(box).find((host) => host.deviceId === "legacy")?.scope, "read");
   assert.deepEqual(savedHosts(null), []);
+});
+
+test("E13: the saved default orders the New terminal choices without inventing one", () => {
+  // `defaultFor` is mirrored here over `creationTargets`' real output, so a preferred backend the host
+  // is not reporting never wins: the dialog falls back to what is actually offerable.
+  const targets = (hc: boolean, tui: boolean, workspaces = 1): Array<"hc" | "tui-tab" | "tui-ws"> => {
+    const host = { status: "online", hello: { backends: [{ backend: "hc" as const, online: hc }, { backend: "tui" as const, online: tui }] } };
+    return creationTargets(host, workspaces) as Array<"hc" | "tui-tab" | "tui-ws">;
+  };
+  const pick = (list: Array<"hc" | "tui-tab" | "tui-ws">, preferred: "hc" | "tui" | null) =>
+    preferred === null ? list[0] : (preferred === "hc" ? ["hc"] as const : ["tui-tab", "tui-ws"] as const).find((t) => list.includes(t)) ?? list[0];
+  assert.equal(pick(targets(true, true), "hc"), "hc");
+  assert.equal(pick(targets(true, true), "tui"), "tui-tab");
+  assert.equal(pick(targets(true, true, 0), "tui"), "tui-ws", "no workspace: the TUI choice is a workspace");
+  assert.equal(pick(targets(false, true), "hc"), "tui-tab", "a preferred but offline backend never wins");
+  assert.equal(pick(targets(true, false), "tui"), "hc");
+  assert.equal(pick(targets(true, true), null), "hc", "no preference keeps the existing order");
+  assert.deepEqual(targets(false, false), []);
 });
