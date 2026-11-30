@@ -13,17 +13,32 @@
  * Session state is read here rather than passed in, which is why `App` needs no new props.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
-import { SettingsView } from "@/components/SettingsView";
 import {
-  applyPaneDeepLink, paneLink, parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
+  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, explorerWidthOf, paneLink, parseDeepLink, useBackLayer,
+  type SettingsSection,
 } from "@/lib/client/back-layers";
+import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
 import { useSession } from "@/lib/client/session";
 import "@/styles/s8.css";
 
 export const OPERATOR_BUILD = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
+
+/**
+ * The Settings page is a separate chunk: it is only reachable from the header button (or a
+ * `#settings` deep link), so a cold workbench load must not pay for it (checklist I13).
+ */
+const SettingsView = lazy(() => import("@/components/SettingsView").then((module) => ({ default: module.SettingsView })));
+
+/**
+ * Explorer width for `ResizablePanel.defaultSize`, read here so `App.tsx` needs one import for both
+ * the mount point and this value (the slice's two-line rule for `App.tsx`).
+ */
+export function explorerSize(): number {
+  return explorerWidthOf(getPref<number>(EXPLORER_WIDTH_KEY, EXPLORER_DEFAULT));
+}
 
 const PHONE = "(width < 768px)";
 
@@ -103,21 +118,18 @@ export function useSettingsRoute(): {
   const [section, setSection] = useState<SettingsSection | null>(initial?.kind === "settings" ? initial.section : null);
   const [open, setOpen] = useState(initial?.kind === "settings");
 
+  // Neither opening nor closing rewrites the *current* entry's URL: the page's history entry is the
+  // one `useBackLayer` pushes, and `SettingsView` writes the section into that entry. Rewriting the
+  // entry that existed before the page opened would make the layer's own `history.back()` land on
+  // the same `#settings` URL again, which re-opens the page it just closed.
   const closeSettings = useCallback(() => {
     setOpen(false);
     setSection(null);
-    if (typeof history !== "undefined" && location.hash.startsWith("#settings")) {
-      history.replaceState(history.state, "", location.pathname + location.search);
-    }
   }, []);
 
   const openSettings = useCallback((next: SettingsSection | null = null) => {
     setSection(next ?? null);
     setOpen(true);
-    if (typeof history !== "undefined") {
-      const hash = settingsLink(next ?? null);
-      if (location.hash !== hash) history.replaceState(history.state, "", hash);
-    }
   }, []);
 
   // A pasted `#settings/terminal`, the browser's forward button, or a shortcut all land here.
@@ -140,7 +152,16 @@ export function useSettingsRoute(): {
   return { open, section, openSettings, closeSettings };
 }
 
-export function BackLayers({ onThrow }: { onThrow?: () => void }) {
+/**
+ * The error page's own probe: Settings → About asks for this and the boundary (`main.tsx` wraps
+ * `<App />`) shows the error page; its Retry re-mounts the tree with this flag already cleared.
+ */
+function CrashProbe(): never {
+  throw new Error("Herdview test error from Settings → About");
+}
+
+export function BackLayers() {
+  const [crash, setCrash] = useState(false);
   const route = useSettingsRoute();
   const shell = useShell();
   const { t } = useT();
@@ -212,6 +233,8 @@ export function BackLayers({ onThrow }: { onThrow?: () => void }) {
         </button>
       )}
 
+      {crash && <CrashProbe />}
+
       {route.open && (
         <div
           className="hv-s8-layer"
@@ -221,15 +244,17 @@ export function BackLayers({ onThrow }: { onThrow?: () => void }) {
           aria-label={t("settings.title")}
           style={{ position: "fixed", inset: 0, zIndex: 60, background: "var(--hv-page)" }}
         >
-          <SettingsView
-            open={route.open}
+          <Suspense fallback={null}>
+            <SettingsView
+              open={route.open}
             onClose={route.closeSettings}
             section={route.section}
-            onSection={(next) => route.openSettings(next)}
-            onThrow={onThrow}
-            compact={compact}
-            onOpenWorkbench={route.closeSettings}
-          />
+              onSection={(next) => route.openSettings(next)}
+              onThrow={() => setCrash(true)}
+              compact={compact}
+              onOpenWorkbench={route.closeSettings}
+            />
+          </Suspense>
         </div>
       )}
     </>

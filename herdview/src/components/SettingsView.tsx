@@ -20,7 +20,7 @@ import { clearPref, getPref, prefKeys, setPref, subscribePrefs, type PrefValue }
 import {
   DENSITIES, DENSITY_KEY, EXPLORER_DEFAULT, EXPLORER_MAX, EXPLORER_MIN, SECTION_META, SETTINGS_SECTIONS, THEME_KEY,
   UI_SCALE_KEY, absoluteLink, applyChrome, explorerWidthOf, matchSections, parsePalette, readChrome, resolveTheme,
-  savePalette, settingsLink, uiScaleOf, useBackLayer,
+  savePalette, settingsLink, uiScaleOf,
   type Chrome, type Density, type SettingsSection, type ThemePref,
 } from "@/lib/client/back-layers";
 import { browserCredentialStorage, CloudDevice } from "@/lib/client/cloudCredentials";
@@ -98,8 +98,9 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   const [, bump] = useState(0);
   useEffect(() => subscribePrefs(() => bump((n) => n + 1)), []);
 
-  // One history entry for the page; the browser's Back closes it (D08).
-  useBackLayer(open, onClose);
+  // The page's own history entry belongs to the shell (`BackLayers`), which is the component that
+  // mounts and unmounts this page: a second entry here would push twice for one page and make the
+  // first browser Back only unwind half of it.
 
   // Keep the address bar in step with the open section, so the link is copyable (D12).
   useEffect(() => {
@@ -118,18 +119,17 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
     setMessage(null);
     onSection(next);
   }, [onSection]);
+  /**
+   * Leaving the page. The shell (`BackLayers`) owns the page's history entry and drops the
+   * `#settings` hash when it closes, so this only reports the intent — rewriting the URL here too
+   * would fight that owner and leave the hash behind (the page would reopen on the next popstate).
+   */
+  const close = useCallback(() => onClose(), [onClose]);
   /** In-page Back: a section returns to the index, the index leaves Settings. */
   const back = useCallback(() => {
     if (section !== null) go(null);
     else close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, go]);
-  const close = useCallback(() => {
-    if (typeof location !== "undefined" && location.hash.startsWith("#settings")) {
-      history.replaceState(history.state, "", location.pathname + location.search);
-    }
-    onClose();
-  }, [onClose]);
+  }, [section, go, close]);
 
   return (
     <div className="hv-s8-settings" data-compact={compact || undefined} data-testid="s8-settings" data-lang={lang}>

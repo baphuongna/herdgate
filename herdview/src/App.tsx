@@ -15,7 +15,6 @@ import "@confluence/components/resizable/index.css";
 import { SegmentedControl } from "@confluence/components/segmented-control/index";
 import "@confluence/components/segmented-control/index.css";
 import { CommandPalette, type AppView, type PaletteMode } from "@/components/CommandPalette";
-import { SettingsView } from "@/components/SettingsView";
 import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
 import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
@@ -27,19 +26,12 @@ import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { buildRoster } from "@/lib/client/roster";
-import { explorerWidthOf, parseDeepLink } from "@/lib/client/back-layers";
-import { getPref } from "@/lib/client/prefs";
-import { BackLayers } from "@/components/BackLayers";
+import { BackLayers, explorerSize } from "@/components/BackLayers";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = "(width < 768px)";
-
-/** Settings → About "Test the error page": throws once, so the boundary's Retry can prove recovery. */
-function CrashProbe(): ReactNode {
-  throw new Error("Herdview test error from Settings → About");
-}
 
 function transportTone(status: ReturnType<typeof useSession>["status"]): BadgeTone {
   if (status === "online") return "success";
@@ -68,7 +60,6 @@ export function App() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [palette, setPalette] = useState<PaletteMode | null>(null);
-  const [throwTest, setThrowTest] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
@@ -287,7 +278,7 @@ export function App() {
           ) : !compact && (
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
           ))}
-          <BackLayers onThrow={() => setThrowTest(true)} />
+          <BackLayers />
           <DropdownMenu
             align="end"
             aria-label="Herdview menu"
@@ -301,12 +292,11 @@ export function App() {
         </div>
       </header>
 
-      {throwTest && <CrashProbe />}
       <main ref={workbench} tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">
         <Suspense fallback={<ViewSkeleton />}>
           {view === "workspaces" ? (
             <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1" data-explorer-hidden={compact || !sidebarOpen || undefined}>
-              <ResizablePanel id="hv-explorer" defaultSize={explorerWidthOf(getPref<number>("s8.explorerWidth", 24))} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
+              <ResizablePanel id="hv-explorer" defaultSize={explorerSize()} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
                 <WorkspaceTree compact={compact} visible={!compact && sidebarOpen} waitingKeys={roster.waitingKeys} />
               </ResizablePanel>
               <ResizableHandle withHandle className="hv-explorer-handle" aria-label="Resize explorer sidebar" />
