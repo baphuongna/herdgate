@@ -37,13 +37,14 @@ function herdrFixture(scope) {
       { workspace_id: "w1", tab_id: "t1", pane_id: "p1", label: "First pane", focused: true, cwd: "/work/alpha", agent: "pi", agent_status: "working" },
       { workspace_id: "w1", tab_id: "t2", pane_id: "p2", label: "Second pane", cwd: "/work/beta" },
       { workspace_id: "w2", tab_id: "t3", pane_id: "p3", label: "Beta pane", cwd: "/work/beta" },
+      { workspace_id: "w1", tab_id: "t1", pane_id: "p4", label: "Sibling pane", cwd: "/work/alpha" },
     ],
     layouts: [{
       workspace_id: "w1", tab_id: "t1",
       area: { x: 0, y: 0, width: 100, height: 40 },
       panes: [
         { pane_id: "p1", focused: true, rect: { x: 0, y: 0, width: 60, height: 40 } },
-        { pane_id: "p9", rect: { x: 60, y: 0, width: 40, height: 40 } },
+        { pane_id: "p4", rect: { x: 60, y: 0, width: 40, height: 40 } },
       ],
     }],
   };
@@ -139,7 +140,7 @@ try {
       .join(" | "));
     assert.match(question, /Close workspace/i, question);
     assert.match(question, /agent is running|agents are running/, "the close question names the running agent");
-    assert.match(question, /2 panes/, question);
+    assert.match(question, /2 tabs and 3 panes/, question);
     await dialogButton(page, "Cancel");
     assert.equal(fixture.writes.some((write) => write.method === "workspace.close"), false, "cancel writes nothing");
 
@@ -186,6 +187,20 @@ try {
     fixture.focusMoves("p2");
     await page.until(() => document.querySelector("main")?.innerText.includes("Second pane"), "followed focus");
     await page.until(() => /Second pane/.test(document.querySelector('[data-testid="s5-statusbar"]')?.innerText ?? ""), "the status line names the followed pane");
+
+    // C13/C14: swapping and zooming a pane are Herdr writes, offered only where a sibling exists.
+    await menu(page, "First pane");
+    await item(page, "Swap with Sibling pane");
+    await until(() => fixture.writes.some((write) => write.method === "pane.swap"), 8000);
+    assert.deepEqual(fixture.writes.find((write) => write.method === "pane.swap").params, { source_pane_id: "p1", target_pane_id: "p4" });
+    // A write invalidates the inventory; the next Herdr call waits for it to be current again.
+    await page.until(() => [...document.querySelectorAll('[data-testid="s5-statusbar"] [title]')]
+      .some((node) => /tui current/.test(node.getAttribute("title") ?? "")), "the tui inventory is current again");
+    await page.until(() => !document.querySelector('[data-testid="s5-statusbar"]')?.innerText.includes("stale"), "not stale");
+    await menu(page, "First pane");
+    await item(page, "Zoom this pane");
+    await until(() => fixture.writes.some((write) => write.method === "pane.zoom"), 8000);
+    assert.deepEqual(fixture.writes.find((write) => write.method === "pane.zoom").params, { pane_id: "p1", mode: "on" });
 
     // C22: a named window remembers its pane and reopens it after a reload.
     assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s5.lastPane.tab-a")), JSON.stringify("tui:p2"));
