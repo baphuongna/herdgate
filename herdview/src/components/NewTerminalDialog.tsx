@@ -1,21 +1,24 @@
-import { useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Folder, FolderOpen, Plus } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
 import { Dialog } from "@confluence/components/dialog/index";
 import "@confluence/components/dialog/index.css";
 import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
-import { creationTargets, type CreationTarget } from "@/components/workbench/availability";
+import { creationTargets, opAvailable, type CreationTarget } from "@/components/workbench/availability";
+import { folderChoices, PREFS, pushRecent, readList, writeList } from "@/components/workbench/s5Prefs";
 import { session, useSession } from "@/lib/client/session";
+import "@/styles/s5.css";
 
 const LABEL: Record<CreationTarget, string> = {
   hc: "herdr-core terminal",
   "tui-tab": "Herdr TUI tab",
   "tui-ws": "Herdr TUI workspace",
+  "tui-worktree": "Herdr worktree",
 };
 const selectClass = "mt-1 block min-h-10 w-full rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) px-2 text-sm focus-visible:outline-2 focus-visible:outline-(--aui-focus)";
-const blank = { kind: null as CreationTarget | null, name: "", cwd: "", command: "", machine: "", workspaceId: "" };
+const blank = { kind: null as CreationTarget | null, name: "", cwd: "", command: "", machine: "", workspaceId: "", branch: "", base: "", path: "" };
 
 export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
   open: boolean;
@@ -23,19 +26,24 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
   onCreated?: () => void;
 }) {
   const state = useSession();
-  const { hello, status, machines, workspaces } = state;
+  const { hello, status, machines, workspaces, terminals, metaByKey } = state;
   const [draft, setDraft] = useState(blank);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const targets = creationTargets(state, workspaces.length);
+  const baseTargets = creationTargets(state, workspaces.length);
+  // C17: creating a worktree needs `worktree.create`; the tab list only offers it when it is answerable.
+  const targets = useMemo<CreationTarget[]>(
+    () => (opAvailable(state, "worktree.create", session.canAct, "tui") === "ok" ? [...baseTargets, "tui-worktree"] : baseTargets),
+    [baseTargets, state],
+  );
   const defaultTarget = targets[0];
   const kind = draft.kind ?? defaultTarget;
   const canAct = session.canAct;
   const defaultWorkspace = (workspaces.find((ws) => ws.focused) ?? workspaces[0])?.id ?? "";
   const workspaceId = draft.workspaceId || defaultWorkspace;
   const machine = draft.machine;
-  const missingWorkspace = kind === "tui-tab" && !workspaces.some((ws) => ws.id === workspaceId);
+  const missingWorkspace = (kind === "tui-tab" || kind === "tui-worktree") && !workspaces.some((ws) => ws.id === workspaceId);
   const missingMachine = kind === "hc" && !!machine && !machines.some((m) => m.id === machine);
   const unavailable = status !== "online" ? "Connect to a host before creating a terminal."
     : hello?.scope === "read" ? "This host connection is read only. Interactive access is required to create a terminal."
@@ -46,6 +54,8 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
     : !canAct ? "Creation is unavailable until the backend snapshot is current."
     : null;
   const shownTargets = kind && !targets.includes(kind) ? [kind, ...targets] : targets;
+  // C05: the folders this device opened before, then the working directories already open here.
+  const folders = useMemo(() => folderChoices(readList(PREFS.recentFolders), terminals, metaByKey), [terminals, metaByKey, open]);
 
   useEffect(() => {
     if (!open) {
@@ -57,14 +67,18 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
   }, [open, defaultTarget, defaultWorkspace]);
 
   const dismiss = () => { if (!inFlight.current) onOpenChange(false); };
+  const useFolder = (path: string) => {
+    setDraft((previous) => ({ ...previous, cwd: path }));
+    writeList(PREFS.recentFolders, pushRecent(readList(PREFS.recentFolders), path));
+  };
   const submit = async () => {
     if (!open || inFlight.current || unavailable || !kind) return;
     const live = session.state;
-    if (!session.canAct || !creationTargets(live, live.workspaces.length).includes(kind)) {
+    if (!session.canAct || !targets.includes(kind)) {
       setError("The selected backend is no longer available for creation.");
       return;
     }
-    if (kind === "tui-tab" && (!workspaceId || !live.workspaces.some((ws) => ws.id === workspaceId))) {
+    if ((kind === "tui-tab" || kind === "tui-worktree") && (!workspaceId || !live.workspaces.some((ws) => ws.id === workspaceId))) {
       setError("The selected workspace is no longer available.");
       return;
     }
@@ -82,7 +96,10 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
         await session.createTuiTab(workspaceId, draft.name || "shell", draft.cwd || undefined);
       } else if (kind === "tui-ws") {
         await session.createTuiWorkspace();
+      } else if (kind === "tui-worktree") {
+        await session.createTuiWorktree({ label: draft.name, branch: draft.branch, base: draft.base, path: draft.path, workspaceId });
       }
+      if (draft.cwd) writeList(PREFS.recentFolders, pushRecent(readList(PREFS.recentFolders), draft.cwd));
       onCreated?.();
       onOpenChange(false);
     } catch (err) {
@@ -92,6 +109,8 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
       setBusy(false);
     }
   };
+
+  const withFolder = kind === "tui-tab" || kind === "hc";
 
   return (
     <Dialog
@@ -131,7 +150,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
             {workspaces.length === 0 ? "No workspace is listed. Create a workspace before adding tabs." : "Creates a workspace in the connected Herdr TUI session."}
           </p>
         )}
-        {kind === "tui-tab" && (
+        {(kind === "tui-tab" || kind === "tui-worktree") && (
           <label className="font-medium">
             Workspace
             <select className={selectClass} disabled={busy || !canAct} value={workspaceId} onChange={(event) => setDraft({ ...draft, workspaceId: event.target.value })}>
@@ -139,6 +158,14 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
               {workspaces.map((ws) => <option key={ws.id} value={ws.id}>{ws.label}</option>)}
             </select>
           </label>
+        )}
+        {kind === "tui-worktree" && (
+          <>
+            <TextField label="Branch" optional placeholder="Leave empty to reuse the current branch" value={draft.branch} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, branch: event.target.value })} />
+            <TextField label="Base revision" optional placeholder="HEAD" value={draft.base} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, base: event.target.value })} />
+            <TextField label="Checkout path" optional placeholder="Herdr suggests a path under its worktree root" value={draft.path} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, path: event.target.value })} />
+            <p className="text-xs text-(--aui-muted)">Runs <code>git worktree add</code> on the Herdr host. The operator endpoint does not allow this.</p>
+          </>
         )}
         {(kind === "tui-tab" || kind === "hc") && (
           <>
@@ -158,6 +185,31 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
               <TextField label="Initial command" optional placeholder="Leave empty for an interactive shell" value={draft.command} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, command: event.target.value })} />
             )}
           </>
+        )}
+        {withFolder && folders.length > 0 && (
+          <div className="flex flex-col gap-1" data-testid="s5-recent-folders">
+            <span className="text-xs font-medium text-(--aui-muted)">Recent folders</span>
+            <div className="hv-s5-chips flex flex-wrap gap-1">
+              {folders.map((path) => (
+                <button
+                  key={path}
+                  type="button"
+                  className="inline-flex max-w-full items-center gap-1 rounded-(--aui-radius-sm) border border-(--aui-border) px-1.5 py-0.5 text-[11px] hover:border-(--aui-primary)"
+                  disabled={busy || !canAct}
+                  title={path}
+                  aria-label={`Use folder ${path}`}
+                  onClick={() => useFolder(path)}
+                >
+                  <FolderOpen className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{path.split(/[\\/]/).filter(Boolean).at(-1) ?? path}</span>
+                </button>
+              ))}
+            </div>
+            <p className="m-0 text-[11px] text-(--aui-muted)">
+              <Folder className="mr-1 inline size-3" aria-hidden="true" />
+              Only folders already open here or used before are listed: Herdr 0.9.5 and herdr-core expose no folder listing or creation method, so browsing is not offered.
+            </p>
+          </div>
         )}
         {unavailable && <p role="status" className="text-xs text-(--aui-muted)">{unavailable}</p>}
         {error && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{error}</p>}

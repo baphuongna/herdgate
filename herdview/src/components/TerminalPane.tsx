@@ -17,8 +17,8 @@ import type { Drafts } from "./terminal/shared";
 
 import { XtermView } from "./terminal/XtermView";
 import { TuiTerminalView } from "./terminal/TuiTerminalView";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, Columns2, Copy, Folder, Info, MoreHorizontal, RefreshCw, Pencil, Terminal as TerminalIcon, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftRight, BellOff, Columns2, Copy, Folder, Info, Lock, Maximize2, MoreHorizontal, RefreshCw, Pencil, Pin, Terminal as TerminalIcon, Unlock, X } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
 import { Button } from "@confluence/components/button/index";
@@ -31,6 +31,12 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@confluenc
 import { Tooltip } from "@confluence/components/tooltip/index";
 import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { opAvailable } from "@/components/workbench/availability";
+import { PREFS, readList, rememberPane, rememberedPane, toggleIn, windowNameOf } from "@/components/workbench/s5Prefs";
+import { restoredPane } from "@/components/workbench/s5";
+import { SplitDividers } from "@/components/workbench-ops/SplitDividers";
+import { TabStrip } from "@/components/workbench-ops/TabStrip";
+import "@/styles/s5.css";
 import { TextField } from "@confluence/components/text-field/index";
 import type { Hello } from "@/lib/protocol";
 import { errorText } from "./terminal/shared";
@@ -99,6 +105,11 @@ function SingleTerminalFrame({
   const closeLabel = terminal.backend === "hc" ? "Kill terminal" : "Close pane";
   const [confirmClose, setConfirmClose] = useState(false);
   const [rename, setRename] = useState<string | null>(null);
+  // Device-local marks (C15/D02): no backend call, so they are read straight from the store.
+  const [marks, setMarks] = useState(0);
+  void marks;
+  const muted = readList(PREFS.muted).includes(terminal.key);
+  const locked = readList(PREFS.locked).includes(terminal.key);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -183,6 +194,24 @@ function SingleTerminalFrame({
       onSelect: () => void runAction(() => session.refresh()),
     },
     ...(canAct ? [{ label: "Rename terminal…", icon: <Pencil size={14} aria-hidden="true" />, onSelect: () => { setActionError(null); setRename(title); } }] : []),
+    // S5: S5 marks are this device's own; the Herdr calls appear only when the method is answerable.
+    ...(terminal.backend === "tui" && opAvailable(session.state, "pane.zoom", canAct, "tui") === "ok"
+      ? [{
+          label: tabLayout?.zoomed ? "Restore split sizes" : "Zoom this pane",
+          icon: <Maximize2 className="size-3.5" aria-hidden="true" />,
+          onSelect: () => void runAction(() => session.zoomTuiPane(terminal.id, tabLayout?.zoomed ? "off" : "on")),
+        }]
+      : []),
+    {
+      label: muted ? "Unmute alerts on this device" : "Mute alerts on this device",
+      icon: <BellOff className="size-3.5" aria-hidden="true" />,
+      onSelect: () => { toggleIn(PREFS.muted, terminal.key); setMarks((version) => version + 1); },
+    },
+    {
+      label: locked ? "Unlock this pane" : "Lock this pane",
+      icon: locked ? <Unlock className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />,
+      onSelect: () => { toggleIn(PREFS.locked, terminal.key); setMarks((version) => version + 1); },
+    },
     ...(canAct && terminal.backend === "tui"
       ? [
           {
@@ -401,6 +430,8 @@ export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew
           {syncStatus === "syncing" ? "Synchronizing terminal inventory…" : "Terminal inventory is stale. Input is paused."}
         </div>
       )}
+      <RestorePane terminal={primary} />
+      <TabStrip />
       <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
         <ResizablePanel key={primary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
           <SingleTerminalFrame terminal={primary} slot="primary" {...frameProps} />
@@ -414,4 +445,26 @@ export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew
       </ResizablePanelGroup>
     </section>
   );
+}
+
+/**
+ * C22: after a reload a window reopens the pane it last showed — but only when the inventory is
+ * `current` and the pane still exists (`restoredPane`). A window named with `?w=` has its own key,
+ * so two windows never fight over one remembered pane.
+ */
+function RestorePane({ terminal }: { terminal: Terminal }): ReactNode {
+  const state = useSession();
+  const tried = useRef<string | null>(null);
+  useEffect(() => {
+    const name = windowNameOf();
+    const saved = rememberedPane(name);
+    const valid = state.terminals.map((item) => item.key);
+    const target = restoredPane(saved, valid, state.inventory[state.terminals.find((item) => item.key === saved)?.backend ?? "tui"]);
+    if (!target || tried.current === target) return;
+    tried.current = target;
+    if (state.selected !== target) session.select(target);
+  }, [state.selected, state.terminals, state.inventory]);
+  // The window's own key follows the pane the user actually looks at.
+  useEffect(() => { rememberPane(windowNameOf(), terminal.key); }, [terminal.key]);
+  return null;
 }
