@@ -11,15 +11,29 @@ import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
+import { clampFontSize, writeFontSize } from "@/lib/client/read-options";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import type { Hello } from "@/lib/protocol";
+import { ReadingTools, useReadingOptions } from "./ReadingTools";
 import { errorText } from "./shared";
+
+/** A18: two fingers moving apart or together scale the terminal font (half-pixel steps, clamped). */
+const spread = (touches: TouchList): number => {
+  const a = touches[0];
+  const b = touches[1];
+  if (!a || !b) return 0;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+};
 
 /** hc: live stream on xterm.js. */
 export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: { terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts }) {
   const ref = useRef<HTMLDivElement>(null);
   const focusTerminal = useRef<(() => void) | null>(null);
   const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
+  const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; fontSize(): number } | null>(null);
+  const reading = useReadingOptions();
+  const latest = useRef(reading);
+  latest.current = reading;
   const [ended, setEnded] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [inputError, setInputError] = useState<string | null>(null);
@@ -62,6 +76,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
         dispose = () => { stopScroll(); view.dispose(); };
         focusTerminal.current = view.focus;
         liveTerminal.current = view;
+        readingView.current = view;
         setFinder(view.find);
       }).catch((error) => {
         loading = false;
@@ -78,10 +93,48 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
       unsubscribe();
       focusTerminal.current = null;
       liveTerminal.current = null;
+      readingView.current = null;
       setFinder(null);
       dispose?.();
     };
   }, [backend, id, key, hello, retry]);
+
+  // A18/A19/A23/A27: a changed reading preference lands on the live xterm without a remount. Under
+  // `read` the view sends nothing back, so a font change cannot become a resize.
+  useLayoutEffect(() => {
+    readingView.current?.applyReading();
+    readingView.current?.setFontSize(reading.fontSize);
+  }, [reading.fontSize, reading.fontFamily, reading.lineHeight, reading.cursor, reading.screenReader, live]);
+
+  // A18: a pinch writes `s2.fontSize` for this device, for both the live grid and the mirror.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let start = 0;
+    let base = 0;
+    const onStart = (event: TouchEvent): void => {
+      start = event.touches.length === 2 ? spread(event.touches) : 0;
+      base = latest.current.fontSize;
+    };
+    const onMove = (event: TouchEvent): void => {
+      if (event.touches.length !== 2 || start <= 0) return;
+      const ratio = spread(event.touches) / start;
+      if (!Number.isFinite(ratio) || ratio <= 0) return;
+      const next = clampFontSize(base * ratio);
+      if (next !== latest.current.fontSize) writeFontSize(next);
+    };
+    const onEnd = (): void => { start = 0; };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
 
   if (hello && !hello.attachStreamIds) {
     return <EmptyState title="Live stream unavailable" text="Update the Herdview adapter on this host to enable live streams. Inventory and other actions are still available." />;
@@ -99,6 +152,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
         )}
         {live && (
           <span className="ml-auto flex items-center gap-2">
+            <ReadingTools />
             <IconButton label="Find in pane" size="sm" icon={<Search className="size-3.5" aria-hidden="true" />} onClick={openFind} />
           </span>
         )}
