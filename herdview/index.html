@@ -17,33 +17,12 @@
     <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>Herdview</title>
-    <script>
-      // Paint the stored chrome before the bundle arrives: a light-mode tab must not flash dark.
-      // Parsed by hand (no eval): theme in ["light","dark"], density, and the 90–120% scale.
-      (() => {
-        try {
-          var read = function (key) {
-            var raw = localStorage.getItem("herdview.pref." + key);
-            return raw === null ? null : JSON.parse(raw);
-          };
-          var theme = read("s8.theme");
-          var system = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          var resolved = theme === "light" || theme === "dark" ? theme : system;
-          var root = document.documentElement;
-          root.dataset.theme = resolved;
-          var density = read("s8.density");
-          root.dataset.density = density === "compact" ? "compact" : "cozy";
-          var scale = read("s8.uiScale");
-          if (typeof scale === "number" && isFinite(scale)) {
-            scale = Math.min(120, Math.max(90, Math.round(scale)));
-            root.style.fontSize = (16 * scale) / 100 + "px";
-          }
-          root.dataset.boot = "1";
-        } catch (error) {
-          /* no storage or a hostile embed: the stylesheet's dark defaults apply */
-        }
-      })();
-    </script>
+    <!--
+      Stored theme/density/scale are applied by `src/main.tsx` before the first React render, not by
+      an inline script here: the Gateway and the operator build both serve this document under
+      `script-src 'self'`, which blocks inline script (test/ui/cloud-firefox.mjs asserts a silent
+      console). `<html data-theme="dark">` below is the stylesheet's own default until then.
+    -->
   </head>
   <body>
     <div id="root"></div>

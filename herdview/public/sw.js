@@ -49,17 +49,25 @@ async function readManifest() {
 
 /** Where this worker keeps its own copy: set by install/activate, else the newest existing cache. */
 let current = null;
+let currentName = null;
 
 async function openShell() {
   const manifest = await readManifest();
-  return caches.open(PREFIX + (manifest ? manifest.version : FALLBACK_VERSION));
+  const name = PREFIX + (manifest ? manifest.version : FALLBACK_VERSION);
+  const cache = await caches.open(name);
+  // `cache.name` is not reliable here: inside a worker the handle can be a proxy whose `name`
+  // reads as `undefined`, which would make `activate` think this cache is someone else's. Keep the
+  // name we asked for instead.
+  currentName = name;
+  return cache;
 }
 
 /** The cache to read: this worker's own, else the newest shell cache on disk, else a new one. */
 async function shell() {
   if (current) return current;
   const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX)).sort();
-  current = await caches.open(names[names.length - 1] ?? PREFIX + FALLBACK_VERSION);
+  currentName = names[names.length - 1] ?? PREFIX + FALLBACK_VERSION;
+  current = await caches.open(currentName);
   return current;
 }
 
@@ -79,9 +87,9 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    const own = await shell();
+    await shell();
     for (const name of await caches.keys()) {
-      if (name.startsWith(PREFIX) && name !== own.name) await caches.delete(name);
+      if (name.startsWith(PREFIX) && name !== currentName) await caches.delete(name);
     }
     await self.clients.claim();
   })());
