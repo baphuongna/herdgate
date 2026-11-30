@@ -11,6 +11,15 @@ import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
+import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
+import { offerOsc52, parseOsc52 } from "./osc52.ts";
+
+/** The one clipboard write the pane uses: a refusal is reported, never retried. */
+function writeClipboard(text: string): Promise<void> {
+  return globalThis.navigator.clipboard.writeText(text);
+}
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 import { type AttachController, type Session } from "./session";
 
 /** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
@@ -103,7 +112,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   onFocus?(focused: boolean): void;
 }): TuiTerminal {
   // allowProposedApi: search highlights use xterm's marker/decoration API (proposed, stable since 4.x).
-  const term = new Xterm({ ...BASE, allowProposedApi: true, cols: options.cols, rows: options.rows, fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: true, disableStdin: !options.interactive, ignoreBracketedPasteMode: true });
+  // A24: the wheel scrolls a mirror by the same per-device speed as the live stream.
+  const term = new Xterm({ ...BASE, allowProposedApi: true, cols: options.cols, rows: options.rows, fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: true, disableStdin: !options.interactive, ignoreBracketedPasteMode: true, scrollSensitivity: storedRange(WHEEL_SPEED_PREF, 3) });
   term.loadAddon(new WebLinksAddon());
   term.open(container);
   const fit = (): void => {
@@ -135,6 +145,21 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     options.onPaste(text);
   };
   container.addEventListener("paste", paste, true);
+  // B11: on a touch screen, letting go of a drag copies what was selected, as a terminal selection
+  // does; a mouse selection is left to the copy button (the desktop gesture already exists).
+  const touch = matchMediaTouch();
+  const released = (event: PointerEvent): void => {
+    if (!touch || !interactive || event.pointerType !== "touch" || !term.hasSelection()) return;
+    if (!copyOnSelect()) return;
+    writeClipboard(term.getSelection());
+  };
+  document.addEventListener("pointerup", released);
+  // B13: a program's OSC 52 goes through the gesture gate, never straight to the clipboard.
+  const osc = term.parser.registerOscHandler(52, (data) => {
+    const parsed = parseOsc52(data);
+    if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
+    return true;
+  });
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const onFocus = (): void => options.onFocus?.(true);
@@ -183,6 +208,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
+      osc.dispose();
+      document.removeEventListener("pointerup", released);
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
@@ -203,9 +230,13 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
-): { dispose(): void; focus(): void; find: TerminalFinder; scrollToBottom(): void; onScrollState(listener: (scrolledUp: boolean) => void): () => void } {
-  const term = new Xterm({ ...BASE, allowProposedApi: true, scrollback: 10_000, fontSize: options.fontSize ?? 13, cursorBlink: false, disableStdin: true });
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
+): { dispose(): void; focus(): void; find: TerminalFinder; scrollToBottom(): void; setDirect(on: boolean): void; onScrollState(listener: (scrolledUp: boolean) => void): () => void } {
+  // A24: the wheel scrolls by `scrollSensitivity` rows a notch; the policy is stored per device.
+  const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
+  // A16/A24: xterm sends the wheel to the program itself when it asked for mouse reporting, and
+  // sends exactly one report per wheel event; Speed scrolls the viewport instead.
+  const term = new Xterm({ ...BASE, allowProposedApi: true, scrollback: 10_000, fontSize: options.fontSize ?? 13, cursorBlink: false, disableStdin: true, scrollSensitivity: wheelSpeed });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new WebLinksAddon());
@@ -220,12 +251,29 @@ export function mountXterm(
   let active = true;
   let ready = false;
   let act = false;
+  // B21: `direct` typing is off when the device types on the input line; the pane stays readable.
+  let direct = options.interactive !== false;
   let disposed = false;
   let controller: AttachController | undefined;
+  // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
+  // the toolbar's copy button uses, so a refused write is reported and never retried.
+  const osc = term.parser.registerOscHandler(52, (data) => {
+    const parsed = parseOsc52(data);
+    if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
+    return true;
+  });
+  // B11: releasing a touch drag copies the selection when the device asks for it.
+  const touch = matchMediaTouch();
+  const released = (event: PointerEvent): void => {
+    if (!touch || !act || event.pointerType !== "touch" || !term.hasSelection()) return;
+    if (!copyOnSelect()) return;
+    writeClipboard(term.getSelection());
+  };
+  document.addEventListener("pointerup", released);
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const syncScope = (): void => {
-    const next = active && ready && session.canAct;
+    const next = active && ready && direct && session.canAct;
     if (act === next) return;
     act = next;
     term.options.disableStdin = !act;
@@ -261,7 +309,6 @@ export function mountXterm(
     { cols: term.cols, rows: term.rows },
   );
   const unsubscribe = session.listen(syncScope);
-
   const data = term.onData((text) => {
     if (!act) return;
     const sent = controller?.input(text);
@@ -292,6 +339,10 @@ export function mountXterm(
 
   return {
     find,
+    setDirect(on) {
+      direct = on;
+      syncScope();
+    },
     focus: () => { if (act) term.focus(); },
     scrollToBottom() {
       // xterm sets the row position at once but maps its scrollable element's position back to rows only
@@ -323,6 +374,8 @@ export function mountXterm(
       if (rafId) cancelAnimationFrame(rafId);
       unsubscribe();
       observer.disconnect();
+      osc.dispose();
+      document.removeEventListener("pointerup", released);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);

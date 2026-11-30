@@ -11,6 +11,7 @@ import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
+import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import type { Hello } from "@/lib/protocol";
 import { errorText } from "./shared";
@@ -31,6 +32,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
   const [scrolledUp, setScrolledUp] = useState(false);
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const { backend, id, key } = terminal;
+  const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
+  const direct = inputModeAllowsDirect(asInputMode(inputMode));
   const focusOnMount = useRef(autoFocus);
   focusOnMount.current = autoFocus;
 
@@ -57,7 +60,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
             setLive(false);
             setEnded(reason);
           }
-        }, { autoFocus: focusOnMount.current, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError });
+        }, { autoFocus: focusOnMount.current, interactive: direct, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError });
         const stopScroll = view.onScrollState(setScrolledUp);
         dispose = () => { stopScroll(); view.dispose(); };
         focusTerminal.current = view.focus;
@@ -132,7 +135,9 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
       </div>
 
       {inputError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{inputError}</p>}
-      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts} />}
+      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts}
+        onFocusTerminal={() => focusTerminal.current?.()}
+        enqueue={undefined} />}
     </div>
   );
 }

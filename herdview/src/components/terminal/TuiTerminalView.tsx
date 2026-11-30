@@ -13,6 +13,7 @@ import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
+import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import type { TuiTerminal } from "@/lib/client/attach";
 import { errorText } from "./shared";
@@ -75,7 +76,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const key = terminal.key;
   const reads = paneReadsFor(session);
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
-  const interactive = canAct && mode === "viewport";
+  const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
+  const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
   interactiveRef.current = interactive;
   const blocked = terminal.status?.state === "blocked";
 
@@ -296,6 +298,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       </div>
 
       {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && mounted} drafts={drafts}
+        onFocusTerminal={() => term.current?.focus()}
+        getSelection={() => term.current?.getSelection() ?? ""}
         enqueue={(item) => queue.current?.enqueue(item) ?? Promise.reject(new Error("Terminal input is closed"))} />}
     </div>
   );
