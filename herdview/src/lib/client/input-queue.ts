@@ -15,6 +15,27 @@ export type QueuedInput = InputItem
 
 type Entry = { item: QueuedInput; done?: { resolve(): void; reject(error: Error): void } };
 
+// B07: the composer shows "queued: N" while the terminal has not taken typed input yet. One
+// module-level count keeps that readable without threading a new prop through the views.
+let queuedTotal = 0;
+const queuedListeners = new Set<() => void>();
+
+function addQueued(delta: number): void {
+  queuedTotal = Math.max(0, queuedTotal + delta);
+  for (const listener of queuedListeners) listener();
+}
+
+/** Everything typed or pressed that no backend has taken yet (typed text, keys, a paste). */
+export function queuedInputCount(): number {
+  return queuedTotal;
+}
+
+/** Called on every change of `queuedInputCount` (for React's useSyncExternalStore). */
+export function subscribeQueuedInput(listener: () => void): () => void {
+  queuedListeners.add(listener);
+  return () => { queuedListeners.delete(listener); };
+}
+
 export interface InputQueueOptions {
   /** How long typed text may collect before it leaves as one send. */
   intervalMs?: number;
@@ -49,7 +70,10 @@ export class TerminalInputQueue {
     const max = this.#options.maxTextBytes ?? 8192;
     if (item.kind === "text" && last?.kind === "text" && encoder.encode(last.text + item.text).byteLength <= max) last.text += item.text;
     else if (item.kind === "keys" && last?.kind === "keys") last.keys.push(...item.keys);
-    else this.#items.push({ item: item.kind === "keys" ? { ...item, keys: [...item.keys] } : { ...item } });
+    else {
+      this.#items.push({ item: item.kind === "keys" ? { ...item, keys: [...item.keys] } : { ...item } });
+      addQueued(1);
+    }
     this.#schedule(item.kind === "keys" ? 0 : (this.#options.intervalMs ?? 40));
   }
 
@@ -58,6 +82,7 @@ export class TerminalInputQueue {
     if (this.#disposed) return Promise.reject(new Error("Terminal input is closed"));
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     this.#items.push({ item, done: { resolve, reject } });
+    addQueued(1);
     this.#schedule(0);
     return promise;
   }
@@ -68,6 +93,7 @@ export class TerminalInputQueue {
     const pending = this.#takePending();
     if (pending.length) {
       const error = this.#dropError("Terminal input closed", pending.length);
+      addQueued(-pending.length);
       for (const entry of pending) entry.done?.reject(error);
       if (this.#options.onDrop) this.#options.onDrop(error);
       else this.#options.onError?.(error, pending.length);
@@ -108,11 +134,13 @@ export class TerminalInputQueue {
           const error = cause instanceof Error ? cause : new Error(String(cause));
           const dropped = this.#takePending();
           const dropError = this.#dropError("Previous send failed", dropped.length);
+          addQueued(-(dropped.length + 1));
           entry.done?.reject(error);
           for (const item of dropped) item.done?.reject(dropError);
           this.#options.onError?.(error, dropped.length);
           break;
         }
+        addQueued(-1);
         entry.done?.resolve();
         if (!this.#disposed) this.#options.onSent?.();
       }

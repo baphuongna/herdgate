@@ -13,6 +13,57 @@ import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts"
 import { FONT_MAX, FONT_MIN, foldColsFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
+import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
+import { subscribePrefs } from "./prefs.ts";
+import { offerOsc52, parseOsc52 } from "./osc52.ts";
+
+/** The one clipboard write the pane uses: a refusal is reported, never retried. */
+function writeClipboard(text: string): Promise<void> {
+  return globalThis.navigator.clipboard.writeText(text);
+}
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * A24: the wheel speed is a live per-device preference — the sheet changes it while a pane is open,
+ * so the pane follows instead of waiting for a remount. Returns the unsubscribe.
+ */
+function followWheelSpeed(term: Xterm): () => void {
+  const apply = (): void => { term.options.scrollSensitivity = storedRange(WHEEL_SPEED_PREF, 3); };
+  apply();
+  return subscribePrefs(apply);
+}
+
+/**
+ * B11: copy what is selected when the drag that selected it is let go, when this device asks for
+ * that (`copyOnSelect`: a touch screen yes, a mouse only through Ctrl+C or the copy button). Both
+ * panes own their own selection, so both call this with the terminal they draw in. Ctrl+C (⌘C on
+ * macOS) copies the selection too — but only when there is one: with no selection the key is the
+ * program's own interrupt, exactly as a real terminal sends it.
+ */
+function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
+  const touch = matchMediaTouch();
+  const released = (event: PointerEvent): void => {
+    if (!copyOnSelect(touch)) return;
+    // A touch drag selects in xterm; a mouse drag also selects, so only take the gesture the device wants.
+    if (event.pointerType === "mouse" && touch) return;
+    if (event.pointerType === "touch" && !touch) return;
+    if (!isActive() || !term.hasSelection()) return;
+    const text = term.getSelection();
+    if (text) void writeClipboard(text).catch(() => undefined);
+  };
+  document.addEventListener("pointerup", released);
+  term.attachCustomKeyEventHandler((event) => {
+    if (event.type !== "keydown") return true;
+    const copy = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c";
+    if (!copy || !isActive() || !term.hasSelection()) return true;
+    const text = term.getSelection();
+    if (text) void writeClipboard(text).catch(() => undefined);
+    event.preventDefault();
+    return false;
+  });
+  return () => document.removeEventListener("pointerup", released);
+}
 import { type AttachController, type Session } from "./session";
 
 /** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
@@ -143,14 +194,17 @@ export function mountTuiTerminal(container: HTMLElement, options: {
 }): TuiTerminal {
   // allowProposedApi: search highlights use xterm's marker/decoration API (proposed, stable since 4.x).
   const reading = readingBase();
+  // A24: the wheel scrolls a mirror by the same per-device speed as the live stream.
+  const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
   // A27: the mirror draws the chosen shape; the blink stays the pane's own (it blinks while focused).
   const term = new Xterm({
     ...BASE, ...reading, allowProposedApi: true, cols: options.cols, rows: options.rows,
     fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: readCursorBlink(), cursorStyle: readCursor(),
-    screenReaderMode: readScreenReader(), disableStdin: !options.interactive, ignoreBracketedPasteMode: true,
+    screenReaderMode: readScreenReader(), scrollSensitivity: wheelSpeed, disableStdin: !options.interactive, ignoreBracketedPasteMode: true,
   });
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
+  const unfollowWheel = followWheelSpeed(term);
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
@@ -203,6 +257,15 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     options.onPaste(text);
   };
   container.addEventListener("paste", paste, true);
+  // B11: letting go of a selection drag copies it on a device that asks for that (a touch screen);
+  // a mouse keeps Ctrl+C and the copy button, which the desktop already has.
+  const stopCopy = copyOnRelease(term, () => interactive);
+  // B13: a program's OSC 52 goes through the gesture gate, never straight to the clipboard.
+  const osc = term.parser.registerOscHandler(52, (data) => {
+    const parsed = parseOsc52(data);
+    if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
+    return true;
+  });
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const onFocus = (): void => options.onFocus?.(true);
@@ -287,6 +350,9 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       untap();
+      osc.dispose();
+      stopCopy();
+      unfollowWheel();
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
@@ -450,12 +516,14 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
 ): {
   dispose(): void;
   focus(): void;
   find: TerminalFinder;
   scrollToBottom(): void;
+  /** B21: `direct` typing off when the device types on the input line; the pane stays readable. */
+  setDirect(on: boolean): void;
   onScrollState(listener: (scrolledUp: boolean) => void): () => void;
   /** A18/A19/A23/A27: put the preferences on the live view (no resize, no RPC). */
   applyReading(): void;
@@ -467,15 +535,18 @@ export function mountXterm(
   element(): HTMLElement;
 } {
   const reading = readingBase();
+  // A24: the wheel scrolls by `scrollSensitivity` rows a notch; the policy is stored per device.
+  const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
   const term = new Xterm({
     ...BASE, ...reading, allowProposedApi: true, scrollback: 10_000,
     fontSize: options.fontSize ?? readFontSize(), cursorBlink: false, cursorStyle: readCursor(),
-    screenReaderMode: readScreenReader(), disableStdin: true,
+    screenReaderMode: readScreenReader(), disableStdin: true, scrollSensitivity: wheelSpeed,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
+  const unfollowWheel = followWheelSpeed(term);
   const find = attachSearch(term);
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
@@ -489,12 +560,23 @@ export function mountXterm(
   let active = true;
   let ready = false;
   let act = false;
+  // B21: `direct` typing is off when the device types on the input line; the pane stays readable.
+  let direct = options.interactive !== false;
   let disposed = false;
   let controller: AttachController | undefined;
+  // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
+  // the toolbar's copy button uses, so a refused write is reported and never retried.
+  const osc = term.parser.registerOscHandler(52, (data) => {
+    const parsed = parseOsc52(data);
+    if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
+    return true;
+  });
+  // B11: the same gesture on the live pane, gated by the same device decision.
+  const stopCopy = copyOnRelease(term, () => act);
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const syncScope = (): void => {
-    const next = active && ready && session.canAct;
+    const next = active && ready && direct && session.canAct;
     if (act === next) return;
     act = next;
     term.options.disableStdin = !act;
@@ -531,7 +613,6 @@ export function mountXterm(
     { cols: term.cols, rows: term.rows },
   );
   const unsubscribe = session.listen(syncScope);
-
   const data = term.onData((text) => {
     if (!act) return;
     const sent = controller?.input(text);
@@ -562,6 +643,10 @@ export function mountXterm(
 
   return {
     find,
+    setDirect(on) {
+      direct = on;
+      syncScope();
+    },
     focus: () => { if (act) term.focus(); },
     applyReading() {
       // The mirror takes the blink preference; on the live grid a blinking cursor means "you may type",
@@ -610,6 +695,9 @@ export function mountXterm(
       observer.disconnect();
       untap();
       undrag();
+      osc.dispose();
+      stopCopy();
+      unfollowWheel();
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);

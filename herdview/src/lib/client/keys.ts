@@ -121,3 +121,90 @@ export function decodeTerminalInput(data: string): InputItem[] {
   flush();
   return out;
 }
+
+/** The keys a bar may carry, in the order the editor offers them. */
+export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[]; aria?: string }>> = {
+  Esc: { label: "Esc", keys: ["Escape"] },
+  Tab: { label: "Tab", keys: ["Tab"] },
+  "Shift+Tab": { label: "⇤", keys: ["Shift+Tab"], aria: "Shift Tab" },
+  Ctrl: { label: "Ctrl", keys: [] },
+  Alt: { label: "Alt", keys: [] },
+  Enter: { label: "Enter", keys: ["Enter"] },
+  "←": { label: "←", keys: ["Left"] },
+  "↑": { label: "↑", keys: ["Up"] },
+  "↓": { label: "↓", keys: ["Down"] },
+  "→": { label: "→", keys: ["Right"] },
+  Home: { label: "Home", keys: ["Home"] },
+  End: { label: "End", keys: ["End"] },
+  PgUp: { label: "PgUp", keys: ["PageUp"] },
+  PgDn: { label: "PgDn", keys: ["PageDown"] },
+  Bksp: { label: "⌫", keys: ["Backspace"], aria: "Backspace" },
+  Del: { label: "Del", keys: ["Delete"] },
+};
+
+/** Esc, Tab, Ctrl, Enter, the arrows, PgUp/PgDn, Home/End — the brief's default row. */
+export const DEFAULT_KEY_BAR: readonly string[] = ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"];
+export const KEY_BAR_PREF = "s3.keybar";
+const MAX_ITEM = 24;
+
+/** The stored order, filtered to known labels; a broken or empty value falls back to the default. */
+export function readKeyBar(value: readonly string[] | null): string[] {
+  if (!value) return [...DEFAULT_KEY_BAR];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const label of value) {
+    if (!Object.hasOwn(KEY_SPECS, label) || seen.has(label) || out.length >= MAX_ITEM) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out.length ? out : [...DEFAULT_KEY_BAR];
+}
+
+/** Move one entry within the row; an unknown label or an out-of-range target leaves it alone. */
+export function moveKeyBar(labels: readonly string[], label: string, delta: number): string[] {
+  const at = labels.indexOf(label);
+  const to = at + delta;
+  if (at < 0 || to < 0 || to >= labels.length) return [...labels];
+  const next = [...labels];
+  next.splice(at, 1);
+  next.splice(to, 0, label);
+  return next;
+}
+
+/** Add a label the row does not carry yet (no duplicates, bounded). */
+export function toggleKeyBar(labels: readonly string[], label: string): string[] {
+  if (!Object.hasOwn(KEY_SPECS, label)) return [...labels];
+  if (labels.includes(label)) return labels.filter((item) => item !== label);
+  return labels.length >= MAX_ITEM ? [...labels] : [...labels, label];
+}
+
+/**
+ * The accessible name of one bar key: the spelled-out name where the face is a glyph (`⌫` is
+ * "Backspace", `⇤` is "Shift Tab"), so a screen reader and the tests read the key, not the glyph.
+ */
+export function keyAriaName(label: string): string {
+  const spec = Object.hasOwn(KEY_SPECS, label) ? KEY_SPECS[label] : undefined;
+  return spec?.aria ?? spec?.label ?? label;
+}
+
+export function keyForLabel(label: string): string[] | null {
+  const spec = Object.hasOwn(KEY_SPECS, label) ? KEY_SPECS[label] : undefined;
+  return spec && spec.keys.length ? [...spec.keys] : null;
+}
+
+
+/** Keyboard names for the Ctrl/Alt row: Herdr spells chords `ctrl+a`, `alt+left`. */
+const CTRL_NAMES: Readonly<Record<string, string>> = { "\r": "enter", "\t": "tab", " ": "space", "\x7f": "backspace", Escape: "esc" };
+
+/**
+ * The chord one key bar press sends while Ctrl/Alt is latched (B03): the bare key name from
+ * `KEY_SPECS` with the latched modifiers in front, or null when Herdr cannot name that key.
+ */
+export function chordFor(label: string, ctrl: boolean, alt: boolean): string[] | null {
+  const bare = keyForLabel(label);
+  if (!bare || bare.length !== 1) return null;
+  const top = bare[0]!;
+  const name = CTRL_NAMES[top] ?? top.toLowerCase();
+  if (!/^[a-z]$|^enter$|^tab$|^space$|^backspace$|^left$|^right$|^up$|^down$|^esc$|^home$|^end$/.test(name)) return null;
+  return [[ctrl && "ctrl", alt && "alt", name].filter(Boolean).join("+")];
+}

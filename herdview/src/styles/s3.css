@@ -1,0 +1,236 @@
+/* Slice S3: the phone key row, the input settings sheet, unsent text, and the clipboard chip. */
+
+.hv-keybar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hv-keybar__row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+
+.hv-keybar__row > * {
+  flex: 0 0 auto;
+}
+
+.hv-key {
+  min-width: 2.25rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  color: var(--aui-fg);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1;
+  touch-action: none;
+  user-select: none;
+}
+
+.hv-key:active {
+  background: var(--aui-surface-2, var(--aui-surface));
+}
+
+.hv-key[data-latched] {
+  border-color: var(--aui-accent);
+  color: var(--aui-accent);
+  font-weight: 600;
+}
+
+.hv-key:disabled {
+  opacity: 0.45;
+}
+
+.hv-key:focus-visible {
+  outline: 2px solid var(--aui-accent);
+  outline-offset: 1px;
+}
+
+.hv-keybar__note {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--aui-muted);
+}
+
+.hv-keybar__pad {
+  display: grid;
+  grid-template-columns: repeat(2, 2.25rem);
+  grid-auto-rows: 1.9rem;
+  gap: 4px;
+  position: relative;
+  align-items: stretch;
+}
+
+.hv-keybar__pad-icon {
+  position: absolute;
+  right: -1.1rem;
+  bottom: -0.2rem;
+  color: var(--aui-muted);
+  pointer-events: none;
+}
+
+.hv-keybar__editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.hv-keybar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.hv-keybar__order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.hv-keybar__ordered {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  padding: 1px 4px;
+  font-size: 0.75rem;
+}
+
+.hv-keybar__ordered button {
+  border: 0;
+  background: none;
+  color: var(--aui-muted);
+  cursor: pointer;
+  font: inherit;
+  padding: 0 2px;
+}
+
+.hv-keybar__preview {
+  margin: 8px 0 0;
+  font-family: var(--aui-font-mono);
+  font-size: 0.72rem;
+  color: var(--aui-muted);
+}
+
+.hv-keybar__editor-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+/* B10: input the pane did not take, kept until the user decides. */
+.hv-unsent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--aui-warning);
+  background: var(--aui-warning-soft);
+  border-radius: var(--aui-radius-sm);
+  padding: 6px 8px;
+}
+
+.hv-unsent__text {
+  margin: 0;
+  max-height: 4.5rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--aui-font-mono);
+  font-size: 0.72rem;
+}
+
+.hv-unsent__actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* B13: the OSC 52 confirmation chip. */
+.hv-osc52 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  padding: 4px 8px;
+  font-size: 0.72rem;
+}
+
+.hv-osc52 code {
+  font-family: var(--aui-font-mono);
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* B15: the masked secret field. */
+.hv-secret {
+  position: relative;
+}
+
+.hv-secret__mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 0.6rem;
+  font-family: var(--aui-font-mono);
+  font-size: 0.8rem;
+  color: var(--aui-fg);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hv-secret[data-on] textarea {
+  color: transparent;
+  caret-color: var(--aui-fg);
+}
+
+/* B14: the insert-path row. */
+.hv-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.hv-path__recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hv-path__recent button {
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--aui-muted);
+  font: inherit;
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+/* B05: the keyboard toggle and the input-mode row read as one strip on a phone. */
+.hv-input-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
