@@ -329,3 +329,87 @@ test("S5 status: the agent state Herdr reports is read as the same five states",
   assert.equal(statusOf({ agent_status: "blocked" })?.state, "blocked");
   assert.equal(statusOf({ state: "something-else" }), null);
 });
+
+// ---- The session's share of S5 (C20, C22/D15) ----
+
+/** The session's own transport fake, in the shape `test/session.test.ts` uses. */
+function fakeLink() {
+  let handlers: {
+    onPayload: (payload: never) => void;
+    onHello: (hello: never) => void;
+    onStatus: (status: string) => void;
+  };
+  const wire: Array<Record<string, unknown>> = [];
+  const hello: { hv: 1; kind: "hello"; scope: "read" | "act"; limits: { frameBytes: number; msgPerS: number; burst: number }; backends: Array<{ backend: "hc" | "tui"; online: boolean }> } = { hv: 1 as const, kind: "hello" as const, scope: "act", limits: { frameBytes: 1, msgPerS: 1, burst: 1 }, backends: [{ backend: "hc" as const, online: true }, { backend: "tui" as const, online: true }] };
+  let status = "idle";
+  const inventory = (count: number) => ({
+    panes: Array.from({ length: count }, (_, i) => ({ pane_id: `p${i}`, workspace_id: "w", tab_id: "t" })),
+    workspaces: [{ workspace_id: "w" }],
+    tabs: [{ tab_id: "t", workspace_id: "w" }],
+  });
+  const reply = (req: { id: string }, result: unknown) => (handlers.onPayload as (payload: unknown) => void)({ hv: 1, kind: "rpc.result", id: req.id, ok: true, result });
+  return {
+    hello, wire, inventory, reply,
+    rpcs: (method?: string) => (wire as Array<{ kind: string; method?: string }>).filter((p) => p.kind === "rpc" && (method === undefined || p.method === method)),
+    opener: (_url: string, _token: string | null, incoming: typeof handlers) => {
+      handlers = incoming;
+      status = "connecting";
+      (handlers.onStatus as (s: string) => void)("connecting");
+      return {
+        get status() { return status; },
+        close() { status = "idle"; },
+        send(payload: never) {
+          if (status !== "online") return false;
+          (wire as unknown as never[]).push(payload);
+          const req = payload as unknown as { kind: string; method?: string; id: string };
+          if (req.kind === "rpc" && req.method === "session.snapshot") reply(req, current);
+          else if (req.kind === "rpc" && req.method === "terminal.list") reply(req, { terminals: [] });
+          else if (req.kind === "rpc") reply(req, {});
+          return true;
+        },
+      };
+    },
+    set online(value: boolean) {
+      status = value ? "online" : "idle";
+      (handlers.onStatus as (s: string) => void)(status);
+    },
+    helloNow() { (handlers.onHello as (h: unknown) => void)(hello); },
+    show(next: unknown) { current = next; },
+  };
+}
+let current: unknown = { panes: [], workspaces: [], tabs: [] };
+
+test("S5 session: the focused pane and a pane's restore_error come from the snapshot, nothing is inferred", async (t) => {
+  const { Session } = await import("../src/lib/client/session.ts");
+  const session = new Session();
+  const link = fakeLink();
+  t.after(() => session.disconnect());
+  const base = { panes: [{ pane_id: "p0", workspace_id: "w", tab_id: "t" }, { pane_id: "p1", workspace_id: "w", tab_id: "t" }, { pane_id: "p2", workspace_id: "w", tab_id: "t", restore_error: "pty could not be restored" }], workspaces: [{ workspace_id: "w" }], tabs: [{ tab_id: "t", workspace_id: "w" }] };
+  link.show({ ...base, focused_pane_id: "p1" });
+  session.connect("ws://mock", null, link.opener as never);
+  link.online = true;
+  link.helloNow();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(session.state.focusedKey, "tui:p1", "the pane Herdr named");
+  assert.deepEqual(session.state.restoreErrors, { p2: "pty could not be restored" }, "only the pane Herdr gave a reason for");
+  link.show({ panes: base.panes.slice(0, 2), workspaces: base.workspaces, tabs: base.tabs });
+  await session.refresh();
+  assert.deepEqual(session.state.restoreErrors, {}, "no reason reported, none shown");
+  assert.equal(session.state.focusedKey, null, "no focused pane named, nothing followed");
+});
+
+test("S5 session: a layout write needs scope act and a current inventory; a read scope sends none", async (t) => {
+  const { Session } = await import("../src/lib/client/session.ts");
+  const session = new Session();
+  const link = fakeLink();
+  t.after(() => session.disconnect());
+  link.hello.scope = "read";
+  link.show({ panes: [{ pane_id: "p0", workspace_id: "w", tab_id: "t" }], workspaces: [{ workspace_id: "w" }], tabs: [{ tab_id: "t", workspace_id: "w" }] });
+  session.connect("ws://mock", null, link.opener as never);
+  link.online = true;
+  link.helloNow();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await assert.rejects(session.moveTuiTab("t", 0), /current snapshot and an interactive host/);
+  await assert.rejects(session.setSplitRatio("t", [], 0.5), /current snapshot and an interactive host/);
+  assert.equal(link.rpcs("tab.move").length + link.rpcs("layout.set_split_ratio").length, 0, "read scope sends no write");
+});
