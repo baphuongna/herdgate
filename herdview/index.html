@@ -3,13 +3,55 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#12100e" />
     <meta name="description" content="Herdview: herdr-core terminals and agents, through herdgate." />
+    <!-- The app applies the stored theme before the first paint (src/main.tsx); the two media
+         colours below keep the browser chrome honest while that happens. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f4ef" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Herdview" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>Herdview</title>
+    <script>
+      // Paint the stored chrome before the bundle arrives: a light-mode tab must not flash dark.
+      // Parsed by hand (no eval): theme in ["light","dark"], density, and the 90–120% scale.
+      (() => {
+        try {
+          var read = function (key) {
+            var raw = localStorage.getItem("herdview.pref." + key);
+            return raw === null ? null : JSON.parse(raw);
+          };
+          var theme = read("s8.theme");
+          var system = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          var resolved = theme === "light" || theme === "dark" ? theme : system;
+          var root = document.documentElement;
+          root.dataset.theme = resolved;
+          var density = read("s8.density");
+          root.dataset.density = density === "compact" ? "compact" : "cozy";
+          var scale = read("s8.uiScale");
+          if (typeof scale === "number" && isFinite(scale)) {
+            scale = Math.min(120, Math.max(90, Math.round(scale)));
+            root.style.fontSize = (16 * scale) / 100 + "px";
+          }
+          root.dataset.boot = "1";
+        } catch (error) {
+          /* no storage or a hostile embed: the stylesheet's dark defaults apply */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p style="padding:24px;font:14px/1.5 system-ui;color:#f3ece1;background:#110f0d">
+        Herdview is a live terminal client: it needs JavaScript and a connection to this device's herdr backend.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

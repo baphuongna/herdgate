@@ -1,0 +1,400 @@
+/*
+ * Slice S8 shell styles (D08, D10, D11, I03, I05, I06, I01/I02).
+ * Loaded from the S8 components only, so nothing here can shift an existing view: every selector is
+ * namespaced `hv-s8-` and reads `--aui-*`/`--hv-*` tokens instead of hard-coding either side of the
+ * theme pair.
+ */
+
+/* ---------- Density (I06): the attribute is set on <html> by the shell store ---------- */
+
+html[data-density="compact"] .hv-s8-list {
+  gap: 0;
+}
+
+html[data-density="compact"] .hv-s8-item,
+html[data-density="compact"] .hv-s8-card {
+  padding-block: 6px;
+}
+
+html[data-density="cozy"] .hv-s8-item {
+  padding-block: 10px;
+}
+
+/* ---------- Settings shell (I03) ---------- */
+
+.hv-s8-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 244px) minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--hv-page);
+  color: var(--aui-ink);
+}
+
+.hv-s8-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--aui-border);
+  background: var(--hv-rail);
+  overflow: auto;
+}
+
+.hv-s8-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 18px clamp(14px, 3vw, 32px) 40px;
+}
+
+.hv-s8-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.hv-s8-subtitle,
+.hv-s8-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--aui-muted);
+}
+
+.hv-s8-heading {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.hv-s8-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s8-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--aui-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hv-s8-item:hover {
+  background: var(--aui-subtle);
+}
+
+.hv-s8-item[aria-current="page"],
+.hv-s8-item[data-active] {
+  border-color: var(--aui-border-strong);
+  background: var(--aui-subtle);
+  font-weight: 600;
+}
+
+.hv-s8-item-desc {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--aui-muted);
+}
+
+.hv-s8-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-lg);
+  background: var(--aui-surface);
+  box-shadow: var(--aui-shadow-card);
+}
+
+.hv-s8-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hv-s8-row[data-spread] {
+  justify-content: space-between;
+}
+
+.hv-s8-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.hv-s8-search {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+}
+
+.hv-s8-search::placeholder {
+  color: var(--aui-placeholder);
+}
+
+.hv-s8-input,
+.hv-s8-select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+}
+
+.hv-s8-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.hv-s8-button:hover:not(:disabled) {
+  background: var(--aui-subtle);
+}
+
+.hv-s8-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hv-s8-button-primary {
+  border-color: transparent;
+  background: var(--aui-primary);
+  color: var(--aui-on-primary);
+  font-weight: 600;
+}
+
+.hv-s8-button-danger {
+  border-color: var(--aui-danger);
+  color: var(--aui-danger);
+  background: transparent;
+}
+
+.hv-s8-button[aria-pressed="true"] {
+  border-color: var(--aui-primary);
+  box-shadow: inset 0 0 0 1px var(--aui-primary);
+}
+
+/* D11: one focus ring for every S8 control, at 3:1 against both sides of the pair. */
+.hv-s8-settings :is(button, input, select, textarea, summary, a, [tabindex]):focus-visible,
+.hv-s8-error :is(button, summary, a):focus-visible,
+.hv-s8-chip:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+
+/* D11: coarse pointers get a 44 px target, matching the workbench's compact chrome. */
+@media (pointer: coarse) {
+  .hv-s8-item,
+  .hv-s8-button,
+  .hv-s8-search,
+  .hv-s8-input,
+  .hv-s8-select {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Mobile: rail becomes a sheet, Back unwinds it (D08) ---------- */
+
+@media (max-width: 767px) {
+  .hv-s8-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hv-s8-rail {
+    border-right: none;
+    border-bottom: 1px solid var(--aui-border);
+    max-height: 42dvh;
+  }
+
+  .hv-s8-main {
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .hv-s8-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    max-height: 82dvh;
+    overflow: auto;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+    border-top: 1px solid var(--aui-border-strong);
+    border-radius: var(--aui-radius-lg) var(--aui-radius-lg) 0 0;
+    background: var(--aui-surface);
+    box-shadow: var(--aui-shadow-popover);
+  }
+}
+
+/* Safe area for the desktop shell's own edges. */
+.hv-s8-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---------- Update / offline chips (I01, I02) ---------- */
+
+.hv-s8-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: 999px;
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hv-s8-chip[data-tone="update"] {
+  border-color: var(--aui-success);
+  color: var(--aui-success);
+}
+
+.hv-s8-chip[data-tone="offline"] {
+  border-color: var(--aui-warning);
+  color: var(--aui-warning);
+}
+
+/* ---------- Error page (D10) ---------- */
+
+.hv-s8-error {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 24px;
+  background: var(--hv-page);
+  color: var(--aui-ink);
+}
+
+.hv-s8-error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(560px, 100%);
+  padding: 22px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-lg);
+  background: var(--aui-surface);
+  box-shadow: var(--aui-shadow-card);
+}
+
+.hv-s8-error-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--aui-danger-soft);
+  color: var(--aui-danger);
+}
+
+.hv-s8-error-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 680;
+}
+
+.hv-s8-error-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--aui-muted);
+}
+
+.hv-s8-details > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--aui-muted);
+}
+
+.hv-s8-error-stack {
+  max-height: 220px;
+  margin: 8px 0 0;
+  overflow: auto;
+  padding: 10px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--hv-terminal);
+  color: var(--aui-ink);
+  font-family: var(--aui-font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Screen-reader-only text (D11) ---------- */
+
+.hv-s8-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- D11: honour reduced motion everywhere in the shell ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-s8-settings *,
+  .hv-s8-error *,
+  .hv-s8-chip,
+  .hv-s8-sheet {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

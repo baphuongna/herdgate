@@ -1,0 +1,446 @@
+/*
+ * Shell plumbing shared by `main.tsx` and Settings — no component, so `main.tsx` can apply the
+ * stored chrome before the first paint and `node:test` can cover it without a DOM.
+ *
+ * Three concerns live here because the slice may only add files named in its brief:
+ *  1. History layers (D08): a layer (sheet, dialog, settings page) pushes one history entry and
+ *     closes when the browser goes Back, so Back unwinds one layer at a time instead of leaving.
+ *  2. Deep links (D12): `#pane=<key|id>` and `#settings/<section>`.
+ *  3. Chrome (I05/I06): theme pref → concrete `data-theme`, density, interface scale, and the
+ *     `--aui-*` palette import whose values are only ever plain CSS custom properties.
+ *
+ * No `import.meta.env` and no Node import here: this module is loaded by `node:test` as well as by
+ * the app. The build flag lives in the component that registers the worker (`BackLayers.tsx`).
+ */
+
+import { useEffect, useRef } from "react";
+import { getPref, setPref, subscribePrefs } from "./prefs.ts";
+import { session } from "./session.ts";
+import type { MessageKey } from "../i18n.ts";
+
+/* ---------- Chrome: theme, density, interface scale (I05, I06) ---------- */
+
+export type ThemePref = "system" | "light" | "dark";
+export type ThemeName = "light" | "dark";
+export type Density = "compact" | "cozy";
+
+export const THEME_KEY = "s8.theme";
+export const DENSITY_KEY = "s8.density";
+export const UI_SCALE_KEY = "s8.uiScale";
+export const PALETTE_KEY = "s8.palette";
+export const EXPLORER_WIDTH_KEY = "s8.explorerWidth";
+/** Written by the Settings page; other pages read it to keep their "first run" hints quiet. */
+export const GUIDE_KEY = "s8.guideDone";
+
+export const THEME_PREFS: readonly ThemePref[] = ["system", "light", "dark"];
+export const DENSITIES: readonly Density[] = ["compact", "cozy"];
+/** Percent. Wider than this overflows the desktop rail at 1280 px. */
+export const UI_SCALE_MIN = 90;
+export const UI_SCALE_MAX = 120;
+/** Explorer sidebar width in percent of the workbench, matching App's panel bounds. */
+export const EXPLORER_DEFAULT = 24;
+export const EXPLORER_MIN = 19;
+export const EXPLORER_MAX = 42;
+
+export function themeOf(value: unknown): ThemePref {
+  return value === "light" || value === "dark" ? value : "system";
+}
+
+export function densityOf(value: unknown): Density {
+  return value === "compact" ? "compact" : "cozy";
+}
+
+export function uiScaleOf(value: unknown): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : 100;
+  return Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, n));
+}
+
+export function explorerWidthOf(value: unknown): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : EXPLORER_DEFAULT;
+  return Math.min(EXPLORER_MAX, Math.max(EXPLORER_MIN, n));
+}
+
+/** `system` follows prefers-color-scheme; anything else is the explicit choice. */
+export function resolveTheme(pref: ThemePref, systemPrefersDark: boolean): ThemeName {
+  if (pref === "light" || pref === "dark") return pref;
+  return systemPrefersDark ? "dark" : "light";
+}
+
+/* ---------- Colour palette import (I05) ---------- */
+
+/** Only the token families Herdview itself reads, so nothing can leak into vendor components. */
+const TOKEN_NAME = /^--(?:aui|hv)-[a-z0-9-]{1,32}$/;
+/**
+ * Accepted colour shapes: hex, rgb/rgba, hsl/hsla, hwb, lab/lch/oklab/oklch, color(), color-mix(),
+ * a var() reference, and plain keywords. None of these patterns admits `;`, `{`, `}` or `\`, so a
+ * value cannot break out of the declaration it lands in, and nothing is ever evaluated.
+ */
+const TOKEN_VALUE = /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var)\([0-9a-z%.,\s/+*#-]*\)|[a-z]{3,24})$/i;
+const MAX_TOKENS = 96;
+const MAX_BYTES = 8 * 1024;
+
+export interface Palette {
+  name: string;
+  tokens: Record<string, string>;
+}
+
+export type PaletteResult = { ok: true; palette: Palette } | { ok: false; reason: string };
+
+/** The declaration a token produces, or null when the pair must not be written. */
+export function tokenDeclaration(name: string, value: string): string | null {
+  if (!TOKEN_NAME.test(name) || !TOKEN_VALUE.test(value)) return null;
+  return `${name}: ${value}`;
+}
+
+/**
+ * Parses a palette document: `{ name?, tokens: {...} }` or a bare `{ "--aui-primary": … }` map.
+ * Rejects the whole file rather than a subset — a half-applied palette is harder to undo.
+ */
+export function parsePalette(text: string): PaletteResult {
+  if (text.length > MAX_BYTES) return { ok: false, reason: "file is larger than 8 KB" };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "not valid JSON" };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return { ok: false, reason: "expected a JSON object" };
+  const record = value as Record<string, unknown>;
+  const candidate = record["tokens"];
+  const rawTokens: Record<string, unknown> = typeof candidate === "object" && candidate !== null && !Array.isArray(candidate)
+    ? (candidate as Record<string, unknown>)
+    : record;
+  const rawName = record["name"];
+  const name = typeof rawName === "string" && rawName.trim() ? rawName.trim().slice(0, 48) : "Imported palette";
+  const entries = Object.entries(rawTokens).filter(([key]) => key.startsWith("--"));
+  if (entries.length === 0) return { ok: false, reason: "no --aui-* or --hv-* token" };
+  if (entries.length > MAX_TOKENS) return { ok: false, reason: `more than ${MAX_TOKENS} tokens` };
+  const tokens: Record<string, string> = {};
+  for (const [key, raw] of entries) {
+    if (typeof raw !== "string") return { ok: false, reason: `${key} is not a string` };
+    const clean = raw.trim();
+    if (tokenDeclaration(key, clean) === null) return { ok: false, reason: `${key} is not a --aui-*/--hv-* colour` };
+    tokens[key] = clean;
+  }
+  return { ok: true, palette: { name, tokens } };
+}
+
+/** Applies (or, with null, removes) the palette's custom properties on `root`. */
+export function applyPalette(root: { style: { setProperty(k: string, v: string): void; removeProperty(k: string): void; readonly length: number; item(i: number): string } } | null, palette: Palette | null): void {
+  if (!root) return;
+  for (let i = root.style.length - 1; i >= 0; i--) {
+    const name = root.style.item(i);
+    if (name && TOKEN_NAME.test(name)) root.style.removeProperty(name);
+  }
+  if (!palette) return;
+  for (const [name, value] of Object.entries(palette.tokens)) {
+    if (tokenDeclaration(name, value)) root.style.setProperty(name, value);
+  }
+}
+
+/** The stored palette, or null when absent or no longer valid (a hand-edited pref is ignored). */
+export function storedPalette(): Palette | null {
+  const raw = getPref<string>(PALETTE_KEY, "");
+  if (!raw) return null;
+  const parsed = parsePalette(raw);
+  return parsed.ok ? parsed.palette : null;
+}
+
+export function savePalette(palette: Palette | null): void {
+  setPref(PALETTE_KEY, palette === null ? "" : JSON.stringify(palette));
+}
+
+export interface Chrome {
+  theme: ThemePref;
+  density: Density;
+  uiScale: number;
+  palette: Palette | null;
+}
+
+/** The chrome as stored right now; `prefs.ts` stays the one source of truth. */
+export function readChrome(): Chrome {
+  return {
+    theme: themeOf(getPref<string>(THEME_KEY, "system")),
+    density: densityOf(getPref<string>(DENSITY_KEY, "cozy")),
+    uiScale: uiScaleOf(getPref<number>(UI_SCALE_KEY, 100)),
+    palette: storedPalette(),
+  };
+}
+
+type ChromeRoot = {
+  dataset: Record<string, string | undefined>;
+  style: { fontSize: string; setProperty(k: string, v: string): void; removeProperty(k: string): void; readonly length: number; item(i: number): string };
+};
+
+/** Writes theme/density/scale/palette on <html>. The terminal's own font size is an s2.* pref. */
+export function applyChrome(chrome: Chrome, systemPrefersDark: boolean, root?: ChromeRoot | null): ThemeName {
+  const el = root ?? (typeof document === "undefined" ? null : (document.documentElement as unknown as ChromeRoot));
+  const resolved = resolveTheme(chrome.theme, systemPrefersDark);
+  if (el) {
+    el.dataset["theme"] = resolved;
+    el.dataset["density"] = chrome.density;
+    el.style.setProperty("--hv-ui-scale", String(chrome.uiScale / 100));
+    el.style.fontSize = `${(16 * chrome.uiScale) / 100}px`;
+    applyPalette(el, chrome.palette);
+  }
+  return resolved;
+}
+
+/**
+ * Applies the chrome now and on every pref write or OS appearance change. Returns the cleanup.
+ * Outside a browser it does nothing, so a unit test can call it for the resolved theme only.
+ */
+export function watchChrome(): () => void {
+  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const run = () => { applyChrome(readChrome(), media.matches); };
+  run();
+  media.addEventListener("change", run);
+  const stopPrefs = subscribePrefs(run);
+  return () => {
+    media.removeEventListener("change", run);
+    stopPrefs();
+  };
+}
+
+/* ---------- History layers (D08) ---------- */
+
+export interface BackLayer {
+  /** Drops this layer's history entry (the browser's Back already did it when `close` ran). */
+  release(): void;
+}
+
+type Entry = { id: number; close: () => void };
+const stack: Entry[] = [];
+let seq = 0;
+/** Popstates this module caused while closing a layer itself, so they are not re-dispatched. */
+let swallowing = 0;
+let listening = false;
+
+const HISTORY_STATE = "hvLayer";
+
+function browserHistory(): History | null {
+  const g = globalThis as { history?: History; addEventListener?: (t: string, f: () => void) => void };
+  return g.history && typeof g.addEventListener === "function" ? g.history : null;
+}
+
+/**
+ * The `popstate` handler, exported so a unit test can drive it without a browser: the browser has
+ * already consumed one entry, so exactly one layer closes — never two at once.
+ */
+export function handlePopState(): void {
+  if (swallowing > 0) {
+    swallowing--;
+    return;
+  }
+  stack.pop()?.close();
+}
+
+/**
+ * Registers one history entry for an open layer. `close` runs when the browser goes Back.
+ *
+ * Depth is tracked here rather than read from `history.state` so a page reload (which keeps the
+ * URL) starts with an empty stack instead of offering phantom Back targets.
+ */
+export function pushLayer(close: () => void): BackLayer {
+  const history = browserHistory();
+  const id = ++seq;
+  stack.push({ id, close });
+  if (history) {
+    if (!listening) {
+      (globalThis as unknown as { addEventListener(t: string, f: () => void): void }).addEventListener("popstate", handlePopState);
+      listening = true;
+    }
+    history.pushState({ ...(history.state ?? {}), [HISTORY_STATE]: stack.length }, "");
+  }
+  return {
+    release() {
+      const at = stack.findIndex((entry) => entry.id === id);
+      if (at === -1) return; // Back already closed it
+      if (at === stack.length - 1) {
+        stack.pop();
+        if (history) {
+          swallowing++;
+          history.back();
+        }
+      } else {
+        // Closed out of order: drop the layer but leave history alone. The browser keeps an entry
+        // that now belongs to a lower layer, which is harmless; Back still unwinds one layer at a time.
+        stack.splice(at, 1);
+      }
+    },
+  };
+}
+
+/** How many layers are open (diagnostics and tests). */
+export function layerDepth(): number {
+  return stack.length;
+}
+
+/** Test seam: forget every layer without touching history. */
+export function resetLayers(): void {
+  stack.length = 0;
+  swallowing = 0;
+}
+
+/**
+ * Holds one history entry while `open` is true, so Back closes this layer first. The callback is
+ * read through a ref: a re-render must not re-push the entry.
+ */
+export function useBackLayer(open: boolean, onClose: () => void): void {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const layer = pushLayer(() => close.current());
+    return () => layer.release();
+  }, [open]);
+}
+
+/* ---------- Deep links (D12) ---------- */
+
+export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "keybar", "machines", "devices", "language", "setup", "data", "about"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/**
+ * One Settings page: its id, the i18n keys for its label and one-line description, and the words a
+ * search can find it by. The keywords carry both languages, so "giao diện" finds Appearance and
+ * "font" finds Terminal no matter which language the page is rendering in.
+ */
+export interface SectionMeta {
+  id: SettingsSection;
+  label: MessageKey;
+  desc: MessageKey;
+  keywords: readonly string[];
+}
+
+export const SECTION_META: readonly SectionMeta[] = [
+  { id: "appearance", label: "section.appearance", desc: "section.appearance.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "giao diện", "sáng", "tối", "mật độ", "bảng màu"] },
+  { id: "terminal", label: "section.terminal", desc: "section.terminal.desc", keywords: ["font", "size", "line height", "chữ", "phông", "dòng"] },
+  { id: "alerts", label: "section.alerts", desc: "section.alerts.desc", keywords: ["alert", "notify", "sound", "waiting", "cảnh báo", "âm thanh"] },
+  { id: "keybar", label: "section.keybar", desc: "section.keybar.desc", keywords: ["keys", "quick keys", "phím", "thanh phím"] },
+  { id: "machines", label: "section.machines", desc: "section.machines.desc", keywords: ["host", "pc", "connect", "gate", "máy", "kết nối"] },
+  { id: "devices", label: "section.devices", desc: "section.devices.desc", keywords: ["paired", "device", "forget", "credential", "thiết bị", "ghép"] },
+  { id: "language", label: "section.language", desc: "section.language.desc", keywords: ["language", "english", "vietnamese", "ngôn ngữ", "tiếng việt"] },
+  { id: "setup", label: "section.setup", desc: "section.setup.desc", keywords: ["setup", "guide", "first run", "hướng dẫn", "thiết lập"] },
+  { id: "data", label: "section.data", desc: "section.data.desc", keywords: ["export", "import", "reset", "sync", "xuất", "nhập", "đặt lại"] },
+  { id: "about", label: "section.about", desc: "section.about.desc", keywords: ["about", "version", "build", "deep link", "giới thiệu", "phiên bản"] },
+];
+
+/** Sections whose id, label key, description key or keywords contain `query` (case-insensitive). */
+export function matchSections(query: string): SettingsSection[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return SECTION_META.map((section) => section.id);
+  return SECTION_META
+    .filter((section) => [section.id, section.label, section.desc, ...section.keywords].some((text) => text.toLowerCase().includes(needle)))
+    .map((section) => section.id);
+}
+
+/* ---------- Setup guide steps (I08) ---------- */
+
+export interface GuideStep {
+  id: "connect" | "scope" | "backend" | "pane";
+  state: "done" | "pending" | "failed";
+  /** The live fact the step is based on, when there is one to show. */
+  detail?: string;
+}
+
+/**
+ * Pure: the four setup steps, detected from the session rather than from a wizard's memory. Nothing
+ * is inferred from terminal output; a step is `done` only on a fact the transport reported.
+ */
+export function guideSteps(state: {
+  status: string;
+  scope?: "read" | "act" | null;
+  backends?: readonly { backend: string; online: boolean }[];
+  paneCount: number;
+}): GuideStep[] {
+  const online = state.status === "online";
+  const live = (state.backends ?? []).filter((backend) => backend.online);
+  return [
+    { id: "connect", state: online ? "done" : "pending" },
+    { id: "scope", state: online && state.scope ? "done" : "pending", ...(state.scope ? { detail: state.scope } : {}) },
+    {
+      id: "backend",
+      state: !online ? "pending" : live.length > 0 ? "done" : "failed",
+      ...(online ? { detail: live.map((backend) => backend.backend).join(", ") } : {}),
+    },
+    { id: "pane", state: state.paneCount > 0 ? "done" : "pending", ...(state.paneCount > 0 ? { detail: String(state.paneCount) } : {}) },
+  ];
+}
+
+export type DeepLink =
+  | { kind: "pane"; target: string }
+  | { kind: "settings"; section: SettingsSection | null }
+  | null;
+
+export function isSettingsSection(value: string): value is SettingsSection {
+  return (SETTINGS_SECTIONS as readonly string[]).includes(value);
+}
+
+/** `#pane=<key|id>`, `#settings`, `#settings/<section>`. Anything else is not a deep link. */
+export function parseDeepLink(hash: string): DeepLink {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!raw) return null;
+  const [head, ...rest] = raw.split("/");
+  if (head === "settings") {
+    // `#settings` and `#settings/<section>` are pages; an unknown section shows the index, but a
+    // deeper path is not a page at all (it would silently render something the URL does not say).
+    if (rest.length > 1) return null;
+    const section = (rest[0] ?? "").trim();
+    return { kind: "settings", section: section && isSettingsSection(section) ? section : null };
+  }
+  const pane = /^pane=(.*)$/.exec(raw);
+  if (pane) {
+    let target = pane[1] ?? "";
+    try {
+      target = decodeURIComponent(target);
+    } catch {
+      /* keep the raw text; an undecodable key simply matches nothing */
+    }
+    return target ? { kind: "pane", target: target.slice(0, 256) } : null;
+  }
+  return null;
+}
+
+export function paneLink(keyOrId: string): string {
+  return `#pane=${encodeURIComponent(keyOrId)}`;
+}
+
+export function settingsLink(section?: SettingsSection | null): string {
+  return section ? `#settings/${section}` : "#settings";
+}
+
+/** Absolute form, for copying out of Settings. */
+export function absoluteLink(hash: string): string {
+  const origin = typeof location === "undefined" ? "" : location.origin + location.pathname + location.search;
+  return origin + hash;
+}
+
+/**
+ * Waits for the inventory to confirm `target` before selecting it: a deep link must never open a
+ * pane the current snapshot has not confirmed (trust rule), and never before the first inventory.
+ */
+export function applyPaneDeepLink(target: string, timeoutMs = 10_000): () => void {
+  let settled = false;
+  const match = (): { key: string; backend: "hc" | "tui" } | null => {
+    const state = session.state;
+    if (state.status !== "online") return null;
+    const terminal = state.terminals.find((t) => t.key === target || t.id === target);
+    if (!terminal) return null;
+    return state.inventory[terminal.backend] === "current" ? { key: terminal.key, backend: terminal.backend } : null;
+  };
+  const attempt = (): void => {
+    if (settled) return;
+    const found = match();
+    if (!found) return;
+    settled = true;
+    session.select(found.key);
+    stop();
+    clearTimeout(timer);
+  };
+  const stop = session.listen(attempt);
+  const timer = setTimeout(() => { settled = true; stop(); }, timeoutMs);
+  attempt();
+  return () => { settled = true; stop(); clearTimeout(timer); };
+}

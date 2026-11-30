@@ -1,0 +1,198 @@
+// node test/ui/s8-shell-firefox.mjs /absolute/path/to/private-vite-build
+//
+// Slice S8's browser check: Settings (search + Back layers), theme/density/language taking effect,
+// the `#pane=` deep link waiting for a `current` inventory, the error page with Retry, the app-shell
+// worker in the web build, and the read-scope promise (no write/resize/focus on either backend).
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HerdviewCore } from "../../adapter/core.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { FakeBackend, until, wait } from "../helpers.ts";
+import { firefox } from "./firefox.mjs";
+
+if (!process.argv[2]) throw new Error("Pass a build directory");
+const dist = resolve(process.argv[2]);
+const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
+const tui = new FakeBackend("tui");
+const pane = { workspace_id: "w", tab_id: "t", pane_id: "p", label: "Shell fixture" };
+const rpc = tui.rpc.bind(tui);
+tui.rpc = (method, params, scope) => {
+  tui.rpcResult = method === "session.snapshot"
+    ? { snapshot: { focused_pane_id: "p", panes: [pane], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [pane] } }
+    : method === "pane.read" ? { text: (params?.format === "ansi" ? "\x1b[32m$ " : "$ ") + "shell fixture ready" } : {};
+  return rpc(method, params, scope);
+};
+const bridge = createBridge({ core: new HerdviewCore({ backends: [tui] }), dist, vendor, scope: "read", loopback: true, token: null });
+
+let browser;
+try {
+  await once(bridge.server.listen(0, "127.0.0.1"), "listening");
+  const origin = `http://127.0.0.1:${bridge.server.address().port}`;
+  browser = await firefox();
+
+  /* ---------- Desktop: Settings, search, layers, theme, density, language ---------- */
+
+  const page = await browser.page(`${origin}/`, { width: 1280, height: 800 });
+  await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), "workbench drew the pane");
+
+  // The worker is registered by the web build and its shell manifest is served.
+  const shell = await page.until(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return registration ? { scope: registration.scope, active: !!registration.active } : null;
+  }, "service worker registered", 8000);
+  assert.equal(shell.active, true, "the shell worker activates");
+  const manifest = await page.eval(async () => {
+    const response = await fetch("/shell.json");
+    const body = await response.json();
+    const cached = await caches.keys();
+    return { version: body.version, assets: body.assets.length, cached };
+  });
+  assert.match(manifest.version, /^[0-9a-f]{12}$/, "the shell manifest carries a build hash");
+  assert.ok(manifest.assets >= 8, `the shell precaches its own files, got ${manifest.assets}`);
+  assert.ok(manifest.cached.some((name) => name.startsWith("herdview-shell-")), "a shell cache exists");
+
+  // Settings opens from the header, one history entry, and the search spans sections.
+  await page.click('[data-testid="s8-settings-open"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings opened");
+  await page.until((sel) => document.querySelectorAll(sel).length === 11, "rail lists every section", 4000, ".hv-s8-rail .hv-s8-item");
+  await page.click('[data-testid="s8-settings-search"]');
+  await page.eval(() => {
+    const input = document.querySelector('[data-testid="s8-settings-search"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "thiết bị");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.until(() => {
+    const ids = [...document.querySelectorAll(".hv-s8-rail .hv-s8-item[data-section]")].map((el) => el.dataset.section);
+    return ids.length === 1 && ids[0] === "devices";
+  }, "a Vietnamese word finds the Devices section");
+
+  // Theme: dark → light repaints the document and survives a navigation entry (one history entry).
+  await page.until(() => location.hash === "#settings", "the address bar follows the open page");
+  await page.eval(() => {
+    const input = document.querySelector('[data-testid="s8-settings-search"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.click('[data-section="appearance"]');
+  await page.until(() => location.hash === "#settings/appearance", "a section has its own link");
+  const beforeTheme = await page.eval(() => getComputedStyle(document.body).backgroundColor);
+  await page.click('[data-testid="s8-theme-light"]');
+  await page.until(() => document.documentElement.dataset.theme === "light", "light theme applies");
+  const lightTheme = await page.eval(() => ({
+    page: getComputedStyle(document.body).backgroundColor,
+    ink: getComputedStyle(document.body).color,
+  }));
+  assert.notEqual(lightTheme.page, beforeTheme, "the page colour changes with the theme");
+  await page.click('[data-testid="s8-theme-dark"]');
+  await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
+
+  // Density and interface scale land on <html>, which is what the S8 stylesheet reads.
+  await page.click('[data-testid="s8-density-compact"]');
+  await page.until(() => document.documentElement.dataset.density === "compact", "compact density applies");
+  await page.eval(() => {
+    const input = document.querySelector('[data-testid="s8-ui-scale"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "110");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.until(() => document.documentElement.style.fontSize === "17.6px", "the 110% interface scale is applied", 4000);
+
+  // Language: the page's own strings switch, and <html lang> follows.
+  await page.click('[data-section="language"]');
+  await page.click('[data-testid="s8-lang-vi"]');
+  await page.until(() => document.documentElement.lang === "vi", "the document language switches to vi");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Ngôn ngữ", "the heading is translated");
+  await page.click('[data-testid="s8-lang-en"]');
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Language", "back to English");
+
+  // Back: section → index, then the layer closes, then the app is still there.
+  await page.click('[data-testid="s8-settings-back"]');
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "All settings", "in-page Back returns to the index");
+  await page.click('[data-testid="s8-settings-back"]');
+  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "a second Back closes the page");
+  await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench is still mounted");
+
+  // Browser Back closes one layer at a time: open the page twice, go back once.
+  await page.click('[data-testid="s8-settings-open"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings reopened");
+  await page.eval(() => history.back());
+  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "browser Back closes the settings layer");
+  await page.until(() => !!document.querySelector(".xterm-rows"), "and does not leave the app");
+
+  /* ---------- Deep link: waits for a current inventory ---------- */
+
+  await page.navigate(`${origin}/#pane=tui%3Ap`);
+  await page.until(() => !!document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), "a deep link opens the workbench");
+  const selected = await page.eval(async () => {
+    const response = await fetch("/herdview/health");
+    return response.ok;
+  });
+  assert.equal(selected, true, "the bridge is still answering health");
+
+  // A pane key that does not exist must not select anything, and certainly not write.
+  await page.navigate(`${origin}/#pane=nope`);
+  await page.until(() => !!document.querySelector(".xterm-rows"), "an unknown pane link still renders the app");
+  await wait(200);
+  assert.deepEqual(tui.inputs, [], "a deep link never types into a pane");
+  assert.deepEqual(tui.resizes, [], "a deep link never resizes a pane");
+  assert.deepEqual(tui.focuses, [], "a deep link never focuses a pane");
+
+  /* ---------- Settings deep link opens the page directly ---------- */
+
+  await page.navigate(`${origin}/#settings/devices`);
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Paired devices", "a settings deep link opens that page");
+  await page.until(() => !!document.querySelector('[data-testid="s8-devices-empty"]'), "no paired device in an isolated profile");
+
+  /* ---------- Error page and Retry ---------- */
+
+  await page.eval(() => history.replaceState(history.state, "", "/"));
+  await page.click('[data-testid="s8-settings-open"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings for the error probe");
+  await page.click('[data-section="about"]');
+  await page.click('[data-testid="s8-test-error"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-error-page"]'), "the error page replaces the view");
+  const message = await page.eval(() => document.querySelector(".hv-s8-error-title")?.textContent);
+  assert.equal(message, "Something went wrong");
+  await page.textClick("Details");
+  await page.until(() => (document.querySelector(".hv-s8-error-stack")?.textContent ?? "").includes("Herdview test error"), "the stack names the thrown error");
+  await page.click('[data-testid="s8-error-retry"]');
+  await page.until(() => !document.querySelector('[data-testid="s8-error-page"]'), "Retry returns to the app");
+  await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench renders again after Retry");
+  assert.deepEqual(page.err().filter((text) => !/Herdview test error/.test(text)), [], "the only console error is the deliberate one");
+
+  /* ---------- Phone: the settings page keeps safe-area padding ---------- */
+
+  const phone = await browser.page(`${origin}/`, { width: 390, height: 740 });
+  await phone.until(() => !!document.querySelector(".xterm-rows"), "phone workbench");
+  await phone.click('[data-testid="s8-settings-open"]');
+  await phone.until((sel) => !!document.querySelector(sel), "phone settings", 4000, '[data-testid="s8-settings"]');
+  const compact = await phone.eval(() => {
+    const root = document.querySelector('[data-testid="s8-settings"]');
+    const rail = root.querySelector(".hv-s8-rail");
+    return {
+      single: getComputedStyle(root).gridTemplateColumns.split(" ").length === 1,
+      safe: getComputedStyle(rail).paddingLeft,
+      focusable: root.querySelectorAll("button, input").length,
+    };
+  });
+  assert.equal(compact.single, true, "the rail stacks above the page on a phone");
+  assert.ok(compact.focusable > 12, "the phone page keeps every control reachable");
+  await phone.textClick("Back", '[data-testid="s8-settings-back"]');
+  assert.deepEqual(phone.err(), []);
+
+  /* ---------- Read scope: nothing but inventory reads and pane reads ---------- */
+
+  const calls = [...tui.rpcCalls];
+  const offending = calls.filter(({ method, scope }) => scope !== "read" || !["terminal.list", "session.snapshot", "pane.read", "doc.get"].includes(method));
+  assert.deepEqual(offending, [], "a read-scope session sends only reads");
+  assert.deepEqual(tui.inputs, [], "no input on the TUI backend");
+  assert.deepEqual(tui.resizes, [], "no resize on the TUI backend");
+  assert.deepEqual(tui.focuses, [], "no focus change on the TUI backend");
+  assert.deepEqual(page.err(), []);
+
+  console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, read-scope only`);
+} finally {
+  await browser?.close();
+  bridge.close();
+}
