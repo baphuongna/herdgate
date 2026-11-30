@@ -2,7 +2,8 @@
 // Slice S2's reading path on the TUI mirror at a phone viewport (390×740), in `scope: read`: A05 fold
 // of a 200-column screen (and back to the pane's own width), A15 History 2000 with its render time,
 // A20 a link opening a new tab with `noopener`, A23 the accessibility tree carrying a row's text,
-// A18 pinch → `s2.fontSize`, A27 cursor shape and blink, A19 font family and line height.
+// A17 a touch drag on the live grid, A18 pinch → `s2.fontSize`, A27 cursor shape and blink, A19 font
+// family and line height.
 // Every one of those is a local reading: the test asserts the pane is never written, resized or
 // focused (no `pane.send_*`, no `pane.resize`, no `attach.*` at all) and never asks for a new method.
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
-import { FakeBackend, until, wait } from "../helpers.ts";
+import { bytesOf, FakeBackend, until, wait } from "../helpers.ts";
 import { historyLinesFor } from "../../src/lib/client/read-options.ts";
 import { firefox } from "./firefox.mjs";
 
@@ -238,15 +239,55 @@ try {
   assert.ok(/^https?:/.test(first.url), `only http(s) is handed to the browser (saw ${first.url})`);
   assert.ok(first.url.includes("example.test"), `the tapped link is the one opened (saw ${first.url})`);
 
+  // ---- A17: on the live grid a one-finger drag scrolls xterm's own viewport, paced, and nothing else ----
+  // The mirror scrolls by page; hc draws in xterm, whose container does not scroll, so a drag becomes
+  // line steps. The pane still hears no input, resize or focus in `scope: read`.
+  await page.eval(() => document.querySelector('[role="treeitem"][data-id="hc:hc-fixture"] .ui-tvc__row').click());
+  await until(() => hc.attachOpens.length === 1, 8000);
+  const attach = hc.attachOpens[0];
+  assert.ok(attach, "the hc pane opened a stream");
+  hc.streamOf(attach.device, attach.params.terminal).push(bytesOf(Array.from({ length: 200 }, (_, i) => `live line ${i + 1}\r\n`).join("")));
+  await page.until((sel) => document.querySelector(sel)?.textContent.includes("live line 200"), "the live grid", 8000, ROWS);
+  const liveBox = await page.eval(() => {
+    const box = document.querySelector(".xterm-screen").getBoundingClientRect();
+    return { x: box.left + box.width / 2, top: box.top + 60, bottom: box.top + Math.min(box.height, 300) };
+  });
+  const liveRow = () => page.eval((sel) => document.querySelector(sel)?.textContent ?? "", ROWS);
+  /** The first line drawn, as the number the fixture puts in it. */
+  const firstLine = async () => Number(/live line (\d+)/.exec(await liveRow())?.[1] ?? 0);
+  const beforeDrag = await firstLine();
+  assert.ok(beforeDrag > 20, `the live grid starts near its end (saw line ${beforeDrag})`);
+  // A finger dragged down the glass pulls earlier output back into view; the steps are per row, so the
+  // drag has to cross a row (the pinched font above made the rows taller).
+  await touch(page, ".xterm-screen", "touchstart", [[liveBox.x, liveBox.top]]);
+  for (let step = 1; step <= 10; step++) {
+    await touch(page, ".xterm-screen", "touchmove", [[liveBox.x, liveBox.top + step * 40]]);
+  }
+  await touch(page, ".xterm-screen", "touchend", []);
+  await wait(500);
+  const afterDrag = await firstLine();
+  assert.ok(afterDrag < beforeDrag, `a drag moved the live grid back through its scrollback (line ${beforeDrag} → ${afterDrag})`);
+  // A pinch is not a drag: two fingers change the font and never scroll the grid.
+  const beforePinch = await firstLine();
+  await touch(page, ".xterm-screen", "touchstart", [[liveBox.x - 30, 200], [liveBox.x + 30, 200]]);
+  await touch(page, ".xterm-screen", "touchmove", [[liveBox.x - 80, 200], [liveBox.x + 80, 200]]);
+  await touch(page, ".xterm-screen", "touchend", []);
+  await wait(400);
+  assert.equal(await firstLine(), beforePinch, "a pinch left the live grid where it was");
+
   // ---- the reading path never writes, resizes or focuses the pane ----
   const forbidden = tui.rpcCalls.filter(({ method }) => /^pane\.(send_|resize|close|focus)|^agent\.prompt$|^pane\.report/.test(method));
   assert.deepEqual(forbidden.map(({ method }) => method), [], "no write, resize or focus reached the pane");
-  assert.deepEqual(hc.rpcCalls.filter(({ method }) => /^attach\./.test(method)).map(({ method }) => method), [], "no attach stream was opened");
+  // A live grid was opened by tapping the pane (a read of the stream), and it never sent input, a
+  // resize or a focus: those are writes, and this session is `scope: read`.
+  assert.deepEqual(hc.inputs, [], "the live grid sent no input");
+  assert.deepEqual(hc.resizes, [], "the live grid sent no resize");
+  assert.deepEqual(hc.focuses, [], "the live grid sent no focus");
   const unknown = tui.rpcCalls.filter(({ method }) => !/^(session\.snapshot|pane\.read|terminal\.list|workspace\.list|tab\.list)$/.test(method));
   assert.deepEqual(unknown.map(({ method }) => method), [], "the reading path asks for no new method");
 
   assert.deepEqual(page.err(), []);
-  console.log("Firefox: S2 reading — fold on a 200-column screen at 390×740, History 2000, screen reader tree, cursor, font + line height, pinch font size, noopener links; read scope, no writes, resizes, focus or new methods");
+  console.log("Firefox: S2 reading — fold on a 200-column screen at 390×740, History 2000, screen reader tree, cursor (shape + blink), font + line height, pinch font size, noopener links, a paced touch drag on the live grid; read scope, no writes, resizes, focus, attach input or new methods");
   await page.close();
 } finally {
   await browser?.close();
