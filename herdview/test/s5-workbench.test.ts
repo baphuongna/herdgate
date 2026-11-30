@@ -110,6 +110,9 @@ test("S5 row marks: a workspace row's branch and a pane's not-restored reason co
   assert.deepEqual(row, { pinned: true, background: false, branch: "hv/S5", notRestored: null });
   const other = rowMarks({ id: "ws:w2", label: "two" }, { pinned: [], background: [] }, worktrees);
   assert.equal(other.branch, null, "no worktree reported, no branch invented");
+  // C20: the not-restored reason is Herdr's own `restore_error`, read from the snapshot, never a guess.
+  assert.equal(rowMarks({ id: "tui:p9", label: "gone" }, { pinned: [], background: [] }, worktrees, { p9: "pty could not be restored" }).notRestored, "pty could not be restored");
+  assert.equal(rowMarks({ id: "tui:p9", label: "fine" }, { pinned: [], background: [] }, worktrees).notRestored, null);
 });
 
 // ---- C13/C14/C21: the split tree Herdr addresses, and a drag's ratio ----

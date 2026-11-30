@@ -36,13 +36,14 @@ export function isBackground(node: TreeRow, marked: readonly string[]): boolean 
 }
 
 /** The marks for one row; `meta` is the row's own text, when it is a string. */
-export function rowMarks(node: TreeRow, marks: TreeMarks, worktrees: readonly WorktreeRef[]): RowMarks {
+export function rowMarks(node: TreeRow, marks: TreeMarks, worktrees: readonly WorktreeRef[], restoreErrors: Readonly<Record<string, string>> = {}): RowMarks {
   const workspace = node.id.startsWith(WORKSPACE) ? node.id.slice(WORKSPACE.length) : null;
   return {
     pinned: marks.pinned.includes(node.id),
     background: isBackground(node, marks.background),
     branch: workspace ? branchOf(workspace, worktrees) : null,
-    notRestored: null,
+    // A row id is `backend:id`; Herdr keys its reason by the bare pane id.
+    notRestored: restoreErrors[node.id] ?? restoreErrors[node.id.slice(node.id.indexOf(":") + 1)] ?? null,
   };
 }
 
