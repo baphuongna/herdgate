@@ -108,6 +108,16 @@ test("the active host is online only when a backend answered with a current inve
     hello: { hv: 1, kind: "hello", scope: "act", backends: [{ backend: "hc", online: false }], limits: LIMITS } })), "offline");
 });
 
+test("after the connection is closed the same host is drawn once, from its saved record", () => {
+  const host = saved("dev-1", "Desk PC");
+  rememberOpenedHost({ gate: GATE, deviceId: "dev-1", roomId: "room-dev-1", deviceName: "Desk PC" });
+  const active = resolveActive(state(), [host]);
+  const rows = hostRows({ active, state: state({ status: "idle" }), saved: [host], cached: [entryFor(host)] });
+  assert.deepEqual(rows.map((row) => [row.kind, row.key]), [["saved", hostKey(host)]], "one row, the saved one");
+  assert.deepEqual(hostRows({ active, state: state({ status: "online" }), saved: [host], cached: [] }).map((row) => row.kind), ["active"],
+    "while connected, the active row stands for it");
+});
+
 test("a saved host is never shown online from its cache", () => {
   const host = saved("dev-1", "Desk PC");
   const rows = hostRows({ active: activeHost(state({ status: "idle", url: null, hello: null })), state: state({ status: "idle", url: null, hello: null }), saved: [host], cached: [entryFor(host)] });

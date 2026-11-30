@@ -257,12 +257,16 @@ export function hostRows(input: {
   const activeKey = activeHostKey(active);
   const health = activeHealth(state);
   const rows: HostRow[] = [];
-  if (active.kind !== "none" && state.status !== "idle") {
+  // The active row is drawn whenever a connection is still the session's subject: connecting, online,
+  // reconnecting or just lost. `idle` means nothing was ever opened, or it was closed on purpose.
+  const drawActive = active.kind !== "none" && state.status !== "idle";
+  if (drawActive) {
     rows.push({
       kind: "active",
       key: activeKey ?? `active:${active.where}`,
-      label: active.kind === "cloud" ? `${state.hello ? "Herdview host" : "Cloud host"} · ${active.where}` : `Local host · ${active.where}`,
-      detail: active.kind === "cloud" ? `${active.device ?? "paired device"} · ${active.scope ?? "scope unknown"}` : "local bridge",
+      // A paired connection is named by its device; a temporary one has no name the browser chose.
+      label: active.kind === "cloud" ? (active.identity && active.device ? active.device : `Cloud host · ${active.where}`) : `Local host · ${active.where}`,
+      detail: active.kind === "cloud" ? `${active.where} · ${active.scope ?? "scope unknown"}` : "local bridge",
       health,
       active,
       panes: state.terminals,
@@ -273,7 +277,9 @@ export function hostRows(input: {
   const cacheByKey = new Map(cached.map((entry) => [entry.key, entry]));
   for (const host of saved) {
     const key = hostKey(host);
-    if (key === activeKey) continue;
+    // A saved host is not drawn twice: while it *is* the drawn active row, that row is its row. Once
+    // the connection is closed, the same host appears here from its saved record and its cache.
+    if (drawActive && key === activeKey) continue;
     rows.push({
       kind: "saved",
       key,
