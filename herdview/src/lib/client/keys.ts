@@ -179,11 +179,9 @@ export function toggleKeyBar(labels: readonly string[], label: string): string[]
 }
 
 /**
- * The name the bar sends for one press: `Ctrl`/`Alt` are modifiers, not keys, and a held arrow or
- * edit key repeats the press. A chord while a modifier is latched is the composer's job (B03), so
- * the bar reports the bare name and the caller adds the latch.
+ * The accessible name of one bar key: the spelled-out name where the face is a glyph (`⌫` is
+ * "Backspace", `⇤` is "Shift Tab"), so a screen reader and the tests read the key, not the glyph.
  */
-/** The accessible name of one bar key: the spelled-out name where the face is a glyph. */
 export function keyAriaName(label: string): string {
   const spec = Object.hasOwn(KEY_SPECS, label) ? KEY_SPECS[label] : undefined;
   return spec?.aria ?? spec?.label ?? label;

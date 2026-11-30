@@ -43,10 +43,11 @@ import {
   reservedReason,
   saveBindings,
   setBinding,
+  terminalHasFocus,
   type BindAction,
   type Binding,
 } from "@/lib/client/key-bindings";
-import { holdWakeLock, wakeLockSupported } from "@/lib/client/wake-lock";
+import { holdWakeLock, probeWakeLock } from "@/lib/client/wake-lock";
 import { queuedInputCount, subscribeQueuedInput, type QueuedInput } from "@/lib/client/input-queue";
 
 /**
@@ -133,10 +134,17 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   const [queued, setQueued] = useState(queuedInputCount);
   useEffect(() => subscribeQueuedInput(() => setQueued(queuedInputCount())), []);
 
-  // B19: wake lock while the pane is in use; the browser drops it when the page hides.
-  const [wakeHeld, setWakeHeld] = useState(false);
+  // B19: a screen lock is offered only where the browser actually grants one (probed once, because
+  // Firefox exposes `navigator.wakeLock` and then rejects), held while the pane is open and released
+  // by the page going hidden.
+  const [wakeAvailable, setWakeAvailable] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!wakeLock || !wakeLockSupported()) return;
+    let cancelled = false;
+    void probeWakeLock().then((ok) => { if (!cancelled) setWakeAvailable(ok); });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    if (!wakeAvailable || !wakeLock) return;
     const off = holdWakeLock(
       (listener) => {
         document.addEventListener("visibilitychange", listener);
@@ -144,10 +152,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       },
       () => !document.hidden,
     );
-    setWakeHeld(true);
-    return () => { setWakeHeld(false); off(); };
-  }, [wakeLock]);
-  void wakeHeld;
+    return off;
+  }, [wakeAvailable, wakeLock]);
 
   const run = async (kind: "draft" | "keys", send: () => Promise<void>, keep?: string): Promise<void> => {
     // The key bar is a queue, not a modal: a press during a send still joins the line.
@@ -223,8 +229,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.repeat) return;
       // Never hijack the composer field or a dialog; the terminal's own textarea is fine.
-      const active = document.activeElement;
-      if (active && active !== document.body && !active.closest(".xterm, .hv-tui-terminal, .hv-terminal-composer")) return;
+      if (!terminalHasFocus(document.activeElement)) return;
       const step = stepPrefix(state, event, bindings);
       state = { armed: step.armed };
       setArmed(step.armed);
@@ -491,10 +496,11 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
               onChange={(e) => setWheelSpeed(Number(e.target.value))}
             />
           </label>
-          {wakeLockSupported() ? (
+          {wakeAvailable === true && (
             <Switch label="Keep the screen awake while typing" checked={wakeLock} onChange={(e) => setWakeLock(e.target.checked)} placement="end" />
-          ) : (
-            <p className="m-0 text-xs text-(--aui-muted)">This browser has no screen wake lock (Firefox), so the screen may sleep.</p>
+          )}
+          {wakeAvailable === false && (
+            <p className="m-0 text-xs text-(--aui-muted)">This browser grants no screen wake lock (Firefox refuses it), so the screen may sleep.</p>
           )}
           <div className="hv-input-modes">
             <span>Shortcuts</span>
