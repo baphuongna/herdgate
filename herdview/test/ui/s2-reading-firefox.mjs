@@ -107,7 +107,9 @@ try {
 
   // ---- A15: History 2000 asks for 2000 lines and renders them inside the budget ----
   await page.textClick("2000", ".hv-s2-popover button");
-  await page.textClick("History (600)");
+  // A15: the History tab is named with the count in force, so the choice is visible in the toolbar.
+  await page.until(() => [...document.querySelectorAll("button")].some((b) => b.innerText?.trim() === "History (2000)"), "the History tab names the chosen count", 4000);
+  await page.textClick("History (2000)");
   await page.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent?.includes("history line 2000")), "2000 rows read", 12_000);
   const reads = tui.rpcCalls.filter(({ method, params }) => method === "pane.read" && params.source === "recent");
   const asked = reads.at(-1)?.params.lines;

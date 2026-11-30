@@ -19,9 +19,13 @@ import { ReadingTools, useReadingOptions } from "./ReadingTools";
 import type { TuiTerminal } from "@/lib/client/attach";
 import { errorText } from "./shared";
 
-const VIEW_OPTIONS: SegmentOption<"viewport" | "history">[] = [
+/**
+ * A15: the History label names the count in force, so a phone that asked for 2000 lines reads
+ * "History (2000)" — the count itself is chosen in the reading tools.
+ */
+const viewOptions = (historyLines: number): SegmentOption<"viewport" | "history">[] => [
   { value: "viewport", label: "Viewport" },
-  { value: "history", label: "History (600)" },
+  { value: "history", label: `History (${historyLines})` },
 ];
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
@@ -136,8 +140,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       });
       term.current = view;
       view.setInteractive(interactiveRef.current);
-      view.resize(grid.cols, grid.rows);
-      view.applyReading();
       setFinder(view.find);
       setMounted(true);
     }).catch((err) => { if (!disposed) setError(errorText(err)); });
@@ -313,7 +315,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
       <div className="flex flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1.5 text-[12px] text-(--aui-muted)">
-        <SegmentedControl aria-label="Pane view" size="sm" options={VIEW_OPTIONS} value={mode} onChange={setMode} />
+        <SegmentedControl aria-label="Pane view" size="sm" options={viewOptions(reading.historyLines)} value={mode} onChange={setMode} />
         <span className="text-[11px]" title={at ? `Last update ${new Date(at).toLocaleTimeString()}` : undefined}>
           {error ? "update failed" : !canRead ? "paused" : mode === "history" ? (at ? "on demand" : "reading…") : at ? "Live" : "opening…"}
         </span>
