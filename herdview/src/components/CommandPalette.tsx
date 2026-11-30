@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Activity, BookOpen, Bot, Columns2, FolderTree, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Search, Server, Terminal as TerminalIcon } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Dialog } from "@confluence/components/dialog/index";
@@ -10,8 +10,16 @@ import { backendOnline } from "@/components/workbench/availability";
 import { displayTitle } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
 import { session, useSession } from "@/lib/client/session";
+import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
+import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
+import {
+  HOST_CACHE_KEY, RECENT_HOSTS_KEY, cachedSource, decodeCaches, hostRows, recentHosts, rememberHost,
+  rememberOpenedHost, resolveActive, searchPanes,
+} from "@/lib/client/machines";
+import { getPref, setPref } from "@/lib/client/prefs";
+import { cloudOpener } from "@/lib/client/cloudTransport";
 
-export type AppView = "workspaces" | "agents" | "catalog";
+export type AppView = "workspaces" | "agents" | "machines" | "catalog";
 export type PaletteMode = "commands" | "panes";
 
 interface PaletteItem {
@@ -22,6 +30,8 @@ interface PaletteItem {
   icon: ReactNode;
   badge?: ReactNode;
   current?: boolean;
+  /** E03: the host a row belongs to, remembered on selection. */
+  hostKey?: string;
   run: () => void;
   opensDialog?: boolean;
 }
@@ -38,10 +48,12 @@ type Props = {
   onOpenNewTerminal: () => void;
   onOpenDiagnostics: () => void;
   onToggleExplorer: () => void;
+  /** E03: open a host; default is to connect from here with the saved device. */
+  onOpenHost?: (gate: string, deviceId: string) => void;
 };
 
 export function CommandPalette(props: Props) {
-  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenConnection, showCatalog = true, onOpenNewTerminal, onOpenDiagnostics, onToggleExplorer } = props;
+  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenConnection, showCatalog = true, onOpenNewTerminal, onOpenDiagnostics, onToggleExplorer, onOpenHost } = props;
   const state = useSession();
   const { terminals, metaByKey, status, selected, splitKey } = state;
   const [query, setQuery] = useState("");
@@ -57,6 +69,16 @@ export function CommandPalette(props: Props) {
     setLastMode(mode);
   }
 
+  // E03/B18: the hosts this browser knows — the active one and every saved one, with the inventory
+  // each last reported — most recently used first. The palette searches them, and the roster order
+  // comes from the same functions (lib/client/machines.ts).
+  const hosts = useMemo(() => {
+    const saved = savedHosts(browserCredentialStorage());
+    const active = resolveActive(state, saved);
+    const rows = hostRows({ active, state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
+    return recentHosts(rows, getPref<string[]>(RECENT_HOSTS_KEY, []));
+  }, [state, mode]);
+  const activeLabel = hosts.find((row) => row.kind === "active")?.label ?? "";
   const primary = terminals.find((t) => t.key === selected) ?? terminals[0];
   const sorted = primary ? [primary, ...terminals.filter((t) => t.key !== primary.key && waitingKeys.has(t.key)), ...terminals.filter((t) => t.key !== primary.key && !waitingKeys.has(t.key))] : [];
   const paneItems: PaletteItem[] = sorted.map((t) => {
@@ -67,13 +89,67 @@ export function CommandPalette(props: Props) {
       id: t.key,
       group: current ? "Current pane" : waiting ? "Needs you" : "Panes",
       label: displayTitle(t, meta),
-      subtitle: [meta?.workspaceLabel ?? t.workspaceId ?? t.machine, meta?.tabLabel, t.id, t.cwd].filter(Boolean).join(" · "),
+      subtitle: [activeLabel, meta?.workspaceLabel ?? t.workspaceId ?? t.machine, meta?.tabLabel, t.id, t.cwd].filter(Boolean).join(" · "),
       icon: waiting ? <Bot size={16} className="text-(--aui-warning)" /> : <TerminalIcon size={16} className="text-(--aui-muted)" />,
       badge: <Badge size="sm" tone={waiting ? "warning" : "neutral"}>{waiting && current ? "Needs you" : t.backend}</Badge>,
       current,
       run: () => onOpenPane(t.key),
     };
   });
+
+  // E03: a header with no handler still opens the host: the saved device is read by exact Gate +
+  // device at click time, and the same opener the host dialog uses keeps the reconnection behaviour.
+  const openHost = (gate: string, deviceId: string) => {
+    if (onOpenHost) return onOpenHost(gate, deviceId);
+    const device = savedDevice(gate, deviceId, browserCredentialStorage());
+    if (!device) return;
+    rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
+    session.connect(device.gate, null, cloudOpener(device, { onInvalidated: () => device.forget(browserCredentialStorage()) }));
+    onSwitchView("machines");
+  };
+
+  // One row per saved host (open it), plus its last-reported panes: E03's cross-host selection. The
+  // panes of each saved host are ranked by the same search the roster's model uses (host, workspace,
+  // tab, title, agent kind, id), so a query on any of those puts the best match first.
+  const hostItems: PaletteItem[] = useMemo(() => hosts.flatMap((row): PaletteItem[] => {
+    if (row.kind === "active") {
+      return [{
+        id: `host:${row.key}`,
+        group: "Hosts",
+        label: row.label,
+        subtitle: row.detail,
+        icon: <Server size={16} className="text-(--aui-primary)" />,
+        badge: <Badge size="sm" tone="success">Connected</Badge>,
+        hostKey: row.key,
+        run: () => onSwitchView("machines"),
+      }];
+    }
+    const cached = row.cache;
+    const ranked = cached ? searchPanes(query, [cachedSource(cached)]).map((hit) => hit.paneKey) : [];
+    const panes = cached ? [...cached.panes].sort((a, b) => ranked.indexOf(a.key) - ranked.indexOf(b.key)) : [];
+    return [
+      {
+        id: `host:${row.key}`,
+        group: "Saved hosts",
+        label: row.label,
+        subtitle: `${row.detail}${cached ? ` · last read ${new Date(cached.at).toLocaleString()}` : " · no inventory read yet"}`,
+        icon: <Globe size={16} className="text-(--aui-muted)" />,
+        badge: <Badge size="sm" tone={cached ? "neutral" : "warning"}>{cached ? "Cached" : "Not read"}</Badge>,
+        hostKey: row.key,
+        run: () => openHost(row.saved.gate, row.saved.deviceId),
+      },
+      ...(cached ? panes.map((pane): PaletteItem => ({
+        id: `hostpane:${row.key}:${pane.key}`,
+        group: `Last reported · ${row.label}`,
+        label: pane.label,
+        subtitle: [row.label, pane.workspace, pane.tab, pane.agent, pane.backend, pane.id].filter(Boolean).join(" · "),
+        icon: <TerminalIcon size={16} className="text-(--aui-muted)" />,
+        badge: <Badge size="sm" tone="neutral">Open host</Badge>,
+        hostKey: row.key,
+        run: () => openHost(row.saved.gate, row.saved.deviceId),
+      })) : []),
+    ];
+  }), [hosts, openHost, onSwitchView, query]);
 
   const splitItems: PaletteItem[] = compact ? [] : [
     ...(splitKey ? [{ id: "split:close", group: "Side by side", label: "Close side-by-side view", icon: <Columns2 size={16} />, run: () => session.setSplit(null) }] : []),
@@ -95,6 +171,7 @@ export function CommandPalette(props: Props) {
   const navItems: PaletteItem[] = [
     { id: "view:workspaces", group: "Navigation", label: "Go to Workbench", icon: <TerminalIcon size={16} />, run: () => onSwitchView("workspaces") },
     { id: "view:agents", group: "Navigation", label: "Go to Agents · Needs you", icon: <Bot size={16} />, run: () => onSwitchView("agents") },
+    { id: "view:machines", group: "Navigation", label: "Go to Machines · hosts and connection", icon: <Server size={16} />, run: () => onSwitchView("machines") },
     ...(showCatalog ? [{ id: "view:catalog", group: "Navigation", label: "Go to Catalog", icon: <BookOpen size={16} />, run: () => onSwitchView("catalog") }] : []),
     { id: "ui:explorer", group: "Navigation", label: compact ? "Open workspace explorer…" : "Toggle Explorer sidebar", icon: <FolderTree size={16} />, run: onToggleExplorer, opensDialog: compact },
   ];
@@ -106,7 +183,8 @@ export function CommandPalette(props: Props) {
   ];
   const panesOnly = (mode ?? lastMode) === "panes";
   const needle = normalizeText(query.trim());
-  const filtered = (panesOnly ? paneItems : [...paneItems, ...navItems, ...actions, ...splitItems]).filter((item) =>
+  const all = panesOnly ? paneItems : [...paneItems, ...hostItems, ...navItems, ...actions, ...splitItems];
+  const filtered = all.filter((item) =>
     normalizeText(`${item.group} ${item.label} ${item.subtitle ?? ""}`).includes(needle),
   );
   const activeIndex = Math.max(0, filtered.findIndex((item) => item.id === activeId));
@@ -126,6 +204,9 @@ export function CommandPalette(props: Props) {
 
   const run = (item: PaletteItem) => {
     if (!mode || followUp.current) return;
+    // E03: the palette remembers the host a pane came from, so the Machines roster and the next
+    // palette open both put it first. Preference only; it carries no credential.
+    if (item.hostKey) setPref<string[]>(RECENT_HOSTS_KEY, rememberHost(getPref<string[]>(RECENT_HOSTS_KEY, []), item.hostKey));
     if (item.opensDialog) {
       const layer = inputRef.current?.closest("dialog");
       if (layer?.open) {

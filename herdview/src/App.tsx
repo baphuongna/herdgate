@@ -17,6 +17,7 @@ import "@confluence/components/segmented-control/index.css";
 import { CommandPalette, type AppView, type PaletteMode } from "@/components/CommandPalette";
 import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
 import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
+import { MachinesView } from "@/components/MachinesView";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { TerminalPane } from "@/components/TerminalPane";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
@@ -312,7 +313,7 @@ export function App() {
             else session.notify({ badge: "Needs you", title: "Pane not confirmed",
               text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
-          }} /> : CatalogView && <CatalogView />}
+          }} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
         </Suspense>
       </main>
       {!compact && (

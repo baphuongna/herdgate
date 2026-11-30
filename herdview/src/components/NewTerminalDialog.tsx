@@ -8,6 +8,8 @@ import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
 import { creationTargets, opAvailable, type CreationTarget } from "@/components/workbench/availability";
 import { folderChoices, PREFS, pushRecent, readList, writeList } from "@/components/workbench/s5Prefs";
+import { DEFAULT_BACKEND_KEY, readDefaultBackend, type DefaultBackend } from "@/lib/client/machines";
+import { getPref } from "@/lib/client/prefs";
 import { session, useSession } from "@/lib/client/session";
 import "@/styles/s5.css";
 
@@ -17,6 +19,15 @@ const LABEL: Record<CreationTarget, string> = {
   "tui-ws": "Herdr TUI workspace",
   "tui-worktree": "Herdr worktree",
 };
+/**
+ * E13: the runtime the New terminal dialog starts on. `s6.defaultBackend` only *orders* the choices,
+ * it never invents one: a backend the host is not reporting online is still not offered.
+ */
+function defaultFor(targets: CreationTarget[], preferred: DefaultBackend | null): CreationTarget | undefined {
+  if (!preferred) return targets[0];
+  const wanted: CreationTarget[] = preferred === "hc" ? ["hc"] : ["tui-tab", "tui-ws"];
+  return wanted.find((target) => targets.includes(target)) ?? targets[0];
+}
 const selectClass = "mt-1 block min-h-10 w-full rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) px-2 text-sm focus-visible:outline-2 focus-visible:outline-(--aui-focus)";
 const blank = { kind: null as CreationTarget | null, name: "", cwd: "", command: "", machine: "", workspaceId: "", branch: "", base: "", path: "" };
 
@@ -37,7 +48,9 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
     () => (opAvailable(state, "worktree.create", session.canAct, "tui") === "ok" ? [...baseTargets, "tui-worktree"] : baseTargets),
     [baseTargets, state],
   );
-  const defaultTarget = targets[0];
+  // E13: the preferred backend only orders the choices above; it never adds one.
+  const preferred = readDefaultBackend(getPref<string>(DEFAULT_BACKEND_KEY, ""));
+  const defaultTarget = defaultFor(targets, preferred);
   const kind = draft.kind ?? defaultTarget;
   const canAct = session.canAct;
   const defaultWorkspace = (workspaces.find((ws) => ws.focused) ?? workspaces[0])?.id ?? "";
