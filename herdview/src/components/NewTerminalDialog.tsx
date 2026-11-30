@@ -190,7 +190,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
           <div className="flex flex-col gap-1" data-testid="s5-recent-folders">
             <span className="text-xs font-medium text-(--aui-muted)">Recent folders</span>
             <div className="hv-s5-chips flex flex-wrap gap-1">
-              {folders.map((path) => (
+              {folders.map((path: string) => (
                 <button
                   key={path}
                   type="button"

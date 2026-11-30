@@ -1,6 +1,9 @@
 import { getPref, setPref } from "@/lib/client/prefs";
-import { PREF_KEYS, windowName } from "./s5";
+import { folderChoices, PREF_KEYS, pushRecent, windowName } from "./s5";
 import type { Terminal, TerminalMeta } from "@/lib/model";
+
+/** C05's two pure helpers live with the other slice logic (`s5.ts`); the dialog imports them here. */
+export { folderChoices, pushRecent };
 
 /**
  * Slice S5's per-device view state, in the shared preference store (keys are `s5.*` as the brief
