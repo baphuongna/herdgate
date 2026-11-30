@@ -6,6 +6,7 @@
 
 import { hcSocketPath } from "./discovery.ts";
 import { socketTransport } from "./transport.ts";
+import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { HcConnection, HcError, type HelloInfo } from "./hc/connection.ts";
 import type { HcMethod, HcMethods } from "./hc/hc-api.generated.ts";
 import { AdapterError, type AttachParams, type AttachStream, type BackendHandler, type Notify } from "./types.ts";
@@ -18,6 +19,8 @@ const HISTORY_LINES = 2000;
 export interface HcBackendOptions {
   socketPath?: string | null;
   log?: (line: string) => void;
+  /** E15: hears every RPC this backend sends herdr-core, and whether it was refused. */
+  observe?: RpcObserver;
 }
 
 interface AttachChannel {
@@ -55,10 +58,12 @@ export class HcBackend implements BackendHandler {
   #subscription: { close: () => Promise<void> } | null = null;
   readonly #socketPath: string | null;
   readonly #log: (line: string) => void;
+  readonly #observe: RpcObserver;
 
   constructor(options: HcBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? hcSocketPath() : options.socketPath;
     this.#log = options.log ?? (() => {});
+    this.#observe = options.observe ?? rpcObserver("hc");
   }
 
   get socketPath(): string | null {
@@ -98,8 +103,11 @@ export class HcBackend implements BackendHandler {
 
   async rpc(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
     try {
-      return await this.#connect().call(method as HcMethod, (params ?? {}) as HcMethods[HcMethod]["params"]);
+      const result = await this.#connect().call(method as HcMethod, (params ?? {}) as HcMethods[HcMethod]["params"]);
+      this.#observe(method);
+      return result;
     } catch (error) {
+      this.#observe(method, true);
       throw error instanceof HcError ? new AdapterError(error.kind, error.message) : error;
     }
   }

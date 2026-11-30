@@ -1,4 +1,5 @@
 import type { Cursor, GateDevice } from "./cloudProtocol.ts";
+import type { Scope } from "../protocol/envelope.ts";
 import { gateEndpoint, nonempty, record, sendEnvelope } from "./cloudProtocol.ts";
 
 export type CredentialStorage = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
@@ -12,13 +13,16 @@ export class CloudDevice {
   readonly id: string;
   readonly roomId: string;
   readonly name: string;
+  /** The scope the Gate granted this device; a reconnect at another scope is a different identity. */
+  readonly scope: Scope;
   #secret: string | null;
 
-  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name">, secret: string) {
+  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name"> & { scope?: Scope }, secret: string) {
     this.gate = gateEndpoint(gate);
     this.id = device.id;
     this.roomId = device.roomId;
     this.name = device.name.includes(secret) ? "Herdview device" : device.name;
+    this.scope = device.scope ?? "read";
     this.#secret = secret;
   }
 
@@ -32,7 +36,7 @@ export class CloudDevice {
     if (!storage || !this.#secret) return false;
     try {
       storage.setItem(deviceKey(this.gate, this.id), JSON.stringify({
-        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, secret: this.#secret,
+        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, scope: this.scope, secret: this.#secret,
       }));
       return true;
     } catch { return false; }
@@ -67,7 +71,9 @@ export class CloudDevice {
           const value: unknown = raw === null ? null : JSON.parse(raw);
           if (record(value) && value.gate === endpoint && nonempty(value.id) && nonempty(value.roomId) &&
               typeof value.name === "string" && nonempty(value.secret) && key === deviceKey(endpoint, value.id)) {
-            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name }, value.secret));
+            // An entry written before the scope was stored keeps the grant it was paired at (read).
+            const scope: Scope = value.scope === "act" ? "act" : "read";
+            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name, scope }, value.secret));
           }
         } catch { /* malformed entry; never use it */ }
       }

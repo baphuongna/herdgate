@@ -8,6 +8,7 @@
 
 import { tuiSocketPath } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
+import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { AdapterError, type BackendHandler, type EventFields, type Notify } from "./types.ts";
 
 /** Every lifecycle type the server lists (herdr 0.9.5, "Event subscriptions"). */
@@ -44,6 +45,8 @@ export interface TuiBackendOptions {
   socketPath?: string | null;
   timeoutMs?: number;
   log?: (line: string) => void;
+  /** E15: hears every RPC this backend sends herdr, and whether it was refused. */
+  observe?: RpcObserver;
 }
 
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
@@ -94,11 +97,13 @@ export class TuiBackend implements BackendHandler {
   readonly #socketPath: string | null;
   readonly #timeoutMs: number;
   readonly #log: (line: string) => void;
+  readonly #observe: RpcObserver;
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
     this.#timeoutMs = options.timeoutMs ?? 10_000;
     this.#log = options.log ?? (() => {});
+    this.#observe = options.observe ?? rpcObserver("tui");
   }
 
   get socketPath(): string | null {
@@ -124,8 +129,11 @@ export class TuiBackend implements BackendHandler {
 
   async rpc(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
     try {
-      return await this.#connect().request(method, params ?? {});
+      const result = await this.#connect().request(method, params ?? {});
+      this.#observe(method);
+      return result;
     } catch (error) {
+      this.#observe(method, true);
       if (error instanceof RpcError) throw new AdapterError(error.code, error.message);
       throw new AdapterError("socket", error instanceof Error ? error.message : String(error));
     }

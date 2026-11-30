@@ -1,0 +1,241 @@
+/* Slice S6 (many machines / connection). Scoped under .hv-s6 so nothing here restyles the
+ * workbench, the catalog or the vendored components. Tokens only: --aui-* / --hv-*. */
+
+.hv-s6 {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hv-s6-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+@media (width < 768px) {
+  .hv-s6-inner { padding: 10px; gap: 10px; }
+}
+
+.hv-s6-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.hv-s6-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hv-s6-sub {
+  margin: 2px 0 0;
+  max-width: 46rem;
+  font-size: 12.5px;
+  color: var(--aui-muted);
+  text-wrap: pretty;
+}
+
+.hv-s6-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* D07: the connection line under the title. */
+.hv-s6-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--hv-rail);
+  font-size: 12.5px;
+}
+
+.hv-s6-line > svg { color: var(--aui-muted); }
+.hv-s6-line-label { font-weight: 500; }
+.hv-s6-line-detail {
+  min-width: 0;
+  color: var(--aui-muted);
+  overflow-wrap: anywhere;
+}
+.hv-s6-line-detail::before { content: "·"; margin-right: 6px; }
+
+.hv-s6-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-s6-toolbar-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--aui-muted);
+}
+
+.hv-s6-toolbar-note {
+  font-size: 11.5px;
+  color: var(--aui-placeholder);
+}
+
+.hv-s6-chip {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hv-s6-chip:hover { background: var(--aui-subtle); }
+.hv-s6-chip:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+
+.hv-s6-chip[aria-pressed="true"] {
+  border-color: var(--aui-primary);
+  background: color-mix(in srgb, var(--aui-primary) 16%, transparent);
+  color: var(--aui-primary);
+}
+
+@media (width < 768px) {
+  .hv-s6-chip { min-height: 40px; padding: 0 11px; font-size: 13px; }
+}
+
+.hv-s6-notice {
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: color-mix(in srgb, var(--aui-primary) 8%, transparent);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.hv-s6-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s6-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--hv-rail);
+}
+
+.hv-s6-row[data-kind="active"] { border-color: color-mix(in srgb, var(--aui-primary) 40%, var(--aui-border)); }
+.hv-s6-row[data-health="offline"] { border-style: dashed; }
+
+.hv-s6-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-s6-row-head > svg { color: var(--aui-muted); }
+
+.hv-s6-row-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hv-s6-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.hv-s6-row-detail,
+.hv-s6-row-empty,
+.hv-s6-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--aui-muted);
+  overflow-wrap: anywhere;
+}
+
+.hv-s6-row-empty { color: var(--aui-placeholder); }
+
+/* E11: the path mark (local bridge / Cloud Gate) beside the host's name. */
+.hv-s6-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--aui-muted);
+}
+
+.hv-s6-path[data-path="gate"] { border-color: color-mix(in srgb, var(--aui-info) 45%, var(--aui-border)); color: var(--aui-info); }
+.hv-s6-path[data-path="local"] { border-color: color-mix(in srgb, var(--aui-success) 40%, var(--aui-border)); color: var(--aui-success); }
+
+.hv-s6-panes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s6-pane {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hv-s6-pane:hover { background: var(--aui-subtle); }
+.hv-s6-pane:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+.hv-s6-pane > svg { color: var(--aui-muted); flex: none; }
+.hv-s6-pane-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.hv-s6-pane-meta { color: var(--aui-muted); font-size: 11px; overflow-wrap: anywhere; }
+
+.hv-s6-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aui-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
