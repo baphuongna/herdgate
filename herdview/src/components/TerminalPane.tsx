@@ -114,6 +114,8 @@ function SingleTerminalFrame({
   const [actionError, setActionError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
   const busy = useRef(false);
+  // C07: the SplitDividers layer measures its drags against this element's box.
+  const body = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const runAction = async (action: () => Promise<void>, close = false): Promise<void> => {
     if (busy.current) return;
@@ -373,7 +375,10 @@ function SingleTerminalFrame({
         {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
         {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
       </Dialog>
-      <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1" ref={body}>
+        {tabLayout && terminal.backend === "tui" && terminal.tabId && (
+          <SplitDividers tabId={terminal.tabId} paneId={terminal.id} grid={grid} holder={body} />
+        )}
         {terminal.backend === "hc" && terminal.attachable ? (
           <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} />
         ) : (
@@ -384,8 +389,7 @@ function SingleTerminalFrame({
   );
 }
 
-export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {
-  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
+export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
   const primary = session.terminal(selected) ?? terminals[0] ?? null;
   const compared = compact ? null : session.terminal(splitKey);
   const secondary = compared?.key !== primary?.key ? compared : null;

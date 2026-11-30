@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { displayTitle } from "@/lib/model";
 import { useSession } from "@/lib/client/session";
-import type { WorktreeRef } from "@/components/workbench/s5";
+import { session } from "@/lib/client/session";
+import { backendOnline } from "@/components/workbench/availability";
+import { worktreesFrom, type WorktreeRef } from "@/components/workbench/s5";
 import "@/styles/s5.css";
 
 /**
@@ -19,6 +21,19 @@ export function StatusBar({
   waiting?: number;
 }): React.ReactNode {
   const { status, hello, terminals, selected, metaByKey, inventory, syncStatus, lastEvent, detail } = useSession();
+  const [listed, setListed] = useState<WorktreeRef[]>([]);
+  // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path guess.
+  const online = backendOnline({ status, hello }, "tui");
+  useEffect(() => {
+    if (!online || worktrees.length > 0) { if (!online) setListed([]); return; }
+    let live = true;
+    void session.listWorktrees().then(
+      (result) => { if (live) setListed(worktreesFrom(result)); },
+      () => { if (live) setListed([]); },
+    );
+    return () => { live = false; };
+  }, [online, worktrees.length]);
+  const trees = worktrees.length > 0 ? worktrees : listed;
   const terminal = selected ? terminals.find((item) => item.key === selected) ?? null : null;
   const meta = terminal ? metaByKey[terminal.key] : undefined;
 
@@ -28,7 +43,7 @@ export function StatusBar({
       return [terminal.machine ?? "herdr-core", displayTitle(terminal, meta)];
     }
     const workspaceId = terminal.workspaceId;
-    const tree = workspaceId ? worktrees.find((item) => item.workspaceId === workspaceId) : undefined;
+    const tree = workspaceId ? trees.find((item) => item.workspaceId === workspaceId) : undefined;
     return [
       "Herdr session",
       meta?.workspaceLabel ?? workspaceId ?? "workspace",
@@ -36,7 +51,7 @@ export function StatusBar({
       meta?.tabLabel ? `tab ${meta.tabLabel}` : null,
       displayTitle(terminal, meta),
     ].filter((part): part is string => !!part);
-  }, [terminal, meta, worktrees]);
+  }, [terminal, meta, trees]);
 
   const reach = status === "online" ? (hello?.scope === "act" ? "interactive" : "read only") : status;
   const inventoryNote = inventory.hc === "current" && inventory.tui === "current" ? "current"
