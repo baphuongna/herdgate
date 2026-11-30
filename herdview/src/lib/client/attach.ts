@@ -10,6 +10,7 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
+import { FONT_MAX, FONT_MIN, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { type AttachController, type Session } from "./session";
 
@@ -58,10 +59,19 @@ function guardCompositionEnter(container: HTMLElement, textarea: HTMLTextAreaEle
 export interface TuiTerminal {
   /** Repaint the whole screen from Herdr's snapshot (ANSI). */
   write(ansi: string, onWritten?: () => void): void;
+  /**
+   * A05: draw the pane's rows wrapped to the container's width instead of its own grid. Only this
+   * mirror's xterm is resized; the pane's grid is never touched and nothing goes to the backend.
+   */
+  setFold(folded: boolean): void;
   resize(cols: number, rows: number): void;
   setInteractive(on: boolean): void;
   getSelection(): string;
   focus(): void;
+  /** The grid's `cols`×`rows` as mounted; the container's width decides a fold (A05). */
+  columns(): number;
+  /** A18: the pinch's ceiling for this mount (never the pane's grid size). */
+  setFontRange(min: number, max: number): void;
   dispose(): void;
   /** Find in the rows shown (A13); the page's scroll container is brought to each match. */
   find: TerminalFinder;
@@ -74,16 +84,16 @@ const MIN_FONT = 7;
  * real pane: measured from xterm's own screen (its real cell size), never more than 13 px, at
  * least 7 px (below that the container scrolls). Returns the size to use.
  */
-function fittingFontSize(term: Xterm, container: HTMLElement): number {
+function fittingFontSize(term: Xterm, container: HTMLElement, min: number, max: number): number {
   const screen = container.querySelector(".xterm-screen");
   const box = container.getBoundingClientRect();
-  const current = term.options.fontSize ?? MAX_FONT;
+  const current = term.options.fontSize ?? max;
   if (!screen || box.width <= 0 || box.height <= 0) return current;
   const { width, height } = screen.getBoundingClientRect();
   if (width <= 0 || height <= 0) return current;
   // Cells scale with the font; keep half a percent for rounding so nothing spills over.
   const next = Math.min(current * (box.width / width), current * (box.height / height)) * 0.995;
-  return Math.max(MIN_FONT, Math.min(MAX_FONT, Math.floor(next * 10) / 10));
+  return Math.max(min, Math.min(max, Math.floor(next * 10) / 10));
 }
 
 /**
@@ -103,12 +113,43 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   onFocus?(focused: boolean): void;
 }): TuiTerminal {
   // allowProposedApi: search highlights use xterm's marker/decoration API (proposed, stable since 4.x).
-  const term = new Xterm({ ...BASE, allowProposedApi: true, cols: options.cols, rows: options.rows, fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: true, disableStdin: !options.interactive, ignoreBracketedPasteMode: true });
-  term.loadAddon(new WebLinksAddon());
+  const reading = readingBase();
+  const FOLD_MIN_COLS = 20;
+  // A27: the mirror draws the chosen shape; the blink stays the pane's own (it blinks while focused).
+  const term = new Xterm({
+    ...BASE, ...reading, allowProposedApi: true, cols: options.cols, rows: options.rows,
+    fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: readCursorBlink(), cursorStyle: readCursor(),
+    screenReaderMode: readScreenReader(), disableStdin: !options.interactive, ignoreBracketedPasteMode: true,
+  });
+  // A20: http(s) links open in a new tab that cannot reach back into this one.
+  term.loadAddon(new WebLinksAddon(linkHandler));
   term.open(container);
+  // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
+  let minFont = MIN_FONT;
+  let maxFont = MAX_FONT;
+  let fold = false;
+  /** This mirror's cell width at the current font, from xterm's own screen (never the backend's). */
+  const cellWidth = (): number => {
+    const screen = container.querySelector(".xterm-screen");
+    const width = screen?.getBoundingClientRect().width ?? 0;
+    return width > 0 && term.cols > 0 ? width / term.cols : 0;
+  };
+  /** A05: the fold's column count for the container's width at the preferred font size. */
+  const foldCols = (): number => {
+    const cell = cellWidth();
+    const box = container.getBoundingClientRect();
+    if (!(cell > 0) || !(box.width > 0)) return Math.max(FOLD_MIN_COLS, options.cols);
+    return Math.max(FOLD_MIN_COLS, Math.floor(box.width / cell));
+  };
   const fit = (): void => {
-    const size = fittingFontSize(term, container);
-    if (size !== (term.options.fontSize ?? MAX_FONT)) term.options.fontSize = size;
+    if (fold) {
+      // Folded rows are read, not fitted: the chosen size stands and the column count follows the screen.
+      const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
+      if (term.options.fontSize !== size) term.options.fontSize = size;
+      return;
+    }
+    const size = fittingFontSize(term, container, minFont, maxFont);
+    if (size !== (term.options.fontSize ?? maxFont)) term.options.fontSize = size;
   };
   fit();
   let interactive = options.interactive;
@@ -151,14 +192,30 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   });
   observer.observe(container);
   const find = attachSearch(term, revealInViewports(term, container));
+  let resized = options.cols;
   return {
     find,
     write(ansi, onWritten) {
       // A find query owns the selection (its active match) and re-highlights by itself after the redraw.
       if (!find.hasQuery()) invalidateSelection();
+      if (fold) {
+        // A05: the pane's grid is left alone. The rows are re-wrapped at the container's width and this
+        // mirror's own grid follows (a wide row breaks where the screen ends, nothing runs off the edge).
+        const cols = foldCols();
+        const rows = foldAnsiLines(ansi, cols);
+        if (cols !== term.cols) term.resize(cols, term.rows);
+        if (rows.length !== term.rows) term.resize(term.cols, Math.max(1, rows.length));
+        fit();
+        term.write(`\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[?7h${rows.join("\r\n")}`, () => {
+          if (!find.hasQuery()) invalidateSelection();
+          onWritten?.();
+        });
+        return;
+      }
       // The viewport tells the pane's real row count; a stale or unknown layout must not cut its bottom.
       const rows = ansi.split("\r\n").length;
       if (ansi && rows !== term.rows) {
+        if (resized !== term.cols) term.resize(resized, term.rows);
         term.resize(term.cols, rows);
         fit();
       }
@@ -168,7 +225,23 @@ export function mountTuiTerminal(container: HTMLElement, options: {
         onWritten?.();
       });
     },
+    columns: () => resized,
+    setFold(on) {
+      if (fold === on) return;
+      fold = on;
+      if (!on) {
+        // Back to the pane's own grid: this mirror's columns follow the pane again.
+        if (resized !== term.cols) term.resize(resized, term.rows);
+      }
+      fit();
+    },
+    setFontRange(min, max) {
+      minFont = Math.max(MIN_FONT, Math.min(min, FONT_MAX));
+      maxFont = Math.max(minFont, Math.min(max, FONT_MAX));
+      fit();
+    },
     resize(cols, rows) {
+      resized = cols;
       if (cols === term.cols && rows === term.rows) return;
       invalidateSelection();
       term.resize(cols, rows);
@@ -197,6 +270,46 @@ export function mountTuiTerminal(container: HTMLElement, options: {
 /** The font and colours every Herdview terminal shares. */
 export const TERMINAL_BASE = BASE;
 
+/**
+ * A20: an http(s) link opens in a new tab with no handle on this one (`noopener`), so the page it
+ * opens cannot script Herdview back; `noreferrer` keeps the host out of its Referer as well. The
+ * addon's own default opened `window.open()` with no features, which leaves `window.opener` set.
+ */
+export function openExternalLink(url: string): void {
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  // `noopener` makes `window.open` answer null in most browsers; clear the handle when one comes back.
+  if (opened) { try { opened.opener = null; } catch { /* a cross-origin handle cannot be written */ } }
+}
+
+/** The handler both terminals give xterm and the web-links addon. */
+const linkHandler = (event: MouseEvent, uri: string): void => {
+  event.preventDefault();
+  openExternalLink(uri);
+};
+
+/**
+ * A19/A23/A27: the reading preferences a terminal draws with, and the writer that puts a changed
+ * preference on a live terminal without a remount (a font, its line height, the accessibility tree
+ * or the cursor's shape). Nothing here reaches a backend.
+ */
+export function readingBase(): { fontFamily: string; lineHeight: number } {
+  return { fontFamily: fontStack(readFontFamily()), lineHeight: readLineHeight() };
+}
+
+export function applyReading(
+  term: Xterm,
+  options: { cursor?: boolean } = {},
+): void {
+  const base = readingBase();
+  if (term.options.fontFamily !== base.fontFamily) term.options.fontFamily = base.fontFamily;
+  if (term.options.lineHeight !== base.lineHeight) term.options.lineHeight = base.lineHeight;
+  if (term.options.screenReaderMode !== readScreenReader()) term.options.screenReaderMode = readScreenReader();
+  if (options.cursor) {
+    const style = readCursor();
+    if (term.options.cursorStyle !== style) term.options.cursorStyle = style;
+  }
+}
+
 /** Mounts the stream; `onEnd` hears why the stream ended. */
 export function mountXterm(
   container: HTMLElement,
@@ -204,11 +317,31 @@ export function mountXterm(
   terminal: Terminal,
   onEnd: (reason: string) => void,
   options: { fontSize?: number; autoFocus?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
-): { dispose(): void; focus(): void; find: TerminalFinder; scrollToBottom(): void; onScrollState(listener: (scrolledUp: boolean) => void): () => void } {
-  const term = new Xterm({ ...BASE, allowProposedApi: true, scrollback: 10_000, fontSize: options.fontSize ?? 13, cursorBlink: false, disableStdin: true });
+): {
+  dispose(): void;
+  focus(): void;
+  find: TerminalFinder;
+  scrollToBottom(): void;
+  onScrollState(listener: (scrolledUp: boolean) => void): () => void;
+  /** A18/A19/A23/A27: put the preferences on the live view (no resize, no RPC). */
+  applyReading(): void;
+  /** A18: the pinch's new font size; a read-scope view never sends the resulting resize. */
+  setFontSize(size: number): void;
+  /** The current font size, for the pinch's starting point. */
+  fontSize(): number;
+  /** The DOM element whose rows the fold and the touch gestures read. */
+  element(): HTMLElement;
+} {
+  const reading = readingBase();
+  const term = new Xterm({
+    ...BASE, ...reading, allowProposedApi: true, scrollback: 10_000,
+    fontSize: options.fontSize ?? readFontSize(), cursorBlink: false, cursorStyle: readCursor(),
+    screenReaderMode: readScreenReader(), disableStdin: true,
+  });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  term.loadAddon(new WebLinksAddon());
+  // A20: http(s) links open in a new tab that cannot reach back into this one.
+  term.loadAddon(new WebLinksAddon(linkHandler));
   const find = attachSearch(term);
   term.open(container);
   try {
@@ -293,6 +426,19 @@ export function mountXterm(
   return {
     find,
     focus: () => { if (act) term.focus(); },
+    applyReading() {
+      applyReading(term, { cursor: true });
+      // xterm re-measures its cells on a font change; the fit must follow so the grid stays in the version.
+      try { fit.fit(); } catch { /* a transient layout still catches up on the observer */ }
+    },
+    setFontSize(size) {
+      // A18: only the drawing changes here. `act` decides whether a resize may go back (never under read).
+      if (term.options.fontSize === size) return;
+      term.options.fontSize = size;
+      try { fit.fit(); } catch { /* ignored: the next layout pass fits again */ }
+    },
+    fontSize: () => term.options.fontSize ?? readFontSize(),
+    element: () => term.element ?? container,
     scrollToBottom() {
       // xterm sets the row position at once but maps its scrollable element's position back to rows only
       // after the DOM round trip, and from a position near the top that can land two rows short: look

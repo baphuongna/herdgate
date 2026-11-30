@@ -99,7 +99,7 @@ test("writes round-trip under s2.* keys and are clamped to what a view can use",
   assert.equal(readFontFamily(), "JetBrains Mono", "not an offered family");
   writeCursor("bar");
   assert.equal(readCursor(), "bar");
-  writeCursor("beam");
+  writeCursor("beam" as unknown as "block");
   assert.equal(readCursor(), "block");
   writeCursorBlink(false);
   assert.equal(readCursorBlink(), false);
@@ -109,7 +109,7 @@ test("writes round-trip under s2.* keys and are clamped to what a view can use",
   assert.equal(readScreenReader(), true);
   writeFold("off");
   assert.equal(readFold(), "off");
-  writeFold("sometimes");
+  writeFold("sometimes" as unknown as "auto");
   assert.equal(readFold(), "auto");
   assert.deepEqual(prefKeys(), [
     "s2.cursor", "s2.cursorBlink", "s2.fold", "s2.fontFamily", "s2.fontSize", "s2.historyLines", "s2.lineHeight", "s2.screenReader",

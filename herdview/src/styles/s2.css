@@ -1,0 +1,73 @@
+/* Slice S2: the reading tools popover, and the fold/screen-reader state of a mirrored pane.
+   Imported by the components that use it, so the styles land in the lazy terminal chunk. */
+
+.hv-s2-tools {
+  display: inline-flex;
+}
+
+.hv-s2-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hv-s2-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.hv-s2-label {
+  color: var(--aui-muted);
+  flex: none;
+}
+
+.hv-s2-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.hv-s2-value {
+  font-family: var(--aui-font-mono);
+  font-size: 11px;
+  min-width: 3.5ch;
+  text-align: right;
+  color: var(--aui-ink);
+}
+
+.hv-s2-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--aui-primary);
+}
+
+/* A05: a folded mirror draws wrapped rows in one column, so the page never scrolls sideways.
+   `overscroll-behavior` keeps a fling inside the pane (A17). */
+.hv-s2-fold {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+
+.hv-s2-fold .xterm {
+  width: 100%;
+}
+
+.hv-s2-fold .xterm-screen {
+  width: 100% !important;
+}
+
+/* A23: the accessibility tree keeps the row text selectable but invisible, as xterm draws it. */
+.hv-s2-a11y .xterm-accessibility-tree {
+  white-space: pre-wrap;
+}
+
+/* The reading tools' trigger sits in a tight toolbar; the icon button keeps its own hit area. */
+@media (max-width: 480px) {
+  .hv-s2-popover {
+    max-width: min(280px, calc(100vw - 24px));
+  }
+}

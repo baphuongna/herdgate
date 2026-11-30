@@ -42,8 +42,8 @@ export const DEFAULTS = {
   screenReader: false,
 };
 
-const FOLD_MODES: readonly string[] = ["auto", "on", "off"];
-const CURSOR_STYLES: readonly string[] = ["block", "bar", "underline"];
+const FOLD_MODES: readonly FoldMode[] = ["auto", "on", "off"];
+const CURSOR_STYLES: readonly CursorStyle[] = ["block", "bar", "underline"];
 
 /** One of `allowed`, or `fallback` for anything else (a value from an older or newer build). */
 export function oneOf<T extends string>(allowed: readonly T[], value: unknown, fallback: T): T {
