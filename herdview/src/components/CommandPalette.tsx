@@ -13,7 +13,8 @@ import { session, useSession } from "@/lib/client/session";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import {
-  HOST_CACHE_KEY, RECENT_HOSTS_KEY, decodeCaches, hostRows, recentHosts, rememberHost, rememberOpenedHost, resolveActive,
+  HOST_CACHE_KEY, RECENT_HOSTS_KEY, cachedSource, decodeCaches, hostRows, recentHosts, rememberHost,
+  rememberOpenedHost, resolveActive, searchPanes,
 } from "@/lib/client/machines";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -107,7 +108,9 @@ export function CommandPalette(props: Props) {
     onSwitchView("machines");
   };
 
-  // One row per saved host (open it), plus its last-reported panes: E03's cross-host selection.
+  // One row per saved host (open it), plus its last-reported panes: E03's cross-host selection. The
+  // panes of each saved host are ranked by the same search the roster's model uses (host, workspace,
+  // tab, title, agent kind, id), so a query on any of those puts the best match first.
   const hostItems: PaletteItem[] = useMemo(() => hosts.flatMap((row): PaletteItem[] => {
     if (row.kind === "active") {
       return [{
@@ -122,6 +125,8 @@ export function CommandPalette(props: Props) {
       }];
     }
     const cached = row.cache;
+    const ranked = cached ? searchPanes(query, [cachedSource(cached)]).map((hit) => hit.paneKey) : [];
+    const panes = cached ? [...cached.panes].sort((a, b) => ranked.indexOf(a.key) - ranked.indexOf(b.key)) : [];
     return [
       {
         id: `host:${row.key}`,
@@ -133,7 +138,7 @@ export function CommandPalette(props: Props) {
         hostKey: row.key,
         run: () => openHost(row.saved.gate, row.saved.deviceId),
       },
-      ...(cached ? cached.panes.map((pane): PaletteItem => ({
+      ...(cached ? panes.map((pane): PaletteItem => ({
         id: `hostpane:${row.key}:${pane.key}`,
         group: `Last reported · ${row.label}`,
         label: pane.label,
@@ -144,7 +149,7 @@ export function CommandPalette(props: Props) {
         run: () => openHost(row.saved.gate, row.saved.deviceId),
       })) : []),
     ];
-  }), [hosts, openHost, onSwitchView]);
+  }), [hosts, openHost, onSwitchView, query]);
 
   const splitItems: PaletteItem[] = compact ? [] : [
     ...(splitKey ? [{ id: "split:close", group: "Side by side", label: "Close side-by-side view", icon: <Columns2 size={16} />, run: () => session.setSplit(null) }] : []),
