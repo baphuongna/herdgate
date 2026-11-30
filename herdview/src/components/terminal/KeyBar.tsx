@@ -31,7 +31,9 @@ export type KeyBarProps = {
 };
 
 function KeyButton({ label, disabled, pressed, latched, onPress }: {
-  label: string; disabled: boolean; pressed: boolean; latched: boolean; onPress(repeat: boolean): void;
+  label: string; disabled: boolean;
+  /** A modifier's state shows on the key and a tap always toggles it; a plain key's `pressed` is just its look. */
+  pressed: boolean; latched: boolean; onPress(repeat: boolean): void;
 }) {
   const repeatable = isRepeatableKey(KEY_SPECS[label]?.keys[0] ?? label);
   const repeat = useRef<ReturnType<typeof createKeyRepeat> | null>(null);
@@ -60,9 +62,10 @@ function KeyButton({ label, disabled, pressed, latched, onPress }: {
       onPointerLeave={move}
       onPointerCancel={cancel}
       onClick={(event) => {
-        // A held key already sent its repeats; the click that follows must not send again.
+        // A held key already sent its repeats; the click that follows must not send again. A latched
+        // modifier is pressed-looking on purpose, so its tap still toggles.
         if (repeat.current && !repeat.current.takeClick()) return;
-        if (pressed) return;
+        if (pressed && !latched) return;
         onPress(false);
       }}
     >
@@ -124,7 +127,7 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
             </span>
           ))}
         </div>
-        <p className="hv-keybar__preview" aria-live="polite">Preview: {labels.join(" ")}</p>
+        <p className="hv-keybar__preview" aria-live="polite">Preview: {labels.map((label) => KEY_SPECS[label]?.label ?? label).join(" ")}</p>
         <div className="hv-keybar__editor-actions">
           <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden="true" />} onClick={() => save([...DEFAULT_KEY_BAR])}>Reset</Button>
           <Button size="sm" variant="secondary" icon={<Check className="size-3.5" aria-hidden="true" />} onClick={() => setEditing(false)}>Done</Button>

@@ -97,6 +97,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     if (double) {
       setHeld((list) => list.filter((item) => item !== label));
       setLocked((list) => (list.includes(label) ? list.filter((item) => item !== label) : [...list, label]));
+    } else if (locked.includes(label)) {
+      // One tap on a locked modifier lets it go: a lock must be easy to get out of.
+      setLocked((list) => list.filter((item) => item !== label));
+      setHeld((list) => list.filter((item) => item !== label));
     } else {
       setHeld((list) => (list.includes(label) ? list.filter((item) => item !== label) : [...list.filter((item) => item !== label), label]));
       setLocked((list) => list.filter((item) => item !== label));
@@ -146,7 +150,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   void wakeHeld;
 
   const run = async (kind: "draft" | "keys", send: () => Promise<void>, keep?: string): Promise<void> => {
-    if (!canAct || !session.canAct || drafts.pending.has(key) || composing.current) return;
+    // The key bar is a queue, not a modal: a press during a send still joins the line.
+    if (!canAct || !session.canAct || (kind === "draft" && drafts.pending.has(key)) || composing.current) return;
     drafts.pending.set(key, kind);
     drafts.changed();
     setSendError(null);
@@ -186,6 +191,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   /** A key bar press: a latched modifier turns it into one chord, then releases the one-shot hold. */
   const keyPress = (labels: string[]): void => {
     const label = labels[0] ?? "";
+    // A key press in between two modifier taps means they were not a double tap.
+    lastToggle.current = null;
     const ctrl = held.includes("Ctrl") || locked.includes("Ctrl");
     const alt = held.includes("Alt") || locked.includes("Alt");
     const chord = ctrl || alt ? chordFor(label, ctrl, alt) : null;
@@ -324,8 +331,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       </div>}
 
       <div className="flex items-start gap-2">
-        <KeyBar canAct={canAct && pending === null} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} />
-        <KeyPad canAct={canAct && pending === null} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
+        {/* The queue orders presses behind whatever is in flight, so the row stays live: a tap
+            during a send joins the line instead of being refused. */}
+        <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} />
+        <KeyPad canAct={canAct} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
         <div className="ml-auto flex items-center gap-1">
           {onFocusTerminal && (
             <Tooltip content="Open the phone keyboard on the terminal (B05)">
