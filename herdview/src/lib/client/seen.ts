@@ -100,3 +100,16 @@ export function markUnreadCall(target: SeenTarget, turn: number | null | undefin
   const lowered = unreadLabels(turn, labels);
   return lowered === null ? null : { method: "terminal.label", params: { terminal: target.id, labels: lowered } };
 }
+
+/** How long a `terminal.get` receipt is trusted for a row whose reported state has not changed. */
+export const RECEIPT_FRESH_MS = 20_000;
+
+/**
+ * Whether a row still has a usable receipt, so the view does not re-read every herdr-core row at
+ * rest on each confirmed snapshot (the labels only change when a client writes them, and a turn
+ * only moves after a change of state the inventory row itself reports).
+ */
+export function receiptFresh(receipt: { at: number; rowState: string | undefined } | undefined, rowState: string | undefined, now: number): boolean {
+  if (!receipt || !Number.isFinite(receipt.at)) return false;
+  return receipt.rowState === rowState && now - receipt.at < RECEIPT_FRESH_MS;
+}

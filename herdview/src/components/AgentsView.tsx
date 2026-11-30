@@ -13,7 +13,7 @@ import {
   type Clock, type ClockState, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
 import { advanceAlerts, chime, dismissAlert, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
-import { isUnread, markSeenCall, markUnreadCall, type SeenTarget } from "@/lib/client/seen";
+import { isUnread, markSeenCall, markUnreadCall, receiptFresh, type SeenTarget } from "@/lib/client/seen";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { AlertChips, SeenControls, SessionStats, TimeBadge } from "@/components/agents/s4-bits";
 import "@/styles/s4.css";
@@ -44,6 +44,9 @@ interface SeenReceipt {
   turn: number | null;
   labels: Record<string, string>;
   state: string | null;
+  /** When this page read it, and the inventory row's reported state then (a fresh receipt is not re-read). */
+  at: number;
+  rowState: string | undefined;
 }
 
 /** The target a seen/unread write needs, carrying the state the receipt read (unknown until then). */
@@ -107,8 +110,11 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   useEffect(() => {
     // A receipt is only ever used to write, so a read-only connection asks for none.
     if (status !== "online" || !confirmed || !canAct) return;
+    const now = Date.now();
     const wanted = liveRows.current.terminals
       .filter((terminal) => terminal.backend === "hc" && liveRows.current.openableKeys.has(terminal.key) && terminal.status?.state !== "working")
+      // A receipt read moments ago for a row in the same reported state still stands.
+      .filter((terminal) => !receiptFresh(receiptsRef.current[terminal.key], terminal.status?.state, now))
       .slice(0, 12);
     let cancelled = false;
     void (async () => {
@@ -123,9 +129,14 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
           // is worth making at all: a receipt on a finished terminal says nothing to the next reader.
           const state = typeof row["state"] === "string" ? row["state"] : null;
           const before = receiptsRef.current[terminal.key];
-          if (before !== undefined && before.turn === turn && before.state === state && JSON.stringify(before.labels) === JSON.stringify(labels)) continue;
           if (cancelled) return;
-          setReceipts((prev) => ({ ...prev, [terminal.key]: { turn, labels, state } }));
+          const rowState = terminal.status?.state;
+          if (before !== undefined && before.turn === turn && before.state === state && JSON.stringify(before.labels) === JSON.stringify(labels)) {
+            // Unchanged: only the receipt's age moves, so the next snapshot does not read it again at once.
+            setReceipts((prev) => (prev[terminal.key] === before ? { ...prev, [terminal.key]: { ...before, at: Date.now(), rowState } } : prev));
+            continue;
+          }
+          setReceipts((prev) => ({ ...prev, [terminal.key]: { turn, labels, state, at: Date.now(), rowState } }));
         } catch {
           /* a row whose read failed simply shows no receipt; nothing is inferred */
         }
