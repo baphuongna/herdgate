@@ -29,12 +29,22 @@ const FILTERS: Array<{ value: PaneFilter; label: string }> = [
   { value: "hc", label: "herdr-core’s terminals" },
 ];
 
-/** The prefs this view reads; `prefs.ts` notifies on every write, including another tab's. */
+/**
+ * The prefs this view reads. `prefs.ts` notifies on every write made in this tab; a change in another
+ * tab arrives as the browser's own `storage` event, which is listened for here as well.
+ */
 function usePrefs() {
-  const [, bump] = useState(0);
+  // The counter is the dependency: any write re-reads both the prefs and the saved-host list.
+  const [version, bump] = useState(0);
   useEffect(() => subscribePrefs(() => bump((n) => n + 1)), []);
+  useEffect(() => {
+    const reread = () => bump((n) => n + 1);
+    globalThis.addEventListener?.("storage", reread);
+    return () => globalThis.removeEventListener?.("storage", reread);
+  }, []);
   const storage = browserCredentialStorage();
-  const saved = useMemo(() => savedHosts(storage), [storage, bump]);
+  // `version` is deliberately a dependency: the saved list is storage, which has no change event.
+  const saved = useMemo(() => savedHosts(storage), [storage, version]);
   return {
     order: getPref<string[]>(MACHINE_ORDER_KEY, []),
     hidden: getPref<string[]>(HIDDEN_MACHINES_KEY, []),
