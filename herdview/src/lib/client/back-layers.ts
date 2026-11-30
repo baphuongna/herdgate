@@ -444,3 +444,58 @@ export function applyPaneDeepLink(target: string, timeoutMs = 10_000): () => voi
   attempt();
   return () => { settled = true; stop(); clearTimeout(timer); };
 }
+
+/* ---------- Workspace identity in the tab (G12) ---------- */
+
+/** First letter (or digit) of a workspace name, for a one-glyph favicon. */
+export function faviconGlyph(label: string): string {
+  const clean = label.trim();
+  if (!clean) return "H";
+  const first = [...clean][0] ?? "H";
+  return /[\p{L}\p{N}]/u.test(first) ? first.toUpperCase() : "H";
+}
+
+/**
+ * A data-URL favicon drawn from one glyph: no network, no canvas (headless browsers and the
+ * operator CSP both make `<canvas>` awkward), and nothing injected into the document — the caller
+ * writes it to an `<link rel="icon">` element's `href`.
+ */
+export function faviconHref(label: string): string {
+  const glyph = faviconGlyph(label).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="${glyph}">` +
+    `<rect width="32" height="32" rx="7" fill="#12100e"/><text x="16" y="22" font-family="system-ui,sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="#f0a830">${glyph}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * The tab title for a workspace list: "Herdview · <name>" for the first workspace, plain "Herdview"
+ * when there is none. Pure, so the unit test pins the format without a document.
+ */
+export function documentTitleFor(workspaces: readonly { label?: string }[]): string {
+  const name = workspaces[0]?.label?.trim();
+  return name ? `Herdview · ${name.slice(0, 60)}` : "Herdview";
+}
+
+/* ---------- Install prompt (I01) ---------- */
+
+export interface BeforeInstallPrompt {
+  prompt(): Promise<void>;
+  userChoice?: Promise<unknown>;
+}
+
+export type InstallState =
+  /** No `beforeinstallprompt` event: Safari/Firefox, or already installed. */
+  | { state: "unavailable" }
+  /** The browser offered an install prompt; `install()` shows it. */
+  | { state: "ready" };
+
+export function installStateOf(event: unknown): InstallState {
+  return event && typeof (event as BeforeInstallPrompt).prompt === "function" ? { state: "ready" } : { state: "unavailable" };
+}
+
+/** Where the user adds the app by hand, when the platform has no prompt event. */
+export function installHintKey(platform: "ios" | "android" | "desktop"): MessageKey {
+  if (platform === "ios") return "install.ios";
+  if (platform === "android") return "install.android";
+  return "install.desktop";
+}

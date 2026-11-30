@@ -13,11 +13,11 @@
  * Session state is read here rather than passed in, which is why `App` needs no new props.
  */
 
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import {
-  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, explorerWidthOf, paneLink, parseDeepLink, useBackLayer,
-  type SettingsSection,
+  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
+  parseDeepLink, useBackLayer, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
@@ -162,6 +162,8 @@ function CrashProbe(): never {
 
 export function BackLayers() {
   const [crash, setCrash] = useState(false);
+  const [installable, setInstallable] = useState(false);
+  const promptRef = useRef<Event | null>(null);
   const route = useSettingsRoute();
   const shell = useShell();
   const { t } = useT();
@@ -193,6 +195,35 @@ export function BackLayers() {
       window.removeEventListener("hashchange", run);
       stop?.();
     };
+  }, []);
+
+  // G12: the tab says which workspace this window is for, and the favicon carries its initial. Both
+  // come from the confirmed inventory (`state.workspaces`), never from terminal output.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = documentTitleFor(state.workspaces);
+    const href = faviconHref(state.workspaces[0]?.label ?? "Herdview");
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      link.type = "image/svg+xml";
+      document.head.append(link);
+    }
+    link.href = href;
+  }, [state.workspaces]);
+
+  // I01: Chrome/Edge announce installability with `beforeinstallprompt`. It never fires on iOS or
+  // Firefox, and it may have fired before React mounted, so "not announced" is not "cannot be
+  // installed": Settings always shows the platform's manual steps as well.
+  useEffect(() => {
+    const onPrompt = (event: Event): void => {
+      event.preventDefault();
+      promptRef.current = event;
+      setInstallable(true);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
   // Keep the address bar on the selected pane, without pushing history entries.
@@ -247,10 +278,11 @@ export function BackLayers() {
           <Suspense fallback={null}>
             <SettingsView
               open={route.open}
-            onClose={route.closeSettings}
-            section={route.section}
+              onClose={route.closeSettings}
+              section={route.section}
               onSection={(next) => route.openSettings(next)}
               onThrow={() => setCrash(true)}
+              install={{ ready: installable, prompt: promptRef.current }}
               compact={compact}
               onOpenWorkbench={route.closeSettings}
             />

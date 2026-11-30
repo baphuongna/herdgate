@@ -154,6 +154,16 @@ const EN = {
   "shell.offline": "Offline: showing the last saved shell.",
   "shell.swUnavailable": "Service worker unavailable in this context.",
   "shell.settings": "Settings",
+
+  "install.title": "Install Herdview",
+  "install.desc": "Installed, Herdview opens in its own window and keeps the shell for a cold start.",
+  "install.button": "Install",
+  "install.ios": "On iPhone/iPad: Share ▸ Add to Home Screen, then open it from the home screen.",
+  "install.android": "On Android Chrome: menu ▸ Add to Home screen (or Install app).",
+  "install.desktop": "In Chrome or Edge: the install button in the address bar, or menu ▸ Install Herdview.",
+  "install.done": "Herdview is already installed on this device.",
+  "install.unavailable": "This browser cannot offer an install prompt; the steps above still work.",
+  "install.shellOff": "The shell worker is not active in this build, so an installed copy has no offline start.",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -297,6 +307,16 @@ const VI: Messages = {
   "shell.offline": "Ngoại tuyến: đang dùng vỏ đã lưu.",
   "shell.swUnavailable": "Ngữ cảnh này không dùng được service worker.",
   "shell.settings": "Cài đặt",
+
+  "install.title": "Cài Herdview",
+  "install.desc": "Khi đã cài, Herdview mở trong cửa sổ riêng và giữ vỏ ứng dụng cho lần mở nguội.",
+  "install.button": "Cài đặt",
+  "install.ios": "Trên iPhone/iPad: Chia sẻ ▸ Thêm vào Màn hình chính, rồi mở từ màn hình chính.",
+  "install.android": "Trên Chrome Android: menu ▸ Thêm vào màn hình chính (hoặc Cài ứng dụng).",
+  "install.desktop": "Trên Chrome hoặc Edge: nút cài trên thanh địa chỉ, hoặc menu ▸ Cài Herdview.",
+  "install.done": "Herdview đã được cài trên thiết bị này.",
+  "install.unavailable": "Trình duyệt này không hiện lời mời cài; các bước ở trên vẫn dùng được.",
+  "install.shellOff": "Bản dựng này không bật service worker, nên bản đã cài không có khởi động ngoại tuyến.",
 };
 
 const DICTS: Record<Lang, Messages> = { en: EN as Messages, vi: VI };

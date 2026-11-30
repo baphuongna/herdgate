@@ -20,7 +20,7 @@ import { clearPref, getPref, prefKeys, setPref, subscribePrefs, type PrefValue }
 import {
   DENSITIES, DENSITY_KEY, EXPLORER_DEFAULT, EXPLORER_MAX, EXPLORER_MIN, SECTION_META, SETTINGS_SECTIONS, THEME_KEY,
   UI_SCALE_KEY, absoluteLink, applyChrome, explorerWidthOf, matchSections, parsePalette, readChrome, resolveTheme,
-  savePalette, settingsLink, uiScaleOf,
+  installHintKey, savePalette, settingsLink, uiScaleOf, type BeforeInstallPrompt,
   type Chrome, type Density, type SettingsSection, type ThemePref,
 } from "@/lib/client/back-layers";
 import { browserCredentialStorage, CloudDevice } from "@/lib/client/cloudCredentials";
@@ -87,9 +87,11 @@ export interface SettingsViewProps {
   compact?: boolean;
   /** Where "Machines / Key bar" links go: the workbench view. */
   onOpenWorkbench?: () => void;
+  /** I01: the captured `beforeinstallprompt` event, when the browser offered one. */
+  install?: { ready: boolean; prompt: Event | null };
 }
 
-export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, onOpenWorkbench }: SettingsViewProps) {
+export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, onOpenWorkbench, install }: SettingsViewProps) {
   const { t, lang } = useT();
   const state = useSession();
   const [query, setQuery] = useState("");
@@ -223,7 +225,7 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
             {meta.id === "language" && <LanguageSection announce={announce} />}
             {meta.id === "setup" && <SetupGuide embedded />}
             {meta.id === "data" && <DataSection announce={announce} />}
-            {meta.id === "about" && <AboutSection onThrow={onThrow} />}
+            {meta.id === "about" && <AboutSection onThrow={onThrow} install={install} />}
           </>
         )}
       </div>
@@ -615,7 +617,41 @@ function DataSection({ announce }: { announce: (tone: "ok" | "bad", text: string
 
 export const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 
-function AboutSection({ onThrow }: { onThrow?: () => void }) {
+/** I01: install guidance. The button only exists when the browser announced an install prompt. */
+function InstallSection({ install }: { install?: { ready: boolean; prompt: Event | null } }) {
+  const { t } = useT();
+  const [installed, setInstalled] = useState(false);
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const platform = /iPhone|iPad|iPod/i.test(ua) ? "ios" : /Android/i.test(ua) ? "android" : "desktop";
+  const standalone = typeof window !== "undefined" &&
+    (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true);
+  const show = standalone || installed;
+  return (
+    <div className="hv-s8-card" data-testid="s8-install">
+      <h2 className="hv-s8-heading">{t("install.title")}</h2>
+      <p className="hv-s8-hint">{show ? t("install.done") : t("install.desc")}</p>
+      <p className="hv-s8-hint" data-testid="s8-install-hint">{t(installHintKey(platform))}</p>
+      {!show && install?.ready && install.prompt && (
+        <button
+          type="button"
+          className="hv-s8-button hv-s8-button-primary"
+          data-testid="s8-install-button"
+          onClick={async () => {
+            const event = install.prompt as unknown as BeforeInstallPrompt;
+            await event.prompt();
+            const choice = await event.userChoice?.catch(() => null) as { outcome?: string } | null | undefined;
+            if (choice?.outcome === "accepted") setInstalled(true);
+          }}
+        >
+          {t("install.button")}
+        </button>
+      )}
+      {!show && !install?.ready && <p className="hv-s8-hint">{t("install.unavailable")}</p>}
+    </div>
+  );
+}
+
+function AboutSection({ onThrow, install }: { onThrow?: () => void; install?: { ready: boolean; prompt: Event | null } }) {
   const { t } = useT();
   const state = useSession();
   const primary = state.terminals.find((item) => item.key === state.selected) ?? state.terminals[0];
@@ -653,6 +689,7 @@ function AboutSection({ onThrow }: { onThrow?: () => void }) {
       </div>
       <p className="hv-s8-hint">{t("about.testErrorHint")}</p>
       <p className="hv-s8-hint">{primary ? displayTitle(primary, undefined) : t("setup.noPane")}</p>
+      <InstallSection install={install} />
     </div>
   );
 }

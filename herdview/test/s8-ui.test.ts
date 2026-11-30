@@ -6,7 +6,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guideSteps, matchSections, SETTINGS_SECTIONS, SECTION_META } from "../src/lib/client/back-layers.ts";
+import {
+  documentTitleFor, faviconGlyph, faviconHref, guideSteps, installHintKey, installStateOf, matchSections, SETTINGS_SECTIONS,
+  SECTION_META,
+} from "../src/lib/client/back-layers.ts";
 
 /* ---------- Setup guide (I08) ---------- */
 
@@ -71,4 +74,34 @@ test("every section has a label, a description and at least one searchable word"
     assert.ok(section.keywords.length >= 3, `${section.id} is findable by more than its id`);
     assert.equal(new Set(section.keywords).size, section.keywords.length, `${section.id} has no duplicate keyword`);
   }
+});
+
+/* ---------- Tab identity (G12) ---------- */
+
+test("the tab title names the first workspace, and the favicon carries its initial", () => {
+  assert.equal(documentTitleFor([]), "Herdview");
+  assert.equal(documentTitleFor([{ label: "  " }]), "Herdview", "a blank name is no name");
+  assert.equal(documentTitleFor([{ label: "herdgate" }]), "Herdview · herdgate");
+  assert.equal(documentTitleFor([{ label: "a".repeat(120) }]).length <= "Herdview · ".length + 60, true, "the name is capped");
+  assert.equal(faviconGlyph("herdgate"), "H");
+  assert.equal(faviconGlyph("  đi"), "Đ".toUpperCase());
+  assert.equal(faviconGlyph(""), "H");
+  assert.equal(faviconGlyph("★stars"), "H", "a punctuation mark would draw an empty glyph");
+  const href = faviconHref("herdgate");
+  assert.ok(href.startsWith("data:image/svg+xml,"), "the favicon is a data URL, never a network fetch");
+  assert.ok(decodeURIComponent(href).includes(">H</text>"), "the glyph is the initial");
+  // `xmlns` is the one http URL a data URL SVG needs; nothing may *load* one.
+  assert.ok(!/(?:src|href)\s*=\s*["']?https?:/i.test(decodeURIComponent(href)), "nothing in the SVG loads a remote resource");
+  assert.ok(!/script|onload=/i.test(decodeURIComponent(href)), "the SVG carries no script");
+});
+
+/* ---------- Install guidance (I01) ---------- */
+
+test("install hints are per platform and only a real prompt event is 'ready'", () => {
+  assert.equal(installHintKey("ios"), "install.ios");
+  assert.equal(installHintKey("android"), "install.android");
+  assert.equal(installHintKey("desktop"), "install.desktop");
+  assert.deepEqual(installStateOf(null), { state: "unavailable" });
+  assert.deepEqual(installStateOf({}), { state: "unavailable" });
+  assert.deepEqual(installStateOf({ prompt: () => Promise.resolve() }), { state: "ready" });
 });

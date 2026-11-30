@@ -148,6 +148,29 @@ try {
   assert.deepEqual(tui.resizes, [], "a deep link never resizes a pane");
   assert.deepEqual(tui.focuses, [], "a deep link never focuses a pane");
 
+  /* ---------- G12: the tab names the workspace; I01: install steps are shown ---------- */
+
+  const tab = await page.eval(() => {
+    const link = document.querySelector('link[rel="icon"]');
+    return { title: document.title, icon: link?.getAttribute("href")?.slice(0, 24) ?? null };
+  });
+  assert.equal(tab.title, "Herdview · Fixture", "the tab names the confirmed workspace");
+  assert.ok(tab.icon?.startsWith("data:image/svg"), "the favicon is generated locally, not fetched");
+
+  await page.click('[data-testid="s8-settings-open"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings for install");
+  await page.click('[data-section="about"]');
+  await page.until(() => !!document.querySelector('[data-testid="s8-install"]'), "install guidance renders");
+  const install = await page.eval(() => ({
+    hint: document.querySelector('[data-testid="s8-install-hint"]')?.textContent ?? "",
+    // No `beforeinstallprompt` in this harness, so the button must not be offered.
+    button: !!document.querySelector('[data-testid="s8-install-button"]'),
+  }));
+  assert.ok(install.hint.length > 10, "the platform's manual steps are always shown");
+  assert.equal(install.button, false, "no install button without a real prompt event");
+  await page.click('[data-testid="s8-settings-close"]');
+  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "settings closed again");
+
   /* ---------- Settings deep link opens the page directly ---------- */
 
   await page.navigate(`${origin}/#settings/devices`);
