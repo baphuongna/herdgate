@@ -12,6 +12,8 @@ import {
   FONT_MAX,
   FONT_MIN,
   FOLD_BELOW_PX,
+  foldAnsiLine,
+  foldAnsiLines,
   HISTORY_LINES,
   fontStack,
   historyLines,
@@ -27,6 +29,7 @@ import {
   readScreenReader,
   readingOptions,
   shouldFold,
+  visibleWidth,
   stepped,
   writeCursor,
   writeCursorBlink,
@@ -155,4 +158,26 @@ test("a charted font is handed to xterm as a spelled-out stack", () => {
   assert.equal(fontStack("monospace"), "ui-monospace, monospace");
   assert.equal(fontStack("Nope"), '"JetBrains Mono", ui-monospace, monospace');
   assert.equal(FONT_FAMILIES.includes("SF Mono"), true);
+});
+
+test("A05: a row wider than the fold width is broken into rows that fit", () => {
+  const long = "x".repeat(200);
+  const rows = foldAnsiLine(long, 80);
+  assert.deepEqual(rows.map((row) => row.length), [80, 80, 40]);
+  assert.deepEqual(foldAnsiLine("short", 80), ["short"], "a row that fits is untouched");
+  assert.deepEqual(foldAnsiLine("", 80), [""], "a blank row stays one blank line");
+});
+
+test("A05: folding keeps escape sequences and counts wide cells as two", () => {
+  const coloured = "\x1b[31m" + "a".repeat(10) + "\x1b[0m";
+  assert.deepEqual(foldAnsiLine("\x1b[31m" + "a".repeat(10), 4), ["\x1b[31maaaa", "aaaa", "aa"], "a colour opened before the break still paints the rest");
+  assert.equal(foldAnsiLine(coloured, 200).length, 1);
+  assert.deepEqual(foldAnsiLine("日本語", 4), ["日本", "語"], "a wide glyph takes two cells");
+  assert.equal(visibleWidth("\x1b[1;32m日本語\x1b[0m"), 6, "escapes do not count");
+  assert.equal(visibleWidth("abc"), 3);
+});
+
+test("A05: a whole ANSI screen folds row by row", () => {
+  const ansi = `${"a".repeat(6)}\r\n${"b".repeat(3)}\r\n`;
+  assert.deepEqual(foldAnsiLines(ansi, 3), ["aaa", "aaa", "bbb", ""]);
 });

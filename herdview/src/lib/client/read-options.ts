@@ -82,6 +82,71 @@ export function nextFoldMode(_mode: FoldMode, folded: boolean): FoldMode {
   return folded ? "off" : "on";
 }
 
+// ---- A05: folding a wide grid into a narrower one ----
+
+/** The escape sequences Herdr's ANSI repaint uses: SGR/CUP and the two-character charset selectors. */
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+
+/** A cell of a codepoint: 2 for the East Asian wide planes and the emoji blocks, 1 otherwise. */
+function cellWidth(code: number): number {
+  if (code < 0x1100) return 1;
+  return code <= 0x115f || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe6f) || (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x1f300 && code <= 0x1f64f) || (code >= 0x1f900 && code <= 0x1f9ff) ||
+    (code >= 0x20000 && code <= 0x3fffd) ? 2 : 1;
+}
+
+/** How many cells a row's text takes, escape sequences not counted. */
+export function visibleWidth(text: string): number {
+  let width = 0;
+  for (const char of text.replace(ANSI, "")) width += cellWidth(char.codePointAt(0) ?? 32);
+  return width;
+}
+
+/**
+ * A05: one pane row folded to `cols` cells. The escape sequences stay where they were, so a colour
+ * that was opened before the break still paints the continuation (a folded row only ever adds a
+ * line break, never a reset). A row that already fits comes back unchanged.
+ */
+export function foldAnsiLine(line: string, cols: number): string[] {
+  if (cols < 2) return [line];
+  const out: string[] = [];
+  let current = "";
+  let width = 0;
+  // The capture group keeps the escape sequences in the result, at their places in the text.
+  const parts = line.split(new RegExp(`(${ANSI.source})`, "g"));
+  for (const part of parts) {
+    if (!part) continue;
+    if (part.startsWith("\x1b")) {
+      current += part;
+      continue;
+    }
+    for (const char of part) {
+      const cell = cellWidth(char.codePointAt(0) ?? 32);
+      if (width > 0 && width + cell > cols) {
+        out.push(current);
+        current = "";
+        width = 0;
+      }
+      current += char;
+      width += cell;
+    }
+  }
+  out.push(current);
+  return out;
+}
+
+/**
+ * A05: a whole `pane.read format:"ansi"` payload folded to `cols` cells, one array entry per drawn
+ * row. Herdr separates rows with CRLF; a blank row stays a blank line so the screen's shape holds.
+ */
+export function foldAnsiLines(ansi: string, cols: number): string[] {
+  const rows = ansi.split(/\r?\n/);
+  const out: string[] = [];
+  for (const row of rows) out.push(...foldAnsiLine(row, cols));
+  return out;
+}
+
 /** A19: the CSS stack for a chosen family, spelled out (xterm measures cells with a canvas `ctx.font`, which cannot read `var()`). */
 export function fontStack(family: string): string {
   const chosen = (FONT_FAMILIES as readonly string[]).includes(family) ? family : DEFAULTS.fontFamily;
