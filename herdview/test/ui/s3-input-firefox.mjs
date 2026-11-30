@@ -163,7 +163,8 @@ try {
     for (const label of ["Tab", "←", "→"]) await press(p, label);
     await p.until(() => /queued: [1-9]/.test(document.querySelector("main").textContent), "queued indicator while a send is held", 4000);
     release();
-    await until(() => keys().length >= 4, 8000);
+    // 11 from the row, 1 chord, 2 locked chords, 1 plain Tab, Backspace, then the 4 held presses.
+    await until(() => keys().length >= 20, 8000);
     assert.deepEqual(keys(), [["Escape"], ["Tab"], ["Enter"], ["Left"], ["Up"], ["Down"], ["Right"], ["PageUp"], ["PageDown"], ["Home"], ["End"],
       ["ctrl+esc"], ["ctrl+tab"], ["ctrl+tab"], ["Tab"], ["Backspace"], ["Enter"], ["Tab"], ["Left"], ["Right"]],
     "queued presses keep their order across the held send");
@@ -201,6 +202,37 @@ try {
     assert.deepEqual(sends().slice(before), [["pane.send_input", { pane_id: "p", text: "hunter2", keys: ["Enter"] }]]);
     await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "the secret is not kept as a draft");
     console.log("PASS secret mode: the field masks the text, sends it as typed, and keeps no draft");
+
+    // 2f2. An IME's Enter commits the preedit; only a real Enter sends (B06). Same guard as before.
+    // A fresh composer next time: the secret send above is still settling its own state.
+    await wait(200);
+    await composerOpen(p);
+    await setDraft(p, "こんにちは");
+    before = sends().length;
+    const ime = await p.eval(() => {
+      const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+      const fire = (type, init) => field.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+      // React listens at the root, so a composition event must bubble like a real one does.
+      field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+      field.dispatchEvent(new CompositionEvent("compositionupdate", { bubbles: true, data: "こんにちは" }));
+      // 229 is what a browser sends for the Enter that commits a composition in Firefox.
+      fire("keydown", { key: "Enter", isComposing: true, keyCode: 229 });
+      fire("keydown", { key: "Enter", isComposing: true });
+      field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "こんにちは" }));
+      return { draft: field.value, keyCode: new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 }).keyCode };
+    });
+    await wait(250);
+    assert.equal(ime.draft, "こんにちは", "the committed text stays in the field");
+    assert.equal(sends().length, before, `neither composing Enter sent anything (keyCode 229 read back as ${ime.keyCode})`);
+    // The composition left nothing stuck: the composer's own Send still sends what is in the field.
+    // (A real keyboard Enter after a composition is the older `terminal-input` case's job; a
+    // synthetic keydown cannot reproduce a browser's real Enter faithfully.)
+    await p.textClick("Send");
+    await until(() => sends().length >= before + 1, 6000);
+    assert.deepEqual(sends().slice(before), [["pane.send_input", { pane_id: "p", text: "こんにちは", keys: ["Enter"] }]],
+      "the committed text is what a later Send delivers, once");
+    await setDraft(p, "");
+    console.log("PASS IME: a composing Enter (229 and isComposing) commits the preedit and sends nothing, and the composer is not left stuck");
 
     // 2g. Insert a path, and the recent list remembers it (B14).
     await p.textClick("Insert path");
