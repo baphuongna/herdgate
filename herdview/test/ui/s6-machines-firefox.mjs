@@ -168,13 +168,50 @@ try {
   assert.match(offline[0]?.text ?? "", /Cached/, "and that it is a cache");
   assert.equal(offline.some((row) => row.kind === "active"), false, "nothing is connected now");
 
+  // --- E09: a second saved host can be hidden, reordered, and shown again (no connection needed) ---
+  // A second device on the same Gate, written in the storage shape `cloudCredentials.ts` owns. It is
+  // never connected: the point is that the roster draws it from its record alone.
+  await p.eval((gate) => {
+    const device = { gate, id: "d_second", roomId: "r_second", name: "Spare PC", scope: "read", secret: "second-not-used" };
+    localStorage.setItem(`herdview.cloud.device.v1:${encodeURIComponent(gate)}:d_second`, JSON.stringify(device));
+  }, cloud.endpoint);
+  await p.navigate(url);
+  await openMachines(p);
+  await p.until((sel) => document.querySelectorAll(`${sel} li[data-kind="saved"]`).length >= 2, "two saved hosts", 8000, machines);
+  const before = (await rows(p)).map((row) => row.title);
+  const spare = rowNamed(await rows(p), "Spare PC");
+  assert.ok(spare, "the second saved host is listed without ever being connected");
+  assert.notEqual(spare?.health, "online", "and it is not claimed online");
+  await p.eval((sel) => [...document.querySelectorAll(`${sel} li[data-kind="saved"] button`)]
+    .find((b) => b.getAttribute("aria-label")?.startsWith("Hide "))?.click(), machines);
+  await p.until(async (sel) => document.querySelectorAll(`${sel} li[data-kind="saved"]`).length === 1, "one host hidden", 6000, machines);
+  stored = await prefs(p);
+  assert.equal(stored["s6.hiddenMachines"].length, 1, "the hide is remembered on this device");
+  assert.match(await p.eval((sel) => document.querySelector(sel)?.innerText ?? "", machines), /1 saved host is hidden on this device/, "and the view says so");
+  await p.textClick("Show all", `${machines} button`);
+  await p.until((sel) => document.querySelectorAll(`${sel} li[data-kind="saved"]`).length === 2, "hidden host restored", 6000, machines);
+  // Reorder: moving the first saved host down writes the order preference and redraws.
+  // The first saved row's "Move down": a saved host can be reordered without being connected.
+  await p.eval((sel) => {
+    const row = document.querySelector(`${sel} li[data-kind="saved"]`);
+    const down = [...row.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.endsWith("down"));
+    if (!down || down.disabled) throw new Error("no enabled Move down on the first saved row");
+    down.click();
+  }, machines);
+  await p.until(() => JSON.parse(localStorage.getItem("herdview.pref.s6.machineOrder") ?? "[]").length === 2, "order remembered", 6000);
+  stored = await prefs(p);
+  assert.equal(stored["s6.machineOrder"].length, 2, "the order is a preference, bounded to the hosts drawn");
+  const after = (await rows(p)).map((row) => row.title);
+  assert.notDeepEqual(after, before, "the drawn order changed");
+  assert.deepEqual([...after].sort(), [...before].sort(), "the same hosts, reordered");
+
   // --- surface check over the whole flow ---
   const dump = await surfaces(p);
   assert.equal(cloud.ownerLeaked(dump), false, "no owner token in text, URL, storage or inputs");
   assert.equal(/herdview\.cloud\.device\.v1:[^"]*secret/i.test(dump), false, "no device secret is rendered");
-  assert.equal(await savedCount(p), 1, "the saved device is the only credential stored, and it is still one entry");
+  assert.equal(await savedCount(p), 2, "the saved devices are the only credentials stored");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver}: Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret on any surface`);
+  console.log(`Firefox ${browser.ver}: Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard plus hide/reorder of a saved host (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret on any surface`);
 } finally {
   await browser?.close();
   await cloud.close();
