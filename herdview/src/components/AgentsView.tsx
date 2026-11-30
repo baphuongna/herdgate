@@ -8,8 +8,9 @@ import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import type { buildRoster } from "@/lib/client/roster";
 import {
-  advanceClock, clockTotals, emptyClock, formatSince, groupByState, sinceOf, stateWord,
-  type Clock, type ClockState,
+  advanceClock, clockTotals, emptyClock, formatSince, groupByState, indicatorGlyph, indicatorStyleOf,
+  INDICATOR_STYLES, sinceOf, stateWord,
+  type Clock, type ClockState, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
 import { advanceAlerts, chime, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
 import { isUnread, markSeenCall, unreadLabels } from "@/lib/client/seen";
@@ -25,7 +26,7 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 /** Per-device preferences this view owns. `s5.muted` is S5's write, read here so the slices share no file. */
-const PREF = { dismissed: "s4.dismissed", kinds: "s4.alertKinds", sound: "s4.sound", mode: "s4.mode" } as const;
+const PREF = { dismissed: "s4.dismissed", kinds: "s4.alertKinds", sound: "s4.sound", mode: "s4.mode", indicators: "s4.indicators" } as const;
 
 function usePref<T extends string | boolean | string[]>(key: string, fallback: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => getPref(key, fallback));
@@ -57,6 +58,8 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   const [kinds, setKinds] = usePref<string[]>(PREF.kinds, ["blocked", "done", "ended"]);
   const [sound, setSound] = usePref<boolean>(PREF.sound, false);
   const [mode, setMode] = usePref<string>(PREF.mode, "states");
+  const [indicatorPref, setIndicatorPref] = usePref<string>(PREF.indicators, "classic");
+  const indicators = indicatorStyleOf(indicatorPref);
   const [busy, setBusy] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<Record<string, { turn: number | null; labels: Record<string, string> }>>({});
   const [tick, setTick] = useState(0);
@@ -137,6 +140,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
     <PaneRow key={terminal.key} terminal={terminal} meta={metaByKey[terminal.key]}
       since={sinceOf(clock, terminal.key, now)} canAct={canAct} busy={busy === terminal.key}
       onOpen={canOpen ? () => onOpenTerminal(terminal.key) : undefined} rechecking={recheckingKeys.has(terminal.key)}
+      indicators={indicators}
       receipt={receipts[terminal.key]} onMarkSeen={() => void markSeen(terminal)} onMarkUnread={() => void markUnread(terminal)} />
   ));
 
@@ -201,6 +205,15 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
             <button type="button" aria-pressed={mode !== "inbox"} onClick={() => setMode("states")}>List</button>
             <button type="button" aria-pressed={mode === "inbox"} onClick={() => setMode("inbox")}>Inbox</button>
           </div>
+          {/* F01: herdr's two indicator sets, or the plain mark Ovis calls classic; the words stay. */}
+          <div className="hv-s4-indicators" role="group" aria-label="Status indicators">
+            {INDICATOR_STYLES.map((style) => (
+              <button key={style} type="button" aria-pressed={indicators === style}
+                aria-label={`Status indicators: ${style}`} onClick={() => setIndicatorPref(style)}>
+                <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph("working", style) || "•"}</span> {style}
+              </button>
+            ))}
+          </div>
           <label className="flex items-center gap-1.5 text-xs text-(--aui-muted)">
             <input type="checkbox" checked={sound} onChange={(event) => {
               if (event.target.checked) void unlockSound();
@@ -233,6 +246,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
                   since={sinceOf(clock, terminal.key, now)} canAct={canAct} busy={busy === terminal.key}
                   onOpen={openableKeys.has(terminal.key) ? () => onOpenTerminal(terminal.key) : undefined}
                   rechecking={recheckingKeys.has(terminal.key)}
+                  indicators={indicators}
                   onHandled={() => setDismissed([...new Set([...dismissed, dismissalKey(terminal)])])}
                   receipt={receipts[terminal.key]} onMarkSeen={() => void markSeen(terminal)} onMarkUnread={() => void markUnread(terminal)} />
               ))}</ul> : (
@@ -291,7 +305,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
         {groupByState(clock, now, current.map((terminal) => terminal.key)).map((group) => (
           <section key={group.state} aria-label={`${group.label} · ${group.keys.length}`} className="hv-s4-group">
             <h2 className="mb-2 text-sm font-semibold text-(--aui-muted)">
-              <StateDots state={group.state} /> {group.label} · {group.keys.length}
+              <StateMark state={group.state} style={indicators} /> {group.label} · {group.keys.length}
             </h2>
             <ul className="space-y-2">{rows(group.keys.map((key) => current.find((terminal) => terminal.key === key)!))}</ul>
           </section>
@@ -308,17 +322,17 @@ function availableSound(): boolean {
     || typeof (globalThis as { webkitAudioContext?: unknown }).webkitAudioContext !== "undefined";
 }
 
-/** The state's indicator word, so a row's marks read the same in every list (F01: no glyph-only state). */
-function StateDots({ state }: { state: ClockState }) {
-  const marks: Record<ClockState, string> = { blocked: "!", working: "~", done: "✓", idle: "·", unknown: "?" };
-  return <span aria-hidden="true">{marks[state]}</span>;
+/** The state's mark, so a group's rows read the same in every indicator set (F01: the word stays). */
+function StateMark({ state, style }: { state: ClockState; style: IndicatorStyle }) {
+  return <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph(state, style)}</span>;
 }
 
-function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = false, onHandled, receipt, onMarkSeen, onMarkUnread }: {
+function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = false, onHandled, receipt, onMarkSeen, onMarkUnread, indicators = "classic" }: {
   terminal: Terminal; meta?: TerminalMeta; since: number | null; canAct: boolean; busy: boolean;
   onOpen?: () => void; rechecking?: boolean; onHandled?: () => void;
   receipt?: { turn: number | null; labels: Record<string, string> };
   onMarkSeen: () => void; onMarkUnread: () => void;
+  indicators?: IndicatorStyle;
 }) {
   const title = displayTitle(terminal, meta);
   const state = onOpen || rechecking ? STATUS[terminal.status?.state ?? ""] : undefined;
@@ -332,7 +346,7 @@ function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = fal
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="wrap-anywhere text-sm font-semibold">{title}</h3>
-          {state && <Badge size="sm" tone={state.tone}>{state.label}</Badge>}
+          {state && <Badge size="sm" tone={state.tone}><span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph(terminal.status?.state, indicators)}</span>{state.label}</Badge>}
           {rechecking && <Badge size="sm">Re-checking</Badge>}
           {terminal.status?.state && <TimeBadge since={since} label={stateWord(terminal.status.state)} />}
           {unread && <span className="hv-s4-unread" role="img" aria-label="Unread turn" title="A turn ended after the last look" />}

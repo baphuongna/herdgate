@@ -8,8 +8,12 @@ import {
   formatDuration,
   formatSince,
   groupByState,
+  indicatorGlyph,
+  indicatorStyleOf,
+  INDICATOR_STYLES,
   isTurnEnd,
   sinceOf,
+  STATE_ORDER,
   stateWord,
   type ClockSnapshot,
 } from "../src/lib/client/agent-clock.ts";
@@ -112,4 +116,19 @@ test("badges are short and rounded down; the session total names two units", () 
   assert.equal(formatDuration(3_900_000), "1h 05m");
   assert.equal(stateWord("blocked"), "Waiting");
   assert.equal(stateWord("weird"), "No state");
+});
+
+test("F01: the three indicator sets draw a mark per state, and an unknown stored value is the plain one", () => {
+  assert.deepEqual(INDICATOR_STYLES, ["classic", "dots", "symbols"]);
+  assert.equal(indicatorStyleOf(undefined), "classic");
+  assert.equal(indicatorStyleOf("nonsense"), "classic");
+  assert.equal(indicatorStyleOf("dots"), "dots");
+  assert.equal(indicatorStyleOf("symbols"), "symbols");
+  assert.equal(indicatorGlyph("blocked", "classic"), "?");
+  assert.equal(indicatorGlyph("idle", "classic"), "", "the plain set draws nothing at rest");
+  assert.deepEqual(
+    STATE_ORDER.map((state) => indicatorGlyph(state, "symbols")),
+    ["\u00D7", "\u25D0", "\u2713", "\u25CB", "\u00B7"],
+    "symbols follow herdr's set in state order");
+  assert.equal(indicatorGlyph("nonsense", "dots"), "\u00B7", "a row with no state still has the unknown mark");
 });

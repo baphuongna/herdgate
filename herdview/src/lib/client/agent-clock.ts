@@ -35,6 +35,30 @@ export function stateWord(state: string | null | undefined): string {
   return STATE_WORDS[clockState(state)];
 }
 
+/**
+ * How a status is drawn (F01): herdr's own two sets, plus the plain word-and-mark set Ovis calls
+ * "classic". A mark never replaces the word — the group heading and the row badge still say it.
+ */
+export const INDICATOR_STYLES = ["classic", "dots", "symbols"] as const;
+export type IndicatorStyle = (typeof INDICATOR_STYLES)[number];
+
+// classic: a dot for a running or finished turn, `?` for a wait, nothing at rest (Ovis's Sidebar).
+// dots and symbols are herdr's `[ui] status_indicators` glyphs (`frontend/ovis/src/lib/status.ts`).
+const INDICATOR_GLYPH: Record<IndicatorStyle, Record<ClockState, string>> = {
+  classic: { blocked: "?", working: "\u2022", done: "\u2022", idle: "", unknown: "" },
+  dots: { blocked: "\u25CF", working: "\u25CF", done: "\u25CF", idle: "\u25CB", unknown: "\u00B7" },
+  symbols: { blocked: "\u00D7", working: "\u25D0", done: "\u2713", idle: "\u25CB", unknown: "\u00B7" },
+};
+
+/** The stored preference, or the plain set when it names none of the three. */
+export function indicatorStyleOf(stored: string | null | undefined): IndicatorStyle {
+  return stored === "dots" || stored === "symbols" ? stored : "classic";
+}
+
+export function indicatorGlyph(state: string | null | undefined, style: IndicatorStyle): string {
+  return INDICATOR_GLYPH[style][clockState(state)];
+}
+
 /** Working → at rest is one finished turn; every other edge is none. */
 export function isTurnEnd(before: string | null | undefined, after: string | null | undefined): boolean {
   return before === "working" && (after === "blocked" || after === "idle" || after === "done");

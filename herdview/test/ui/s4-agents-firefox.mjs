@@ -87,10 +87,21 @@ try {
     // Time in state: a badge with a short duration, and the summary line for the session.
     await page.until(() => /^\d+[smhd]$/.test(document.querySelector(".hv-s4-time")?.textContent ?? ""), "a time badge", 6000);
     const groups = await page.eval(() => [...document.querySelectorAll(".hv-s4-group > h2")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(groups.slice(0, 3), ["! Waiting · 1", "~ Working · 1", "· Ready · 2"],
+    assert.deepEqual(groups.slice(0, 3), ["? Waiting · 1", "• Working · 1", "Ready · 2"],
       `groups read waiting, working, ready in that order: ${JSON.stringify(groups)}`);
-    assert.ok(groups.at(-1).startsWith("? No state"), "a row with no reported state comes last");
+    assert.ok(groups.at(-1).includes("No state"), `a row with no reported state comes last: ${JSON.stringify(groups.at(-1))}`);
     assert.match(await text(page, 'section[aria-labelledby="hv-s4-stats"]'), /Working time: 0s[\s\S]*Turns finished: 0/, "the session totals start at zero");
+    // F01: the three indicator sets (Classic/Dots/Symbols) are a preference, and the word stays either way.
+    step("indicators");
+    assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-indicators > button[aria-pressed=\"true\"]").length), 1, "one indicator set is chosen");
+    assert.match(await text(page, ".hv-s4-indicators"), /classic/, "the plain set is the default");
+    await page.textClick("Status indicators: symbols");
+    await page.until(() => /\u25D0/.test(document.querySelector(".hv-s4-indicators")?.innerText ?? ""), "the symbols set is drawn", 4000);
+    const waitingGroup = await page.eval(() => document.querySelector(".hv-s4-group > h2")?.innerText.replace(/\s+/g, " ") ?? "");
+    assert.match(waitingGroup, /\u00D7 Waiting · 1/, `the group mark follows the set and the word stays: ${JSON.stringify(waitingGroup)}`);
+    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.indicators")), '"symbols"', "the set is a per-device preference");
+    await page.textClick("Status indicators: classic");
+    await page.until(() => /\?/.test(document.querySelector(".hv-s4-group > h2")?.innerText ?? ""), "the plain set returns", 4000);
     // The Inbox: waiting rows only, and "Handled" hides one until its status changes.
     step("inbox");
     await page.textClick("Inbox");
@@ -113,10 +124,10 @@ try {
     await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a new wait is shown again", 8000, needs);
 
     step("alerts");
-    // Alert chips: a working → blocked edge from a confirmed snapshot raises one chip, and kinds filter it.
-    await page.eval(() => window.localStorage.removeItem("herdview.pref.s4.alertKinds"));
-    await page.eval(() => window.dispatchEvent(new StorageEvent("storage")));
-    assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-chip").length), 0, "no chip before an edge this page watched");
+    // Alert chips: a chip may already stand for the wait that was reported by the first snapshot (the
+    // session raises a "Needs you" notice for it); a pane nobody has watched change yet has none.
+    const chipText = () => page.eval(() => [...document.querySelectorAll(".hv-s4-chip")].map((el) => el.innerText.replace(/\s+/g, " ")));
+    assert.equal((await chipText()).some((line) => line.includes("hc busy")), false, "no chip for a pane this page has not watched change");
     hcState.get("busy").status = "blocked";
     hc.notify(hc.subscribeCalls.at(-1).device, { type: "status", terminal: "busy", data: { status: { state: "blocked" } } });
     await page.until(() => [...document.querySelectorAll(".hv-s4-chip")].some((el) => el.innerText.includes("hc busy")), "an alert chip for the new wait", 8000);
