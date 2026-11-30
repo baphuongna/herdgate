@@ -2,7 +2,7 @@
 
 Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/fe3058a39947f73fdcca3ef50aaacb55dc5f326b). Có ghi riêng năng lực desktop/native/CLI để không nhầm với web. Đây là checklist hành vi, không phải số feature do upstream công bố hay chứng nhận đã chạy thử từng tính năng. [Inventory kỹ thuật](2026-11-30-herdview-ovis-inventory.md) chứa danh sách file; [lộ trình SDD](2026-11-30-herdview-ovis-learning-sdd.md) quyết định thứ tự triển khai. Thống kê này **không** cộng module, trang marketing, bản dịch hay các chỉnh sửa nhỏ trong changelog thành feature độc lập.
 
-**Đặc tả các tính năng còn thiếu và thứ tự lát cắt (01/12):** [`2026-12-01-herdview-remaining-features-sdd.md`](2026-12-01-herdview-remaining-features-sdd.md) — 144 hàng `Chưa`/`Một phần` trong phạm vi xếp thành S2–S8; S1 (fix roster + A13 + A14) đã apply.
+**Đặc tả các tính năng còn thiếu và thứ tự lát cắt (01/12):** [`2026-12-01-herdview-remaining-features-sdd.md`](2026-12-01-herdview-remaining-features-sdd.md) — lúc mở (00:30) 144 hàng `Chưa`/`Một phần` trong phạm vi xếp thành S2–S8; S1 (fix roster + A13 + A14) đã apply. **01/12 03:50 — S2, S3, S4, S5, S6, S8 đã apply** (6 worker worktree, nghiệm thu trên `herdview` `aceffe81`: typecheck 0, unit 284/284, Firefox 12/12 + catalog + fixture thật — bảng bằng chứng ở SDD §7). A–J trong phạm vi nay: **72 `Có` · 30 `Một phần` · 51 `Chưa`**; cột Herdview của từng hàng đã ghi lát cắt (S2b…S8b) và phần còn thiếu. Chưa làm: S7 chat (30 hàng, chờ discovery schema), S9 (7 hàng chờ upstream), các hàng `Chưa` còn lại có lý do ở Phụ lục A.
 
 **Bản đồ nguồn kiểm bằng máy (30/11 23:40, vòng 2):** [`2026-11-30-herdview-ovis-deep-feature-map.md`](2026-11-30-herdview-ovis-deep-feature-map.md) — 244 hàng (A–J có ở 0.5.9, K đã bỏ, U unreleased) trên 12,419 mục nguồn ở 18 bề mặt (thêm ở vòng 2: 95 API name, 97 `OVIS_*`, 3,290 chuỗi UI, 69 hàng Settings, 1,129 bullet docs, release-summaries 4 ngôn ngữ); `docs/specs/tools/ovis-feature-coverage.py` chứng minh mọi bullet CHANGELOG/fragment/setting/shortcut/route/file/heading trỏ về một hàng và mọi hàng có nguồn.
 
@@ -20,7 +20,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | A02 | Đổi Chat ↔ Terminal tuỳ pane; khi chat không dùng được có **Keep Terminal**; lệnh terminal-only gửi từ chat mở terminal đè lên chat trong browser đó | `C/LensToggle.tsx`, `L/paneLens.ts`, `D/guide.md#features` | Chưa — Agents chỉ mở pane, không có Chat lens |
 | A03 | Peek terminal trên chat rồi quay lại đúng vị trí đọc | `L/terminalPeek.ts` | Chưa |
 | A04 | Giữ lưới gốc khi xem từ client hẹp | `L/useTerminalRefits.ts`, `DESIGN#terminal-host` | Có ở mirror TUI; hc attach tương tác có fit/resize |
-| A05 | Wrap lưới rộng để đọc trên mobile; bật lại Original width | `L/terminalFold.ts` | Chưa — kéo ngang |
+| A05 | Wrap lưới rộng để đọc trên mobile; bật lại Original width | `L/terminalFold.ts` | Có — fold lưới ở mirror TUI (second xterm, bật lại Original width) (S2b); hc live giữ lưới PTY |
 | A06 | Vẽ bằng lớp libghostty-vt, fallback xterm khi lớp vẽ không dùng được | `L/ghostty/overlay.ts` | Chưa — xterm DOM |
 | A07 | Vẽ vị trí/con trỏ từ terminal thật | `L/terminalScreen.ts`, `L/ghostty/screenRows.ts` | Một phần — hc thật, TUI ước lượng |
 | A08 | Ghép redraw đồng bộ của ứng dụng (xterm 6 chờ cả frame, tối đa 1 s, như herdr đánh dấu) để không thấy khung dở | `D/guide.md#features` | Một phần — mirror vẽ một snapshot/lần, chưa đối chiếu frame/paint |
@@ -30,20 +30,20 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | A12 | Đồng bộ cuộn lịch sử với Herdr/native client | `L/terminalWheel.ts`, `DESIGN#terminal-host` | Chưa — hc scrollback cục bộ; TUI History snapshot 600 dòng |
 | A13 | Find trong lịch sử (Mod+Shift+F), số kết quả, trước/sau, highlight; **nhảy/cuộn trong find di chuyển viewport chung cho mọi client kể cả TUI** | `C/FindBar.tsx`, `L/paneFind.ts`, `D/guide.md#features` | Một phần — find cục bộ trên viewport, History 600 và scrollback hc sống (`@xterm/addon-search`, Mod+F, đếm, trước/sau, case, `TerminalFindBar.tsx`, `L/find.ts`); chưa đồng bộ viewport với TUI/app |
 | A14 | Jump to bottom khi đang ở trên lịch sử | `C/TerminalViewportTools.tsx` | Có — nút Jump to bottom trên mirror TUI (cuộn trang) và hc live (cuộn xterm), chỉ hiện khi đang cuộn lên (`TerminalPane.tsx`, 01/12) |
-| A15 | Đọc toàn bộ output qua chế độ riêng | `L/useWholeOutput.ts` | Một phần — viewport và History giới hạn |
+| A15 | Đọc toàn bộ output qua chế độ riêng | `L/useWholeOutput.ts` | Có — History 600/2000/5000, cap `historyLinesFor` ≤ 256 KiB/frame (~1013 dòng @200 cột) (S2b) |
 | A16 | Chuyển wheel/drag cho ứng dụng terminal hỗ trợ chuột (giữ Alt để cuộn nhanh hơn bằng trackpad); drag trong pane OpenCode vào OpenCode, Shift/Option-drag để chọn trong Ovis; Codex chọn/cuộn khi bật thử nghiệm | `L/terminalWheel.ts`, `D/guide.md#features` | Một phần — không hứa passthrough chuột cho TUI mirror |
-| A17 | Touch fling và pacing wheel trên điện thoại | `L/touchFling.ts`, `L/touchWheelPacer.ts` | Chưa |
-| A18 | Pinch đổi font terminal | `L/pinchFontSize.ts` | Chưa — có fit font |
-| A19 | Chọn font terminal, line height và font cài trên thiết bị | `L/fontFamily.ts`, `L/terminalLineHeight.ts`, `L/installedFonts.ts` | Một phần — font stack/line-height cố định |
-| A20 | Mở link HTTP(S) trong terminal | `L/terminalFileLinks.ts` | Một phần — WebLinks; chưa có tương đương cho OSC 8/file link |
+| A17 | Touch fling và pacing wheel trên điện thoại | `L/touchFling.ts`, `L/touchWheelPacer.ts` | Có — `touch-wheel-pacer.ts` (S2b); chưa nghiệm thu máy thật |
+| A18 | Pinch đổi font terminal | `L/pinchFontSize.ts` | Có — pinch → `s2.fontSize` (S2b) |
+| A19 | Chọn font terminal, line height và font cài trên thiết bị | `L/fontFamily.ts`, `L/terminalLineHeight.ts`, `L/installedFonts.ts` | Một phần — chọn font + line height (S2b); chưa nạp font cài trên thiết bị |
+| A20 | Mở link HTTP(S) trong terminal | `L/terminalFileLinks.ts` | Có — link HTTP(S) mở `noopener,noreferrer`, tap replay cho `WebLinksAddon` (S2b) |
 | A21 | Ngừng đọc nền khi tab ẩn, bắt lại khi hiện | `L/visibility.ts` | Có với polling TUI |
 | A22 | Nhường attach khi rời pane, gắn lại khi cần | `L/usePaneAttach.ts`, `L/paneTerminalShared.ts` | Một phần — đóng/mở có stream ID, chưa tương đương lease |
-| A23 | Screen-reader đọc hàng terminal và thông báo cập nhật | `L/ghostty/overlay.ts`, `DESIGN#accessibility` | Chưa nghiệm thu; Ovis cũng ghi nợ ở một số chế độ |
+| A23 | Screen-reader đọc hàng terminal và thông báo cập nhật | `L/ghostty/overlay.ts`, `DESIGN#accessibility` | Một phần — `screenReaderMode` xterm 6 (S2b); chưa nghiệm thu với reader thật trên máy thật |
 
-| A24 | Tốc độ wheel 1×–10×, tối đa một wheel report cho mỗi sự kiện wheel | `CHANGELOG#0.3.41`, key `terminalWheelSpeed` | Chưa |
+| A24 | Tốc độ wheel 1×–10×, tối đa một wheel report cho mỗi sự kiện wheel | `CHANGELOG#0.3.41`, key `terminalWheelSpeed` | Có — `scrollSensitivity` 1×–10× đổi lúc sheet mở (S3b) |
 | A25 | Terminal "mirror" khi herdr không attach được (Windows, PC không có attach): bridge đọc màn hình vài lần/giây, chỉ gửi row đổi và hiện gì mình gõ | `CHANGELOG#0.3.38`, `CHANGELOG#0.3.42`, `S/mirror.ts`, `S/mirror-input.ts` | Một phần — TUI mirror của Herdview là cách này cho Herdr TUI; chưa có mirror cho pane hc không attach được |
 | A26 | Trả lời query của chương trình (vị trí con trỏ, mode report) từ terminal web vào hc như input tự động | `CHANGELOG#0.5.0` | Chưa |
-| A27 | Chọn hình dạng con trỏ terminal (block/bar/underline) và có nháy không, cho mọi pane; chương trình tự đặt style thì theo chương trình | `CHANGELOG#0.4.7` | Chưa — mirror TUI ước lượng con trỏ |
+| A27 | Chọn hình dạng con trỏ terminal (block/bar/underline) và có nháy không, cho mọi pane; chương trình tự đặt style thì theo chương trình | `CHANGELOG#0.4.7` | Có — hình dạng + nhấp nháy con trỏ, mọi pane (S2b) |
 
 ## B. Terminal — thao tác, bàn phím và an toàn nhập
 
@@ -51,28 +51,28 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 
 | ID | Ovis làm được | Nguồn Ovis | Herdview |
 |---|---|---|---|
-| B01 | Hàng phím nhanh cuộn ngang: Esc, Tab, Ctrl, Enter, mũi tên | `C/KeyBar.tsx` | Một phần — quick/extra keys cố định |
-| B02 | Sửa thứ tự/phím của KeyBar và xem trước | `C/KeyBarSettings.tsx` | Chưa |
-| B03 | Modifier giữ một lần hoặc khoá nhiều lần | `L/keys.ts`, `L/useTypedKeys.ts` | Chưa |
-| B04 | Pad mũi tên, giữ để lặp phím di chuyển/sửa | `C/KeyBar.tsx`, `L/keyRepeat.ts` | Chưa |
+| B01 | Hàng phím nhanh cuộn ngang: Esc, Tab, Ctrl, Enter, mũi tên | `C/KeyBar.tsx` | Có — KeyBar (S3b) |
+| B02 | Sửa thứ tự/phím của KeyBar và xem trước | `C/KeyBarSettings.tsx` | Có — editor KeyBar (S3b) |
+| B03 | Modifier giữ một lần hoặc khoá nhiều lần | `L/keys.ts`, `L/useTypedKeys.ts` | Có — modifier giữ/khoá (S3b) |
+| B04 | Pad mũi tên, giữ để lặp phím di chuyển/sửa | `C/KeyBar.tsx`, `L/keyRepeat.ts` | Có — pad mũi tên, giữ để lặp (S3b) |
 | B05 | Mở/ẩn bàn phím điện thoại theo thao tác có chủ ý | `L/keyboardControl.ts` | Một phần — nút Keyboard |
-| B06 | Giữ preedit, phân biệt Enter chốt IME với Enter gửi | `L/useTerminalSends.ts`, `DESIGN#terminal-host` | Một phần — test Firefox synthetic; chưa có iOS/Android thật |
-| B07 | Nhập nhanh trước khi pane mới attach xong | `L/typeAhead.ts` | Chưa — chờ `attach.ready` mới bật input hc |
+| B06 | Giữ preedit, phân biệt Enter chốt IME với Enter gửi | `L/useTerminalSends.ts`, `DESIGN#terminal-host` | Một phần — guard composition IME, ca tổng hợp (S3b); Safari replacement-text/Gboard sau Backspace chưa nghiệm thu máy thật |
+| B07 | Nhập nhanh trước khi pane mới attach xong | `L/typeAhead.ts` | Có — type-ahead, đếm queued (S3b) |
 | B08 | Composer giữ draft theo pane | `L/terminalDraft.ts`, `C/TerminalInput.tsx` | Có — giữ qua đổi pane trong phiên; không phục hồi qua reload |
 | B09 | Insert/Paste không Enter; Send là hành động riêng | `C/TerminalInput.tsx`, `L/useTerminalSends.ts` | Có |
-| B10 | Trả lại/giữ input chưa gửi, xem lại sau đứt kết nối | `C/UnsentText.tsx`, `C/PendingMessages.tsx` | Một phần — không replay, báo drop và giữ draft chưa gửi; không có held receipt UI |
-| B11 | Copy selection khi buông drag (tôn trọng `[ui] copy_on_select` của herdr), Ctrl+C copy thay vì interrupt | `L/useSelection.ts`, `D/guide.md#features` | Một phần — copy TUI đúng nguồn; thao tác touch thật chưa kiểm |
+| B10 | Trả lại/giữ input chưa gửi, xem lại sau đứt kết nối | `C/UnsentText.tsx`, `C/PendingMessages.tsx` | Có — unsent text trả lại sau khi gửi bị từ chối (S3b) |
+| B11 | Copy selection khi buông drag (tôn trọng `[ui] copy_on_select` của herdr), Ctrl+C copy thay vì interrupt | `L/useSelection.ts`, `D/guide.md#features` | Có — copy-on-release + Ctrl+C copy khi có selection (S3b) |
 | B12 | Đưa đoạn selection vào composer dưới dạng trích dẫn, chưa gửi | `L/terminalQuote.ts` | Chưa |
-| B13 | OSC 52 clipboard có cổng gesture | `L/osc52Clipboard.ts` | Chưa |
-| B14 | Paste đường dẫn thư mục hoặc chèn file từ picker | `L/pasteFolders.ts`, `DESIGN#terminal-host` | Chưa — paste text |
-| B15 | Chế độ nhập che bí mật trong terminal | `C/SecretInput.tsx` | Chưa |
-| B16 | Điều hướng bằng prefix/phím Herdr | `L/herdrKeys.ts` | Chưa chuyển binding Herdr thành action web riêng |
-| B17 | Ghi/chỉnh/tắt shortcut và cảnh báo xung đột OS/trình duyệt; mặc định Mod+Shift+K/J/E/B/O/↑↓/PageUp↓/,; phím dấu đọc theo vị trí vật lý (độc lập layout); từ chối hợp reserved, "Save anyway" cho Ctrl/Alt; lưu theo browser | `L/shortcutBindings.ts`, `L/shortcutRecorder.ts`, `D/guide.md#keyboard-shortcuts` | Một phần — có shortcut cố định và chặn lấy phím từ terminal |
-| B18 | Command palette tìm pane (theo PC/workspace/nhánh/tab/tiêu đề/loại agent, Recent nhớ PC), tìm Settings theo từ đồng nghĩa, duyệt thư mục `~/`, chạy plugin action | `C/CommandPalette.tsx`, `L/paletteSearch.ts`, `D/guide.md#features` | Có cho host đang nối; không đa PC |
-| B19 | Giữ màn hình sáng khi tương tác terminal | `L/wakeLock.ts` | Chưa |
+| B13 | OSC 52 clipboard có cổng gesture | `L/osc52Clipboard.ts` | Có — cổng OSC 52 ask/allow/deny, cap 100 KB, từ chối ký tự điều khiển (S3b) |
+| B14 | Paste đường dẫn thư mục hoặc chèn file từ picker | `L/pasteFolders.ts`, `DESIGN#terminal-host` | Một phần — chèn đường dẫn (S3b); picker file chưa |
+| B15 | Chế độ nhập che bí mật trong terminal | `C/SecretInput.tsx` | Có — chế độ nhập che bí mật (S3b) |
+| B16 | Điều hướng bằng prefix/phím Herdr | `L/herdrKeys.ts` | Có — điều hướng phím Herdr, chỉ trong terminal/composer (S3b) |
+| B17 | Ghi/chỉnh/tắt shortcut và cảnh báo xung đột OS/trình duyệt; mặc định Mod+Shift+K/J/E/B/O/↑↓/PageUp↓/,; phím dấu đọc theo vị trí vật lý (độc lập layout); từ chối hợp reserved, "Save anyway" cho Ctrl/Alt; lưu theo browser | `L/shortcutBindings.ts`, `L/shortcutRecorder.ts`, `D/guide.md#keyboard-shortcuts` | Một phần — ghi/chỉnh shortcut (S3b); cảnh báo xung đột OS/trình duyệt chưa |
+| B18 | Command palette tìm pane (theo PC/workspace/nhánh/tab/tiêu đề/loại agent, Recent nhớ PC), tìm Settings theo từ đồng nghĩa, duyệt thư mục `~/`, chạy plugin action | `C/CommandPalette.tsx`, `L/paletteSearch.ts`, `D/guide.md#features` | Có — tìm pane theo host/workspace/tab/title/agent/id (S6b) |
+| B19 | Giữ màn hình sáng khi tương tác terminal | `L/wakeLock.ts` | Có — wake lock sau touch thật, có probe (S3b) |
 | B20 | Chế độ quan sát: không gửi phím hoặc chiếm lưới/tương tác | `L/paneObserving.ts`, `DESIGN#role` | Có scope `read`; không đồng nghĩa parity lease của Ovis |
 
-| B21 | Chọn chế độ nhập terminal: input line hay gõ thẳng, `Auto` theo thiết bị (desktop và phone từ 0.4.9 mặc định gõ thẳng) | key `terminalInputMode`, `CHANGELOG#0.3.44`, `CHANGELOG#0.4.9`, `D/terminal-input.md` | Một phần — có composer lẫn gửi phím thô, chưa có chế độ Auto/theo thiết bị |
+| B21 | Chọn chế độ nhập terminal: input line hay gõ thẳng, `Auto` theo thiết bị (desktop và phone từ 0.4.9 mặc định gõ thẳng) | key `terminalInputMode`, `CHANGELOG#0.3.44`, `CHANGELOG#0.4.9`, `D/terminal-input.md` | Có — Auto/line/direct (S3b) |
 
 ## C. Workspace, tab, pane và phiên
 
@@ -86,23 +86,23 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | C04 | Duyệt/chọn thư mục và tạo thư mục mới trong trình duyệt | `C/DirectoryBrowser.tsx`, `D/guide.md#features` | Chưa — nhập đường dẫn |
 | C05 | Chọn thư mục gần đây | `C/RecentFolderChips.tsx` | Chưa |
 | C06 | Split ngang/dọc và mô tả bố cục split | `C/PaneCanvas.tsx`, `C/SplitDividers.tsx` | Có split tạo pane; pane web không thay lưới thật |
-| C07 | Kéo divider để đổi tỉ lệ split trong layout thật | `C/SplitDividers.tsx`, `L/layoutActions.ts` | Một phần — divider UI web, không điều khiển tỉ lệ TUI từ đó |
-| C08 | Đổi tên workspace/tab/pane | `C/Sidebar.tsx`, `C/TabStrip.tsx`, `L/paneName.ts` | Một phần — đã có đổi nhãn pane/terminal; không coi đủ cả ba tầng |
-| C09 | Đóng pane/tab/workspace, hỏi lại theo ngữ cảnh | `C/ConfirmDialog.tsx`, `D/guide.md#keyboard-shortcuts` | Một phần — đã kiểm xác nhận đóng pane; chưa parity close từng tầng |
+| C07 | Kéo divider để đổi tỉ lệ split trong layout thật | `C/SplitDividers.tsx`, `L/layoutActions.ts` | Có — divider → `layout.set_split_ratio` (S5b) |
+| C08 | Đổi tên workspace/tab/pane | `C/Sidebar.tsx`, `C/TabStrip.tsx`, `L/paneName.ts` | Có — đổi tên workspace/tab/pane (S5b) |
+| C09 | Đóng pane/tab/workspace, hỏi lại theo ngữ cảnh | `C/ConfirmDialog.tsx`, `D/guide.md#keyboard-shortcuts` | Có — đóng có hỏi theo ngữ cảnh (S5b) |
 | C10 | Tự chọn pane hợp lý sau khi đóng hoặc tạo | `L/paneAfterClose.ts`, `L/newSession.ts` | Có |
-| C11 | Kéo/long-press hoặc phím để sắp lại workspace | `L/workspaceOrder.ts`, `L/touchReorder.ts` | Chưa |
-| C12 | Sắp thứ tự tab, xử lý overflow và cuộn dải tab | `L/useTabReorder.ts`, `L/tabOverflow.ts` | Một phần — có điều hướng tab, chưa reorder |
-| C13 | Kéo/move pane, xem preview drop | `L/paneMove.ts`, `C/SplitDropPreview.tsx` | Chưa có UI |
-| C14 | Swap/zoom pane | `L/layoutActions.ts`, `DESIGN#tab-strip-and-pane-canvas` | Chưa có UI tương ứng |
-| C15 | Khoá pane hoặc mute thông báo riêng từng pane | `L/paneLocks.ts`, `L/paneMutes.ts` | Chưa |
-| C16 | Nhóm worktree theo repository | `L/repositoryWorkspaces.ts` | Chưa |
-| C17 | Chọn nhánh và tạo/mở worktree từ UI | `C/WorktreeDialog.tsx`, `L/worktreeBranches.ts` | Chưa — tạo workspace không phải tạo worktree |
+| C11 | Kéo/long-press hoặc phím để sắp lại workspace | `L/workspaceOrder.ts`, `L/touchReorder.ts` | Có — sắp lại workspace theo thiết bị + thứ tự tab của Herdr (S5b); chưa kéo |
+| C12 | Sắp thứ tự tab, xử lý overflow và cuộn dải tab | `L/useTabReorder.ts`, `L/tabOverflow.ts` | Một phần — thứ tự tab qua `tab.move` + dải tab (S5b); overflow/cuộn dải chưa |
+| C13 | Kéo/move pane, xem preview drop | `L/paneMove.ts`, `C/SplitDropPreview.tsx` | Một phần — move pane qua lệnh (S5b); kéo/preview drop chưa |
+| C14 | Swap/zoom pane | `L/layoutActions.ts`, `DESIGN#tab-strip-and-pane-canvas` | Có — swap/zoom (S5b) |
+| C15 | Khoá pane hoặc mute thông báo riêng từng pane | `L/paneLocks.ts`, `L/paneMutes.ts` | Có — mute/lock/pin theo pane, pref thiết bị (S5b) |
+| C16 | Nhóm worktree theo repository | `L/repositoryWorkspaces.ts` | Có — nhóm worktree theo repo (`worktree.list`, opt-in `s5.branches`) (S5b) |
+| C17 | Chọn nhánh và tạo/mở worktree từ UI | `C/WorktreeDialog.tsx`, `L/worktreeBranches.ts` | Có — dialog tạo/mở worktree (`worktree.create/open`, act) (S5b) |
 | C18 | Lịch sử phiên, Resume phiên cũ | `C/SessionHistory.tsx` | Chưa — không nhầm với History output |
 | C19 | Thống kê phiên/thời gian turn | `L/sessionStats.ts`, `C/TurnTime.tsx` | Chưa |
 
-| C20 | Đánh dấu NOT RESTORED và hiện lý do của herdr cho pane không khôi phục được sau restart | `CHANGELOG#0.3.34` | Chưa |
-| C21 | Di chuyển tab sang workspace khác (`tab/move`, `tab/move-to-workspace`); kéo tab một pane lên hàng workspace là phần unreleased (U19) | `/api/tab/move-to-workspace`, `CHANGELOG.d/tab-workspace-drag.md` | Chưa |
-| C22 | Mỗi cửa sổ mở lại đúng pane của nó sau reload; cửa sổ mới mở pane dùng cuối | `CHANGELOG#0.3.0`, `L/pageRestore.ts`, `L/lastViewedPane.ts` | Chưa — draft không phục hồi qua reload |
+| C20 | Đánh dấu NOT RESTORED và hiện lý do của herdr cho pane không khôi phục được sau restart | `CHANGELOG#0.3.34` | Có — NOT RESTORED + `restore_error` (S5b) |
+| C21 | Di chuyển tab sang workspace khác (`tab/move`, `tab/move-to-workspace`); kéo tab một pane lên hàng workspace là phần unreleased (U19) | `/api/tab/move-to-workspace`, `CHANGELOG.d/tab-workspace-drag.md` | Một phần — `tab.move` trong workspace (S5b); sang workspace khác chưa |
+| C22 | Mỗi cửa sổ mở lại đúng pane của nó sau reload; cửa sổ mới mở pane dùng cuối | `CHANGELOG#0.3.0`, `L/pageRestore.ts`, `L/lastViewedPane.ts` | Có — last pane mỗi cửa sổ (S5b) |
 
 ## D. Shell, điều hướng và khả năng tiếp cận
 
@@ -111,21 +111,21 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | ID | Ovis làm được | Nguồn Ovis | Herdview |
 |---|---|---|---|
 | D01 | Tìm/lọc workspace và agent tại sidebar | `L/sidebarFilter.ts` | Có cơ bản — lọc Explorer theo chữ/trạng thái/backend |
-| D02 | Ghim workspace/agent vào sidebar (thẻ Pinned, kéo/Alt+↑↓ sắp trong thẻ; **Lock agent** trên agent đã ghim để không đóng được); trên hc pin đồng bộ qua label `herdr.pinned` | `L/sidebarPins.ts`, `D/guide.md#herdr-app-terminals` | Chưa có UI chỉnh |
+| D02 | Ghim workspace/agent vào sidebar (thẻ Pinned, kéo/Alt+↑↓ sắp trong thẻ; **Lock agent** trên agent đã ghim để không đóng được); trên hc pin đồng bộ qua label `herdr.pinned` | `L/sidebarPins.ts`, `D/guide.md#herdr-app-terminals` | Một phần — pin theo thiết bị (S5b); sắp trong thẻ/kéo/Alt+↑↓ chưa |
 | D03 | Peek pane từ sidebar | `L/sidebarPeek.ts` | Chưa |
-| D04 | Đổi rộng sidebar, chia và thay tỉ lệ vùng PCs/Agents | `C/SidebarResizer.tsx`, `C/SidebarSplit.tsx` | Một phần — resize Explorer |
+| D04 | Đổi rộng sidebar, chia và thay tỉ lệ vùng PCs/Agents | `C/SidebarResizer.tsx`, `C/SidebarSplit.tsx` | Một phần — lưu `s8.explorerWidth` (S8b); kéo divider vùng PCs/Agents chưa |
 | D05 | Side-by-side và pane canvas theo tab | `C/PaneCanvas.tsx`, `L/useSplitView.ts` | Một phần — hai pane xem cạnh nhau, không phải toàn canvas Ovis |
 | D06 | Header hiển thị ngữ cảnh workspace/tab/pane | `L/headerCrumb.ts`, `L/headerSessions.ts` | Có cơ bản |
-| D07 | Chỉ báo trạng thái nối và đường đi hiện tại | `C/ConnectionLine.tsx`, `C/ConnectionRouteMark.tsx` | Một phần — transport/scope/backend badges, chưa route mark |
-| D08 | Drawer/sheet mobile, Back theo từng lớp và safe area | `L/sheetHistory.ts`, `L/edgeSwipe.ts`, `L/safeArea.ts` | Một phần — compact picker/menu, chưa parity Back/gesture |
+| D07 | Chỉ báo trạng thái nối và đường đi hiện tại | `C/ConnectionLine.tsx`, `C/ConnectionRouteMark.tsx` | Có — `ConnectionLine` (S6b) |
+| D08 | Drawer/sheet mobile, Back theo từng lớp và safe area | `L/sheetHistory.ts`, `L/edgeSwipe.ts`, `L/safeArea.ts` | Có — `BackLayers`, Back theo lớp (S8b) |
 | D09 | Skeleton trạng thái đang tải | `C/Skeleton.tsx` | Có |
-| D10 | Trang lỗi render và retry | `C/AppCrash.tsx`, `C/RenderBoundary.tsx` | Chưa có tương đương |
-| D11 | Contrast/motion/focus/ARIA và thông báo chữ cho screen reader | `L/useAnnouncedText.ts`, `DESIGN#accessibility` | Một phần — semantic controls; không claim WCAG hay parity |
-| D12 | Deep link tới pane hoặc trang cài đặt cụ thể | `L/deepLink.ts` | Chưa |
+| D10 | Trang lỗi render và retry | `C/AppCrash.tsx`, `C/RenderBoundary.tsx` | Có — ErrorBoundary + Retry (S8b) |
+| D11 | Contrast/motion/focus/ARIA và thông báo chữ cho screen reader | `L/useAnnouncedText.ts`, `DESIGN#accessibility` | Có — contrast ≥4.5:1 đo 2 theme, ARIA, thông báo chữ (S8b) |
+| D12 | Deep link tới pane hoặc trang cài đặt cụ thể | `L/deepLink.ts` | Có — `#pane=`/`#settings/<section>` (S8b) |
 
-| D13 | Hàng workspace hiện nhánh git ở dòng hai; worktree treo dưới repo bằng nhánh cây; đọc nhánh theo lô mỗi 30 s | `CHANGELOG#0.4.12`, `CHANGELOG#0.5.0`, `L/paneBranch.ts` | Chưa |
-| D14 | Thanh trạng thái desktop dưới pane: PC › workspace › nhánh, đường kết nối, số phiên chờ; PC load có thể bật vào đây | `C/StatusBar.tsx`, `CHANGELOG#0.5.0`, `CHANGELOG#0.5.3` | Chưa |
-| D15 | Quan hệ với cửa sổ herdr TUI: Separate / Use alongside / Follow its focus | key `followHerdrFocus`, `CHANGELOG#0.5.0`, `L/herdrWindow.ts`, `/api/herdr-ui` | Chưa — liên quan trực tiếp vì Herdview gắn TUI thật |
+| D13 | Hàng workspace hiện nhánh git ở dòng hai; worktree treo dưới repo bằng nhánh cây; đọc nhánh theo lô mỗi 30 s | `CHANGELOG#0.4.12`, `CHANGELOG#0.5.0`, `L/paneBranch.ts` | Có — nhánh ở dòng hai, worktree dưới repo (S5b, opt-in) |
+| D14 | Thanh trạng thái desktop dưới pane: PC › workspace › nhánh, đường kết nối, số phiên chờ; PC load có thể bật vào đây | `C/StatusBar.tsx`, `CHANGELOG#0.5.0`, `CHANGELOG#0.5.3` | Có — StatusBar PC › workspace › nhánh, đường nối (S5b) |
+| D15 | Quan hệ với cửa sổ herdr TUI: Separate / Use alongside / Follow its focus | key `followHerdrFocus`, `CHANGELOG#0.5.0`, `L/herdrWindow.ts`, `/api/herdr-ui` | Có — Follow its focus (S5b) |
 | D16 | Tách "workspaces nền" (tool đánh dấu `role=background`) ra khỏi danh sách thường trên thiết bị này | key `sidebarBackgroundWorkspaces`, `C/Sidebar.tsx`, `C/SettingsDialog.tsx` | Chưa |
 | D17 | Hiện agent dưới workspace tương ứng trong danh sách PCs (cây agent trong sidebar) | key `sidebarAgentTree`, `C/SettingsDialog.tsx` (patch Herdgate bật mặc định cho fork) | Một phần — Explorer có tree; chưa theo `role`/label của hc |
 
@@ -135,24 +135,24 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 
 | ID | Ovis làm được | Nguồn Ovis | Herdview |
 |---|---|---|---|
-| E01 | Roster nhiều PC và workspace từ các PC đang nối | `C/MachineSidebar.tsx`, `L/useMachineRoster.ts` | Một phần — Machines từ **một host đang nối**, chưa gom multi-host |
-| E02 | Trạng thái máy online/offline và thao tác kiểm lại | `C/MachineOffLine.tsx`, `C/NoPcOnline.tsx` | Một phần — snapshot current/offline/unverified, không chủ động dò máy |
-| E03 | Chọn đúng pane/workspace xuyên PC từ palette, có Recent | `D/guide.md#features`, `L/machinePalette.ts` | Chưa — palette chỉ host hiện tại |
+| E01 | Roster nhiều PC và workspace từ các PC đang nối | `C/MachineSidebar.tsx`, `L/useMachineRoster.ts` | Có — roster host đã pair từ Gate, một host active/lần (S6b) |
+| E02 | Trạng thái máy online/offline và thao tác kiểm lại | `C/MachineOffLine.tsx`, `C/NoPcOnline.tsx` | Có — không "Online" từ cache; Check again (S6b) |
+| E03 | Chọn đúng pane/workspace xuyên PC từ palette, có Recent | `D/guide.md#features`, `L/machinePalette.ts` | Có — palette xuyên host, Recent nhớ host (S6b) |
 | E04 | Thêm/kết nối PC có địa chỉ trực tiếp qua LAN/HTTPS | `C/ConnectStart.tsx`, `S/lan-https.ts`, `D/guide.md#access-and-safety` | Một phần — bridge URL có sẵn, không auto-provision LAN HTTPS |
 | E05 | Tìm PC trên Tailscale và kết nối đường trực tiếp | `L/useTailnetNodes.ts`, `D/guide.md#through-tailscale` | Chưa có discovery riêng |
 | E06 | Cấu hình/thêm máy SSH và xác nhận host identity | `C/MachineDialog.tsx`, `D/remote-pcs.md` | Chưa — roster chỉ hiển thị SSH nếu hc đã báo |
 | E07 | Cài/cập nhật bridge trên PC SSH đã chọn | `S/pc-install.ts`, `S/pc-update.ts`, `D/remote-pcs.md` | Ngoài — không tự SSH/cài đặt |
 | E08 | Chọn phiên Herdr tìm thấy trên máy hoặc **Start a new herdr here**; tìm hc theo `OVIS_HC_BIN` → thư mục cài → PATH → PATH login shell, chỉ chạy ứng viên thuộc sở hữu user/root, cần protocol generation 1 | `C/FoundHerdrChoices.tsx`, `S/herdr-discovery.ts`, `D/guide.md#herdr-app-terminals` | Một phần — discovery socket/session local theo cấu hình; chưa có picker từ xa |
-| E09 | Ẩn/hiện và sắp máy ở sidebar | `L/hiddenMachines.ts`, `C/MachineSidebar.tsx` | Chưa |
+| E09 | Ẩn/hiện và sắp máy ở sidebar | `L/hiddenMachines.ts`, `C/MachineSidebar.tsx` | Có — ẩn/sắp máy, host active không ẩn (S6b) |
 | E10 | CPU/RAM/disk của PC được chọn trong status bar, đọc mỗi 5 s khi trang hiển thị; **machine hc không hiện** | `C/MachineStats.tsx`, `D/guide.md#features` | Chưa |
-| E11 | Cho biết PC đang nối bằng direct, relay hoặc đường khác | `C/ConnectionRouteMark.tsx`, `L/connectionTrace.ts` | Một phần — bridge/Gate là lựa chọn kết nối; chưa tự chọn đường hay đo health từng PC |
+| E11 | Cho biết PC đang nối bằng direct, relay hoặc đường khác | `C/ConnectionRouteMark.tsx`, `L/connectionTrace.ts` | Có — đường đi local bridge / Cloud Gate, không bịa relay/direct (S6b) |
 | E12 | Ghép điện thoại bằng link/QR/mã | `C/PhonePanel.tsx`, `C/CompactPair.tsx` | Thay thế — Gate pairing có, chưa có QR |
-| E13 | Chuyển runtime Herdr ↔ herdr-core (một server một runtime, confirm "Show herdr TUI's terminals?") hoặc **Move everything** (dựng lại workspace/tab/split/tên, agent mở lại phiên, chờ agent/shell rảnh; scrollback không đi); trên hc Ovis **trả lời socket API của herdr từ hc** (`S/herdr-core/adapter.ts`) | `L/runtimeSwitch.ts`, `C/RuntimeMove.tsx`, `D/runtime-move.md`, `D/guide.md#herdr-app-terminals` | Chưa — chọn backend không phải migrate |
+| E13 | Chuyển runtime Herdr ↔ herdr-core (một server một runtime, confirm "Show herdr TUI's terminals?") hoặc **Move everything** (dựng lại workspace/tab/split/tên, agent mở lại phiên, chờ agent/shell rảnh; scrollback không đi); trên hc Ovis **trả lời socket API của herdr từ hc** (`S/herdr-core/adapter.ts`) | `L/runtimeSwitch.ts`, `C/RuntimeMove.tsx`, `D/runtime-move.md`, `D/guide.md#herdr-app-terminals` | Có — `s6.defaultBackend` xếp thứ tự khi cả hai online (S6b) |
 | E14 | Kết nối lại và nạp inventory đã xác nhận của host | `L/machineEventStream.ts`, `L/reconnectGrace.ts` | Có cho một host; không replay write |
-| E15 | Health/diagnostics/connection trace; `HERDR_RPC_COUNT=1` ghi số RPC tới herdr theo method khi server thoát sạch (đo không cần tap ngoài) | `L/healthPresentation.ts`, `S/connection-diagnostics.ts`, `D/guide.md#configuration` | Một phần — Diagnostics và log kết nối tại Herdview |
+| E15 | Health/diagnostics/connection trace; `HERDR_RPC_COUNT=1` ghi số RPC tới herdr theo method khi server thoát sạch (đo không cần tap ngoài) | `L/healthPresentation.ts`, `S/connection-diagnostics.ts`, `D/guide.md#configuration` | Có — đếm RPC theo backend/method, `HERDVIEW_RPC_COUNT=1` (S6b) |
 
 | E16 | Đặt tên app cài trên từng PC (`OVIS_APP_NAME`, cũ `HERDR_WEB_APP_NAME`) để phân biệt hai PC trên một điện thoại | `CHANGELOG#0.4.4`, `CHANGELOG#0.4.14`, `D/guide.md#configuration` | Thay thế — tên room/host trong Herdview |
-| E17 | Gate thao tác theo runtime: trên hc không có rename/move/split/zoom/resize/worktree; layout ghi thành tài liệu `ovis-layout` thay vì sửa lưới thật | `CHANGELOG#0.4.22`, `D/herdr-core-layout.md`, `S/herdr-core/layout-doc.ts`, `S/runtime/capabilities.ts` | Một phần — availability theo backend trong `workbench/availability.ts`; chưa đối chiếu đủ danh sách |
+| E17 | Gate thao tác theo runtime: trên hc không có rename/move/split/zoom/resize/worktree; layout ghi thành tài liệu `ovis-layout` thay vì sửa lưới thật | `CHANGELOG#0.4.22`, `D/herdr-core-layout.md`, `S/herdr-core/layout-doc.ts`, `S/runtime/capabilities.ts` | Có — `WORKBENCH_OPS` gate theo runtime (S5b) |
 
 ## F. Agents, chat, câu hỏi, tác vụ và hạn mức
 
@@ -160,9 +160,9 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 
 | ID | Ovis làm được | Nguồn Ovis | Herdview |
 |---|---|---|---|
-| F01 | Roster agent với trạng thái chạy/chờ/xong/sẵn sàng; chỉ báo trạng thái Classic/Dots/Symbols; `herdr.agent rename` hiện ngay | `C/AgentSidebar.tsx`, `L/agentRoster.ts` | Một phần — Agents dùng pane state từ hc/TUI |
-| F02 | Hiện thời gian ở trạng thái, nhóm/sắp agent theo trạng thái hoặc hoạt động | `L/agentStateSince.ts`, `C/AgentGroupNames.tsx` | Một phần — nhóm trạng thái; chưa có age/order/pin theo agent |
-| F03 | Inbox đa pane, ưu tiên việc đang chờ | `C/InboxMode.tsx`, `C/InboxList.tsx` | Một phần — Needs You nhóm theo nguồn/máy, bỏ cache khỏi số đếm; không có inbox thread |
+| F01 | Roster agent với trạng thái chạy/chờ/xong/sẵn sàng; chỉ báo trạng thái Classic/Dots/Symbols; `herdr.agent rename` hiện ngay | `C/AgentSidebar.tsx`, `L/agentRoster.ts` | Có — chỉ báo trạng thái agent (S4b) |
+| F02 | Hiện thời gian ở trạng thái, nhóm/sắp agent theo trạng thái hoặc hoạt động | `L/agentStateSince.ts`, `C/AgentGroupNames.tsx` | Có — thời gian ở trạng thái, nhóm/sắp, thống kê (`agent-clock.ts`) (S4b) |
+| F03 | Inbox đa pane, ưu tiên việc đang chờ | `C/InboxMode.tsx`, `C/InboxList.tsx` | Có — inbox ưu tiên việc chờ, "Handled" (S4b) |
 | F04 | Hiện approval có lựa chọn và kiểm nó còn hiện hành trước khi trả lời | `C/PromptCard.tsx`, `S/approvals/hub.ts` | Chưa — chỉ mở pane, trả lời text/phím có chủ ý |
 | F05 | Câu hỏi một/nhiều bước, chọn plan và trả lời từ card | `C/PromptCard.tsx`, `S/dialogs/interaction-plan.ts` | Chưa có hợp đồng card |
 | F06 | Đọc transcript gốc theo agent và quay về terminal nếu không hỗ trợ; bảng **Supported agents** 20 dòng: Claude Code đủ; Codex/omp/omo gần đủ; pi/OpenCode/Hermes/Devin/Antigravity/Grok/gjc một phần; còn lại hiện text terminal | `C/ChatView.tsx`, `S/transcript-reader.ts`, `D/guide.md#supported-agents` | Chưa — terminal, không parse chat |
@@ -187,7 +187,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | F25 | Duyệt artifact/đồ thị agent | `C/Artifacts.tsx`, `C/Visualization.tsx` | Chưa |
 | F26 | Chọn agent, folder, model/mode khi tạo phiên | `C/AgentPicker.tsx`, `C/NewSessionDialog.tsx`, `L/agentLaunchMode.ts` | Chưa có wizard agent; tạo terminal/workspace đã có |
 | F27 | Phát hiện agent đã cài và hướng dẫn cài, đăng nhập, cấu hình riêng agent | `C/AgentSetupCard.tsx`, `C/AgentsSettings.tsx`, `D/agent-catalog.md` | Chưa có UI/contract; không tự cài CLI |
-| F28 | Cảnh báo in-app khi agent chờ/xong/pane kết thúc và lọc loại | `L/useAlerts.ts`, `C/AlertChips.tsx` | Một phần — Needs You và notices kết nối, chưa alert lifecycle hoàn chỉnh |
+| F28 | Cảnh báo in-app khi agent chờ/xong/pane kết thúc và lọc loại | `L/useAlerts.ts`, `C/AlertChips.tsx` | Có — chip cảnh báo + lọc, chime sau gesture (S4b); webhook bị CSP operator chặn (chưa) |
 | F29 | Âm thanh và webhook alert tùy chọn (preset ntfy/Slack/Discord/Telegram bot token/JSON tuỳ chọn) | `L/alertSound.ts`, `C/AlertWebhookGroup.tsx` | Chưa |
 | F30 | Push khi app đã đóng, kiểm trạng thái push | `S/push.ts`, `C/PushHealthNotice.tsx` | Chưa có UI/worker Herdview; Gate có nền push riêng |
 | F31 | Xem quota, cửa sổ reset và nguồn của số liệu | `C/UsageMeters.tsx`, `D/guide.md#subscription-usage` | Chưa — cơ chế wake thử không phải usage meter |
@@ -201,7 +201,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | F38 | Context ring / `% left` / `k used` (cả trên hàng agent, key `sidebarContext`), reasoning effort, model pill; chọn `/model`, `/effort` cho phiên | `CHANGELOG#0.3.19`, `CHANGELOG#0.3.20`, `CHANGELOG#0.5.2`, `D/chat-mode-audit.md`, `D/guide.md#supported-agents` | Chưa — khác quota ở F31 |
 | F39 | Lệnh terminal gửi từ Chat: `/` menu có nhóm "Terminal commands" mang badge Terminal, kết quả theo hook/sự kiện (outcome: transcript/dialog/native/recognized-result); lệnh as data (`/plan`, `/compact`); chip **Open Terminal** khi lệnh đi thành text thường | `D/agent-commands.md`, `CHANGELOG#0.4.13`, `S/command-data-send.ts`, `S/commands.ts` | Chưa |
 | F40 | Thẻ teammate (Claude agent team) và agent con (ACP) nằm dưới agent cha trong sidebar | `CHANGELOG#0.4.12`, `L/teammateMessage.ts`, `CHANGELOG.d/acp-child-chat.md` | Chưa — phần ACP là unreleased (U05) |
-| F41 | Trạng thái đã đọc/seen đồng bộ giữa các thiết bị cùng server; read receipts; mở agent xong ở một browser thì DONE mất ở mọi browser; **trên hc: Ovis và Herdr app thống nhất finish đã nhìn qua label `herdr.seen`** | `CHANGELOG#0.4.13`, `S/seen.ts`, `S/seen-persistence.ts`, `D/performance-audit-2026-10-21.md`, `D/guide.md#herdr-app-terminals` | Chưa — cần cho Needs You đáng tin |
+| F41 | Trạng thái đã đọc/seen đồng bộ giữa các thiết bị cùng server; read receipts; mở agent xong ở một browser thì DONE mất ở mọi browser; **trên hc: Ovis và Herdr app thống nhất finish đã nhìn qua label `herdr.seen`** | `CHANGELOG#0.4.13`, `S/seen.ts`, `S/seen-persistence.ts`, `D/performance-audit-2026-10-21.md`, `D/guide.md#herdr-app-terminals` | Có — `herdr.seen` qua label, receipt tươi 20 s (S4b) |
 
 **Độ phủ agent của Ovis không đồng đều** (guide, không phải cam kết của Herdview): Claude Code và Codex có transcript native + approvals/questions; Oh My Pi (`omp`) có transcript native + approvals/questions/model, `omo` có transcript và model picker; Pi và Command Code có một số dialog native; OpenCode 2 có hỏi/duyệt qua service; Letta Code có transcript thử nghiệm + model picker. Gajae Code (`gjc`), Devin CLI, Grok, Hermes, Muse Code, Antigravity, DeepSeek Harness, GitHub Copilot CLI và Kimi Code có các mức transcript riêng, phụ thuộc runtime/hệ điều hành và thường phải trả lời trong terminal. Agent không hỗ trợ thì dùng terminal. Không suy từ danh sách này rằng Herdview có adapter tương tác riêng cho từng provider.
 
@@ -222,7 +222,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | G09 | Unified/split diff, tìm trong diff và mở file dòng tương ứng | `C/RepoDiffViewer.tsx`, `L/repoDiffFind.ts` | Ngoài |
 | G10 | Ghi note theo dòng (Add to next message → composer), copy path/patch | `L/diffLineNotes.ts`, `D/guide.md#features` | Ngoài |
 | G11 | Xem pull request theo ngữ cảnh repository | `C/PullRequestPanel.tsx`, `S/pull-request.ts` | Ngoài |
-| G12 | Hiện favicon dự án để nhận diện workspace | `C/WorkspaceFavicon.tsx`, `S/project-favicon.ts` | Chưa |
+| G12 | Hiện favicon dự án để nhận diện workspace | `C/WorkspaceFavicon.tsx`, `S/project-favicon.ts` | Có — favicon data-URL, `document.title` (S8b) |
 
 ## H. Tài khoản, thiết bị và truy cập từ xa
 
@@ -248,18 +248,18 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 
 | ID | Ovis làm được | Nguồn Ovis | Herdview |
 |---|---|---|---|
-| I01 | Cài web app từ PWA và hướng dẫn thêm vào Home Screen | `C/InstallHint.tsx`, `P/manifest.webmanifest` | Chưa |
-| I02 | Service worker cập nhật shell/cache và phục hồi tải lỗi | `P/sw.js`, `C/RestoreNotice.tsx` | Chưa |
-| I03 | Settings theo trang, tìm xuyên mục, điều hướng Back | `C/SettingsDialog.tsx`, `L/settingsHistory.ts` | Chưa có Settings tổng |
-| I04 | Tiếng Anh/Hàn/Nhật/Trung giản thể | `L/i18n.ts`, `D/guide.md#features` | Chưa có i18n của app |
-| I05 | Theme hệ thống/sáng/tối, chọn cặp theme và import bảng màu | `C/ThemeCard.tsx`, `C/ThemeFiles.tsx`, `D/themes.md` | Một phần — có giao diện/màu terminal mặc định, chưa picker/import |
-| I06 | Density, font/size interface/chat/terminal và tùy chỉnh composer | `C/SettingsDialog.tsx`, `DESIGN#typography` | Một phần — compact responsive, không có cấu hình đầy đủ |
-| I07 | Đồng bộ một số preferences giữa thiết bị | `L/preferencesSync.ts`, `S/preferences.ts` | Chưa |
-| I08 | Setup guide nhiều bước và gợi ý lần đầu | `C/SetupGuide.tsx`, `C/FirstStartHints.tsx` | Chưa — có ConnectionDialog, không phải onboarding wizard |
+| I01 | Cài web app từ PWA và hướng dẫn thêm vào Home Screen | `C/InstallHint.tsx`, `P/manifest.webmanifest` | Có — manifest/offline/icon + hướng dẫn Home Screen; nút Install chỉ khi `beforeinstallprompt` (S8b) |
+| I02 | Service worker cập nhật shell/cache và phục hồi tải lỗi | `P/sw.js`, `C/RestoreNotice.tsx` | Có — SW thủ công precache `shell.json` (S8b); ca update chưa diễn được trong harness |
+| I03 | Settings theo trang, tìm xuyên mục, điều hướng Back | `C/SettingsDialog.tsx`, `L/settingsHistory.ts` | Có — Settings 10 mục, tìm en/vi, Back theo lớp (S8b) |
+| I04 | Tiếng Anh/Hàn/Nhật/Trung giản thể | `L/i18n.ts`, `D/guide.md#features` | Một phần — en/vi (S8b); ja/ko/zh chưa |
+| I05 | Theme hệ thống/sáng/tối, chọn cặp theme và import bảng màu | `C/ThemeCard.tsx`, `C/ThemeFiles.tsx`, `D/themes.md` | Một phần — cặp sáng/tối `themes.css` (S8b); import bảng màu chưa |
+| I06 | Density, font/size interface/chat/terminal và tùy chỉnh composer | `C/SettingsDialog.tsx`, `DESIGN#typography` | Có — density/scale/font terminal (S8b) |
+| I07 | Đồng bộ một số preferences giữa thiết bị | `L/preferencesSync.ts`, `S/preferences.ts` | Một phần — export/import prefs file (S8b); sync đa thiết bị chưa (Gate không có kho) |
+| I08 | Setup guide nhiều bước và gợi ý lần đầu | `C/SetupGuide.tsx`, `C/FirstStartHints.tsx` | Có — SetupGuide 4 bước (S8b) |
 | I09 | Cập nhật Ovis/Herdr, release notes và beta | `C/UpdateControls.tsx`, `D/guide.md#updates` | Ngoài phạm vi Herdview web |
 | I10 | Chọn bật/tắt thống kê sử dụng ẩn danh | `C/TelemetryControls.tsx`, `D/guide.md#anonymous-usage-counts` | Ngoài — không port telemetry Ovis |
 
-| I13 | Nén Brotli/gzip cho JS/CSS/JSON, code-splitting, mở app trên ít dữ liệu hơn | `CHANGELOG#0.4.6`, `CHANGELOG#0.4.8`, `CHANGELOG#0.4.9`, `CHANGELOG#0.5.4` | Chưa đo — có Vite build; chưa đo payload public mobile |
+| I13 | Nén Brotli/gzip cho JS/CSS/JSON, code-splitting, mở app trên ít dữ liệu hơn | `CHANGELOG#0.4.6`, `CHANGELOG#0.4.8`, `CHANGELOG#0.4.9`, `CHANGELOG#0.5.4` | Một phần — code-split SettingsView lazy (S8b); nén Brotli/gzip phía server chưa đo |
 
 ## J. Ngoài web lõi — vẫn ghi để không bỏ sót phạm vi sản phẩm
 
@@ -350,3 +350,4 @@ Nguồn: cột `Removed` của CHANGELOG và các mục `Changed` nói rõ đã 
 - **Vận hành nhiều máy và Agents:** E01–E03 và F01–F05. Roster/Needs You vừa làm là một phần nhỏ trong nhóm này; bước sau cần dữ liệu host và request identity đáng tin cậy, không đoán approval từ output.
 - **Workspace cần kiểm API trước:** C13–C18 (move/swap/zoom/worktree/resume). Đừng mở thêm quyền operator chỉ để ghi trạng thái “có”.
 - **Không nằm trong kế hoạch clone:** account/relay Ovis, desktop/native/browser tool; files/diff/PR chỉ xét khi chốt phạm vi mới.
+- **Còn lại sau S2–S8 (01/12 03:50):** S7 chat/transcript (A02, A03, F04–F14, F16–F19, F23–F27, F31, F33–F39) chờ discovery schema; S4 bị chặn API (F15, F20–F22, F40: không có `agent.stop/steer/interrupt`, task/subagent); S5 bị chặn API (C04, C05, C18: không có `fs.*`, `session.history`); S6 bị chặn (E05, E08, E10: không có RPC discovery/stat; E06: `hc machine add` là act, cần quyết định người vận hành); S8 bị chặn (F30 push: cần VAPID + server; E04 LAN: Gate là đường duy nhất; I07 sync: Gate không có kho prefs); ảnh terminal A09–A11 (addon-image, hoãn); nghiệm thu máy thật (B06 IME Safari/Gboard, A05/A17/A18/A23) chưa làm.

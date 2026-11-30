@@ -91,9 +91,8 @@ Tài khoản/relay/Portal (H01–H10 trừ phần Gate thay thế), files/diff/P
 | Lát cắt | Unit | Firefox fixture | Fixture thật (`/tmp/hv-real.*`) | Máy thật | Build web/operator |
 |---|---|---|---|---|---|
 | S1 (xong) | 137/137 | find, roster, workbench, terminal-input, cloud | `terminal-real-firefox.mjs` pass | chưa | pass |
-| S2 | bắt buộc | mobile 390×740, read scope | với History thật | **bắt buộc** | pass |
-| S3 | bắt buộc | input/IME synthetic | có | **bắt buộc** (Safari + Chrome) | pass |
-| S4+ | theo lát | theo lát | theo lát | theo giá trị | pass |
+| S2–S6, S8 (xong 01/12 03:50, §7) | 284/284 trên `aceffe81` | 12/12: s2-reading, s3-input, s4-agents, s5-workbench, s6-machines, s8-shell, roster, workbench, terminal-input, terminal-find, cloud (+ catalog qua `vite preview`) | pass trên cùng build | **chưa** (B06 IME Safari/Gboard; A05/A17/A18/A23) | pass (operator: không SW, không `shell.json`) |
+| S7 | chưa xếp | — | — | — | — |
 
 ## 5. Những gì lượt này không chứng minh
 
@@ -104,13 +103,36 @@ Tài khoản/relay/Portal (H01–H10 trừ phần Gate thay thế), files/diff/P
 
 ## 6. Việc tiếp theo (theo thứ tự)
 
-1. Review độc lập S1 (session/roster/AgentsView/attach/find/TerminalPane + test mới), rồi quyết định deploy (cần cho phép mới cho cửa sổ public).
-2. E17/label: `hc ls --json` trên fixture `hv-e2e` xem có `herdr.space/tab/seen/pinned` không → quyết định F41/D02 qua label.
-3. P1.1 máy thật với 2 ca IME mới (Safari replacement-text, Gboard sau Backspace) — chặn S3.
-4. S2 (A05 fold + A15 + A20/A23) — lát đọc mobile kế tiếp.
-5. P0 chỉ với timestamp phía server (vẫn chưa có), dùng E15 (đếm RPC) làm công cụ rẻ trước.
+(Cập nhật 01/12 03:50 sau §7.)
+
+1. Review độc lập nhánh `herdview` tích hợp S2–S8 (toàn bộ diff `32926505..aceffe81`), rồi quyết định deploy (cần cho phép mới cho cửa sổ public).
+2. S7 chat/transcript: worker **discovery** trước (`herdr api schema --json` + `hc schema --json` + `hc ls --json` trên fixture: có transcript/turn/question/approval không, ở method nào, scope gì) — chỉ viết UI khi có nguồn dữ liệu thật; không bịa state từ output (U06).
+3. P1.1 máy thật: B06 (Safari replacement-text, Gboard sau Backspace), A05 fold, A17/A18 touch, A23 screen reader.
+4. Quyết định người vận hành cho các hàng cần quyền mới: E06 `hc machine.add` (act + xác nhận host identity), F30 push (VAPID + server, CSP `connect-src`), webhook F29 (CSP operator).
+5. S9 giữ chờ upstream; A09–A11 (ảnh, glyph) hoãn.
+
+## 7. Tiến độ áp dụng S2–S8 (01/12 03:50 +07) — nhánh `herdview` = `aceffe81`
+
+Cách làm: mỗi lát một worker (`chiase/deepseek-v4.1-flash`) trong worktree riêng `hv/S{2,3,4,5,6,8}b`, sở hữu file rời nhau (brief "File được sửa", `App.tsx` ≤ 2 dòng/lát, CSS `src/styles/sX.css`, pref namespace `sX.*`); phiên bản đầu (wave 0) bị OOM gián đoạn, WIP được commit và các worker vòng 2 tiếp nối. Người vận hành nghiệm thu **trong worktree của worker** (typecheck, `npm test`, build web (+operator cho S5/S8), Firefox) rồi đọc diff phần nhạy cảm (allow-list operator, OSC 52, focus scope của key bindings, SW/prefs import) trước khi merge. Vòng lặp fix → review của S1 đã đóng trước đó (round 3 sạch).
+
+Bằng chứng chung trên build tích hợp (`/tmp/hv-int3-build-last`): typecheck 0; `npm test` **284/284**; build web + operator exit 0 (operator không có `serviceWorker.register`, không `shell.json`); Firefox **12/12** (`s2-reading`, `s3-input`, `s4-agents`, `s5-workbench`, `s6-machines`, `s8-shell`, `roster`, `workbench`, `terminal-input`, `terminal-find`, `cloud`, `catalog` qua `vite preview :4199`); `terminal-real-firefox.mjs` pass trên fixture `/tmp/hv-real.mKeVB5`.
+
+| Lát | Hàng `Có` | Hàng `Một phần` (còn thiếu gì) | Hoãn/bị chặn (lý do) | Bằng chứng riêng |
+|---|---|---|---|---|
+| S2b đọc | A05 fold (second xterm, `\x1b[?7h`), A15, A17, A18, A20, A27 | A19 (font cài trên thiết bị), A23 (reader thật) | A09/A10/A11 ảnh + glyph (addon-image, đo máy thật trước) | `s2-reading` 6/6; `historyLinesFor` cap 256 KiB (`src/protocol/envelope.ts`); index chunk 480→448 kB sau khi tách `find-keys.ts` |
+| S3b nhập | B01–B04, B07, B10, B11, B13, B15, B16, B19, B21, A24 | B06 (IME tổng hợp; Safari/Gboard máy thật), B14 (picker file), B17 (cảnh báo xung đột OS) | — | `s3-input` 6/6; OSC 52 mặc định *ask*, cap 100 KB, từ chối ký tự điều khiển; key bindings chỉ bật trong terminal/composer |
+| S4b agents | F01, F02 (`agent-clock.ts`), F03, F28, F41 (`herdr.seen`, receipt tươi 20 s) | — | F15/F20/F21/F22/F40: schema 0.9.5 không có `agent.stop/steer/interrupt`, task/subagent; webhook F29: CSP `connect-src 'self'` | `s4-agents` + `roster` 0; `terminal.label` chỉ với row `live`, scope act |
+| S5b workbench | C07–C09, C11, C14–C17, C20, C22, D13, D14, D15, E17 | C12 (overflow dải tab), C13 (kéo/preview), C21 (sang workspace khác), D02 (sắp trong thẻ) | C04/C05 (`fs.*`), C18 (`session.history`), D03/D05/D16/D17 (chưa xếp) | `s5-workbench` 5/5; allow-list operator mở **chỉ** layout/rename/move/close/tab/`pane.*`/`set_split_ratio`; `worktree.*`, `machine.exec` bị từ chối (có test) |
+| S6b máy | E01, E02, E03, B18, E09, D07, E11, E13, E15 | — | E05/E08/E10 (không có RPC discovery/stat), E06 (`hc machine.add` = act, cần người vận hành), A22 (thuộc S2) | `s6-machines` Firefox + 19 unit; đếm RPC in-memory, opt-in `HERDVIEW_RPC_COUNT=1`, timer `unref`; `protocol/hv.ts`/`core.ts`/`server/` không đổi |
+| S8b vỏ | I01, I02, I03, I06, I08, D08, D10, D11, D12, G12 | I04 (en/vi; ja/ko/zh), I05 (import bảng màu), I07 (sync đa thiết bị), I13 (Brotli phía server), D04 (kéo divider) | F30 push (cần VAPID + server), E04 LAN (Gate là đường duy nhất), H05 (Gate không phát thiết bị lạ) | `s8-shell` ×8 sạch; bug thật đã sửa: `caches.open().name === undefined` làm SW xoá cache vừa cài; 3 race popstate; inline script bị CSP chặn (đã bỏ); SettingsView tách chunk lazy |
+| S7 chat | — | — | 30 hàng, chưa xếp — discovery schema trước (§6.2) | — |
+| S9 | — | — | 7 hàng chờ upstream | — |
+
+Không chứng minh trong lượt này: mọi thứ trên **máy thật**; ca SW "deploy mới → Update ready" và `beforeinstallprompt` (harness không phát); A16 mouse-report; deploy public (chưa làm, cần cho phép mới).
 
 ## Phụ lục A — 139 hàng còn thiếu trong phạm vi, gán lát (tự sinh từ checklist; script kiểm 139/139 + 5 "Có")
+
+> Cột *Herdview* dưới đây là **ảnh chụp lúc mở đặc tả (01/12 00:30)**; trạng thái hiện tại của từng hàng nằm ở checklist (`2026-11-30-herdview-ovis-feature-checklist.md`) và §7.
 
 | ID | Herdview | Lát | Tính năng (rút gọn) / ghi chú |
 |---|---|---|---|
