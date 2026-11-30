@@ -123,10 +123,10 @@ export function decodeTerminalInput(data: string): InputItem[] {
 }
 
 /** The keys a bar may carry, in the order the editor offers them. */
-export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[] }>> = {
+export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[]; aria?: string }>> = {
   Esc: { label: "Esc", keys: ["Escape"] },
   Tab: { label: "Tab", keys: ["Tab"] },
-  "Shift+Tab": { label: "⇤", keys: ["Shift+Tab"] },
+  "Shift+Tab": { label: "⇤", keys: ["Shift+Tab"], aria: "Shift Tab" },
   Ctrl: { label: "Ctrl", keys: [] },
   Alt: { label: "Alt", keys: [] },
   Enter: { label: "Enter", keys: ["Enter"] },
@@ -138,7 +138,7 @@ export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[] 
   End: { label: "End", keys: ["End"] },
   PgUp: { label: "PgUp", keys: ["PageUp"] },
   PgDn: { label: "PgDn", keys: ["PageDown"] },
-  Bksp: { label: "⌫", keys: ["Backspace"] },
+  Bksp: { label: "⌫", keys: ["Backspace"], aria: "Backspace" },
   Del: { label: "Del", keys: ["Delete"] },
 };
 
@@ -183,6 +183,12 @@ export function toggleKeyBar(labels: readonly string[], label: string): string[]
  * edit key repeats the press. A chord while a modifier is latched is the composer's job (B03), so
  * the bar reports the bare name and the caller adds the latch.
  */
+/** The accessible name of one bar key: the spelled-out name where the face is a glyph. */
+export function keyAriaName(label: string): string {
+  const spec = Object.hasOwn(KEY_SPECS, label) ? KEY_SPECS[label] : undefined;
+  return spec?.aria ?? spec?.label ?? label;
+}
+
 export function keyForLabel(label: string): string[] | null {
   const spec = Object.hasOwn(KEY_SPECS, label) ? KEY_SPECS[label] : undefined;
   return spec && spec.keys.length ? [...spec.keys] : null;

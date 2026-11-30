@@ -130,7 +130,6 @@ try {
     assert.deepEqual(keys().slice(before), [["Tab"]], "unlocking it goes back to plain keys");
     console.log("PASS modifiers: one tap holds for the next key, a double tap locks, the row shows the state");
 
-    console.log("TRACE before editor");
     // 2c. Edit the row: add a key, move it, and the bar keeps the order (B02).
     await p.textClick("Edit key bar");
     await p.until(() => !!document.querySelector('dialog[open] input[type="checkbox"]'), "the key bar editor", 4000);
@@ -146,7 +145,6 @@ try {
     await until(() => keys().at(-1)?.[0] === "Backspace", 6000);
     console.log("PASS key bar editor: a key is added, moved, previewed, stored and then sends Backspace");
 
-    console.log("TRACE after editor");
     // 2d. Type-ahead (B07): while a send is held, presses queue, the count shows, then they leave in order.
     const release = hold();
     before = sends().length;

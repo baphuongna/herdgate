@@ -15,7 +15,7 @@ import { Dialog } from "@confluence/components/dialog/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { useStoredPref } from "@/lib/client/input-mode";
 import { createKeyRepeat, isRepeatableKey } from "@/lib/client/key-repeat";
-import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyForLabel, moveKeyBar, readKeyBar, toggleKeyBar } from "@/lib/client/keys";
+import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyAriaName, keyForLabel, moveKeyBar, readKeyBar, toggleKeyBar } from "@/lib/client/keys";
 
 export type KeyBarProps = {
   /** False in a `read` session or while unsynced: the row renders, every key refuses. */
@@ -54,7 +54,7 @@ function KeyButton({ label, disabled, pressed, latched, onPress }: {
       className="hv-key"
       data-latched={latched || undefined}
       aria-pressed={latched ? true : undefined}
-      aria-label={label === "⌫" ? "Backspace" : label === "⇤" ? "Shift Tab" : label}
+      aria-label={keyAriaName(label)}
       disabled={disabled}
       onPointerDown={down}
       onPointerMove={move}
