@@ -1,0 +1,161 @@
+/*
+ * S4: Agents view additions — time-in-state badges, state groups, the waiting inbox, alert chips and
+ * the seen/unread controls. Only classes used by src/components/agents/*; the tokens are the ones
+ * src/styles.css already defines, so the view follows the theme without new colours.
+ */
+
+.hv-s4-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  background: var(--aui-subtle);
+  padding: 0.05rem 0.45rem;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+.hv-s4-badge[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--aui-warning) 45%, transparent);
+  color: var(--aui-warning);
+}
+
+.hv-s4-badge[data-tone="success"] {
+  color: var(--aui-success, #6cc08b);
+}
+
+.hv-s4-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.25rem 0 0.75rem;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--aui-muted);
+}
+
+.hv-s4-group > h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hv-s4-inbox-mode {
+  display: inline-flex;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  overflow: hidden;
+}
+
+.hv-s4-inbox-mode > button {
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  font-size: 12px;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s4-inbox-mode > button[aria-pressed="true"] {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-s4-inbox-mode > button:focus-visible {
+  outline: 2px solid var(--aui-primary);
+  outline-offset: -2px;
+}
+
+.hv-s4-unread {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--aui-primary);
+  flex: none;
+}
+
+.hv-s4-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s4-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  background: var(--hv-rail);
+  padding: 0.15rem 0.6rem;
+  font-size: 12px;
+}
+
+.hv-s4-chip[data-kind="blocked"] {
+  border-color: color-mix(in srgb, var(--aui-warning) 40%, transparent);
+}
+
+.hv-s4-chip > button {
+  border: 0;
+  background: transparent;
+  color: var(--aui-muted);
+  cursor: pointer;
+  padding: 0 0.15rem;
+  font: inherit;
+  line-height: 1;
+}
+
+.hv-s4-chip > button:focus-visible {
+  outline: 2px solid var(--aui-primary);
+  outline-offset: 1px;
+}
+
+.hv-s4-indicators {
+  display: inline-flex;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  overflow: hidden;
+}
+
+.hv-s4-indicators > button {
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  font-size: 12px;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s4-indicators > button[aria-pressed="true"] {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-s4-indicators > button:focus-visible {
+  outline: 2px solid var(--aui-primary);
+  outline-offset: -2px;
+}
+
+/* The mark a status is drawn with (F01); the word beside it always stays, so the set is decoration. */
+.hv-s4-mark {
+  display: inline-block;
+  min-width: 0.9em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-s4-kind[aria-pressed="true"] {
+  border-color: var(--aui-primary);
+  color: var(--aui-ink);
+}
