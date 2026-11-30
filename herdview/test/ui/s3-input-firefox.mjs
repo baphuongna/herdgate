@@ -2,10 +2,11 @@
 // Slice S3 on a phone viewport (390×740) and a desktop one (1280×800), against a FakeBackend over the
 // local bridge — never a real session. Read scope: the key bar renders but sends nothing (no keys,
 // no input, no focus, no resize). Act scope: the bar sends exactly the listed keys in order, a
-// latched modifier makes one chord, input typed while a send is held waits as "queued: N" and then
-// goes in order, a quoted selection lands in the draft without sending, the secret mask hides the
-// text it still sends, an OSC 52 set from the program asks first and writes only on Allow, and the
-// shortcut recorder accepts one chord and refuses a browser one.
+// latched modifier makes one chord, presses typed while a send is held wait as "queued: N" and then
+// go in order, a refused send stays as unsent text for review, a quoted selection lands in the draft
+// without sending, the secret mask hides the text it still sends, a path lands in the draft, an OSC
+// 52 set from the program asks first and writes only on Allow (then the deny policy drops the next),
+// the shortcut recorder refuses a browser chord and records a free one, and the prefix moves panes.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -26,13 +27,20 @@ async function fixture(browser, backend, scope, width, check, { holdSend = false
   const pane = { workspace_id: "w", tab_id: "tab", pane_id: "p", label: "S3 fixture" };
   const other = { workspace_id: "w", tab_id: "tab", pane_id: "p2", label: "S3 second" };
   let held = null;
+  // B10: a send that the pane refuses, once, so the composer has to keep the text for review.
+  const control = { failOnce: null };
   const rpc = fake.rpc.bind(fake);
   fake.rpc = async (method, params, rpcScope) => {
     fake.rpcResult = method === "terminal.list" ? { terminals: [{ address: "hc-fixture", name: "hc S3" }] }
       : method === "session.snapshot" ? { snapshot: { focused_pane_id: "p", panes: [pane, other], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [pane, other] } }
         : method === "pane.read" ? { text: `${viewport} from ${params.pane_id}\r\n$ ` } : {};
-    const result = rpc(method, params, rpcScope);
+    const result = await rpc(method, params, rpcScope);
     if (holdSend && method === "pane.send_keys" && held) await held;
+    // B10: a send the pane refuses, once, so the composer has to keep the text for review.
+    if (control.failOnce === method) {
+      control.failOnce = null;
+      throw new Error("The pane refused the write");
+    }
     return result;
   };
   const bridge = createBridge({ core: new HerdviewCore({ backends: [fake] }), dist, vendor, scope, token: null, loopback: true });
@@ -46,6 +54,7 @@ async function fixture(browser, backend, scope, width, check, { holdSend = false
     if (firstFrame) await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "terminal frame", 8000, viewport);
     await check(p, {
       fake,
+      control,
       keys: () => fake.rpcCalls.filter(({ method }) => method === "pane.send_keys").map(({ params }) => params.keys),
       sends: () => fake.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt$/.test(method)).map(({ method, params }) => [method, params]),
       hold: () => { const { promise, resolve } = Promise.withResolvers(); held = promise; return resolve; },
@@ -99,7 +108,7 @@ try {
   });
 
   // 2. Act scope on a phone.
-  await fixture(browser, "tui", "act", 390, async (p, { fake, keys, sends, hold }) => {
+  await fixture(browser, "tui", "act", 390, async (p, { fake, keys, sends, hold, control }) => {
     await p.until((bar) => !!document.querySelector(bar), "key bar", 4000, BAR);
     assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"],
       "the default row is the brief's set, in scroll order");
@@ -244,6 +253,25 @@ try {
     assert.equal(await p.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s3.bindings") ?? "[]").some((entry) => entry === "pane.next=ctrl alt j")), true,
       "the table is stored per device");
     console.log("PASS shortcut recorder: Ctrl+W is refused as a browser chord, Ctrl+Alt+J is recorded and stored");
+
+    // 2j2. A send the pane refuses keeps the text for review, and Retry only puts it back (B10).
+    await composerOpen(p);
+    await setDraft(p, "keep this");
+    control.failOnce = "pane.send_input";
+    before = sends().length;
+    await p.textClick("Send");
+    await p.until(() => !!document.querySelector('[aria-label="Unsent input"]'), "the unsent row", 6000);
+    assert.equal(await p.eval(() => document.querySelector('[aria-label="Unsent input"]').textContent.includes("keep this")), true,
+      "the refused text is shown, not lost");
+    assert.equal(sends().length, before + 1, "the write was attempted exactly once, never retried by itself");
+    await wait(200);
+    assert.equal(sends().length, before + 1, "nothing was replayed in the background");
+    await setDraft(p, "");
+    await p.textClick("Back to draft");
+    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "keep this", "the text back in the draft", 4000);
+    assert.equal(sends().length, before + 1, "Retry does not send");
+    await setDraft(p, "");
+    console.log("PASS unsent text: a refused send stays for review, is never retried, and Back to draft only restores it");
 
     // 2k. The prefix runs an action: Ctrl+B then P moves to the previous pane, no key reaches the backend.
     await p.eval(() => document.querySelector("dialog[open]")?.close());
