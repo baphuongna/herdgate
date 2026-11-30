@@ -86,6 +86,21 @@ try {
     assert.match(await text(page, needs), /hc same/, "the blocked hc row leads Needs you");
     // Time in state: a badge with a short duration, and the summary line for the session.
     await page.until(() => /^\d+[smhd]$/.test(document.querySelector(".hv-s4-time")?.textContent ?? ""), "a time badge", 6000);
+    // The badge counts this page's clock, not the backend's: two minutes on, the same row reads "2m".
+    await page.eval(() => {
+      const holder = window;
+      holder.__realNow = holder.__realNow ?? Date.now;
+      const real = holder.__realNow;
+      Date.now = () => real.call(Date) + 120_000;
+    });
+    await page.textClick("Inbox");
+    await page.textClick("List");
+    await page.until(() => [...document.querySelectorAll(".hv-s4-time")].some((el) => el.textContent === "2m"),
+      "the badge counts up on this page's clock", 6000);
+    await page.eval(() => {
+      const holder = window;
+      if (holder.__realNow) Date.now = holder.__realNow;
+    });
     const groups = await page.eval(() => [...document.querySelectorAll(".hv-s4-group > h2")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
     assert.deepEqual(groups.slice(0, 3), ["? Waiting · 1", "• Working · 1", "Ready · 2"],
       `groups read waiting, working, ready in that order: ${JSON.stringify(groups)}`);

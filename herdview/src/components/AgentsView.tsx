@@ -8,7 +8,7 @@ import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import type { buildRoster } from "@/lib/client/roster";
 import {
-  advanceClock, clockTotals, emptyClock, formatSince, groupByState, indicatorGlyph, indicatorStyleOf,
+  advanceClock, clockTotals, emptyClock, groupByState, indicatorGlyph, indicatorStyleOf,
   INDICATOR_STYLES, sinceOf, stateWord,
   type Clock, type ClockState, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
