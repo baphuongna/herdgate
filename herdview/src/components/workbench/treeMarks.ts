@@ -1,4 +1,4 @@
-import { branchOf, pinnedFirst, type WorktreeRef } from "./s5.ts";
+import { branchOf, pinnedFirst, workspaceGroups, type WorktreeRef } from "./s5.ts";
 
 /** The catalog tree's row shape, structurally: the app's rows carry React nodes in `meta`. */
 export interface TreeRow {
@@ -56,6 +56,39 @@ export function splitBackground(tree: readonly TreeRow[], marked: readonly strin
   if (background.length === 0) return [...tree];
   const normal = tree.filter((node) => !isBackground(node, marked));
   return [...normal, { id: "s5:background", label, meta: `${background.length}`, children: background }];
+}
+
+/**
+ * C16: workspace rows grouped under the repository their worktree belongs to, when Herdr's
+ * `worktree.list` names that link. Rows are kept in the order they arrived, so a device order and
+ * a pin still read the same inside each group; a workspace with no reported worktree stays at the
+ * top level rather than being filed under a guessed repository.
+ */
+export function groupByRepository(tree: readonly TreeRow[], worktrees: readonly WorktreeRef[]): TreeRow[] {
+  if (worktrees.length === 0) return [...tree];
+  const workspaces = tree.filter((node) => node.id.startsWith(WORKSPACE));
+  if (workspaces.length === 0) return [...tree];
+  const groups = workspaceGroups(
+    workspaces.map((node) => ({ id: node.id.slice(WORKSPACE.length), label: node.label })),
+    worktrees,
+  );
+  if (groups.every((group) => group.key === "")) return [...tree];
+  const byId = new Map(workspaces.map((node) => [node.id.slice(WORKSPACE.length), node]));
+  // A group takes the place of its first row, so the device's own order still decides what is first.
+  const arrival = new Map(workspaces.map((node, index) => [node.id.slice(WORKSPACE.length), index]));
+  const firstOf = (group: { rows: Array<{ id: string }> }): number =>
+    Math.min(...group.rows.map((row) => arrival.get(row.id) ?? Number.MAX_SAFE_INTEGER));
+  const ordered = [...groups].sort((a, b) => firstOf(a) - firstOf(b));
+  const grouped: TreeRow[] = [];
+  for (const group of ordered) {
+    const rows = group.rows.map((row) => byId.get(row.id)).filter((node): node is TreeRow => node !== undefined);
+    if (rows.length === 0) continue;
+    if (group.key === "") { grouped.push(...rows); continue; }
+    grouped.push({ id: `s5:repo:${group.key}`, label: group.label, meta: `${rows.length}`, children: rows });
+  }
+  // Everything that is not a workspace row (a Herdr-core branch, the background branch) keeps its place.
+  const rest = tree.filter((node) => !node.id.startsWith(WORKSPACE));
+  return [...grouped, ...rest];
 }
 
 /** Pinned workspaces first, in their own order, then everything else as the inventory ordered it. */

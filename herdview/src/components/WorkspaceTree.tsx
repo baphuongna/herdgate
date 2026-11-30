@@ -65,7 +65,7 @@ import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRe
 import { PREFS, branchesOn, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
 import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
 import { setPref } from "@/lib/client/prefs";
-import { orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
+import { groupByRepository, orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
 import "@/styles/s5.css";
 
 type TreeFilter = "all" | "working" | "blocked" | "hc" | "tui";
@@ -356,7 +356,9 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
       .map((id) => orderedById.get(id))
       .filter((node): node is CatalogTreeNode => node !== undefined);
-    return splitBackground(bySavedOrder as unknown as TreeNode[], background) as unknown as CatalogTreeNode[];
+    // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
+    const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
+    return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
   }, [tree, hcDocTree, mode, query, filter, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors]);
 
   const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);

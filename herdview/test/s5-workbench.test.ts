@@ -18,7 +18,7 @@ import {
   workspaceGroups,
   worktreesFrom,
 } from "../src/components/workbench/s5.ts";
-import { isBackground, orderWithPins, rowMarks, splitBackground } from "../src/components/workbench/treeMarks.ts";
+import { groupByRepository, isBackground, orderWithPins, rowMarks, splitBackground } from "../src/components/workbench/treeMarks.ts";
 import { WORKBENCH_OPS, opAvailable } from "../src/components/workbench/availability.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { statusOf, type TreeNode } from "../src/lib/model.ts";
@@ -412,4 +412,26 @@ test("S5 session: a layout write needs scope act and a current inventory; a read
   await assert.rejects(session.moveTuiTab("t", 0), /current snapshot and an interactive host/);
   await assert.rejects(session.setSplitRatio("t", [], 0.5), /current snapshot and an interactive host/);
   assert.equal(link.rpcs("tab.move").length + link.rpcs("layout.set_split_ratio").length, 0, "read scope sends no write");
+});
+
+// ---- C16: workspaces grouped by the repository Herdr reports, never by a guessed path ----
+
+test("S5 repository grouping: workspaces file under the repo worktree.list names, others stay on top", () => {
+  const tree: TreeNode[] = [
+    { id: "ws:w1", label: "Alpha" },
+    { id: "ws:w2", label: "Beta" },
+    { id: "ws:w3", label: "Loose" },
+    { id: "hc", label: "herdr-core" },
+  ];
+  const worktrees = worktreesFrom({ worktrees: [
+    { path: "/r/alpha", label: "alpha", branch: "hv/S5", repo_key: "/r/alpha", repo_name: "alpha-repo", open_workspace_id: "w1", is_linked_worktree: false },
+    { path: "/r/beta", label: "beta", branch: "main", repo_key: "/r/beta", repo_name: "beta-repo", open_workspace_id: "w2", is_linked_worktree: true },
+  ] });
+  const grouped = groupByRepository(tree, worktrees);
+  assert.deepEqual(grouped.map((node) => node.id), ["s5:repo:/r/alpha", "s5:repo:/r/beta", "ws:w3", "hc"]);
+  assert.deepEqual(grouped[0]!.children?.map((node) => node.id), ["ws:w1"]);
+  assert.equal(grouped[0]!.label, "alpha-repo");
+  // Without a reported worktree list nothing is regrouped: a path is never guessed from a label.
+  assert.deepEqual(groupByRepository(tree, []).map((node) => node.id), ["ws:w1", "ws:w2", "ws:w3", "hc"]);
+  assert.deepEqual(groupByRepository(tree, worktreesFrom({ worktrees: [] })).map((node) => node.id), ["ws:w1", "ws:w2", "ws:w3", "hc"]);
 });
