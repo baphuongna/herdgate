@@ -13,7 +13,7 @@ import { session, useSession } from "@/lib/client/session";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import {
-  HOST_CACHE_KEY, RECENT_HOSTS_KEY, activeHost, decodeCaches, hostRows, recentHosts, rememberHost,
+  HOST_CACHE_KEY, RECENT_HOSTS_KEY, decodeCaches, hostRows, recentHosts, rememberHost, rememberOpenedHost, resolveActive,
 } from "@/lib/client/machines";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -72,8 +72,9 @@ export function CommandPalette(props: Props) {
   // each last reported — most recently used first. The palette searches them, and the roster order
   // comes from the same functions (lib/client/machines.ts).
   const hosts = useMemo(() => {
-    const active = activeHost(state);
-    const rows = hostRows({ active, state, saved: savedHosts(browserCredentialStorage()), cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
+    const saved = savedHosts(browserCredentialStorage());
+    const active = resolveActive(state, saved);
+    const rows = hostRows({ active, state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
     return recentHosts(rows, getPref<string[]>(RECENT_HOSTS_KEY, []));
   }, [state, mode]);
   const activeLabel = hosts.find((row) => row.kind === "active")?.label ?? "";
@@ -101,6 +102,7 @@ export function CommandPalette(props: Props) {
     if (onOpenHost) return onOpenHost(gate, deviceId);
     const device = savedDevice(gate, deviceId, browserCredentialStorage());
     if (!device) return;
+    rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
     session.connect(device.gate, null, cloudOpener(device, { onInvalidated: () => device.forget(browserCredentialStorage()) }));
     onSwitchView("machines");
   };

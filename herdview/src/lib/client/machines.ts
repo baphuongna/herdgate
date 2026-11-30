@@ -24,6 +24,8 @@ export interface ActiveHost {
   where: string;
   /** The paired device's name, when the connection is a saved or temporary device. */
   device: string | null;
+  /** The paired device's own id, when the connection carries one: the roster's matching key. */
+  identity: string | null;
   /** account | device | bridge — how this browser authenticated. */
   auth: "account" | "device" | "bridge" | null;
   gate: string | null;
@@ -33,7 +35,7 @@ export interface ActiveHost {
 
 /** A saved host's last reported state, as `s6.cachedHosts` stores it. */
 export interface HostCacheEntry {
-  /** Gate + device identity; the only key, so a renamed device keeps its place. */
+  /** Gate + device identity; the same key the credential storage uses. */
   key: string;
   gate: string;
   gateHost: string;
@@ -54,7 +56,42 @@ export type HostRow =
   | { kind: "saved"; key: string; label: string; detail: string; health: HostHealth; active: null; cache: HostCacheEntry | null; saved: SavedHost };
 
 export const hostKey = (host: Pick<SavedHost, "gate" | "deviceId">): string => `${host.gate}\u0000${host.deviceId}`;
-export const activeHostKey = (active: ActiveHost): string | null => active.gate && active.roomId && active.device ? `${active.gate}\u0000${active.device}` : null;
+export const activeHostKey = (active: ActiveHost): string | null => active.gate && active.identity ? `${active.gate}\u0000${active.identity}` : null;
+
+/**
+ * The active connection with its device identity filled in. The session knows the Gate it opened but
+ * not which saved device it is, so the identity comes from two facts only, most reliable first:
+ * the device this tab opened itself (below), or a Gate that has exactly one saved device. With two
+ * devices on one Gate and no record of the click, the identity stays unknown rather than guessed —
+ * the roster then draws the active host without pairing it to either saved row.
+ */
+export function resolveActive(state: Pick<SessionState, "url" | "hello" | "status">, saved: readonly SavedHost[], opened: OpenedHost | null = lastOpenedHost()): ActiveHost {
+  const active = activeHost(state);
+  if (active.kind !== "cloud" || !active.gate) return active;
+  const onGate = saved.filter((host) => host.gate === active.gate);
+  const chosen = opened && opened.gate === active.gate ? onGate.find((host) => host.deviceId === opened.deviceId) : undefined;
+  const host = chosen ?? (onGate.length === 1 ? onGate[0] : undefined);
+  return host ? { ...active, device: host.deviceName, identity: host.deviceId, roomId: host.roomId } : active;
+}
+
+/** What a click on "Open host" knows: enough to say which saved host a connection belongs to. */
+export interface OpenedHost {
+  gate: string;
+  deviceId: string;
+  roomId: string;
+  deviceName: string;
+}
+
+/** The device this tab opened, for the roster to match. Memory only: it is not a credential. */
+let opened: OpenedHost | null = null;
+
+export function rememberOpenedHost(host: OpenedHost): void {
+  opened = host;
+}
+
+export function lastOpenedHost(): OpenedHost | null {
+  return opened;
+}
 
 /** `ws://127.0.0.1:7474/ws` → `127.0.0.1:7474`; never a URL with a token. */
 export function hostOf(url: string | null): string {
@@ -70,8 +107,10 @@ export function transportKind(url: string | null): TransportKind {
 /**
  * The connection this session runs on. `HELLO_ASK`-less local bridges have no device identity; a
  * Gate connection always does, and the Gate told us the room in its own hello (kept by the opener).
+ * `device` is the *identity* of the paired device (id + room), never its display name: the key the
+ * roster matches against saved hosts is built from it.
  */
-export function activeHost(state: Pick<SessionState, "url" | "hello" | "status">, device?: { name?: string; roomId?: string } | null): ActiveHost {
+export function activeHost(state: Pick<SessionState, "url" | "hello" | "status">, device?: { id?: string; name?: string; roomId?: string } | null): ActiveHost {
   const kind = transportKind(state.url);
   return {
     kind,
@@ -81,6 +120,7 @@ export function activeHost(state: Pick<SessionState, "url" | "hello" | "status">
     gate: kind === "cloud" ? state.url : null,
     roomId: kind === "cloud" ? (device?.roomId ?? null) : null,
     scope: state.hello?.scope ?? null,
+    identity: kind === "cloud" && device?.id ? device.id : null,
   };
 }
 
@@ -136,14 +176,14 @@ export function cacheEntry(input: {
   at?: number;
 }): HostCacheEntry | null {
   const { active } = input;
-  if (!active.gate || !active.roomId || !active.device) return null;
+  if (!active.gate || !active.identity || !active.roomId) return null;
   const at = input.at ?? Date.now();
   return {
-    key: `${active.gate}\u0000${active.device}`,
+    key: `${active.gate}\u0000${active.identity}`,
     gate: active.gate,
     gateHost: active.where,
-    deviceId: active.device,
-    deviceName: active.device,
+    deviceId: active.identity,
+    deviceName: active.device ?? active.identity,
     roomId: active.roomId,
     scope: active.scope === "act" ? "act" : "read",
     at,
@@ -240,7 +280,7 @@ export function hostRows(input: {
       label: host.deviceName || host.roomId,
       detail: `${host.gateHost} · ${host.scope}${host.roomId ? ` · ${host.roomId}` : ""}`,
       // A saved host is only "unknown" until this browser opens it: its cache is not a live check.
-      health: cacheByKey.get(key) ? "unknown" : "unknown",
+      health: "unknown",
       active: null,
       cache: cacheByKey.get(key) ?? null,
       saved: host,
@@ -251,12 +291,12 @@ export function hostRows(input: {
 
 /** What a saved host's row says about its last reported inventory (E02: never "Online" from cache). */
 export function cacheSummary(entry: HostCacheEntry | null, now = Date.now()): string {
-  if (!entry) return "No inventory read from this browser yet";
+  if (!entry) return "No inventory read from this browser yet. Open the host to read it.";
   const age = Math.max(0, now - entry.at);
   const minutes = Math.floor(age / 60_000);
   const when = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
   const backends = entry.backendStates.map((backend) => `${backend.backend} ${backend.online ? "on" : "off"}`).join(", ");
-  return `Last reported ${when}${backends ? ` · ${backends}` : ""} · ${entry.panes.length} panes · not checked since`;
+  return `Last reported ${when} by this browser${backends ? ` · ${backends}` : ""} · ${entry.panes.length} panes · level not checked since`;
 }
 
 // ---- E09: hide and reorder, per device ----

@@ -13,8 +13,8 @@ import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, MACHINE_ORDER_KEY, PANE_FILTER_KEY,
-  activeHealth, activeHost, cacheEntry, cacheSummary, decodeCaches, encodeCaches, hostRows, isHidden, mergeCache,
-  moveRow, orderRows, readDefaultBackend, readPaneFilter, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
+  activeHealth, cacheEntry, cacheSummary, decodeCaches, encodeCaches, hostRows, isHidden, mergeCache,
+  moveRow, orderRows, readDefaultBackend, readPaneFilter, rememberOpenedHost, resolveActive, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { displayTitle } from "@/lib/model";
@@ -55,10 +55,10 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const cacheWrite = useRef<string>("");
-  // The device this tab opened (or was restored to) is not public state; only its name is drawn.
-  const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
-  const active = activeHost(state, deviceLabel ? { name: deviceLabel } : null);
   const { saved } = prefs;
+  // The saved hosts name the device this session runs as: the Gate hello carries the room, the
+  // credential storage carries the id (a temporary device has no saved row and no identity).
+  const active = resolveActive(state, saved);
   const rows = useMemo(() => hostRows({ active, state, saved, cached: prefs.caches }), [active, state, saved, prefs.caches]);
 
   // Remember the active host's confirmed inventory for the roster's "last reported" line (E02).
@@ -86,7 +86,8 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
     // Loaded by exact Gate + device at click time: the secret never sits in this component's state.
     const device = savedDeviceFor(gate, deviceId);
     if (!device) return setNotice("This saved device is no longer in this browser. Pair a device again from the host connection dialog.");
-    setDeviceLabel(device.name);
+    // Which saved host this connection is, so the roster can match it without guessing.
+    rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
     setBusy(true);
     session.connect(device.gate, null, openerFor(device));
     setBusy(false);
