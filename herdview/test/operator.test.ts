@@ -75,7 +75,7 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.equal((await http("/herdview/health", { cookie })).status, 404);
   await rejected(ws({ origin: "https://unrelated.example", cookie }));
   await rejected(ws({ cookie }));
-  assert.deepEqual(tui.rpcCalls, []);
+  assert.equal(tui.rpcCalls.length, 0);
   const client = ws({ origin, cookie });
   await once(client, "open");
   assert.equal((await send(client, { t: "hello", scope: "read" })).scope, "act");
@@ -86,6 +86,28 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
     assert.deepEqual((await rpc(client, method, backend, method)).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
   }
   assert.equal(tui.rpcCalls.length, 1);
+  // Slice S5's layout operations are terminal operations, so the operator endpoint answers them.
+  const allowed: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+    ["workspace.rename", { workspace_id: "w", label: "Renamed" }],
+    ["tab.move", { tab_id: "t", insert_index: 1 }],
+    ["pane.move", { pane_id: "p", destination: { type: "tab", tab_id: "t", split: "right", target_pane_id: "q" } }],
+    ["pane.swap", { source_pane_id: "p", target_pane_id: "q" }],
+    ["pane.zoom", { pane_id: "p", mode: "on" }],
+    ["layout.set_split_ratio", { tab_id: "t", path: [false], ratio: 0.4 }],
+  ];
+  for (const [method, params2] of allowed) {
+    const seen: number = tui.rpcCalls.length;
+    assert.deepEqual((await rpc(client, method, "tui", method, params2)).payload, { hv: 1, kind: "rpc.result", id: method, ok: true, result: null }, `${method} is allowed`);
+    assert.equal(tui.rpcCalls.length, seen + 1, `${method} reached the backend`);
+    assert.equal(tui.rpcCalls[seen]?.method, method);
+  }
+  // worktree.* writes the filesystem, so the operator endpoint never reaches it.
+  for (const method of ["worktree.create", "worktree.open", "worktree.remove", "machine.exec"] as const) {
+    const backend = method === "machine.exec" ? "hc" : "tui";
+    const before: number = tui.rpcCalls.length;
+    assert.deepEqual((await rpc(client, method, backend, method, {})).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
+    assert.equal(tui.rpcCalls.length, before, `${method} never reached a backend`);
+  }
   const closed = once(client, "close");
   assert.equal((await http("/__operator/logout", { origin, cookie }, "")).status, 303);
   assert.equal((await closed)[0], 4003);
