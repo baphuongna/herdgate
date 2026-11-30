@@ -12,7 +12,7 @@ import {
   INDICATOR_STYLES, sinceOf, stateWord,
   type Clock, type ClockState, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
-import { advanceAlerts, chime, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
+import { advanceAlerts, chime, dismissAlert, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
 import { isUnread, markSeenCall, markUnreadCall, type SeenTarget } from "@/lib/client/seen";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { AlertChips, SeenControls, SessionStats, TimeBadge } from "@/components/agents/s4-bits";
@@ -241,7 +241,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
 
         {!unstableAlerts && (
           <AlertChips alerts={visibleAlerts} kinds={chosen}
-            onDismiss={(id) => setAlerts((prev) => ({ ...prev, alerts: prev.alerts.filter((alert) => alert.id !== id) }))}
+            onDismiss={(id) => setAlerts((prev) => dismissAlert(prev, id))}
             onToggleKind={(kind: AlertKind) => setKinds(chosen.includes(kind) ? chosen.filter((item) => item !== kind) : parseAlertKinds([...chosen, kind]))} />
         )}
 
