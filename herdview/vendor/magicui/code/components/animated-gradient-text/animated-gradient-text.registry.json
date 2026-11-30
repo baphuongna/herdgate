@@ -1,0 +1,24 @@
+{
+  "name": "animated-gradient-text",
+  "title": "Animated Gradient Text",
+  "description": "An animated gradient background which transitions between colors for text.",
+  "files": [
+    {
+      "path": "registry/magicui/animated-gradient-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "cssVars": {
+    "theme": {
+      "animate-gradient": "gradient 8s linear infinite"
+    }
+  },
+  "css": {
+    "@keyframes gradient": {
+      "to": {
+        "background-position": "var(--bg-size, 300%) 0"
+      }
+    }
+  },
+  "type": "registry:ui"
+}

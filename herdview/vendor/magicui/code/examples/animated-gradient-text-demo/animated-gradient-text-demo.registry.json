@@ -1,0 +1,18 @@
+{
+  "name": "animated-gradient-text-demo",
+  "title": "Animated Gradient Text Demo",
+  "description": "Example showing text with animated gradient backgrounds.",
+  "dependencies": [
+    "lucide-react"
+  ],
+  "registryDependencies": [
+    "@magicui/animated-gradient-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-gradient-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

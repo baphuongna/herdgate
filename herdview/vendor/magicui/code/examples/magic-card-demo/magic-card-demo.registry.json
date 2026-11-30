@@ -1,0 +1,18 @@
+{
+  "name": "magic-card-demo",
+  "title": "Magic Card Demo",
+  "description": "Example showing a spotlight effect that follows your mouse cursor and highlights borders on hover.",
+  "dependencies": [
+    "next-themes"
+  ],
+  "registryDependencies": [
+    "@magicui/magic-card"
+  ],
+  "files": [
+    {
+      "path": "registry/example/magic-card-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

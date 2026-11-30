@@ -1,0 +1,15 @@
+{
+  "name": "dia-text-reveal-demo-3",
+  "title": "Dia Text Reveal Demo 3",
+  "description": "Rotating phrases with repeat and repeat delay.",
+  "registryDependencies": [
+    "@magicui/dia-text-reveal"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dia-text-reveal-demo-3.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

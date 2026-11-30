@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo-3",
+  "title": "Typing Animation Custom Speed",
+  "description": "Example showing custom typing and deleting speeds.",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo-3.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

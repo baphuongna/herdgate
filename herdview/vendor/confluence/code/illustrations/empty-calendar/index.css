@@ -1,0 +1,66 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ec {
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  @apply [font-family:"Inter",_ui-sans-serif,_system-ui,_-apple-system,_sans-serif];
+}
+.ui-ec-art {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+}
+.ui-ec-bar { @apply [animation:ui-ec-shimmer_2.4s_ease-in-out_infinite]; }
+.ui-ec-blob {
+  @apply [transform-origin:160px_152px];
+  @apply [animation:ui-ec-breathe_5s_ease-in-out_infinite];
+}
+.ui-ec-front {
+  @apply [transform-origin:160px_90px];
+  @apply [transition:transform_0.35s_cubic-bezier(0.22,_0.61,_0.36,_1)];
+}
+.ui-ec-front:hover { @apply [transform:translate(0,_-8px)_rotate(2deg)]; }
+.ui-ec-back {
+  @apply [transform-box:fill-box];
+  @apply [transform-origin:center];
+  @apply [transition:transform_0.35s_cubic-bezier(0.22,_0.61,_0.36,_1)];
+}
+.ui-ec-back-left { @apply [transform:translate(-22px,_0)_rotate(-3deg)]; }
+.ui-ec-back-left:hover { @apply [transform:translate(-48px,_4px)_rotate(-7deg)]; }
+.ui-ec-back-right { @apply [transform:translate(22px,_0)_rotate(3deg)]; }
+.ui-ec-back-right:hover { @apply [transform:translate(48px,_4px)_rotate(7deg)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-ec-bar, .ui-ec-blob { @apply [animation:none]; }
+  .ui-ec-front, .ui-ec-back { @apply [transition:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-ec-card { @apply [fill:#232326]; @apply [stroke:rgba(255,_255,_255,_0.08)]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-drop { @apply [flood-opacity:0.4]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-edge { @apply [stop-color:#3a3a3f]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-title { @apply [fill:#8f8f8f]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-badge { @apply [fill:rgba(250,_176,_130,_0.16)]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-bar { @apply [fill:#2a2a2d]; }
+@media (prefers-reduced-motion: no-preference) {
+  :where(.dark, [data-theme="dark"]) .ui-ec-bar { @apply [animation-name:ui-ec-shimmer-dark]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-ec-btn { @apply [fill:#2a2a2d]; @apply [stroke:rgba(255,_255,_255,_0.08)]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-btn-ink { @apply [stroke:#6b6b70]; }
+:where(.dark, [data-theme="dark"]) .ui-ec-btn-label { @apply [fill:#6b6b70]; }
+@theme static {
+@keyframes ui-ec-shimmer {
+  0%, 100% { fill: #EFF1F4; }
+  50% { fill: #DDE1E5; }
+}
+@keyframes ui-ec-breathe {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes ui-ec-shimmer-dark {
+  0%, 100% { fill: #2a2a2d; }
+  50% { fill: #36363b; }
+}
+}
+

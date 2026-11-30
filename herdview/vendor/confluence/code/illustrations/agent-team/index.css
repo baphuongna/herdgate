@@ -1,0 +1,262 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-atm {
+  /* 1 unit of the 600 × 400 layout grid */
+  @apply [--u:calc(100cqw_/_600)];
+  @apply [--ui-atm-surface:#ffffff];
+  @apply [--ui-atm-ring:rgba(10,_10,_10,_0.06)];
+  @apply [--ui-atm-text:#171717];
+  @apply [--ui-atm-accent:#2f6bff];
+  @apply [--ui-atm-caret:#171717];
+  /* Same pink → violet as the Get Pro button */
+  @apply [--ui-atm-halo-from:rgba(221,_6,_116,_0.18)];
+  @apply [--ui-atm-halo-to:rgba(94,_62,_224,_0.18)];
+  @apply [--ui-atm-dash:#e4e7ec]; /* same gray as the lines in Outreach Branches */
+  @apply [--ui-atm-face:#eef0f4];
+  @apply [--ui-atm-online:#34c46a];
+  @apply [--ui-atm-dot-ring:#e2f6e9];
+  @apply [--ui-atm-dot-edge:rgba(52,_196,_106,_0.1)];
+  @apply [--ui-atm-tool-ring:#e5e5e5];
+  @apply [--ui-atm-shadow:0_calc(10_*_var(--u))_calc(24_*_var(--u))_rgba(0,_0,_0,_0.07),_0_calc(2_*_var(--u))_calc(5_*_var(--u))_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-atm-ease:cubic-bezier(0.7,_0,_0.25,_1)];
+  @apply [--ui-atm-pop:cubic-bezier(0.34,_1.4,_0.64,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  @apply [container-type:inline-size];
+  @apply [font-family:"Inter",_ui-sans-serif,_system-ui,_-apple-system,_sans-serif];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-atm *, .ui-atm *::before, .ui-atm *::after { @apply [box-sizing:border-box]; }
+
+/* ---------- Dashed lines, revealed top to bottom ---------- */
+
+.ui-atm-lines { @apply [position:absolute]; @apply [inset:0]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
+.ui-atm-line {
+  @apply [fill:none];
+  @apply [stroke:var(--ui-atm-dash)];
+  @apply [stroke-width:2.4];
+  @apply [stroke-linecap:round];
+  @apply [stroke-dasharray:6_7.23];
+}
+.ui-atm-reveal {
+  @apply [fill:none];
+  @apply [stroke:#fff];
+  @apply [stroke-width:8];
+  @apply [stroke-dasharray:1];
+  @apply [stroke-dashoffset:1];
+  @apply [transition:stroke-dashoffset_700ms_var(--ui-atm-ease)];
+}
+.ui-atm:is([data-phase="sent"], [data-phase="team"]) .ui-atm-reveal { @apply [stroke-dashoffset:0]; }
+.ui-atm[data-phase="reset"] .ui-atm-lines { @apply [opacity:0]; @apply [transition:opacity_500ms_ease]; }
+
+/* ---------- Prompt ---------- */
+
+.ui-atm-halo {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:calc(52_*_var(--u))];
+  @apply [width:calc(400_*_var(--u))];
+  @apply [height:calc(68_*_var(--u))];
+  @apply [transform:translateX(-50%)_scale(0.9)];
+  @apply [border-radius:999px];
+  @apply [background:linear-gradient(90deg,_var(--ui-atm-halo-from),_var(--ui-atm-halo-to))];
+  @apply [filter:blur(calc(22_*_var(--u)))];
+  @apply [opacity:0];
+  @apply [transition:opacity_700ms_ease,_transform_900ms_var(--ui-atm-ease)];
+}
+.ui-atm:is([data-phase="sent"], [data-phase="team"]) .ui-atm-halo { @apply [opacity:1]; @apply [transform:translateX(-50%)_scale(1)]; }
+
+.ui-atm-prompt {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:calc(60_*_var(--u))];
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:calc(12_*_var(--u))];
+  @apply [width:calc(380_*_var(--u))];
+  @apply [height:calc(52_*_var(--u))];
+  @apply [padding:0_calc(8_*_var(--u))_0_calc(20_*_var(--u))];
+  @apply [transform:translateX(-50%)];
+  @apply [border-radius:999px];
+  @apply [background:var(--ui-atm-surface)];
+  @apply [box-shadow:0_0_0_calc(1_*_var(--u))_var(--ui-atm-ring),_var(--ui-atm-shadow)];
+}
+.ui-atm-text {
+  @apply [flex:1];
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  /* A long prompt keeps its newest letters in view as it types: right-to-left overflow, left-aligned while it fits */
+  @apply [direction:rtl];
+  @apply [text-align:left];
+  @apply [font-size:calc(15_*_var(--u))];
+  @apply [line-height:1.3];
+  @apply [letter-spacing:-0.01em];
+  @apply [white-space:nowrap];
+  @apply [color:var(--ui-atm-text)];
+}
+.ui-atm-typed { @apply [direction:ltr]; @apply [unicode-bidi:isolate]; }
+.ui-atm-caret {
+  @apply [display:inline-block];
+  @apply [width:calc(1.6_*_var(--u))];
+  @apply [height:calc(17_*_var(--u))];
+  @apply [margin-left:calc(2_*_var(--u))];
+  @apply [vertical-align:calc(-3_*_var(--u))];
+  @apply [border-radius:1px];
+  @apply [background:var(--ui-atm-caret)];
+  @apply [animation:ui-atm-blink_1s_steps(1)_infinite];
+}
+.ui-atm-send {
+  @apply [flex:none];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:calc(36_*_var(--u))];
+  @apply [height:calc(36_*_var(--u))];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-atm-accent)];
+  @apply [transition:transform_200ms_var(--ui-atm-pop),_filter_200ms_ease];
+}
+.ui-atm-send svg {
+  @apply [width:calc(18_*_var(--u))];
+  @apply [height:calc(18_*_var(--u))];
+  @apply [fill:none];
+  @apply [stroke:#fff];
+  @apply [stroke-width:2.2];
+  @apply [stroke-linecap:round];
+  @apply [stroke-linejoin:round];
+}
+.ui-atm[data-phase="sent"] .ui-atm-send { @apply [animation:ui-atm-press_380ms_var(--ui-atm-ease)]; }
+.ui-atm[data-phase="reset"] .ui-atm-text { @apply [opacity:0]; @apply [transition:opacity_400ms_ease]; }
+
+/* ---------- Agents ---------- */
+
+.ui-atm-agent {
+  @apply [position:absolute];
+  @apply [top:calc(196_*_var(--u))];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [align-items:center];
+  @apply [gap:calc(14_*_var(--u))];
+  @apply [transform:translateX(-50%)];
+}
+.ui-atm-node,
+.ui-atm-role {
+  @apply [opacity:0];
+  @apply [transform:translateY(calc(10_*_var(--u)))_scale(0.92)];
+  @apply [transition:opacity_360ms_ease,_transform_520ms_var(--ui-atm-pop)];
+}
+.ui-atm[data-phase="team"] .ui-atm-node {
+  @apply [opacity:1];
+  @apply [transform:none];
+  @apply [transition-delay:calc(var(--i)_*_160ms)];
+}
+.ui-atm[data-phase="team"] .ui-atm-role {
+  @apply [opacity:1];
+  @apply [transform:none];
+  @apply [transition-delay:calc(var(--i)_*_160ms_+_120ms)];
+}
+.ui-atm[data-phase="reset"] .ui-atm-node,
+.ui-atm[data-phase="reset"] .ui-atm-role { @apply [transform:none]; @apply [transition:opacity_500ms_ease]; }
+
+.ui-atm-node {
+  @apply [position:relative];
+  @apply [width:calc(84_*_var(--u))];
+  @apply [height:calc(84_*_var(--u))];
+  @apply [padding:calc(5_*_var(--u))];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-atm-surface)];
+  @apply [box-shadow:inset_0_0_0_calc(1_*_var(--u))_var(--ui-atm-ring),_var(--ui-atm-shadow)];
+}
+.ui-atm-face {
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [overflow:hidden];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-atm-face)];
+}
+.ui-atm-face img { @apply [display:block]; @apply [width:100%]; @apply [height:100%]; @apply [object-fit:cover]; @apply [user-select:none]; }
+.ui-atm-dot {
+  @apply [position:absolute];
+  @apply [right:calc(1_*_var(--u))];
+  @apply [bottom:calc(3_*_var(--u))];
+  @apply [width:calc(24_*_var(--u))];
+  @apply [height:calc(24_*_var(--u))];
+  @apply [border:calc(7_*_var(--u))_solid_var(--ui-atm-dot-ring)];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-atm-online)];
+  @apply [box-shadow:0_0_0_calc(2_*_var(--u))_var(--ui-atm-dot-edge)];
+  @apply [transform:scale(0)];
+  @apply [transition:transform_420ms_var(--ui-atm-pop)];
+}
+.ui-atm[data-phase="team"] .ui-atm-dot { @apply [transform:scale(1)]; @apply [transition-delay:calc(var(--i)_*_160ms_+_360ms)]; }
+
+/* Role pill: overlapping tool circles first, then the role */
+.ui-atm-role {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:calc(10_*_var(--u))];
+  @apply [height:calc(42_*_var(--u))];
+  @apply [padding:0_calc(15_*_var(--u))_0_calc(7_*_var(--u))];
+  @apply [border-radius:999px];
+  @apply [background:var(--ui-atm-surface)];
+  @apply [box-shadow:0_0_0_calc(1_*_var(--u))_var(--ui-atm-ring),_var(--ui-atm-shadow)];
+  @apply [font-size:calc(12.5_*_var(--u))];
+  @apply [font-weight:500];
+  @apply [letter-spacing:-0.01em];
+  @apply [white-space:nowrap];
+  @apply [color:var(--ui-atm-text)];
+}
+.ui-atm-role:not(:has(.ui-atm-tools)) { @apply [padding-left:calc(15_*_var(--u))]; }
+/* A long role ends in … inside its pill – the pills never run into each other */
+.ui-atm-role { @apply [max-width:calc(184_*_var(--u))]; }
+.ui-atm-role > span:last-child { @apply [min-width:0]; @apply [overflow:hidden]; @apply [text-overflow:ellipsis]; }
+.ui-atm-tools { @apply [display:flex]; }
+.ui-atm-tool {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:calc(26_*_var(--u))];
+  @apply [height:calc(26_*_var(--u))];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-atm-surface)];
+  @apply [box-shadow:0_0_0_calc(1_*_var(--u))_var(--ui-atm-tool-ring),_0_calc(1.5_*_var(--u))_calc(3_*_var(--u))_rgba(0,_0,_0,_0.08)];
+}
+/* The second circle sits slightly over the first */
+.ui-atm-tool + .ui-atm-tool { @apply [margin-left:calc(-8_*_var(--u))]; }
+.ui-atm-tool svg { @apply [width:calc(14_*_var(--u))]; @apply [height:calc(14_*_var(--u))]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-atm *, .ui-atm *::before { @apply [transition:none]!; @apply [animation:none]!; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-atm {
+  @apply [--ui-atm-surface:#232326];
+  @apply [--ui-atm-ring:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-atm-text:#ededed];
+  @apply [--ui-atm-accent:#2f6bff];
+  @apply [--ui-atm-caret:#ededed];
+  @apply [--ui-atm-halo-from:rgba(244,_114,_182,_0.16)];
+  @apply [--ui-atm-halo-to:rgba(167,_139,_250,_0.16)];
+  @apply [--ui-atm-dash:rgba(255,_255,_255,_0.14)];
+  @apply [--ui-atm-face:#2e2e33];
+  @apply [--ui-atm-online:#3fd17a];
+  @apply [--ui-atm-dot-ring:#24392c];
+  @apply [--ui-atm-dot-edge:rgba(63,_209,_122,_0.12)];
+  @apply [--ui-atm-tool-ring:rgba(255,_255,_255,_0.12)];
+  @apply [--ui-atm-shadow:0_calc(10_*_var(--u))_calc(24_*_var(--u))_rgba(0,_0,_0,_0.4),_0_calc(2_*_var(--u))_calc(5_*_var(--u))_rgba(0,_0,_0,_0.3)];
+}
+:where(.dark, [data-theme="dark"]) .ui-atm-tool { @apply [background:#f4f4f5]; }
+@theme static {
+
+@keyframes ui-atm-blink { 50% { opacity: 0; } }
+@keyframes ui-atm-press {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.86); }
+  100% { transform: scale(1); }
+}
+}
+[style*="--aui-tw-left:"] {
+  @apply [left:var(--aui-tw-left)]!;
+}
+

@@ -1,0 +1,149 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tglc {
+  @apply [--ui-tglc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-tglc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-tglc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-tglc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-tglc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-tglc-fill:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-tglc-track:var(--aui-subtle,_rgba(0,_0,_0,_0.04))];
+  @apply [--ui-tglc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-tglc-card-shadow:0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-tglc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-tglc-ease:cubic-bezier(0.25,_0.9,_0.3,_1)];
+  /* Size: md – 28px chips, 4px 10px */
+  @apply [--ui-tglc-h:28px];
+  @apply [--ui-tglc-px:10px];
+  @apply [--ui-tglc-fs:13px];
+  @apply [--ui-tglc-lh:20px];
+  @apply [--ui-tglc-icon-size:16px];
+  @apply [--ui-tglc-gap:8px];
+  @apply [--ui-tglc-pad:2px];
+  @apply [--ui-tglc-r:var(--aui-radius,_6px)];
+
+  @apply [box-sizing:border-box];
+  @apply [display:inline-flex];
+  @apply [flex-wrap:wrap];
+  @apply [align-items:center];
+  @apply [gap:var(--ui-tglc-gap)];
+  @apply [max-width:100%];
+  @apply [min-width:0];
+  @apply [vertical-align:middle];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:var(--ui-tglc-fs)];
+  @apply [font-weight:500];
+  @apply [line-height:var(--ui-tglc-lh)];
+  @apply [color:var(--ui-tglc-text)];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-tglc[data-size="sm"] { @apply [--ui-tglc-h:24px]; @apply [--ui-tglc-px:8px]; @apply [--ui-tglc-fs:12px]; @apply [--ui-tglc-lh:16px]; @apply [--ui-tglc-icon-size:14px]; @apply [--ui-tglc-gap:6px]; }
+.ui-tglc[data-size="lg"] { @apply [--ui-tglc-h:32px]; @apply [--ui-tglc-px:12px]; }
+.ui-tglc[data-disabled] { @apply [opacity:0.5]; }
+.ui-tglc *, .ui-tglc *::before, .ui-tglc *::after { @apply [box-sizing:border-box]; }
+/* Nothing to show – no empty track */
+.ui-tglc:not(:has(> .ui-tglc__item)) { @apply [display:none]; }
+
+/* An item: the fill is its own layer, so it can grow in from the middle */
+.ui-tglc__item {
+  @apply [position:relative];
+  @apply [display:inline-flex];
+  @apply [flex:none];
+  @apply [align-items:center];
+  @apply [justify-content:center];
+  @apply [gap:6px];
+  @apply [max-width:100%];
+  @apply [min-width:var(--ui-tglc-h)];
+  @apply [height:var(--ui-tglc-h)];
+  @apply [margin:0];
+  @apply [padding:0_var(--ui-tglc-px)];
+  @apply [border:0];
+  @apply [border-radius:var(--ui-tglc-r)];
+  @apply [background:transparent];
+  @apply [color:inherit];
+  @apply [font:inherit];
+  @apply [white-space:nowrap];
+  @apply [cursor:pointer];
+  @apply [-webkit-user-select:none];
+  @apply [user-select:none];
+  @apply [-webkit-tap-highlight-color:transparent];
+  @apply [transition:color_90ms_ease,_background-color_90ms_ease,_transform_160ms_var(--ui-tglc-ease)];
+}
+.ui-tglc__item::before {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [border-radius:inherit];
+  @apply [background:var(--ui-tglc-fill)];
+  @apply [opacity:0];
+  @apply [transform:scale(0.88)];
+  @apply [pointer-events:none];
+  @apply [transition:opacity_120ms_ease,_transform_200ms_var(--ui-tglc-ease)];
+}
+.ui-tglc__item[aria-pressed="true"] { @apply [color:var(--ui-tglc-ink)]; }
+.ui-tglc__item[aria-pressed="true"]::before { @apply [opacity:1]; @apply [transform:none]; }
+.ui-tglc__item[data-icon-only] { @apply [padding:0]; @apply [width:var(--ui-tglc-h)]; }
+.ui-tglc__item:active:not(:disabled) { @apply [transform:scale(0.96)]; }
+.ui-tglc__item:disabled { @apply [opacity:0.4]; @apply [cursor:not-allowed]; }
+.ui-tglc[data-disabled] .ui-tglc__item:disabled { @apply [opacity:1]; }
+.ui-tglc__item:focus-visible { @apply [outline:2px_solid_var(--ui-tglc-focus)]; @apply [outline-offset:2px]; }
+@media (hover: hover) {
+  .ui-tglc__item:not([aria-pressed="true"]):not(:disabled):hover { @apply [background-color:var(--ui-tglc-wash)]; @apply [color:var(--ui-tglc-ink)]; }
+}
+
+.ui-tglc__icon, .ui-tglc__label { @apply [position:relative]; @apply [z-index:1]; }
+.ui-tglc__icon { @apply [display:grid]; @apply [flex:none]; @apply [place-items:center]; @apply [width:var(--ui-tglc-icon-size)]; @apply [height:var(--ui-tglc-icon-size)]; @apply [overflow:hidden]; @apply [color:var(--ui-tglc-icon)]; @apply [transition:color_90ms_ease]; }
+.ui-tglc__icon svg, .ui-tglc__icon img { @apply [display:block]; @apply [width:100%]; @apply [height:100%]; @apply [object-fit:contain]; }
+.ui-tglc__item[aria-pressed="true"] .ui-tglc__icon { @apply [color:var(--ui-tglc-ink)]; }
+@media (hover: hover) {
+  .ui-tglc__item:not(:disabled):hover .ui-tglc__icon { @apply [color:var(--ui-tglc-ink)]; }
+}
+/* Long labels end in … instead of pushing the row wider than its container */
+.ui-tglc__label { @apply [min-width:0]; @apply [overflow:hidden]; @apply [text-overflow:ellipsis]; }
+
+/* Buttons (default): separate chips with a hairline; many of them wrap onto the next line */
+.ui-tglc[data-variant="buttons"] .ui-tglc__item { @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-tglc-line)]; }
+
+/* Tray: a compact light-gray track; pressed items are raised in white */
+.ui-tglc[data-variant="tray"] {
+  @apply [flex-wrap:nowrap];
+  @apply [gap:0];
+  @apply [padding:var(--ui-tglc-pad)];
+  @apply [overflow-x:auto];
+  @apply [border-radius:calc(var(--ui-tglc-r)_+_var(--ui-tglc-pad))];
+  @apply [background:var(--ui-tglc-track)];
+  @apply [scrollbar-width:none];
+}
+.ui-tglc[data-variant="tray"]::-webkit-scrollbar { @apply [display:none]; }
+.ui-tglc[data-variant="tray"] .ui-tglc__item { @apply [--ui-tglc-h-in:calc(var(--ui-tglc-h)_-_var(--ui-tglc-pad)_*_2)]; @apply [height:var(--ui-tglc-h-in)]; @apply [min-width:var(--ui-tglc-h-in)]; }
+.ui-tglc[data-variant="tray"] .ui-tglc__item[data-icon-only] { @apply [width:var(--ui-tglc-h-in)]; }
+.ui-tglc[data-variant="tray"] .ui-tglc__item::before { @apply [background:var(--ui-tglc-card)]; @apply [box-shadow:var(--ui-tglc-card-shadow)]; }
+.ui-tglc[data-variant="tray"] .ui-tglc__item:focus-visible { @apply [outline-offset:-2px]; }
+@media (hover: hover) {
+  .ui-tglc[data-variant="tray"] .ui-tglc__item:not([aria-pressed="true"]):not(:disabled):hover { @apply [background-color:transparent]; }
+}
+
+/* Touch screens: every item at least 36px tall */
+@media (pointer: coarse) {
+  .ui-tglc[data-size] { @apply [--ui-tglc-h:36px]; }
+  .ui-tglc[data-size="lg"] { @apply [--ui-tglc-h:40px]; }
+  .ui-tglc[data-variant="tray"][data-size] { @apply [--ui-tglc-h:40px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tglc__item, .ui-tglc__item::before, .ui-tglc__icon { @apply [transition:none]; }
+  .ui-tglc__item:active:not(:disabled) { @apply [transform:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-tglc {
+  @apply [--ui-tglc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-tglc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-tglc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-tglc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-tglc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-tglc-fill:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-tglc-track:var(--aui-subtle,_rgba(255,_255,_255,_0.05))];
+  @apply [--ui-tglc-card:var(--aui-surface,_#2c2c2f)];
+  @apply [--ui-tglc-card-shadow:0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-tglc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+

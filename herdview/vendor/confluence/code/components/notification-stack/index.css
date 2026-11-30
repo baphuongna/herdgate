@@ -1,0 +1,212 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-nsc {
+  @apply [--ui-nsc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-nsc-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-nsc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-nsc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-nsc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-nsc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-nsc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-nsc-fill:var(--aui-subtle,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-nsc-art:rgba(0,_0,_0,_0.07)];
+  @apply [--ui-nsc-accent:rgba(0,_96,_226,_0.765)];
+  @apply [--ui-nsc-accent-bg:rgba(0,_96,_226,_0.05)];
+  @apply [--ui-nsc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-nsc-shadow:0_0_0_0.5px_var(--aui-border,_rgba(0,_0,_0,_0.06)),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-nsc-shadow-hover:0_0_0_0.5px_var(--aui-border-strong,_rgba(0,_0,_0,_0.1)),_0_1px_1px_-1px_rgba(0,_0,_0,_0.12),_0_1px_3px_0_rgba(0,_0,_0,_0.07)];
+  @apply [--ui-nsc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [position:relative];
+  @apply [box-sizing:border-box];
+  @apply [container-type:inline-size];
+  @apply [width:100%];
+  @apply [max-width:380px];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-nsc-ink)];
+  @apply [text-align:left];
+  @apply [-webkit-font-smoothing:antialiased];
+  @apply [transition:height_460ms_var(--ui-nsc-ease)];
+}
+.ui-nsc *, .ui-nsc *::before, .ui-nsc *::after { @apply [box-sizing:border-box]; }
+:where(.ui-nsc) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; @apply [-webkit-tap-highlight-color:transparent]; }
+:where(.ui-nsc) svg { @apply [flex:none]; }
+.ui-nsc button:focus-visible,
+.ui-nsc a:focus-visible { @apply [outline:2px_solid_var(--ui-nsc-focus)]; @apply [outline-offset:2px]; }
+
+/* One white card per notice – the edge is a shadow, not a border */
+.ui-nsc__card {
+  @apply [position:absolute];
+  @apply [top:0];
+  @apply [left:0];
+  @apply [right:0];
+  @apply [overflow:hidden];
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--ui-nsc-card)];
+  @apply [box-shadow:var(--aui-shadow-card,_var(--ui-nsc-shadow))];
+  @apply [transform-origin:50%_100%];
+  @apply [transition:transform_460ms_var(--ui-nsc-ease),_opacity_300ms_ease,_box-shadow_300ms_ease];
+}
+/* Cards behind show only their edge */
+.ui-nsc__card > * { @apply [transition:opacity_260ms_ease]; }
+.ui-nsc__card:not([data-depth="0"]) > * { @apply [opacity:0]; }
+.ui-nsc__card[data-leaving] {
+  @apply [opacity:0];
+  @apply [transform:translateX(40px)_scale(0.98)]!;
+  @apply [transition:transform_320ms_var(--ui-nsc-ease),_opacity_240ms_ease];
+}
+
+/* Quiet hairline art in the top-right corner, with one blue mark */
+.ui-nsc__pattern {
+  @apply [position:absolute];
+  @apply [top:0];
+  @apply [right:0];
+  @apply [width:220px];
+  @apply [height:160px];
+  @apply [stroke:var(--ui-nsc-art)];
+  @apply [stroke-width:0.75];
+  @apply [pointer-events:none];
+  @apply [-webkit-mask-image:radial-gradient(120%_110%_at_100%_0%,_#000_20%,_transparent_70%)];
+  @apply [mask-image:radial-gradient(120%_110%_at_100%_0%,_#000_20%,_transparent_70%)];
+}
+.ui-nsc__dot { @apply [fill:var(--ui-nsc-accent)]; @apply [stroke:none]; }
+.ui-nsc__fill { @apply [fill:var(--ui-nsc-accent-bg)]; }
+
+.ui-nsc__body {
+  @apply [position:relative];
+  @apply [padding:12px_12px_16px_16px];
+}
+.ui-nsc__top {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [justify-content:space-between];
+  @apply [gap:8px];
+  @apply [min-height:28px];
+  @apply [margin-bottom:8px];
+}
+/* Tiny label: tinted fill, 10px uppercase */
+.ui-nsc__badge {
+  @apply [padding:2px_6px];
+  @apply [border-radius:var(--aui-radius-sm,_5px)];
+  @apply [background:var(--ui-nsc-fill)];
+  @apply [font-size:10px];
+  @apply [font-weight:500];
+  @apply [line-height:16px];
+  @apply [letter-spacing:0.5px];
+  @apply [text-transform:uppercase];
+  @apply [color:var(--ui-nsc-text)];
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+}
+/* Ghost icon button */
+.ui-nsc__close {
+  @apply [display:grid];
+  @apply [flex:none];
+  @apply [place-items:center];
+  @apply [width:28px];
+  @apply [height:28px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [transition:background-color_140ms_ease,_color_140ms_ease];
+}
+:where(.ui-nsc) .ui-nsc__close { @apply [color:var(--ui-nsc-icon)]; }
+.ui-nsc__close:hover { @apply [background:var(--ui-nsc-wash)]; @apply [color:var(--ui-nsc-ink)]; }
+.ui-nsc__title {
+  @apply [margin:0];
+  @apply [padding-right:4px];
+  @apply [font-size:15px];
+  @apply [font-weight:500];
+  @apply [line-height:24px];
+  @apply [color:var(--ui-nsc-strong)];
+  @apply [text-align:start];
+  @apply [overflow-wrap:anywhere];
+}
+.ui-nsc__text {
+  @apply [margin:2px_0_0];
+  @apply [padding-right:4px];
+  @apply [max-width:38ch];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-nsc-text)];
+  @apply [text-align:start];
+  @apply [overflow-wrap:anywhere];
+  @apply [white-space:pre-line];
+}
+/* Secondary button: white with the card's hairline shadow */
+.ui-nsc__btn {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:6px];
+  /* Grows with a long label instead of leaving the card */
+  @apply [min-height:28px];
+  @apply [max-width:100%];
+  @apply [margin-top:12px];
+  @apply [padding:4px_10px];
+  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  @apply [text-align:start];
+  @apply [overflow-wrap:anywhere];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [text-decoration:none];
+  @apply [transition:background-color_140ms_ease,_box-shadow_140ms_ease,_transform_160ms_var(--ui-nsc-ease)];
+}
+:where(.ui-nsc) .ui-nsc__btn { @apply [background:var(--ui-nsc-card)]; @apply [box-shadow:var(--ui-nsc-shadow)]; @apply [color:var(--ui-nsc-strong)]; }
+.ui-nsc__btn:has(svg) { @apply [padding:4px_8px_4px_10px]; }
+.ui-nsc__btn:hover { @apply [box-shadow:var(--ui-nsc-shadow-hover)]; }
+.ui-nsc__btn:active { @apply [transform:scale(0.97)]; }
+.ui-nsc__btn svg { @apply [color:var(--ui-nsc-icon)]; }
+
+/* Narrow stacks (phones) */
+@container (max-width: 340px) {
+  .ui-nsc__body { @apply [padding:10px_10px_14px_14px]; }
+  .ui-nsc__text { @apply [max-width:none]; }
+}
+/* Touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  .ui-nsc__close { @apply [width:36px]; @apply [height:36px]; @apply [margin:-4px_-4px_-4px_0]; }
+  .ui-nsc__btn { @apply [min-height:36px]; @apply [padding:8px_14px]; }
+  .ui-nsc__btn:has(svg) { @apply [padding:8px_12px_8px_14px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-nsc, .ui-nsc__card, .ui-nsc__card > * { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-nsc {
+  @apply [--ui-nsc-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-nsc-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-nsc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-nsc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-nsc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-nsc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-nsc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-nsc-fill:var(--aui-subtle,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-nsc-art:rgba(255,_255,_255,_0.07)];
+  @apply [--ui-nsc-accent:var(--aui-blue,_#4fb0fe)];
+  @apply [--ui-nsc-accent-bg:rgba(77,_141,_255,_0.1)];
+  @apply [--ui-nsc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+  @apply [--ui-nsc-shadow:0_0_0_0.5px_var(--aui-border,_rgba(255,_255,_255,_0.1)),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-nsc-shadow-hover:0_0_0_0.5px_var(--aui-border-strong,_rgba(255,_255,_255,_0.16)),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+}
+:where(.dark, [data-theme="dark"]) .ui-nsc .ui-nsc__btn { @apply [background:rgba(255,_255,_255,_0.04)]; }
+[style*="--aui-tw-height:"] {
+  @apply [height:var(--aui-tw-height)]!
+}
+[style*="--aui-tw-max-height:"] {
+  @apply [max-height:var(--aui-tw-max-height)]!
+}
+[style*="--aui-tw-opacity:"] {
+  @apply [opacity:var(--aui-tw-opacity)]!
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!
+}
+[style*="--aui-tw-z-index:"] {
+  @apply [z-index:var(--aui-tw-z-index)]!
+}
+

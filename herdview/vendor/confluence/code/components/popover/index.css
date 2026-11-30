@@ -1,0 +1,106 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-popc {
+  @apply [--ui-popc-surface:var(--aui-overlay,_var(--aui-surface,_#ffffff))];
+  @apply [--ui-popc-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-popc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-popc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-popc-shadow:var(--aui-shadow-popover,_0_0_0_0.5px_var(--aui-border-strong,_rgba(0,_0,_0,_0.1)),_0_12px_32px_-8px_rgba(0,_0,_0,_0.16))];
+  @apply [--ui-popc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+
+  /* A white card in the top layer: a 0.5px edge and a soft drop */
+  @apply [position:fixed];
+  @apply [inset:auto];
+  @apply [z-index:1000];
+  @apply [display:block];
+  @apply [box-sizing:border-box];
+  @apply [max-height:calc(100vh_-_16px)];
+  @apply [margin:0];
+  @apply [border:0];
+  @apply [transform-origin:top_left];
+  @apply [animation:ui-popc-in_220ms_var(--ui-popc-ease)_both];
+  @apply [max-width:calc(100vw_-_16px)];
+}
+/* Unstyled: the browser's popover look switched off at no weight, so any class of yours wins */
+:where(.ui-popc) { @apply [padding:0]; @apply [background:none]; @apply [color:inherit]; @apply [overflow:visible]; }
+/* The card itself – left out with unstyled, so your own classes draw it */
+.ui-popc:not([data-unstyled]) {
+  /* Fits its content up to 360px – a long URL or name wraps instead of stretching it; the width prop lifts the cap */
+  @apply [max-width:min(360px,_calc(100vw_-_16px))];
+  @apply [padding:14px];
+  @apply [border-radius:calc(var(--aui-radius-lg,_10px)_+_2px)];
+  @apply [background:var(--ui-popc-surface)];
+  @apply [box-shadow:var(--ui-popc-shadow)];
+  @apply [color:var(--ui-popc-ink)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [font-weight:400];
+  @apply [text-align:start];
+  @apply [overflow:auto];
+  @apply [overscroll-behavior:contain];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-popc::backdrop { @apply [display:none]; }
+.ui-popc:focus { @apply [outline:none]; }
+.ui-popc *, .ui-popc *::before, .ui-popc *::after { @apply [box-sizing:border-box]; }
+
+/* It grows out of the side and edge it is attached to */
+.ui-popc[data-align="end"] { @apply [transform-origin:top_right]; }
+.ui-popc[data-align="center"] { @apply [transform-origin:top_center]; }
+.ui-popc[data-side="top"] { @apply [transform-origin:bottom_left]; @apply [animation-name:ui-popc-in-up]; }
+.ui-popc[data-side="top"][data-align="end"] { @apply [transform-origin:bottom_right]; }
+.ui-popc[data-side="top"][data-align="center"] { @apply [transform-origin:bottom_center]; }
+.ui-popc[data-side="right"] { @apply [transform-origin:top_left]; @apply [animation-name:ui-popc-in-right]; }
+.ui-popc[data-side="right"][data-align="end"] { @apply [transform-origin:bottom_left]; }
+.ui-popc[data-side="right"][data-align="center"] { @apply [transform-origin:center_left]; }
+.ui-popc[data-side="left"] { @apply [transform-origin:top_right]; @apply [animation-name:ui-popc-in-left]; }
+.ui-popc[data-side="left"][data-align="end"] { @apply [transform-origin:bottom_right]; }
+.ui-popc[data-side="left"][data-align="center"] { @apply [transform-origin:center_right]; }
+
+.ui-popc__head { @apply [display:grid]; @apply [gap:2px]; @apply [min-width:0]; }
+.ui-popc__head:not(:last-child) { @apply [margin-bottom:12px]; }
+.ui-popc__title { @apply [margin:0]; @apply [font-weight:500]; @apply [color:var(--ui-popc-strong)]; @apply [overflow-wrap:anywhere]; }
+.ui-popc__desc { @apply [margin:0]; @apply [font-size:12px]; @apply [line-height:16px]; @apply [color:var(--ui-popc-muted)]; @apply [overflow-wrap:anywhere]; }
+
+/* Touch screens: 15px text, so it reads like the rest of a phone UI */
+@media (pointer: coarse) {
+  .ui-popc { @apply [padding:16px]; @apply [font-size:15px]; @apply [line-height:22px]; }
+  .ui-popc__desc { @apply [font-size:13px]; @apply [line-height:18px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-popc { @apply [animation-duration:1ms]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-popc {
+  @apply [--ui-popc-surface:var(--aui-overlay,_var(--aui-surface,_#1b1b1e))];
+  @apply [--ui-popc-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-popc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-popc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-popc-shadow:var(--aui-shadow-popover,_0_0_0_0.5px_var(--aui-border-strong,_rgba(255,_255,_255,_0.14)),_0_12px_32px_-8px_rgba(0,_0,_0,_0.6))];
+  @apply [color-scheme:dark];
+}
+@theme static {
+
+@keyframes ui-popc-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes ui-popc-in-up { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
+@keyframes ui-popc-in-right { from { opacity: 0; transform: scale(0.96) translateX(-4px); } }
+@keyframes ui-popc-in-left { from { opacity: 0; transform: scale(0.96) translateX(4px); } }
+}
+[style*="--aui-tw-left:"] {
+  @apply [left:var(--aui-tw-left)]!;
+}
+[style*="--aui-tw-max-height:"] {
+  @apply [max-height:var(--aui-tw-max-height)]!;
+}
+[style*="--aui-tw-max-width:"] {
+  @apply [max-width:var(--aui-tw-max-width)]!;
+}
+[style*="--aui-tw-top:"] {
+  @apply [top:var(--aui-tw-top)]!;
+}
+[style*="--aui-tw-width:"] {
+  @apply [width:var(--aui-tw-width)]!;
+}
+

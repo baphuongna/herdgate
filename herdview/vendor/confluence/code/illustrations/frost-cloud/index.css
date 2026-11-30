@@ -1,0 +1,77 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-fc {
+  @apply [--ui-fc-sky-top:#2475ea];
+  @apply [--ui-fc-sky-bottom:#4ac8f5];
+  @apply [--ui-fc-sky-light:rgba(110,_225,_255,_0.55)];
+  @apply [--ui-fc-white:#ffffff];
+  @apply [--ui-fc-frost:#eef8ff];
+  @apply [--ui-fc-tint:rgba(70,_165,_235,_0.2)];
+  @apply [--ui-fc-hole-1:#3aaef2];
+  @apply [--ui-fc-hole-2:#62cdfa];
+  @apply [--ui-fc-eye-drop:rgba(40,_130,_210,_0.1)];
+  @apply [--ui-fc-eye-shade:rgba(10,_90,_190,_0.24)];
+  @apply [--ui-fc-halo:rgba(30,_150,_255,_0.2)];
+  @apply [--ui-fc-edge:rgba(20,_120,_240,_0.4)];
+  @apply [--ui-fc-shadow:rgba(10,_90,_200,_0.55)];
+  @apply [--ui-fc-ground:rgba(10,_80,_190,_0.4)];
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:100%];
+  @apply [aspect-ratio:1];
+  @apply [cursor:pointer];
+  @apply [user-select:none];
+  @apply [-webkit-tap-highlight-color:transparent];
+  @apply [touch-action:manipulation];
+}
+.ui-fc[data-color="orange"] {
+  @apply [--ui-fc-sky-top:#e94135];
+  @apply [--ui-fc-sky-bottom:#fa9842];
+  @apply [--ui-fc-sky-light:rgba(255,_205,_150,_0.5)];
+  @apply [--ui-fc-frost:#fff5f0];
+  @apply [--ui-fc-tint:rgba(235,_110,_70,_0.2)];
+  @apply [--ui-fc-hole-1:#f05f42];
+  @apply [--ui-fc-hole-2:#fba05b];
+  @apply [--ui-fc-eye-drop:rgba(200,_70,_40,_0.1)];
+  @apply [--ui-fc-eye-shade:rgba(170,_40,_20,_0.24)];
+  @apply [--ui-fc-halo:rgba(240,_100,_60,_0.2)];
+  @apply [--ui-fc-edge:rgba(220,_80,_40,_0.4)];
+  @apply [--ui-fc-shadow:rgba(170,_50,_20,_0.5)];
+  @apply [--ui-fc-ground:rgba(150,_30,_10,_0.36)];
+}
+.ui-fc svg { @apply [display:block]; @apply [width:100%]; @apply [max-width:320px]; @apply [overflow:visible]; }
+.ui-fc__halo { @apply [fill:var(--ui-fc-halo)]; }
+.ui-fc__edge { @apply [fill:var(--ui-fc-edge)]; }
+.ui-fc__shadow { @apply [fill:var(--ui-fc-shadow)]; }
+.ui-fc__tint { @apply [fill:var(--ui-fc-tint)]; }
+.ui-fc__eye-drop { @apply [fill:var(--ui-fc-eye-drop)]; }
+.ui-fc__eye-shade { @apply [stroke:var(--ui-fc-eye-shade)]; }
+.ui-fc[data-bg] {
+  @apply [--ui-fc-halo:rgba(255,_255,_255,_0.75)];
+  @apply [--ui-fc-edge:rgba(255,_255,_255,_0.5)];
+  @apply [--ui-fc-shadow:var(--ui-fc-ground)];
+  @apply [background:radial-gradient(60%_55%_at_62%_42%,_var(--ui-fc-sky-light),_transparent_70%),_linear-gradient(180deg,_var(--ui-fc-sky-top),_var(--ui-fc-sky-bottom))];
+}
+:where(.dark, [data-theme="dark"]) .ui-fc {
+  @apply [--ui-fc-sky-top:#1659c8];
+  @apply [--ui-fc-sky-bottom:#2aa6e6];
+  @apply [--ui-fc-sky-light:rgba(90,_205,_255,_0.45)];
+  @apply [--ui-fc-ground:rgba(5,_50,_140,_0.5)];
+}
+:where(.dark, [data-theme="dark"]) .ui-fc[data-color="orange"] {
+  @apply [--ui-fc-sky-top:#bf2722];
+  @apply [--ui-fc-sky-bottom:#ed701d];
+  @apply [--ui-fc-sky-light:rgba(255,_175,_120,_0.42)];
+  @apply [--ui-fc-ground:rgba(110,_15,_5,_0.5)];
+}
+:where(.dark, [data-theme="dark"]) .ui-fc:not([data-bg]) {
+  @apply [--ui-fc-halo:rgba(255,_255,_255,_0.35)];
+  @apply [--ui-fc-edge:rgba(255,_255,_255,_0.25)];
+}
+[style*="--aui-tw-stop-color:"] {
+  @apply [stop-color:var(--aui-tw-stop-color)]!
+}
+[style*="--aui-tw-stop-opacity:"] {
+  @apply [stop-opacity:var(--aui-tw-stop-opacity)]!
+}
+

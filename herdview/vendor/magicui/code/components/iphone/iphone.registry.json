@@ -1,0 +1,12 @@
+{
+  "name": "iphone",
+  "title": "iPhone",
+  "description": "A mockup of the iPhone",
+  "files": [
+    {
+      "path": "registry/magicui/iphone.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

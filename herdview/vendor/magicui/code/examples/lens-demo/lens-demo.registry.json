@@ -1,0 +1,17 @@
+{
+  "name": "lens-demo",
+  "title": "Lens Demo",
+  "description": "Example showing a lens effect component",
+  "registryDependencies": [
+    "button",
+    "card",
+    "@magicui/lens"
+  ],
+  "files": [
+    {
+      "path": "registry/example/lens-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

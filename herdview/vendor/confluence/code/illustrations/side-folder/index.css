@@ -1,0 +1,60 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-sf {
+  @apply [--ui-sf-ease:cubic-bezier(0.2,_0.85,_0.25,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  @apply [container-type:inline-size];
+}
+.ui-sf-icon {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:50%];
+  @apply [width:37%];
+  @apply [aspect-ratio:440_/_520];
+  @apply [container-type:inline-size];
+  @apply [perspective:260cqw];
+  @apply [perspective-origin:40%_50%];
+  @apply [transform:translate(-50%,_-50%)];
+  @apply [transition:transform_0.6s_var(--ui-sf-ease)];
+}
+.ui-sf-icon:hover { @apply [transform:translate(-50%,_-50%)_scale(1.03)]; }
+
+.ui-sf-layer { @apply [position:absolute]; @apply [inset:0]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
+.ui-sf-back {
+  @apply [filter:drop-shadow(0_5.4cqw_6.4cqw_rgba(60,_130,_180,_0.28))_drop-shadow(0_1.8cqw_2.7cqw_rgba(60,_130,_180,_0.16))_drop-shadow(0_0.45cqw_0.9cqw_rgba(60,_130,_180,_0.1))];
+}
+.ui-sf-doc {
+  @apply [transform-box:fill-box];
+  @apply [transform-origin:center];
+  @apply [filter:drop-shadow(0_3px_4px_rgba(0,_30,_60,_0.18))];
+  @apply [transition:transform_0.55s_var(--ui-sf-ease)];
+}
+.ui-sf-doc--top    { @apply [transform:translate(83px,_43px)_rotate(3deg)]; }
+.ui-sf-doc--bottom { @apply [transform:translate(78px,_68px)_rotate(4deg)]; }
+.ui-sf-doc--middle { @apply [transform:translate(73px,_56px)_rotate(-2deg)]; }
+.ui-sf-icon:hover .ui-sf-doc--top    { @apply [transform:translate(100px,_35px)_rotate(6deg)]; }
+.ui-sf-icon:hover .ui-sf-doc--bottom { @apply [transform:translate(93px,_75px)_rotate(7deg)]; }
+.ui-sf-icon:hover .ui-sf-doc--middle { @apply [transform:translate(95px,_54px)_rotate(0deg)]; }
+.ui-sf-front {
+  @apply [position:absolute];
+  @apply [left:0];
+  @apply [top:0];
+  @apply [width:86.3636%];
+  @apply [height:100%];
+  @apply [-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20380%20520'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M40%200H290Q330%200%20330%2040V318Q330%20338%20344%20348L364%20362Q380%20372%20380%20396V480Q380%20520%20340%20520H40Q0%20520%200%20480V40Q0%200%2040%200Z'%2F%3E%3C%2Fsvg%3E")_0_0_/_100%_100%_no-repeat];
+  @apply [mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20380%20520'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M40%200H290Q330%200%20330%2040V318Q330%20338%20344%20348L364%20362Q380%20372%20380%20396V480Q380%20520%20340%20520H40Q0%20520%200%20480V40Q0%200%2040%200Z'%2F%3E%3C%2Fsvg%3E")_0_0_/_100%_100%_no-repeat];
+  @apply [background:linear-gradient(180deg,_rgba(0,_40,_75,_0)_76%,_rgba(0,_40,_75,_0.26)_100%),_linear-gradient(160deg,_rgba(132,_214,_248,_0.45)_0%,_rgba(69,_170,_220,_0.45)_100%)];
+  @apply [-webkit-backdrop-filter:blur(4.5cqw)_saturate(1.1)];
+  @apply [backdrop-filter:blur(4.5cqw)_saturate(1.1)];
+  @apply [transform-origin:0_50%];
+  @apply [transition:transform_0.6s_var(--ui-sf-ease)];
+}
+.ui-sf-front svg { @apply [position:absolute]; @apply [inset:0]; @apply [width:100%]; @apply [height:100%]; @apply [display:block]; }
+.ui-sf-icon:hover .ui-sf-front { @apply [transform:translateZ(3cqw)_rotateY(-12deg)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-sf-icon, .ui-sf-doc, .ui-sf-front { @apply [transition:none]; }
+}
+

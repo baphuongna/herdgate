@@ -1,0 +1,15 @@
+{
+  "name": "text-reveal",
+  "title": "Text Reveal",
+  "description": "Fade in text as you scroll down the page.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/text-reveal.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

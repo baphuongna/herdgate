@@ -1,0 +1,15 @@
+{
+  "name": "terminal-demo",
+  "title": "Terminal Demo",
+  "description": "Example showing a terminal with animated text.",
+  "registryDependencies": [
+    "@magicui/terminal"
+  ],
+  "files": [
+    {
+      "path": "registry/example/terminal-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

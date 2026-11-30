@@ -1,0 +1,15 @@
+{
+  "name": "avatar-circles-demo",
+  "title": "Avatar Circles Demo",
+  "description": "Example showing overlapping avatar circles.",
+  "registryDependencies": [
+    "@magicui/avatar-circles"
+  ],
+  "files": [
+    {
+      "path": "registry/example/avatar-circles-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

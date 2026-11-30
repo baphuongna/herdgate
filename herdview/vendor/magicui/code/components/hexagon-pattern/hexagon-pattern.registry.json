@@ -1,0 +1,12 @@
+{
+  "name": "hexagon-pattern",
+  "title": "Hexagon Pattern",
+  "description": "A background hexagon pattern made with SVGs, fully customizable using Tailwind CSS.",
+  "files": [
+    {
+      "path": "registry/magicui/hexagon-pattern.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

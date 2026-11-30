@@ -1,0 +1,237 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-dic {
+  @apply [--ui-dic-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-dic-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-dic-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-dic-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-dic-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-dic-faint:var(--aui-placeholder,_rgba(0,_0,_0,_0.27))];
+  @apply [--ui-dic-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-dic-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-dic-alert:var(--aui-amber,_#e8b000)];
+  @apply [--ui-dic-ok:var(--aui-success,_#1e8a4f)];
+  @apply [--ui-dic-ok-bg:color-mix(in_srgb,_var(--aui-green,_#5fc88a)_8%,_transparent)];
+  @apply [--ui-dic-solid:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-dic-solid-hover:rgba(0,_0,_0,_0.8)];
+  @apply [--ui-dic-on-solid:var(--aui-on-primary,_#fcfcfc)];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-dic-shadow:0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-dic-shadow-hover:0_0_0_0.5px_rgba(0,_0,_0,_0.1),_0_1px_1px_-1px_rgba(0,_0,_0,_0.12),_0_1px_3px_0_rgba(0,_0,_0,_0.07)];
+  @apply [--ui-dic-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-dic-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [box-sizing:border-box];
+  @apply [container-type:inline-size];
+  @apply [width:100%];
+  @apply [max-width:440px];
+  @apply [overflow:hidden];
+  /* One white card – the edge is a shadow, not a border */
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--ui-dic-card)];
+  @apply [box-shadow:var(--aui-shadow-card,_var(--ui-dic-shadow))];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-dic-ink)];
+  @apply [text-align:left];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-dic *, .ui-dic *::before, .ui-dic *::after { @apply [box-sizing:border-box]; }
+:where(.ui-dic) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; @apply [-webkit-tap-highlight-color:transparent]; }
+:where(.ui-dic) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-dic button:focus-visible { @apply [outline:2px_solid_var(--ui-dic-focus)]; @apply [outline-offset:2px]; }
+
+.ui-dic__glyph { @apply [width:16px]; @apply [height:16px]; }
+.ui-dic__cut { @apply [stroke:var(--ui-dic-card)]; }
+.ui-dic__cut-dot { @apply [fill:var(--ui-dic-card)]; }
+
+/* The heading row at the top of the card: an amber mark while something waits, a green one when all is done */
+.ui-dic__head {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:8px];
+  @apply [height:44px];
+  @apply [padding:0_16px];
+  @apply [border-bottom:0.5px_solid_var(--ui-dic-line)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-dic-ink)];
+}
+.ui-dic__head .ui-dic__glyph { @apply [color:var(--ui-dic-alert)]; @apply [animation:ui-dic-pop_360ms_var(--ui-dic-ease)_both]; }
+.ui-dic[data-clear] .ui-dic__head .ui-dic__glyph { @apply [color:var(--ui-dic-ok)]; }
+.ui-dic__head span { @apply [animation:ui-dic-in_320ms_var(--ui-dic-ease)_both]; }
+
+/* Rows fold away with a height transition once answered */
+.ui-dic__row {
+  @apply [display:grid];
+  @apply [grid-template-rows:1fr];
+  @apply [transition:grid-template-rows_460ms_var(--ui-dic-ease),_opacity_300ms_ease];
+}
+.ui-dic__row[data-gone] { @apply [grid-template-rows:0fr]; @apply [opacity:0]; }
+.ui-dic__row-inner { @apply [min-height:0]; @apply [overflow:hidden]; }
+.ui-dic__row + .ui-dic__row .ui-dic__item { @apply [border-top:0.5px_solid_var(--ui-dic-line)]; }
+.ui-dic__row[data-gone] + .ui-dic__row .ui-dic__item { @apply [border-top-color:transparent]; }
+
+.ui-dic__item { @apply [padding:14px_16px_16px]; }
+.ui-dic__item:not([data-open]) { @apply [padding:0]; }
+.ui-dic__title {
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [margin:0];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [text-align:start];
+  @apply [color:var(--ui-dic-strong)];
+  @apply [overflow-wrap:anywhere];
+}
+/* A folded decision: one muted line that opens on click */
+:where(.ui-dic) .ui-dic__title--folded {
+  /* Still one line however long the title – it opens in full on click */
+  @apply [overflow:hidden];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+  @apply [padding:14px_16px];
+  @apply [font-weight:400];
+  @apply [color:var(--ui-dic-muted)];
+  @apply [transition:color_140ms_ease,_background-color_140ms_ease];
+}
+.ui-dic__title--folded:hover { @apply [background:var(--ui-dic-wash)]; @apply [color:var(--ui-dic-ink)]; }
+.ui-dic button.ui-dic__title--folded:focus-visible { @apply [outline-offset:-2px]; }
+
+.ui-dic__body {
+  @apply [display:grid];
+  @apply [grid-template-rows:0fr];
+  @apply [transition:grid-template-rows_420ms_var(--ui-dic-ease)];
+}
+.ui-dic__body[data-open] { @apply [grid-template-rows:1fr]; }
+/* Room around the buttons so the clipping for the fold never cuts their focus ring and shadow */
+.ui-dic__body-inner {
+  @apply [min-height:0];
+  @apply [overflow:hidden];
+  @apply [margin:0_-4px_-4px];
+  @apply [padding:0_4px_4px];
+}
+.ui-dic__detail {
+  @apply [margin:2px_0_0];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-dic-text)];
+  @apply [white-space:pre-line];
+  @apply [overflow-wrap:anywhere];
+}
+.ui-dic__actions {
+  @apply [display:flex];
+  @apply [align-items:center];
+  /* Long or translated answers go on a second line instead of out of the card */
+  @apply [flex-wrap:wrap];
+  @apply [gap:8px];
+  @apply [min-height:28px];
+  @apply [margin-top:12px];
+}
+
+/* Secondary: white with the card's hairline shadow */
+.ui-dic__btn {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [justify-content:center];
+  @apply [max-width:100%];
+  @apply [min-height:28px];
+  @apply [padding:4px_10px];
+  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  @apply [text-align:center];
+  @apply [overflow-wrap:anywhere];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [transition:background-color_140ms_ease,_box-shadow_140ms_ease,_transform_160ms_var(--ui-dic-ease)];
+}
+:where(.ui-dic) .ui-dic__btn { @apply [background:var(--ui-dic-card)]; @apply [box-shadow:var(--ui-dic-shadow)]; @apply [color:var(--ui-dic-strong)]; }
+.ui-dic__btn:hover { @apply [box-shadow:var(--ui-dic-shadow-hover)]; }
+.ui-dic__btn:active { @apply [transform:scale(0.97)]; }
+/* Primary: a dark chip */
+:where(.ui-dic) .ui-dic__btn--primary { @apply [background:var(--ui-dic-solid)]; @apply [box-shadow:none]; @apply [color:var(--ui-dic-on-solid)]; }
+.ui-dic__btn--primary:hover { @apply [background:var(--ui-dic-solid-hover)]; @apply [box-shadow:none]; }
+
+/* The answer: a minimal green fill in the place of the buttons */
+.ui-dic__done {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:6px];
+  @apply [max-width:100%];
+  @apply [min-height:28px];
+  @apply [padding:4px_10px_4px_8px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [background:var(--ui-dic-ok-bg)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-dic-ok)];
+  @apply [overflow-wrap:anywhere];
+  @apply [animation:ui-dic-in_360ms_var(--ui-dic-ease)];
+}
+.ui-dic__done > span { @apply [min-width:0]; }
+
+.ui-dic__empty {
+  @apply [display:none];
+  @apply [margin:0];
+  @apply [padding:14px_16px];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-dic-muted)];
+}
+.ui-dic[data-clear] .ui-dic__empty { @apply [display:block]; @apply [animation:ui-dic-in_420ms_var(--ui-dic-ease)_300ms_both]; }
+
+/* Narrow cards (phones) */
+@container (max-width: 340px) {
+  .ui-dic__head { @apply [padding:0_14px]; }
+  .ui-dic__item { @apply [padding:12px_14px_14px]; }
+  :where(.ui-dic) .ui-dic__title--folded { @apply [padding:14px_14px]; }
+  .ui-dic__empty { @apply [padding:14px]; }
+}
+/* Touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  .ui-dic__btn, .ui-dic__done { @apply [min-height:36px]; @apply [padding:8px_14px]; }
+  .ui-dic__done { @apply [padding:8px_14px_8px_12px]; }
+  .ui-dic__actions { @apply [min-height:36px]; }
+  :where(.ui-dic) .ui-dic__title--folded { @apply [padding-top:14px]; @apply [padding-bottom:14px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dic__row, .ui-dic__body { @apply [transition:none]; }
+  .ui-dic__done, .ui-dic__empty, .ui-dic__head .ui-dic__glyph, .ui-dic__head span { @apply [animation:none]!; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-dic {
+  @apply [--ui-dic-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-dic-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-dic-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-dic-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-dic-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-dic-faint:var(--aui-placeholder,_rgba(255,_255,_255,_0.3))];
+  @apply [--ui-dic-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-dic-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-dic-alert:var(--aui-amber,_#e6c24d)];
+  @apply [--ui-dic-ok:var(--aui-green,_#5fc88a)];
+  @apply [--ui-dic-ok-bg:color-mix(in_srgb,_var(--aui-green,_#7dcf9f)_14%,_transparent)];
+  /* The primary inverts: a light chip with dark text */
+  @apply [--ui-dic-solid:var(--aui-primary,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-dic-solid-hover:rgba(255,_255,_255,_0.82)];
+  @apply [--ui-dic-on-solid:var(--aui-on-primary,_#161618)];
+  @apply [--ui-dic-shadow:0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-dic-shadow-hover:0_0_0_0.5px_rgba(255,_255,_255,_0.16),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-dic-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+@theme static {
+
+@keyframes ui-dic-in {
+  from { opacity: 0; transform: translateY(3px); }
+}
+@keyframes ui-dic-pop {
+  from { opacity: 0; transform: scale(0.6); }
+}
+}
+[data-example="components/decision-inbox"]{grid-template-columns:minmax(0,440px)}
+

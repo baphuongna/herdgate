@@ -1,0 +1,6248 @@
+{
+ "non_feature_tags": [
+  "DEV",
+  "TEST",
+  "CI",
+  "DOCS",
+  "SITE",
+  "BRAND",
+  "INTERNAL",
+  "FIX-INT"
+ ],
+ "fork_files": [
+  "server/fork.ts",
+  "server/fork-alerts.ts",
+  "src/lib/fork.ts",
+  "src/lib/herdrMachineCatalog.ts",
+  "src/lib/usageVendors.ts",
+  "src/lib/account/signInReturn.ts",
+  "src/theme-regional.ts"
+ ],
+ "rows_without_source_ok": [],
+ "components": {
+  "AccessGate.tsx": [
+   "H10"
+  ],
+  "AccountApprovalPrompt.tsx": [
+   "H04"
+  ],
+  "AccountApprovals.tsx": [
+   "H04",
+   "H06"
+  ],
+  "AccountDeviceNotices.tsx": [
+   "H05"
+  ],
+  "AccountHead.tsx": [
+   "H01",
+   "H02"
+  ],
+  "AccountJoinRequests.tsx": [
+   "H04"
+  ],
+  "AccountManage.tsx": [
+   "H11"
+  ],
+  "AccountPcs.tsx": [
+   "H02"
+  ],
+  "AccountSection.tsx": [
+   "H01",
+   "H11"
+  ],
+  "AddAgentPanel.tsx": [
+   "F27"
+  ],
+  "AddPcByNumber.tsx": [
+   "H03"
+  ],
+  "AddPcSheet.tsx": [
+   "H03",
+   "E04"
+  ],
+  "AgentCallsRows.tsx": [
+   "J13"
+  ],
+  "AgentGroupNames.tsx": [
+   "F02"
+  ],
+  "AgentMark.tsx": [
+   "F01"
+  ],
+  "AgentPicker.tsx": [
+   "F26"
+  ],
+  "AgentSetupCard.tsx": [
+   "F27"
+  ],
+  "AgentSidebar.tsx": [
+   "F01"
+  ],
+  "AgentTile.tsx": [
+   "F01"
+  ],
+  "AgentsSettings.tsx": [
+   "F27",
+   "I03"
+  ],
+  "AlertChips.tsx": [
+   "F28"
+  ],
+  "AlertWebhookGroup.tsx": [
+   "F29"
+  ],
+  "AlertsChecking.tsx": [
+   "F29"
+  ],
+  "AnimatedHeight.tsx": [
+   "D11"
+  ],
+  "AppCrash.tsx": [
+   "D10"
+  ],
+  "Artifacts.tsx": [
+   "F25"
+  ],
+  "BackgroundAgentDetail.tsx": [
+   "F15"
+  ],
+  "BackgroundTasks.tsx": [
+   "F14",
+   "F15"
+  ],
+  "BlockOutcomes.tsx": [
+   "H04"
+  ],
+  "BrowserPanel.tsx": [
+   "J04"
+  ],
+  "BrowserSidePanel.tsx": [
+   "J04"
+  ],
+  "BrowserTabsGroup.tsx": [
+   "J04"
+  ],
+  "CLIProxyLogin.tsx": [
+   "F32"
+  ],
+  "ChatMarkdownImages.tsx": [
+   "F11"
+  ],
+  "ChatMinimap.tsx": [
+   "F09"
+  ],
+  "ChatTimeline.tsx": [
+   "F07"
+  ],
+  "ChatView.tsx": [
+   "F06"
+  ],
+  "CommandPalette.tsx": [
+   "B18"
+  ],
+  "CompactPair.tsx": [
+   "E12"
+  ],
+  "Composer.tsx": [
+   "F16"
+  ],
+  "ComposerNotices.tsx": [
+   "F20",
+   "B10"
+  ],
+  "ConfirmDialog.tsx": [
+   "C09"
+  ],
+  "ConnectPhoneDialog.tsx": [
+   "E12"
+  ],
+  "ConnectStart.tsx": [
+   "E04"
+  ],
+  "ConnectionLine.tsx": [
+   "D07"
+  ],
+  "ConnectionRouteMark.tsx": [
+   "D07",
+   "E11"
+  ],
+  "ConversationSearch.tsx": [
+   "F08"
+  ],
+  "DevicePairedNotice.tsx": [
+   "H05"
+  ],
+  "DevicesPanel.tsx": [
+   "H05"
+  ],
+  "DiffWorkerPool.tsx": [
+   "G09"
+  ],
+  "DirectoryBrowser.tsx": [
+   "C04"
+  ],
+  "Droplet.tsx": [
+   "D11"
+  ],
+  "EnrollmentStatus.tsx": [
+   "H03"
+  ],
+  "FileGlyph.tsx": [
+   "G01"
+  ],
+  "FilePanelResizer.tsx": [
+   "G07"
+  ],
+  "FilePathLink.tsx": [
+   "G02"
+  ],
+  "FileReader.tsx": [
+   "G03"
+  ],
+  "FileTextSizeRow.tsx": [
+   "I06"
+  ],
+  "FileViewer.tsx": [
+   "G04"
+  ],
+  "FilesDialog.tsx": [
+   "G01"
+  ],
+  "FilesPanelRow.tsx": [
+   "G07"
+  ],
+  "FindBar.tsx": [
+   "A13"
+  ],
+  "FirstStartHints.tsx": [
+   "I08"
+  ],
+  "FoldHelpersRow.tsx": [
+   "F01"
+  ],
+  "FoundHerdrChoices.tsx": [
+   "E08"
+  ],
+  "HighlightedCode.tsx": [
+   "F10",
+   "G03"
+  ],
+  "ImageLightbox.tsx": [
+   "F11"
+  ],
+  "InboxList.tsx": [
+   "F03"
+  ],
+  "InboxMode.tsx": [
+   "F03"
+  ],
+  "InboxRail.tsx": [
+   "F03"
+  ],
+  "InstallHint.tsx": [
+   "I01"
+  ],
+  "InvitePc.tsx": [
+   "H03"
+  ],
+  "JoinWait.tsx": [
+   "H04"
+  ],
+  "KeyBar.tsx": [
+   "B01"
+  ],
+  "KeyBarSettings.tsx": [
+   "B02"
+  ],
+  "KeyId.tsx": [
+   "H03"
+  ],
+  "LanExposureNotice.tsx": [
+   "H10"
+  ],
+  "LensToggle.tsx": [
+   "A02"
+  ],
+  "LinkBrowserRow.tsx": [
+   "J06"
+  ],
+  "ListAlarmNotice.tsx": [
+   "H06"
+  ],
+  "ListChangeNotice.tsx": [
+   "H06"
+  ],
+  "ListDeviceNotices.tsx": [
+   "H06"
+  ],
+  "ListDevices.tsx": [
+   "H05",
+   "H06"
+  ],
+  "ListMoveNotice.tsx": [
+   "H06"
+  ],
+  "ListReason.tsx": [
+   "H06"
+  ],
+  "MachineDialog.tsx": [
+   "E06"
+  ],
+  "MachineHeader.tsx": [
+   "E01"
+  ],
+  "MachineOffLine.tsx": [
+   "E02"
+  ],
+  "MachineSidebar.tsx": [
+   "E01"
+  ],
+  "MachineStats.tsx": [
+   "E10"
+  ],
+  "Markdown.tsx": [
+   "F10"
+  ],
+  "MarkdownDocuments.tsx": [
+   "G05"
+  ],
+  "MarkdownLinkMenu.tsx": [
+   "F10"
+  ],
+  "MarkdownOutline.tsx": [
+   "F10"
+  ],
+  "MemorySettings.tsx": [
+   "F35"
+  ],
+  "MermaidLightbox.tsx": [
+   "F10"
+  ],
+  "NewPcNotices.tsx": [
+   "H04"
+  ],
+  "NewPcRowTag.tsx": [
+   "H03"
+  ],
+  "NewSessionDialog.tsx": [
+   "C02",
+   "F26"
+  ],
+  "NoPcOnline.tsx": [
+   "E02"
+  ],
+  "OmpBtw.tsx": [
+   "F24"
+  ],
+  "OvisMark.tsx": [
+   "J11"
+  ],
+  "OwnJoins.tsx": [
+   "H04"
+  ],
+  "PaneCanvas.tsx": [
+   "C06",
+   "D05"
+  ],
+  "PaneOpenFile.tsx": [
+   "G07",
+   "G02"
+  ],
+  "PaneTerminal.tsx": [
+   "A01"
+  ],
+  "PendingKeys.tsx": [
+   "B07"
+  ],
+  "PendingMessages.tsx": [
+   "F21"
+  ],
+  "PhonePanel.tsx": [
+   "E12"
+  ],
+  "PortalAuth.tsx": [
+   "H09"
+  ],
+  "PortalInvite.tsx": [
+   "H09"
+  ],
+  "PortalPanel.tsx": [
+   "H09"
+  ],
+  "PromptCard.tsx": [
+   "F04",
+   "F05"
+  ],
+  "PullRequestPanel.tsx": [
+   "G11"
+  ],
+  "PushHealthNotice.tsx": [
+   "F30"
+  ],
+  "PushTestControls.tsx": [
+   "F29",
+   "F30"
+  ],
+  "QrCode.tsx": [
+   "E12"
+  ],
+  "RecentFolderChips.tsx": [
+   "C05"
+  ],
+  "RelayAddPc.tsx": [
+   "H03"
+  ],
+  "RelayNotice.tsx": [
+   "H07"
+  ],
+  "RelayOnlyWarning.tsx": [
+   "H08"
+  ],
+  "RelayPairingPrompt.tsx": [
+   "H03"
+  ],
+  "RelayPanel.tsx": [
+   "H07",
+   "H08"
+  ],
+  "RelayRenderedPage.tsx": [
+   "H07"
+  ],
+  "RelayShell.tsx": [
+   "H07"
+  ],
+  "RelayShellScreens.tsx": [
+   "H07"
+  ],
+  "RelaySignIn.tsx": [
+   "H01"
+  ],
+  "RelayStepFrame.tsx": [
+   "H07"
+  ],
+  "RenderBoundary.tsx": [
+   "D10"
+  ],
+  "ReplyComments.tsx": [
+   "F23"
+  ],
+  "RepoChanges.tsx": [
+   "G08"
+  ],
+  "RepoDiff.tsx": [
+   "G09"
+  ],
+  "RepoDiffViewer.tsx": [
+   "G09"
+  ],
+  "RestoreNotice.tsx": [
+   "I02"
+  ],
+  "RowMenu.tsx": [
+   "C01"
+  ],
+  "RuntimeMove.tsx": [
+   "E13"
+  ],
+  "RuntimeMoveViews.tsx": [
+   "E13"
+  ],
+  "SecretInput.tsx": [
+   "B15"
+  ],
+  "SentWaiting.tsx": [
+   "F20"
+  ],
+  "SessionHistory.tsx": [
+   "C18"
+  ],
+  "SettingsControls.tsx": [
+   "I03"
+  ],
+  "SettingsDialog.tsx": [
+   "I03"
+  ],
+  "SetupGuide.tsx": [
+   "I08"
+  ],
+  "SetupProgressRow.tsx": [
+   "I08"
+  ],
+  "SheepMascot.tsx": [
+   "E12"
+  ],
+  "ShellPcs.tsx": [
+   "E01"
+  ],
+  "Sidebar.tsx": [
+   "C01"
+  ],
+  "SidebarAccountPcs.tsx": [
+   "H02"
+  ],
+  "SidebarResizer.tsx": [
+   "D04"
+  ],
+  "SidebarSplit.tsx": [
+   "D04"
+  ],
+  "SignInReturn.tsx": [
+   "H01"
+  ],
+  "SignOutRow.tsx": [
+   "H11"
+  ],
+  "Skeleton.tsx": [
+   "D09"
+  ],
+  "SplitDividers.tsx": [
+   "C07"
+  ],
+  "SplitDropPreview.tsx": [
+   "C13"
+  ],
+  "StatusBar.tsx": [
+   "D14"
+  ],
+  "StatusDot.tsx": [
+   "F01"
+  ],
+  "StrictModePanel.tsx": [
+   "H10"
+  ],
+  "TabStrip.tsx": [
+   "C12"
+  ],
+  "TelemetryControls.tsx": [
+   "I10"
+  ],
+  "TerminalCommandRow.tsx": [
+   "J01"
+  ],
+  "TerminalInput.tsx": [
+   "B08",
+   "B09"
+  ],
+  "TerminalViewportTools.tsx": [
+   "A14"
+  ],
+  "TextFileEditor.tsx": [
+   "G06"
+  ],
+  "TextFileView.tsx": [
+   "G03"
+  ],
+  "ThemeCard.tsx": [
+   "I05"
+  ],
+  "ThemeFiles.tsx": [
+   "I05"
+  ],
+  "TurnTime.tsx": [
+   "C19"
+  ],
+  "UnconfirmedPcNotices.tsx": [
+   "H03"
+  ],
+  "UnsentText.tsx": [
+   "B10"
+  ],
+  "UpdateControls.tsx": [
+   "I09"
+  ],
+  "UsageAccountDialog.tsx": [
+   "F32"
+  ],
+  "UsageHubConnect.tsx": [
+   "F32"
+  ],
+  "UsageLocalLogin.tsx": [
+   "F32"
+  ],
+  "UsageMeters.tsx": [
+   "F31"
+  ],
+  "UsageRemoveAccount.tsx": [
+   "F32"
+  ],
+  "UsageSignInDialog.tsx": [
+   "F32"
+  ],
+  "VirtualSource.tsx": [
+   "G03"
+  ],
+  "Visualization.tsx": [
+   "F25"
+  ],
+  "VoiceInput.tsx": [
+   "F34"
+  ],
+  "VouchedPcApproval.tsx": [
+   "H04",
+   "H06"
+  ],
+  "WebPanel.tsx": [
+   "J07"
+  ],
+  "WorkspaceFavicon.tsx": [
+   "G12"
+  ],
+  "WorktreeDialog.tsx": [
+   "C17"
+  ],
+  "agentSvgMarks.ts": [
+   "F01"
+  ],
+  "approveOnLine.ts": [
+   "H04"
+  ],
+  "chatTimelineLoader.ts": [
+   "F07"
+  ],
+  "codeFailureText.ts": [
+   "F13"
+  ],
+  "pcAddRefusals.ts": [
+   "E06",
+   "H03"
+  ],
+  "relayFailureText.ts": [
+   "H07"
+  ],
+  "relayPcState.ts": [
+   "H07"
+  ],
+  "usePcRemoval.tsx": [
+   "E09",
+   "H11"
+  ],
+  "useRowMenuPosition.ts": [
+   "C01"
+  ],
+  "relayPcState.tsx": [
+   "H07"
+  ]
+ },
+ "settings": {
+  "terminalInputMode": [
+   "B21"
+  ],
+  "keyBarExtras": [
+   "B01"
+  ],
+  "keyBarItems": [
+   "B02"
+  ],
+  "keyBarExpanded": [
+   "B01"
+  ],
+  "shortcutOverrides": [
+   "B17"
+  ],
+  "herdrPrefixKeys": [
+   "B16"
+  ],
+  "theme": [
+   "I05"
+  ],
+  "density": [
+   "I06"
+  ],
+  "phoneTabs": [
+   "C12"
+  ],
+  "sidebarRows": [
+   "I06"
+  ],
+  "sidebarFilter": [
+   "D01"
+  ],
+  "sidebarContext": [
+   "F38"
+  ],
+  "foldHelpers": [
+   "F01"
+  ],
+  "sidebarAgentTree": [
+   "D17"
+  ],
+  "pcLoad": [
+   "E10"
+  ],
+  "agentOrder": [
+   "F02"
+  ],
+  "agentGroups": [
+   "F02"
+  ],
+  "agentGroupSort": [
+   "F02"
+  ],
+  "agentMarks": [
+   "F01"
+  ],
+  "agentLocks": [
+   "C15",
+   "D02"
+  ],
+  "opencodeParentEnds": [
+   "F15"
+  ],
+  "ompHeldFiles": [
+   "F15"
+  ],
+  "restoreReplacedServer": [
+   "E14"
+  ],
+  "lockedAgents": [
+   "F02"
+  ],
+  "agentNamedGroups": [
+   "F02"
+  ],
+  "agentGroupNames": [
+   "F02"
+  ],
+  "agentGroupOf": [
+   "F02"
+  ],
+  "statusIndicators": [
+   "F01",
+   "D06"
+  ],
+  "palette": [
+   "I05"
+  ],
+  "paletteLight": [
+   "I05"
+  ],
+  "paletteDark": [
+   "I05"
+  ],
+  "darkTheme": [
+   "I05"
+  ],
+  "lightTheme": [
+   "I05"
+  ],
+  "customThemes": [
+   "I05"
+  ],
+  "terminalFontSize": [
+   "A19"
+  ],
+  "terminalWheelSpeed": [
+   "A24"
+  ],
+  "terminalFontFamily": [
+   "A19"
+  ],
+  "paneClipboard": [
+   "B13"
+  ],
+  "terminalImages": [
+   "A09",
+   "A10"
+  ],
+  "terminalAttachButton": [
+   "A22"
+  ],
+  "terminalKeyboardOnRequest": [
+   "B05"
+  ],
+  "terminalFoldKeyBar": [
+   "B01"
+  ],
+  "terminalMirrorWrap": [
+   "A04",
+   "A25"
+  ],
+  "releasePaneAway": [
+   "A22"
+  ],
+  "codexDrag": [
+   "A16",
+   "B20"
+  ],
+  "followHerdrFocus": [
+   "D15"
+  ],
+  "sidebarPeek": [
+   "D03"
+  ],
+  "phoneInbox": [
+   "F03"
+  ],
+  "sidebarBackgroundWorkspaces": [
+   "D16"
+  ],
+  "chatFontSize": [
+   "I06"
+  ],
+  "chatFontFamily": [
+   "I06"
+  ],
+  "fileFontSize": [
+   "I06"
+  ],
+  "fileFontBase": [
+   "I06"
+  ],
+  "uiFontSize": [
+   "I06"
+  ],
+  "uiFontFamily": [
+   "I06"
+  ],
+  "chatWidth": [
+   "I06"
+  ],
+  "enterSends": [
+   "F16"
+  ],
+  "autoSendQueued": [
+   "F21"
+  ],
+  "autoTabNames": [
+   "C08"
+  ],
+  "composerArtifacts": [
+   "F25"
+  ],
+  "composerPasteSend": [
+   "F17"
+  ],
+  "composerBtw": [
+   "F24"
+  ],
+  "suggestionChip": [
+   "F18"
+  ],
+  "showThinking": [
+   "F13"
+  ],
+  "expandThinking": [
+   "F13"
+  ],
+  "foldWork": [
+   "F13"
+  ],
+  "keepScreenOn": [
+   "B19"
+  ],
+  "language": [
+   "I04"
+  ],
+  "alertsOn": [
+   "F28"
+  ],
+  "alertInput": [
+   "F28"
+  ],
+  "alertDone": [
+   "F28"
+  ],
+  "alertSound": [
+   "F29"
+  ],
+  "quickReplies": [
+   "F19"
+  ],
+  "showQuickReplies": [
+   "F19"
+  ],
+  "showUsage": [
+   "F31"
+  ],
+  "usageCount": [
+   "F31"
+  ],
+  "usageGlance": [
+   "F31"
+  ],
+  "defaultView": [
+   "A02"
+  ],
+  "usageOrder": [
+   "F31"
+  ],
+  "usageHidden": [
+   "F31"
+  ],
+  "voiceInput": [
+   "F34"
+  ],
+  "voiceLanguage": [
+   "F34"
+  ],
+  "voiceEngine": [
+   "F34"
+  ],
+  "voicePolishChat": [
+   "F34"
+  ],
+  "voicePolishTerminal": [
+   "F34"
+  ],
+  "wrapCode": [
+   "G03",
+   "G09"
+  ],
+  "editTextFiles": [
+   "G06"
+  ],
+  "reopenFileOnReturn": [
+   "G07"
+  ],
+  "diffStyle": [
+   "G09"
+  ],
+  "fileOpen": [
+   "G07"
+  ],
+  "filesPanel": [
+   "G07"
+  ],
+  "webLinks": [
+   "A20",
+   "J06"
+  ],
+  "reuseExternalLinkTab": [
+   "J06"
+  ],
+  "builtInBrowser": [
+   "J04"
+  ],
+  "browserBlockedSites": [
+   "J04"
+  ],
+  "claudeLaunchMode": [
+   "F26"
+  ],
+  "codexLaunchMode": [
+   "F26"
+  ],
+  "claudeLaunchModel": [
+   "F26"
+  ],
+  "claudeLaunchEffort": [
+   "F26"
+  ],
+  "codexLaunchModel": [
+   "F26"
+  ],
+  "codexLaunchEffort": [
+   "F26"
+  ],
+  "agentBrowserTools": [
+   "J05"
+  ],
+  "agentHarnessTool": [
+   "J13"
+  ]
+ },
+ "shortcuts": {
+  "palette": [
+   "B18"
+  ],
+  "find": [
+   "A13"
+  ],
+  "toggle-view": [
+   "A02"
+  ],
+  "focus-input": [
+   "B08",
+   "B09"
+  ],
+  "scroll-up": [
+   "A12"
+  ],
+  "scroll-down": [
+   "A12"
+  ],
+  "toggle-sidebar": [
+   "D04",
+   "C01"
+  ],
+  "new-session": [
+   "C02"
+  ],
+  "new-tab": [
+   "C03",
+   "C21"
+  ],
+  "rename-tab": [
+   "C08"
+  ],
+  "split-right": [
+   "C06"
+  ],
+  "split-down": [
+   "C06"
+  ],
+  "zoom-pane": [
+   "C14"
+  ],
+  "close-pane": [
+   "C09"
+  ],
+  "close-tab": [
+   "C09"
+  ],
+  "previous-pane": [
+   "C10",
+   "D05"
+  ],
+  "next-pane": [
+   "C10",
+   "D05"
+  ],
+  "previous-tab": [
+   "C12"
+  ],
+  "next-tab": [
+   "C12"
+  ],
+  "previous-workspace": [
+   "C01",
+   "C11"
+  ],
+  "next-workspace": [
+   "C01",
+   "C11"
+  ],
+  "settings": [
+   "I03"
+  ]
+ },
+ "routes": {
+  "/api/herdgate/fork": [
+   "INTERNAL"
+  ],
+  "/api/": [
+   "INTERNAL"
+  ],
+  "/api/./x": [
+   "INTERNAL"
+  ]
+ },
+ "patterns": {
+  "routes": [
+   {
+    "re": "^/api/access/tailscale",
+    "ids": [
+     "E05",
+     "H10"
+    ]
+   },
+   {
+    "re": "^/api/account",
+    "ids": [
+     "H01",
+     "H03",
+     "H04",
+     "H06",
+     "H11"
+    ]
+   },
+   {
+    "re": "^/api/(agent-catalog|agents|integrations)",
+    "ids": [
+     "F27"
+    ]
+   },
+   {
+    "re": "^/api/agent/(commands|rename)",
+    "ids": [
+     "F39",
+     "C08"
+    ]
+   },
+   {
+    "re": "^/api/alerts",
+    "ids": [
+     "F29"
+    ]
+   },
+   {
+    "re": "^/api/(cliproxy|usage/login)",
+    "ids": [
+     "F32"
+    ]
+   },
+   {
+    "re": "^/api/usage/statusline",
+    "ids": [
+     "F33"
+    ]
+   },
+   {
+    "re": "^/api/usage",
+    "ids": [
+     "F31",
+     "F32"
+    ]
+   },
+   {
+    "re": "^/api/auth",
+    "ids": [
+     "H10"
+    ]
+   },
+   {
+    "re": "^/api/bridge",
+    "ids": [
+     "E07"
+    ]
+   },
+   {
+    "re": "^/api/command",
+    "ids": [
+     "F39"
+    ]
+   },
+   {
+    "re": "^/api/connection-diagnostics",
+    "ids": [
+     "E15"
+    ]
+   },
+   {
+    "re": "^/api/devices/tailnet",
+    "ids": [
+     "E05"
+    ]
+   },
+   {
+    "re": "^/api/devices",
+    "ids": [
+     "H03",
+     "H04",
+     "H05"
+    ]
+   },
+   {
+    "re": "^/api/event",
+    "ids": [
+     "E14"
+    ]
+   },
+   {
+    "re": "^/api/(health|info|system)",
+    "ids": [
+     "E15",
+     "E10"
+    ]
+   },
+   {
+    "re": "^/api/herdr-ui",
+    "ids": [
+     "D15"
+    ]
+   },
+   {
+    "re": "^/api/herdr/update",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "^/api/layout/ratio",
+    "ids": [
+     "C07",
+     "E17"
+    ]
+   },
+   {
+    "re": "^/api/machines/(address|relay)",
+    "ids": [
+     "E04",
+     "H07"
+    ]
+   },
+   {
+    "re": "^/api/machines/events",
+    "ids": [
+     "E14"
+    ]
+   },
+   {
+    "re": "^/api/machines/(install|setup)",
+    "ids": [
+     "E07"
+    ]
+   },
+   {
+    "re": "^/api/machines/.*update",
+    "ids": [
+     "E07"
+    ]
+   },
+   {
+    "re": "^/api/machines/runtime",
+    "ids": [
+     "E13"
+    ]
+   },
+   {
+    "re": "^/api/machines/(settings|ssh-candidates|tailnet|local)",
+    "ids": [
+     "E06",
+     "E09",
+     "E05"
+    ]
+   },
+   {
+    "re": "^/api/machines",
+    "ids": [
+     "E01",
+     "E02"
+    ]
+   },
+   {
+    "re": "^/api/memory",
+    "ids": [
+     "F35"
+    ]
+   },
+   {
+    "re": "^/api/pane/(artifacts|background-agent|omo-tasks|plan|btw|summary)",
+    "ids": [
+     "F14",
+     "F15",
+     "F24",
+     "F25"
+    ]
+   },
+   {
+    "re": "^/api/pane/(conversation|docs|tool-output)",
+    "ids": [
+     "F06",
+     "F07",
+     "F13"
+    ]
+   },
+   {
+    "re": "^/api/pane/(prompt|turn/cancel)",
+    "ids": [
+     "F04",
+     "F05",
+     "F22"
+    ]
+   },
+   {
+    "re": "^/api/pane/(files|image)",
+    "ids": [
+     "G01",
+     "F17"
+    ]
+   },
+   {
+    "re": "^/api/pane/find",
+    "ids": [
+     "A13"
+    ]
+   },
+   {
+    "re": "^/api/pane/(keys|input|focus|read|scroll|selection|clear)",
+    "ids": [
+     "A01",
+     "B09",
+     "A12",
+     "B11",
+     "A15"
+    ]
+   },
+   {
+    "re": "^/api/pane/(move|swap|resize|split)",
+    "ids": [
+     "C13",
+     "C14",
+     "C07",
+     "C06"
+    ]
+   },
+   {
+    "re": "^/api/pane/(close|rename)",
+    "ids": [
+     "C09",
+     "C08"
+    ]
+   },
+   {
+    "re": "^/api/pane",
+    "ids": [
+     "C01"
+    ]
+   },
+   {
+    "re": "^/api/plugin",
+    "ids": [
+     "B18",
+     "J10"
+    ]
+   },
+   {
+    "re": "^/api/portal",
+    "ids": [
+     "H09"
+    ]
+   },
+   {
+    "re": "^/api/push",
+    "ids": [
+     "F30",
+     "F29"
+    ]
+   },
+   {
+    "re": "^/api/relay",
+    "ids": [
+     "H07",
+     "H08",
+     "H03"
+    ]
+   },
+   {
+    "re": "^/api/runtime/move",
+    "ids": [
+     "E13"
+    ]
+   },
+   {
+    "re": "^/api/session",
+    "ids": [
+     "C01"
+    ]
+   },
+   {
+    "re": "^/api/sessions/(history|resume)",
+    "ids": [
+     "C18"
+    ]
+   },
+   {
+    "re": "^/api/tab/(move|move-to-workspace)",
+    "ids": [
+     "C21"
+    ]
+   },
+   {
+    "re": "^/api/tab",
+    "ids": [
+     "C03",
+     "C08",
+     "C09",
+     "C12"
+    ]
+   },
+   {
+    "re": "^/api/updates",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "^/api/voice",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "^/api/(preferences|seen)",
+    "ids": [
+     "I07",
+     "F41"
+    ]
+   },
+   {
+    "re": "^/api/skill",
+    "ids": [
+     "F16"
+    ]
+   },
+   {
+    "re": "^/api/telemetry",
+    "ids": [
+     "I10"
+    ]
+   },
+   {
+    "re": "^/api/workspace/(diff|git|pr)",
+    "ids": [
+     "G08",
+     "G09",
+     "G11"
+    ]
+   },
+   {
+    "re": "^/api/workspace/directories",
+    "ids": [
+     "C04"
+    ]
+   },
+   {
+    "re": "^/api/workspace/(close|create|move|rename)",
+    "ids": [
+     "C02",
+     "C09",
+     "C11",
+     "C08"
+    ]
+   },
+   {
+    "re": "^/api/worktree",
+    "ids": [
+     "C17",
+     "C16"
+    ]
+   },
+   {
+    "re": "^/api/fs",
+    "ids": [
+     "G01",
+     "G04",
+     "G12"
+    ]
+   },
+   {
+    "re": "^/api/",
+    "ids": [
+     "H10"
+    ]
+   }
+  ],
+  "others": [
+   {
+    "re": "^integrations/",
+    "ids": [
+     "F27"
+    ]
+   },
+   {
+    "re": "^push-relay/",
+    "ids": [
+     "F30"
+    ]
+   },
+   {
+    "re": "^relay/",
+    "ids": [
+     "H07"
+    ]
+   },
+   {
+    "re": "^shared/account",
+    "ids": [
+     "H01",
+     "H03",
+     "H04",
+     "H06"
+    ]
+   },
+   {
+    "re": "^shared/relay",
+    "ids": [
+     "H07",
+     "H08"
+    ]
+   },
+   {
+    "re": "^shared/(usage|cliproxy|hub)",
+    "ids": [
+     "F31",
+     "F32",
+     "F33"
+    ]
+   },
+   {
+    "re": "^shared/(agent|harness|acp|delegat)",
+    "ids": [
+     "J13",
+     "F40"
+    ]
+   },
+   {
+    "re": "^shared/(herdr-core|hc|layout|core-)",
+    "ids": [
+     "E17",
+     "E13"
+    ]
+   },
+   {
+    "re": "^shared/(machine|pc|ssh|tailscale|tailnet|bridge|remote|install|update)",
+    "ids": [
+     "E06",
+     "E07",
+     "E05"
+    ]
+   },
+   {
+    "re": "^shared/(relay|account|device|pair|qr|portal|access|auth|token)",
+    "ids": [
+     "H10",
+     "H03",
+     "H09"
+    ]
+   },
+   {
+    "re": "^shared/(transcript|conversation|chat|prompt|approval|dialog|question|plan|todo|skill|slash|command|composer|turn|tool|work-block|markdown|mermaid|katex|mention|artifact|visual|teammate|btw|omp|omo|claude|codex|pi|gjc|opencode|copilot|gemini|agy|antigravity|grok|hermes|devin|kimi|kiro|letta|muse|dsh|delegat|harness|agent)",
+    "ids": [
+     "F06",
+     "F04",
+     "F16",
+     "F13"
+    ]
+   },
+   {
+    "re": "^shared/(file|diff|repo|pull|git|worktree|markdown-doc|text|source|highlight|favicon)",
+    "ids": [
+     "G01",
+     "G08",
+     "G11",
+     "C17",
+     "G12"
+    ]
+   },
+   {
+    "re": "^shared/(terminal|pty|key|input|wheel|scroll|selection|clipboard|osc52|fold|font|glyph|ghostty|sixel|iterm|kitty|image|link|viewport|touch|pinch|typeahead|draft|secret|wake|visibility)",
+    "ids": [
+     "A01",
+     "B08",
+     "A12"
+    ]
+   },
+   {
+    "re": "^shared/(settings|theme|palette|i18n|typography|density|font|preferences|telemetry|usage-count|app-count|version|release|update|installer|plugin|desktop|native|tui|push|alert|notif|sound|voice|memory|seen|read|inbox|presence|status|snapshot|event|ws|transport|reconnect|health|diagnostic)",
+    "ids": [
+     "I03",
+     "I05",
+     "E14",
+     "F28",
+     "F41"
+    ]
+   },
+   {
+    "re": "^shared/",
+    "ids": [
+     "INTERNAL"
+    ]
+   },
+   {
+    "re": "^telemetry/",
+    "ids": [
+     "I10"
+    ]
+   },
+   {
+    "re": "^tui/",
+    "ids": [
+     "J08"
+    ]
+   }
+  ],
+  "lib": [
+   {
+    "re": "^src/lib/account/",
+    "ids": [
+     "H01",
+     "H02",
+     "H03",
+     "H04",
+     "H05",
+     "H06",
+     "H11"
+    ]
+   },
+   {
+    "re": "^src/lib/relay/",
+    "ids": [
+     "H07",
+     "H08",
+     "H03"
+    ]
+   },
+   {
+    "re": "^src/lib/ghostty/",
+    "ids": [
+     "A06",
+     "A07",
+     "A09",
+     "A10",
+     "A11",
+     "A23"
+    ]
+   },
+   {
+    "re": "^src/lib/i18n",
+    "ids": [
+     "I04"
+    ]
+   },
+   {
+    "re": "access|authLink|signIn|signOut|useAccess|pairing|portal|secretScreen|lock",
+    "ids": [
+     "H10",
+     "H09"
+    ]
+   },
+   {
+    "re": "alert|notif|push|sound|chime|useAlerts|alertTurns|alertsBell",
+    "ids": [
+     "F28",
+     "F29",
+     "F30"
+    ]
+   },
+   {
+    "re": "usage|cliproxy|plan(ter)?|quota",
+    "ids": [
+     "F31",
+     "F32",
+     "F33"
+    ]
+   },
+   {
+    "re": "voice|dictat",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "memory|goals",
+    "ids": [
+     "F35",
+     "F37"
+    ]
+   },
+   {
+    "re": "acp|harness|delegat|agentCall|teammate|child",
+    "ids": [
+     "J13",
+     "F40"
+    ]
+   },
+   {
+    "re": "approv|prompt(Answer|Text)|cardWaits|question|ask",
+    "ids": [
+     "F04",
+     "F05"
+    ]
+   },
+   {
+    "re": "transcript|conversation|chat|turn|work(Block|Row|Fold)|toolVerbs|outcome|BlockOutcomes|todo|plan|dag|omoTasks|background|skillActivity|userMessageFold|latestRead|seenFinish|lastSeen|replyComments|chatQuote|composer|mention|skillMentions|sendInOrder|messageQueue|pendingMessages|sentWaiting|heldRows|paneSubmit|prompt|compose|terminalReplies|modelName|statusline",
+    "ids": [
+     "F06",
+     "F07",
+     "F13",
+     "F14",
+     "F15",
+     "F16",
+     "F20",
+     "F21",
+     "F23",
+     "F33"
+    ]
+   },
+   {
+    "re": "markdown|katex|mermaid|highlight|svgFigure|imageBox|imageViewer|chatImages|workImages|markdownImages|saveImage|svg",
+    "ids": [
+     "F10",
+     "F11"
+    ]
+   },
+   {
+    "re": "file|diff|repo|pullRequest|changeTree|textPreview|sourcePreview|preview|fileIcons|projectFavicon|filePath|fileName|directory|recent-directories|pasteFolders",
+    "ids": [
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06",
+     "G07",
+     "G08",
+     "G09",
+     "G10",
+     "G11",
+     "G12",
+     "C04",
+     "C05",
+     "B14"
+    ]
+   },
+   {
+    "re": "machine|pc[A-Z]|Pc|reachablePcs|hiddenMachines|machinePalette|hostKey|ssh|tailnet|tailscale|bridgeProgress|install|runtime(Switch|Move)|herdrUi|herdrWindow|herdrUpdate|followFocus|healthPresentation|connectionTrace|connectionRoute|reconnectGrace|eventStream|useLocalHealth|idleLease|presence",
+    "ids": [
+     "E01",
+     "E02",
+     "E03",
+     "E04",
+     "E05",
+     "E06",
+     "E07",
+     "E08",
+     "E09",
+     "E10",
+     "E11",
+     "E13",
+     "E14",
+     "E15",
+     "D15"
+    ]
+   },
+   {
+    "re": "terminal|Terminal|ghostty|pty|inputRow|keys|keyBar|keyRepeat|keyboard|useTypedKeys|useTerminalSends|useTerminalMount|useTerminalRefits|typeAhead|terminalDraft|draft|osc52|clipboard|useSelection|selectionMark|terminalQuote|terminalWheel|wheelSteps|touchFling|touchWheelPacer|pinchFontSize|fontFamily|installedFonts|userFonts|terminalLineHeight|terminalFold|terminalBoxGlyphs|terminalGlyphs|terminalImages|iterm|terminalFileLinks|externalLink|desktopLink|terminalPeek|usePeekReturn|paneLens|terminalViewport|viewport|followScroll|pageScroll|historyKeys|historyNavigation|terminalScreen|shownFrame|useWholeOutput|paneObserving|secretScreen|wakeLock|visibility|usePaneAttach|paneTerminalShared|terminalDispose|terminalLabel|terminalWidths|narrowPaneFont|terminalReplies|coveredPane|usePaneCoverage|usePaneLens|paneCommandCache|usePaneCommands|herdrKeys|shortcut|palette|commandPalette|useCommandPalette|paletteSearch|deepLink|hermesStop|terminalCommand",
+    "ids": [
+     "A01",
+     "A02",
+     "A03",
+     "A04",
+     "A05",
+     "A07",
+     "A11",
+     "A12",
+     "A13",
+     "A14",
+     "A15",
+     "A16",
+     "A17",
+     "A18",
+     "A19",
+     "A20",
+     "A21",
+     "A22",
+     "A25",
+     "B01",
+     "B02",
+     "B03",
+     "B04",
+     "B05",
+     "B06",
+     "B07",
+     "B08",
+     "B09",
+     "B11",
+     "B12",
+     "B13",
+     "B14",
+     "B15",
+     "B16",
+     "B17",
+     "B18",
+     "B20",
+     "C10",
+     "D12",
+     "D15"
+    ]
+   },
+   {
+    "re": "layout|pane(Move|Drag|Region|Canvas|Name|Locks|Mutes|AfterClose|Branch|Lifetime|Presentation|TabCache)|split|tabOrder|tabLabels|tabName|tabOverflow|tabStripScroll|useTabReorder|useTabSheet|workspaceOrder|workspacePath|newSession|useNewSessionDialog|agentLaunchMode|sessionHistory|useRecentResumes|sessionStats|worktree|repositoryWorkspaces|paneSubmitRetention|useRenameRequest|sidebarOrder|sidebarPins|sidebarPeek|sidebarFilter|sidebarWidth|sidebarSplit|sidebarAgents|sidebarActivity|useSidebarLayout|sheet|sheets|sheetHistory|edgeSwipe|safeArea|moreMenu|header|useSplitView|useFocusTrap|focus|animatedHeight|droplet|skeleton|useEdgeFades|crashProbe|uncaughtErrors|useAnnouncedText|useMediaQuery|appShell|greeting|status|checklist|demo|actions",
+    "ids": [
+     "C01",
+     "C02",
+     "C03",
+     "C04",
+     "C05",
+     "C06",
+     "C07",
+     "C08",
+     "C09",
+     "C10",
+     "C11",
+     "C12",
+     "C13",
+     "C14",
+     "C15",
+     "C16",
+     "C17",
+     "C18",
+     "C19",
+     "C21",
+     "C22",
+     "D01",
+     "D02",
+     "D03",
+     "D04",
+     "D05",
+     "D06",
+     "D08",
+     "D09",
+     "D10",
+     "D11",
+     "D13",
+     "D14",
+     "F26"
+    ]
+   },
+   {
+    "re": "agent|Agent|inbox|Inbox|useAgentStateSince|agentStateSince|agentStateWatch|agentRoster|agentList|agentMark|agentCopy|agentRowTokens|agentSetup|agentSetup|useAgentSetup|useAgentSkills|useAgentStateSince|namedAgentGroups|agentsPage|integrations| FoldHelpers|dagPane|runningVersion|userError|signInOutcome|deviceNotice|pairedNotices|relayNotice|directNotice|machineNotice|joinNotices|notificationTarget|notification|useDeviceNotices|usePairedNotices|useOwnWindowPrompts|useListAdd|deleteRepeat|localDay|systemReport|system|telemetrySurface|usageCounters|appCounting|desktopBrowser|desktopUpdate|nativeApp|updateNotes|updateProgress|updates|previewAppUpdate|releaseNotes|install|installHint|pluginRun|hermesStop|herdrUpdate|firstHints|setupGuide|setupGuideFlow|useSetupGuide|preferencesSync|settings|settingsHistory|themes|theme|customThemes|colorMath|typography|fontFaces|i18n|language|lazyChunk|offThread|useSettingsDialog|useCommandPalette|useInbox|useInboxQuestions|useInboxSummaries|inboxMode|inboxRow|useListAdd|useTellAppWhichPc|ws|transport|snapshot|snapshotRequests|pageQuery|pageRestore|legacyStorage|indexedDB|userFonts|userHome|builtins|cardText|caseFold|completion|pressedButton|shownFrame|usePageFocusGuard|useChatCallbacks|useResourceUrl|useSearchRequest|useFilePanels|useFileViewer|useRepoDiffViewer|useMachineDialog|useMachineRoster|useTailnetNodes|useConnectionChip|useLayoutNotice|useUnsentRecovery|useSessionHistoryOffered|useRecentResumes|usePaneCommands",
+    "ids": [
+     "F01",
+     "F02",
+     "F03",
+     "F26",
+     "F27",
+     "F28",
+     "F41",
+     "I01",
+     "I02",
+     "I03",
+     "I04",
+     "I05",
+     "I06",
+     "I07",
+     "I08",
+     "I09",
+     "I10",
+     "E01",
+     "E14",
+     "D07"
+    ]
+   },
+   {
+    "re": "fixture|fake|test-helpers",
+    "ids": [
+     "TEST"
+    ]
+   },
+   {
+    "re": ".",
+    "ids": [
+     "INTERNAL"
+    ]
+   }
+  ],
+  "server": [
+   {
+    "re": "^server/account/",
+    "ids": [
+     "H01",
+     "H03",
+     "H04",
+     "H05",
+     "H06",
+     "H11"
+    ]
+   },
+   {
+    "re": "^server/acp/",
+    "ids": [
+     "J13",
+     "F40"
+    ]
+   },
+   {
+    "re": "^server/agent-tools/",
+    "ids": [
+     "J13"
+    ]
+   },
+   {
+    "re": "^server/approvals/",
+    "ids": [
+     "F04"
+    ]
+   },
+   {
+    "re": "^server/core/",
+    "ids": [
+     "A01",
+     "E14",
+     "A22"
+    ]
+   },
+   {
+    "re": "^server/dialogs/",
+    "ids": [
+     "F04",
+     "F05",
+     "F06"
+    ]
+   },
+   {
+    "re": "^server/herdr/",
+    "ids": [
+     "E08",
+     "C17"
+    ]
+   },
+   {
+    "re": "^server/herdr-core/",
+    "ids": [
+     "E13",
+     "E17",
+     "A22",
+     "C17",
+     "E14",
+     "F41"
+    ]
+   },
+   {
+    "re": "^server/memory/",
+    "ids": [
+     "F35"
+    ]
+   },
+   {
+    "re": "^server/pty/",
+    "ids": [
+     "J14",
+     "A01"
+    ]
+   },
+   {
+    "re": "^server/relay/",
+    "ids": [
+     "H07",
+     "H08",
+     "H03",
+     "H04"
+    ]
+   },
+   {
+    "re": "^server/runtime/",
+    "ids": [
+     "E17"
+    ]
+   },
+   {
+    "re": "^server/skill-invocations/",
+    "ids": [
+     "F13",
+     "F16"
+    ]
+   },
+   {
+    "re": "^server/skills/",
+    "ids": [
+     "F16"
+    ]
+   },
+   {
+    "re": "(agent-catalog|agents-routes|integrations-routes|agent-version|installed-lookup|catalog-sources)",
+    "ids": [
+     "F27"
+    ]
+   },
+   {
+    "re": "(agent-identity|agent-launch|agent-name|agent-process|launched-agents|shell-agent)",
+    "ids": [
+     "F26"
+    ]
+   },
+   {
+    "re": "(agent-tasks|background-agent|background-wait|claude-subagents|opencode-subagents|finishes|finish-epoch)",
+    "ids": [
+     "F15"
+    ]
+   },
+   {
+    "re": "(agy|claude|codex|copilot|devin|dsh|gjc|grok|hermes|kimi|kiro|letta|muse|omo|omp|opencode|pi|transcript|conversation|record-|cmd|commands|command-data-send|completion|prompt|card-waits|tool-output|skill-activity|session-plan|statusline|claude-plan|claude-artifacts|claude-code-mode)",
+    "ids": [
+     "F06",
+     "F04",
+     "F05",
+     "F13",
+     "F14",
+     "F16",
+     "F25",
+     "F33",
+     "F39"
+    ]
+   },
+   {
+    "re": "(alert-webhook|push)",
+    "ids": [
+     "F29",
+     "F30"
+    ]
+   },
+   {
+    "re": "(usage|cliproxy)",
+    "ids": [
+     "F31",
+     "F32",
+     "F33"
+    ]
+   },
+   {
+    "re": "voice",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "(file|files|repo-|pull-request|preview|project-favicon|directories|directory-entries)",
+    "ids": [
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06",
+     "G07",
+     "G08",
+     "G09",
+     "G10",
+     "G11",
+     "G12",
+     "C04"
+    ]
+   },
+   {
+    "re": "(access|auth|lan-https|machine-security|owner-guard|lock-boundary|private-state|watch)",
+    "ids": [
+     "H10",
+     "B20"
+    ]
+   },
+   {
+    "re": "(devices|join-notices|machine-pairing-events)",
+    "ids": [
+     "H03",
+     "H04",
+     "H05"
+    ]
+   },
+   {
+    "re": "(bridge|pc-install|pc-update|remote-|managed|supervisor|updater|update-|release-notes|native-binary|powershell|windows-|darwin-process)",
+    "ids": [
+     "E07",
+     "I09",
+     "J09",
+     "E06"
+    ]
+   },
+   {
+    "re": "(connection-diagnostics|conversation-diagnostics|system-stats|collector)",
+    "ids": [
+     "E15",
+     "E10"
+    ]
+   },
+   {
+    "re": "(herdr-discovery|herdr-marker|herdr-profile|herdr-sidebar|tailscale|tailnet-|ssh)",
+    "ids": [
+     "E08",
+     "E05",
+     "E06"
+    ]
+   },
+   {
+    "re": "(machine|address-pc|dispatch|http|index|main|state-|order-sequence|retention-budget|pending-requests|request-log|client-connection-log)",
+    "ids": [
+     "E01",
+     "E02",
+     "E14",
+     "E11"
+    ]
+   },
+   {
+    "re": "(mirror|attach-output|output-window|pending-input|input-guard|pane-context|pane-routes|paste|workspace-routes|held-open|line-call|compress|completion)",
+    "ids": [
+     "A25",
+     "A15",
+     "A22",
+     "B07",
+     "B10",
+     "B14",
+     "C01",
+     "C02",
+     "C09"
+    ]
+   },
+   {
+    "re": "(telemetry)",
+    "ids": [
+     "I10"
+    ]
+   },
+   {
+    "re": "(preferences|seen)",
+    "ids": [
+     "I07",
+     "F41"
+    ]
+   },
+   {
+    "re": "(session-history)",
+    "ids": [
+     "C18"
+    ]
+   },
+   {
+    "re": "(worktree|plugin-|desktop-|browser-mcp|static|app-revision|user-fonts|user-home|legacy-env|adopt-legacy-env|profile-marker|machine-profile|process-owner|process-start|foreground-job|sqlite-snapshot|startup)",
+    "ids": [
+     "C17",
+     "J10",
+     "J01",
+     "J05",
+     "I13",
+     "E16",
+     "J12"
+    ]
+   },
+   {
+    "re": "\\\\.fake\\\\.|fixture",
+    "ids": [
+     "TEST"
+    ]
+   },
+   {
+    "re": ".",
+    "ids": [
+     "INTERNAL"
+    ]
+   }
+  ],
+  "api": [
+   {
+    "re": "^(pane|tab|workspace|layout)\\.",
+    "ids": [
+     "C01",
+     "C06",
+     "E14"
+    ]
+   },
+   {
+    "re": "^(terminal|session|machine|doc|hc)\\.",
+    "ids": [
+     "E13",
+     "E17",
+     "A01"
+    ]
+   },
+   {
+    "re": "^worktree",
+    "ids": [
+     "C17"
+    ]
+   },
+   {
+    "re": "^agent",
+    "ids": [
+     "F01",
+     "F26"
+    ]
+   },
+   {
+    "re": "^server",
+    "ids": [
+     "E15",
+     "F16"
+    ]
+   }
+  ],
+  "env": [
+   {
+    "re": "BUILD_CACHE|RUNNER|CI_|WINVM|SIGNING|STAGING|SOURCE_ROOT|HEAVY|TIME_SCALE",
+    "ids": [
+     "DEV",
+     "CI",
+     "TEST"
+    ]
+   },
+   {
+    "re": "TUI",
+    "ids": [
+     "J08"
+    ]
+   },
+   {
+    "re": "HC_|RUNTIME|LIVE_HERDR|LAYOUT",
+    "ids": [
+     "E13",
+     "E17"
+    ]
+   },
+   {
+    "re": "RELAY|ACCOUNT|INVITE|PORTAL",
+    "ids": [
+     "H01",
+     "H03",
+     "H07",
+     "H09"
+    ]
+   },
+   {
+    "re": "TAILSCALE|LAN_HTTPS|LOOPBACK|TOKEN|CSP",
+    "ids": [
+     "E05",
+     "E04",
+     "H10"
+    ]
+   },
+   {
+    "re": "DESKTOP|APP_|CLI_|COMMAND|LAUNCHER|PLUGIN|ASSETS|STATE_DIR|REF|FROM_SOURCE|NO_OPEN|PATH_PROBE|URL",
+    "ids": [
+     "J10",
+     "J01",
+     "I09"
+    ]
+   },
+   {
+    "re": "PTY",
+    "ids": [
+     "J14"
+    ]
+   },
+   {
+    "re": "PREVIEW|PROFILE|MACHINE",
+    "ids": [
+     "J12"
+    ]
+   },
+   {
+    "re": "OPENAI",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "PUSH",
+    "ids": [
+     "F30"
+    ]
+   },
+   {
+    "re": "TELEMETRY",
+    "ids": [
+     "I10"
+    ]
+   },
+   {
+    "re": "PASTE",
+    "ids": [
+     "B14",
+     "F17"
+    ]
+   },
+   {
+    "re": "STATUSLINE",
+    "ids": [
+     "F33"
+    ]
+   },
+   {
+    "re": "MEDIA",
+    "ids": [
+     "G04"
+    ]
+   },
+   {
+    "re": "SSH",
+    "ids": [
+     "E06"
+    ]
+   },
+   {
+    "re": "HERDR_BIN",
+    "ids": [
+     "E08"
+    ]
+   },
+   {
+    "re": "BUNDLE|RELEASES|REMOTE|MANAGED|UPDATE|REVISION|SUPERVISOR",
+    "ids": [
+     "E07",
+     "I09"
+    ]
+   },
+   {
+    "re": "EVENTS",
+    "ids": [
+     "E14"
+    ]
+   },
+   {
+    "re": "ACP|AGENT",
+    "ids": [
+     "J13"
+    ]
+   }
+  ],
+  "src": [
+   {
+    "re": "^src/App\\.tsx$",
+    "ids": [
+     "D06",
+     "C01",
+     "D08",
+     "I03",
+     "E14",
+     "F03"
+    ]
+   },
+   {
+    "re": "^src/main\\.tsx$",
+    "ids": [
+     "I02",
+     "I03",
+     "D10"
+    ]
+   },
+   {
+    "re": "^src/theme",
+    "ids": [
+     "I05"
+    ]
+   },
+   {
+    "re": "\\.css$",
+    "ids": [
+     "I05",
+     "I06",
+     "D11"
+    ]
+   },
+   {
+    "re": "",
+    "ids": [
+     "INTERNAL"
+    ]
+   }
+  ]
+ },
+ "rules": {
+  "docs_headings": [
+   {
+    "re": "^(#+ )?(Quick start|The desktop app|In a terminal|Uninstall|Install)",
+    "ids": [
+     "J10",
+     "J01"
+    ]
+   },
+   {
+    "re": "Supported agents|Letta Code|Kiro|Copilot|Muse|Grok|Antigravity|DeepSeek",
+    "ids": [
+     "F06",
+     "F27"
+    ]
+   },
+   {
+    "re": "^(#+ )?Features$",
+    "ids": [
+     "A01",
+     "B18",
+     "C02",
+     "F16"
+    ]
+   },
+   {
+    "re": "Subscription usage",
+    "ids": [
+     "F31"
+    ]
+   },
+   {
+    "re": "Voice input",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "On your phone|Using the app|Through the Ovis relay|Which way the app connects|Running your own relay|Through an account|A sign-in method that belongs to another account|Through Tailscale",
+    "ids": [
+     "E12",
+     "H01",
+     "H07",
+     "H08",
+     "E05"
+    ]
+   },
+   {
+    "re": "Remote PCs over SSH|One always-on PC for all your PCs|Updating PCs from here|Who may change PCs from here|Installing Ovis on a PC over SSH|Runtime and endpoints|Disconnects and updates|Building and distributing runtimes|Verification|Saved-machine SSH lifecycle fixture|Windows|A Windows connection server|Through the relay|By its address",
+    "ids": [
+     "E06",
+     "E07",
+     "J09",
+     "H07",
+     "E04"
+    ]
+   },
+   {
+    "re": "Access and safety|On your LAN over HTTPS|Behind a reverse proxy|Who may open the address|Anonymous usage counts|Configuration",
+    "ids": [
+     "H10",
+     "E04",
+     "H09",
+     "I10",
+     "J10"
+    ]
+   },
+   {
+    "re": "Herdr app terminals",
+    "ids": [
+     "J09",
+     "A25"
+    ]
+   },
+   {
+    "re": "Updates|Beta builds|Updating herdr",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "Keyboard shortcuts",
+    "ids": [
+     "B17"
+    ]
+   },
+   {
+    "re": "How Ovis fits with herdr|How it works|A look around",
+    "ids": [
+     "A01",
+     "C01"
+    ]
+   },
+   {
+    "re": "FAQ",
+    "ids": [
+     "J11"
+    ]
+   },
+   {
+    "re": "Decisions|What Ovis is in this contract|Schema draft|Capability flags|Three harnesses|Commands and the code they use|Where wait and result come from|How the tool reaches an agent|Safety rules|Known risks|Child defaults and approvals|When the child asks a question|From a pane hc started|Ask another coding agent",
+    "ids": [
+     "J13",
+     "F40",
+     "F04"
+    ]
+   },
+   {
+    "re": "Terminal output control|Decision|Implemented behavior|Verification and comparison",
+    "ids": [
+     "A15",
+     "A01"
+    ]
+   },
+   {
+    "re": "Terminal labels|The `ovis-layout` document|Writing it",
+    "ids": [
+     "E17",
+     "C08"
+    ]
+   },
+   {
+    "re": "Performance audit|Scope and verdict|Measurements|Browser: status|Acknowledgement|Prompt parsing|Server persistence|Client download|Prioritized fix list|P[123] —|Conditional follow-ups|Terminal ownership findings|Execution sequence|Release acceptance|Verification performed|Reproduction notes|Latest-main implementation|Paired Chrome measurement",
+    "ids": [
+     "F41",
+     "F07",
+     "I13",
+     "A22"
+    ]
+   },
+   {
+    "re": "Chat mode audit|Findings and changes|Model and reasoning display|Session selection and limits|Verification|transcript fidelity|History boundaries|GJC pane binding",
+    "ids": [
+     "F06",
+     "F38"
+    ]
+   },
+   {
+    "re": "Agent commands in Chat|The three contracts|Commands sent as data|Where the rows come from|The terminal group|Outcome states|Readers|Earlier sessions|Starting an agent with a first message|Adding a command form|Adding an agent|Not done yet",
+    "ids": [
+     "F39",
+     "C18",
+     "F26"
+    ]
+   },
+   {
+    "re": "Agent install catalog|What may go in|Keeping it current|Detection",
+    "ids": [
+     "F27"
+    ]
+   },
+   {
+    "re": "App update implementation|Reference and choices|Boundaries",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "Theme files|The colors|A file with a dark and a light side|A Base16 scheme|Limits",
+    "ids": [
+     "I05"
+    ]
+   },
+   {
+    "re": "Moving herdr's session to herdr-core|What moves|What makes it wait|How it runs|One move at a time|On another PC",
+    "ids": [
+     "E13"
+    ]
+   },
+   {
+    "re": "Linking devices with an account|Rules|Account members|How a device joined|Records|Who may admit a device|A code made for an account|The account's word|Negotiation|PC API|Enrolling a PC|Adding a PC|Introductions|On the PC|Turning Step 2 off|signed list|Reading|How a PC pins|What a pinned PC|How an app signs in|What the account service|How long a key|Confirmed on this PC|Limits of this release|Account service API|Signing in|Sign-in methods|Deleting the account|PC invites|Who is asking|Errors|What this does not protect|What a device remembers|Code",
+    "ids": [
+     "H01",
+     "H03",
+     "H04",
+     "H06",
+     "H11"
+    ]
+   },
+   {
+    "re": "The Ovis relay|Trust model|What the relay sees|What the relay can't do|hosted app is a trust root|Who gets in|A PC with no screen|Ending access|How a connection is made|Ovis Mux v1|Envelope|Frames|Requests through the mux|Files|Flow control|Limits|Errors and close codes|Versions|Relay pass|Why it is not online|Operations|Regional relays|Direct on the same network|Code",
+    "ids": [
+     "H07",
+     "H08",
+     "H03"
+    ]
+   },
+   {
+    "re": "Native app plan|Decisions|How it fits|The app$|Notifications|Phase 1|Phase 2|Spike results|The shell inside the app|Push in the app|The Android app|bundled shell|PCs over SSH|The iPhone's SSH|Tailscale SSH|Through the Ovis relay|Direct on the same network|The app carries its client|Risks and open questions|first screen",
+    "ids": [
+     "J02",
+     "J03",
+     "J11",
+     "F30"
+    ]
+   },
+   {
+    "re": "Foldable testing|Screens|What was checked|Options, cheapest|Reaching the app|Recipe|Sources",
+    "ids": [
+     "D08",
+     "TEST"
+    ]
+   },
+   {
+    "re": "Relay mux flight and memory limits|Why these values|Bounded storage|Reproduce|clock|run of the same",
+    "ids": [
+     "H07"
+    ]
+   },
+   {
+    "re": "Development|Releasing|signing key|phone app's client|Growth snapshot|Stored-format changes",
+    "ids": [
+     "DEV"
+    ]
+   },
+   {
+    "re": "Copilot chat|Setup and session identity|Copilot's own API|History and limits|Verification",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "Muse Code Chat|Finding the session|What is read|Limits|Verification",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "Grok chat|Finding the active session",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "Kiro CLI conversations|Which session|What it shows",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "SSH PCs in the iOS app|What stays the same|Library: SwiftNIO|Keys: Keychain|The loopback listener|App Review|Order of work",
+    "ids": [
+     "J03"
+    ]
+   },
+   {
+    "re": "iOS home-screen header checks|Evidence and limits|Native comparison matrix|Existing-install",
+    "ids": [
+     "I01",
+     "TEST"
+    ]
+   },
+   {
+    "re": "Remote PC verification|Real MacBook Pro follow-up",
+    "ids": [
+     "E06",
+     "E07"
+    ]
+   },
+   {
+    "re": "Antigravity Chat|DeepSeek Harness|Skill activity in chat|Project artwork",
+    "ids": [
+     "F06",
+     "F13",
+     "J11"
+    ]
+   },
+   {
+    "re": "Terminal screen|Open it|When herdr-core isn't running|Keys|Modes|The menu|Agents|Mouse|Copying|Leave it|Narrow windows and phones|What it promises|Over SSH, tmux and mosh|What it doesn't do|decisions and probe|Defaults|Probe|parity inventory|Differs from the browser|Differs from herdr|Left out on purpose|How the screen is compared|performance|Comparison|How it was measured|Where Ovis costs more|After the resize change|After the launcher change|Raw numbers|visual differences|How it is checked|Still different|herdr's rules the screen follows|Right-click menus|Already the same|Cluster answers",
+    "ids": [
+     "J08"
+    ]
+   },
+   {
+    "re": "Implementation review|Verification",
+    "ids": [
+     "DEV"
+    ]
+   },
+   {
+    "re": "TASK-003|Design and limits|Reproduction|Validation",
+    "ids": [
+     "F41"
+    ]
+   },
+   {
+    "re": "Terminal input|Input modes and drafts|Readiness and failures|Verification|Upstream findings and limits|Native Safari check|Replacement events|Safari 27|Before/after PTY|Recording a native|Earlier synthetic|Native iOS keyboard|iPhone Hangul|The iOS app|A keyboard that commits|Native Linux check|Native Android",
+    "ids": [
+     "B06",
+     "B08",
+     "B09",
+     "B21"
+    ]
+   },
+   {
+    "re": "Chat reads|Chat mode|September",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "User guide",
+    "ids": [
+     "J11"
+    ]
+   },
+   {
+    "re": ".",
+    "ids": [
+     "DOCS"
+    ]
+   }
+  ],
+  "changelog": [
+   {
+    "re": "\\bci\\b|github actions|runner|pull request.*(check|merge)|type ?check|typecheck|\\blint\\b|\\btests?\\b|fixture|regression suite|fake |in-memory|self-hosted|release[sd]? (is|are) (published|made)|made once a day|publish|npm |vite \\d|react 19|typescript 7|bun \\d|dependenc|refactor|rewrite.* internal|changelog fragment|merge conflict|smoke-test|bundle job|race\\b",
+    "ids": [
+     "DEV"
+    ]
+   },
+   {
+    "re": "website|ovis\\.sh|herdrweb\\.dev|\\breadme\\b|\\bfaq\\b|\\bbadges?\\b|screenshots? (and demos|of the app|framed)|\\blogo\\b|mascot|sheep|\\brand\\b|renamed? (the )?(app|project)|now called ovis|project's only website|app icon|link preview",
+    "ids": [
+     "J11"
+    ]
+   },
+   {
+    "re": "xterm|libghostty|ghostty|renderer|redraw|repaint|draws? .*(rows|screen)|frame|alternate (screen|paint)|paint",
+    "ids": [
+     "A06",
+     "A08",
+     "A26"
+    ]
+   },
+   {
+    "re": "scrollback|history (page|scrollbar)|scroll ?position|wheel|pageup|pagedown|jump to (the )?bottom|following (new output|the end|the bottom)|at the bottom|lands? at (the )?bottom|scroll?s? (up|down|back)|scrollbar",
+    "ids": [
+     "A12",
+     "A14"
+    ]
+   },
+   {
+    "re": "kitty|iTerm|sixel|pictures? in the terminal|terminal images|images? in the terminal",
+    "ids": [
+     "A09",
+     "A10"
+    ]
+   },
+   {
+    "re": "box[- ]drawing|glyph|wide (char|glyph)|wcwidth|block elements",
+    "ids": [
+     "A11"
+    ]
+   },
+   {
+    "re": "font size|font famil|line height|installed font|jetbrains mono|pretendard|typefaces?|bundled .* font|interface font|fontFaces|terminal font",
+    "ids": [
+     "A19",
+     "I06"
+    ]
+   },
+   {
+    "re": "pinch",
+    "ids": [
+     "A18"
+    ]
+   },
+   {
+    "re": "fling|flick|momentum|touch (drag|scroll)",
+    "ids": [
+     "A17"
+    ]
+   },
+   {
+    "re": "mouse (report|mode|tracking|event)|wheel report|application (mouse|cursor)|mouse modes?",
+    "ids": [
+     "A16"
+    ]
+   },
+   {
+    "re": "(?i)(?=.*\\bterminal\\b)(?=.*\\b(link|url|address)\\b)",
+    "ids": [
+     "A20"
+    ]
+   },
+   {
+    "re": "visibility|hidden (tab|chat)|page (becomes )?hidden|pauses? .*terminal|release[sd]? .*?(terminal|conversation)|stay mounted|keeps? .*(mounted|attached)|shown again|while hidden",
+    "ids": [
+     "A21"
+    ]
+   },
+   {
+    "re": "\\battach(?!ment)|lease|displaced|open here|held pane|re-?attach|another (app|device|bridge) holding|takes? .* from another",
+    "ids": [
+     "A22"
+    ]
+   },
+   {
+    "re": "screen reader|accessib|aria|voiceover|talkback|contrast|reduced motion|focus (ring|outline)|keyboard focus|announc",
+    "ids": [
+     "D11",
+     "A23"
+    ]
+   },
+   {
+    "re": "\\bfold(s|ed|ing)?\\b.*?(terminal|grid|columns)|wrap(s|ped)? the (grid|terminal)|original width|80 col|columns|narrow(er)? (pane|split|window)|refit|mirror",
+    "ids": [
+     "A04",
+     "A05",
+     "A25"
+    ]
+   },
+   {
+    "re": "cursor (position|report)|mode report|\\bdsr\\b|\\bda\\b|answers? to a program|program's queries",
+    "ids": [
+     "A26",
+     "A07"
+    ]
+   },
+   {
+    "re": "whole output|output stream|replay|flow control|backpressure|burst|pty|prints? (fast|busily)|busy pane|re-?encodes",
+    "ids": [
+     "A15",
+     "A01"
+    ]
+   },
+   {
+    "re": "find in (history|terminal)|findbar|find bar|find in the chat|highlight(s|ed)? .*(match|result)|search results|find…",
+    "ids": [
+     "A13"
+    ]
+   },
+   {
+    "re": "peek",
+    "ids": [
+     "A03",
+     "D03"
+    ]
+   },
+   {
+    "re": "lens|chat ?/ ?terminal|terminal ?/ ?chat|default view|toggle[- ]view|segmented control",
+    "ids": [
+     "A02"
+    ]
+   },
+   {
+    "re": "\\bterminal (lens|view|mode)\\b|terminal (starts|opens)",
+    "ids": [
+     "A01",
+     "A02"
+    ]
+   },
+   {
+    "re": "key bar|extra keys?|sticky|ctrl, alt|tap on the key bar|modifier|held for (one|the next)|lock(s|ed)? it",
+    "ids": [
+     "B01",
+     "B03",
+     "B04"
+    ]
+   },
+   {
+    "re": "keyboard button|hide keyboard|show (the )?keyboard|keyboard on request|open the keyboard|keyboard's return",
+    "ids": [
+     "B05"
+    ]
+   },
+   {
+    "re": "composition|\\bime\\b|preedit|candidate|dictat|autocorrect|autocapital|replacement event|input source|gboard|swype|soft keyboard|(?=.*\\b(keyboard|ime|input|typing|compos)\\b)(?=.*\\b(korean|hangul|japanese|chinese)\\b)",
+    "ids": [
+     "B06"
+    ]
+   },
+   {
+    "re": "type[- ]ahead",
+    "ids": [
+     "B07"
+    ]
+   },
+   {
+    "re": "draft",
+    "ids": [
+     "B08"
+    ]
+   },
+   {
+    "re": "input line|direct typing|input mode|terminalInputMode|inserts?|paste|send button|enter sends|return inserts|composer.*(height|resiz)",
+    "ids": [
+     "B09",
+     "B21",
+     "F16",
+     "I06"
+    ]
+   },
+   {
+    "re": "held (input|text)|unsent|send held|discard|recovered|input held",
+    "ids": [
+     "B10"
+    ]
+   },
+   {
+    "re": "selection|select(s|ing)? text|cop(y|ies)|ctrl\\+c|clipboard",
+    "ids": [
+     "B11"
+    ]
+   },
+   {
+    "re": "osc ?52|clipboard from a pane|vim, tmux",
+    "ids": [
+     "B13"
+    ]
+   },
+   {
+    "re": "quote",
+    "ids": [
+     "B12",
+     "F23"
+    ]
+   },
+   {
+    "re": "paste (a )?folder|file picker|paste dir|pasted (file|and attached)|pasteFolders",
+    "ids": [
+     "B14",
+     "F17"
+    ]
+   },
+   {
+    "re": "password|passphrase|\\bpin\\b prompt|secret|masked",
+    "ids": [
+     "B15",
+     "E06"
+    ]
+   },
+   {
+    "re": "prefix|herdr keys|herdr's prefix|mod\\+shift|shortcut|keybinding|binding|⌘|ctrl/⌘",
+    "ids": [
+     "B16",
+     "B17"
+    ]
+   },
+   {
+    "re": "command palette|palette",
+    "ids": [
+     "B18"
+    ]
+   },
+   {
+    "re": "wake lock|keep screen on|screen awake|keepScreenOn",
+    "ids": [
+     "B19"
+    ]
+   },
+   {
+    "re": "\\bwatch(es|ing)?\\b|observe|read-only|\\bdrive\\b|strict mode|\\brole\\b|who gets in|access token|token gate",
+    "ids": [
+     "B20",
+     "H10"
+    ]
+   },
+   {
+    "re": "right-click|context[- ]menu|contextual|\\b⋯\\b|more menu|row's menu",
+    "ids": [
+     "C01",
+     "D08"
+    ]
+   },
+   {
+    "re": "\\bsidebar\\b|workspace list|workspace drawer|\\btree\\b",
+    "ids": [
+     "C01",
+     "D01"
+    ]
+   },
+   {
+    "re": "new workspace|new session|new tab|create[sd]? .*workspace|session dialog|shell tab|opens? a shell",
+    "ids": [
+     "C02",
+     "C03",
+     "C21"
+    ]
+   },
+   {
+    "re": "browse|folder picker|directory browser|director(y|ies) (field|list)|folders? (in the current directory|of the PC)|recent folder",
+    "ids": [
+     "C04",
+     "C05"
+    ]
+   },
+   {
+    "re": "split|divider|layout|canvas|zoom|swap|move pane|pane move|drop preview|drag .* pane|pane.*drag|codex panes' drag",
+    "ids": [
+     "C06",
+     "C07",
+     "C13",
+     "C14"
+    ]
+   },
+   {
+    "re": "rename",
+    "ids": [
+     "C08"
+    ]
+   },
+   {
+    "re": "close[sd]? (a |the |its |another )?(pane|tab|workspace)|closing (a |the |another )?(pane|tab|workspace)|close pane|close tab|confirm(ation|s)? (dialog|step|before)|asks? (first|before|once)",
+    "ids": [
+     "C09"
+    ]
+   },
+   {
+    "re": "after (a )?close|selects? .*(after|next) pane|auto-?select|last pane|paneAfterClose",
+    "ids": [
+     "C10"
+    ]
+   },
+   {
+    "re": "reorder|drag .* workspace|long[- ]press|alt\\+up|workspace order|touch reorder|move-to-workspace|tab .* onto another workspace",
+    "ids": [
+     "C11",
+     "C21"
+    ]
+   },
+   {
+    "re": "tab (strip|row|order|overflow|switch)|tabs? (reorder|move|switch|show|stay|at least)|phoneTabs|tabs on a phone|browser-style tab",
+    "ids": [
+     "C12",
+     "D06"
+    ]
+   },
+   {
+    "re": "\\block(s|ed)?\\b|mute",
+    "ids": [
+     "C15"
+    ]
+   },
+   {
+    "re": "worktree",
+    "ids": [
+     "C16",
+     "C17"
+    ]
+   },
+   {
+    "re": "earlier sessions|session history|\\bresume|history dialog|sessions/|session stats|turn time|yesterday",
+    "ids": [
+     "C18",
+     "C19"
+    ]
+   },
+   {
+    "re": "not restored",
+    "ids": [
+     "C20"
+    ]
+   },
+   {
+    "re": "favicon|project('s|) (icon|own icon)",
+    "ids": [
+     "G12"
+    ]
+   },
+   {
+    "re": "\\bbranch\\b",
+    "ids": [
+     "D13",
+     "C16"
+    ]
+   },
+   {
+    "re": "reopen(s)? (its|their|the) own pane|own pane on reload|last pane used|pageRestore|window reopens",
+    "ids": [
+     "C22"
+    ]
+   },
+   {
+    "re": "by folder|group(s|ed)? .* by (their )?(working|)directory|sidebar grouping",
+    "ids": [
+     "D01",
+     "K14"
+    ]
+   },
+   {
+    "re": "filter|search field|magnifying|ctrl/⌘\\+k|filters the",
+    "ids": [
+     "D01"
+    ]
+   },
+   {
+    "re": "\\bpin(ned|ning|s)?\\b",
+    "ids": [
+     "D02"
+    ]
+   },
+   {
+    "re": "resiz(er|e|ing|able)|sidebar (width|split)|split view|side-by-side|halves|both halves",
+    "ids": [
+     "D04",
+     "D05"
+    ]
+   },
+   {
+    "re": "\\bheader|crumb|status bar|title bar|tab bar|tab row|logo|Ovis mark|⌘⇧|gear|Settings button",
+    "ids": [
+     "D06",
+     "D14"
+    ]
+   },
+   {
+    "re": "connection (chip|mark|line|route)|reconnect|route mark|\\bdirect\\b|relay mark|which way",
+    "ids": [
+     "D07",
+     "E11",
+     "E14"
+    ]
+   },
+   {
+    "re": "drawer|sheet|safe area|edge swipe|\\bswipe|slide(s)? up|follow(s)? (your|the) finger|\\bBack (button|from|returns|stays|keeps)|one more Back|press(es)? Back|\\bmodal|app-like|like an iphone app|More menu",
+    "ids": [
+     "D08"
+    ]
+   },
+   {
+    "re": "skeleton",
+    "ids": [
+     "D09"
+    ]
+   },
+   {
+    "re": "crash|render boundary|error page|retry",
+    "ids": [
+     "D10"
+    ]
+   },
+   {
+    "re": "deep link|hash route|#/?pane=|address bar",
+    "ids": [
+     "D12"
+    ]
+   },
+   {
+    "re": "herdr window|follow its focus|alongside|follows herdr('s)? focus",
+    "ids": [
+     "D15"
+    ]
+   },
+   {
+    "re": "needs you|inbox",
+    "ids": [
+     "F03",
+     "K15"
+    ]
+   },
+   {
+    "re": "fade",
+    "ids": [
+     "D11"
+    ]
+   },
+   {
+    "re": "\\bpc\\b|\\bmachines?\\b|remote|host\\b|found herdr|discovery|herdr session",
+    "ids": [
+     "E01",
+     "E08"
+    ]
+   },
+   {
+    "re": "several pcs|other pcs|multi-?pc|another pc|across pcs|each pc|every pc|other machines",
+    "ids": [
+     "E03",
+     "E01"
+    ]
+   },
+   {
+    "re": "online|offline|switched off|reconnecting|cannot connect|can't connect|why .* (refused|failed|offline)|check now|no pc|not answering|says why",
+    "ids": [
+     "E02"
+    ]
+   },
+   {
+    "re": "\\blan\\b|https address|direct connection|same wi-fi|by its address|/api/machines/address|direct tab|direct on the same",
+    "ids": [
+     "E04"
+    ]
+   },
+   {
+    "re": "tailscale|tailnet|ts\\.net|100\\.x",
+    "ids": [
+     "E05",
+     "H10"
+    ]
+   },
+   {
+    "re": "\\bssh\\b|host key|fingerprint|openssh|windows pc|add pc|powershell|\\bsh\\b not there|ssh config",
+    "ids": [
+     "E06",
+     "J09"
+    ]
+   },
+   {
+    "re": "\\bbridge|runtime bundle|remote-v\\d+|install.* pc|update.* pc|setup.* pc|update bridge|compiled (server|binary)|sha-256|signed (binary|build|with)|server binary|one setup at a time|what runs on another pc|owner's",
+    "ids": [
+     "E07"
+    ]
+   },
+   {
+    "re": "hide|hidden|show .* pc|rename pc|remove pc|manage pc|reorder pcs|crossed-out eye|forget",
+    "ids": [
+     "E09",
+     "H11"
+    ]
+   },
+   {
+    "re": "\\bcpu\\b|memory|disk|\\bload\\b|pc load|machine-stats|status bar.* pc",
+    "ids": [
+     "E10",
+     "D14"
+    ]
+   },
+   {
+    "re": "route|trace|diagnostic|health|connection-diagnostics|4 seconds|no longer flashes",
+    "ids": [
+     "E11",
+     "E15",
+     "E14"
+    ]
+   },
+   {
+    "re": "pair|qr|pairing code|phone setup|phone address|compact pair|pairing window|six digits|number",
+    "ids": [
+     "E12",
+     "H03",
+     "H04"
+    ]
+   },
+   {
+    "re": "runtime|herdr-core|\\bhc\\b|move .* herdr-core|ovis_hc_bin|move everything|hc 0\\.1|herdr core",
+    "ids": [
+     "E13",
+     "E17"
+    ]
+   },
+   {
+    "re": "event stream|roster|backstop|reconnect grace|30-second|30 s|fewer round trips|(0\\.5 s|half a second) sooner",
+    "ids": [
+     "E14",
+     "C03"
+    ]
+   },
+   {
+    "re": "app name|web_app_name|app_name|two pcs on one phone",
+    "ids": [
+     "E16"
+    ]
+   },
+   {
+    "re": "fleet|machine profile|ovis_profile|ovis_preview|\\bovis add\\b|\\bovis\\b.*(login|link|join|approve)|bare `?ovis",
+    "ids": [
+     "J12"
+    ]
+   },
+   {
+    "re": "windows (x64|pc|server|sign-in|install)|install\\.ps1|win32",
+    "ids": [
+     "J09",
+     "J10"
+    ]
+   },
+   {
+    "re": "agents? (list|row|sidebar|order|group|section)|agent state|done dot|unread finish|waiting (agent|pane|for (input|you)|\\?)|\\? mark|run mark|breathes|status (mark|change|dot)|agentgroup|agent order|resting|workspace row.*state|roll(s)? up",
+    "ids": [
+     "F01",
+     "F02"
+    ]
+   },
+   {
+    "re": "approval|permission|\\ballow\\b|\\bdeny\\b|\\bapprove|prompt card|hooks?\\b|asks? (you|for)|waiting for (input|permission)",
+    "ids": [
+     "F04"
+    ]
+   },
+   {
+    "re": "\\bquestions?\\b|plan card|choose (an )?option|multi-step|queued questions|\\banswers?\\b (the|a|an|it|from|options?|questions?|cards?)|answer(s|ed)? (from|in|through) (the|its|their) (card|box|chat|composer)|ask_user|interaction-plan",
+    "ids": [
+     "F05"
+    ]
+   },
+   {
+    "re": "transcript|conversation|chat reads|native session|session file|rollout|jsonl|claude|codex|\\bomp\\b|\\bomo\\b|\\bpi\\b|gjc|opencode|copilot|gemini|antigravity|\\bagy\\b|grok|hermes|devin|kimi|kiro|letta|muse|\\bdsh\\b|ultracode|kilo|code mode|session (store|database)|skill activity",
+    "ids": [
+     "F06",
+     "F16"
+    ]
+   },
+   {
+    "re": "timeline|scroll (memory|position)|glide|keeps? (the end|your place|your reading)|back to the end|↓|follows? it every|new output while",
+    "ids": [
+     "F07"
+    ]
+   },
+   {
+    "re": "conversation search|find (old|earlier) (chat|conversation)|search.* conversation",
+    "ids": [
+     "F08"
+    ]
+   },
+   {
+    "re": "minimap",
+    "ids": [
+     "F09"
+    ]
+   },
+   {
+    "re": "markdown|code (block|highlight)|katex|mermaid|\\btables?\\b (in|render)|heading(s)? (down to|render)|equation|markdown outline|highlighted by (their|language)|math|dollar signs",
+    "ids": [
+     "F10",
+     "G05"
+    ]
+   },
+   {
+    "re": "lightbox|\\bzoom\\b|\\bpan\\b|image.*(open|viewer)|copy image|\\bdownload|thumbnail|pictures? (larger|show)",
+    "ids": [
+     "F11"
+    ]
+   },
+   {
+    "re": "copy.*(markdown|reply|answer|selection)|rich html|copying a chat",
+    "ids": [
+     "F12"
+    ]
+   },
+   {
+    "re": "work (block|row)|fold(s|ed|ing)? (under|into)|tool (call|row|output|id)|worked for|(call|tool|request|send).*fail|fail(ed|s) (call|tool|request|send)|error (row|output|message|heading)|command.*read as|what the agent said|descriptions? .*(tool|call)|\\bverb",
+    "ids": [
+     "F13"
+    ]
+   },
+   {
+    "re": "\\bplan\\b(?! (limits?|meters?|, limits))|todo|background[- ]task|\\bbg\\b|subagent|\\bdag\\b|workflows?|\\bgoal",
+    "ids": [
+     "F14",
+     "F15",
+     "F37"
+    ]
+   },
+   {
+    "re": "composer|message box|slash|/@|\\b@ menu|\\bmentions?\\b|skill|\\$ menu|commands? menu|terminal commands|terminal group|as data|command catalog",
+    "ids": [
+     "F16",
+     "F39"
+    ]
+   },
+   {
+    "re": "attach(es|ment)?|file.*(attach|upload)|heic|32 mb|8 mb|camera",
+    "ids": [
+     "F17"
+    ]
+   },
+   {
+    "re": "suggest(ion|s)? (chip|prompt)|placeholder",
+    "ids": [
+     "F18"
+    ]
+   },
+   {
+    "re": "quick replies|⚡",
+    "ids": [
+     "F19",
+     "K23"
+    ]
+   },
+   {
+    "re": "bubble|faded|sent waiting|own message|your own",
+    "ids": [
+     "F20"
+    ]
+   },
+   {
+    "re": "queued|pending|send now|next-turn|held message|auto-?send|schedules? a",
+    "ids": [
+     "F21"
+    ]
+   },
+   {
+    "re": "\\bstop\\b.*(button|turn|agent|escape|esc)|send/stop|steer|interrupt|\\bescape\\b|\\besc\\b",
+    "ids": [
+     "F22"
+    ]
+   },
+   {
+    "re": "comment",
+    "ids": [
+     "F23"
+    ]
+   },
+   {
+    "re": "btw|side conversation",
+    "ids": [
+     "F24"
+    ]
+   },
+   {
+    "re": "artifact|visualization|\\bgraph\\b|chart",
+    "ids": [
+     "F25"
+    ]
+   },
+   {
+    "re": "agent picker|launch mode|model/mode|effort|claudeLaunch|codexLaunch|first message",
+    "ids": [
+     "F26",
+     "F36",
+     "F38"
+    ]
+   },
+   {
+    "re": "catalog|install.*agent|agent.*(install|sign in|setup|settings)|not installed|version check|integrations?|agent versions",
+    "ids": [
+     "F27",
+     "I03"
+    ]
+   },
+   {
+    "re": "alerts?|notice|chime|sound|webhook|\\bpush\\b|notification|do not disturb|vapid",
+    "ids": [
+     "F28",
+     "F29",
+     "F30"
+    ]
+   },
+   {
+    "re": "\\busage\\b|quota|plan meters?|plan('s|) limits?|rate limits?|5-hour|weekly|monthly|reset|subscription|cliproxy|\\bhub\\b|opencode go|sign-in status",
+    "ids": [
+     "F31",
+     "F32",
+     "F33"
+    ]
+   },
+   {
+    "re": "voice|dictat|\\bmic\\b|speech|whisper|polish",
+    "ids": [
+     "F34"
+    ]
+   },
+   {
+    "re": "memory|notes? for (your|the) agents",
+    "ids": [
+     "F35"
+    ]
+   },
+   {
+    "re": "context (ring|left|window)|% left|k used|reasoning (effort|level)|xhigh|model pill|status line",
+    "ids": [
+     "F38",
+     "F33"
+    ]
+   },
+   {
+    "re": "read receipts?|\\bunread\\b|opens? .* in (every|one) browser|read state|acknowledg|(has|have|someone) read|\\bseen\\b|finished agent opened|finish.*(read|seen)",
+    "ids": [
+     "F41"
+    ]
+   },
+   {
+    "re": "teammate|team|child|acp|delegate|harness|helper|agent calls|another agent|asks another",
+    "ids": [
+     "F40",
+     "J13"
+    ]
+   },
+   {
+    "re": "fallback|picker|presses enter|press enter|menu appears",
+    "ids": [
+     "F04",
+     "F39"
+    ]
+   },
+   {
+    "re": "compact|compaction|/clear",
+    "ids": [
+     "F07",
+     "F39"
+    ]
+   },
+   {
+    "re": "chat (width|font)|wider|820|960",
+    "ids": [
+     "I06"
+    ]
+   },
+   {
+    "re": "what should .* do",
+    "ids": [
+     "F06"
+    ]
+   },
+   {
+    "re": "folder and branch strip|under the message box",
+    "ids": [
+     "D14"
+    ]
+   },
+   {
+    "re": "rewind",
+    "ids": [
+     "K19",
+     "F22"
+    ]
+   },
+   {
+    "re": "files? (dialog|list|browser|panel)|/api/fs|file viewer|\\bviewer|preview|text file|source|virtual|pdf|video|audio|html|run scripts|open in a new tab|raw file|page-media|markdown (file|document)|documents|edit(or)?|utf-8|overwrite|dock|popup|beside the pane|file panels|open this file|show source",
+    "ids": [
+     "G01",
+     "G03",
+     "G04",
+     "G05",
+     "G06",
+     "G07"
+    ]
+   },
+   {
+    "re": "\\bdiffs?\\b|changes list|changed files|git log|git show|\\brepo(sitory)?\\b|\\bpr\\b|pull request|\\bmerge",
+    "ids": [
+     "G08",
+     "G09",
+     "G10",
+     "G11"
+    ]
+   },
+   {
+    "re": "pull request|\\bpr\\b|merge",
+    "ids": [
+     "G11"
+    ]
+   },
+   {
+    "re": "\\bnote",
+    "ids": [
+     "G10"
+    ]
+   },
+   {
+    "re": "edit reads as|an edit",
+    "ids": [
+     "F13"
+    ]
+   },
+   {
+    "re": "sign in|sign-?in|github|google|\\bapple\\b|\\baccount\\b|hosted|app\\.ovis\\.sh|\\bmembers?\\b",
+    "ids": [
+     "H01",
+     "H11"
+    ]
+   },
+   {
+    "re": "my pcs|account('s|) pcs|pcs of (the|your) account|used last|opens? (the|a) pc by itself|hosts? app|other pcs of the account",
+    "ids": [
+     "H02"
+    ]
+   },
+   {
+    "re": "add (a |this )?pc|adding a (pc|pc to)|\\bpair|\\bqr\\b|pairing code|six digits|six-digit|\\bnumber\\b.*(compare|match|six|digits)|enroll|introduc",
+    "ids": [
+     "H03"
+    ]
+   },
+   {
+    "re": "approve|approval|not me|admission|new device|vouch|compare the number|asks? to join|\\bjoin\\b|witness",
+    "ids": [
+     "H04"
+    ]
+   },
+   {
+    "re": "device list|devices panel|my devices|remove .*device|revoke|forget|paired (devices|phones)|tagged",
+    "ids": [
+     "H05"
+    ]
+   },
+   {
+    "re": "signed list|\\binvite|pinned (pc|list)|pins? (a|the) (pc|list)|list.*pinned|gossip|migrate|list (add|join|remove)|sign out every",
+    "ids": [
+     "H06",
+     "U09"
+    ]
+   },
+   {
+    "re": "\\brelay\\b|regional",
+    "ids": [
+     "H07",
+     "H08"
+    ]
+   },
+   {
+    "re": "portal|guest|reverse proxy|lan over https|public https",
+    "ids": [
+     "H09"
+    ]
+   },
+   {
+    "re": "token|who gets in|csp|content-security|rate.?limit|strict|tailscale serve|binds|127\\.0\\.0\\.1|0\\.0\\.0\\.0|wildcard|exposure|\\bwatch(es|ing)?\\b|\\bdrive\\b|step 2",
+    "ids": [
+     "H10",
+     "B20"
+    ]
+   },
+   {
+    "re": "sign out|delete .*account|manage account|login method|delete the account",
+    "ids": [
+     "H11"
+    ]
+   },
+   {
+    "re": "pwa|install app|home screen|installed app",
+    "ids": [
+     "I01"
+    ]
+   },
+   {
+    "re": "service worker|sw\\.js|\\bcache|restore notice|cached shell",
+    "ids": [
+     "I02"
+    ]
+   },
+   {
+    "re": "settings (page|dialog|search|history|rows?|says|explains|lands|opens?|keeps|shows|has|is|are|holds|reads)|more settings|experimental|↺|preferences",
+    "ids": [
+     "I03"
+    ]
+   },
+   {
+    "re": "\\bi18n\\b|ui language|\\blanguage\\b.*(menu|browser|setting|dictionary|follows)|(menu|setting|browser).*\\blanguage\\b|translated|translation|turkish",
+    "ids": [
+     "I04"
+    ]
+   },
+   {
+    "re": "theme|palette|\\bdark\\b|\\blight\\b|colou?rs",
+    "ids": [
+     "I05"
+    ]
+   },
+   {
+    "re": "density|\\bfont\\b|interface|composer height|text size",
+    "ids": [
+     "I06"
+    ]
+   },
+   {
+    "re": "preferences? sync|synchroniz|between (your )?devices|shared (setting|preference)|\\bscope\\b",
+    "ids": [
+     "I07"
+    ]
+   },
+   {
+    "re": "setup guide|first[- ]start|first run|\\bhints?\\b|welcome",
+    "ids": [
+     "I08"
+    ]
+   },
+   {
+    "re": "what's new|release notes|\\bbeta\\b|update[sd]?\\b.*(install|ready|available|check)|checks? for an update|managed start|supervisor|roll(s|ed)? back",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "telemetry|anonymous|usage count|daily count",
+    "ids": [
+     "I10"
+    ]
+   },
+   {
+    "re": "brotli|gzip|code[- ]split|smaller|startup script|less data|payload|first script",
+    "ids": [
+     "I13"
+    ]
+   },
+   {
+    "re": "math|dollar signs|\\$\\.\\.\\.\\$",
+    "ids": [
+     "F10"
+    ]
+   },
+   {
+    "re": "wheel (scroll )?speed|terminalWheelSpeed",
+    "ids": [
+     "A24"
+    ]
+   },
+   {
+    "re": "key bar editor|reorder every mobile terminal key|register custom key combinations|custom key combinations",
+    "ids": [
+     "B02"
+    ]
+   },
+   {
+    "re": "opens? in the viewer|opens? (it|the file) (on|with) a (tap|click)|file path.*opens|a file (path|a tool call names)",
+    "ids": [
+     "G02"
+    ]
+   },
+   {
+    "re": "command sent from (the )?chat|what became of it",
+    "ids": [
+     "F39"
+    ]
+   },
+   {
+    "re": "hosted (relay )?app.*(console|overview)|compact console|app\\.ovis\\.sh.*(overview|pcs, devices)",
+    "ids": [
+     "J15"
+    ]
+   },
+   {
+    "re": "alt\\+enter|holds? a message until",
+    "ids": [
+     "F21"
+    ]
+   },
+   {
+    "re": "msix|ovis\\.exe|one-click",
+    "ids": [
+     "J01"
+    ]
+   },
+   {
+    "re": "lose[s]? its dot|quiet opened",
+    "ids": [
+     "K02"
+    ]
+   },
+   {
+    "re": "desktop|mac app|macos app|electron|tray|\\bnotariz",
+    "ids": [
+     "J01"
+    ]
+   },
+   {
+    "re": "iphone|\\bios\\b|android|apk|app store|google play|testflight|phone apps?",
+    "ids": [
+     "J02",
+     "J03"
+    ]
+   },
+   {
+    "re": "built-in browser|browser (tool|mcp|side panel|panel|tabs?)|agentBrowserTools|browserBlockedSites",
+    "ids": [
+     "J04",
+     "J05"
+    ]
+   },
+   {
+    "re": "link browser|reuseExternalLinkTab|which browser opens",
+    "ids": [
+     "J06"
+    ]
+   },
+   {
+    "re": "web panel|same-host|opens? in a panel",
+    "ids": [
+     "J07"
+    ]
+   },
+   {
+    "re": "ovis tui|terminal screen|\\btui\\b",
+    "ids": [
+     "J08"
+    ]
+   },
+   {
+    "re": "windows (x64|pc|server|sign-in|install)|install\\.ps1|win32|native windows",
+    "ids": [
+     "J09"
+    ]
+   },
+   {
+    "re": "installer|install\\.sh|\\bplugin\\b|bun scripts/plugin|one-line install",
+    "ids": [
+     "J10"
+    ]
+   },
+   {
+    "re": "pty host|rust|sidecar",
+    "ids": [
+     "J14"
+    ]
+   },
+   {
+    "re": "fleet|machine profile|ovis_profile|ovis_preview|\\bovis add\\b|\\bovis\\b.*(login|link|join|approve)|bare `?ovis",
+    "ids": [
+     "J12"
+    ]
+   }
+  ],
+  "summaries": [
+   {
+    "re": "following new messages as the list settles|reply at once after a silent network drop|follows a writing agent every second|tool you opened in place while the agent keeps working",
+    "ids": [
+     "F07"
+    ]
+   },
+   {
+    "re": "Two-line workspace rows put the workspace name first",
+    "ids": [
+     "I06",
+     "D13"
+    ]
+   },
+   {
+    "re": "joins text already typed in an agent's box",
+    "ids": [
+     "F16"
+    ]
+   },
+   {
+    "re": "Back closes what is open before it leaves the page|Back and Forward follow a pane after it is moved",
+    "ids": [
+     "D08",
+     "C13"
+    ]
+   },
+   {
+    "re": "Ctrl\\+Backspace in the terminal deletes the word",
+    "ids": [
+     "B08",
+     "B09"
+    ]
+   },
+   {
+    "re": "Settings → About switches to the Herdr app's terminals",
+    "ids": [
+     "E13"
+    ]
+   },
+   {
+    "re": "cursor moves again with arrow keys",
+    "ids": [
+     "A07"
+    ]
+   },
+   {
+    "re": "Typing sent just before a connection drops is kept",
+    "ids": [
+     "B10"
+    ]
+   },
+   {
+    "re": "open thinking or fold work by default",
+    "ids": [
+     "F13"
+    ]
+   },
+   {
+    "re": "pictures whole, up to the width",
+    "ids": [
+     "F11"
+    ]
+   },
+   {
+    "re": "setting changed just before a reload is no longer lost",
+    "ids": [
+     "I03"
+    ]
+   },
+   {
+    "re": "Settings → Agents shows each agent's version, accounts and limits",
+    "ids": [
+     "F27",
+     "I03"
+    ]
+   },
+   {
+    "re": "sent Chat message appears at once while the agent takes it|Send shows progress until the agent takes the message",
+    "ids": [
+     "F20",
+     "F22"
+    ]
+   },
+   {
+    "re": "Windows app updates recover",
+    "ids": [
+     "I09",
+     "J09"
+    ]
+   },
+   {
+    "re": "words and tools in the order it wrote them",
+    "ids": [
+     "F13",
+     "F06"
+    ]
+   },
+   {
+    "re": "terminal draws Korean at the right size",
+    "ids": [
+     "A11",
+     "B06"
+    ]
+   },
+   {
+    "re": "no longer hangs on .Starting herdr",
+    "ids": [
+     "J01"
+    ]
+   },
+   {
+    "re": "no longer types into a screen an agent has open",
+    "ids": [
+     "F04",
+     "F39"
+    ]
+   },
+   {
+    "re": "Backspace no longer skips a press after a Korean syllable",
+    "ids": [
+     "B06"
+    ]
+   },
+   {
+    "re": "touch control is now at least 44px",
+    "ids": [
+     "D11"
+    ]
+   },
+   {
+    "re": "non-Latin names open from the chat",
+    "ids": [
+     "G02"
+    ]
+   },
+   {
+    "re": "port is taken, herdr is away or settings can't be saved",
+    "ids": [
+     "I08",
+     "E02",
+     "D10"
+    ]
+   },
+   {
+    "re": "connection that keeps dropping no longer retries",
+    "ids": [
+     "E14"
+    ]
+   },
+   {
+    "re": "reopens on the pane you last saw",
+    "ids": [
+     "C22"
+    ]
+   },
+   {
+    "re": "lone pane's top right corner reaches the program",
+    "ids": [
+     "A16"
+    ]
+   },
+   {
+    "re": "served precompressed",
+    "ids": [
+     "I13"
+    ]
+   },
+   {
+    "re": "alone on a phone no longer draws its own ellipsis",
+    "ids": [
+     "D06"
+    ]
+   },
+   {
+    "re": "update line stays one row on a phone",
+    "ids": [
+     "I09"
+    ]
+   },
+   {
+    "re": "Changes made in herdr's own window show in the web at once",
+    "ids": [
+     "E14",
+     "D15"
+    ]
+   },
+   {
+    "re": "leaves the app gives the pane's size back",
+    "ids": [
+     "A22",
+     "A04"
+    ]
+   },
+   {
+    "re": "Typing never reaches a pane that another connection is using",
+    "ids": [
+     "A22",
+     "B20"
+    ]
+   },
+   {
+    "re": "Selecting chat code preserves its trailing newlines",
+    "ids": [
+     "F12"
+    ]
+   },
+   {
+    "re": "agent just started is listed as an agent's pane",
+    "ids": [
+     "F01"
+    ]
+   }
+  ]
+ },
+ "plugin": {
+  "actions": {
+   "start": [
+    "J10"
+   ],
+   "start-windows": [
+    "J10",
+    "J09"
+   ],
+   "stop": [
+    "J10"
+   ],
+   "stop-windows": [
+    "J10",
+    "J09"
+   ],
+   "status": [
+    "J10"
+   ],
+   "status-windows": [
+    "J10",
+    "J09"
+   ],
+   "phone": [
+    "E12"
+   ],
+   "phone-windows": [
+    "E12",
+    "J09"
+   ]
+  },
+  "panes": {
+   "phone": [
+    "E12"
+   ],
+   "phone-windows": [
+    "E12",
+    "J09"
+   ]
+  }
+ },
+ "crates": {
+  "acp-keeper": [
+   "J13"
+  ],
+  "ovis-tui": [
+   "J08"
+  ],
+  "pty-sidecar": [
+   "J14",
+   "A01"
+  ]
+ },
+ "design": {
+  "Palette": [
+   "I05"
+  ],
+  "Light terminal ANSI colours": [
+   "I05"
+  ],
+  "Themes": [
+   "I05"
+  ],
+  "Herdr theme pair notes": [
+   "I05"
+  ],
+  "Herdr dark-only theme notes": [
+   "I05"
+  ],
+  "Terminal theme": [
+   "I05"
+  ],
+  "Syntax highlighting": [
+   "F10",
+   "G03",
+   "I05"
+  ],
+  "File viewer": [
+   "I05",
+   "G03"
+  ],
+  "Notice tint": [
+   "I05",
+   "D11"
+  ],
+  "Rules": [
+   "I05",
+   "D11"
+  ],
+  "Scale": [
+   "I06"
+  ],
+  "Faces": [
+   "I06",
+   "A19"
+  ],
+  "Line breaking": [
+   "I06"
+  ],
+  "Settings": [
+   "I06"
+  ],
+  "Base unit": [
+   "D11"
+  ],
+  "Radii": [
+   "D11"
+  ],
+  "Sizes": [
+   "D11"
+  ],
+  "Focus and layers": [
+   "D11"
+  ],
+  "In-app alert": [
+   "F28"
+  ],
+  "Shell": [
+   "I06",
+   "I05"
+  ],
+  "Button (`.btn`, `.icon-button`)": [
+   "I06"
+  ],
+  "Segmented control (`.segmented`)": [
+   "I06",
+   "A02"
+  ],
+  "Keyboard hint (`.kbd`)": [
+   "B17"
+  ],
+  "Modal (`.modal*`)": [
+   "D08",
+   "I06"
+  ],
+  "Field (`.field`, `.input`, `.select`)": [
+   "I06"
+  ],
+  "Menu / popover (`.menu*`)": [
+   "C01",
+   "D08"
+  ],
+  "Badge (`.badge`)": [
+   "I06"
+  ],
+  "Pill (`.pill`)": [
+   "I06"
+  ],
+  "Sidebar roster row and footer": [
+   "C01",
+   "F01",
+   "E01"
+  ],
+  "Inbox mode (`.mode-inbox`, `.inbox-rail`, `.thread-title`, `.thread-top`)": [
+   "F03"
+  ],
+  "Plan meters (`.usage*`)": [
+   "F31"
+  ],
+  "PC load (`.machine-stats`)": [
+   "E10"
+  ],
+  "New workspace dialog": [
+   "C02",
+   "F26"
+  ],
+  "Tab strip and pane canvas": [
+   "C12",
+   "C06",
+   "D05"
+  ],
+  "Worktree dialog (`.worktree-modal`)": [
+   "C17"
+  ],
+  "Session history (`.session-modal`)": [
+   "C18"
+  ],
+  "Unsent text (`.unsent-modal`)": [
+   "B10"
+  ],
+  "Documents list (`.md-docs`)": [
+   "G05"
+  ],
+  "Changes list and diff viewer (`.repo-changes`, `.repo-diff*`)": [
+   "G08",
+   "G09"
+  ],
+  "Pull request (`.pull-request`)": [
+   "G11"
+  ],
+  "Browser side panel (`.browser-side-panel`)": [
+   "J04"
+  ],
+  "Header context and connection": [
+   "D06",
+   "D07",
+   "D14"
+  ],
+  "Chat turn (`.chat-turn`)": [
+   "F07",
+   "F10"
+  ],
+  "Work block (`.work-block`, `.work-row`)": [
+   "F13"
+  ],
+  "Plan (`.bg-tasks-plan`, `.bg-step`, `.plan-count`)": [
+   "F14"
+  ],
+  "Running background task detail (`.bg-task-open`, `.bg-agent-detail`)": [
+   "F15"
+  ],
+  "OMP side conversations (`.btw-menu`, `.btw-thread`)": [
+   "F24"
+  ],
+  "Background tasks ended (`.chat-task-results`)": [
+   "F15"
+  ],
+  "Prompt card (`.prompt-card`)": [
+   "F04",
+   "F05"
+  ],
+  "Composer (`.composer`)": [
+   "F16"
+  ],
+  "Comments on a reply (`.reply-comment*`, `.reply-comments*`)": [
+   "F23"
+  ],
+  "Voice input": [
+   "F34"
+  ],
+  "Command palette": [
+   "B18"
+  ],
+  "Conversation search (`.conversation-search`)": [
+   "F08"
+  ],
+  "Settings dialog": [
+   "I03"
+  ],
+  "Terminal host, key bar and drawer": [
+   "A01",
+   "A04",
+   "A05",
+   "B01",
+   "B03",
+   "B04",
+   "B05",
+   "B06",
+   "B08",
+   "D08"
+  ],
+  "Alerts health notice (`.update-notice.is-alerts`)": [
+   "F29",
+   "F30"
+  ],
+  "Desktop update line (`.update-notice.is-line`)": [
+   "I09",
+   "J01"
+  ],
+  "Setup guide (`.setup-*`)": [
+   "I08"
+  ],
+  "Token gate": [
+   "H10"
+  ],
+  "Relay shell (`.relay-shell*`)": [
+   "H07",
+   "J15"
+  ],
+  "Role (no control surface)": [
+   "B20",
+   "H10"
+  ],
+  "Timing": [
+   "D11"
+  ],
+  "Strategy": [
+   "D11"
+  ],
+  "Constraints": [
+   "D11",
+   "A23"
+  ],
+  "Windows remote startup": [
+   "J09"
+  ],
+  "Accepted debt": [
+   "D11",
+   "A23"
+  ]
+ },
+ "docs": {
+  "account-list.md": [
+   "H06"
+  ],
+  "account.md": [
+   "H01",
+   "H03",
+   "H04",
+   "H06"
+  ],
+  "agent-catalog.md": [
+   "F27"
+  ],
+  "agent-commands.md": [
+   "F39"
+  ],
+  "agy-chat.md": [
+   "F06"
+  ],
+  "app-updates.md": [
+   "I09"
+  ],
+  "brand/README.md": [
+   "J11"
+  ],
+  "chat-mode-audit.md": [
+   "F06"
+  ],
+  "chat-skill-activity.md": [
+   "F13",
+   "F16"
+  ],
+  "copilot-chat.md": [
+   "F06"
+  ],
+  "development.md": [
+   "DEV"
+  ],
+  "dsh.md": [
+   "F06"
+  ],
+  "foldable-testing.md": [
+   "D08",
+   "TEST"
+  ],
+  "guide.md": [
+   "B18"
+  ],
+  "grok-chat.md": [
+   "F06"
+  ],
+  "harness-contract.md": [
+   "J13"
+  ],
+  "harness-tool.md": [
+   "J13"
+  ],
+  "herdr-core-layout.md": [
+   "E17"
+  ],
+  "ios-home-screen-testing.md": [
+   "I01",
+   "TEST"
+  ],
+  "ios-ssh-plan.md": [
+   "J02",
+   "J03"
+  ],
+  "kiro.md": [
+   "F06"
+  ],
+  "muse-chat.md": [
+   "F05"
+  ],
+  "native-app.md": [
+   "J02",
+   "J03",
+   "J11"
+  ],
+  "performance-audit-2026-10-21.md": [
+   "F41",
+   "F07",
+   "I13"
+  ],
+  "plans/performance-evidence/TASK-SEEN-WRITER/README.md": [
+   "F41"
+  ],
+  "relay-mux-limits.md": [
+   "H07"
+  ],
+  "relay.md": [
+   "H07",
+   "H08"
+  ],
+  "remote-pcs-qa.md": [
+   "E06",
+   "E07"
+  ],
+  "remote-pcs.md": [
+   "E06",
+   "E07",
+   "J09"
+  ],
+  "runtime-move.md": [
+   "E13"
+  ],
+  "reviews/2026-09-22.md": [
+   "DEV"
+  ],
+  "ssh-from-phone.md": [
+   "J03"
+  ],
+  "terminal-flow-control.md": [
+   "A15",
+   "A01"
+  ],
+  "terminal-input.md": [
+   "B06",
+   "B08",
+   "B09",
+   "B21"
+  ],
+  "themes.md": [
+   "I05"
+  ],
+  "tui.md": [
+   "J08"
+  ],
+  "tui/clusters.md": [
+   "J08"
+  ],
+  "tui/decisions.md": [
+   "J08"
+  ],
+  "tui/parity.md": [
+   "J08"
+  ],
+  "tui/performance.md": [
+   "J08",
+   "A01"
+  ],
+  "tui/visual-parity.md": [
+   "J08"
+  ]
+ },
+ "fragments": {
+  "README.md": [
+   "DOCS"
+  ],
+  "beta-once-a-day.md": [
+   "DEV"
+  ],
+  "desktop-staging-preview.md": [
+   "J01"
+  ],
+  "ci-changed-paths-from-the-merge-commit.md": [
+   "CI"
+  ],
+  "ci-desktop-check-on-pull-requests.md": [
+   "CI"
+  ],
+  "ci-fewer-bundle-jobs-per-pr.md": [
+   "CI"
+  ],
+  "ci-machine-routing.md": [
+   "CI"
+  ],
+  "ci-remote-bundles-fewer-pr-runners.md": [
+   "CI"
+  ],
+  "ci-route-reads-jobs-once.md": [
+   "CI"
+  ],
+  "ci-server-only-skips-demo-scripts.md": [
+   "CI"
+  ],
+  "ci-skip-browser-jobs-out-of-reach.md": [
+   "CI"
+  ],
+  "ci-skip-server-jobs-client-only.md": [
+   "CI"
+  ],
+  "ci-windows-draft-stays-hosted.md": [
+   "CI"
+  ],
+  "main-red-test-races.md": [
+   "TEST"
+  ],
+  "touch-reorder-demo-turn.md": [
+   "TEST"
+  ],
+  "tui-job-test-cleanup.md": [
+   "TEST"
+  ],
+  "account-service-fake-list-routes.md": [
+   "TEST"
+  ],
+  "account-service-fake-list-s2.md": [
+   "TEST"
+  ],
+  "account-service-fake-plain-invite-post.md": [
+   "TEST"
+  ],
+  "tui-fg-after-stop.md": [
+   "J08"
+  ],
+  "tui-last-pane-conflict.md": [
+   "J08"
+  ],
+  "tui-launch-targets.md": [
+   "J08"
+  ],
+  "site-download-version.md": [
+   "J11"
+  ],
+  "site-usage-counts-faq.md": [
+   "I10",
+   "J11"
+  ],
+  "telemetry-agent-origin-copy.md": [
+   "I10"
+  ],
+  "telemetry-agent-origin.md": [
+   "I10"
+  ],
+  "mic-default-off.md": [
+   "F34"
+  ],
+  "composer-label-floor-rounding.md": [
+   "F16",
+   "F38"
+  ],
+  "composer-reconnect-submit.md": [
+   "F16",
+   "F20"
+  ],
+  "chat-bubble-contrast.md": [
+   "F20",
+   "U20"
+  ],
+  "chat-not-redrawn-for-other-panes.md": [
+   "F07"
+  ],
+  "chat-palette-live-controls.md": [
+   "F39",
+   "F16"
+  ],
+  "chat-reading-position.md": [
+   "U04"
+  ],
+  "chat-stop-turn.md": [
+   "F22",
+   "U20"
+  ],
+  "chat-design-pass-followups.md": [
+   "F04"
+  ],
+  "claude-pane-default-store.md": [
+   "F06"
+  ],
+  "claude-code-mode.md": [
+   "F06"
+  ],
+  "claude-command-result-hooks.md": [
+   "U06",
+   "F39"
+  ],
+  "claude-hook-approval-card.md": [
+   "U06"
+  ],
+  "claude-hook-widen.md": [
+   "U06"
+  ],
+  "claude-permission-hook.md": [
+   "U06"
+  ],
+  "claude-permission-mode-chip.md": [
+   "F38"
+  ],
+  "claude-rest-under-teammates.md": [
+   "F21",
+   "F40"
+  ],
+  "claude-stop-notice.md": [
+   "F22"
+  ],
+  "claude-ask-child.md": [
+   "U05"
+  ],
+  "codex-app-server-approvals.md": [
+   "U06"
+  ],
+  "codex-commands-as-data.md": [
+   "U06",
+   "F39"
+  ],
+  "codex-copilot-children.md": [
+   "U05"
+  ],
+  "codex-live-rendered-binding.md": [
+   "F06"
+  ],
+  "codex-picker-stale-chat.md": [
+   "F06"
+  ],
+  "codex-question-data-answer.md": [
+   "U06"
+  ],
+  "codex-server-status.md": [
+   "F38"
+  ],
+  "copilot-pruned-marker.md": [
+   "F06"
+  ],
+  "copilot-ui-server-protocol-4.md": [
+   "F06"
+  ],
+  "acp-agent-settings.md": [
+   "U05"
+  ],
+  "acp-child-chat.md": [
+   "U05"
+  ],
+  "acp-child-start-race.md": [
+   "U05"
+  ],
+  "acp-keeper-installs.md": [
+   "U05"
+  ],
+  "acp-keeper-server.md": [
+   "U05"
+  ],
+  "delegated-child-default-mode.md": [
+   "U05"
+  ],
+  "delegated-child-questions.md": [
+   "U05"
+  ],
+  "delegated-session-version.md": [
+   "U05"
+  ],
+  "delegation-defaults-on.md": [
+   "U05"
+  ],
+  "delegation-stop-after-grant-change.md": [
+   "U05"
+  ],
+  "hc-pane-delegation.md": [
+   "U05"
+  ],
+  "local-harness-tool.md": [
+   "U05"
+  ],
+  "agent-tool-hc-pane.md": [
+   "U05"
+  ],
+  "omo-pi-agent-tool.md": [
+   "U05"
+  ],
+  "agy-child.md": [
+   "U05"
+  ],
+  "sidebar-helper-stays-with-parent.md": [
+   "U05"
+  ],
+  "agy-background-tasks-followups.md": [
+   "F15"
+  ],
+  "agy-chat-followups.md": [
+   "F05"
+  ],
+  "agy-locked-keyring.md": [
+   "F31"
+  ],
+  "agy-long-session-chat.md": [
+   "F06"
+  ],
+  "agy-model-and-tool-output.md": [
+   "F38"
+  ],
+  "agy-plan-review-at-rest.md": [
+   "F04"
+  ],
+  "agy-send-now.md": [
+   "F21"
+  ],
+  "kimi-windows-chat.md": [
+   "F06"
+  ],
+  "letta-approval-rest.md": [
+   "F04"
+  ],
+  "lab-draft-guard.md": [
+   "F16"
+  ],
+  "large-codex-edit-summary.md": [
+   "F13"
+  ],
+  "omo-answer-frame-chat.md": [
+   "F05"
+  ],
+  "omo-effort-as-data.md": [
+   "U06",
+   "F36"
+  ],
+  "omo-retry-not-done.md": [
+   "F01"
+  ],
+  "omo-session-file-cap.md": [
+   "F06"
+  ],
+  "opencode-commands-as-data.md": [
+   "U06",
+   "F39"
+  ],
+  "opencode-label-persistence.md": [
+   "E13"
+  ],
+  "opencode-oauth-sign-in.md": [
+   "F31"
+  ],
+  "opencode-permission-card.md": [
+   "U06"
+  ],
+  "opencode-permission-wake.md": [
+   "U06"
+  ],
+  "opencode-result-events.md": [
+   "U06"
+  ],
+  "opencode-split-assistant-parts.md": [
+   "F06"
+  ],
+  "omp-approval-hook.md": [
+   "U06"
+  ],
+  "pi-omo-approval-hooks.md": [
+   "U06"
+  ],
+  "pi-pasted-tabs.md": [
+   "F16"
+  ],
+  "pi-receipt-next-record.md": [
+   "F20"
+  ],
+  "pi-working-draft.md": [
+   "F16"
+  ],
+  "pending-pi-session.md": [
+   "F21"
+  ],
+  "gjc-ask-card-markdown.md": [
+   "F05"
+  ],
+  "approval-card-command-from-database.md": [
+   "F04"
+  ],
+  "approval-card-command-from-record.md": [
+   "F04"
+  ],
+  "approval-card-refusal-keys.md": [
+   "F04"
+  ],
+  "approval-hub.md": [
+   "U06"
+  ],
+  "fallback-send-picker.md": [
+   "F04"
+  ],
+  "herdr-core-alternate-paint.md": [
+   "U11"
+  ],
+  "herdr-core-attach-paint-frame.md": [
+   "U11"
+  ],
+  "herdr-core-machine-worktree-nesting.md": [
+   "C16"
+  ],
+  "herdr-core-tab-number-label.md": [
+   "C08"
+  ],
+  "worktree-delete-confirmed-checkout.md": [
+   "C17"
+  ],
+  "pane-size-after-late-health.md": [
+   "U12"
+  ],
+  "terminal-switch-lands-at-bottom.md": [
+   "U12"
+  ],
+  "replay-buffer-cpu.md": [
+   "U13"
+  ],
+  "slow-phone-wide-text-burst.md": [
+   "U13",
+   "A15"
+  ],
+  "relay-large-upload-chunks.md": [
+   "H07"
+  ],
+  "preserve-textarea-drafts.md": [
+   "U14"
+  ],
+  "pty-node-probe-cold-start.md": [
+   "A25"
+  ],
+  "attach-failure-reason.md": [
+   "U20"
+  ],
+  "heic-photo-as-jpeg.md": [
+   "U20"
+  ],
+  "uncertain-message-copy-dismiss.md": [
+   "F20"
+  ],
+  "moved-question-alert.md": [
+   "F28"
+  ],
+  "inbox-summary-starvation.md": [
+   "F03"
+  ],
+  "palette-recent-limit.md": [
+   "U17"
+  ],
+  "setup-row-checklist.md": [
+   "U03"
+  ],
+  "sidebar-inbox-entry.md": [
+   "U02"
+  ],
+  "sidebar-compact-row-overlays.md": [
+   "C01"
+  ],
+  "queued-workspace-recovery.md": [
+   "C11"
+  ],
+  "tab-workspace-drag.md": [
+   "U19",
+   "C21"
+  ],
+  "tab-switch-keeps-chat-scroll.md": [
+   "U04"
+  ],
+  "split-browser-tabs.md": [
+   "J04"
+  ],
+  "phone-pane-pick-keeps-typing.md": [
+   "D08"
+  ],
+  "phone-sheet-unheard-back.md": [
+   "D08"
+  ],
+  "touch-drag-throttle.md": [
+   "C11"
+  ],
+  "route-mark-direct-tailscale.md": [
+   "E11",
+   "D07"
+  ],
+  "relay-reconnect-says-why.md": [
+   "E02",
+   "U10"
+  ],
+  "relay-refusal-pages.md": [
+   "H04"
+  ],
+  "relay-resume-reconnect.md": [
+   "E14"
+  ],
+  "relay-resume-reconnecting.md": [
+   "E14"
+  ],
+  "relay-session-carrier-lost.md": [
+   "H07"
+  ],
+  "relay-stays-on-relay.md": [
+   "U10"
+  ],
+  "relay-device-account-pcs.md": [
+   "H02",
+   "U09"
+  ],
+  "seen-repair.md": [
+   "F41"
+  ],
+  "settings-memory.md": [
+   "F35",
+   "U18"
+  ],
+  "settings-stays-after-sign-in.md": [
+   "I03"
+  ],
+  "connect-dialog-scroll.md": [
+   "E04",
+   "U01"
+  ],
+  "connect-screen-device-pass.md": [
+   "U16"
+  ],
+  "connect-ssh-tab-tidy.md": [
+   "U01"
+  ],
+  "connect-tabs-ssh.md": [
+   "U01",
+   "K28",
+   "U01",
+   "K28"
+  ],
+  "add-connection-phone-qr.md": [
+   "U01"
+  ],
+  "control-page-fold.md": [
+   "U09"
+  ],
+  "my-pcs-offline-and-long-names.md": [
+   "U16"
+  ],
+  "my-pcs-one-row-per-pc.md": [
+   "U16"
+  ],
+  "my-pcs-why-no-forget.md": [
+   "U16"
+  ],
+  "one-connect-screen.md": [
+   "U01"
+  ],
+  "one-connect-screen-desktop.md": [
+   "U01"
+  ],
+  "hosted-first-screen.md": [
+   "U01"
+  ],
+  "hosted-render-host.md": [
+   "G04"
+  ],
+  "hosted-ssh-handoff.md": [
+   "U01"
+  ],
+  "shell-any-pc.md": [
+   "H02"
+  ],
+  "first-phone-pc-approve.md": [
+   "H04"
+  ],
+  "new-pc-opens-on-press.md": [
+   "H03"
+  ],
+  "new-pc-press-join-on-phone.md": [
+   "H03"
+  ],
+  "confirm-pc-list-refresh.md": [
+   "U09"
+  ],
+  "confirm-unconfirmed-pc.md": [
+   "H03"
+  ],
+  "invite-screen-reachable.md": [
+   "U09"
+  ],
+  "deny-join-request.md": [
+   "H04"
+  ],
+  "join-invite-no-approve-hint.md": [
+   "U09"
+  ],
+  "join-invite-not-in-list.md": [
+   "U09"
+  ],
+  "join-notice-waits.md": [
+   "H04"
+  ],
+  "join-service-away-words.md": [
+   "H04"
+  ],
+  "account-device-roster-read.md": [
+   "H02"
+  ],
+  "account-joined-devices-listed.md": [
+   "H05"
+  ],
+  "account-list-add-pc.md": [
+   "U09"
+  ],
+  "account-list-allow-device.md": [
+   "U09"
+  ],
+  "account-list-device-pcs.md": [
+   "U09"
+  ],
+  "account-list-gossip-alarm.md": [
+   "U09"
+  ],
+  "account-list-invite-pc.md": [
+   "U09"
+  ],
+  "account-list-join-pinned-pc.md": [
+   "U09"
+  ],
+  "account-list-migrate-app.md": [
+   "U09"
+  ],
+  "account-list-migrate-pc.md": [
+   "U09"
+  ],
+  "account-list-pc-allow.md": [
+   "U09"
+  ],
+  "account-list-pc-join-window.md": [
+   "U09"
+  ],
+  "account-list-pc-join.md": [
+   "U09"
+  ],
+  "account-list-pc-peer-read.md": [
+   "U09"
+  ],
+  "account-list-pc-pinned.md": [
+   "U09"
+  ],
+  "account-list-pc-shadow.md": [
+   "U09"
+  ],
+  "account-list-remove-devices.md": [
+   "U09"
+  ],
+  "account-manage-list-pc-remove.md": [
+   "U09"
+  ],
+  "account-manage-unposted-pc-words.md": [
+   "U09"
+  ],
+  "account-pc-row-words.md": [
+   "U09"
+  ],
+  "account-pc-unreachable.md": [
+   "E02"
+  ],
+  "account-witness-record.md": [
+   "U09"
+  ],
+  "allow-after-rate-limit.md": [
+   "H10"
+  ],
+  "allow-card-pc-name.md": [
+   "H04"
+  ],
+  "approve-account-join-terminal.md": [
+   "U09"
+  ],
+  "approve-older-app-join.md": [
+   "U09"
+  ],
+  "approve-prompt-typed-number.md": [
+   "U09"
+  ],
+  "add-list-step-first.md": [
+   "U09"
+  ],
+  "carried-device-forgets-list-copy.md": [
+   "U09"
+  ],
+  "every-pc-lists-the-account.md": [
+   "U09"
+  ],
+  "foreign-folder-step2-off.md": [
+   "H06"
+  ],
+  "list-device-names-on-pc.md": [
+   "U09"
+  ],
+  "list-join-not-signer.md": [
+   "U09"
+  ],
+  "moved-account-pc-words.md": [
+   "U09"
+  ],
+  "new-device-notice-name.md": [
+   "H04"
+  ],
+  "not-me-account-number.md": [
+   "U09"
+  ],
+  "not-me-refusal-wording.md": [
+   "U09"
+  ],
+  "ovis-add-press-add.md": [
+   "U09"
+  ],
+  "ovis-approve-first-join.md": [
+   "U09"
+  ],
+  "ovis-command-line.md": [
+   "U07"
+  ],
+  "ovis-join-invite.md": [
+   "U09"
+  ],
+  "own-window-list-add.md": [
+   "U09"
+  ],
+  "pc-add-key-proof.md": [
+   "U09"
+  ],
+  "phone-join-requests.md": [
+   "H04"
+  ],
+  "phone-tailscale-ssh.md": [
+   "U08"
+  ],
+  "relay-tab-pc-list.md": [
+   "U01"
+  ],
+  "removed-pc-leaves-account.md": [
+   "U09"
+  ],
+  "sign-out-every-device.md": [
+   "U09"
+  ],
+  "sign-out-every-device-words.md": [
+   "U09"
+  ],
+  "ssh-add-by-signed-list.md": [
+   "U09"
+  ],
+  "ssh-add-list-words.md": [
+   "U09"
+  ],
+  "ssh-add-sign-in-first.md": [
+   "U09"
+  ],
+  "ssh-add-to-account.md": [
+   "U09"
+  ],
+  "ssh-add-turns-relay-on.md": [
+   "U09"
+  ],
+  "tailscale-one-press.md": [
+   "E05"
+  ],
+  "vouched-pc-member-tap.md": [
+   "U09"
+  ],
+  "own-terminal-screen.md": [
+   "U07",
+   "U07",
+   "K27"
+  ],
+  "bare-ovis-opens-screen.md": [
+   "U07"
+  ],
+  "desktop-ovis-command.md": [
+   "U15"
+  ],
+  "desktop-about-update-check.md": [
+   "J01",
+   "U15"
+  ],
+  "android-app-carries-the-shell.md": [
+   "U08"
+  ],
+  "app-bundled-client.md": [
+   "U08"
+  ],
+  "app-device-pass-fixes.md": [
+   "U08"
+  ],
+  "app-hosted-connect-screen.md": [
+   "U01",
+   "U08"
+  ],
+  "app-own-page-offline-screen.md": [
+   "U08"
+  ],
+  "ios-app-shell-inside-the-app.md": [
+   "U08"
+  ],
+  "ios-phone-ssh.md": [
+   "U08"
+  ],
+  "ios-status-bar-follows-page.md": [
+   "I05"
+  ],
+  "phone-first-screen.md": [
+   "U01"
+  ],
+  "android-ssh-pem-passphrase.md": [
+   "U08"
+  ],
+  "more-connect-pc-bounce.md": [
+   "U01"
+  ],
+  "more-connect-pc-over-peek.md": [
+   "U01"
+  ],
+  "hub-hide-disabled-accounts.md": [
+   "F32"
+  ],
+  "grok-minimal-confirmation.md": [
+   "F21"
+  ],
+  "device-pass-r14-client.md": [
+   "H03",
+   "U09"
+  ],
+  "unknown-key-catching-up.md": [
+   "H04",
+   "U09"
+  ]
+ },
+ "lib": {
+  "accountQrWatch.ts": [
+   "H03",
+   "E12"
+  ],
+  "addConnectionRequest.ts": [
+   "E04",
+   "H03"
+  ],
+  "adjacentTarget.ts": [
+   "C10"
+  ],
+  "api-request-id.ts": [
+   "E15"
+  ],
+  "api.ts": [
+   "F05",
+   "H03",
+   "F17",
+   "E14"
+  ],
+  "lastViewedPane.ts": [
+   "C22"
+  ],
+  "paneFind.ts": [
+   "A13"
+  ],
+  "phone.ts": [
+   "E12"
+  ],
+  "receiptResume.ts": [
+   "F41"
+  ],
+  "relay.ts": [
+   "H07"
+  ],
+  "sendUserFile.ts": [
+   "F17"
+  ],
+  "shellMode.ts": [
+   "B21"
+  ],
+  "sourceTheme.ts": [
+   "I05",
+   "G03"
+  ],
+  "touchReorder.ts": [
+   "C11"
+  ],
+  "useAddressBar.ts": [
+   "D12"
+  ],
+  "useAlertSignals.ts": [
+   "F28"
+  ],
+  "useComposerSends.ts": [
+   "B09",
+   "F16"
+  ],
+  "useNotifications.ts": [
+   "F28",
+   "F30"
+  ],
+  "useOffline.ts": [
+   "E14",
+   "D07"
+  ],
+  "useRelay.ts": [
+   "H07"
+  ],
+  "useWebPanel.ts": [
+   "J07"
+  ],
+  "useWorktreeBranches.ts": [
+   "C17"
+  ],
+  "webPanel.ts": [
+   "J07"
+  ],
+  "chatMinimap.ts": [
+   "F09"
+  ],
+  "relay/shell.tsx": [
+   "J15"
+  ],
+  "herdrMachineCatalog.ts": [
+   "INTERNAL"
+  ]
+ },
+ "server": {
+  "account-add-channel.ts": [
+   "H03"
+  ],
+  "entries.ts": [
+   "J10",
+   "I09"
+  ],
+  "herdr-ui.ts": [
+   "D15"
+  ],
+  "herdr-update.ts": [
+   "I09"
+  ],
+  "outcome.ts": [
+   "F04"
+  ],
+  "plan-routes.ts": [
+   "F14"
+  ],
+  "portal.ts": [
+   "H09"
+  ],
+  "relay-pc.ts": [
+   "H07",
+   "E01"
+  ],
+  "runtime-move-lock.ts": [
+   "E13"
+  ],
+  "runtime-move-run.ts": [
+   "E13"
+  ],
+  "runtime-move-service.ts": [
+   "E13"
+  ],
+  "runtime-move.ts": [
+   "E13"
+  ],
+  "skill-ignore.ts": [
+   "F16"
+  ],
+  "start-screen.ts": [
+   "F06",
+   "F38"
+  ],
+  "tasks-routes.ts": [
+   "F15"
+  ]
+ },
+ "others": {
+  "shared/askQuestions.ts": [
+   "F05"
+  ],
+  "shared/attachments.ts": [
+   "F17"
+  ],
+  "shared/attention.ts": [
+   "F01",
+   "F02",
+   "F03"
+  ],
+  "shared/browser-broker.ts": [
+   "J04",
+   "J05"
+  ],
+  "shared/browser-policy.ts": [
+   "J04"
+  ],
+  "shared/browser-tools.ts": [
+   "J05"
+  ],
+  "shared/card-text.ts": [
+   "F04"
+  ],
+  "shared/compact-agents.ts": [
+   "F22",
+   "F39"
+  ],
+  "shared/directories.ts": [
+   "C04"
+  ],
+  "shared/edit-output.ts": [
+   "F13"
+  ],
+  "shared/find.ts": [
+   "A13"
+  ],
+  "shared/herdr-api.generated.ts": [
+   "E08"
+  ],
+  "shared/herdr-keys.ts": [
+   "B16"
+  ],
+  "shared/integrations.ts": [
+   "F27"
+  ],
+  "shared/labels.ts": [
+   "C08"
+  ],
+  "shared/launch-rules.ts": [
+   "F26"
+  ],
+  "shared/lookbehind.ts": [
+   "INTERNAL"
+  ],
+  "shared/loopback-origin.ts": [
+   "H10"
+  ],
+  "shared/pane-layout.ts": [
+   "C06",
+   "E17"
+  ],
+  "shared/pane-summary.ts": [
+   "F06",
+   "F13"
+  ],
+  "shared/pane-title.ts": [
+   "C08"
+  ],
+  "shared/pane-tokens.ts": [
+   "C08"
+  ],
+  "shared/patch.ts": [
+   "F13"
+  ],
+  "shared/protocol.ts": [
+   "INTERNAL"
+  ],
+  "shared/receipt-resume.ts": [
+   "F41"
+  ],
+  "shared/runtime-move.ts": [
+   "E13"
+  ],
+  "shared/session-history.ts": [
+   "C18"
+  ],
+  "shared/submit-outcome.ts": [
+   "F20"
+  ],
+  "shared/supported-agents.ts": [
+   "F06",
+   "F27"
+  ],
+  "shared/system.ts": [
+   "E15"
+  ],
+  "shared/tasks.ts": [
+   "F15"
+  ],
+  "shared/user-fonts.ts": [
+   "A19",
+   "I06"
+  ],
+  "shared/web-policy.ts": [
+   "J04",
+   "J07"
+  ],
+  "shared/workspace-lifecycle.ts": [
+   "C11",
+   "C09"
+  ]
+ },
+ "api": {
+  "agent.db": [
+   "F06"
+  ],
+  "agent.get": [
+   "F01"
+  ],
+  "agent.prompt": [
+   "F16",
+   "B09"
+  ],
+  "agent.rename": [
+   "C08",
+   "F01"
+  ],
+  "agent.start": [
+   "F26"
+  ],
+  "doc.get": [
+   "E17"
+  ],
+  "doc.set": [
+   "E17"
+  ],
+  "hc.tar": [
+   "E07"
+  ],
+  "layout.set_split_ratio": [
+   "C07",
+   "E17"
+  ],
+  "layout.updated": [
+   "E14",
+   "C07"
+  ],
+  "machine.exec": [
+   "E07"
+  ],
+  "machine.list": [
+   "E01"
+  ],
+  "machine.local": [
+   "E01"
+  ],
+  "machine.remote": [
+   "E01"
+  ],
+  "pane.agent_status_changed": [
+   "F01"
+  ],
+  "pane.clear": [
+   "A15"
+  ],
+  "pane.close": [
+   "C09"
+  ],
+  "pane.closed": [
+   "C09",
+   "E14"
+  ],
+  "pane.copy_motion": [
+   "B11"
+  ],
+  "pane.copy_search": [
+   "A13",
+   "B11"
+  ],
+  "pane.created": [
+   "E14",
+   "C03"
+  ],
+  "pane.exited": [
+   "F28",
+   "C09"
+  ],
+  "pane.focus": [
+   "C10",
+   "D15"
+  ],
+  "pane.focused": [
+   "D15",
+   "C10"
+  ],
+  "pane.get": [
+   "C01"
+  ],
+  "pane.move": [
+   "C13"
+  ],
+  "pane.moved": [
+   "C13",
+   "E14"
+  ],
+  "pane.output_matched": [
+   "F04"
+  ],
+  "pane.process_info": [
+   "F15"
+  ],
+  "pane.read": [
+   "A01",
+   "A15"
+  ],
+  "pane.rename": [
+   "C08"
+  ],
+  "pane.resize": [
+   "C07",
+   "E17"
+  ],
+  "pane.scroll": [
+   "A12"
+  ],
+  "pane.send_keys": [
+   "B03",
+   "B09"
+  ],
+  "pane.send_text": [
+   "B09"
+  ],
+  "pane.split": [
+   "C06"
+  ],
+  "pane.swap": [
+   "C14"
+  ],
+  "pane.updated": [
+   "E14"
+  ],
+  "pane.zoom": [
+   "C14"
+  ],
+  "server.agent_manifests": [
+   "F16"
+  ],
+  "server.status": [
+   "E15"
+  ],
+  "session.binary_asset": [
+   "F11"
+  ],
+  "session.created": [
+   "E14"
+  ],
+  "session.end": [
+   "C09"
+  ],
+  "session.jsonl": [
+   "F06"
+  ],
+  "session.lifecycle": [
+   "F01",
+   "F15"
+  ],
+  "session.lock": [
+   "C15"
+  ],
+  "session.model_change": [
+   "F38"
+  ],
+  "session.resume": [
+   "C18"
+  ],
+  "session.resumed": [
+   "C18",
+   "E14"
+  ],
+  "session.snapshot": [
+   "E14"
+  ],
+  "session.start": [
+   "C02"
+  ],
+  "session.started": [
+   "E14"
+  ],
+  "session.task_complete": [
+   "F15",
+   "F28"
+  ],
+  "session.updated": [
+   "F01",
+   "E14"
+  ],
+  "tab.close": [
+   "C09"
+  ],
+  "tab.closed": [
+   "C09",
+   "E14"
+  ],
+  "tab.create": [
+   "C03",
+   "C21"
+  ],
+  "tab.created": [
+   "E14"
+  ],
+  "tab.move": [
+   "C12",
+   "C21"
+  ],
+  "tab.moved": [
+   "C12",
+   "C21"
+  ],
+  "tab.rename": [
+   "C08"
+  ],
+  "tab.renamed": [
+   "C08",
+   "E14"
+  ],
+  "terminal.attach": [
+   "A01"
+  ],
+  "terminal.closed": [
+   "C09",
+   "F28"
+  ],
+  "terminal.frame": [
+   "A06",
+   "A07"
+  ],
+  "terminal.get": [
+   "A01"
+  ],
+  "terminal.keys": [
+   "B09"
+  ],
+  "terminal.kill": [
+   "C09"
+  ],
+  "terminal.label": [
+   "E17",
+   "C08"
+  ],
+  "terminal.list": [
+   "E01"
+  ],
+  "terminal.read": [
+   "A25"
+  ],
+  "terminal.rm": [
+   "C09"
+  ],
+  "terminal.run": [
+   "C02"
+  ],
+  "terminal.send": [
+   "B09"
+  ],
+  "workspace.close": [
+   "C09"
+  ],
+  "workspace.closed": [
+   "C09",
+   "E14"
+  ],
+  "workspace.create": [
+   "C02"
+  ],
+  "workspace.created": [
+   "E14"
+  ],
+  "workspace.metadata_updated": [
+   "E14"
+  ],
+  "workspace.move": [
+   "C11"
+  ],
+  "workspace.moved": [
+   "C11",
+   "E14"
+  ],
+  "workspace.rename": [
+   "C08"
+  ],
+  "workspace.renamed": [
+   "C08",
+   "E14"
+  ],
+  "workspace.reordered": [
+   "C11"
+  ],
+  "workspace.updated": [
+   "E14"
+  ],
+  "worktree.create": [
+   "C17"
+  ],
+  "worktree.create_checked": [
+   "C17"
+  ],
+  "worktree.created": [
+   "C17",
+   "E14"
+  ],
+  "worktree.list": [
+   "C16",
+   "C17"
+  ],
+  "worktree.open": [
+   "C17"
+  ],
+  "worktree.opened": [
+   "C17"
+  ],
+  "worktree.remove": [
+   "C17"
+  ],
+  "worktree.remove_checked": [
+   "C17"
+  ],
+  "worktree.removed": [
+   "C17",
+   "E14"
+  ]
+ },
+ "env": {
+  "OVIS_ACCOUNT_OPENS_ALL": [
+   "H02"
+  ],
+  "OVIS_ACCOUNT_PROVIDERS": [
+   "H01"
+  ],
+  "OVIS_ACCOUNT_SERVICE_URL": [
+   "H01"
+  ],
+  "OVIS_ACP_KEEPER_BIN": [
+   "J13"
+  ],
+  "OVIS_AGENT_LAUNCH_LABEL": [
+   "J13"
+  ],
+  "OVIS_AGENT_SOCKET": [
+   "J13"
+  ],
+  "OVIS_AGENT_TOKEN_FILE": [
+   "J13"
+  ],
+  "OVIS_ALLOW_LIVE_HERDR": [
+   "E13"
+  ],
+  "OVIS_APP_NAME": [
+   "E16"
+  ],
+  "OVIS_APP_URL": [
+   "J10"
+  ],
+  "OVIS_ASSETS": [
+   "J10"
+  ],
+  "OVIS_AUTO_UPDATE": [
+   "I09"
+  ],
+  "OVIS_BOOT_ID": [
+   "E15"
+  ],
+  "OVIS_BUNDLE_MANIFEST": [
+   "E07"
+  ],
+  "OVIS_CI_NETWORK_BLOCK": [
+   "CI"
+  ],
+  "OVIS_CLI_NAME": [
+   "J01"
+  ],
+  "OVIS_COMMAND": [
+   "J01"
+  ],
+  "OVIS_CSP": [
+   "H10"
+  ],
+  "OVIS_DESKTOP_APP": [
+   "J01"
+  ],
+  "OVIS_DESKTOP_COMMAND": [
+   "J01"
+  ],
+  "OVIS_DESKTOP_COMMAND_RECORD": [
+   "J01"
+  ],
+  "OVIS_FROM_SOURCE": [
+   "J10"
+  ],
+  "OVIS_HC_BIN": [
+   "E13"
+  ],
+  "OVIS_HC_BIN_BUNDLED": [
+   "E13"
+  ],
+  "OVIS_HC_ENV": [
+   "E13"
+  ],
+  "OVIS_HC_MACHINE": [
+   "J12"
+  ],
+  "OVIS_HC_MACHINE_ID": [
+   "J12"
+  ],
+  "OVIS_HC_MACHINE_STATE": [
+   "J12"
+  ],
+  "OVIS_HEAVY_CPUS": [
+   "DEV"
+  ],
+  "OVIS_HERDR_BIN": [
+   "E08"
+  ],
+  "OVIS_INVITE": [
+   "H03",
+   "U09"
+  ],
+  "OVIS_IPV6_LOOPBACK": [
+   "H10"
+  ],
+  "OVIS_LAN_HTTPS_CERT": [
+   "E04",
+   "H10"
+  ],
+  "OVIS_LAN_HTTPS_HOST": [
+   "E04",
+   "H10"
+  ],
+  "OVIS_LAN_HTTPS_KEY": [
+   "E04",
+   "H10"
+  ],
+  "OVIS_LAN_HTTPS_PORT": [
+   "E04",
+   "H10"
+  ],
+  "OVIS_LAUNCHER": [
+   "J10",
+   "I09"
+  ],
+  "OVIS_LAYOUT_DOC": [
+   "E17"
+  ],
+  "OVIS_LAYOUT_SCHEMA": [
+   "E17"
+  ],
+  "OVIS_LIST_MIGRATE_TIME_SCALE": [
+   "TEST"
+  ],
+  "OVIS_MACHINE_EVENTS_WS": [
+   "E14"
+  ],
+  "OVIS_MANAGED": [
+   "I09"
+  ],
+  "OVIS_MEDIA_ROOTS": [
+   "G04"
+  ],
+  "OVIS_NO_OPEN": [
+   "J10"
+  ],
+  "OVIS_OPENAI_API_KEY": [
+   "F34"
+  ],
+  "OVIS_OPENAI_BASE_URL": [
+   "F34"
+  ],
+  "OVIS_OWN": [
+   "J08"
+  ],
+  "OVIS_PASTE_DIR": [
+   "B14",
+   "F17"
+  ],
+  "OVIS_PATH_PROBE": [
+   "F26"
+  ],
+  "OVIS_PLUGIN_CHECKOUT": [
+   "J10"
+  ],
+  "OVIS_PLUGIN_GIVEN_STATE_DIR": [
+   "J10"
+  ],
+  "OVIS_PORTAL_OIDC_CLIENT_SECRET": [
+   "H09"
+  ],
+  "OVIS_PREVIEW": [
+   "J12"
+  ],
+  "OVIS_PROFILE": [
+   "J12"
+  ],
+  "OVIS_PTY_SIDECAR": [
+   "J14"
+  ],
+  "OVIS_PTY_SIDECAR_BIN": [
+   "J14"
+  ],
+  "OVIS_PUSH_SUBJECT": [
+   "F30"
+  ],
+  "OVIS_REF": [
+   "J10"
+  ],
+  "OVIS_RELAY_APP_URL": [
+   "J15",
+   "H07"
+  ],
+  "OVIS_RELAY_STAGING": [
+   "DEV"
+  ],
+  "OVIS_RELAY_URL": [
+   "H07"
+  ],
+  "OVIS_RELEASES_URL": [
+   "E07"
+  ],
+  "OVIS_REMOTE": [
+   "E07"
+  ],
+  "OVIS_REVISION": [
+   "I09"
+  ],
+  "OVIS_RUNNER_OFFER_DIR": [
+   "CI"
+  ],
+  "OVIS_RUNNER_OFFER_PAUSE": [
+   "CI"
+  ],
+  "OVIS_RUNNER_OFFER_POLL": [
+   "CI"
+  ],
+  "OVIS_RUNNER_PSI_DIR": [
+   "CI"
+  ],
+  "OVIS_RUNTIME": [
+   "E13"
+  ],
+  "OVIS_RUNTIME_SWITCH": [
+   "E13"
+  ],
+  "OVIS_SERVER_SIGNING_KEY": [
+   "DEV"
+  ],
+  "OVIS_SOURCE_ROOT": [
+   "DEV"
+  ],
+  "OVIS_SSH": [
+   "E06"
+  ],
+  "OVIS_STATE_DIR": [
+   "J10"
+  ],
+  "OVIS_STATUSLINE_SOURCES": [
+   "F33"
+  ],
+  "OVIS_SUPERVISOR_FALLBACK": [
+   "I09"
+  ],
+  "OVIS_TAILSCALE_HTTPS_PORT": [
+   "E05"
+  ],
+  "OVIS_TAILSCALE_OWNER": [
+   "E05"
+  ],
+  "OVIS_TAILSCALE_SERVE_ONLY": [
+   "E05"
+  ],
+  "OVIS_TELEMETRY": [
+   "I10"
+  ],
+  "OVIS_TOKEN": [
+   "H10"
+  ],
+  "OVIS_TUI_BIN": [
+   "J08",
+   "K27"
+  ],
+  "OVIS_TUI_CWD": [
+   "J08"
+  ],
+  "OVIS_TUI_HOLD": [
+   "J08"
+  ],
+  "OVIS_TUI_SERVER": [
+   "J08"
+  ],
+  "OVIS_TUI_STATE_DIR": [
+   "J08"
+  ],
+  "OVIS_UPDATE_CHANNEL": [
+   "I09"
+  ],
+  "OVIS_URL": [
+   "J08"
+  ],
+  "OVIS_WINDOWS_HEADLESS_START": [
+   "J09"
+  ],
+  "OVIS_WINVM_REPO": [
+   "CI"
+  ],
+  "OVIS_BUILD_CACHE_DIR": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_LOCKS": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_MAX_MB": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_OUTBOX": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_PROMOTE_SECONDS": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_WAIT_SECONDS": [
+   "DEV"
+  ],
+  "OVIS_BUILD_CACHE_WRITER": [
+   "DEV"
+  ]
+ },
+ "changelog_overrides": {
+  "64": [
+   "H04"
+  ],
+  "69": [
+   "E01"
+  ],
+  "191": [
+   "I06",
+   "D13"
+  ],
+  "253": [
+   "D08"
+  ],
+  "287": [
+   "D08"
+  ],
+  "348": [
+   "F13",
+   "F07"
+  ],
+  "378": [
+   "C04"
+  ],
+  "499": [
+   "K21"
+  ],
+  "552": [
+   "I09"
+  ],
+  "591": [
+   "K22"
+  ],
+  "605": [
+   "A07"
+  ],
+  "777": [
+   "K19"
+  ],
+  "778": [
+   "K30"
+  ],
+  "779": [
+   "K10"
+  ],
+  "799": [
+   "G02"
+  ],
+  "902": [
+   "I09",
+   "E07"
+  ],
+  "918": [
+   "D08"
+  ],
+  "964": [
+   "F07"
+  ],
+  "975": [
+   "B10",
+   "B07"
+  ],
+  "978": [
+   "B10"
+  ],
+  "1090": [
+   "F22",
+   "F20"
+  ],
+  "1096": [
+   "F07"
+  ],
+  "1098": [
+   "F39"
+  ],
+  "1128": [
+   "K17"
+  ],
+  "1358": [
+   "F16"
+  ],
+  "1361": [
+   "F16"
+  ],
+  "1430": [
+   "F06",
+   "F38"
+  ],
+  "1452": [
+   "I03"
+  ],
+  "1546": [
+   "D06"
+  ],
+  "1601": [
+   "D15"
+  ],
+  "1611": [
+   "E15"
+  ],
+  "1627": [
+   "F07",
+   "A14"
+  ],
+  "1655": [
+   "E15"
+  ],
+  "1672": [
+   "A15"
+  ],
+  "1687": [
+   "B06"
+  ],
+  "1771": [
+   "K20"
+  ],
+  "1776": [
+   "A01"
+  ],
+  "1777": [
+   "A01"
+  ],
+  "1855": [
+   "I03"
+  ],
+  "1856": [
+   "C12"
+  ],
+  "1869": [
+   "A21"
+  ],
+  "1888": [
+   "E14"
+  ],
+  "1960": [
+   "B05"
+  ],
+  "1969": [
+   "F13"
+  ],
+  "1979": [
+   "K01",
+   "K02"
+  ],
+  "1980": [
+   "K03"
+  ],
+  "1981": [
+   "K04"
+  ],
+  "1982": [
+   "K05"
+  ],
+  "1983": [
+   "K06"
+  ],
+  "1984": [
+   "K07"
+  ],
+  "1985": [
+   "K08"
+  ],
+  "1986": [
+   "K09"
+  ],
+  "1987": [
+   "K10"
+  ],
+  "1988": [
+   "K10"
+  ],
+  "2004": [
+   "H10"
+  ],
+  "2005": [
+   "F07"
+  ],
+  "2077": [
+   "I03"
+  ],
+  "2131": [
+   "F07"
+  ],
+  "2150": [
+   "F13",
+   "G02"
+  ],
+  "2151": [
+   "A27"
+  ],
+  "2204": [
+   "K06"
+  ],
+  "2208": [
+   "K18"
+  ],
+  "2220": [
+   "C08"
+  ],
+  "2252": [
+   "F16"
+  ],
+  "2303": [
+   "F10"
+  ],
+  "2318": [
+   "D11",
+   "F10"
+  ],
+  "2322": [
+   "B10"
+  ],
+  "2324": [
+   "F20",
+   "F21"
+  ],
+  "2356": [
+   "K25"
+  ],
+  "2358": [
+   "K15"
+  ],
+  "2364": [
+   "F01"
+  ],
+  "2414": [
+   "K29"
+  ],
+  "2426": [
+   "F07"
+  ],
+  "2470": [
+   "K24"
+  ],
+  "2533": [
+   "K16"
+  ],
+  "2572": [
+   "K11"
+  ],
+  "2573": [
+   "K12"
+  ],
+  "2614": [
+   "K13"
+  ],
+  "2629": [
+   "D11"
+  ],
+  "2682": [
+   "K23"
+  ],
+  "2752": [
+   "A02"
+  ],
+  "2783": [
+   "K26"
+  ]
+ }
+}

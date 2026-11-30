@@ -1,0 +1,15 @@
+{
+  "name": "confetti-demo",
+  "title": "Confetti Demo",
+  "description": "Example showing confetti animations for celebrations.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

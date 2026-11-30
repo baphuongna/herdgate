@@ -1,0 +1,15 @@
+{
+  "name": "interactive-grid-pattern-demo-2",
+  "title": "Interactive Grid Pattern Demo 2",
+  "description": "Second example showing an interactive grid pattern background.",
+  "registryDependencies": [
+    "@magicui/interactive-grid-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/interactive-grid-pattern-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo-2",
+  "title": "Typing Animation Multiple Words",
+  "description": "Example showing multiple words with looping.",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

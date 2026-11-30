@@ -1,0 +1,251 @@
+/*
+ * A Herdr TUI session server behind the adapter core: its socket API (herdr 0.9.5) over NDJSON
+ * (./ndjson.ts). Its public API has no live attach, so a device reads `session.snapshot` and
+ * `pane.read`, hears lifecycle events, and drives through `pane.send_*` / `agent.prompt` under
+ * `act`. "Events invalidate cached state; they cannot be unconditionally replayed over a snapshot"
+ * is the server's rule: on `events_lost` the device takes a fresh snapshot.
+ */
+
+import { tuiSocketPath } from "./discovery.ts";
+import { NdjsonClient, RpcError } from "./ndjson.ts";
+import { AdapterError, type BackendHandler, type EventFields, type Notify } from "./types.ts";
+
+/** Every lifecycle type the server lists (herdr 0.9.5, "Event subscriptions"). */
+export const TUI_EVENT_TYPES = [
+  "workspace.created",
+  "workspace.updated",
+  "workspace.metadata_updated",
+  "workspace.renamed",
+  "workspace.moved",
+  "workspace.reordered",
+  "workspace.closed",
+  "workspace.focused",
+  "tab.created",
+  "tab.closed",
+  "tab.focused",
+  "tab.renamed",
+  "tab.moved",
+  "pane.created",
+  "pane.updated",
+  "pane.closed",
+  "pane.focused",
+  "pane.moved",
+  "pane.exited",
+  "pane.agent_detected",
+  "pane.agent_status_changed",
+  "pane.scroll_changed",
+  "layout.updated",
+  "worktree.created",
+  "worktree.opened",
+  "worktree.removed",
+] as const;
+
+export interface TuiBackendOptions {
+  socketPath?: string | null;
+  timeoutMs?: number;
+  log?: (line: string) => void;
+}
+
+/** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
+export const PANE_SCOPED_EVENT_TYPES: ReadonlySet<string> = new Set(["pane.agent_status_changed", "pane.scroll_changed"]);
+
+/** What one device's subscription holds: the session-wide line, the per-pane lines, and a pending re-read of the panes. */
+type DeviceSubscription = { stops: Array<() => void>; paneStops: Array<() => void>; paneTimer: ReturnType<typeof setTimeout> | undefined; live: boolean };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+/** Pane ids of a `session.snapshot` answer, wrapped or not. */
+export function paneIds(snapshot: unknown): string[] {
+  const root = isRecord(snapshot) && isRecord(snapshot["snapshot"]) ? (snapshot["snapshot"] as Record<string, unknown>) : snapshot;
+  if (!isRecord(root) || !Array.isArray(root["panes"])) return [];
+  const ids: string[] = [];
+  for (const pane of root["panes"]) {
+    if (!isRecord(pane)) continue;
+    const id = str(pane["id"]) ?? str(pane["pane_id"]);
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
+/**
+ * One pushed line as an event: the server's own shapes are read per field, never predicted. A
+ * pushed line is `{event, data, seq?}` (herdr 0.9.5: `{"event":"pane.agent_status_changed","data":{"agent","agent_status","pane_id","workspace_id"}}`);
+ * the `result`/`params` shapes are kept for a server that answers in them.
+ */
+export function eventOfLine(line: Record<string, unknown>): EventFields {
+  const result = isRecord(line["result"]) ? line["result"] : {};
+  const params = isRecord(line["params"]) ? line["params"] : isRecord(result["params"]) ? result["params"] : {};
+  const payload = isRecord(line["data"]) ? line["data"] : {};
+  const type = str(line["event"]) ?? str(result["type"]) ?? str(line["method"]) ?? str(params["type"]) ?? "event";
+  const pane = str(payload["pane_id"]) ?? str(params["pane_id"]) ?? str(result["pane_id"]) ?? str(line["pane_id"]);
+  const data = Object.keys(payload).length > 0 ? payload : Object.keys(params).length > 0 ? params : Object.keys(result).length > 0 ? result : line;
+  return {
+    type,
+    ...(pane ? { pane } : {}),
+    ...(typeof line["seq"] === "number" ? { seq: line["seq"] } : {}),
+    data,
+  };
+}
+
+export class TuiBackend implements BackendHandler {
+  readonly backend = "tui" as const;
+  #client: NdjsonClient | null = null;
+  #subs = new Map<string, DeviceSubscription>();
+  readonly #socketPath: string | null;
+  readonly #timeoutMs: number;
+  readonly #log: (line: string) => void;
+
+  constructor(options: TuiBackendOptions = {}) {
+    this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
+    this.#timeoutMs = options.timeoutMs ?? 10_000;
+    this.#log = options.log ?? (() => {});
+  }
+
+  get socketPath(): string | null {
+    return this.#socketPath;
+  }
+
+  #connect(): NdjsonClient {
+    if (this.#client) return this.#client;
+    if (this.#socketPath === null) throw new AdapterError("no_socket", "no Herdr server socket found (HERDR_SOCKET_PATH, HERDR_SESSION, or ~/.config/herdr/herdr.sock)");
+    this.#client = new NdjsonClient(this.#socketPath, this.#timeoutMs);
+    return this.#client;
+  }
+
+  async status(): Promise<{ online: boolean; detail?: string }> {
+    if (this.#socketPath === null) return { online: false, detail: "no socket found" };
+    try {
+      await this.#connect().request("ping", {}, 1500);
+      return { online: true, detail: this.#socketPath };
+    } catch (error) {
+      return { online: false, detail: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  async rpc(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
+    try {
+      return await this.#connect().request(method, params ?? {});
+    } catch (error) {
+      if (error instanceof RpcError) throw new AdapterError(error.code, error.message);
+      throw new AdapterError("socket", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async subscribe(device: string, events: string[], notify: Notify): Promise<void> {
+    this.unsubscribe(device);
+    const wanted = events.length > 0 ? events : [...TUI_EVENT_TYPES];
+    const sessionTypes = wanted.filter((type) => !PANE_SCOPED_EVENT_TYPES.has(type));
+    const paneTypes = wanted.filter((type) => PANE_SCOPED_EVENT_TYPES.has(type));
+    const sub: DeviceSubscription = { stops: [], paneStops: [], paneTimer: undefined, live: true };
+    this.#subs.set(device, sub);
+    await new Promise<void>((resolve, reject) => {
+      let attempt = 0;
+      let settled = false;
+      const open = (): void => {
+        if (!sub.live) return;
+        if (sessionTypes.length === 0) {
+          settled = true;
+          resolve();
+          return;
+        }
+        const stop = this.#connect().subscribe(
+          sessionTypes.map((type) => ({ type })),
+          (line) => {
+            const event = eventOfLine(line);
+            notify(event);
+            // the pane-scoped entries name panes one by one: when panes come or go they are read again
+            if (paneTypes.length > 0 && (event.type === "pane.created" || event.type === "pane.closed")) this.#paneScopedLater(device, paneTypes, notify, sub);
+          },
+          (error) => {
+            if (!sub.live) return;
+            if (error.code === "events_lost") {
+              // the server's rule: the device's cache is stale; it takes a fresh snapshot
+              notify({ type: "events_lost", data: { message: error.message } });
+              this.#log("tui events_lost, subscribing again");
+              attempt = 0;
+              open();
+              return;
+            }
+            if (attempt >= 5) {
+              // before the first ack the core turns the rejection into `subscribe_failed`; after it, the device is told here
+              if (!settled) {
+                settled = true;
+                reject(new AdapterError(error.code, error.message));
+              } else {
+                notify({ type: "subscribe_failed", data: { message: error.message } });
+              }
+              return;
+            }
+            attempt += 1;
+            setTimeout(open, 300 * attempt);
+          },
+          () => {
+            attempt = 0;
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          },
+        );
+        sub.stops.push(stop);
+      };
+      open();
+      if (paneTypes.length > 0) this.#paneScopedLater(device, paneTypes, notify, sub);
+    });
+  }
+
+  #paneScopedLater(device: string, paneTypes: string[], notify: Notify, sub: DeviceSubscription): void {
+    if (!sub.live) return;
+    if (sub.paneTimer !== undefined) clearTimeout(sub.paneTimer);
+    sub.paneTimer = setTimeout(() => void this.#paneScoped(device, paneTypes, notify, sub), 300);
+  }
+
+  /** One line for every pane that exists now, an entry per (type, pane); opened again when panes change. */
+  async #paneScoped(device: string, paneTypes: string[], notify: Notify, sub: DeviceSubscription): Promise<void> {
+    sub.paneTimer = undefined;
+    if (!sub.live) return;
+    for (const stop of sub.paneStops.splice(0)) stop();
+    let panes: string[] = [];
+    try {
+      panes = paneIds(await this.rpc("session.snapshot", {}));
+    } catch (error) {
+      this.#log(`tui pane-scoped: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!sub.live || panes.length === 0) return;
+    const entries = paneTypes.flatMap((type) => panes.map((pane_id) => ({ type, pane_id })));
+    const stop = this.#connect().subscribe(
+      entries,
+      (line) => notify(eventOfLine(line)),
+      (error) => {
+        if (!sub.live) return;
+        if (error.code === "events_lost") {
+          notify({ type: "events_lost", data: { message: error.message } });
+          this.#paneScopedLater(device, paneTypes, notify, sub);
+          return;
+        }
+        this.#log(`tui pane-scoped: ${error.code}: ${error.message}`);
+      },
+      () => {},
+    );
+    sub.paneStops.push(stop);
+  }
+
+  unsubscribe(device: string): void {
+    const sub = this.#subs.get(device);
+    if (!sub) return;
+    sub.live = false;
+    if (sub.paneTimer !== undefined) clearTimeout(sub.paneTimer);
+    for (const stop of [...sub.stops, ...sub.paneStops]) stop();
+    this.#subs.delete(device);
+  }
+
+  dropDevice(device: string): void {
+    this.unsubscribe(device);
+  }
+
+  close(): void {
+    for (const device of [...this.#subs.keys()]) this.unsubscribe(device);
+    this.#client = null;
+  }
+}

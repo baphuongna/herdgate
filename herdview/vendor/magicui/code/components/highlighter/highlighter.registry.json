@@ -1,0 +1,16 @@
+{
+  "name": "highlighter",
+  "title": "Highlighter",
+  "description": "A text highlighter that mimics the effect of a human-drawn marker stroke.",
+  "dependencies": [
+    "motion",
+    "rough-notation"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/highlighter.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

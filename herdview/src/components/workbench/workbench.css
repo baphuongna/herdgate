@@ -1,0 +1,116 @@
+.hv-workbench-shell {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: var(--hv-usable-height, 100dvh);
+  background: var(--hv-page);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.hv-workbench-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 4px 12px;
+  background: var(--hv-rail);
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.hv-workbench-shell[data-compact] .hv-workbench-header {
+  padding: 2px 6px;
+  gap: 4px;
+}
+
+.hv-header-action,
+.hv-pane-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  gap: 5px;
+  padding: 0 6px;
+  border-radius: var(--aui-radius-sm);
+  cursor: pointer;
+}
+
+.hv-pane-picker {
+  gap: 7px;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+  flex: 1;
+}
+
+.hv-workbench-shell[data-compact] :is(.hv-header-action, .hv-pane-picker) {
+  min-height: 44px;
+}
+
+.hv-workbench-shell[data-compact] .hv-header-action[aria-haspopup] {
+  min-width: 44px;
+}
+
+.hv-header-action:hover,
+.hv-pane-picker:hover {
+  background: var(--aui-subtle);
+}
+
+.hv-header-action:focus-visible,
+.hv-pane-picker:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+
+.hv-workbench-shell [data-explorer-hidden] > :is(#hv-explorer, .hv-explorer-handle) {
+  display: none;
+}
+
+.hv-explorer-surface [role="treeitem"][aria-selected="true"] > .ui-tvc__row {
+  background: var(--aui-warning-soft);
+}
+
+.hv-explorer-surface[data-compact] .ui-tvc__row {
+  min-height: 42px;
+}
+
+.hv-explorer-surface .hv-explorer-filters {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.hv-terminal-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hv-workbench-shell[data-compact] .hv-terminal-keys {
+  flex-wrap: nowrap;
+  overflow: auto hidden;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.hv-workbench-shell[data-compact] .hv-terminal-keys > button {
+  flex: 0 0 auto;
+  min-height: 36px;
+}
+
+.hv-workbench-shell[data-compact] .hv-terminal-composer textarea {
+  /* iOS zooms a form field whose computed font size is less than 16px. */
+  font-size: 16px;
+}
+
+/* Leave room for the phone keyboard when a picker or create form is open. */
+.hv-workbench-shell[data-compact] .hv-workbench-dialog {
+  height: var(--hv-usable-height, 100dvh);
+}
+
+@media (max-width: 520px) {
+  .hv-workbench-dialog .ui-dlgc__body:last-child {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}

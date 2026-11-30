@@ -1,0 +1,32 @@
+{
+  "name": "meteors",
+  "title": "Meteors",
+  "description": "A meteor shower effect.",
+  "files": [
+    {
+      "path": "registry/magicui/meteors.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "cssVars": {
+    "theme": {
+      "animate-meteor": "meteor 5s linear infinite"
+    }
+  },
+  "css": {
+    "@keyframes meteor": {
+      "0%": {
+        "transform": "rotate(var(--angle)) translateX(0)",
+        "opacity": "1"
+      },
+      "70%": {
+        "opacity": "1"
+      },
+      "100%": {
+        "transform": "rotate(var(--angle)) translateX(-500px)",
+        "opacity": "0"
+      }
+    }
+  },
+  "type": "registry:ui"
+}

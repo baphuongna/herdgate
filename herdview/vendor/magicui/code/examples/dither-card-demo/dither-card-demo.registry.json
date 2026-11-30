@@ -1,0 +1,15 @@
+{
+  "name": "dither-card-demo",
+  "title": "Dither Card Demo",
+  "description": "Bento grid of feature cards, each on a quiet dither pattern in the muted foreground color.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-card-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

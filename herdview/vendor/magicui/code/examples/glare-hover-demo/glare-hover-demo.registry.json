@@ -1,0 +1,15 @@
+{
+  "name": "glare-hover-demo",
+  "title": "Glare Hover Demo",
+  "description": "Pricing card with diagonal hover glare (duration 600ms).",
+  "registryDependencies": [
+    "@magicui/glare-hover"
+  ],
+  "files": [
+    {
+      "path": "registry/example/glare-hover-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

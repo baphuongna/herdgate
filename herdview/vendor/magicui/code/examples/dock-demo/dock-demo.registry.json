@@ -1,0 +1,19 @@
+{
+  "name": "dock-demo",
+  "title": "Dock Demo",
+  "description": "Example showing a MacOS-style dock implementation.",
+  "dependencies": [
+    "next-themes"
+  ],
+  "registryDependencies": [
+    "button",
+    "@magicui/dock"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dock-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

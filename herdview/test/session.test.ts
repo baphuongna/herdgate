@@ -1,0 +1,427 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { Session } from "../src/lib/client/session.ts";
+import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
+import { paneReadsFor } from "../src/lib/client/workbench-reads.ts";
+import { decodeBase64, encodeBase64, LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+const inventory = (count: number) => ({
+  panes: Array.from({ length: count }, (_, i) => ({ pane_id: `p${i}`, workspace_id: "w", tab_id: "t" })),
+  workspaces: [{ workspace_id: "w" }],
+  tabs: [{ tab_id: "t", workspace_id: "w" }],
+});
+
+function fake() {
+  let handlers: TransportHandlers;
+  let status: TransportStatus = "idle";
+  const wire: DevicePayload[] = [];
+  const hello: Hello = { hv: 1, kind: "hello", scope: "act", limits: LIMITS, backends: [{ backend: "hc", online: true }, { backend: "tui", online: true }] };
+  const hold = new Set<string>();
+  let count = 12;
+  const reply = (req: Rpc, result: unknown) => handlers.onPayload({ hv: 1, kind: "rpc.result", id: req.id, ok: true, result });
+  const setStatus = (next: TransportStatus) => {
+    status = next;
+    handlers.onStatus(next);
+  };
+  return {
+    hello, hold, wire, setStatus, reply,
+    setCount: (next: number) => { count = next; },
+    rpcs: (method?: string) => wire.filter((p): p is Rpc => p.kind === "rpc" && (method === undefined || p.method === method)),
+    sendHello: () => handlers.onHello(hello),
+    push: (payload: Parameters<TransportHandlers["onPayload"]>[0]) => handlers.onPayload(payload),
+    opener: (_url: string, _token: string | null, incoming: TransportHandlers) => {
+      handlers = incoming;
+      setStatus("connecting");
+      return {
+        get status() { return status; },
+        close() { setStatus("idle"); },
+        send(payload: DevicePayload) {
+          if (status !== "online") return false;
+          wire.push(payload);
+          if (payload.kind === "rpc" && !hold.has(payload.method)) {
+            switch (payload.method) {
+              case "session.snapshot": reply(payload, inventory(count)); break;
+              case "terminal.list": reply(payload, { terminals: [{ address: "hc1" }, { address: "hc2" }] }); break;
+              default: reply(payload, {});
+            }
+          }
+          return true;
+        },
+      };
+    },
+  };
+}
+
+async function connected(t: TestContext, scope: Hello["scope"] = "act", streamIds = true) {
+  const session = new Session();
+  const link = fake();
+  link.hello.scope = scope;
+  if (streamIds) Object.assign(link.hello, { attachStreamIds: true });
+  t.after(() => session.disconnect());
+  session.connect("ws://mock", null, link.opener);
+  link.setStatus("online");
+  link.sendHello();
+  await tick();
+  assert.equal(session.state.syncStatus, "ready");
+  return { session, link };
+}
+
+test("a stale composer cannot send an agent prompt after the pane reports blocked", async (t) => {
+  const { session, link } = await connected(t);
+  const stalePane = session.terminal("tui:p1")!;
+  const snapshot = inventory(12);
+  link.hold.add("session.snapshot");
+  const refresh = session.refresh();
+  link.reply(link.rpcs("session.snapshot").at(-1)!, { ...snapshot, agents: [{ pane_id: "p1", agent: "pi", agent_status: "blocked" }] });
+  await refresh;
+  assert.equal(session.terminal(stalePane.key)?.status?.state, "blocked");
+  await assert.rejects(session.sendPromptOrText(stalePane, "a reply", { asAgentPrompt: true }), /waiting/);
+  assert.equal(link.rpcs("agent.prompt").length + link.rpcs("pane.send_input").length, 0);
+  await session.sendPromptOrText(stalePane, "a reply");
+  assert.deepEqual(link.rpcs("pane.send_input").map((p) => p.params), [{ pane_id: "p1", text: "a reply", keys: ["Enter"] }]);
+});
+
+test("network online does not permit RPC or attach until adapter hello and inventory", async (t) => {
+  const session = new Session();
+  const link = fake();
+  t.after(() => session.disconnect());
+  session.connect("ws://mock", null, link.opener);
+  link.setStatus("online");
+  assert.equal(session.state.syncStatus, "syncing");
+  assert.equal(session.canAct, false);
+  await assert.rejects(session.rpc("hc", "terminal.list"), /adapter not connected/i);
+  assert.equal(link.wire.length, 0);
+  link.hold.add("session.snapshot");
+  link.sendHello();
+  await tick();
+  await assert.rejects(session.rpc("tui", "pane.close", { pane_id: "p0" }), /not synchronized/);
+  link.reply(link.rpcs("session.snapshot")[0]!, inventory(12));
+  await tick();
+  assert.equal(session.canAct, true);
+  assert.equal(session.state.syncStatus, "ready");
+  assert.deepEqual(link.wire.filter((x) => x.kind === "subscribe").map((x) => x.backend), ["hc", "tui"]);
+});
+
+test("adapter hello before online delivered synchronously by a custom opener still starts reads", async (t) => {
+  const session = new Session();
+  const link = fake();
+  t.after(() => session.disconnect());
+  session.connect("ws://mock", null, (...args) => {
+    const transport = link.opener(...args);
+    link.sendHello();
+    link.setStatus("online");
+    return transport;
+  });
+  await tick();
+  assert.equal(session.state.syncStatus, "ready");
+});
+
+test("automatic reconnect cancels stranded refresh and writes, then shows 17 panes with no write replay", async (t) => {
+  const { session, link } = await connected(t);
+  assert.equal(session.state.terminals.filter((x) => x.backend === "tui").length, 12);
+  session.select("tui:p1");
+  session.setSplit("hc:hc2");
+  link.hold.add("session.snapshot");
+  link.hold.add("pane.send_input");
+  const refresh = session.refresh();
+  const write = assert.rejects(session.sendPromptOrText(session.terminal("tui:p1")!, "echo test"), /may already have run/);
+  await tick();
+  const oldRead = link.rpcs("session.snapshot").at(-1)!;
+  link.setStatus("reconnecting");
+  await Promise.all([refresh, write]);
+  assert.equal(session.state.syncStatus, "stale");
+  assert.deepEqual(session.state.inventory, { hc: "stale", tui: "stale" });
+  assert.equal(session.canAct, false);
+  link.setStatus("online");
+  assert.equal(session.state.syncStatus, "syncing");
+  link.hold.delete("session.snapshot");
+  link.setCount(17);
+  link.sendHello();
+  await tick();
+  link.reply(oldRead, inventory(2));
+  assert.equal(session.state.terminals.filter((x) => x.backend === "tui").length, 17);
+  assert.equal(session.state.selected, "tui:p1");
+  assert.equal(session.state.splitKey, "hc:hc2");
+  assert.equal(session.state.syncStatus, "ready");
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" });
+  assert.equal(link.rpcs("pane.send_input").length, 1);
+});
+
+test("deadline releases a stalled refresh, disables writes, and a later read recovers", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t);
+  link.hold.add("terminal.list");
+  const refresh = session.refresh();
+  await tick();
+  const old = link.rpcs("terminal.list").at(-1)!;
+  t.mock.timers.tick(15_000);
+  await refresh;
+  assert.equal(session.state.syncStatus, "stale");
+  assert.equal(session.canAct, false);
+  assert.match(session.state.log.at(-1) ?? "", /timed out/i);
+  link.hold.clear();
+  await session.refresh();
+  link.reply(old, { terminals: [{ address: "late" }] });
+  assert.equal(session.state.syncStatus, "ready");
+  assert.equal(session.terminal("hc:late"), null);
+});
+
+test("inventory freshness follows each backend, never promoting a malformed or invalidated snapshot", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t, "read");
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" });
+  link.hold.add("session.snapshot");
+  link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.agent_status_changed", pane: "p0" });
+  // A structural event of a current snapshot is a re-check of rows confirmed a moment ago, not uncertainty.
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "revalidating" });
+  t.mock.timers.tick(150);
+  const older = link.rpcs("session.snapshot").at(-1)!;
+  link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.agent_status_changed", pane: "p1" });
+  link.reply(older, inventory(2));
+  await tick();
+  // The read succeeded, so its rows are confirmed (a moment old): they stay as re-checking until the
+  // queued re-read settles, instead of blanking every waiting row for one RPC round trip.
+  assert.equal(session.state.inventory.tui, "revalidating", "a queued invalidation keeps the confirmed rows as re-checking");
+  link.reply(link.rpcs("session.snapshot").at(-1)!, { snapshot: {} });
+  await tick();
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "stale" });
+  assert.ok(session.terminal("tui:p1"), "a missing pane array must not erase usable inventory");
+  link.hold.delete("session.snapshot");
+  await session.refresh();
+  assert.equal(session.state.inventory.tui, "current");
+});
+
+test("real hc event names invalidate the hc inventory: a re-check keeps the last rows, a failed re-check is stale", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t, "read");
+  // hc 0.1.21 sends bare names: {"type":"removed","terminal":"t5","data":{…}}; `size` only moves the layout.
+  for (const type of ["removed", "labels", "finished", "turn", "doc", "ready"]) {
+    link.push({ hv: 1, kind: "event", backend: "hc", type, terminal: "hc1" });
+    assert.deepEqual(session.state.inventory, { hc: "revalidating", tui: "current" }, type);
+    assert.ok(session.terminal("hc:hc2"), `${type}: last confirmed rows stay readable`);
+    t.mock.timers.tick(150);
+    await tick();
+    assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" }, `${type}: a re-read was queued`);
+  }
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "size", terminal: "hc1" });
+  t.mock.timers.tick(150);
+  await tick();
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" }, "size is not structural");
+  link.hold.add("terminal.list");
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "removed", terminal: "hc2" });
+  assert.deepEqual(session.state.inventory, { hc: "revalidating", tui: "current" });
+  t.mock.timers.tick(150);
+  const read = link.rpcs("terminal.list").at(-1)!;
+  link.reply(read, { terminals: [{ address: "hc1" }] });
+  await tick();
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" });
+  assert.equal(session.terminal("hc:hc2"), null, "the removed pane is gone after the re-read");
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "labels", terminal: "hc1" });
+  t.mock.timers.tick(150);
+  const failing = link.rpcs("terminal.list").at(-1)!;
+  link.push({ hv: 1, kind: "rpc.result", id: failing.id, ok: false, error: { code: "internal", message: "boom" } });
+  await tick();
+  assert.deepEqual(session.state.inventory, { hc: "stale", tui: "current" }, "a failed re-check is stale, not revalidating");
+  assert.ok(session.terminal("hc:hc1"), "stale rows remain readable");
+  link.hold.delete("terminal.list");
+});
+
+test("a failed subscription keeps only that source unverified until reconnect, despite a successful read", async (t) => {
+  const { session, link } = await connected(t, "read");
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "subscribe_failed" });
+  assert.deepEqual(session.state.inventory, { hc: "stale", tui: "current" });
+  await session.refresh();
+  assert.deepEqual(session.state.inventory, { hc: "stale", tui: "current" });
+  assert.equal(session.canAct, false);
+  link.setStatus("offline");
+  link.setStatus("online");
+  link.sendHello();
+  await tick();
+  assert.deepEqual(session.state.inventory, { hc: "current", tui: "current" });
+});
+
+test("manual host switch discards old callbacks, resolves old refresh bookkeeping and never selects an old create result", async (t) => {
+  const { session, link } = await connected(t);
+  link.hold.add("terminal.run");
+  link.hold.add("terminal.list");
+  const created = session.createHcTerminal();
+  // The write is acknowledged immediately before leaving, but its inventory read gets stranded.
+  link.reply(link.rpcs("terminal.run")[0]!, { address: "old-only" });
+  await tick();
+  const oldList = link.rpcs("terminal.list").at(-1)!;
+  const next = fake();
+  next.setCount(3);
+  session.connect("ws://new-host", "token", next.opener);
+  assert.deepEqual(session.state.inventory, { hc: "unavailable", tui: "unavailable" });
+  assert.equal(session.state.terminals.length, 0);
+  next.setStatus("online");
+  next.sendHello();
+  link.reply(oldList, { terminals: [{ address: "old-only" }] });
+  link.setStatus("offline");
+  link.sendHello();
+  assert.equal(await created, null);
+  await tick();
+  assert.equal(session.state.url, "ws://new-host");
+  assert.equal(session.state.status, "online");
+  assert.equal(session.state.syncStatus, "ready");
+  assert.equal(session.state.terminals.filter((x) => x.backend === "tui").length, 3);
+  assert.notEqual(session.state.selected, "hc:old-only");
+
+  next.hold.add("pane.read");
+  const read = assert.rejects(session.rpc("tui", "pane.read"), /disconnected/i);
+  session.disconnect();
+  await read;
+  assert.equal(session.state.syncStatus, "idle");
+  assert.equal(session.state.terminals.length, 0);
+});
+
+test("TUI refreshes target only watched panes; hc and unrelated events never dirty the displayed pane", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t);
+  const reads = paneReadsFor(session);
+  t.after(reads.watch("p0", { source: "recent", onRead() {}, onError: assert.fail }));
+  await tick();
+  link.wire.length = 0;
+  for (let i = 0; i < 14; i++) {
+    link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.updated", pane: "p1" });
+    t.mock.timers.tick(75);
+    await tick();
+  }
+  assert.equal(link.rpcs("pane.read").length, 0);
+  assert.ok(link.rpcs("session.snapshot").length > 0);
+  assert.equal(link.rpcs("terminal.list").length, 0);
+  link.wire.length = 0;
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "terminal.updated", terminal: "p0" });
+  t.mock.timers.tick(150);
+  await tick();
+  assert.equal(link.rpcs("pane.read").length, 0);
+  assert.equal(link.rpcs("session.snapshot").length, 0);
+  assert.equal(link.rpcs("terminal.list").length, 1);
+
+  link.hold.add("pane.read");
+  for (let i = 0; i < 5; i++) link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.scroll_changed", pane: "p0" });
+  assert.equal(link.rpcs("pane.read").length, 1);
+  link.reply(link.rpcs("pane.read")[0]!, {});
+  await tick();
+  assert.equal(link.rpcs("pane.read").length, 2);
+  link.hold.clear();
+  link.reply(link.rpcs("pane.read")[1]!, {});
+  await tick();
+  await session.sendPromptOrText(session.terminal("tui:p1")!, "hidden");
+  assert.equal(link.rpcs("pane.read").length, 2);
+  await session.sendKeys(session.terminal("tui:p0")!, ["Enter"]);
+  assert.equal(link.rpcs("pane.read").length, 3);
+  assert.deepEqual(link.rpcs("pane.read").at(-1)?.params, { pane_id: "p0", source: "recent", lines: 600 });
+});
+
+test("events_lost queues a targeted resync even during a snapshot, blocking writes until the queued read finishes", async (t) => {
+  const { session, link } = await connected(t);
+  const count = link.rpcs("session.snapshot").length;
+  link.hold.add("session.snapshot");
+  const beforeLoss = session.refresh();
+  link.push({ hv: 1, kind: "event", backend: "tui", type: "events_lost" });
+  assert.equal(session.state.syncStatus, "stale");
+  link.reply(link.rpcs("session.snapshot").at(-1)!, inventory(12));
+  await beforeLoss;
+  assert.equal(session.state.syncStatus, "stale");
+  assert.equal(link.rpcs("session.snapshot").length, count + 2);
+  assert.equal(link.rpcs("terminal.list").length, 2); // initial and explicit refresh, not the resync
+  await assert.rejects(session.rpc("tui", "pane.close"), /not synchronized/);
+  link.reply(link.rpcs("session.snapshot").at(-1)!, inventory(17));
+  await tick();
+  assert.equal(session.state.syncStatus, "ready");
+  assert.equal(session.state.terminals.filter((x) => x.backend === "tui").length, 17);
+});
+
+test("read scope receives and acknowledges UTF-8 chunks but never sends resize/input/focus or public TUI attach", async (t) => {
+  const { session, link } = await connected(t, "read");
+  link.wire.length = 0;
+  const decoder = new TextDecoder();
+  let decoded = "";
+  const controller = session.attach(session.terminal("hc:hc1")!, {
+    onChunk(seq, bytes) { decoded += decoder.decode(bytes, { stream: true }); controller.ack(seq); },
+    onEnd: () => {},
+  });
+  const streamId = link.wire.find((p) => p.kind === "attach.open")?.streamId;
+  const bytes = new TextEncoder().encode("Tiếng Việt 😀");
+  for (const [seq, chunk] of [bytes.slice(0, 3), bytes.slice(3, -2), bytes.slice(-2)].entries()) {
+    link.push({ hv: 1, kind: "attach.data", terminal: "hc1", streamId, seq, chunk: encodeBase64(chunk) });
+  }
+  assert.equal(decoded, "Tiếng Việt 😀");
+  controller.resize(100, 31);
+  controller.input("é🤖");
+  controller.focus(true);
+  await assert.rejects(session.rpc("tui", "pane.close"), { code: "act_required" });
+  const end: string[] = [];
+  session.attach(session.terminal("tui:p0")!, { onChunk: assert.fail, onEnd: (reason) => end.push(reason) });
+  assert.match(end[0] ?? "", /only available for herdr-core/);
+  assert.deepEqual(link.wire.map((p) => p.kind), ["attach.open", "attach.ack", "attach.ack", "attach.ack"]);
+});
+
+test("same-socket reopen drops old or untagged data and ends without losing the new chunk zero", async (t) => {
+  const { session, link } = await connected(t);
+  const terminal = session.terminal("hc:hc1")!;
+  const retired = session.attach(terminal, { onChunk: assert.fail, onEnd: assert.fail });
+  const opens = () => link.wire.filter((p) => p.kind === "attach.open");
+  const oldId = opens().at(-1)?.streamId;
+  retired.close();
+  const bytes: string[] = [], ends: string[] = [];
+  const controller = session.attach(terminal, { onChunk: (_seq, chunk) => bytes.push(new TextDecoder().decode(chunk)), onEnd: (reason) => ends.push(reason) });
+  const streamId = opens().at(-1)?.streamId;
+  const base = { hv: 1, terminal: terminal.id } as const;
+  link.push({ ...base, kind: "attach.data", streamId: oldId, seq: 0, chunk: "b2xk" });
+  link.push({ ...base, kind: "attach.data", seq: 0, chunk: "dW50YWdnZWQ=" });
+  link.push({ ...base, kind: "attach.end", streamId: oldId, reason: "late failure" });
+  link.push({ ...base, kind: "attach.data", streamId, seq: 0, chunk: "bmV3" });
+  assert.deepEqual(bytes, ["new"]);
+  assert.deepEqual(ends, []);
+  assert.match(streamId ?? "", /^[0-9a-f]{32}$/);
+  assert.notEqual(streamId, oldId);
+  retired.ack(0);
+  controller.ack(0);
+  assert.deepEqual(link.wire.filter((p) => p.kind === "attach.ack"), [{ ...base, streamId, kind: "attach.ack", seq: 0 }]);
+  link.push({ ...base, kind: "attach.end", streamId, reason: "reopened" });
+  assert.deepEqual(ends, ["reopened"]); // even a same-device replacement must end this exact lifetime
+});
+
+test("an old adapter still serves inventory and RPCs but does not open ambiguous live streams", async (t) => {
+  const { session, link } = await connected(t, "act", false);
+  const terminal = session.terminal("hc:hc1")!;
+  const ends: string[] = [];
+  session.attach(terminal, { onChunk: assert.fail, onEnd: (reason) => ends.push(reason) });
+  assert.match(ends[0] ?? "", /Update the Herdview adapter/);
+  assert.equal(link.wire.some((p) => p.kind === "attach.open"), false);
+  assert.equal(session.canAct, true);
+  assert.ok(await session.rpc("tui", "session.snapshot"));
+});
+
+test("closing/selection/reconnect drops late attach callbacks, preserving UTF-8 input on the new stream", async (t) => {
+  const { session, link } = await connected(t);
+  const ended: string[] = [];
+  const handlers = { onChunk: () => {}, onEnd: (reason: string) => ended.push(reason) };
+  session.select("hc:hc1");
+  const old = session.attach(session.terminal(session.state.selected)!, handlers);
+  old.close();
+  session.select("hc:hc2");
+  const second = session.attach(session.terminal(session.state.selected)!, handlers);
+  link.setStatus("reconnecting");
+  assert.deepEqual(ended, ["disconnected"]);
+  old.ack(0);
+  second.input("lost");
+  link.setStatus("online");
+  link.sendHello();
+  await tick();
+  const controller = session.attach(session.terminal(session.state.selected)!, handlers, { cols: 90, rows: 30 });
+  link.push({ hv: 1, kind: "attach.end", terminal: "hc2", reason: "closed_by_device" });
+  second.ack(0);
+  second.close();
+  controller.resize(100, 32);
+  controller.focus(true);
+  controller.input("chào 😀");
+  const input = link.wire.find((p) => p.kind === "attach.input");
+  assert.equal(input && new TextDecoder().decode(decodeBase64(input.data)), "chào 😀");
+  assert.deepEqual(link.wire.filter((p) => p.kind.startsWith("attach.")).map((p) => p.kind), [
+    "attach.open", "attach.close", "attach.open", "attach.open", "attach.resize", "attach.focus", "attach.input",
+  ]);
+});

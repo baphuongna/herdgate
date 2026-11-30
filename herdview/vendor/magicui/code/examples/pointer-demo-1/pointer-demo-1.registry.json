@@ -1,0 +1,15 @@
+{
+  "name": "pointer-demo-1",
+  "title": "Pointer Demo 1",
+  "description": "Example showing a pointer effect component",
+  "registryDependencies": [
+    "@magicui/pointer"
+  ],
+  "files": [
+    {
+      "path": "registry/example/pointer-demo-1.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,231 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tpc {
+  @apply [--ui-tpc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-tpc-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-tpc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-tpc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-tpc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-tpc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-tpc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.015))];
+  @apply [--ui-tpc-hover:rgba(0,_0,_0,_0.03)];
+  @apply [--ui-tpc-ok:var(--aui-success,_#1e8a4f)];
+  @apply [--ui-tpc-primary:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-tpc-primary-hover:rgba(0,_0,_0,_0.8)];
+  @apply [--ui-tpc-on-primary:var(--aui-on-primary,_#fcfcfc)];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-tpc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
+  @apply [--ui-tpc-shadow-hover:0_0_0_0.5px_rgba(0,_0,_0,_0.1),_0_1px_1px_-1px_rgba(0,_0,_0,_0.12),_0_1px_3px_0_rgba(0,_0,_0,_0.07)];
+  @apply [--ui-tpc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  /* Height of the tip list before it scrolls */
+  @apply [--ui-tpc-max-height:420px];
+  @apply [--ui-tpc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [box-sizing:border-box];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [width:100%];
+  @apply [max-width:760px];
+  /* One white card – the edge is a shadow, not a border */
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--ui-tpc-card)];
+  @apply [box-shadow:var(--ui-tpc-shadow)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [font-weight:400];
+  @apply [color:var(--ui-tpc-ink)];
+  @apply [text-align:left];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-tpc *, .ui-tpc *::before, .ui-tpc *::after { @apply [box-sizing:border-box]; }
+:where(.ui-tpc) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; @apply [-webkit-tap-highlight-color:transparent]; }
+.ui-tpc button:focus-visible { @apply [outline:2px_solid_var(--ui-tpc-focus)]; @apply [outline-offset:2px]; }
+:where(.ui-tpc) svg { @apply [display:block]; @apply [flex:none]; }
+
+/* ----- Head ----- */
+.ui-tpc__head {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [justify-content:space-between];
+  @apply [gap:12px];
+  @apply [padding:12px_16px];
+  @apply [border-bottom:0.5px_solid_var(--ui-tpc-line)];
+}
+.ui-tpc__title {
+  @apply [min-width:0];
+  @apply [margin:0];
+  @apply [overflow-wrap:anywhere];
+  @apply [font-size:15px];
+  @apply [font-weight:500];
+  @apply [line-height:24px];
+  @apply [color:var(--ui-tpc-strong)];
+}
+.ui-tpc__count {
+  @apply [flex:none];
+  @apply [font-size:12px];
+  @apply [line-height:16px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [color:var(--ui-tpc-muted)];
+  @apply [white-space:nowrap];
+}
+
+/* ----- The tip list: the only part that scrolls ----- */
+.ui-tpc__body {
+  @apply [container-type:inline-size];
+  @apply [max-height:var(--ui-tpc-max-height)];
+  @apply [overflow-y:auto];
+  @apply [scrollbar-width:thin];
+}
+.ui-tpc__grid {
+  @apply [display:grid];
+  @apply [grid-template-columns:repeat(3,_minmax(0,_1fr))];
+  @apply [gap:8px];
+  @apply [margin:0];
+  @apply [padding:12px];
+  @apply [list-style:none];
+}
+@container (max-width: 560px) { .ui-tpc__grid { @apply [grid-template-columns:repeat(2,_minmax(0,_1fr))]; } }
+@container (max-width: 380px) { .ui-tpc__grid { @apply [grid-template-columns:minmax(0,_1fr)]; } }
+
+/* Each tip is a quiet tile: a hairline drawn as an inset shadow */
+.ui-tpc__tip {
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [align-items:flex-start];
+  @apply [padding:12px];
+  @apply [border-radius:calc(var(--aui-radius-lg,_10px)_-_2px)];
+  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-tpc-line)];
+  @apply [animation:ui-tpc-in_480ms_var(--ui-tpc-ease)_both];
+  @apply [transition:background-color_260ms_ease];
+}
+.ui-tpc__tip[data-done] { @apply [background:var(--ui-tpc-wash)]; }
+/* Tips are shrink-to-fit flex items – max-width keeps long words and URLs inside the tile */
+.ui-tpc__tip-title {
+  @apply [max-width:100%];
+  @apply [margin:0];
+  @apply [overflow-wrap:anywhere];
+  @apply [text-align:start];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-tpc-strong)];
+}
+.ui-tpc__tip-text {
+  @apply [flex:1];
+  @apply [max-width:100%];
+  @apply [overflow-wrap:anywhere];
+  @apply [white-space:pre-line];
+  @apply [text-align:start];
+  @apply [margin:2px_0_12px];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-tpc-text)];
+}
+.ui-tpc__kbd {
+  @apply [display:inline-grid];
+  @apply [place-items:center];
+  @apply [min-width:20px];
+  @apply [height:18px];
+  @apply [padding:0_5px];
+  @apply [border-radius:var(--aui-radius-sm,_5px)];
+  @apply [background:var(--ui-tpc-card)];
+  @apply [box-shadow:var(--ui-tpc-shadow)];
+  @apply [font-family:inherit];
+  @apply [font-size:11px];
+  @apply [font-weight:500];
+  @apply [line-height:1];
+  @apply [color:var(--ui-tpc-ink)];
+  @apply [vertical-align:1px];
+}
+
+/* Secondary: white with the card shadow */
+/* A long label wraps inside the tile instead of leaving it; one line stays 28px */
+.ui-tpc__btn {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [max-width:100%];
+  @apply [min-height:28px];
+  @apply [padding:4px_10px];
+  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  @apply [background:var(--ui-tpc-card)];
+  @apply [box-shadow:var(--ui-tpc-shadow)];
+  @apply [font-size:13px]!;
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-tpc-strong)];
+  @apply [text-align:start];
+  @apply [overflow-wrap:anywhere];
+  @apply [transition:box-shadow_140ms_ease,_background-color_140ms_ease,_transform_160ms_var(--ui-tpc-ease)];
+}
+.ui-tpc__btn:hover { @apply [box-shadow:var(--ui-tpc-shadow-hover)]; }
+.ui-tpc__btn:active { @apply [transform:scale(0.98)]; }
+/* Primary: the dark chip */
+.ui-tpc__btn--primary {
+  @apply [background:var(--ui-tpc-primary)];
+  @apply [box-shadow:none];
+  @apply [color:var(--ui-tpc-on-primary)];
+}
+.ui-tpc__btn--primary:hover { @apply [background:var(--ui-tpc-primary-hover)]; @apply [box-shadow:none]; }
+
+.ui-tpc__done {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:6px];
+  @apply [max-width:100%];
+  @apply [min-height:28px];
+  @apply [overflow-wrap:anywhere];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-tpc-ok)];
+  @apply [animation:ui-tpc-pop_360ms_var(--ui-tpc-ease)];
+}
+
+/* ----- The last row inside the card ----- */
+.ui-tpc__foot {
+  @apply [display:flex];
+  @apply [justify-content:flex-end];
+  @apply [padding:8px];
+  @apply [border-top:0.5px_solid_var(--ui-tpc-line)];
+}
+
+@media (pointer: coarse) {
+  .ui-tpc__btn, .ui-tpc__done { @apply [min-height:34px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tpc__tip, .ui-tpc__done { @apply [animation:none]; }
+  .ui-tpc__tip, .ui-tpc__btn { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-tpc {
+  @apply [--ui-tpc-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-tpc-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-tpc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-tpc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-tpc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-tpc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-tpc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.03))];
+  @apply [--ui-tpc-hover:rgba(255,_255,_255,_0.04)];
+  @apply [--ui-tpc-ok:var(--aui-green,_#5fc88a)];
+  @apply [--ui-tpc-primary:var(--aui-primary,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-tpc-primary-hover:rgba(255,_255,_255,_0.8)];
+  @apply [--ui-tpc-on-primary:var(--aui-on-primary,_#1c1c1e)];
+  @apply [--ui-tpc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
+  @apply [--ui-tpc-shadow-hover:0_0_0_0.5px_rgba(255,_255,_255,_0.16),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-tpc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+  @apply [color-scheme:dark];
+}
+:where(.dark, [data-theme="dark"]) .ui-tpc__btn:not(.ui-tpc__btn--primary) { @apply [background:var(--aui-surface,_#232326)]; }
+@theme static {
+
+@keyframes ui-tpc-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes ui-tpc-pop {
+  from { opacity: 0; transform: scale(0.94); }
+}
+}
+[style*="--aui-tw-animation-delay:"] {
+  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+}
+

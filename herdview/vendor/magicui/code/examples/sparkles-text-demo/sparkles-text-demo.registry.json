@@ -1,0 +1,15 @@
+{
+  "name": "sparkles-text-demo",
+  "title": "Sparkles Text Demo",
+  "description": "Example showing text with animated sparkle effects.",
+  "registryDependencies": [
+    "@magicui/sparkles-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/sparkles-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

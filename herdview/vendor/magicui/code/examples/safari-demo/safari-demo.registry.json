@@ -1,0 +1,15 @@
+{
+  "name": "safari-demo",
+  "title": "Safari Demo",
+  "description": "Example showing a Safari browser mockup.",
+  "registryDependencies": [
+    "@magicui/safari"
+  ],
+  "files": [
+    {
+      "path": "registry/example/safari-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

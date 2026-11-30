@@ -1,0 +1,15 @@
+{
+  "name": "dither-pointer-demo",
+  "title": "Dither Pointer Demo",
+  "description": "A quiet cloud field that brightens under the mouse, the pen or a held finger, with a button that turns mouse interaction on and off.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-pointer-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

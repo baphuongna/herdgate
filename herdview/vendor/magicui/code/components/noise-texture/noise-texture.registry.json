@@ -1,0 +1,12 @@
+{
+  "name": "noise-texture",
+  "title": "Noise Texture",
+  "description": "An SVG fractal noise layer using feTurbulence, desaturation, and contrast controls for subtle texture overlays.",
+  "files": [
+    {
+      "path": "registry/magicui/noise-texture.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

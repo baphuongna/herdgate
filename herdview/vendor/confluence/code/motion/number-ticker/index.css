@@ -1,0 +1,67 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-nt {
+  @apply [--ui-nt-lh:1.15em];
+  @apply [--ui-nt-ease:cubic-bezier(0.22,_1,_0.36,_1)];
+  @apply [position:relative];
+  @apply [display:inline-flex];
+  @apply [line-height:var(--ui-nt-lh)];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [white-space:nowrap];
+}
+.ui-nt__sr {
+  @apply [position:absolute];
+  @apply [width:1px];
+  @apply [height:1px];
+  @apply [margin:-1px];
+  @apply [padding:0];
+  @apply [overflow:hidden];
+  @apply [clip:rect(0_0_0_0)];
+  @apply [white-space:nowrap];
+  @apply [border:0];
+}
+.ui-nt__track {
+  @apply [display:inline-flex];
+  @apply [align-items:flex-start];
+  @apply [height:var(--ui-nt-lh)];
+  @apply [line-height:var(--ui-nt-lh)];
+}
+.ui-nt__col {
+  @apply [display:inline-block];
+  @apply [height:var(--ui-nt-lh)];
+  @apply [overflow:hidden];
+  /* Soft top and bottom edges while digits pass through */
+  @apply [-webkit-mask-image:linear-gradient(transparent,_#000_14%,_#000_86%,_transparent)];
+  @apply [mask-image:linear-gradient(transparent,_#000_14%,_#000_86%,_transparent)];
+}
+.ui-nt__col[data-enter] { @apply [animation:ui-nt-in_450ms_var(--ui-nt-ease)_both]; }
+.ui-nt__stack {
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [will-change:transform];
+}
+.ui-nt__cell,
+.ui-nt__static {
+  @apply [display:block];
+  @apply [height:var(--ui-nt-lh)];
+  @apply [text-align:center];
+}
+.ui-nt__static { @apply [white-space:pre]; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-nt__col[data-enter] { @apply [animation:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html>.
+   The ticker inherits its color, so nothing needs to change here. */
+:where(.dark, [data-theme="dark"]) .ui-nt {
+  @apply [--ui-nt-lh:1.15em];
+}
+@theme static {
+
+@keyframes ui-nt-in {
+  from { opacity: 0; transform: translateY(-35%); }
+}
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!;
+}
+

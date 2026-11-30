@@ -1,0 +1,15 @@
+{
+  "name": "aurora-text-demo",
+  "title": "Aurora Text Demo",
+  "description": "Example showing a beautiful aurora text effect.",
+  "registryDependencies": [
+    "@magicui/aurora-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/aurora-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "noise-texture-demo-4",
+  "title": "Noise Texture Demo (input)",
+  "description": "Example showing a labeled input field with NoiseTexture filling the input container.",
+  "registryDependencies": [
+    "@magicui/noise-texture",
+    "input",
+    "label"
+  ],
+  "files": [
+    {
+      "path": "registry/example/noise-texture-demo-4.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

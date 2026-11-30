@@ -1,0 +1,183 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-lmc {
+  @apply [--ui-lmc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-lmc-h:24px];
+  @apply [--ui-lmc-g:var(--ui-lmc-gap,_56px)];
+  @apply [--ui-lmc-row-gap:24px];
+  @apply [--ui-lmc-fade:min(20%,_168px)];
+  @apply [--ui-lmc-muted:rgba(0,_0,_0,_0.36)];
+  @apply [--ui-lmc-ink:rgba(0,_0,_0,_0.88)];
+  @apply [--ui-lmc-label:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-lmc-dim:0.6];
+  @apply [--ui-lmc-accent:var(--aui-info,_#0070d6)];
+  @apply [--ui-lmc-tile:#fff];
+  @apply [--ui-lmc-tile-ink:rgba(0,_0,_0,_0.61)];
+  @apply [--ui-lmc-shadow:0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-lmc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [container-type:inline-size];
+  @apply [display:grid];
+  @apply [gap:var(--ui-lmc-row-gap)];
+  @apply [width:100%];
+  @apply [min-width:0];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-lmc *, .ui-lmc *::before, .ui-lmc *::after { @apply [box-sizing:border-box]; }
+@container (max-width: 520px) {
+  .ui-lmc__row, .ui-lmc__wrap { @apply [--ui-lmc-h:20px]; @apply [--ui-lmc-g:calc(var(--ui-lmc-gap,_56px)_*_0.62)]; }
+  .ui-lmc { @apply [--ui-lmc-row-gap:20px]; }
+}
+
+.ui-lmc__row {
+  @apply [overflow:hidden];
+  /* Vertical page scroll stays native; horizontal swipes scrub the strip */
+  @apply [touch-action:pan-y];
+  @apply [cursor:grab];
+  @apply [user-select:none];
+  @apply [-webkit-user-select:none];
+  /* A long, eased fade – the marks dissolve into the white instead of hitting an edge */
+  @apply [-webkit-mask-image:linear-gradient(90deg,_transparent_0,_rgba(0,_0,_0,_0.35)_calc(var(--ui-lmc-fade)_*_0.4),_#000_var(--ui-lmc-fade),_#000_calc(100%_-_var(--ui-lmc-fade)),_rgba(0,_0,_0,_0.35)_calc(100%_-_var(--ui-lmc-fade)_*_0.4),_transparent_100%)];
+  @apply [mask-image:linear-gradient(90deg,_transparent_0,_rgba(0,_0,_0,_0.35)_calc(var(--ui-lmc-fade)_*_0.4),_#000_var(--ui-lmc-fade),_#000_calc(100%_-_var(--ui-lmc-fade)),_rgba(0,_0,_0,_0.35)_calc(100%_-_var(--ui-lmc-fade)_*_0.4),_transparent_100%)];
+  /* Room for focus rings so they aren't clipped */
+  @apply [padding-block:8px];
+}
+.ui-lmc__row[data-dragging] { @apply [cursor:grabbing]; }
+.ui-lmc__track {
+  @apply [display:flex];
+  @apply [width:max-content];
+  @apply [will-change:transform];
+}
+.ui-lmc__set,
+.ui-lmc__wrap {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [list-style:none];
+}
+.ui-lmc__set { @apply [flex:none]; }
+/* Every logo carries its gap on the right, so one set's width is exactly the wrap distance */
+.ui-lmc__item { @apply [flex:none]; @apply [margin-inline-end:var(--ui-lmc-g)]; }
+
+.ui-lmc__link {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:calc(var(--ui-lmc-h)_*_0.36)];
+  @apply [border-radius:6px];
+  @apply [color:var(--ui-lmc-muted)];
+  @apply [text-decoration:none];
+  @apply [transition:color_240ms_var(--ui-lmc-ease),_opacity_240ms_var(--ui-lmc-ease)];
+  @apply [-webkit-user-drag:none];
+}
+.ui-lmc[data-labels="below"] .ui-lmc__link { @apply [flex-direction:column]; @apply [gap:8px]; }
+.ui-lmc:focus-visible { @apply [outline:2px_solid_var(--ui-lmc-focus)]; @apply [outline-offset:-2px]; }
+.ui-lmc__link:focus-visible { @apply [outline:2px_solid_var(--ui-lmc-focus)]; @apply [outline-offset:2px]; }
+
+/* Consistent optical height: every mark fills the same box, nudged by its own scale */
+.ui-lmc__mark {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [height:var(--ui-lmc-h)];
+  @apply [transition:color_240ms_var(--ui-lmc-ease)];
+}
+.ui-lmc__mark > svg,
+.ui-lmc__mark > img {
+  @apply [display:block];
+  @apply [height:calc(var(--ui-lmc-h)_*_var(--ui-lmc-scale,_1))];
+  @apply [width:auto];
+  @apply [max-width:calc(var(--ui-lmc-h)_*_5)];
+  @apply [pointer-events:none];
+}
+.ui-lmc__name {
+  /* A long company name ends in an ellipsis; the full name is in the title */
+  @apply [max-width:calc(var(--ui-lmc-h)_*_9)];
+  @apply [overflow:hidden];
+  @apply [font-size:calc(var(--ui-lmc-h)_*_0.66)];
+  @apply [font-weight:500];
+  @apply [letter-spacing:-0.01em];
+  @apply [line-height:1.2];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+}
+/* A logo without artwork: a small white tile with a hairline shadow and its first letter */
+.ui-lmc__tile {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:var(--ui-lmc-h)];
+  @apply [height:var(--ui-lmc-h)];
+  @apply [border-radius:6px];
+  @apply [background:var(--ui-lmc-tile)];
+  @apply [box-shadow:var(--ui-lmc-shadow)];
+  @apply [color:var(--ui-lmc-tile-ink)];
+  @apply [font-size:calc(var(--ui-lmc-h)_*_0.5)];
+  @apply [font-weight:500];
+  @apply [line-height:1];
+}
+.ui-lmc[data-labels="below"] .ui-lmc__name {
+  @apply [font-size:12px];
+  @apply [font-weight:400];
+  @apply [line-height:16px];
+  @apply [letter-spacing:0];
+  @apply [color:var(--ui-lmc-label)];
+}
+.ui-lmc__sr {
+  @apply [position:absolute];
+  @apply [width:1px];
+  @apply [height:1px];
+  @apply [margin:-1px];
+  @apply [overflow:hidden];
+  @apply [clip:rect(0_0_0_0)];
+  @apply [white-space:nowrap];
+}
+
+/* Grayscale: quiet gray marks, images without colour – the hovered logo lifts to its brand colour */
+.ui-lmc[data-grayscale] .ui-lmc__mark > img { @apply [filter:grayscale(1)]; @apply [opacity:0.5]; @apply [transition:filter_240ms_var(--ui-lmc-ease),_opacity_240ms_var(--ui-lmc-ease)]; }
+.ui-lmc:not([data-grayscale]) .ui-lmc__mark { @apply [color:var(--ui-lmc-brand,_var(--ui-lmc-ink))]; }
+.ui-lmc:not([data-grayscale]) .ui-lmc__link { @apply [color:var(--ui-lmc-ink)]; }
+@media (hover: hover) {
+  .ui-lmc__link:hover,
+  .ui-lmc__link:focus-visible { @apply [color:var(--ui-lmc-ink)]; }
+  .ui-lmc[data-grayscale] .ui-lmc__link:hover .ui-lmc__mark,
+  .ui-lmc[data-grayscale] .ui-lmc__link:focus-visible .ui-lmc__mark { @apply [color:var(--ui-lmc-brand,_var(--ui-lmc-ink))]; }
+  .ui-lmc[data-grayscale] .ui-lmc__link:hover img { @apply [filter:none]; @apply [opacity:1]; }
+  /* Full colour: the others step back while one is hovered */
+  .ui-lmc:not([data-grayscale]) .ui-lmc__set:has(.ui-lmc__link:hover) .ui-lmc__link:not(:hover) { @apply [opacity:var(--ui-lmc-dim)]; }
+  /* No colour flicker under the pointer while scrubbing */
+  .ui-lmc[data-grayscale] .ui-lmc__row[data-dragging] .ui-lmc__link { @apply [color:var(--ui-lmc-muted)]; }
+  .ui-lmc[data-grayscale] .ui-lmc__row[data-dragging] .ui-lmc__mark { @apply [color:inherit]; }
+}
+
+/* Reduced motion: a static, centred, wrapping row */
+.ui-lmc__wrap {
+  @apply [flex-wrap:wrap];
+  @apply [justify-content:center];
+  @apply [row-gap:calc(var(--ui-lmc-g)_*_0.5)];
+  @apply [padding:8px_16px];
+}
+.ui-lmc__wrap .ui-lmc__item { @apply [margin-inline:calc(var(--ui-lmc-g)_*_0.5)]; }
+
+@media (pointer: coarse) {
+  /* Bigger touch targets for linked logos */
+  a.ui-lmc__link { @apply [min-height:44px]; @apply [padding-inline:4px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-lmc__link, .ui-lmc__mark, .ui-lmc__mark > img { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-lmc {
+  @apply [--ui-lmc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+  @apply [--ui-lmc-muted:rgba(255,_255,_255,_0.4)];
+  @apply [--ui-lmc-ink:rgba(255,_255,_255,_0.88)];
+  @apply [--ui-lmc-label:var(--aui-muted,_rgba(255,_255,_255,_0.45))];
+  @apply [--ui-lmc-accent:var(--aui-info,_#4fb0fe)];
+  @apply [--ui-lmc-tile:#1c1c1e];
+  @apply [--ui-lmc-tile-ink:rgba(255,_255,_255,_0.61)];
+  @apply [--ui-lmc-shadow:0_0_0_0.5px_rgba(255,_255,_255,_0.08),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!
+}
+

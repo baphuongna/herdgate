@@ -1,0 +1,85 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-mor {
+  @apply [--ui-mor-ink:#171717];
+  @apply [--ui-mor-chip:#ffffff];
+  @apply [--ui-mor-halo:rgba(0,_0,_0,_0.1)];
+  @apply [--ui-mor-band:rgba(0,_0,_0,_0.035)];
+  @apply [--ui-mor-agent:rgba(0,_96,_226,_0.78)];
+  @apply [--ui-mor-num:rgba(0,_0,_0,_0.4)];
+  @apply [--ui-mor-shadow:#000000];
+  @apply [--ui-mor-tip:rgba(0,_0,_0,_0.88)];
+  @apply [--ui-mor-tip-ink:#fcfcfc];
+  @apply [--ui-mor-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [aspect-ratio:16_/_9];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+}
+.ui-mor { @apply [position:relative]; @apply [outline:none]; @apply [touch-action:pan-y]; @apply [-webkit-user-select:none]; @apply [user-select:none]; }
+.ui-mor[data-draggable] { @apply [cursor:grab]; }
+.ui-mor[data-dragging] { @apply [cursor:grabbing]; }
+.ui-mor:focus-visible { @apply [outline:2px_solid_var(--ui-mor-focus)]; @apply [outline-offset:2px]; @apply [border-radius:12px]; }
+.ui-mor-art { @apply [display:block]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
+.ui-mor-node { @apply [cursor:default]; }
+.ui-mor[data-draggable] .ui-mor-node { @apply [cursor:inherit]; }
+.ui-mor-tip {
+  @apply [position:absolute];
+  @apply [z-index:1];
+  @apply [padding:3px_8px];
+  @apply [border-radius:6px];
+  @apply [background:var(--ui-mor-tip)];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [line-height:16px];
+  @apply [color:var(--ui-mor-tip-ink)];
+  @apply [max-width:220px];
+  @apply [overflow:hidden];
+  @apply [text-overflow:ellipsis];
+  @apply [white-space:nowrap];
+  @apply [pointer-events:none];
+  @apply [transform:translate(-50%,_calc(-100%_-_8px))];
+  @apply [animation:ui-mor-tip_140ms_ease-out_both];
+}
+@media (prefers-reduced-motion: reduce) { .ui-mor-tip { @apply [animation:none]; } }
+.ui-mor-ink { @apply [fill:var(--ui-mor-ink)]; }
+.ui-mor-pixel { @apply [fill:var(--ui-mor-agent)]; }
+.ui-mor-band-far { @apply [stop-color:var(--ui-mor-band)]; @apply [stop-opacity:0.35]; }
+.ui-mor-band-near { @apply [stop-color:var(--ui-mor-band)]; @apply [stop-opacity:1]; }
+.ui-mor-glow-in { @apply [stop-color:var(--ui-mor-agent)]; @apply [stop-opacity:0.16]; }
+.ui-mor-glow-out { @apply [stop-color:var(--ui-mor-agent)]; @apply [stop-opacity:0]; }
+.ui-mor-ripple { @apply [fill:none]; @apply [stroke:var(--ui-mor-agent)]; @apply [stroke-opacity:0.18]; @apply [stroke-width:1]; }
+.ui-mor-beam-from { @apply [stop-color:var(--ui-mor-agent)]; @apply [stop-opacity:0.08]; }
+.ui-mor-beam-to { @apply [stop-color:var(--ui-mor-agent)]; @apply [stop-opacity:0.7]; }
+.ui-mor-beam { @apply [fill:none]; @apply [stroke-width:1.4]; @apply [stroke-linecap:round]; }
+.ui-mor-beam-glow { @apply [fill:none]; @apply [stroke-width:6]; @apply [stroke-linecap:round]; @apply [opacity:0.12]; }
+.ui-mor-tile { @apply [stroke:var(--ui-mor-halo)]; @apply [stroke-width:1]; }
+.ui-mor-spark { @apply [fill:none]; @apply [stroke-width:2]; @apply [stroke-linecap:round]; }
+.ui-mor-chip { @apply [fill:var(--ui-mor-chip)]; }
+.ui-mor-halo { @apply [fill:none]; @apply [stroke:var(--ui-mor-halo)]; @apply [stroke-width:1]; }
+.ui-mor-shadow { @apply [flood-color:var(--ui-mor-shadow)]; }
+.ui-mor-num { @apply [font-size:12px]; @apply [font-weight:500]; @apply [letter-spacing:0.04em]; @apply [fill:var(--ui-mor-num)]; @apply [font-variant-numeric:tabular-nums]; }
+:where(.dark, [data-theme="dark"]) .ui-mor {
+  @apply [--ui-mor-ink:#ededed];
+  @apply [--ui-mor-chip:#232326];
+  @apply [--ui-mor-halo:rgba(255,_255,_255,_0.1)];
+  @apply [--ui-mor-band:rgba(255,_255,_255,_0.05)];
+  @apply [--ui-mor-agent:rgba(77,_141,_255,_0.85)];
+  @apply [--ui-mor-num:rgba(255,_255,_255,_0.4)];
+  @apply [--ui-mor-shadow:#000000];
+  @apply [--ui-mor-tip:rgba(255,_255,_255,_0.92)];
+  @apply [--ui-mor-tip-ink:#111111];
+  @apply [--ui-mor-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+@theme static {
+@keyframes ui-mor-tip { from { opacity: 0; transform: translate(-50%, calc(-100% - 4px)); } }
+}
+[style*="--aui-tw-left:"] {
+  @apply [left:var(--aui-tw-left)]!;
+}
+[style*="--aui-tw-opacity:"] {
+  @apply [opacity:var(--aui-tw-opacity)]!;
+}
+[style*="--aui-tw-top:"] {
+  @apply [top:var(--aui-tw-top)]!;
+}
+

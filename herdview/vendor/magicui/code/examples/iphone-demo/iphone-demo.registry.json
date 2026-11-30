@@ -1,0 +1,15 @@
+{
+  "name": "iphone-demo",
+  "title": "iPhone Demo",
+  "description": "Example showing an iPhone mockup.",
+  "registryDependencies": [
+    "@magicui/iphone"
+  ],
+  "files": [
+    {
+      "path": "registry/example/iphone-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

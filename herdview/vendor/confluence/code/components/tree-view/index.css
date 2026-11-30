@@ -1,0 +1,149 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tvc {
+  @apply [--ui-tvc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-tvc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-tvc-meta:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-tvc-faint:var(--aui-placeholder,_rgba(0,_0,_0,_0.27))];
+  @apply [--ui-tvc-wash:rgba(0,_0,_0,_0.03)];
+  @apply [--ui-tvc-fill:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-tvc-guide:rgba(0,_0,_0,_0.07)];
+  @apply [--ui-tvc-guide-on:rgba(0,_0,_0,_0.2)];
+  @apply [--ui-tvc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-tvc-ease:var(--aui-ease,_cubic-bezier(0.25,_0.9,_0.3,_1))];
+  /* Sizes: 28px rows, 16px per level */
+  @apply [--ui-tvc-h:28px];
+  @apply [--ui-tvc-pad:6px];
+  @apply [--ui-tvc-indent:16px];
+  @apply [--ui-tvc-chev:16px];
+  @apply [--ui-tvc-r:var(--aui-radius,_6px)];
+
+  @apply [display:block];
+  @apply [box-sizing:border-box];
+  @apply [min-width:0];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [list-style:none];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-tvc-ink)];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-tvc *, .ui-tvc *::before, .ui-tvc *::after { @apply [box-sizing:border-box]; }
+.ui-tvc__group { @apply [position:relative]; @apply [min-height:0]; @apply [margin:0]; @apply [padding:0]; @apply [list-style:none]; @apply [overflow:hidden]; }
+.ui-tvc__item { @apply [display:block]; @apply [margin:0]; @apply [padding:0]; }
+
+/* A row: chevron, glyph, name, meta – one fixed height; deeper levels indent (at most to 45% of the width) */
+.ui-tvc__row {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:4px];
+  @apply [height:var(--ui-tvc-h)];
+  @apply [padding-inline:calc(var(--ui-tvc-pad)_+_min(var(--ui-tvc-d,_0)_*_var(--ui-tvc-indent),_45%))_var(--ui-tvc-pad)];
+  @apply [overflow:hidden];
+  @apply [border-radius:var(--ui-tvc-r)];
+  @apply [cursor:pointer];
+  @apply [-webkit-user-select:none];
+  @apply [user-select:none];
+  @apply [-webkit-tap-highlight-color:transparent];
+  @apply [transition:background-color_90ms_ease];
+}
+.ui-tvc__item[aria-selected="true"] > .ui-tvc__row { @apply [background:var(--ui-tvc-fill)]; }
+@media (hover: hover) {
+  .ui-tvc__item:not([aria-selected="true"]):not([aria-disabled="true"]) > .ui-tvc__row:hover { @apply [background:var(--ui-tvc-wash)]; }
+  .ui-tvc__row:hover .ui-tvc__chev { @apply [color:var(--ui-tvc-meta)]; }
+}
+.ui-tvc__item[aria-disabled="true"] > .ui-tvc__row { @apply [opacity:0.4]; @apply [cursor:not-allowed]; }
+
+/* The ring sits on the row, inside it – never around the open branch below */
+.ui-tvc__item:focus { @apply [outline:none]; }
+.ui-tvc__item:focus-visible > .ui-tvc__row { @apply [outline:2px_solid_var(--ui-tvc-focus)]; @apply [outline-offset:-2px]; }
+
+.ui-tvc__chev {
+  @apply [display:grid];
+  @apply [flex:none];
+  @apply [place-items:center];
+  @apply [width:var(--ui-tvc-chev)];
+  @apply [height:var(--ui-tvc-chev)];
+  @apply [color:var(--ui-tvc-faint)];
+  @apply [transition:transform_200ms_var(--ui-tvc-ease),_color_90ms_ease];
+}
+.ui-tvc__chev svg { @apply [display:block]; }
+.ui-tvc__chev:dir(rtl) svg { @apply [transform:scaleX(-1)]; }
+.ui-tvc__item[aria-expanded="true"] > .ui-tvc__row > .ui-tvc__chev { @apply [transform:rotate(90deg)]; }
+.ui-tvc__item[aria-expanded="true"] > .ui-tvc__row > .ui-tvc__chev:dir(rtl) { @apply [transform:rotate(-90deg)]; }
+
+.ui-tvc__icon { @apply [display:grid]; @apply [flex:none]; @apply [place-items:center]; @apply [width:16px]; @apply [height:16px]; @apply [margin-inline-end:4px]; @apply [overflow:hidden]; @apply [color:var(--ui-tvc-icon)]; }
+.ui-tvc__icon svg, .ui-tvc__icon img { @apply [display:block]; @apply [width:100%]; @apply [height:100%]; @apply [object-fit:contain]; }
+.ui-tvc__item[aria-selected="true"] > .ui-tvc__row .ui-tvc__icon { @apply [color:var(--ui-tvc-ink)]; }
+
+/* Long names end in … – the full name on hover */
+.ui-tvc__label { @apply [flex:1_1_auto]; @apply [min-width:0]; @apply [overflow:hidden]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; }
+.ui-tvc__meta {
+  @apply [flex:none];
+  @apply [max-width:45%];
+  @apply [margin-inline-start:8px];
+  @apply [overflow:hidden];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+  @apply [font-size:12px];
+  @apply [line-height:16px];
+  @apply [color:var(--ui-tvc-meta)];
+  @apply [font-variant-numeric:tabular-nums];
+}
+
+/* A branch grows and shrinks in height; closed, its rows are hidden from the keyboard and screen readers too */
+.ui-tvc__fold {
+  @apply [display:grid];
+  @apply [grid-template-rows:0fr];
+  @apply [visibility:hidden];
+  @apply [transition:grid-template-rows_220ms_var(--ui-tvc-ease),_visibility_0s_linear_220ms];
+}
+.ui-tvc__fold[data-open] { @apply [grid-template-rows:1fr]; @apply [visibility:visible]; @apply [transition:grid-template-rows_220ms_var(--ui-tvc-ease),_visibility_0s]; }
+
+/* Guides: a thin line under each open branch's chevron – darker where the selected row is */
+.ui-tvc[data-guides] .ui-tvc__group::before {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [top:2px];
+  @apply [bottom:2px];
+  @apply [inset-inline-start:calc(var(--ui-tvc-pad)_+_min((var(--ui-tvc-d)_-_1)_*_var(--ui-tvc-indent),_45%)_+_var(--ui-tvc-chev)_/_2_-_0.5px)];
+  @apply [width:1px];
+  @apply [background:var(--ui-tvc-guide)];
+  @apply [pointer-events:none];
+  @apply [transition:background-color_160ms_ease];
+}
+.ui-tvc[data-guides] .ui-tvc__group:has(> .ui-tvc__item[aria-selected="true"])::before { @apply [background:var(--ui-tvc-guide-on)]; }
+
+.ui-tvc__empty {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [height:var(--ui-tvc-h)];
+  @apply [padding-inline:calc(var(--ui-tvc-pad)_+_min(var(--ui-tvc-d,_0)_*_var(--ui-tvc-indent),_45%)_+_var(--ui-tvc-chev)_+_4px)_var(--ui-tvc-pad)];
+  @apply [font-size:12px];
+  @apply [color:var(--ui-tvc-faint)];
+  @apply [white-space:nowrap];
+}
+
+/* Touch screens: rows at least 36px tall */
+@media (pointer: coarse) {
+  .ui-tvc { @apply [--ui-tvc-h:36px]; @apply [--ui-tvc-indent:18px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tvc__row, .ui-tvc__chev, .ui-tvc__fold, .ui-tvc__fold[data-open], .ui-tvc[data-guides] .ui-tvc__group::before { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-tvc {
+  @apply [--ui-tvc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-tvc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-tvc-meta:var(--aui-muted,_rgba(255,_255,_255,_0.45))];
+  @apply [--ui-tvc-faint:var(--aui-placeholder,_rgba(255,_255,_255,_0.28))];
+  @apply [--ui-tvc-wash:rgba(255,_255,_255,_0.04)];
+  @apply [--ui-tvc-fill:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-tvc-guide:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-tvc-guide-on:rgba(255,_255,_255,_0.24)];
+  @apply [--ui-tvc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+

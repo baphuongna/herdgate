@@ -1,0 +1,12 @@
+{
+  "name": "file-tree",
+  "title": "File Tree",
+  "description": "A component used to showcase the folder and file structure of a directory.",
+  "files": [
+    {
+      "path": "registry/magicui/file-tree.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

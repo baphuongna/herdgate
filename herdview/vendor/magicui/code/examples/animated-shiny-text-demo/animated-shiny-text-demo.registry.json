@@ -1,0 +1,18 @@
+{
+  "name": "animated-shiny-text-demo",
+  "title": "Animated Shiny Text Demo",
+  "description": "Example showing text with a shimmering light effect.",
+  "dependencies": [
+    "@radix-ui/react-icons"
+  ],
+  "registryDependencies": [
+    "@magicui/animated-shiny-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-shiny-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

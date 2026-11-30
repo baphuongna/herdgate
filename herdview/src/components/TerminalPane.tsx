@@ -1,0 +1,417 @@
+import "@confluence/components/badge/index.css";
+import "@confluence/components/breadcrumb/index.css";
+import "@confluence/components/button/index.css";
+import "@confluence/components/dialog/index.css";
+import "@confluence/components/dropdown-menu/index.css";
+import "@confluence/components/empty-state/index.css";
+import "@confluence/components/hover-card/index.css";
+import "@confluence/components/icon-button/index.css";
+import "@confluence/components/kbd/index.css";
+import "@confluence/components/resizable/index.css";
+import "@confluence/components/segmented-control/index.css";
+import "@confluence/components/text-area/index.css";
+import "@confluence/components/thinking-loader/index.css";
+import "@confluence/components/tooltip/index.css";
+import "@confluence/components/text-field/index.css";
+import type { Drafts } from "./terminal/shared";
+
+import { XtermView } from "./terminal/XtermView";
+import { TuiTerminalView } from "./terminal/TuiTerminalView";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftRight, Columns2, Copy, Folder, Info, MoreHorizontal, RefreshCw, Pencil, Terminal as TerminalIcon, X } from "lucide-react";
+import { Badge } from "@confluence/components/badge/index";
+import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
+import { Button } from "@confluence/components/button/index";
+import { Dialog } from "@confluence/components/dialog/index";
+import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import { EmptyState } from "@confluence/components/empty-state/index";
+import { HoverCard } from "@confluence/components/hover-card/index";
+import { IconButton } from "@confluence/components/icon-button/index";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@confluence/components/resizable/index";
+import { Tooltip } from "@confluence/components/tooltip/index";
+import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
+import { session, useSession } from "@/lib/client/session";
+import { TextField } from "@confluence/components/text-field/index";
+import type { Hello } from "@/lib/protocol";
+import { errorText } from "./terminal/shared";
+
+/** Proportional clickable mini-map when a Herdr TUI tab contains multiple split panes. */
+function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; activePaneId: string }) {
+  if (layout.panes.length <= 1) return null;
+  return (
+    <Tooltip content="Tab split layout — click a pane to inspect">
+      <div
+        className="relative h-5 w-11 shrink-0 overflow-hidden rounded-[4px] border border-(--aui-border-strong) bg-(--hv-page)"
+        aria-label="Tab pane layout"
+      >
+        {layout.panes.map((p) => {
+          const isCurrent = p.paneId === activePaneId;
+          return (
+            <button
+              key={p.paneId}
+              type="button"
+              onClick={() => session.select(`tui:${p.paneId}`)}
+              title={p.paneId}
+              style={{
+                left: `${(p.x / layout.width) * 100}%`,
+                top: `${(p.y / layout.height) * 100}%`,
+                width: `${(p.width / layout.width) * 100}%`,
+                height: `${(p.height / layout.height) * 100}%`,
+              }}
+              className={
+                "absolute border border-(--hv-page) transition-colors " +
+                (isCurrent ? "bg-(--aui-primary)/75" : "bg-(--aui-subtle) hover:bg-(--aui-primary)/30")
+              }
+            />
+          );
+        })}
+      </div>
+    </Tooltip>
+  );
+}
+function SingleTerminalFrame({
+  terminal,
+  slot,
+  canAct,
+  allTerminals,
+  metaByKey,
+  layouts,
+  hasSplit,
+  drafts,
+  compact,
+  hello,
+  onDrop,
+}: {
+  terminal: Terminal;
+  slot: "primary" | "split";
+  canAct: boolean;
+  hello: Hello | null;
+  compact: boolean;
+  allTerminals: readonly Terminal[];
+  metaByKey: Record<string, TerminalMeta>;
+  layouts: readonly TabLayoutView[];
+  hasSplit: boolean;
+  drafts: Drafts;
+  onDrop(message: string): void;
+}) {
+  const meta = metaByKey[terminal.key];
+  const title = displayTitle(terminal, meta);
+  const closeLabel = terminal.backend === "hc" ? "Kill terminal" : "Close pane";
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [rename, setRename] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const runAction = async (action: () => Promise<void>, close = false): Promise<void> => {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    const setError = close ? setCloseError : setActionError;
+    setError(null);
+    try {
+      await action();
+      if (close) { drafts.values.delete(terminal.key); setConfirmClose(false); }
+    } catch (error) {
+      setError(errorText(error));
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  };
+  const tabLayout = useMemo(
+    () => (terminal.backend === "tui" && terminal.tabId ? layouts.find((l) => l.tabId === terminal.tabId) ?? null : null),
+    [terminal.backend, terminal.tabId, layouts],
+  );
+  // The pane's real grid (Herdr reports cell sizes); a headless or unknown layout falls back to 120×40.
+  const grid = useMemo(() => {
+    const rect = tabLayout?.panes.find((p) => p.paneId === terminal.id);
+    return rect && rect.width > 1 && rect.height > 1 ? { cols: rect.width, rows: rect.height } : { cols: 120, rows: 40 };
+  }, [tabLayout, terminal.id]);
+
+  const crumbs = useMemo((): BreadcrumbItem[] => {
+    if (terminal.backend === "tui") {
+      return [
+        {
+          label: meta?.workspaceLabel ?? terminal.workspaceId ?? "Herdr",
+          icon: <Folder className="size-3.5" aria-hidden="true" />,
+        },
+        ...(meta?.tabLabel ? [{ label: `Tab ${meta.tabLabel}` }] : []),
+        { label: title },
+      ];
+    }
+    return [
+      {
+        label: terminal.machine ?? "herdr-core",
+        icon: <TerminalIcon className="size-3.5" aria-hidden="true" />,
+      },
+      { label: title },
+    ];
+  }, [terminal, meta, title]);
+
+  const splitChoices: DropdownMenuItem[] = allTerminals
+    .filter((t) => t.key !== terminal.key)
+    .map((t) => ({
+      label: displayTitle(t, metaByKey[t.key]),
+      description: `${t.backend} · ${t.id}`,
+      icon: <Columns2 className="size-3.5" aria-hidden="true" />,
+      onSelect: () => session.setSplit(t.key),
+    }));
+
+  const actionItems: DropdownMenuItem[] = [
+    {
+      label: "Copy terminal ID",
+      description: terminal.id,
+      icon: <Copy className="size-3.5" aria-hidden="true" />,
+      onSelect: () => void runAction(() => navigator.clipboard.writeText(terminal.id)),
+    },
+    ...(terminal.cwd
+      ? [
+          {
+            label: "Copy working directory",
+            description: terminal.cwd,
+            icon: <Folder className="size-3.5" aria-hidden="true" />,
+            onSelect: () => void runAction(() => navigator.clipboard.writeText(terminal.cwd!)),
+          },
+        ]
+      : []),
+    {
+      label: "Refresh snapshot",
+      divider: true,
+      icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
+      onSelect: () => void runAction(() => session.refresh()),
+    },
+    ...(canAct ? [{ label: "Rename terminal…", icon: <Pencil size={14} aria-hidden="true" />, onSelect: () => { setActionError(null); setRename(title); } }] : []),
+    ...(canAct && terminal.backend === "tui"
+      ? [
+          {
+            label: "Split Herdr pane right",
+            divider: true,
+            icon: <Columns2 className="size-3.5" aria-hidden="true" />,
+            onSelect: () => void runAction(() => session.splitTuiPane(terminal, "right")),
+          },
+          { label: "Split Herdr pane down", icon: <Columns2 size={14} aria-hidden="true" />, onSelect: () => void runAction(() => session.splitTuiPane(terminal, "down")) },
+        ]
+      : []),
+    ...(canAct
+      ? [
+          {
+            label: closeLabel,
+            divider: true,
+            danger: true,
+            icon: <X className="size-3.5" aria-hidden="true" />,
+            onSelect: () => { setCloseError(null); setConfirmClose(true); },
+          },
+        ]
+      : []),
+  ];
+
+  const detailsCard = (
+    <div className="flex flex-col gap-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2 font-medium text-(--aui-ink)">
+        <span>{title}</span>
+        <code>{terminal.id}</code>
+      </div>
+      {meta?.terminalTitle && meta.terminalTitle !== title && (
+        <div className="text-(--aui-muted)">Title: {meta.terminalTitle}</div>
+      )}
+      {terminal.cwd && (
+        <div className="text-(--aui-muted)">
+          CWD: <code className="break-all text-(--aui-ink)">{meta?.foregroundCwd ?? terminal.cwd}</code>
+        </div>
+      )}
+      {terminal.machine && <div className="text-(--aui-muted)">Machine: {terminal.machine}</div>}
+      {meta?.agentName && (
+        <div className="text-(--aui-muted)">
+          Agent: <Badge size="sm" tone="info">{meta.agentName}</Badge> {meta.agentSessionSource ? `(${meta.agentSessionSource})` : ""}
+        </div>
+      )}
+      {meta?.cols && meta.rows && (
+        <div className="text-(--aui-muted)">Grid: {meta.cols} × {meta.rows}</div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <header className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-[13px]">
+        <div className="min-w-0 flex-1">
+          <Breadcrumb items={crumbs} />
+        </div>
+
+        {tabLayout && <TabLayoutMinimap layout={tabLayout} activePaneId={terminal.id} />}
+
+        <HoverCard content={detailsCard} align="end" width={290}>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-(--aui-radius-sm) px-1.5 py-0.5 text-xs text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+          >
+            <Info className="size-3.5" aria-hidden="true" />
+            <code className="hidden sm:inline">{terminal.id}</code>
+          </button>
+        </HoverCard>
+
+        <Badge tone={terminal.backend === "hc" ? "info" : "neutral"}>{terminal.backend}</Badge>
+
+        {!compact && slot === "primary" && !hasSplit && splitChoices.length > 0 && (
+          <DropdownMenu
+            align="end"
+            title="Compare side-by-side"
+            items={splitChoices}
+            trigger={({ triggerProps }) => (
+              <IconButton
+                {...triggerProps}
+                size="sm"
+                label="Open second terminal side-by-side"
+                icon={<Columns2 className="size-3.5" aria-hidden="true" />}
+              />
+            )}
+          />
+        )}
+
+        {slot === "split" && (
+          <>
+            <Tooltip content="Promote to primary pane">
+              <IconButton
+                size="sm"
+                label="Swap with primary pane"
+                icon={<ArrowLeftRight className="size-3.5" aria-hidden="true" />}
+                onClick={() => {
+                  const prevPrimary = session.state.selected;
+                  session.select(terminal.key);
+                  if (prevPrimary) session.setSplit(prevPrimary);
+                }}
+              />
+            </Tooltip>
+            <Tooltip content="Close split view">
+              <IconButton
+                size="sm"
+                label="Close split view"
+                icon={<X className="size-3.5" aria-hidden="true" />}
+                onClick={() => session.setSplit(null)}
+              />
+            </Tooltip>
+          </>
+        )}
+
+        <DropdownMenu
+          align="end"
+          items={actionItems}
+          trigger={({ triggerProps }) => (
+            <IconButton
+              {...triggerProps}
+              size="sm"
+              label="Terminal actions"
+              disabled={pending}
+              icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />}
+            />
+          )}
+        />
+      </header>
+
+      <Dialog open={rename !== null} onOpenChange={(open) => { if (!open && !busy.current) setRename(null); }} title="Rename terminal" size="sm" closeOnBackdrop={!pending} closeButton={!pending}>
+        <form className="flex flex-col gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          if (pending || !canAct || !rename?.trim()) return;
+          void runAction(async () => { await session.renameTerminal(terminal, rename); setRename(null); });
+        }}>
+          <TextField label="Terminal label" value={rename ?? ""} maxLength={120} disabled={pending} onChange={(event) => setRename(event.target.value)} />
+          {actionError && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{actionError}</p>}
+          <Button type="submit" variant="primary" loading={pending} disabled={!canAct || pending || !rename?.trim()}>Save label</Button>
+        </form>
+      </Dialog>
+      {rename === null && actionError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{actionError}</p>}
+      <Dialog
+        role="alertdialog"
+        open={confirmClose}
+        onOpenChange={(open) => { if (!busy.current) setConfirmClose(open); }}
+        title={`${closeLabel}?`}
+        description={`${title} (${terminal.id}) will stop, including any processes running there.`}
+        size="sm"
+        initialFocus={cancel}
+        closeOnBackdrop={false}
+        closeButton={false}
+        footer={(
+          <>
+            <Button ref={cancel} variant="secondary" disabled={pending} onClick={() => setConfirmClose(false)}>Cancel</Button>
+            <Button variant="destructive" loading={pending} disabled={!canAct || pending} onClick={() => void runAction(() => session.closeTerminal(terminal), true)}>
+              {pending ? "Closing…" : closeLabel}
+            </Button>
+          </>
+        )}
+      >
+        {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
+        {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
+      </Dialog>
+      <div className="min-h-0 flex-1">
+        {terminal.backend === "hc" && terminal.attachable ? (
+          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} />
+        ) : (
+          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {
+  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
+  const primary = session.terminal(selected) ?? terminals[0] ?? null;
+  const compared = compact ? null : session.terminal(splitKey);
+  const secondary = compared?.key !== primary?.key ? compared : null;
+  const canAct = session.canAct;
+  const [dropError, setDropError] = useState<string | null>(null);
+  const dropNotice = dropError && (
+    <div role="alert" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-danger)">
+      {dropError}
+      <Button size="sm" variant="ghost" className="ml-2" onClick={() => setDropError(null)}>Dismiss</Button>
+    </div>
+  );
+
+  if (!primary) {
+    const syncing = syncStatus === "syncing";
+    const ready = syncStatus === "ready";
+    const stale = status === "online" && syncStatus === "stale";
+    return (
+      <section className="flex min-h-0 flex-1 flex-col" aria-label="Terminal">
+        {dropNotice}
+        <EmptyState
+          tall
+          icon={<TerminalIcon className="size-5" aria-hidden="true" />}
+          title={syncing ? "Synchronizing terminals" : ready ? "No active terminals" : stale ? "Inventory unavailable" : "Not connected"}
+          text={ready ? "Neither herdr-core nor the Herdr TUI session reported any terminals yet."
+            : syncing ? "Waiting for the adapter and its terminal inventory."
+            : stale ? "Refresh the backend inventory to try again."
+            : "Connect to the local Herdview bridge or a Herdgate Cloud gateway to inspect terminals."}
+          action={canAct && onOpenNew ? (
+            <Button variant="primary" size="sm" onClick={onOpenNew}>Create terminal</Button>
+          ) : undefined}
+        />
+      </section>
+    );
+  }
+
+  const frameProps = { canAct, hello, compact, drafts, allTerminals: terminals, metaByKey, layouts, hasSplit: !!secondary, onDrop: setDropError };
+  return (
+    <section className="flex min-h-0 flex-1 flex-col" aria-label={secondary ? "Split Terminals" : "Terminal"}>
+      {dropNotice}
+      {syncStatus !== "ready" && (
+        <div role="status" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">
+          {syncStatus === "syncing" ? "Synchronizing terminal inventory…" : "Terminal inventory is stale. Input is paused."}
+        </div>
+      )}
+      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel key={primary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
+          <SingleTerminalFrame terminal={primary} slot="primary" {...frameProps} />
+        </ResizablePanel>
+        {secondary && <ResizableHandle key="separator" withHandle aria-label="Resize split terminals" />}
+        {secondary && (
+          <ResizablePanel key={secondary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
+            <SingleTerminalFrame terminal={secondary} slot="split" {...frameProps} />
+          </ResizablePanel>
+        )}
+      </ResizablePanelGroup>
+    </section>
+  );
+}

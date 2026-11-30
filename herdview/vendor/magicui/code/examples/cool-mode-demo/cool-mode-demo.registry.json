@@ -1,0 +1,15 @@
+{
+  "name": "cool-mode-demo",
+  "title": "Cool Mode Demo",
+  "description": "Example showing cool mode effect for buttons and links.",
+  "registryDependencies": [
+    "@magicui/cool-mode"
+  ],
+  "files": [
+    {
+      "path": "registry/example/cool-mode-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

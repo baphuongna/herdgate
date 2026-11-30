@@ -1,0 +1,10 @@
+{
+  "name": "interactive-hover-button",
+  "files": [
+    {
+      "path": "registry/magicui/interactive-hover-button.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

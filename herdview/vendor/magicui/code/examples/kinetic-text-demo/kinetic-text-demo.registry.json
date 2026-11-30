@@ -1,0 +1,14 @@
+{
+  "name": "kinetic-text-demo",
+  "description": "An example of the kinetic text component.",
+  "registryDependencies": [
+    "@magicui/kinetic-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/kinetic-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "striped-pattern-demo",
+  "title": "Striped Pattern Demo",
+  "description": "Example showing a background striped pattern made with SVGs.",
+  "registryDependencies": [
+    "@magicui/striped-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/striped-pattern-demo.tsx",
+      "type": "registry:example",
+      "target": "components/striped-pattern-demo.tsx"
+    }
+  ],
+  "type": "registry:example"
+}

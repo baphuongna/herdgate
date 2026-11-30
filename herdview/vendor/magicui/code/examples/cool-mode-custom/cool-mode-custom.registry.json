@@ -1,0 +1,15 @@
+{
+  "name": "cool-mode-custom",
+  "title": "Cool Mode Custom",
+  "description": "Example showing customized cool mode effects.",
+  "registryDependencies": [
+    "@magicui/cool-mode"
+  ],
+  "files": [
+    {
+      "path": "registry/example/cool-mode-custom.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

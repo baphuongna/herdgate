@@ -1,0 +1,15 @@
+{
+  "name": "interactive-hover-button-demo",
+  "title": "Interactive Hover Button Demo",
+  "description": "Example showing an interactive button with hover effects.",
+  "registryDependencies": [
+    "@magicui/interactive-hover-button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/interactive-hover-button-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

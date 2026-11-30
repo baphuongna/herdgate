@@ -1,0 +1,12 @@
+{
+  "name": "grid-pattern",
+  "title": "Grid Pattern",
+  "description": "A background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+  "files": [
+    {
+      "path": "registry/magicui/grid-pattern.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

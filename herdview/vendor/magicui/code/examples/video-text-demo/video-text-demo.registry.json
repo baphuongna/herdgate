@@ -1,0 +1,15 @@
+{
+  "name": "video-text-demo",
+  "title": "Video Text Demo",
+  "description": "Example showing text with a video background.",
+  "registryDependencies": [
+    "@magicui/video-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/video-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

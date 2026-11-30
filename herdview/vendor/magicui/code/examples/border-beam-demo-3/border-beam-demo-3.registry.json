@@ -1,0 +1,19 @@
+{
+  "name": "border-beam-demo-3",
+  "title": "Border Beam Demo 3",
+  "description": "Example showing an animated border beam effect.",
+  "registryDependencies": [
+    "button",
+    "card",
+    "input",
+    "label",
+    "@magicui/border-beam"
+  ],
+  "files": [
+    {
+      "path": "registry/example/border-beam-demo-3.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

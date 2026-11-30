@@ -1,0 +1,21 @@
+{
+  "name": "animated-theme-toggler",
+  "title": "Theme Toggler",
+  "description": "Theme toggle with View Transitions and animated clip-path masks (circle, polygons, star), optional viewport-centered origin.",
+  "dependencies": [
+    "lucide-react"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/animated-theme-toggler.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "css": {
+    "::view-transition-old(root), ::view-transition-new(root)": {
+      "animation": "none",
+      "mix-blend-mode": "normal"
+    }
+  },
+  "type": "registry:ui"
+}

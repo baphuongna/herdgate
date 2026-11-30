@@ -1,0 +1,15 @@
+{
+  "name": "progressive-blur-demo",
+  "title": "Progressive Blur Demo",
+  "description": "Example showing progressive blur effect for scrollable content.",
+  "registryDependencies": [
+    "@magicui/progressive-blur"
+  ],
+  "files": [
+    {
+      "path": "registry/example/progressive-blur-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

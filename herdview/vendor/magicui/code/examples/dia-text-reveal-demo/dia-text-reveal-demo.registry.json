@@ -1,0 +1,15 @@
+{
+  "name": "dia-text-reveal-demo",
+  "title": "Dia Text Reveal Demo",
+  "description": "Example showing a sweeping color band reveal on headline text.",
+  "registryDependencies": [
+    "@magicui/dia-text-reveal"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dia-text-reveal-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

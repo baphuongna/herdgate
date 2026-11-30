@@ -1,0 +1,12 @@
+{
+  "name": "avatar-circles",
+  "title": "Avatar Circles",
+  "description": "Overlapping circles of avatars.",
+  "files": [
+    {
+      "path": "registry/magicui/avatar-circles.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

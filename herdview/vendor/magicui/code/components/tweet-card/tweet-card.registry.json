@@ -1,0 +1,15 @@
+{
+  "name": "tweet-card",
+  "title": "Tweet Card",
+  "description": "A card that displays a tweet with the author's name, handle, and profile picture.",
+  "dependencies": [
+    "react-tweet"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/tweet-card.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "glare-hover-demo-cta",
+  "title": "Glare Hover Demo — CTA",
+  "description": "CTA card with hover glare (700ms).",
+  "registryDependencies": [
+    "@magicui/glare-hover"
+  ],
+  "files": [
+    {
+      "path": "registry/example/glare-hover-demo-cta.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

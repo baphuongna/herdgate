@@ -1,0 +1,15 @@
+{
+  "name": "scroll-based-velocity-demo",
+  "title": "Scroll Based Velocity Demo",
+  "description": "Example showing text speed changes based on scroll velocity.",
+  "registryDependencies": [
+    "@magicui/scroll-based-velocity"
+  ],
+  "files": [
+    {
+      "path": "registry/example/scroll-based-velocity-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

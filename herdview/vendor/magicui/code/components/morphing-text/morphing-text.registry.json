@@ -1,0 +1,12 @@
+{
+  "name": "morphing-text",
+  "title": "Morphing Text",
+  "description": "A dynamic text morphing component for Magic UI.",
+  "files": [
+    {
+      "path": "registry/magicui/morphing-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

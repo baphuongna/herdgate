@@ -1,0 +1,18 @@
+{
+  "name": "icon-cloud",
+  "title": "Icon Cloud",
+  "description": "An interactive 3D tag cloud component",
+  "dependencies": [
+    "lucide-react"
+  ],
+  "registryDependencies": [
+    "button"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/icon-cloud.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

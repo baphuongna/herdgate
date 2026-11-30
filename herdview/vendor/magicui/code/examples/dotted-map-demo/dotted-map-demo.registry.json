@@ -1,0 +1,18 @@
+{
+  "name": "dotted-map-demo",
+  "title": "Dotted Map Demo",
+  "description": "Example showing a dotted map.",
+  "dependencies": [
+    "countries-list"
+  ],
+  "registryDependencies": [
+    "@magicui/dotted-map"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dotted-map-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "bento-grid",
+  "title": "Bento Grid",
+  "description": "Bento grid is a layout used to showcase the features of a product in a simple and elegant way.",
+  "dependencies": [
+    "@radix-ui/react-icons"
+  ],
+  "registryDependencies": [
+    "button"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/bento-grid.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

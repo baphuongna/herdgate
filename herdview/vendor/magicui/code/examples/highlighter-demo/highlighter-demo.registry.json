@@ -1,0 +1,23 @@
+{
+  "name": "highlighter-demo",
+  "title": "Highlighter Demo",
+  "description": "Example showing the demo of a Highlighter",
+  "dependencies": [
+    "motion",
+    "rough-notation"
+  ],
+  "registryDependencies": [
+    "@magicui/highlighter"
+  ],
+  "files": [
+    {
+      "path": "registry/example/highlighter-demo.tsx",
+      "type": "registry:example"
+    },
+    {
+      "path": "registry/magicui/highlighter.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:example"
+}

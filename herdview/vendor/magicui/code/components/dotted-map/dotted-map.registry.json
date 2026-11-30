@@ -1,0 +1,15 @@
+{
+  "name": "dotted-map",
+  "title": "Dotted Map",
+  "description": "A component with a dotted map.",
+  "dependencies": [
+    "svg-dotted-map"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/dotted-map.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "smooth-cursor-demo",
+  "description": "Basic smooth cursor example",
+  "registryDependencies": [
+    "@magicui/smooth-cursor"
+  ],
+  "files": [
+    {
+      "path": "registry/example/smooth-cursor-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

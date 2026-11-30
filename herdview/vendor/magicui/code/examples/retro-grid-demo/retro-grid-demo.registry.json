@@ -1,0 +1,15 @@
+{
+  "name": "retro-grid-demo",
+  "title": "Retro Grid Demo",
+  "description": "Example showing an animated scrolling retro grid effect.",
+  "registryDependencies": [
+    "@magicui/retro-grid"
+  ],
+  "files": [
+    {
+      "path": "registry/example/retro-grid-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "rainbow-button-demo",
+  "title": "Rainbow Button Demo",
+  "description": "Example showing an animated button with rainbow effect.",
+  "registryDependencies": [
+    "@magicui/rainbow-button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/rainbow-button-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "dia-text-reveal-demo-2",
+  "title": "Dia Text Reveal Demo 2",
+  "description": "Custom gradient colors and settled text color on a light background.",
+  "registryDependencies": [
+    "@magicui/dia-text-reveal"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dia-text-reveal-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

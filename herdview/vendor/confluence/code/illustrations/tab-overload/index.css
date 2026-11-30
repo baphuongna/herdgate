@@ -1,0 +1,74 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-to {
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  /* Fade out towards the right and bottom edge */
+  @apply [-webkit-mask-image:linear-gradient(to_right,_#000_70%,_transparent_100%),_linear-gradient(to_bottom,_#000_70%,_transparent_100%)];
+  @apply [-webkit-mask-composite:source-in];
+  @apply [mask-image:linear-gradient(to_right,_#000_70%,_transparent_100%),_linear-gradient(to_bottom,_#000_70%,_transparent_100%)];
+  @apply [mask-composite:intersect];
+}
+.ui-to-art {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+}
+
+/* Placeholder blocks shimmer softly */
+.ui-to-bar { @apply [animation:ui-to-shimmer_2.4s_ease-in-out_infinite]; }
+
+/* The highlight follows the hovered window; the front window is active by default */
+.ui-to-blobs,
+.ui-to-front {
+  @apply [opacity:0];
+  @apply [pointer-events:none];
+  @apply [transition:opacity_0.3s_ease];
+}
+.ui-to-content {
+  @apply [opacity:0.2];
+  @apply [pointer-events:none];
+  @apply [transition:opacity_0.3s_ease];
+}
+.ui-to-blobs-3,
+.ui-to-front-3,
+.ui-to-content-3 { @apply [opacity:1]; }
+
+.ui-to-art:has(.ui-to-tab-1:hover) .ui-to-blobs-1,
+.ui-to-art:has(.ui-to-tab-1:hover) .ui-to-front-1,
+.ui-to-art:has(.ui-to-tab-1:hover) .ui-to-content-1,
+.ui-to-art:has(.ui-to-tab-2:hover) .ui-to-blobs-2,
+.ui-to-art:has(.ui-to-tab-2:hover) .ui-to-front-2,
+.ui-to-art:has(.ui-to-tab-2:hover) .ui-to-content-2 { @apply [opacity:1]; }
+
+.ui-to-art:has(.ui-to-tab-1:hover, .ui-to-tab-2:hover) .ui-to-blobs-3,
+.ui-to-art:has(.ui-to-tab-1:hover, .ui-to-tab-2:hover) .ui-to-front-3 { @apply [opacity:0]; }
+.ui-to-art:has(.ui-to-tab-1:hover, .ui-to-tab-2:hover) .ui-to-content-3 { @apply [opacity:0.2]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-to-bar { @apply [animation:none]; }
+  .ui-to-blobs, .ui-to-front, .ui-to-content { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-to-frame { @apply [fill:#1b1b1d]; @apply [stroke:rgba(255,_255,_255,_0.1)]; }
+:where(.dark, [data-theme="dark"]) .ui-to-dot { @apply [fill:#3a3a3f]; }
+:where(.dark, [data-theme="dark"]) .ui-to-page { @apply [fill:#232326]; @apply [stroke:rgba(255,_255,_255,_0.08)]; }
+:where(.dark, [data-theme="dark"]) .ui-to-bar { @apply [fill:#2e2e32]; }
+@media (prefers-reduced-motion: no-preference) {
+  :where(.dark, [data-theme="dark"]) .ui-to-bar { @apply [animation-name:ui-to-shimmer-dark]; }
+}
+@theme static {
+@keyframes ui-to-shimmer {
+  0%, 100% { fill: #EFF1F4; }
+  50% { fill: #DDE1E5; }
+}
+@keyframes ui-to-shimmer-dark {
+  0%, 100% { fill: #2e2e32; }
+  50% { fill: #3a3a3f; }
+}
+}
+

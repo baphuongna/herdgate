@@ -1,0 +1,321 @@
+/*
+ * Herdview ↔ host-adapter application protocol (`hv`), carried inside herdgate's envelope.
+ *
+ * On the gate, every WebSocket text frame is herdgate's `{v, t, ...}` envelope and the cloud routes
+ * `frame.payload` unread (src/protocol/envelope.ts: ≤ MAX_FRAME_BYTES a frame, ≤ RATE_MSG_PER_S a
+ * socket, with RATE_BURST). On a local bridge the same `frame` envelopes ride a plain WebSocket, so
+ * the device's code is one for both transports. A peer that sees another `hv` closes the socket.
+ *
+ * One adapter may expose two backends behind one herdgate host, addressed by `backend`:
+ *   - "hc":  herdr-core, the runtime the Herdr desktop app runs terminals on (frontend/ovis's
+ *            `server/herdr-core/hc-api.generated.ts` names its methods; the framed client is
+ *            vendored at herdview/adapter/hc/). A terminal's output is a real stream: `attach`.
+ *   - "tui": a Herdr TUI session server's JSON socket API (herdr 0.9.5, "Socket API"): a live
+ *            session read through `session.snapshot` and `pane.read`, driven through
+ *            `pane.send_*` and `agent.prompt`. Its public API has no live attach, so there is none.
+ * The device never reaches either socket. The adapter enforces the device's scope (`read` | `act`)
+ * before a write method, an attach that resizes, or an input frame reaches a backend.
+ */
+
+import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
+
+export const HV = 1;
+
+export type Backend = "hc" | "tui";
+export const BACKENDS: readonly Backend[] = ["hc", "tui"];
+
+/** The envelope's limits, as the adapter reports them in `hello`: the device paces to the same. */
+export const LIMITS = { frameBytes: MAX_FRAME_BYTES, msgPerS: RATE_MSG_PER_S, burst: RATE_BURST } as const;
+
+// ---- herdr-core methods (names are herdr-core's own) ----
+
+export const HC_READ_METHODS = [
+  "hello",
+  "server.status",
+  "doc.get",
+  "terminal.list",
+  "terminal.get",
+  "terminal.read",
+  "machine.list",
+] as const;
+export const HC_WRITE_METHODS = [
+  "doc.set",
+  "terminal.run",
+  "terminal.kill",
+  "terminal.label",
+  "terminal.rm",
+  "terminal.send",
+  "terminal.keys",
+  "machine.exec",
+] as const;
+export type HcMethod = (typeof HC_READ_METHODS)[number] | (typeof HC_WRITE_METHODS)[number];
+
+// ---- Herdr TUI socket-API methods (herdr 0.9.5 "Socket API"); `events.subscribe` is `subscribe` here ----
+
+export const TUI_READ_METHODS = [
+  "ping",
+  "session.snapshot",
+  "workspace.list",
+  "workspace.get",
+  "tab.list",
+  "tab.get",
+  "pane.list",
+  "pane.current",
+  "pane.get",
+  "pane.layout",
+  "pane.read",
+  "pane.process_info",
+  "pane.wait_for_output",
+  "agent.list",
+  "agent.get",
+  "agent.read",
+  "agent.explain",
+  "layout.export",
+  "worktree.list",
+] as const;
+export const TUI_WRITE_METHODS = [
+  "workspace.create",
+  "workspace.focus",
+  "workspace.rename",
+  "workspace.move",
+  "workspace.close",
+  "tab.create",
+  "tab.focus",
+  "tab.rename",
+  "tab.move",
+  "tab.close",
+  "pane.split",
+  "pane.close",
+  "pane.focus_direction",
+  "pane.resize",
+  "pane.swap",
+  "pane.move",
+  "pane.zoom",
+  "pane.rename",
+  "pane.send_text",
+  "pane.send_keys",
+  "pane.send_input",
+  "pane.clear_agent_authority",
+  "pane.release_agent",
+  "layout.apply",
+  "layout.set_split_ratio",
+  "agent.prompt",
+  "agent.send_keys",
+  "agent.rename",
+  "agent.focus",
+  "agent.start",
+] as const;
+export type TuiMethod = (typeof TUI_READ_METHODS)[number] | (typeof TUI_WRITE_METHODS)[number];
+
+export type Method = HcMethod | TuiMethod;
+
+const HC_READ: ReadonlySet<string> = new Set(HC_READ_METHODS);
+const HC_WRITE: ReadonlySet<string> = new Set(HC_WRITE_METHODS);
+const TUI_READ: ReadonlySet<string> = new Set(TUI_READ_METHODS);
+const TUI_WRITE: ReadonlySet<string> = new Set(TUI_WRITE_METHODS);
+
+/** Whether `method` exists on `backend`, and whether it changes anything there. */
+export function classify(backend: Backend, method: string): "read" | "write" | "unknown" {
+  if (backend === "hc") return HC_WRITE.has(method) ? "write" : HC_READ.has(method) ? "read" : "unknown";
+  return TUI_WRITE.has(method) ? "write" : TUI_READ.has(method) ? "read" : "unknown";
+}
+
+// ---- device → adapter ----
+
+/** Ask the adapter what backends and scope sit behind it (used when riding a cloud gate whose envelope hello is the gate's own). */
+export interface HelloAsk {
+  hv: typeof HV;
+  kind: "hello.ask";
+}
+export interface Rpc {
+  hv: typeof HV;
+  kind: "rpc";
+  backend: Backend;
+  id: string;
+  method: Method;
+  params?: Record<string, unknown>;
+}
+/** Subscribe to a backend's events. `events` names what to hear; an empty list means everything the adapter forwards. */
+export interface Subscribe {
+  hv: typeof HV;
+  kind: "subscribe";
+  backend: Backend;
+  events?: string[];
+}
+export interface Unsubscribe {
+  hv: typeof HV;
+  kind: "unsubscribe";
+  backend: Backend;
+}
+interface AttachTarget {
+  terminal: string;
+  /** Unique per open. Absent only on legacy hv:1 clients/streams. */
+  streamId?: string;
+}
+
+/** hc only: stream a terminal. `observe` watches without taking the terminal's size or focus (what a `read` device gets). */
+export interface AttachOpen extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.open";
+  backend: "hc";
+  cols: number;
+  rows: number;
+  history?: number;
+  /** Opt into an explicit signal that the backend can accept input. */
+  notifyReady?: true;
+}
+export interface AttachResize extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.resize";
+  cols: number;
+  rows: number;
+}
+/** hc only: raw bytes the user typed, base64. Needs scope `act`. */
+export interface AttachInput extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.input";
+  data: string;
+}
+export interface AttachFocus extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.focus";
+  focused: boolean;
+}
+/** The device wrote everything up to `seq` to the screen. The adapter keeps its credit with the core in step. */
+export interface AttachAck extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.ack";
+  seq: number;
+}
+export interface AttachClose extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.close";
+}
+
+// ---- adapter → device ----
+
+export interface BackendStatus {
+  backend: Backend;
+  online: boolean;
+  /** what the backend says of itself: herdr-core's `version`, a Herdr server's `version`/`protocol`, or why it is offline */
+  detail?: string;
+}
+export interface Hello {
+  hv: typeof HV;
+  kind: "hello";
+  scope: "read" | "act";
+  backends: BackendStatus[];
+  limits: typeof LIMITS;
+  /** Adapter accepts and echoes a unique `streamId` on all attach messages. */
+  attachStreamIds?: true;
+  attachReady?: true;
+}
+export type RpcResult =
+  | { hv: typeof HV; kind: "rpc.result"; id: string; ok: true; result: unknown }
+  | { hv: typeof HV; kind: "rpc.result"; id: string; ok: false; error: { code: string; message?: string; backend?: Backend } };
+/** Raw output bytes of one attach, base64, numbered from 0. */
+export interface AttachData extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.data";
+  seq: number;
+  chunk: string;
+}
+export interface AttachReady extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.ready";
+}
+export interface AttachEnd extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.end";
+  reason: string;
+}
+/** One backend notification. A Herdr TUI server that fell behind answers `events_lost`: the device refreshes. */
+export interface Event {
+  hv: typeof HV;
+  kind: "event";
+  backend: Backend;
+  type: string;
+  terminal?: string;
+  pane?: string;
+  machine?: string;
+  seq?: number;
+  data?: unknown;
+}
+
+/** The adapter could not make sense of a device payload, or something of the device's own failed outside any rpc. */
+export interface HvError {
+  hv: typeof HV;
+  kind: "error";
+  message: string;
+  /** the `rpc` it is about, when it is about one */
+  id?: string;
+}
+
+export type DevicePayload = HelloAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachInput | AttachFocus | AttachAck | AttachClose;
+export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | Event | HvError;
+export type HvPayload = DevicePayload | AdapterPayload;
+
+const DEVICE_KINDS: ReadonlySet<string> = new Set([
+  "hello.ask",
+  "rpc",
+  "subscribe",
+  "unsubscribe",
+  "attach.open",
+  "attach.resize",
+  "attach.input",
+  "attach.focus",
+  "attach.ack",
+  "attach.close",
+]);
+const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "rpc.result", "attach.data", "attach.ready", "attach.end", "event", "error"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+export function isBackend(value: unknown): value is Backend {
+  return value === "hc" || value === "tui";
+}
+
+function validAttachTarget(value: Record<string, unknown>): boolean {
+  const id = value["streamId"];
+  return typeof value["terminal"] === "string" && (id === undefined || (typeof id === "string" && /^[0-9a-f]{32}$/.test(id)));
+}
+
+/** A syntactically valid payload of this `hv` from a device. */
+export function isDevicePayload(value: unknown): value is DevicePayload {
+  if (!isRecord(value) || value["hv"] !== HV || typeof value["kind"] !== "string") return false;
+  if (!DEVICE_KINDS.has(value["kind"])) return false;
+  if (value["kind"] === "hello.ask") return true;
+  if (value["kind"] === "rpc") return isBackend(value["backend"]) && typeof value["method"] === "string" && typeof value["id"] === "string";
+  if (value["kind"] === "subscribe" || value["kind"] === "unsubscribe") return isBackend(value["backend"]);
+  return validAttachTarget(value);
+}
+/** A syntactically valid payload of this `hv` from an adapter. */
+export function isAdapterPayload(value: unknown): value is AdapterPayload {
+  if (!isRecord(value) || value["hv"] !== HV || typeof value["kind"] !== "string") return false;
+  return ADAPTER_KINDS.has(value["kind"]) && (!value["kind"].startsWith("attach.") || validAttachTarget(value));
+}
+
+/** Wraps a payload in a `frame` envelope, ready for the socket. */
+export function frame(payload: HvPayload): string {
+  return encode({ t: "frame", payload });
+}
+/** The payload of a `frame` envelope of this `hv`, or `null` for anything else. */
+export function unframe(text: string): HvPayload | null {
+  const envelope = decode(text);
+  if (envelope === null || envelope["t"] !== "frame") return null;
+  const payload = envelope["payload"];
+  return isDevicePayload(payload) || isAdapterPayload(payload) ? payload : null;
+}
+
+export function encodeBase64(bytes: Uint8Array): string {
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+export function decodeBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}

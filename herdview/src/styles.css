@@ -1,0 +1,86 @@
+/* Only scan Herdview's UI at boot. Vendored @apply styles are still compiled per module.
+ * The Confluence demos' inline utilities are in catalog.css; source-only registries (such as
+ * Aceternity's /mask.svg example) are never scanned into a stylesheet. */
+@import "tailwindcss" source(none);
+@source "./";
+
+/*
+ * The catalog's `--aui-*` tokens are optional global overrides: every item carries its own fallback
+ * and nothing else defines them. Herdgate's palette (warm amber-phosphor terminal accent + semantic
+ * agent states) is set here once and re-themes every Free and Pro catalog component automatically.
+ */
+:root {
+  color-scheme: dark;
+
+  /* surfaces and hairlines */
+  --hv-page: #110f0d;
+  --hv-rail: #161411;
+  --hv-terminal: #151310;
+  --aui-page: #110f0d;
+  --aui-surface: #1e1b17;
+  --aui-subtle: color-mix(in srgb, #f5efe6 7%, transparent);
+  --aui-overlay: rgb(8 6 4 / 0.65);
+  --aui-border: #2c2722;
+  --aui-border-strong: #3f3830;
+
+  /* typography & ink */
+  --aui-ink: #f3ece1;
+  --aui-muted: #9e9384;
+  --aui-placeholder: #6b6258;
+
+  /* amber-phosphor brand accent + distinct agent semantic states */
+  --aui-primary: #f0a830;
+  --aui-on-primary: #1a1205;
+  --aui-focus: #f0a830;
+
+  --aui-info: #6cb8d6;
+  --aui-info-soft: rgb(108 184 212 / 0.14);
+  --aui-blue: #6cb8d6;
+
+  --aui-success: #93c36b;
+  --aui-success-soft: rgb(147 195 107 / 0.14);
+  --aui-green: #93c36b;
+
+  --aui-warning: #e8c55c;
+  --aui-warning-soft: rgb(232 197 92 / 0.14);
+  --aui-amber: #e8c55c;
+  --aui-orange: #f0a830;
+
+  --aui-danger: #ff7b70;
+  --aui-danger-soft: rgb(255 123 112 / 0.14);
+  --aui-red: #ff7b70;
+
+  --aui-purple: #b49dd6;
+
+  --aui-radius-sm: 6px;
+  --aui-radius: 8px;
+  --aui-radius-lg: 12px;
+  --aui-shadow-card: 0 4px 18px rgb(0 0 0 / 0.36), 0 0 0 1px #2c2722;
+  --aui-shadow-popover: 0 18px 52px rgb(0 0 0 / 0.62), 0 0 0 1px #363029;
+
+  --aui-font: "Inter", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --aui-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--hv-page);
+  color: var(--aui-ink);
+  font-family: var(--aui-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep xterm's viewport flush with Herdview's terminal canvas */
+.xterm {
+  height: 100%;
+}
+.xterm .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--aui-border-strong) transparent;
+}

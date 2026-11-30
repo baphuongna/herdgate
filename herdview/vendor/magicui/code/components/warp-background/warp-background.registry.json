@@ -1,0 +1,15 @@
+{
+  "name": "warp-background",
+  "title": "Warp Background",
+  "description": "A card with a time warping background effect.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/warp-background.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "pixel-image",
+  "title": "Pixel Image",
+  "description": "A component that displays an image with a pixelated effect, creating a retro aesthetic.",
+  "files": [
+    {
+      "path": "registry/magicui/pixel-image.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

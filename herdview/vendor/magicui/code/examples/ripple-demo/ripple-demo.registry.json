@@ -1,0 +1,15 @@
+{
+  "name": "ripple-demo",
+  "title": "Ripple Demo",
+  "description": "Example showing an animated ripple effect.",
+  "registryDependencies": [
+    "@magicui/ripple"
+  ],
+  "files": [
+    {
+      "path": "registry/example/ripple-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

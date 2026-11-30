@@ -1,0 +1,15 @@
+{
+  "name": "comic-text-demo",
+  "title": "Comic Text Demo",
+  "description": "Example showing comic text animation.",
+  "registryDependencies": [
+    "@magicui/comic-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/comic-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

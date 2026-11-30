@@ -1,0 +1,15 @@
+{
+  "name": "hero-video-dialog",
+  "title": "Hero Video Dialog",
+  "description": "A hero video dialog component.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/hero-video-dialog.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

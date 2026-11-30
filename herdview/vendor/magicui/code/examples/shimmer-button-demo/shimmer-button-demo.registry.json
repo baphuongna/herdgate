@@ -1,0 +1,15 @@
+{
+  "name": "shimmer-button-demo",
+  "title": "Shimmer Button Demo",
+  "description": "Example showing a button with a shimmering light effect.",
+  "registryDependencies": [
+    "@magicui/shimmer-button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/shimmer-button-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

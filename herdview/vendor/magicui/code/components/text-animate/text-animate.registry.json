@@ -1,0 +1,15 @@
+{
+  "name": "text-animate",
+  "title": "Text Animate",
+  "description": "A text animation component that animates text using a variety of different animations.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/text-animate.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

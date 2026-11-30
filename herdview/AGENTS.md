@@ -1,0 +1,79 @@
+# Herdview
+
+A standalone web client in `herdview/`, beside (not built on) `frontend/ovis/`. The same
+`HerdviewCore` serves herdr-core (`hc`) and Herdr TUI (`tui`) through the local `/ws` bridge or a
+Herdgate Cloud host (`HERDGATE_HOST_ADAPTER=herdview`; `herdr` stays the default).
+See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verification limits.
+
+## Boundaries
+
+- **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
+  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. All 268
+  Confluence items are searchable; only documented demos/fixtures are live, and extra catalogs
+  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license.
+- **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
+  `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
+  per-open `streamId` support; the browser requires it for hc live attach only. A legacy client may
+  still use an untagged stream, but its reopen ambiguity is not fixed. Attach chunks budget the UTF-8
+  JSON size of the Local Bridge envelope and both Cloud envelopes. Use `.ts` relative imports and
+  erasable TypeScript in server/adapter code (Node 22; no parameter properties or `enum`).
+- **The core enforces scope.** `read` observes hc without resize/focus/input and cannot write.
+  Browser writes also require synchronized inventory. TUI has snapshots, not public live attach.
+  For a blocked TUI agent, inspect output first, then explicitly pick Shell Text or use a specific
+  pane key; don't default to `agent.prompt` or infer approval. Use fake backends for mutation tests.
+- **Two handshakes on Cloud.** Use the account token only to pair, then authenticate with a paired
+  device credential. Default to `read`; the host must approve `act`. Save only on opt-in, keyed by
+  normalized Gate endpoint and device. Forget is local; Gate revocation is separate. Reconnect
+  takes a fresh inventory after adapter hello: no RPC write replay and no promise of missed output.
+- **Terminal input is explicit.** Herdr panes use `pane.send_input` (text, then a distinct `Enter`),
+  never `\r` glued to the text: bracketed paste stays intact. "Paste without Enter" sends `keys: []`.
+  hc attaches advertise `attachReady`: the composer, keys and resize stay disabled until the adapter
+  confirms the backend stream (15 s deadline), so keystrokes never race an opening PTY. Drafts live per
+  pane and survive view switches; they are dropped on host change. Closing needs confirmation.
+- **Output flushes at once when the pump is idle.** `adapter/core.ts` `Pump.push` coalesces output
+  on a 40 ms tick only while a chunk is already in flight; an idle pump flushes immediately, so an
+  interactive echo does not pay the tick (measured: hc attach p50 55 → 10 ms, ttyd 11 ms;
+  `test/perf/terminal-perf.mjs` is the harness — run it before and after touching the path).
+- **A Herdr pane is a terminal, not a transcript.** Herdr 0.9.5 has no live stream for its panes, so
+  `mountTuiTerminal` mirrors the screen: xterm sized to the pane's real `cols`×`rows` (never resizes
+  the pane), repainted from `pane.read format:"ansi"` (`source:"visible"`) in one write, polled
+  200 ms focused / 700 ms not, re-read after sends and `pane.scroll_changed`. Scroll hints only
+  cover changes to scroll state; keep polling for in-place and non-scrolling output (see
+  `test/perf/tui-scroll-invalidation.mjs`). Keys decode to Herdr key names or raw
+  bytes (`pane.send_text`), text and paste go through `send_input` (`src/lib/client/keys.ts`,
+  `input-queue.ts`: ordered, one send in flight, no retry). xterm must get a spelled-out
+  `fontFamily`: its cell probe is a canvas `ctx.font`, which cannot resolve `var()`. The cursor
+  is drawn at the end of the last row; the API exposes no cursor position.
+- **A remote operator endpoint is separate from the local bridge.** `server/operator.ts` (entry
+  `server/operator-main.ts`) serves only the built app behind a password on an exact HTTPS origin
+  through Cloudflare Tunnel, with `VITE_HERDVIEW_OPERATOR=1` (no Catalog, no connection dialog). Its
+  allow-list covers terminal operations only (no `machine.exec`, `doc.set`, `layout.apply`, remote `--on`),
+  the cookie is `__Host-`/`Secure`/`HttpOnly`/`SameSite=Strict`, every login revokes older sockets, and
+  logout or expiry (≤ 2 h) does too. It never reuses the read-only review password and never binds the
+  `act` bridge itself. CSP blocks third-party scripts, including Cloudflare's analytics beacon.
+
+## Checks (from `herdview/`)
+
+```sh
+npm install
+npm run typecheck
+out=$(mktemp -d)
+./node_modules/.bin/vite build --outDir "$out/build"  # do not overwrite active dist/
+npm test                                            # node --test "test/*.test.ts"
+node test/ui/workbench-firefox.mjs "$out/build"      # isolated bridge + fake TUI
+node test/ui/roster-firefox.mjs "$out/build"         # read-only roster, stale/recovery, exact pane
+node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + host + fake TUI
+# Real backends, but only disposable ones (a private hc server + a named Herdr session under
+# /tmp/hv-real.*): start both yourself, then
+node test/ui/terminal-real-firefox.mjs "$out/operator" /tmp/hv-real.XXXXXX
+```
+
+For Catalog, run `./node_modules/.bin/vite preview --host 127.0.0.1 --outDir "$out/build"`, then
+`node test/ui/catalog-firefox.mjs http://127.0.0.1:4173` (or use the actual preview port). The
+browser checks use a private Firefox profile; set `FIREFOX_BIN` if Firefox is not on `PATH`.
+`npm run dev` uses `:5174`, proxying `/ws` to `:7474` and `/v1` to `:8787` by default. `npm run serve`
+serves the built `dist/`; do not restart an active bridge for a check. Use a separate loopback port
+for review, and don't expose an `act` bridge.
+
+Not built: editing `ovis-layout` via `doc.set`, service worker, and Windows named-pipe discovery.
+Live hc terminal and public Gate sign-off are separate from the loopback fixture checks.

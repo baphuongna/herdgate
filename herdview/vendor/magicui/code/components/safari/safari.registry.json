@@ -1,0 +1,12 @@
+{
+  "name": "safari",
+  "title": "Safari",
+  "description": "A safari browser mockup to showcase your website.",
+  "files": [
+    {
+      "path": "registry/magicui/safari.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

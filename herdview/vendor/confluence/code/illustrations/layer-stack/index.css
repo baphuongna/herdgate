@@ -1,0 +1,178 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-lyr {
+  /* 1 unit of the 600 × 400 layout grid */
+  @apply [--u:calc(100cqw_/_600)];
+  @apply [--ui-lyr-row:calc(52_*_var(--u))];
+  /* The accent blue used across the library */
+  @apply [--ui-lyr-accent:#2f6bff];
+  @apply [--ui-lyr-accent-deep:#2557d9];
+  @apply [--ui-lyr-tint:#e9f0ff];
+  @apply [--ui-lyr-glow:rgba(47,_107,_255,_0.28)];
+  @apply [--ui-lyr-face:rgba(255,_255,_255,_0.6)];
+  @apply [--ui-lyr-edge:rgba(10,_10,_10,_0.11)];
+  @apply [--ui-lyr-side:#ececef];
+  @apply [--ui-lyr-face-above:rgba(255,_255,_255,_0.3)];
+  @apply [--ui-lyr-side-above:rgba(236,_236,_239,_0.55)];
+  @apply [--ui-lyr-panel:#f5f5f5];
+  @apply [--ui-lyr-pill:#ffffff];
+  @apply [--ui-lyr-pill-ring:#e5e5e5];
+  @apply [--ui-lyr-text:#171717];
+  @apply [--ui-lyr-muted:#8f8f8f];
+  @apply [--ui-lyr-ease:cubic-bezier(0.65,_0,_0.25,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [container-type:inline-size];
+  @apply [font-family:"Inter",_ui-sans-serif,_system-ui,_-apple-system,_sans-serif];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-lyr *, .ui-lyr *::before, .ui-lyr *::after { @apply [box-sizing:border-box]; }
+
+/* ---------- Stack ---------- */
+
+.ui-lyr-stack { @apply [position:absolute]; @apply [inset:0]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
+.ui-lyr-layer { @apply [transition:transform_560ms_var(--ui-lyr-ease)]; }
+.ui-lyr-glow {
+  @apply [fill:var(--ui-lyr-glow)];
+  @apply [opacity:0];
+  @apply [transition:opacity_420ms_ease];
+}
+.ui-lyr-layer[data-active] .ui-lyr-glow { @apply [opacity:1]; }
+.ui-lyr-side-on {
+  @apply [fill:var(--ui-lyr-accent-deep)];
+  @apply [opacity:0];
+  @apply [transition:opacity_360ms_ease];
+}
+.ui-lyr-side {
+  @apply [fill:var(--ui-lyr-side)];
+  @apply [stroke:var(--ui-lyr-edge)];
+  @apply [stroke-width:1];
+  @apply [vector-effect:non-scaling-stroke];
+  @apply [transition:fill_360ms_ease,_stroke_360ms_ease];
+}
+.ui-lyr-face {
+  @apply [fill:var(--ui-lyr-face)];
+  @apply [stroke:var(--ui-lyr-edge)];
+  @apply [stroke-width:1];
+  @apply [vector-effect:non-scaling-stroke];
+  @apply [transition:fill_360ms_ease,_stroke_360ms_ease];
+}
+.ui-lyr-face-on {
+  @apply [fill:var(--ui-lyr-tint)];
+  @apply [stroke:var(--ui-lyr-accent)];
+  @apply [opacity:0];
+  @apply [stroke-width:1.6];
+  @apply [vector-effect:non-scaling-stroke];
+  @apply [transition:opacity_360ms_ease];
+}
+.ui-lyr-icon {
+  @apply [fill:none];
+  @apply [stroke:var(--ui-lyr-accent)];
+  @apply [stroke-width:1.5];
+  @apply [stroke-linecap:round];
+  @apply [stroke-linejoin:round];
+  @apply [opacity:0];
+  @apply [transition:opacity_300ms_ease];
+}
+/* Layers above the chosen one turn more glassy, so its color shows through */
+.ui-lyr-layer[data-above] .ui-lyr-face { @apply [fill:var(--ui-lyr-face-above)]; }
+.ui-lyr-layer[data-above] .ui-lyr-side { @apply [fill:var(--ui-lyr-side-above)]; }
+.ui-lyr-layer[data-active] .ui-lyr-side-on { @apply [opacity:1]; }
+.ui-lyr-layer[data-active] .ui-lyr-face-on { @apply [opacity:1]; }
+.ui-lyr-layer[data-active] .ui-lyr-icon { @apply [opacity:1]; @apply [transition-delay:120ms]; }
+
+/* ---------- Menu ---------- */
+
+.ui-lyr-menu {
+  @apply [position:absolute];
+  @apply [left:calc(326_*_var(--u))];
+  @apply [top:50%];
+  @apply [width:calc(248_*_var(--u))];
+  @apply [padding:calc(8_*_var(--u))];
+  @apply [transform:translateY(-50%)];
+  @apply [border-radius:calc(18_*_var(--u))];
+  @apply [background:var(--ui-lyr-panel)];
+}
+/* White card that glides behind the chosen row */
+.ui-lyr-pill {
+  @apply [position:absolute];
+  @apply [left:calc(8_*_var(--u))];
+  @apply [right:calc(8_*_var(--u))];
+  @apply [top:calc(8_*_var(--u))];
+  @apply [height:var(--ui-lyr-row)];
+  @apply [border-radius:calc(12_*_var(--u))];
+  @apply [background:var(--ui-lyr-pill)];
+  @apply [box-shadow:0_0_0_1px_var(--ui-lyr-pill-ring),_0_1px_2px_rgba(0,_0,_0,_0.05)];
+  @apply [transition:transform_460ms_var(--ui-lyr-ease)];
+}
+.ui-lyr-row {
+  @apply [position:relative];
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [justify-content:space-between];
+  @apply [gap:calc(10_*_var(--u))];
+  @apply [width:100%];
+  @apply [height:var(--ui-lyr-row)];
+  @apply [margin:0];
+  @apply [padding:0_calc(14_*_var(--u))];
+  @apply [border:0];
+  @apply [border-radius:calc(12_*_var(--u))];
+  @apply [background:transparent];
+  @apply [font:inherit];
+  @apply [text-align:left];
+  @apply [cursor:pointer];
+  @apply [-webkit-tap-highlight-color:transparent];
+}
+.ui-lyr-row:focus-visible { @apply [outline:2px_solid_var(--ui-lyr-accent)]; @apply [outline-offset:-2px]; }
+.ui-lyr-title {
+  @apply [flex:0_1_auto];
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  @apply [font-size:calc(14_*_var(--u))];
+  @apply [font-weight:500];
+  @apply [line-height:1.3];
+  @apply [letter-spacing:-0.01em];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+  @apply [color:var(--ui-lyr-text)];
+  @apply [transition:color_300ms_ease];
+}
+.ui-lyr-hint {
+  /* The title comes first – the hint gives way and ends in … */
+  @apply [flex:0_10000_auto];
+  @apply [min-width:0];
+  @apply [max-width:45%];
+  @apply [overflow:hidden];
+  @apply [white-space:nowrap];
+  @apply [text-overflow:ellipsis];
+  @apply [font-size:calc(12_*_var(--u))];
+  @apply [line-height:1.3];
+  @apply [color:var(--ui-lyr-muted)];
+}
+.ui-lyr-row[aria-selected="true"] .ui-lyr-title { @apply [color:var(--ui-lyr-accent)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-lyr-layer, .ui-lyr-glow, .ui-lyr-pill { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-lyr {
+  @apply [--ui-lyr-accent:#6b95ff];
+  @apply [--ui-lyr-accent-deep:#2f6bff];
+  @apply [--ui-lyr-tint:#1f2c4d];
+  @apply [--ui-lyr-glow:rgba(47,_107,_255,_0.3)];
+  @apply [--ui-lyr-face:rgba(255,_255,_255,_0.04)];
+  @apply [--ui-lyr-edge:rgba(255,_255,_255,_0.13)];
+  @apply [--ui-lyr-side:#26262a];
+  @apply [--ui-lyr-face-above:rgba(255,_255,_255,_0.025)];
+  @apply [--ui-lyr-side-above:rgba(38,_38,_42,_0.5)];
+  @apply [--ui-lyr-panel:#161618];
+  @apply [--ui-lyr-pill:#232326];
+  @apply [--ui-lyr-pill-ring:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-lyr-text:#ededed];
+  @apply [--ui-lyr-muted:#8f8f8f];
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!
+}
+

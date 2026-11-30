@@ -1,0 +1,15 @@
+{
+  "name": "meteors-demo",
+  "title": "Meteors Demo",
+  "description": "Example showing a meteor shower effect.",
+  "registryDependencies": [
+    "@magicui/meteors"
+  ],
+  "files": [
+    {
+      "path": "registry/example/meteors-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

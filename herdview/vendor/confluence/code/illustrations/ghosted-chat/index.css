@@ -1,0 +1,212 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-gc {
+  @apply [--ui-gc-bubble:#FFFFFF];
+  @apply [--ui-gc-bubble-border:#EDEDED];
+  @apply [--ui-gc-bubble-shadow:0_2px_6px_rgba(28,_29,_31,_0.08),_0_1px_2px_rgba(28,_29,_31,_0.05)];
+  @apply [--ui-gc-text:#4A4C52];
+  @apply [--ui-gc-ink:#202020];
+  @apply [--ui-gc-status:#9A9DA3];
+  @apply [--ui-gc-read:#A8ABB1];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  @apply [font-family:"Inter",_ui-sans-serif,_system-ui,_-apple-system,_sans-serif];
+}
+.ui-gc *, .ui-gc *::before, .ui-gc *::after { @apply [box-sizing:border-box]; @apply [margin:0]; }
+.ui-gc-stage {
+  @apply [position:absolute];
+  @apply [left:0];
+  @apply [top:0];
+  @apply [z-index:1];
+  @apply [width:360px];
+  @apply [height:240px];
+  @apply [padding:22px_22px_0];
+  @apply [transform-origin:0_0];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [align-items:center];
+  @apply [gap:14px];
+}
+.ui-gc-content {
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [align-items:center];
+  @apply [gap:14px];
+  @apply [transform:scale(0.86)];
+  @apply [transform-origin:50%_45%];
+}
+.ui-gc-status,
+.ui-gc-bubbles > * {
+  @apply [opacity:0];
+}
+.ui-gc-stage[data-play] .ui-gc-status {
+  @apply [animation:ui-gc-fade_500ms_ease-out_100ms_both];
+}
+.ui-gc-stage[data-play] .ui-gc-bubbles > .ui-gc-bubble {
+  @apply [animation:ui-gc-arrive_620ms_cubic-bezier(0.22,_1,_0.36,_1)_both];
+}
+.ui-gc-stage[data-play] .ui-gc-bubbles > .ui-gc-bubble:nth-child(1) { @apply [animation-delay:500ms]; }
+.ui-gc-stage[data-play] .ui-gc-bubbles > .ui-gc-bubble:nth-child(2) { @apply [animation-delay:1300ms]; }
+.ui-gc-stage[data-play] .ui-gc-bubbles > .ui-gc-bubble:nth-child(3) { @apply [animation-delay:2300ms]; }
+.ui-gc-stage[data-play] .ui-gc-read {
+  @apply [animation:ui-gc-fade_500ms_ease-out_3200ms_both];
+}
+.ui-gc-bubbles > .ui-gc-bubble { @apply [transform-origin:100%_100%]; }
+
+.ui-gc-status {
+  @apply [font-size:11px];
+  @apply [line-height:1.4];
+  @apply [color:var(--ui-gc-status)];
+  @apply [letter-spacing:0.01em];
+  @apply [transition:color_0.3s_ease];
+}
+.ui-gc-bubbles {
+  @apply [width:100%];
+  @apply [padding-right:14px];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [align-items:flex-end];
+  @apply [gap:5px];
+  @apply [transition:transform_0.4s_cubic-bezier(0.4,_0,_0.2,_1)];
+}
+.ui-gc-bubble {
+  @apply [max-width:min(68%,_26ch)];
+  @apply [width:fit-content];
+  @apply [padding:7px_12px];
+  @apply [background:var(--ui-gc-bubble)];
+  @apply [border:1px_solid_var(--ui-gc-bubble-border)];
+  @apply [border-radius:14px_14px_4px_14px];
+  @apply [box-shadow:var(--ui-gc-bubble-shadow)];
+  @apply [font-size:12.5px];
+  @apply [line-height:1.3];
+  @apply [font-weight:500];
+  @apply [color:var(--ui-gc-text)];
+}
+.ui-gc-alert {
+  @apply [display:inline-block];
+  @apply [font-weight:500];
+  @apply [background-image:linear-gradient(90deg,_var(--ui-gc-ink)_0%,_var(--ui-gc-ink)_38%,_#FF4D47_50%,_var(--ui-gc-ink)_62%,_var(--ui-gc-ink)_100%)];
+  @apply [background-size:300%_100%];
+  @apply [background-position:100%_0];
+  @apply [background-repeat:no-repeat];
+  @apply [-webkit-background-clip:text];
+  @apply [background-clip:text];
+  @apply [-webkit-text-fill-color:transparent];
+  @apply [color:transparent];
+  @apply [animation:ui-gc-shine_4.5s_ease-in-out_infinite];
+}
+.ui-gc-bubble-last {
+  @apply [position:relative];
+  @apply [isolation:isolate];
+  @apply [padding:6px_11px];
+  @apply [margin-bottom:6px];
+  /* The surface moves to ::before so the glow can sit behind it */
+  @apply [background:transparent];
+  @apply [border-color:transparent];
+  @apply [box-shadow:none];
+}
+.ui-gc-bubble-last::before {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [inset:-1px];
+  @apply [z-index:-1];
+  @apply [background:var(--ui-gc-bubble)];
+  @apply [border:1px_solid_var(--ui-gc-bubble-border)];
+  @apply [border-radius:inherit];
+  @apply [box-shadow:var(--ui-gc-bubble-shadow)];
+}
+.ui-gc-bubble-last::after {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [bottom:-6px];
+  @apply [transform:translateX(-50%)];
+  @apply [width:100%];
+  @apply [height:22px];
+  @apply [background:linear-gradient(90deg,_#FFA0AB_0%,_#FFB89E_33%,_#C8A8E5_66%,_#A8B5FF_100%)];
+  @apply [opacity:0.6];
+  @apply [filter:blur(12px)];
+  @apply [border-radius:50%];
+  @apply [pointer-events:none];
+  @apply [z-index:-2];
+}
+.ui-gc-read {
+  @apply [font-size:10.5px];
+  @apply [line-height:1.4];
+  @apply [color:var(--ui-gc-read)];
+  @apply [margin-top:2px];
+  @apply [transition:color_0.3s_ease];
+}
+
+/* Thumbs-down reply – hidden, pops in on hover */
+.ui-gc-reply {
+  @apply [position:absolute];
+  @apply [left:64px]; /* from the padded chat column */
+  @apply [bottom:68px];
+  @apply [max-width:none];
+  @apply [width:auto];
+  @apply [padding:6px_12px];
+  @apply [background:#155EEF];
+  @apply [border:1px_solid_#155EEF];
+  @apply [border-radius:14px_14px_14px_4px];
+  @apply [color:#FFFFFF];
+  @apply [font-size:15px];
+  @apply [line-height:1.1];
+  @apply [box-shadow:0_4px_12px_rgba(21,_94,_239,_0.22),_0_1px_2px_rgba(21,_94,_239,_0.18)];
+  @apply [opacity:0];
+  @apply [transform:translateY(14px)_scale(0.92)];
+  @apply [transform-origin:bottom_left];
+  @apply [transition:opacity_0.35s_ease,_transform_0.45s_cubic-bezier(0.34,_1.4,_0.64,_1)];
+  @apply [pointer-events:none];
+}
+/* Hover hides the status texts via their color, so the arrival animation (opacity) is left alone */
+.ui-gc:hover .ui-gc-status,
+.ui-gc:hover .ui-gc-read { @apply [color:transparent]; }
+.ui-gc:hover .ui-gc-bubbles { @apply [transform:translateY(-12px)]; }
+.ui-gc:hover .ui-gc-reply { @apply [opacity:1]; @apply [transform:translateY(0)_scale(1)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-gc-alert { @apply [animation:none]; @apply [background-position:0%_0]; }
+  .ui-gc-status, .ui-gc-bubbles, .ui-gc-read, .ui-gc-reply { @apply [transition:none]; }
+  .ui-gc-status, .ui-gc-bubbles > * { @apply [opacity:1]; @apply [animation:none]!; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-gc {
+  @apply [--ui-gc-bubble:#232326];
+  @apply [--ui-gc-bubble-border:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-gc-bubble-shadow:0_2px_6px_rgba(0,_0,_0,_0.35),_0_1px_2px_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-gc-text:#c4c4c4];
+  @apply [--ui-gc-ink:#ededed];
+  @apply [--ui-gc-status:#8f8f8f];
+  @apply [--ui-gc-read:#8f8f8f];
+}
+:where(.dark, [data-theme="dark"]) .ui-gc-bubble-last::after { @apply [opacity:0.45]; }
+:where(.dark, [data-theme="dark"]) .ui-gc-reply {
+  @apply [box-shadow:0_4px_12px_rgba(0,_0,_0,_0.4),_0_1px_2px_rgba(0,_0,_0,_0.4)];
+}
+@theme static {
+@keyframes ui-gc-arrive {
+  from { opacity: 0; transform: translateY(10px) scale(0.92); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes ui-gc-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ui-gc-shine {
+  0% { background-position: 100% 0; }
+  35%, 100% { background-position: 0% 0; }
+}
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!;
+}
+[style*="--aui-tw-visibility:"] {
+  @apply [visibility:var(--aui-tw-visibility)]!;
+}
+

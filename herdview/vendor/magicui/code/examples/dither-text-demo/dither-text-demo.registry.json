@@ -1,0 +1,15 @@
+{
+  "name": "dither-text-demo",
+  "title": "Dither Text Demo",
+  "description": "A large heading filled with a cloud dither through a mix-blend-mode overlay.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

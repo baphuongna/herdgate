@@ -1,0 +1,16 @@
+{
+  "name": "noise-texture-demo-3",
+  "title": "Noise Texture Demo (button)",
+  "description": "Example showing NoiseTexture behind a button label inside a relative button.",
+  "registryDependencies": [
+    "@magicui/noise-texture",
+    "button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/noise-texture-demo-3.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

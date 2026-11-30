@@ -1,0 +1,15 @@
+{
+  "name": "globe-demo",
+  "title": "Globe Demo",
+  "description": "Example showing an autorotating, interactive WebGL globe.",
+  "registryDependencies": [
+    "@magicui/globe"
+  ],
+  "files": [
+    {
+      "path": "registry/example/globe-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

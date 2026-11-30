@@ -1,0 +1,13 @@
+{
+  "name": "kinetic-text",
+  "title": "Kinetic Text",
+  "description": "A text component that animates font weight of characters on hover.",
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/magicui/kinetic-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

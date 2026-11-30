@@ -1,0 +1,106 @@
+// node test/ui/workbench-firefox.mjs /absolute/path/to/private-vite-build
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HerdviewCore } from "../../adapter/core.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { wait, until, FakeBackend } from "../helpers.ts";
+import { firefox } from "./firefox.mjs";
+
+if (!process.argv[2]) throw new Error("Pass the production build directory.");
+const dist = resolve(process.argv[2]);
+const tui = new FakeBackend("tui");
+let state = "blocked";
+const pane = { workspace_id: "w", tab_id: "tab", pane_id: "p", name: "Waiting pane", agent: "pi" };
+const rpc = tui.rpc.bind(tui);
+tui.rpc = (method, params, scope) => {
+  tui.rpcResult = method === "session.snapshot" ? { snapshot: {
+    panes: [pane], agents: [{ ...pane, agent_status: state }], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ ...pane, label: "Fixture" }],
+    layouts: [{ workspace_id: "w", tab_id: "tab", area: { x: 0, y: 0, width: 100, height: 30 }, panes: [{ pane_id: "p", focused: true, rect: { x: 0, y: 0, width: 100, height: 30 } }] }],
+  } } : method === "pane.read" ? (params?.format === "ansi"
+    ? { text: "\x1b[33mInspect this synthetic prompt\x1b[0m\r\n" + (tui.screen ?? "$ ") }
+    : { text: "Inspect this synthetic prompt" }) : {};
+  return rpc(method, params, scope);
+};
+const bridge = createBridge({ core: new HerdviewCore({ backends: [tui] }), dist, vendor: fileURLToPath(new URL("../../vendor", import.meta.url)), scope: "act", token: null, loopback: true });
+const { server } = bridge;
+server.listen(0, "127.0.0.1");
+let browser;
+const actions = () => tui.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt$/.test(method));
+const enter = (p, rest = {}) => p.eval((rest) => document.querySelector("main textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), rest);
+const draft = (p, text) => p.eval((text) => {
+  const input = document.querySelector('textarea[aria-label="Prompt or command"]');
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}, text);
+const sendDisabled = (p) => p.eval(() => [...document.querySelectorAll("main button")].find((b) => b.textContent.trim() === "Send").disabled);
+try {
+  await once(server, "listening");
+  browser = await firefox();
+  const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 640 });
+  await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
+  await p.textClick("Needs you · 1");
+  await p.until(() => document.querySelector("main h1")?.textContent === "Needs you", "waiting queue");
+  await p.textClick("Open pane: Waiting pane");
+  await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "waiting pane");
+  await draft(p, "Trả lời thử");
+  assert.equal(await sendDisabled(p), true);
+  assert.equal(await p.eval(() => !!document.querySelector('[role="radiogroup"][aria-label="Input delivery mode"] [role="radio"][aria-checked="true"]')), false);
+  await enter(p);
+  await enter(p, { ctrlKey: true });
+  await wait(100);
+  assert.deepEqual(actions(), []);
+  await p.textClick("Shell Text", '[role="radio"]');
+  assert.equal(await sendDisabled(p), false);
+  await enter(p, { isComposing: true, ctrlKey: true });
+  await wait(100);
+  assert.deepEqual(actions(), []);
+  await p.textClick("Send");
+  await until(() => actions().length === 1);
+  assert.deepEqual(actions()[0].params, { pane_id: "p", text: "Trả lời thử", keys: ["Enter"] });
+  assert.equal(actions()[0].method, "pane.send_input");
+  await p.until(() => document.querySelector("main textarea").value === "", "draft cleared after success");
+  await p.textClick("Esc");
+  await until(() => actions().length === 2);
+  assert.equal(actions()[1].method, "pane.send_keys");
+  assert.deepEqual(actions()[1].params, { pane_id: "p", keys: ["Escape"] });
+  await p.viewport({ width: 1440, height: 900 });
+  for (const next of ["idle", "blocked"]) {
+    state = next;
+    await p.textClick("Refresh backends");
+    await p.until((blocked) => document.querySelector("main").textContent.includes("Agent waiting ·") === blocked, next, 5000, next === "blocked");
+  }
+  await draft(p, "Another decision");
+  assert.equal(await sendDisabled(p), true, "reply mode resets when the agent becomes blocked again");
+  assert.equal(actions().length, 2);
+  // The pane itself is a terminal: ANSI colours render, and keys typed into it reach Herdr in order.
+  assert.equal(await p.eval(() => !!document.querySelector(".xterm-rows .xterm-fg-3")), true, "ANSI colour from the pane is rendered");
+  tui.screen = "$ ls\r\nREADME.md\r\n$ ";
+  await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("README.md"), "viewport redrawn from the next read", 5000);
+  await p.click(".xterm");
+  await p.eval(() => {
+    const input = document.querySelector(".xterm-helper-textarea");
+    for (const data of "ec") input.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", keyCode: 8, bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", keyCode: 38, bubbles: true, cancelable: true }));
+    for (const data of "ho hi") input.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "c", keyCode: 67, ctrlKey: true, bubbles: true, cancelable: true }));
+    // Firefox ignores a script-made DataTransfer in ClipboardEventInit: stub the clipboard instead.
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { getData: () => "pasted line" } });
+    input.dispatchEvent(paste);
+  });
+  await until(() => actions().some(({ method, params }) => method === "pane.send_input" && params.text === "pasted line"));
+  const typed = actions().slice(2).map(({ method, params }) => [method, params.text ?? params.keys]);
+  assert.deepEqual(typed, [
+    ["pane.send_text", "ec"], ["pane.send_keys", ["backspace", "up"]], ["pane.send_text", "ho hi"],
+    ["pane.send_keys", ["enter", "ctrl+c"]], ["pane.send_input", "pasted line"],
+  ]);
+  assert.deepEqual(p.err(), []);
+  console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, reply mode resets on desktop`);
+} finally {
+  await browser?.close();
+  bridge.close();
+}

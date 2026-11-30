@@ -1,0 +1,15 @@
+{
+  "name": "shine-border-demo",
+  "title": "Shine Border Demo",
+  "description": "Example showing an animated shining border effect.",
+  "registryDependencies": [
+    "@magicui/shine-border"
+  ],
+  "files": [
+    {
+      "path": "registry/example/shine-border-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

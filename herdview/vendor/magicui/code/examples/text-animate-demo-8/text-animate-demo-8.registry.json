@@ -1,0 +1,15 @@
+{
+  "name": "text-animate-demo-8",
+  "title": "Text Animate Demo 8",
+  "description": "Eighth example showing various text animations.",
+  "registryDependencies": [
+    "@magicui/text-animate"
+  ],
+  "files": [
+    {
+      "path": "registry/example/text-animate-demo-8.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

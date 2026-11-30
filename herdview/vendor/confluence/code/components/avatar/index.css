@@ -1,0 +1,208 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-avtc,
+.ui-avtc__group {
+  @apply [--ui-avtc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-avtc-text:rgba(0,_0,_0,_0.61)];
+  @apply [--ui-avtc-fill:var(--aui-subtle,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-avtc-tile:var(--aui-surface,_#ffffff)];
+  @apply [--ui-avtc-edge:rgba(0,_0,_0,_0.08)];
+  /* The ring that cuts each avatar out of the one before – set it to the background the group sits on */
+  @apply [--ui-avtc-ring:var(--aui-surface,_#ffffff)];
+  @apply [--ui-avtc-mark:rgba(0,_96,_226,_0.78)];
+  @apply [--ui-avtc-online:var(--aui-green,_#5fc88a)];
+  @apply [--ui-avtc-away:var(--aui-amber,_#e8b000)];
+  @apply [--ui-avtc-busy:var(--aui-red,_#f04438)];
+  /* The soft colors behind initials: lightness and saturation of the tint and of the letters */
+  @apply [--ui-avtc-bg-l:93%];
+  @apply [--ui-avtc-bg-s:70%];
+  @apply [--ui-avtc-fg-l:36%];
+  @apply [--ui-avtc-fg-s:48%];
+
+  @apply [--s:32px];
+  @apply [--fs:12px];
+  @apply [--dot:9px];
+  @apply [--sq:4px];
+  @apply [--gap:2px];
+}
+.ui-avtc[data-size="20"], .ui-avtc__group[data-size="20"] { @apply [--s:20px]; @apply [--fs:8.5px]; @apply [--dot:6px]; @apply [--sq:3px]; @apply [--gap:1px]; }
+.ui-avtc[data-size="24"], .ui-avtc__group[data-size="24"] { @apply [--s:24px]; @apply [--fs:10px]; @apply [--dot:7px]; @apply [--sq:3px]; @apply [--gap:1.5px]; }
+.ui-avtc[data-size="40"], .ui-avtc__group[data-size="40"] { @apply [--s:40px]; @apply [--fs:14px]; @apply [--dot:10px]; @apply [--sq:5px]; @apply [--gap:2.5px]; }
+
+.ui-avtc {
+  @apply [position:relative];
+  @apply [display:inline-grid];
+  @apply [flex:none];
+  @apply [box-sizing:border-box];
+  @apply [width:var(--s)];
+  @apply [height:var(--s)];
+  @apply [vertical-align:middle];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [-webkit-font-smoothing:antialiased];
+  @apply [user-select:none];
+}
+.ui-avtc__face {
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [overflow:hidden];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-avtc-fill)];
+  @apply [color:var(--ui-avtc-text)];
+}
+/* Rounded squares keep the same curve at every size: a quarter of the side */
+.ui-avtc[data-shape="square"] .ui-avtc__face { @apply [border-radius:calc(var(--s)_/_4)]; }
+
+/* Initials sit on a soft color of their own, picked from the name */
+.ui-avtc[data-hue] .ui-avtc__face {
+  @apply [background:hsl(var(--h)_var(--ui-avtc-bg-s)_var(--ui-avtc-bg-l))];
+  @apply [color:hsl(var(--h)_var(--ui-avtc-fg-s)_var(--ui-avtc-fg-l))];
+}
+.ui-avtc[data-hue="0"] { @apply [--h:214]; }
+.ui-avtc[data-hue="1"] { @apply [--h:152]; }
+.ui-avtc[data-hue="2"] { @apply [--h:40]; }
+.ui-avtc[data-hue="3"] { @apply [--h:22]; }
+.ui-avtc[data-hue="4"] { @apply [--h:330]; }
+.ui-avtc[data-hue="5"] { @apply [--h:268]; }
+.ui-avtc[data-hue="6"] { @apply [--h:174]; }
+.ui-avtc[data-hue="7"] { @apply [--h:196]; }
+
+.ui-avtc__initials {
+  @apply [grid-area:1_/_1];
+  @apply [font-size:var(--fs)];
+  @apply [font-weight:500];
+  @apply [line-height:1];
+  @apply [letter-spacing:0];
+  @apply [white-space:nowrap];
+}
+.ui-avtc__anon {
+  @apply [display:block];
+  @apply [width:calc(var(--s)_*_0.55)];
+  @apply [height:calc(var(--s)_*_0.55)];
+}
+
+/* The picture covers the initials once it has loaded – they show while it loads and when it fails */
+.ui-avtc__img {
+  @apply [grid-area:1_/_1];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [object-fit:cover];
+  @apply [opacity:0];
+  @apply [transition:opacity_180ms_ease];
+}
+.ui-avtc[data-ready] .ui-avtc__img { @apply [opacity:1]; }
+.ui-avtc[data-ready] .ui-avtc__initials { @apply [visibility:hidden]; }
+
+/* A hairline on top of pictures and agent tiles, so white edges don't melt into a white page */
+.ui-avtc[data-ready] .ui-avtc__face::after,
+.ui-avtc[data-kind="agent"] .ui-avtc__face::after {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [border-radius:inherit];
+  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-avtc-edge)];
+  @apply [pointer-events:none];
+}
+
+/* Agent: its own pixel mark on a white tile */
+.ui-avtc[data-kind="agent"] .ui-avtc__face { @apply [background:var(--ui-avtc-tile)]; }
+.ui-avtc__mark {
+  @apply [grid-area:1_/_1];
+  @apply [display:grid];
+  @apply [grid-template-columns:repeat(3,_var(--sq))];
+  @apply [grid-auto-rows:var(--sq)];
+  @apply [gap:var(--gap)];
+}
+.ui-avtc__mark i {
+  @apply [border-radius:calc(var(--sq)_/_4)];
+  @apply [background:var(--ui-avtc-mark)];
+  @apply [opacity:0];
+  @apply [transition:opacity_240ms_ease];
+}
+.ui-avtc__mark i[data-on] { @apply [opacity:1]; }
+/* Working: every square twinkles, in a diagonal wave */
+.ui-avtc[data-working] .ui-avtc__mark i { @apply [animation:ui-avtc-pixel_1.2s_ease-in-out_infinite_both]; }
+.ui-avtc[data-working] .ui-avtc__mark i:not([data-on]) { @apply [opacity:0.16]; }
+
+/* Status: a dot on the corner, cut out of the avatar by a ring in the background color */
+.ui-avtc__status {
+  @apply [position:absolute];
+  @apply [inset-inline-end:0];
+  @apply [bottom:0];
+  @apply [width:var(--dot)];
+  @apply [height:var(--dot)];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-avtc-online)];
+  @apply [box-shadow:0_0_0_1.5px_var(--ui-avtc-ring)];
+}
+.ui-avtc[data-shape="square"] .ui-avtc__status { @apply [inset-inline-end:-2px]; @apply [bottom:-2px]; }
+.ui-avtc__status[data-status="away"] { @apply [background:var(--ui-avtc-away)]; }
+.ui-avtc__status[data-status="busy"] { @apply [background:var(--ui-avtc-busy)]; }
+
+/* Group: each one overlaps the one before by a quarter, a ring in the background color between them */
+.ui-avtc__group {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [vertical-align:middle];
+  @apply [isolation:isolate];
+}
+.ui-avtc__group > .ui-avtc .ui-avtc__face { @apply [box-shadow:0_0_0_2px_var(--ui-avtc-ring)]; }
+.ui-avtc__group > :is(.ui-avtc, .ui-avtc__more) + :is(.ui-avtc, .ui-avtc__more) { @apply [margin-inline-start:calc(var(--s)_/_-4)]; }
+.ui-avtc__more {
+  @apply [display:inline-grid];
+  @apply [place-items:center];
+  @apply [box-sizing:border-box];
+  @apply [min-width:var(--s)];
+  @apply [height:var(--s)];
+  @apply [padding:0_4px];
+  @apply [border-radius:999px];
+  /* The gray tint laid over the ring color, so the face behind it doesn't show through */
+  @apply [background:linear-gradient(var(--ui-avtc-fill),_var(--ui-avtc-fill)),_var(--ui-avtc-ring)];
+  @apply [box-shadow:0_0_0_2px_var(--ui-avtc-ring)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:var(--fs)];
+  @apply [font-weight:500];
+  @apply [line-height:1];
+  @apply [color:var(--ui-avtc-text)];
+  @apply [white-space:nowrap];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-avtc__more[data-shape="square"] { @apply [border-radius:calc(var(--s)_/_4)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-avtc__img { @apply [transition:none]; }
+  .ui-avtc__mark i { @apply [transition:none]; }
+  .ui-avtc[data-working] .ui-avtc__mark i { @apply [animation:none]; }
+  .ui-avtc[data-working] .ui-avtc__mark i:not([data-on]) { @apply [opacity:0]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) :is(.ui-avtc, .ui-avtc__group) {
+  @apply [--ui-avtc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-avtc-text:rgba(255,_255,_255,_0.62)];
+  @apply [--ui-avtc-fill:var(--aui-subtle,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-avtc-tile:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-avtc-edge:rgba(255,_255,_255,_0.1)];
+  @apply [--ui-avtc-ring:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-avtc-mark:rgba(77,_141,_255,_0.85)];
+  @apply [--ui-avtc-online:var(--aui-green,_#7dcf9f)];
+  @apply [--ui-avtc-away:var(--aui-amber,_#e6c24d)];
+  @apply [--ui-avtc-busy:var(--aui-red,_#ff6b5f)];
+  @apply [--ui-avtc-bg-l:24%];
+  @apply [--ui-avtc-bg-s:28%];
+  @apply [--ui-avtc-fg-l:80%];
+  @apply [--ui-avtc-fg-s:60%];
+}
+@theme static {
+@keyframes ui-avtc-pixel {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+}
+[style*="--aui-tw-animation-delay:"] {
+  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+}
+

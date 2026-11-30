@@ -1,0 +1,16 @@
+{
+  "name": "globe",
+  "title": "Globe",
+  "description": "An autorotating, interactive, and highly performant globe made using WebGL.",
+  "dependencies": [
+    "cobe@^0.6.4",
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/globe.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo-8",
+  "title": "Typing Animation Cursor Styles",
+  "description": "Example showing different cursor styles (line, block, underscore).",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo-8.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

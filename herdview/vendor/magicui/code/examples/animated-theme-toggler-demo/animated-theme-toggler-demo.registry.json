@@ -1,0 +1,15 @@
+{
+  "name": "animated-theme-toggler-demo",
+  "title": "Animated Theme Toggler Demo",
+  "description": "Example showing animation while changing the theme.",
+  "registryDependencies": [
+    "@magicui/animated-theme-toggler"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-theme-toggler-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

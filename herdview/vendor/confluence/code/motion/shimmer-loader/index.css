@@ -1,0 +1,75 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-shm,
+.ui-shm-text {
+  @apply [--ui-shm-base:#ececec];
+  @apply [--ui-shm-glow:rgba(255,_255,_255,_0.9)];
+  @apply [--ui-shm-text:#a3a3a3];
+  @apply [--ui-shm-text-glow:#ffffff];
+  @apply [--ui-shm-dur:2.2s];
+}
+.ui-shm {
+  @apply [display:block];
+  /* Fixed sizes keep their size in a row; a % width shrinks to the room that's left */
+  @apply [flex:0_1_auto];
+  @apply [min-width:0];
+  @apply [width:100%];
+  @apply [height:12px];
+  @apply [max-width:100%];
+  @apply [border-radius:6px];
+  @apply [background-color:var(--ui-shm-base)];
+  @apply [background-image:linear-gradient(_100deg,_transparent_0%,_transparent_30%,_var(--ui-shm-glow)_50%,_transparent_70%,_transparent_100%_)];
+  @apply [background-size:150vw_100%];
+  @apply [background-repeat:repeat-x];
+  @apply [background-attachment:fixed];
+  @apply [animation:ui-shm-sweep_var(--ui-shm-dur)_linear_infinite];
+}
+
+/* Text: a highlight band runs through the letters */
+.ui-shm-text {
+  @apply [display:inline-block];
+  @apply [color:var(--ui-shm-text)];
+  @apply [background-image:linear-gradient(_90deg,_var(--ui-shm-text)_0%,_var(--ui-shm-text)_40%,_var(--ui-shm-text-glow)_50%,_var(--ui-shm-text)_60%,_var(--ui-shm-text)_100%_)];
+  @apply [background-size:300%_100%];
+  @apply [background-position:100%_0];
+  @apply [-webkit-background-clip:text];
+  @apply [background-clip:text];
+  @apply [-webkit-text-fill-color:transparent];
+  @apply [animation:ui-shm-text_var(--ui-shm-text-dur,_2s)_linear_infinite];
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-shm { @apply [animation:none]; @apply [background-image:none]; }
+  .ui-shm-text { @apply [animation:none]; @apply [background-image:none]; @apply [-webkit-text-fill-color:currentColor]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-shm,
+:where(.dark, [data-theme="dark"]) .ui-shm-text {
+  @apply [--ui-shm-base:#2f2f33];
+  @apply [--ui-shm-glow:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-shm-text:#6e6e73];
+  @apply [--ui-shm-text-glow:#f5f5f5];
+}
+@theme static {
+@keyframes ui-shm-sweep {
+  from { background-position: -50vw 0; }
+  to { background-position: 100vw 0; }
+}
+@keyframes ui-shm-text {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+}
+[style*="--aui-tw-border-radius:"] {
+  @apply [border-radius:var(--aui-tw-border-radius)]!;
+}
+[style*="--aui-tw-flex-shrink:"] {
+  @apply [flex-shrink:var(--aui-tw-flex-shrink)]!;
+}
+[style*="--aui-tw-height:"] {
+  @apply [height:var(--aui-tw-height)]!;
+}
+[style*="--aui-tw-width:"] {
+  @apply [width:var(--aui-tw-width)]!;
+}
+

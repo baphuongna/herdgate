@@ -1,0 +1,15 @@
+{
+  "name": "pointer",
+  "title": "Pointer",
+  "description": "A component that displays a pointer when hovering over an element",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/pointer.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

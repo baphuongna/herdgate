@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo-7",
+  "title": "Typing Animation Cursor Blinking",
+  "description": "Example showing cursor blinking control.",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo-7.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

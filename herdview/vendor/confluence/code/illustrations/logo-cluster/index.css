@@ -1,0 +1,112 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-lc {
+  @apply [--ui-lc-bubble:#ffffff];
+  @apply [--ui-lc-mid:#ffffff];
+  @apply [--ui-lc-ring:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-lc-shadow:0_1px_2px_rgba(0,_0,_0,_0.05),_0_8px_20px_-8px_rgba(0,_0,_0,_0.12)];
+  @apply [--ui-lc-shadow-hover:0_2px_4px_rgba(0,_0,_0,_0.06),_0_14px_28px_-10px_rgba(0,_0,_0,_0.18)];
+  @apply [--ui-lc-ink:#171717];
+  @apply [--ui-lc-ease-out:cubic-bezier(0.34,_1.56,_0.64,_1)];
+  @apply [--ui-lc-spin:48s];
+  @apply [container-type:inline-size];
+  @apply [width:100%];
+  @apply [max-width:420px];
+  @apply [aspect-ratio:1];
+}
+.ui-lc-frame {
+  @apply [--ui-lc-u:calc(100cqw_/_320)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [height:100%];
+}
+.ui-lc-mid {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:50%];
+  @apply [z-index:1];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:calc(132_*_var(--ui-lc-u))];
+  @apply [height:calc(132_*_var(--ui-lc-u))];
+  @apply [translate:-50%_-50%];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-lc-mid)];
+  @apply [box-shadow:0_0_0_1px_var(--ui-lc-ring),_var(--ui-lc-shadow)];
+  @apply [color:var(--ui-lc-ink)];
+  @apply [opacity:0];
+  @apply [scale:0.6];
+}
+.ui-lc-mid svg { @apply [width:34%]; @apply [height:auto]; }
+.ui-lc[data-shown] .ui-lc-mid { @apply [animation:ui-lc-mid_420ms_var(--ui-lc-ease-out)_both]; }
+.ui-lc-bubble {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:50%];
+  @apply [width:calc(calc(1_*_var(--ui-lc-u))_*_var(--s))];
+  @apply [height:calc(calc(1_*_var(--ui-lc-u))_*_var(--s))];
+  @apply [margin:calc(calc(-0.5_*_var(--ui-lc-u))_*_var(--s))_0_0_calc(calc(-0.5_*_var(--ui-lc-u))_*_var(--s))];
+  @apply [opacity:0];
+  @apply [translate:0_0];
+  @apply [scale:0.3];
+}
+.ui-lc[data-shown] .ui-lc-bubble { @apply [animation:ui-lc-out_520ms_var(--ui-lc-ease-out)_var(--delay)_both]; }
+.ui-lc-orbit { @apply [position:absolute]; @apply [inset:0]; }
+.ui-lc[data-shown] .ui-lc-orbit { @apply [animation:ui-lc-spin_var(--ui-lc-spin)_linear_0.8s_infinite]; }
+.ui-lc-face {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-lc-bubble)];
+  @apply [box-shadow:0_0_0_1px_var(--ui-lc-ring),_var(--ui-lc-shadow)];
+  @apply [color:inherit];
+}
+.ui-lc[data-shown] .ui-lc-face { @apply [animation:ui-lc-spin_var(--ui-lc-spin)_linear_0.8s_infinite_reverse]; }
+.ui-lc-face svg { @apply [width:50%]; @apply [height:50%]; }
+.ui-lc-face {
+  @apply [transition:scale_260ms_var(--ui-lc-ease-out),_box-shadow_260ms_ease];
+}
+@media (hover: hover) {
+  .ui-lc-face:hover {
+    @apply [scale:1.12];
+    @apply [box-shadow:0_0_0_1px_var(--ui-lc-ring),_var(--ui-lc-shadow-hover)];
+  }
+}
+.ui-lc[data-paused] .ui-lc-orbit, .ui-lc[data-paused] .ui-lc-face { @apply [animation-play-state:paused]; }
+.ui-lc-bubble:not([style*="color"]) { @apply [color:var(--ui-lc-ink)]; }
+
+:where(.dark, [data-theme="dark"]) .ui-lc {
+  @apply [--ui-lc-bubble:#232326];
+  @apply [--ui-lc-mid:#2a2a2e];
+  @apply [--ui-lc-ring:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-lc-shadow:0_1px_2px_rgba(0,_0,_0,_0.4),_0_8px_20px_-8px_rgba(0,_0,_0,_0.6)];
+  @apply [--ui-lc-shadow-hover:0_2px_4px_rgba(0,_0,_0,_0.45),_0_14px_28px_-10px_rgba(0,_0,_0,_0.7)];
+  @apply [--ui-lc-ink:#ededed];
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-lc .ui-lc-mid, .ui-lc .ui-lc-bubble, .ui-lc .ui-lc-face, .ui-lc .ui-lc-orbit { @apply [animation:none]!; @apply [opacity:1]; @apply [scale:1]; }
+  .ui-lc .ui-lc-face { @apply [transition:none]; }
+  .ui-lc .ui-lc-bubble { @apply [translate:calc(calc(1_*_var(--ui-lc-u))_*_var(--x))_calc(calc(1_*_var(--ui-lc-u))_*_var(--y))]; }
+}
+
+@theme static {
+
+@keyframes ui-lc-mid {
+  to { opacity: 1; scale: 1; }
+}
+@keyframes ui-lc-out {
+  0% { opacity: 0; translate: 0 0; scale: 0.3; }
+  25% { opacity: 1; }
+  100% { opacity: 1; translate: calc(calc(1 * var(--ui-lc-u)) * var(--x)) calc(calc(1 * var(--ui-lc-u)) * var(--y)); scale: 1; }
+}
+@keyframes ui-lc-spin {
+  to { rotate: 360deg; }
+}
+}
+
+[style*="--aui-tw-color:"] {
+  @apply [color:var(--aui-tw-color)]!;
+}
+

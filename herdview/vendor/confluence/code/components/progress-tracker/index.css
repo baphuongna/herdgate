@@ -1,0 +1,305 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-progressc {
+  @apply [--ui-pgc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-pgc-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-pgc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-pgc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-pgc-faint:var(--aui-placeholder,_rgba(0,_0,_0,_0.27))];
+  @apply [--ui-pgc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-pgc-ring:var(--aui-border-strong,_rgba(0,_0,_0,_0.2))];
+  @apply [--ui-pgc-track:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-pgc-hover:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-pgc-accent:rgba(0,_96,_226,_0.765)];
+  @apply [--ui-pgc-on-accent:#ffffff];
+  @apply [--ui-pgc-shine:rgba(255,_255,_255,_0.82)];
+  @apply [--ui-pgc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-pgc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
+  @apply [--ui-pgc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+
+  @apply [container-type:inline-size];
+  @apply [box-sizing:border-box];
+  @apply [width:100%];
+  @apply [max-width:340px];
+  @apply [padding:14px_6px_6px];
+  @apply [background:var(--ui-pgc-card)];
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [box-shadow:var(--ui-pgc-shadow)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-pgc-ink)];
+  @apply [text-align:left];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-progressc *,
+.ui-progressc *::before,
+.ui-progressc *::after {
+  @apply [box-sizing:border-box];
+}
+:where(.ui-progressc) button {
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [border:0];
+  @apply [background:none];
+  @apply [font:inherit];
+  @apply [letter-spacing:inherit];
+  @apply [color:inherit];
+  @apply [cursor:pointer];
+}
+
+/* Header: the title and a quiet counter */
+.ui-progressc__head {
+  @apply [display:flex];
+  @apply [align-items:baseline];
+  @apply [justify-content:space-between];
+  @apply [gap:12px];
+  @apply [padding:0_10px];
+}
+.ui-progressc__title {
+  @apply [margin:0];
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  @apply [text-overflow:ellipsis];
+  @apply [white-space:nowrap];
+  @apply [color:var(--ui-pgc-strong)];
+  @apply [font-size:15px];
+  @apply [font-weight:500];
+  @apply [line-height:24px];
+}
+.ui-progressc__count {
+  @apply [font-size:12px];
+  @apply [line-height:16px];
+  @apply [color:var(--ui-pgc-muted)];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [white-space:nowrap];
+}
+/* The number rolls in from below whenever it changes */
+.ui-progressc__digit {
+  @apply [display:inline-block];
+  @apply [color:var(--ui-pgc-ink)];
+  @apply [animation:ui-progressc-roll_560ms_var(--ui-pgc-ease)];
+}
+
+/* A thin blue bar on a gray track */
+.ui-progressc__bar {
+  @apply [position:relative];
+  @apply [height:4px];
+  @apply [margin:10px_10px_8px];
+  @apply [border-radius:2px];
+  @apply [background:var(--ui-pgc-track)];
+  @apply [overflow:hidden];
+}
+.ui-progressc__fill {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [border-radius:inherit];
+  @apply [background:var(--ui-pgc-accent)];
+  @apply [transform-origin:0_50%];
+  @apply [overflow:hidden];
+  @apply [transition:transform_1100ms_var(--ui-pgc-ease)];
+}
+/* A light band – always lighter than the bar – sweeps across */
+.ui-progressc__shine {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [background:linear-gradient(90deg,_transparent_30%,_var(--ui-pgc-shine)_50%,_transparent_70%)_0_0_/_220%_100%_no-repeat];
+  @apply [animation:ui-progressc-shine_1400ms_ease-out_both];
+}
+
+.ui-progressc__list {
+  @apply [display:grid];
+  /* One column that never grows past the card, so long labels shorten instead of pushing rows out */
+  @apply [grid-template-columns:minmax(0,_1fr)];
+  @apply [gap:0];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [list-style:none];
+}
+/* On mount the card settles in, then the rows fade up one after another */
+.ui-progressc {
+  @apply [animation:ui-progressc-in_520ms_var(--ui-pgc-ease)_both];
+}
+.ui-progressc__list > li {
+  @apply [position:relative];
+  @apply [animation:ui-progressc-row-in_640ms_var(--ui-pgc-ease)_both];
+}
+
+.ui-progressc__step {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:10px];
+  @apply [width:100%];
+  @apply [padding:6px_10px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [background:transparent];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [text-align:left];
+  @apply [transition:background-color_90ms_ease-out];
+}
+.ui-progressc__step:hover {
+  @apply [background:var(--ui-pgc-hover)];
+}
+.ui-progressc__step:focus-visible {
+  @apply [outline:2px_solid_var(--ui-pgc-focus)];
+  @apply [outline-offset:-2px];
+}
+
+/* Checkbox: a hairline ring that fills blue and pops, then the tick draws itself */
+.ui-progressc__check {
+  @apply [position:relative];
+  @apply [flex:none];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:16px];
+  @apply [height:16px];
+  @apply [border-radius:50%];
+  @apply [background:transparent];
+  @apply [box-shadow:inset_0_0_0_1px_var(--ui-pgc-ring)];
+  @apply [transition:background-color_220ms_var(--ui-pgc-ease),_box-shadow_220ms_var(--ui-pgc-ease)];
+}
+.ui-progressc__check svg {
+  @apply [width:12px];
+  @apply [height:12px];
+  @apply [fill:none];
+  @apply [stroke:var(--ui-pgc-on-accent)];
+  @apply [stroke-width:2.2];
+  @apply [stroke-linecap:round];
+  @apply [stroke-linejoin:round];
+  @apply [stroke-dasharray:1];
+  @apply [stroke-dashoffset:1];
+  @apply [transition:stroke-dashoffset_120ms_ease-in];
+}
+.ui-progressc__step[aria-checked="true"] .ui-progressc__check {
+  @apply [background:var(--ui-pgc-accent)];
+  @apply [box-shadow:inset_0_0_0_1px_transparent];
+  @apply [animation:ui-progressc-pop_560ms_var(--ui-pgc-ease)];
+}
+.ui-progressc__step[aria-checked="true"] .ui-progressc__check svg {
+  @apply [stroke-dashoffset:0];
+  @apply [transition:stroke-dashoffset_420ms_var(--ui-pgc-ease)_160ms];
+}
+
+/* Label: grays out while a thin line strikes through it */
+.ui-progressc__label {
+  @apply [flex:1];
+  @apply [min-width:0];
+  @apply [white-space:nowrap];
+  @apply [overflow:hidden];
+  @apply [text-overflow:ellipsis];
+  @apply [transition:color_300ms_ease];
+}
+.ui-progressc__label > span {
+  @apply [background:linear-gradient(var(--ui-pgc-faint),_var(--ui-pgc-faint))_0_60%_/_0%_1px_no-repeat];
+  @apply [transition:background-size_380ms_var(--ui-pgc-ease)];
+}
+.ui-progressc__step[aria-checked="true"] .ui-progressc__label {
+  @apply [color:var(--ui-pgc-muted)];
+}
+.ui-progressc__step[aria-checked="true"] .ui-progressc__label > span {
+  @apply [background-size:100%_1px];
+  @apply [transition:background-size_620ms_var(--ui-pgc-ease)_220ms];
+}
+
+.ui-progressc__icon {
+  @apply [flex:none];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:16px];
+  @apply [height:16px];
+  @apply [color:var(--ui-pgc-icon)];
+  @apply [transition:opacity_300ms_ease];
+}
+/* Any icon – an svg or an image of any shape – fits its 16px tile */
+.ui-progressc__icon {
+  @apply [overflow:hidden];
+}
+.ui-progressc__icon > :is(svg, img) {
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [object-fit:contain];
+}
+.ui-progressc__step[aria-checked="true"] .ui-progressc__icon {
+  @apply [opacity:0.45];
+}
+
+/* Touch screens: taller rows */
+@media (pointer: coarse) {
+  .ui-progressc__step {
+    @apply [padding-top:10px];
+    @apply [padding-bottom:10px];
+  }
+}
+/* Narrow cards: a little less inset */
+@container (max-width: 300px) {
+  .ui-progressc__head { @apply [padding:0_8px]; }
+  .ui-progressc__bar { @apply [margin-left:8px]; @apply [margin-right:8px]; }
+  .ui-progressc__step { @apply [padding-left:8px]; @apply [padding-right:8px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-progressc,
+  .ui-progressc *,
+  .ui-progressc *::before,
+  .ui-progressc *::after {
+    @apply [animation:none]!;
+    @apply [transition-duration:1ms]!;
+    @apply [transition-delay:0ms]!;
+  }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-progressc {
+  @apply [--ui-pgc-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-pgc-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-pgc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-pgc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-pgc-faint:var(--aui-placeholder,_rgba(255,_255,_255,_0.3))];
+  @apply [--ui-pgc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.5))];
+  @apply [--ui-pgc-ring:var(--aui-border-strong,_rgba(255,_255,_255,_0.24))];
+  @apply [--ui-pgc-track:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-pgc-hover:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-pgc-accent:var(--aui-blue,_#4fb0fe)];
+  @apply [--ui-pgc-on-accent:#ffffff];
+  @apply [--ui-pgc-shine:#ffffff];
+  @apply [--ui-pgc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+  @apply [--ui-pgc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
+}
+@theme static {
+
+@keyframes ui-progressc-pop {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@keyframes ui-progressc-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes ui-progressc-row-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(8px);
+  }
+}
+@keyframes ui-progressc-roll {
+  from { opacity: 0; transform: translateY(60%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-progressc-shine {
+  from { background-position: 120% 0; opacity: 1; }
+  to { background-position: -20% 0; opacity: 0; }
+}
+}
+[style*="--aui-tw-animation-delay:"] {
+  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!;
+}
+

@@ -1,0 +1,15 @@
+{
+  "name": "dock",
+  "title": "Dock",
+  "description": "An implementation of the MacOS dock using react + tailwindcss + motion",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/dock.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

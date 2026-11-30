@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    // The catalog's items index arrays without a guard (agent-fleet: agents[next].id) and are never
+    // edited here; this flag would fail them. Guard index access by hand in src/.
+    "noUncheckedIndexedAccess": false,
+    "skipLibCheck": true,
+    "types": ["vite/client", "node"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
+      "react/jsx-dev-runtime": ["./node_modules/@types/react/jsx-dev-runtime"],
+      "@/*": ["./src/*"],
+      "@confluence/*": ["./vendor/confluence/code/*"],
+      "@herdgate/*": ["../src/*"]
+    }
+  },
+  "include": ["src", "adapter", "server", "test", "vite.config.ts"]
+}

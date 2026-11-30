@@ -1,0 +1,319 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-src {
+  @apply [--ui-src-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-src-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-src-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-src-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-src-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-src-faint:rgba(0,_0,_0,_0.27)];
+  @apply [--ui-src-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-src-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-src-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-src-fill:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-src-bar:rgba(0,_0,_0,_0.1)];
+  @apply [--ui-src-accent:rgba(0,_96,_226,_0.765)];
+  @apply [--ui-src-accent-bg:rgba(0,_96,_226,_0.05)];
+  @apply [--ui-src-accent-line:rgba(0,_96,_226,_0.35)];
+  @apply [--ui-src-tag:rgba(0,_96,_226,_0.08)];
+  @apply [--ui-src-alt:var(--aui-purple,_#a651f0)];
+  @apply [--ui-src-alt-bg:color-mix(in_srgb,_var(--aui-purple,_#a651f0)_10%,_transparent)];
+  @apply [--ui-src-ok:var(--aui-success,_#1e8a4f)];
+  @apply [--ui-src-ok-bg:color-mix(in_srgb,_var(--aui-green,_#5fc88a)_8%,_transparent)];
+  @apply [--ui-src-warn:var(--aui-amber,_#e8b000)];
+  @apply [--ui-src-solid:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-src-solid-hover:rgba(0,_0,_0,_0.8)];
+  @apply [--ui-src-on-solid:var(--aui-on-primary,_#fcfcfc)];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-src-shadow:0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
+  @apply [--ui-src-shadow-hover:0_0_0_0.5px_rgba(0,_0,_0,_0.1),_0_1px_1px_-1px_rgba(0,_0,_0,_0.12),_0_1px_3px_0_rgba(0,_0,_0,_0.07)];
+  @apply [--ui-src-shadow-pop:var(--aui-shadow-popover,_0_0_0_0.5px_rgba(0,_0,_0,_0.08),_0_12px_28px_-10px_rgba(0,_0,_0,_0.16),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
+  @apply [--ui-src-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-src-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [box-sizing:border-box];
+  @apply [container-type:inline-size];
+  @apply [width:100%];
+  @apply [max-width:440px];
+  /* One white card – the edge is a shadow, not a border */
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--ui-src-card)];
+  @apply [box-shadow:var(--aui-shadow-card,_var(--ui-src-shadow))];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-src-ink)];
+  @apply [text-align:left];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-src *, .ui-src *::before, .ui-src *::after { @apply [box-sizing:border-box]; }
+:where(.ui-src) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; @apply [-webkit-tap-highlight-color:transparent]; }
+:where(.ui-src) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-src button:focus-visible { @apply [outline:2px_solid_var(--ui-src-focus)]; @apply [outline-offset:2px]; }
+
+/* The heading row folds the reason in and out */
+.ui-src__head {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:8px];
+  @apply [width:100%];
+  @apply [height:44px];
+  @apply [padding:0_12px_0_16px];
+  @apply [border-radius:var(--aui-radius-lg,_10px)_var(--aui-radius-lg,_10px)_0_0];
+  @apply [text-align:left];
+  @apply [transition:background-color_140ms_ease];
+}
+.ui-src__head:hover { @apply [background:var(--ui-src-wash)]; }
+.ui-src button.ui-src__head:focus-visible { @apply [outline-offset:-2px]; }
+.ui-src__mark { @apply [width:16px]; @apply [height:16px]; @apply [fill:var(--ui-src-accent)]; }
+.ui-src__title { @apply [min-width:0]; @apply [overflow:hidden]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; @apply [font-weight:500]; @apply [color:var(--ui-src-strong)]; }
+.ui-src__pill {
+  @apply [flex:none];
+  @apply [padding:0_6px];
+  @apply [border-radius:var(--aui-radius-sm,_5px)];
+  @apply [background:var(--ui-src-alt-bg)];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-src-alt)];
+  @apply [animation:ui-src-swap_300ms_var(--ui-src-ease)];
+}
+.ui-src__chevron {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [flex:none];
+  @apply [width:20px];
+  @apply [height:20px];
+  @apply [margin-left:auto];
+  @apply [color:var(--ui-src-icon)];
+  @apply [transition:transform_280ms_var(--ui-src-ease),_color_140ms_ease];
+}
+.ui-src__head:hover .ui-src__chevron { @apply [color:var(--ui-src-ink)]; }
+.ui-src__head[aria-expanded="false"] .ui-src__chevron { @apply [transform:rotate(-90deg)]; }
+
+/* Only the reason folds – the last row never gets clipped */
+.ui-src__body {
+  @apply [display:grid];
+  @apply [grid-template-rows:0fr];
+  @apply [transition:grid-template-rows_340ms_var(--ui-src-ease)];
+}
+.ui-src__body[data-open] { @apply [grid-template-rows:1fr]; }
+.ui-src__reason {
+  @apply [min-height:0];
+  @apply [overflow:hidden];
+  @apply [margin:0];
+  @apply [padding:0_16px];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-src-text)];
+  @apply [text-align:start];
+  @apply [white-space:pre-line];
+  @apply [overflow-wrap:anywhere];
+  @apply [animation:ui-src-swap_360ms_var(--ui-src-ease)];
+}
+.ui-src__body[data-open] .ui-src__reason { @apply [padding-bottom:14px]; }
+.ui-src__reason strong { @apply [font-weight:500]; @apply [color:var(--ui-src-ink)]; }
+
+/* The last row: the signal on the left, the actions on the right */
+.ui-src__foot {
+  @apply [display:flex];
+  @apply [align-items:center];
+  /* Narrow cards: the actions move below the signal instead of running out of the card */
+  @apply [flex-wrap:wrap];
+  @apply [justify-content:space-between];
+  @apply [gap:8px_10px];
+  @apply [min-height:48px];
+  @apply [padding:10px_10px_10px_16px];
+  @apply [border-top:0.5px_solid_var(--ui-src-line)];
+}
+.ui-src__signal {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:8px];
+  @apply [font-size:12px];
+  @apply [line-height:16px];
+  @apply [white-space:nowrap];
+  @apply [color:var(--ui-src-text)];
+}
+.ui-src__bars, .ui-src__mini { @apply [display:inline-flex]; @apply [align-items:flex-end]; @apply [gap:2px]; }
+.ui-src__bars span, .ui-src__mini span {
+  @apply [width:3px];
+  @apply [border-radius:1px];
+  @apply [background:var(--ui-src-bar)];
+  @apply [transition:background-color_260ms_ease];
+}
+.ui-src__bars span:nth-child(1), .ui-src__mini span:nth-child(1) { @apply [height:5px]; }
+.ui-src__bars span:nth-child(2), .ui-src__mini span:nth-child(2) { @apply [height:8px]; }
+.ui-src__bars span:nth-child(3), .ui-src__mini span:nth-child(3) { @apply [height:11px]; }
+.ui-src [data-level="1"] > span[data-on] { @apply [background:var(--ui-src-warn)]; }
+.ui-src [data-level="2"] > span[data-on] { @apply [background:var(--ui-src-accent)]; }
+.ui-src [data-level="3"] > span[data-on] { @apply [background:var(--ui-src-ok)]; }
+.ui-src [data-level="0"] > span:first-child { @apply [background:var(--ui-src-faint)]; }
+
+/* Never wider than the row – a long label shortens in its button instead of running out of the card */
+.ui-src__actions { @apply [display:flex]; @apply [align-items:center]; @apply [gap:8px]; @apply [min-width:0]; @apply [max-width:100%]; @apply [margin-left:auto]; }
+.ui-src__alt, .ui-src__btn--icon { @apply [flex:none]; }
+
+/* Secondary: white with the card's hairline shadow */
+.ui-src__btn {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [justify-content:center];
+  @apply [gap:6px];
+  @apply [height:28px];
+  @apply [padding:0_10px];
+  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [min-width:0];
+  @apply [max-width:100%];
+  @apply [white-space:nowrap];
+  @apply [transition:background-color_140ms_ease,_box-shadow_140ms_ease,_transform_160ms_var(--ui-src-ease)];
+}
+.ui-src__btn-text { @apply [min-width:0]; @apply [overflow:hidden]; @apply [text-overflow:ellipsis]; }
+:where(.ui-src) .ui-src__btn { @apply [background:var(--ui-src-card)]; @apply [box-shadow:var(--ui-src-shadow)]; @apply [color:var(--ui-src-strong)]; }
+.ui-src__btn--icon { @apply [padding:0_10px_0_8px]; }
+.ui-src__btn--icon svg { @apply [color:var(--ui-src-icon)]; }
+.ui-src__btn:hover { @apply [box-shadow:var(--ui-src-shadow-hover)]; }
+.ui-src__btn[aria-expanded="true"] { @apply [background:var(--ui-src-wash)]; }
+.ui-src__btn:active { @apply [transform:scale(0.97)]; }
+/* Primary: a dark chip */
+:where(.ui-src) .ui-src__btn--primary { @apply [background:var(--ui-src-solid)]; @apply [box-shadow:none]; @apply [color:var(--ui-src-on-solid)]; }
+.ui-src__btn--primary:hover { @apply [background:var(--ui-src-solid-hover)]; @apply [box-shadow:none]; }
+
+/* Accepted: a minimal green fill in the place of the button */
+.ui-src__done {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:6px];
+  @apply [min-width:0];
+  @apply [height:28px];
+  @apply [padding:0_10px_0_8px];
+  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  @apply [background:var(--ui-src-ok-bg)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-src-ok)];
+  @apply [animation:ui-src-swap_300ms_var(--ui-src-ease)];
+}
+.ui-src__done-text { @apply [min-width:0]; @apply [overflow:hidden]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; }
+
+/* Alternatives: a white popover above the button */
+.ui-src__alt { @apply [position:relative]; }
+.ui-src__menu {
+  @apply [position:absolute];
+  @apply [bottom:calc(100%_+_6px)];
+  @apply [right:0];
+  @apply [z-index:5];
+  @apply [display:grid];
+  @apply [gap:2px];
+  /* The column never grows with a long name; a long list scrolls */
+  @apply [grid-template-columns:minmax(0,_1fr)];
+  @apply [width:248px];
+  @apply [max-height:min(320px,_60vh)];
+  @apply [overflow-y:auto];
+  @apply [overscroll-behavior:contain];
+  @apply [padding:4px];
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--aui-overlay,_var(--ui-src-card))];
+  @apply [box-shadow:var(--ui-src-shadow-pop)];
+  @apply [animation:ui-src-drop_180ms_var(--ui-src-ease)];
+}
+.ui-src__menu[data-flip] { @apply [right:auto]; @apply [left:0]; }
+/* Narrow: the actions sit on their own row – the menu lines up with its right edge so it stays inside */
+@container (max-width: 420px) {
+  .ui-src__actions { @apply [position:relative]; }
+  .ui-src__alt { @apply [position:static]; }
+  .ui-src__menu { @apply [width:min(248px,_100cqw_-_20px)]; }
+}
+.ui-src__option {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [justify-content:space-between];
+  @apply [gap:10px];
+  @apply [height:32px];
+  @apply [padding:0_10px_0_8px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [text-align:left];
+  @apply [color:var(--ui-src-ink)];
+  @apply [transition:background-color_90ms_ease-out];
+}
+.ui-src__option:hover { @apply [background:var(--ui-src-wash)]; }
+/* The chosen one: a light blue fill with a hairline */
+.ui-src__option[aria-checked="true"] { @apply [background:var(--ui-src-accent-bg)]; @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-src-accent-line)]; }
+.ui-src button.ui-src__option:focus-visible { @apply [outline-offset:-2px]; }
+.ui-src__option-label { @apply [display:inline-flex]; @apply [flex:0_1_auto]; @apply [align-items:center]; @apply [gap:6px]; @apply [min-width:0]; }
+.ui-src__mini { @apply [flex:none]; }
+.ui-src__option-name { @apply [min-width:0]; @apply [overflow:hidden]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; }
+.ui-src__tag {
+  @apply [flex:none];
+  @apply [padding:0_5px];
+  @apply [border-radius:var(--aui-radius-sm,_5px)];
+  @apply [background:var(--ui-src-tag)];
+  @apply [font-size:11px];
+  @apply [font-weight:500];
+  @apply [line-height:18px];
+  @apply [color:var(--ui-src-accent)];
+}
+
+/* Narrow cards (phones) */
+@container (max-width: 340px) {
+  .ui-src__head { @apply [padding:0_10px_0_14px]; }
+  .ui-src__reason { @apply [padding:0_14px]; }
+  .ui-src__foot { @apply [padding:10px_10px_10px_14px]; }
+}
+/* Touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  .ui-src__head { @apply [height:48px]; }
+  .ui-src__btn, .ui-src__done { @apply [height:36px]; }
+  .ui-src__btn { @apply [padding:0_14px]; }
+  .ui-src__btn--icon, .ui-src__done { @apply [padding:0_14px_0_12px]; }
+  .ui-src__option { @apply [height:40px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-src__reason, .ui-src__done, .ui-src__menu, .ui-src__pill { @apply [animation:none]; }
+  .ui-src__body, .ui-src__chevron { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-src {
+  @apply [--ui-src-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-src-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-src-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-src-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-src-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-src-faint:rgba(255,_255,_255,_0.3)];
+  @apply [--ui-src-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-src-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-src-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-src-fill:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-src-bar:rgba(255,_255,_255,_0.14)];
+  @apply [--ui-src-accent:var(--aui-blue,_#4fb0fe)];
+  @apply [--ui-src-accent-bg:rgba(77,_141,_255,_0.14)];
+  @apply [--ui-src-accent-line:rgba(77,_141,_255,_0.4)];
+  @apply [--ui-src-tag:rgba(77,_141,_255,_0.16)];
+  @apply [--ui-src-alt:var(--aui-purple,_#b98af0)];
+  @apply [--ui-src-alt-bg:color-mix(in_srgb,_var(--aui-purple,_#b98af0)_22%,_transparent)];
+  @apply [--ui-src-ok:var(--aui-green,_#5fc88a)];
+  @apply [--ui-src-ok-bg:color-mix(in_srgb,_var(--aui-green,_#7dcf9f)_14%,_transparent)];
+  @apply [--ui-src-warn:var(--aui-amber,_#e6c24d)];
+  /* The primary inverts: a light chip with dark text */
+  @apply [--ui-src-solid:var(--aui-primary,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-src-solid-hover:rgba(255,_255,_255,_0.82)];
+  @apply [--ui-src-on-solid:var(--aui-on-primary,_#161618)];
+  @apply [--ui-src-shadow:0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-src-shadow-hover:0_0_0_0.5px_rgba(255,_255,_255,_0.16),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
+  @apply [--ui-src-shadow-pop:var(--aui-shadow-popover,_0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_12px_28px_-10px_rgba(0,_0,_0,_0.6),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
+  @apply [--ui-src-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+:where(.dark, [data-theme="dark"]) .ui-src__menu { @apply [background:var(--aui-overlay,_#232326)]; }
+@theme static {
+
+@keyframes ui-src-swap { from { opacity: 0; transform: translateY(2px); } }
+@keyframes ui-src-drop { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+}
+

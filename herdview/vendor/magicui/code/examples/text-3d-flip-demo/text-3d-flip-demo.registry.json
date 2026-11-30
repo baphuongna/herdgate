@@ -1,0 +1,15 @@
+{
+  "name": "text-3d-flip-demo",
+  "title": "Text 3D Flip Demo",
+  "description": "Example showing a 3D text animation that rotates each letter on hover.",
+  "registryDependencies": [
+    "@magicui/text-3d-flip"
+  ],
+  "files": [
+    {
+      "path": "registry/example/text-3d-flip-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

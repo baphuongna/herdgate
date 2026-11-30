@@ -1,0 +1,15 @@
+{
+  "name": "dia-text-reveal-demo-4",
+  "title": "Dia Text Reveal Demo 4",
+  "description": "Slower sweep with delay — custom duration and timing.",
+  "registryDependencies": [
+    "@magicui/dia-text-reveal"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dia-text-reveal-demo-4.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

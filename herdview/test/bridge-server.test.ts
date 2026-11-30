@@ -1,0 +1,222 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { get, type OutgoingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import WebSocket from "ws";
+import { HerdviewCore, type DeviceChannel } from "../adapter/core.ts";
+import { createBridge } from "../server/bridge.ts";
+import { decode, encode, MAX_FRAME_BYTES, RATE_BURST } from "../src/lib/protocol/envelope.ts";
+import { LIMITS } from "../src/lib/protocol/hv.ts";
+import { FakeBackend, until } from "./helpers.ts";
+
+async function fixture(t: TestContext, overrides: Partial<Parameters<typeof createBridge>[0]> = {}) {
+  const root = mkdtempSync(join(tmpdir(), "hv-bridge-"));
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), dist: join(root, "dist"), vendor: join(root, "vendor"), scope: "act", token: null, loopback: true, ...overrides });
+  const clients: WebSocket[] = [];
+  t.after(async () => {
+    try {
+      for (const ws of clients) ws.terminate();
+      const closed = once(bridge.server, "close");
+      bridge.close();
+      await closed;
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  bridge.server.listen(0, "127.0.0.1");
+  await once(bridge.server, "listening");
+  const { port } = bridge.server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const connect = (headers?: OutgoingHttpHeaders, path = "/ws"): WebSocket => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers });
+    ws.on("error", () => {}); // assertions wait on open/message/close, or an upgrade response
+    clients.push(ws);
+    return ws;
+  };
+  return { origin, connect, bridge };
+}
+
+function message(ws: WebSocket, fields: Record<string, unknown>) {
+  const reply = once(ws, "message");
+  ws.send(encode(fields));
+  return reply.then(([raw]) => decode(String(raw)));
+}
+
+function rejected(ws: WebSocket): Promise<number | undefined> {
+  return new Promise((resolve, reject) => {
+    ws.once("open", () => reject(new Error("expected an HTTP rejection")));
+    ws.once("error", reject);
+    ws.once("unexpected-response", (_request, response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+  });
+}
+
+const hello = { v: 1, t: "hello", hv: 1, kind: "hello", scope: "act", backends: [], limits: LIMITS, attachStreamIds: true, attachReady: true };
+
+test("direct same-origin, Vite's preserved Host/Origin, and native clients can say hv:1 hello", async (t) => {
+  const { connect, origin } = await fixture(t);
+  for (const headers of [undefined, { origin }, { host: "localhost:5174", origin: "http://localhost:5174" }]) {
+    const ws = connect(headers);
+    await once(ws, "open");
+    assert.deepEqual(await message(ws, { t: "hello" }), hello);
+    assert.deepEqual(await message(ws, { t: "ping", n: 7 }), { v: 1, t: "pong", n: 7 });
+  }
+});
+
+test("browser Origin policy rejects unrelated, opaque and mismatched origins before hello", async (t) => {
+  const { connect, origin } = await fixture(t);
+  for (const headers of [
+    { origin: "null" },
+    { origin: "https://unrelated.invalid" },
+    { origin: "http://unrelated.invalid", host: "unrelated.invalid" },
+    { origin: "http://localhost:5174" },
+    { origin: "http://localhost:5174", "x-forwarded-host": "localhost:5174" },
+    { origin: `${origin}/path` },
+  ]) assert.equal(await rejected(connect(headers)), 403);
+  assert.equal(await rejected(connect({ origin }, "/not-ws")), 400);
+});
+
+test("a trusted dev origin opts in exactly one origin; browser and native clients still need the token", async (t) => {
+  const devOrigin = "http://localhost:5174";
+  const { connect } = await fixture(t, { devOrigin, token: "fixture-token" });
+  assert.equal(await rejected(connect({ origin: "http://localhost:5175" })), 403);
+  for (const headers of [undefined, { origin: devOrigin }]) {
+    const refused = connect(headers);
+    await once(refused, "open");
+    const closed = once(refused, "close");
+    assert.equal((await message(refused, { t: "hello" }))?.["code"], "unauthorized");
+    assert.equal((await closed)[0], 4003);
+    const ws = connect(headers);
+    await once(ws, "open");
+    assert.deepEqual(await message(ws, { t: "hello", token: "fixture-token" }), hello);
+  }
+});
+
+test("one hello is required, with a deadline; non-text and oversized messages are rejected", async (t) => {
+  const { connect } = await fixture(t, { helloTimeoutMs: 250 });
+  for (const [send, code] of [
+    [undefined, 4001], [encode({ t: "ping" }), 1002], [Buffer.from(encode({ t: "hello" })), 1002], ["x".repeat(MAX_FRAME_BYTES + 1), 1009],
+  ] as const) {
+    const ws = connect();
+    await once(ws, "open");
+    const closed = once(ws, "close");
+    if (send !== undefined) ws.send(send);
+    assert.equal((await closed)[0], code);
+  }
+  const ws = connect();
+  await once(ws, "open");
+  assert.deepEqual(await message(ws, { t: "hello" }), hello);
+  const closed = once(ws, "close");
+  ws.send(encode({ t: "hello" }));
+  assert.equal((await closed)[0], 1002);
+});
+
+test("a hello sent on time may wait for bounded status; health shares that in-flight check", async (t) => {
+  const backend = new FakeBackend("hc");
+  let settle!: (value: { online: boolean }) => void;
+  const pending = new Promise<{ online: boolean }>((resolve) => { settle = resolve; });
+  let checks = 0;
+  backend.status = () => { checks += 1; return pending; };
+  const { origin, connect } = await fixture(t, { core: new HerdviewCore({ backends: [backend], statusMs: 1000 }), helloTimeoutMs: 100 });
+  const ws = connect();
+  await once(ws, "open");
+  const reply = message(ws, { t: "hello" });
+  await until(() => checks === 1);
+  const health = fetch(`${origin}/herdview/health?fixture=1`);
+  // An independent silent peer times out while the first waits for its backend status.
+  const silent = connect();
+  const closed = once(silent, "close");
+  assert.equal((await closed)[0], 4001);
+  assert.equal(ws.readyState, WebSocket.OPEN);
+  settle({ online: true });
+  assert.deepEqual(await reply, { ...hello, backends: [{ backend: "hc", online: true }] });
+  const res = await health;
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await res.json(), { ok: true, hv: 1, kind: "hello", scope: "act", backends: [{ backend: "hc", online: true }], limits: LIMITS, attachStreamIds: true, attachReady: true });
+  assert.equal(checks, 1);
+});
+
+test("a disconnected device is cleaned up once and a late status never logs it as ready", async (t) => {
+  const backend = new FakeBackend("hc");
+  let resolveStatus!: (value: { online: boolean }) => void;
+  backend.status = () => new Promise((resolve) => { resolveStatus = resolve; });
+  const core = new HerdviewCore({ backends: [backend] });
+  const drops = t.mock.method(core, "dropDevice");
+  const log = t.mock.fn();
+  const { connect, bridge } = await fixture(t, { core, log });
+  const ws = connect();
+  await once(ws, "open");
+  ws.send(encode({ t: "hello" }));
+  await until(() => resolveStatus !== undefined);
+  ws.close();
+  await until(() => drops.mock.callCount() === 1);
+  const status = bridge.status();
+  resolveStatus({ online: true });
+  await status;
+  assert.equal(log.mock.callCount(), 0);
+  assert.equal(drops.mock.callCount(), 1);
+});
+
+test("the inbound bucket admits a normal burst then closes with the envelope rate code", async (t) => {
+  const core = new HerdviewCore({ backends: [] });
+  const routed = t.mock.method(core, "handle", (_channel: DeviceChannel, _payload: unknown) => {});
+  const { connect } = await fixture(t, { core });
+  const ws = connect();
+  await once(ws, "open");
+  assert.deepEqual(await message(ws, { t: "hello" }), hello);
+  const frame = encode({ t: "frame", payload: { hv: 1, kind: "hello.ask" } });
+  const closed = once(ws, "close");
+  for (let i = 0; i < RATE_BURST * 2; i++) ws.send(frame);
+  const [code, reason] = await closed;
+  assert.equal(code, 1008);
+  assert.equal(String(reason), "rate");
+  assert.ok(routed.mock.callCount() >= RATE_BURST - 1 && routed.mock.callCount() < RATE_BURST * 2);
+});
+
+test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral listener", { timeout: 5000, skip: process.platform === "win32" }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "hv-entry-"));
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../server/main.ts", import.meta.url))], {
+    env: { HOME: root, TMPDIR: root, HERDVIEW_PORT: "0", HERDVIEW_BACKENDS: "" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const exited = once(child, "close");
+  t.after(async () => {
+    try {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await exited;
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+  const port = await Promise.race([
+    new Promise<string>((resolve) => child.stdout.on("data", (chunk) => {
+      stdout += String(chunk);
+      const match = /listening on http:\/\/127\.0\.0\.1:(\d+)[\s]/.exec(stdout);
+      if (match) resolve(match[1]);
+    })),
+    exited.then(([code, signal]) => { throw new Error(`bridge exited before listening (${code ?? signal}): ${stderr}`); }),
+  ]);
+  const health = await new Promise<string>((resolve, reject) => {
+    get(`http://127.0.0.1:${port}/herdview/health`, (res) => {
+      res.setEncoding("utf8");
+      let body = "";
+      res.on("data", (chunk) => { body += chunk; });
+      res.on("end", () => resolve(body));
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+  assert.deepEqual(JSON.parse(health), { ok: true, hv: 1, kind: "hello", scope: "act", backends: [], limits: LIMITS, attachStreamIds: true, attachReady: true });
+  child.kill("SIGTERM");
+  assert.deepEqual(await exited, [0, null]);
+});

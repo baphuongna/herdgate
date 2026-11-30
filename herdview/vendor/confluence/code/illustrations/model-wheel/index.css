@@ -1,0 +1,82 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-mw {
+  @apply [touch-action:none];
+  @apply [cursor:grab];
+  @apply [--ui-mw-ink:#171717];
+  @apply [--ui-mw-muted:#8f8f8f];
+  @apply [--ui-mw-fill:rgba(0,_0,_0,_0.05)];
+  @apply [--ui-mw-mark:#171717];
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:100%];
+  @apply [height:308px];
+  @apply [font-family:inherit];
+  @apply [-webkit-font-smoothing:antialiased];
+  @apply [user-select:none];
+}
+.ui-mw-fill {
+  @apply [position:absolute];
+  @apply [top:50%];
+  @apply [left:50%];
+  @apply [width:var(--ui-mw-fill-w,_140px)];
+  @apply [height:38px];
+  @apply [translate:-50%_-50%];
+  @apply [border-radius:11px];
+  @apply [background:var(--ui-mw-fill)];
+  @apply [transition:width_420ms_cubic-bezier(0.22,_1,_0.36,_1)];
+}
+.ui-mw-drum {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [perspective:560px];
+  @apply [transform-style:preserve-3d];
+  /* Rows fade out softly at both ends of the drum */
+  @apply [-webkit-mask-image:linear-gradient(to_bottom,_transparent,_#000_22%,_#000_78%,_transparent)];
+  @apply [mask-image:linear-gradient(to_bottom,_transparent,_#000_22%,_#000_78%,_transparent)];
+}
+.ui-mw-row {
+  @apply [position:absolute];
+  @apply [top:50%];
+  @apply [left:0];
+  @apply [right:0];
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [justify-content:center];
+  @apply [gap:10px];
+  @apply [height:44px];
+  @apply [margin-top:-22px];
+  @apply [backface-visibility:hidden];
+  @apply [font-size:16px];
+  @apply [font-weight:450];
+  @apply [letter-spacing:-0.01em];
+  @apply [color:var(--ui-mw-muted)];
+  @apply [will-change:transform,_opacity];
+}
+.ui-mw[data-dragging] { @apply [cursor:grabbing]; }
+.ui-mw-label { @apply [display:inline-flex]; @apply [align-items:center]; @apply [gap:10px]; }
+.ui-mw-row svg { @apply [flex:none]; @apply [width:18px]; @apply [height:18px]; @apply [color:var(--ui-mw-mark)]; }
+.ui-mw-row[data-active] { @apply [font-weight:500]; @apply [color:var(--ui-mw-ink)]; }
+
+/* Reduced motion: the fill jumps to the new name instead of gliding */
+@media (prefers-reduced-motion: reduce) {
+  .ui-mw-fill { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor */
+:where(.dark, [data-theme="dark"]) .ui-mw {
+  @apply [--ui-mw-ink:#ededed];
+  @apply [--ui-mw-muted:#8a8a8f];
+  @apply [--ui-mw-fill:rgba(255,_255,_255,_0.07)];
+  @apply [--ui-mw-mark:#ededed];
+}
+[style*="--aui-tw-color:"] {
+  @apply [color:var(--aui-tw-color)]!
+}
+[style*="--aui-tw-opacity:"] {
+  @apply [opacity:var(--aui-tw-opacity)]!
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!
+}
+

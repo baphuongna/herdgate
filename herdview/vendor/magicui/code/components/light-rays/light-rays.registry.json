@@ -1,0 +1,15 @@
+{
+  "name": "light-rays",
+  "title": "Light Rays",
+  "description": "A component with animated light rays which shine down from above.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/light-rays.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

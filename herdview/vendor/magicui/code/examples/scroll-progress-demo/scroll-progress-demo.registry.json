@@ -1,0 +1,15 @@
+{
+  "name": "scroll-progress-demo",
+  "title": "Scroll Progress Demo",
+  "description": "Example showing animated scroll progress for your pages.",
+  "registryDependencies": [
+    "@magicui/scroll-progress"
+  ],
+  "files": [
+    {
+      "path": "registry/example/scroll-progress-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

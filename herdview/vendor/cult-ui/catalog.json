@@ -1,0 +1,5791 @@
+[
+  {
+    "id": "text-animate",
+    "name": "text-animate",
+    "section": "components",
+    "codePath": "code/components/text-animate/text-animate.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated text component with customizable reveal effects and timing",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/text-animate.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/text-animate.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "cosmic-button",
+    "name": "cosmic-button",
+    "section": "components",
+    "codePath": "code/components/cosmic-button/cosmic-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated button/link with cosmic gradient border effect, renders as anchor or button",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/cosmic-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/cosmic-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "texture-button",
+    "name": "texture-button",
+    "section": "components",
+    "codePath": "code/components/texture-button/texture-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Button component with texture overlay effects and customizable variants",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/texture-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "texture-card",
+    "name": "texture-card",
+    "section": "components",
+    "codePath": "code/components/texture-card/texture-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Card component with texture background and customizable styling options",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/texture-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "timer",
+    "name": "timer",
+    "section": "components",
+    "codePath": "code/components/timer/timer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Countdown timer component with customizable duration and visual styles",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/timer.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/timer.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "shift-card",
+    "name": "shift-card",
+    "section": "components",
+    "codePath": "code/components/shift-card/shift-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Card component with shift animation effects and hover interactions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/shift-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shift-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "minimal-card",
+    "name": "minimal-card",
+    "section": "components",
+    "codePath": "code/components/minimal-card/minimal-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Clean and minimal card component with subtle styling and hover effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/minimal-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/minimal-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "cutout-card",
+    "name": "cutout-card",
+    "section": "components",
+    "codePath": "code/components/cutout-card/cutout-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Image card with cutout corners, hover motion, inset labels, pins, and reveal actions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/cutout-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/cutout-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "@radix-ui/react-use-controllable-state"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dynamic-island",
+    "name": "dynamic-island",
+    "section": "components",
+    "codePath": "code/components/dynamic-island/dynamic-island.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "iOS-style dynamic island component with expandable content and smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/dynamic-island.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dynamic-island.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "direction-aware-tabs",
+    "name": "direction-aware-tabs",
+    "section": "components",
+    "codePath": "code/components/direction-aware-tabs/direction-aware-tabs.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Tab component with direction-aware animations and smooth transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/direction-aware-tabs.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/direction-aware-tabs.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bg-animate-button",
+    "name": "bg-animate-button",
+    "section": "components",
+    "codePath": "code/components/bg-animate-button/bg-animate-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Button component with animated background effects and gradient transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/bg-animate-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animate-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "border-beam-button",
+    "name": "border-beam-button",
+    "section": "components",
+    "codePath": "code/components/border-beam-button/border-beam-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Shadcn Button wrapped in Border Beam: animated border glow with compact icon and text variants",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/border-beam-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "border-beam"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "family-button",
+    "name": "family-button",
+    "section": "components",
+    "codePath": "code/components/family-button/family-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Button component with family-style design and interactive hover effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/family-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/family-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "side-panel",
+    "name": "side-panel",
+    "section": "components",
+    "codePath": "code/components/side-panel/side-panel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Sliding side panel component with customizable positioning and animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/side-panel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/side-panel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bg-media",
+    "name": "bg-media",
+    "section": "components",
+    "codePath": "code/components/bg-media/bg-media.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Background media component with video/image support and overlay effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/bg-media.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-media.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "three-d-carousel",
+    "name": "three-d-carousel",
+    "section": "components",
+    "codePath": "code/components/three-d-carousel/three-d-carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "3D carousel component with perspective effects and smooth item transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/three-d-carousel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/three-d-carousel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "tweet-grid",
+    "name": "tweet-grid",
+    "section": "components",
+    "codePath": "code/components/tweet-grid/tweet-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Grid layout component for displaying tweet-like content cards",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/tweet-grid.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/tweet-grid.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "gradient-heading",
+    "name": "gradient-heading",
+    "section": "components",
+    "codePath": "code/components/gradient-heading/gradient-heading.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Heading component with gradient text effects and customizable styling",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/gradient-heading.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gradient-heading.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "typewriter",
+    "name": "typewriter",
+    "section": "components",
+    "codePath": "code/components/typewriter/typewriter.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Typewriter effect component with customizable typing speed and cursor animation",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/typewriter.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/typewriter.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "rolling-number",
+    "name": "rolling-number",
+    "section": "components",
+    "codePath": "code/components/rolling-number/rolling-number.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Number component with smooth counting animations and customizable formatting",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/rolling-number.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/rolling-number.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sortable-list",
+    "name": "sortable-list",
+    "section": "components",
+    "codePath": "code/components/sortable-list/sortable-list.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Drag-and-drop sortable list component with smooth animations and reordering",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/sortable-list.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/sortable-list.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "checkbox"
+    ]
+  },
+  {
+    "id": "dock",
+    "name": "dock",
+    "section": "components",
+    "codePath": "code/components/dock/dock.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "macOS-style dock component with hover effects and smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/dock.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dock.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "lightboard",
+    "name": "lightboard",
+    "section": "components",
+    "codePath": "code/components/lightboard/lightboard.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Interactive lightboard component with customizable grid and lighting effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/lightboard.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/lightboard.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "canvas-fractal-grid",
+    "name": "canvas-fractal-grid",
+    "section": "components",
+    "codePath": "code/components/canvas-fractal-grid/canvas-fractal-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Interactive canvas-based fractal dot grid with mouse tracking and wave effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/canvas-fractal-grid.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/canvas-fractal-grid.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bg-animated-fractal-dot-grid",
+    "name": "bg-animated-fractal-dot-grid",
+    "section": "components",
+    "codePath": "code/components/bg-animated-fractal-dot-grid/bg-animated-fractal-dot-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Background animated fractal dot grid with performance optimization and responsive design",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/bg-animated-fractal-dot-grid.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animated-fractal-dot-grid.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bg-animated-gradient",
+    "name": "bg-animated-gradient",
+    "section": "components",
+    "codePath": "code/components/bg-animated-gradient/bg-animated-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated gradient background component with customizable color transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/bg-animated-gradient.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animated-gradient.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bg-image-texture",
+    "name": "bg-image-texture",
+    "section": "components",
+    "codePath": "code/components/bg-image-texture/bg-image-texture.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Background texture component with multiple texture variants and customizable opacity",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/bg-image-texture.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-image-texture.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "popover",
+    "name": "popover",
+    "section": "components",
+    "codePath": "code/components/popover/popover.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated popover component with form support and smooth transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/popover.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/popover.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "floating-panel",
+    "name": "floating-panel",
+    "section": "components",
+    "codePath": "code/components/floating-panel/floating-panel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Floating panel component with backdrop blur and position-aware animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/floating-panel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/floating-panel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "color-picker",
+    "name": "color-picker",
+    "section": "components",
+    "codePath": "code/components/color-picker/color-picker.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Interactive color picker component with HSL support and preset colors",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/color-picker.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/color-picker.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "button",
+      "input",
+      "label",
+      "popover"
+    ]
+  },
+  {
+    "id": "shader-lens-blur",
+    "name": "shader-lens-blur",
+    "section": "components",
+    "codePath": "code/components/shader-lens-blur/shader-lens-blur.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "WebGL shader component with lens blur effects and mouse interaction",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/shader-lens-blur.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shader-lens-blur.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "three",
+      "jotai",
+      "next-themes"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "edge-blur",
+    "name": "edge-blur",
+    "section": "components",
+    "codePath": "code/components/edge-blur/edge-blur.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Stacked backdrop-blur layers with a gradient mask for soft top or bottom screen edges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/edge-blur.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/edge-blur.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "dither-image",
+    "name": "dither-image",
+    "section": "components",
+    "codePath": "code/components/dither-image/dither-image.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Compound Next.js image figure with CSS Bayer dither via dither-plugin, partial reveal overlays, and typed tuning props",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/dither-image.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dither-image.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "dither-plugin"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "popover-form",
+    "name": "popover-form",
+    "section": "components",
+    "codePath": "code/components/popover-form/popover-form.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Form popover component with success states and animated transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/popover-form.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/popover-form.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "expandable",
+    "name": "expandable",
+    "section": "components",
+    "codePath": "code/components/expandable/expandable.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Expandable component system with smooth animations and customizable presets",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/expandable.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/expandable.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "logo-carousel",
+    "name": "logo-carousel",
+    "section": "components",
+    "codePath": "code/components/logo-carousel/logo-carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated logo carousel with staggered animations and customizable columns",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/logo-carousel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/logo-carousel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "loading-carousel",
+    "name": "loading-carousel",
+    "section": "components",
+    "codePath": "code/components/loading-carousel/loading-carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Loading carousel component with smooth transitions and customizable content",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/loading-carousel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/loading-carousel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "embla-carousel-autoplay",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": [
+      "carousel"
+    ]
+  },
+  {
+    "id": "hover-video-player",
+    "name": "hover-video-player",
+    "section": "components",
+    "codePath": "code/components/hover-video-player/hover-video-player.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Video player component that plays on hover with smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hover-video-player.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hover-video-player.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "button",
+      "slider"
+    ]
+  },
+  {
+    "id": "neumorph-eyebrow",
+    "name": "neumorph-eyebrow",
+    "section": "components",
+    "codePath": "code/components/neumorph-eyebrow/neumorph-eyebrow.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Neumorphic eyebrow component with soft shadow effects and modern styling",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/neumorph-eyebrow.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/neumorph-eyebrow.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "neumorph-button",
+    "name": "neumorph-button",
+    "section": "components",
+    "codePath": "code/components/neumorph-button/neumorph-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Neumorphic button component with soft shadows and tactile interaction effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/neumorph-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/neumorph-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "feature-carousel",
+    "name": "feature-carousel",
+    "section": "components",
+    "codePath": "code/components/feature-carousel/feature-carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Feature carousel component with smooth transitions and customizable layouts",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/feature-carousel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-carousel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "react-wrap-balancer"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "choice-poll",
+    "name": "choice-poll",
+    "section": "components",
+    "codePath": "code/components/choice-poll/choice-poll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Poll component with single or multiple selection, optional results, and keyboard navigation",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/choice-poll.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/choice-poll.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state",
+      "lucide-react",
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "feature-poll",
+    "name": "feature-poll",
+    "section": "components",
+    "codePath": "code/components/feature-poll/feature-poll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Feature poll component with single or multiple selection, optional results, and keyboard navigation",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/feature-poll.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-poll.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state",
+      "lucide-react",
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "feature-voting",
+    "name": "feature-voting",
+    "section": "components",
+    "codePath": "code/components/feature-voting/feature-voting.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "List of features with up-vote support, optional sorting by vote count, and controlled or uncontrolled state",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/feature-voting.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-voting.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "vote-tally",
+    "name": "vote-tally",
+    "section": "components",
+    "codePath": "code/components/vote-tally/vote-tally.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "List of items with up-vote support, optional sorting by vote count, and controlled or uncontrolled state",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/vote-tally.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/vote-tally.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "poll-widget",
+    "name": "poll-widget",
+    "section": "components",
+    "codePath": "code/components/poll-widget/poll-widget.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Poll widget with inline, popover, and dialog modes, optional results, and animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/poll-widget.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/poll-widget.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state",
+      "class-variance-authority",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": [
+      "button",
+      "dialog",
+      "popover"
+    ]
+  },
+  {
+    "id": "prompt-library",
+    "name": "prompt-library",
+    "section": "components",
+    "codePath": "code/components/prompt-library/prompt-library.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Browse, insert, and manage prompt templates with categories and custom prompts",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/prompt-library.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/prompt-library.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@hugeicons/core-free-icons",
+      "@hugeicons/react"
+    ],
+    "registryDependencies": [
+      "button",
+      "command",
+      "dialog",
+      "hover-card",
+      "input",
+      "popover",
+      "textarea"
+    ]
+  },
+  {
+    "id": "ai-instructions",
+    "name": "ai-instructions",
+    "section": "components",
+    "codePath": "code/components/ai-instructions/ai-instructions.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Manage and toggle AI instructions with a popover, search, and create-dialog",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/ai-instructions.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/ai-instructions.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@hugeicons/core-free-icons",
+      "@hugeicons/react"
+    ],
+    "registryDependencies": [
+      "button",
+      "command",
+      "dialog",
+      "hover-card",
+      "input",
+      "popover",
+      "textarea"
+    ]
+  },
+  {
+    "id": "intro-disclosure",
+    "name": "intro-disclosure",
+    "section": "components",
+    "codePath": "code/components/intro-disclosure/intro-disclosure.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Intro disclosure component with expandable content and smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/intro-disclosure.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/intro-disclosure.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "button",
+      "aspect-ratio",
+      "checkbox",
+      "dialog",
+      "drawer",
+      "progress"
+    ]
+  },
+  {
+    "id": "text-gif",
+    "name": "text-gif",
+    "section": "components",
+    "codePath": "code/components/text-gif/text-gif.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Text component with GIF-like animation effects and customizable styling",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/text-gif.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/text-gif.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "stripe-bg-guides",
+    "name": "stripe-bg-guides",
+    "section": "components",
+    "codePath": "code/components/stripe-bg-guides/stripe-bg-guides.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Stripe-style background guides component with animated patterns and effects",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/stripe-bg-guides.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/stripe-bg-guides.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "svg-shapes",
+    "name": "svg-shapes",
+    "section": "components",
+    "codePath": "code/components/svg-shapes/svg-shapes.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Wide-aspect SVG shape and panel components for backgrounds and hero decorations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/svg-shapes.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-shapes.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "svg-shapes-animated",
+    "name": "svg-shapes-animated",
+    "section": "components",
+    "codePath": "code/components/svg-shapes-animated/svg-shapes-animated.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Scroll-triggered stroke-draw animations for wide SVG shapes and panels using Motion",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/svg-shapes-animated.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-shapes-animated.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "svg-bands",
+    "name": "svg-bands",
+    "section": "components",
+    "codePath": "code/components/svg-bands/svg-bands.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Wide SVG section bands, battlement and zigzag trims, steep hero edges, and ornamental frames",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/svg-bands.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-bands.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "grid-beam",
+    "name": "grid-beam",
+    "section": "components",
+    "codePath": "code/components/grid-beam/grid-beam.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Canvas grid beam animation with palette presets, SVG dividers, and composable headless pieces via useGridBeam",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/grid-beam.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/grid-beam.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "youtube-video-player",
+    "name": "youtube-video-player",
+    "section": "components",
+    "codePath": "code/components/youtube-video-player/youtube-video-player.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "YouTube video player component with custom controls and smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/youtube-video-player.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/youtube-video-player.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "toolbar-expandable",
+    "name": "toolbar-expandable",
+    "section": "components",
+    "codePath": "code/components/toolbar-expandable/toolbar-expandable.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Expandable toolbar component with step-based navigation, smooth animations, and enhanced scrolling",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/toolbar-expandable.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/toolbar-expandable.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "@radix-ui/react-scroll-area"
+    ],
+    "registryDependencies": [
+      "badge"
+    ]
+  },
+  {
+    "id": "texture-overlay",
+    "name": "texture-overlay",
+    "section": "components",
+    "codePath": "code/components/texture-overlay/texture-overlay.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Texture overlay component with various CSS gradient patterns for adding visual texture to backgrounds",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/texture-overlay.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-overlay.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "squiggle-arrow",
+    "name": "squiggle-arrow",
+    "section": "components",
+    "codePath": "code/components/squiggle-arrow/squiggle-arrow.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A playful, hand-drawn squiggly arrow component with customizable variants, directions, and sizes",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/squiggle-arrow.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/squiggle-arrow.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "code-block",
+    "name": "code-block",
+    "section": "components",
+    "codePath": "code/components/code-block/code-block.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A beautiful code block component with tabs, copy functionality, and smooth animations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/code-block.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/code-block.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "mock-browser-window",
+    "name": "mock-browser-window",
+    "section": "components",
+    "codePath": "code/components/mock-browser-window/mock-browser-window.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A customizable browser window mockup component with support for Chrome, Safari, and generic styles, customizable sidebars, and themes",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/mock-browser-window.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/mock-browser-window.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "texture-overlay"
+    ]
+  },
+  {
+    "id": "metal-button",
+    "name": "metal-button",
+    "section": "components",
+    "codePath": "code/components/metal-button/metal-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Shadcn Button wrapped in MetalFx: animated liquid metal ring with text and icon variants",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/metal-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/metal-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "metal-fx",
+      "class-variance-authority"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "morph-surface",
+    "name": "morph-surface",
+    "section": "components",
+    "codePath": "code/components/morph-surface/morph-surface.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A morphing surface component with smooth animations, customizable dimensions, and configurable content",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/morph-surface.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/morph-surface.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "distorted-glass",
+    "name": "distorted-glass",
+    "section": "components",
+    "codePath": "code/components/distorted-glass/distorted-glass.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A glass morphism effect component using SVG filters with fractal noise to create visual transitions between sections",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/distorted-glass.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/distorted-glass.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "family-drawer",
+    "name": "family-drawer",
+    "section": "components",
+    "codePath": "code/components/family-drawer/family-drawer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A multi-view drawer component with smooth animations, view navigation, and customizable content views",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/family-drawer.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/family-drawer.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure",
+      "vaul",
+      "@radix-ui/react-slot"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "expandable-screen",
+    "name": "expandable-screen",
+    "section": "components",
+    "codePath": "code/components/expandable-screen/expandable-screen.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A full-screen expandable component with morphing animations using shared layout IDs for smooth transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/expandable-screen.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/expandable-screen.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixel-heading-character",
+    "name": "pixel-heading-character",
+    "section": "components",
+    "codePath": "code/components/pixel-heading-character/pixel-heading-character.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Per-character pixel-font heading with four animation modes using Geist pixel fonts",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/pixel-heading-character.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-heading-character.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "geist"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixel-heading-word",
+    "name": "pixel-heading-word",
+    "section": "components",
+    "codePath": "code/components/pixel-heading-word/pixel-heading-word.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Whole-word pixel-font heading that swaps or cycles fonts on hover using Geist pixel fonts",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/pixel-heading-word.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-heading-word.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "geist"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixel-paragraph-words-inverse",
+    "name": "pixel-paragraph-words-inverse",
+    "section": "components",
+    "codePath": "code/components/pixel-paragraph-words-inverse/pixel-paragraph-words-inverse.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Paragraph in pixel font where specific words escape into interactive sans/mono with hover swap or cycle",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/pixel-paragraph-words-inverse.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-paragraph-words-inverse.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "geist"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixel-paragraph-words",
+    "name": "pixel-paragraph-words",
+    "section": "components",
+    "codePath": "code/components/pixel-paragraph-words/pixel-paragraph-words.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Paragraph where specific words render in an interactive pixel font that swaps or cycles on hover",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/pixel-paragraph-words.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-paragraph-words.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "geist"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "onboarding",
+    "name": "onboarding",
+    "section": "components",
+    "codePath": "code/components/onboarding/onboarding.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable multi-step onboarding primitives: Onboarding root with step navigation, FeatureCarousel, ChoiceGroup radio selector, TipsList, and StepIndicator with dots and pills variants",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/onboarding.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/onboarding.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-use-controllable-state",
+      "class-variance-authority"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "gradient-button-group",
+    "name": "gradient-button-group",
+    "section": "components",
+    "codePath": "code/components/gradient-button-group/gradient-button-group.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Premium layered button group with animated active state, gradient ring accents, and theme toggle underlay",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/gradient-button-group.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gradient-button-group.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "next-themes"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "terminal-animation",
+    "name": "terminal-animation",
+    "section": "components",
+    "codePath": "code/components/terminal-animation/terminal-animation.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable terminal animation primitives with typed command playback, tabbed scenarios, and customizable output rendering",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/terminal-animation.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/terminal-animation.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "@radix-ui/react-use-controllable-state"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hero-dithering",
+    "name": "hero-dithering",
+    "section": "components",
+    "codePath": "code/components/hero-dithering/hero-dithering.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Split-layout hero section with responsive dithering shader visuals, CTA, and tech stack badges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hero-dithering.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-dithering.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "hero-color-panel",
+    "name": "hero-color-panel",
+    "section": "components",
+    "codePath": "code/components/hero-color-panel/hero-color-panel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Split-layout hero section with responsive ColorPanels shader visuals, CTA, and tech stack badges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hero-color-panel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-color-panel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "hero-static-radial-gradient",
+    "name": "hero-static-radial-gradient",
+    "section": "components",
+    "codePath": "code/components/hero-static-radial-gradient/hero-static-radial-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Split-layout hero section with responsive StaticRadialGradient shader visuals, CTA, and tech stack badges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hero-static-radial-gradient.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-static-radial-gradient.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "hero-heatmap",
+    "name": "hero-heatmap",
+    "section": "components",
+    "codePath": "code/components/hero-heatmap/hero-heatmap.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Split-layout hero section with responsive Heatmap shader visuals, CTA, and tech stack badges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hero-heatmap.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-heatmap.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "hero-liquid-metal",
+    "name": "hero-liquid-metal",
+    "section": "components",
+    "codePath": "code/components/hero-liquid-metal/hero-liquid-metal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Split-layout hero section with responsive LiquidMetal shader visuals, CTA, and tech stack badges",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/hero-liquid-metal.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-liquid-metal.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "base-select",
+    "name": "base-select",
+    "section": "components",
+    "codePath": "code/components/base-select/base-select.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Base UI select primitives used by Halo Select",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/base-select.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/base-select.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "@hugeicons/react",
+      "@hugeicons/core-free-icons"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "base-tooltip",
+    "name": "base-tooltip",
+    "section": "components",
+    "codePath": "code/components/base-tooltip/base-tooltip.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Base UI tooltip primitives used by Apple Pro Display XDR",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/base-tooltip.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/base-tooltip.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "@radix-ui/react-slot"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "gateway-endpoint-illustration",
+    "name": "gateway-endpoint-illustration",
+    "section": "components",
+    "codePath": "code/components/gateway-endpoint-illustration/gateway-endpoint-illustration.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Illustration for gateway endpoint concepts",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/gateway-endpoint-illustration.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-endpoint-illustration.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "gateway-route-illustration",
+    "name": "gateway-route-illustration",
+    "section": "components",
+    "codePath": "code/components/gateway-route-illustration/gateway-route-illustration.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Illustration for gateway routing",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/gateway-route-illustration.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-route-illustration.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "gateway-svg-illustration",
+    "name": "gateway-svg-illustration",
+    "section": "components",
+    "codePath": "code/components/gateway-svg-illustration/gateway-svg-illustration.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "SVG illustration for gateway overhead",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/gateway-svg-illustration.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-svg-illustration.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "illustration-card-grid",
+    "name": "illustration-card-grid",
+    "section": "components",
+    "codePath": "code/components/illustration-card-grid/illustration-card-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Grid of cards with gateway illustrations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-card-grid.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-card-grid.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/gateway-endpoint-illustration.json",
+      "https://cult-ui.com/r/gateway-route-illustration.json",
+      "https://cult-ui.com/r/gateway-svg-illustration.json"
+    ]
+  },
+  {
+    "id": "illustration-cursor",
+    "name": "illustration-cursor",
+    "section": "components",
+    "codePath": "code/components/illustration-cursor/illustration-cursor.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Cursor illustration and demo for collaboration UI",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-cursor.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-cursor.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "illustration-comment-bubble",
+    "name": "illustration-comment-bubble",
+    "section": "components",
+    "codePath": "code/components/illustration-comment-bubble/illustration-comment-bubble.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Comment bubble illustration for code or chat UI",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-comment-bubble.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-comment-bubble.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "illustration-fluid-rendering",
+    "name": "illustration-fluid-rendering",
+    "section": "components",
+    "codePath": "code/components/illustration-fluid-rendering/illustration-fluid-rendering.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fluid rendering illustration",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-fluid-rendering.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-fluid-rendering.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "illustration-globe-vercel",
+    "name": "illustration-globe-vercel",
+    "section": "components",
+    "codePath": "code/components/illustration-globe-vercel/illustration-globe-vercel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Globe deployment illustration",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-globe-vercel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-globe-vercel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "illustration-graph",
+    "name": "illustration-graph",
+    "section": "components",
+    "codePath": "code/components/illustration-graph/illustration-graph.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Graph illustration component",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/illustration-graph.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-graph.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "tabs-illustration-vercel",
+    "name": "tabs-illustration-vercel",
+    "section": "components",
+    "codePath": "code/components/tabs-illustration-vercel/tabs-illustration-vercel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Tabs with Vercel-style illustrations",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/tabs-illustration-vercel.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/tabs-illustration-vercel.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "circuit-board",
+    "name": "circuit-board",
+    "section": "components",
+    "codePath": "code/components/circuit-board/circuit-board.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated SVG circuit illustration with glowing traces and a central chip, for hero or product sections",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/circuit-board.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/circuit-board.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "fluid-ai-workloads",
+    "name": "fluid-ai-workloads",
+    "section": "components",
+    "codePath": "code/components/fluid-ai-workloads/fluid-ai-workloads.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fluid visualization for AI workload states",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/fluid-ai-workloads.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/fluid-ai-workloads.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "security-checkpoint",
+    "name": "security-checkpoint",
+    "section": "components",
+    "codePath": "code/components/security-checkpoint/security-checkpoint.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Security checkpoint illustration or component",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/security-checkpoint.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/security-checkpoint.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "merging-bubbles",
+    "name": "merging-bubbles",
+    "section": "components",
+    "codePath": "code/components/merging-bubbles/merging-bubbles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Merging bubbles visualization",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/merging-bubbles.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/merging-bubbles.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "ai-blob-warp",
+    "name": "ai-blob-warp",
+    "section": "components",
+    "codePath": "code/components/ai-blob-warp/ai-blob-warp.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Circular avatar with Paper Design Warp shader; motion-safe pulse, pauses off-screen and when reduced motion is preferred",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/ai-blob-warp.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/ai-blob-warp.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "folded-card",
+    "name": "folded-card",
+    "section": "components",
+    "codePath": "code/components/folded-card/folded-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Card with folded corner clip-path accent",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/folded-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/folded-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "shadow-card",
+    "name": "shadow-card",
+    "section": "components",
+    "codePath": "code/components/shadow-card/shadow-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable marketing card with L-shaped extrusion, optional pixel gradient mesh, and Radix Slot on the root",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/shadow-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shadow-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "organic-card",
+    "name": "organic-card",
+    "section": "components",
+    "codePath": "code/components/organic-card/organic-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable marketing card with optional link root, image slot, eyebrow/title/body, accent band, and footer CTA",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/organic-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "organic-card-small",
+    "name": "organic-card-small",
+    "section": "components",
+    "codePath": "code/components/organic-card-small/organic-card-small.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Compact card with SVG silhouette, category and date, motion morph on hover, and optional link",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/organic-card-small.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-card-small.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "organic-button",
+    "name": "organic-button",
+    "section": "components",
+    "codePath": "code/components/organic-button/organic-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Anchor-based CTA with fixed SVG end caps, shared surface colors via CSS variables, and size and animation variants",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/organic-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "class-variance-authority",
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "fluted-glass",
+    "name": "fluted-glass",
+    "section": "components",
+    "codePath": "code/components/fluted-glass/fluted-glass.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Paper Design fluted-glass image shader with sensible defaults — ribbed, streaked distortions over a source image",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/fluted-glass.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/fluted-glass.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "speech-bubble",
+    "name": "speech-bubble",
+    "section": "components",
+    "codePath": "code/components/speech-bubble/speech-bubble.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Speech bubble component",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/speech-bubble.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/speech-bubble.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "apple-iphone-17-pro",
+    "name": "apple-iphone-17-pro",
+    "section": "components",
+    "codePath": "code/components/apple-iphone-17-pro/apple-iphone-17-pro.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "iPhone-style device frame with Dynamic Island, status bar, and configurable frame colors",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/apple-iphone-17-pro.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-iphone-17-pro.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "apple-keyboard",
+    "name": "apple-keyboard",
+    "section": "components",
+    "codePath": "code/components/apple-keyboard/apple-keyboard.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Compact Apple-style keyboard with labeled keys and media row",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/apple-keyboard.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-keyboard.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "apple-watch-ultra",
+    "name": "apple-watch-ultra",
+    "section": "components",
+    "codePath": "code/components/apple-watch-ultra/apple-watch-ultra.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Watch Ultra–style case, complications, crown, and action button",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/apple-watch-ultra.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-watch-ultra.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "mac-screen",
+    "name": "mac-screen",
+    "section": "components",
+    "codePath": "code/components/mac-screen/mac-screen.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Classic Mac frame with an image or GIF composited into the CRT",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/mac-screen.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/mac-screen.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "apple-pro-display-xdr",
+    "name": "apple-pro-display-xdr",
+    "section": "components",
+    "codePath": "code/components/apple-pro-display-xdr/apple-pro-display-xdr.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Studio Display–style aluminum frame, screen modes, and interactive macOS dock",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/apple-pro-display-xdr.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-pro-display-xdr.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@tabler/icons-react",
+      "motion"
+    ],
+    "registryDependencies": [
+      "https://cult-ui.com/r/base-tooltip.json"
+    ]
+  },
+  {
+    "id": "marketing-hero-analytics",
+    "name": "marketing-hero-analytics",
+    "section": "components",
+    "codePath": "code/components/marketing-hero-analytics/marketing-hero-analytics.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Analytics hero section for marketing pages",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/marketing-hero-analytics.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/marketing-hero-analytics.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "marketing-feature-code",
+    "name": "marketing-feature-code",
+    "section": "components",
+    "codePath": "code/components/marketing-feature-code/marketing-feature-code.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Marketing section for code or network policy features",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/marketing-feature-code.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/marketing-feature-code.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "feature-sticky-section",
+    "name": "feature-sticky-section",
+    "section": "components",
+    "codePath": "code/components/feature-sticky-section/feature-sticky-section.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Sticky section with controllable panels and scroll behavior",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/feature-sticky-section.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-sticky-section.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-slot",
+      "@radix-ui/react-use-controllable-state"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "analytics-chart",
+    "name": "analytics-chart",
+    "section": "components",
+    "codePath": "code/components/analytics-chart/analytics-chart.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Vercel-style gradient line chart with floating tooltip cards",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/analytics-chart.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/analytics-chart.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "kanban-board",
+    "name": "kanban-board",
+    "section": "components",
+    "codePath": "code/components/kanban-board/kanban-board.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Kanban board with drag-and-drop columns and cards",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/kanban-board.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/kanban-board.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "agent-suggest-card-stack",
+    "name": "agent-suggest-card-stack",
+    "section": "components",
+    "codePath": "code/components/agent-suggest-card-stack/agent-suggest-card-stack.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Stack of suggestion cards for AI agent responses",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/agent-suggest-card-stack.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/agent-suggest-card-stack.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "collab-avatar",
+    "name": "collab-avatar",
+    "section": "components",
+    "codePath": "code/components/collab-avatar/collab-avatar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Collaboration avatar with initials and color",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/collab-avatar.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/collab-avatar.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "collab-toolbar",
+    "name": "collab-toolbar",
+    "section": "components",
+    "codePath": "code/components/collab-toolbar/collab-toolbar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Toolbar component for collaborative editing UI",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/collab-toolbar.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/collab-toolbar.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-dropzone",
+    "name": "halo-dropzone",
+    "section": "components",
+    "codePath": "code/components/halo-dropzone/halo-dropzone.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "File dropzone with animated rim, frosted fill, moving border trail, and file-type glyphs",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-dropzone.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-dropzone.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-search",
+    "name": "halo-search",
+    "section": "components",
+    "codePath": "code/components/halo-search/halo-search.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Search input with animated gradient border, staggered placeholder, blur deletion on clear, loading line, and Warp shader avatar",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-search.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-search.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "globe",
+    "name": "globe",
+    "section": "components",
+    "codePath": "code/components/globe/globe.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "COBE-powered 3D globe with showcase presets, markers, arcs, DOM overlays, and theme-aware styling",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/globe.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/globe.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "cobe",
+      "motion",
+      "next-themes"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "file-icons",
+    "name": "file-icons",
+    "section": "components",
+    "codePath": "code/components/file-icons/file-icons.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Icon set for file types and languages",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/file-icons.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/file-icons.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-button",
+    "name": "halo-button",
+    "section": "components",
+    "codePath": "code/components/halo-button/halo-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Primary action button with animated gradient rim, frosted fill, staggered label, and loading spinner",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "copy-button",
+    "name": "copy-button",
+    "section": "components",
+    "codePath": "code/components/copy-button/copy-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Button that copies content to clipboard with feedback",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/copy-button.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/copy-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "halo-card",
+    "name": "halo-card",
+    "section": "components",
+    "codePath": "code/components/halo-card/halo-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable card with animated gradient rim, frosted fill, layered shadow, and Base UI button actions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "border-beam-card",
+    "name": "border-beam-card",
+    "section": "components",
+    "codePath": "code/components/border-beam-card/border-beam-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "border-beam around compound Card API with balanced title and description",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/border-beam-card.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "border-beam"
+    ],
+    "registryDependencies": [
+      "card"
+    ]
+  },
+  {
+    "id": "halo-tabs",
+    "name": "halo-tabs",
+    "section": "components",
+    "codePath": "code/components/halo-tabs/halo-tabs.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Base UI tabs with gradient indicator: underline or pill variant aligned with Halo Card rim colors",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-tabs.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-tabs.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-segmented",
+    "name": "halo-segmented",
+    "section": "components",
+    "codePath": "code/components/halo-segmented/halo-segmented.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Segmented control with frosted track, gradient rim, and spring sliding thumb",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-segmented.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-segmented.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-toggle-group",
+    "name": "halo-toggle-group",
+    "section": "components",
+    "codePath": "code/components/halo-toggle-group/halo-toggle-group.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Segmented single-select control with frosted track, gradient rim, and spring-driven sliding thumb (aligned with Halo Button)",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-toggle-group.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-toggle-group.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-notification",
+    "name": "halo-notification",
+    "section": "components",
+    "codePath": "code/components/halo-notification/halo-notification.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Polished notification surface for local AnimatePresence use with rim variants and glyph stagger",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-notification.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-notification.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-toast",
+    "name": "halo-toast",
+    "section": "components",
+    "codePath": "code/components/halo-toast/halo-toast.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Sonner-backed polished toasts with rim variants; mount PolishedToaster once in the root layout",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-toast.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-toast.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "motion",
+      "sonner"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "halo-switch",
+    "name": "halo-switch",
+    "section": "components",
+    "codePath": "code/components/halo-switch/halo-switch.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Toggle switch with spring thumb, frosted track, and extended touch hit area",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-switch.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-switch.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-input",
+    "name": "halo-input",
+    "section": "components",
+    "codePath": "code/components/halo-input/halo-input.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Single-line and multiline inputs with frosted fill and gradient rim for generic forms",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-input.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-input.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "halo-field",
+    "name": "halo-field",
+    "section": "components",
+    "codePath": "code/components/halo-field/halo-field.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Form field layout (label, description, error) for HaloInput and HaloTextarea",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-field.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-field.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "field"
+    ]
+  },
+  {
+    "id": "halo-progress",
+    "name": "halo-progress",
+    "section": "components",
+    "codePath": "code/components/halo-progress/halo-progress.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Progress bar with spring-driven determinate fill and indeterminate gradient strip",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-progress.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-progress.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "border-beam-input",
+    "name": "border-beam-input",
+    "section": "components",
+    "codePath": "code/components/border-beam-input/border-beam-input.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "border-beam on Base UI input and input-group primitives with line or full border glow",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/border-beam-input.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-input.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "border-beam"
+    ],
+    "registryDependencies": [
+      "input-group"
+    ]
+  },
+  {
+    "id": "halo-badge",
+    "name": "halo-badge",
+    "section": "components",
+    "codePath": "code/components/halo-badge/halo-badge.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Badge with optional layout animation, live status dot, and gradient rim aligned with Halo Button / Card",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-badge.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-badge.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority",
+      "motion"
+    ],
+    "registryDependencies": [
+      "badge"
+    ]
+  },
+  {
+    "id": "halo-select",
+    "name": "halo-select",
+    "section": "components",
+    "codePath": "code/components/halo-select/halo-select.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Composable animated select with gradient rim, frosted fill, and staggered label",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/halo-select.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-select.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": [
+      "https://cult-ui.com/r/base-select.json"
+    ]
+  },
+  {
+    "id": "prompt-composer",
+    "name": "prompt-composer",
+    "section": "components",
+    "codePath": "code/components/prompt-composer/prompt-composer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Multiline prompt field with shader avatar, staggered placeholder, loading line, and send/attach chrome",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/prompt-composer.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/prompt-composer.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "@paper-design/shaders-react",
+      "lucide-react",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "wizard-expandable",
+    "name": "wizard-expandable",
+    "section": "components",
+    "codePath": "code/components/wizard-expandable/wizard-expandable.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Expandable multi-step wizard with optional forward validation, scrollable step rail, and Motion height transitions",
+    "sourceFiles": [
+      "apps/www/registry/default/ui/wizard-expandable.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/wizard-expandable.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@base-ui/react",
+      "@radix-ui/react-use-controllable-state",
+      "motion"
+    ],
+    "registryDependencies": [
+      "badge",
+      "button"
+    ]
+  },
+  {
+    "id": "animated-badge",
+    "name": "animated-badge",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-badge. Prefer npx shadcn add https://cult-ui.com/r/halo-badge.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-badge.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-badge.json"
+    ]
+  },
+  {
+    "id": "animated-button",
+    "name": "animated-button",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-button. Prefer npx shadcn add https://cult-ui.com/r/halo-button.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-button.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-button.json"
+    ]
+  },
+  {
+    "id": "animated-card",
+    "name": "animated-card",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-card. Prefer npx shadcn add https://cult-ui.com/r/halo-card.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-card.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-card.json"
+    ]
+  },
+  {
+    "id": "animated-composer",
+    "name": "animated-composer",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for prompt-composer. Prefer npx shadcn add https://cult-ui.com/r/prompt-composer.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-composer.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/prompt-composer.json"
+    ]
+  },
+  {
+    "id": "animated-dropzone",
+    "name": "animated-dropzone",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-dropzone. Prefer npx shadcn add https://cult-ui.com/r/halo-dropzone.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-dropzone.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-dropzone.json"
+    ]
+  },
+  {
+    "id": "animated-field",
+    "name": "animated-field",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-field. Prefer npx shadcn add https://cult-ui.com/r/halo-field.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-field.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-field.json"
+    ]
+  },
+  {
+    "id": "animated-input",
+    "name": "animated-input",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-input. Prefer npx shadcn add https://cult-ui.com/r/halo-input.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-input.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-input.json"
+    ]
+  },
+  {
+    "id": "animated-notification",
+    "name": "animated-notification",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-notification. Prefer npx shadcn add https://cult-ui.com/r/halo-notification.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-notification.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-notification.json"
+    ]
+  },
+  {
+    "id": "animated-number",
+    "name": "animated-number",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for rolling-number. Prefer npx shadcn add https://cult-ui.com/r/rolling-number.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-number.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/rolling-number.json"
+    ]
+  },
+  {
+    "id": "animated-progress",
+    "name": "animated-progress",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-progress. Prefer npx shadcn add https://cult-ui.com/r/halo-progress.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-progress.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-progress.json"
+    ]
+  },
+  {
+    "id": "animated-search",
+    "name": "animated-search",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-search. Prefer npx shadcn add https://cult-ui.com/r/halo-search.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-search.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-search.json"
+    ]
+  },
+  {
+    "id": "animated-segmented",
+    "name": "animated-segmented",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-segmented. Prefer npx shadcn add https://cult-ui.com/r/halo-segmented.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-segmented.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-segmented.json"
+    ]
+  },
+  {
+    "id": "animated-select",
+    "name": "animated-select",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-select. Prefer npx shadcn add https://cult-ui.com/r/halo-select.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-select.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-select.json"
+    ]
+  },
+  {
+    "id": "animated-switch",
+    "name": "animated-switch",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-switch. Prefer npx shadcn add https://cult-ui.com/r/halo-switch.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-switch.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-switch.json"
+    ]
+  },
+  {
+    "id": "animated-tabs",
+    "name": "animated-tabs",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-tabs. Prefer npx shadcn add https://cult-ui.com/r/halo-tabs.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-tabs.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-tabs.json"
+    ]
+  },
+  {
+    "id": "animated-toast",
+    "name": "animated-toast",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-toast. Prefer npx shadcn add https://cult-ui.com/r/halo-toast.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-toast.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-toast.json"
+    ]
+  },
+  {
+    "id": "animated-toggle-group",
+    "name": "animated-toggle-group",
+    "section": "components",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-toggle-group. Prefer npx shadcn add https://cult-ui.com/r/halo-toggle-group.json",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-toggle-group.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-toggle-group.json"
+    ]
+  },
+  {
+    "id": "text-animate-demo",
+    "name": "text-animate-demo",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo/text-animate-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/text-animate-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/text-animate-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "text-animate"
+    ]
+  },
+  {
+    "id": "cosmic-button-demo",
+    "name": "cosmic-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/cosmic-button-demo/cosmic-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/cosmic-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/cosmic-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "cosmic-button"
+    ]
+  },
+  {
+    "id": "texture-button-demo",
+    "name": "texture-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/texture-button-demo/texture-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/texture-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "texture-button"
+    ]
+  },
+  {
+    "id": "texture-card-demo",
+    "name": "texture-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/texture-card-demo/texture-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/texture-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "texture-card",
+      "texture-button"
+    ]
+  },
+  {
+    "id": "timer-demo",
+    "name": "timer-demo",
+    "section": "examples",
+    "codePath": "code/examples/timer-demo/timer-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/timer-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/timer-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "timer",
+      "texture-button"
+    ]
+  },
+  {
+    "id": "shift-card-demo",
+    "name": "shift-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/shift-card-demo/shift-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/shift-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shift-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "shift-card",
+      "texture-button"
+    ]
+  },
+  {
+    "id": "minimal-card-demo",
+    "name": "minimal-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/minimal-card-demo/minimal-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/minimal-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/minimal-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "minimal-card"
+    ]
+  },
+  {
+    "id": "cutout-card-demo",
+    "name": "cutout-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/cutout-card-demo/cutout-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/cutout-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/cutout-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "cutout-card"
+    ]
+  },
+  {
+    "id": "dynamic-island-demo",
+    "name": "dynamic-island-demo",
+    "section": "examples",
+    "codePath": "code/examples/dynamic-island-demo/dynamic-island-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/dynamic-island-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dynamic-island-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "dynamic-island"
+    ]
+  },
+  {
+    "id": "direction-aware-tabs-demo",
+    "name": "direction-aware-tabs-demo",
+    "section": "examples",
+    "codePath": "code/examples/direction-aware-tabs-demo/direction-aware-tabs-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/direction-aware-tabs-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/direction-aware-tabs-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "direction-aware-tabs"
+    ]
+  },
+  {
+    "id": "bg-animate-button-demo",
+    "name": "bg-animate-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/bg-animate-button-demo/bg-animate-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/bg-animate-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animate-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "bg-animate-button"
+    ]
+  },
+  {
+    "id": "border-beam-button-demo",
+    "name": "border-beam-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-button-demo/border-beam-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/border-beam-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "border-beam-button"
+    ]
+  },
+  {
+    "id": "family-button-demo",
+    "name": "family-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/family-button-demo/family-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/family-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/family-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "family-button"
+    ]
+  },
+  {
+    "id": "side-panel-demo",
+    "name": "side-panel-demo",
+    "section": "examples",
+    "codePath": "code/examples/side-panel-demo/side-panel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/side-panel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/side-panel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "side-panel"
+    ]
+  },
+  {
+    "id": "bg-media-demo",
+    "name": "bg-media-demo",
+    "section": "examples",
+    "codePath": "code/examples/bg-media-demo/bg-media-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/bg-media-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-media-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "bg-media"
+    ]
+  },
+  {
+    "id": "bg-image-texture-demo",
+    "name": "bg-image-texture-demo",
+    "section": "examples",
+    "codePath": "code/examples/bg-image-texture-demo/bg-image-texture-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/bg-image-texture-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-image-texture-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "bg-image-texture"
+    ]
+  },
+  {
+    "id": "three-d-carousel-demo",
+    "name": "three-d-carousel-demo",
+    "section": "examples",
+    "codePath": "code/examples/three-d-carousel-demo/three-d-carousel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/three-d-carousel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/three-d-carousel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "three-d-carousel"
+    ]
+  },
+  {
+    "id": "tweet-grid-demo",
+    "name": "tweet-grid-demo",
+    "section": "examples",
+    "codePath": "code/examples/tweet-grid-demo/tweet-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/tweet-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/tweet-grid-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "tweet-grid",
+      "gradient-heading"
+    ]
+  },
+  {
+    "id": "gradient-heading-demo",
+    "name": "gradient-heading-demo",
+    "section": "examples",
+    "codePath": "code/examples/gradient-heading-demo/gradient-heading-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/gradient-heading-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gradient-heading-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "gradient-heading"
+    ]
+  },
+  {
+    "id": "typewriter-demo",
+    "name": "typewriter-demo",
+    "section": "examples",
+    "codePath": "code/examples/typewriter-demo/typewriter-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/typewriter-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/typewriter-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "typewriter"
+    ]
+  },
+  {
+    "id": "rolling-number-demo",
+    "name": "rolling-number-demo",
+    "section": "examples",
+    "codePath": "code/examples/rolling-number-demo/rolling-number-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/rolling-number-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/rolling-number-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "rolling-number"
+    ]
+  },
+  {
+    "id": "sortable-list-demo",
+    "name": "sortable-list-demo",
+    "section": "examples",
+    "codePath": "code/examples/sortable-list-demo/sortable-list-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/sortable-list-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/sortable-list-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "sortable-list"
+    ]
+  },
+  {
+    "id": "dock-demo",
+    "name": "dock-demo",
+    "section": "examples",
+    "codePath": "code/examples/dock-demo/dock-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/dock-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dock-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "dock"
+    ]
+  },
+  {
+    "id": "lightboard-demo",
+    "name": "lightboard-demo",
+    "section": "examples",
+    "codePath": "code/examples/lightboard-demo/lightboard-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/lightboard-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/lightboard-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "lightboard"
+    ]
+  },
+  {
+    "id": "canvas-fractal-grid-demo",
+    "name": "canvas-fractal-grid-demo",
+    "section": "examples",
+    "codePath": "code/examples/canvas-fractal-grid-demo/canvas-fractal-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/canvas-fractal-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/canvas-fractal-grid-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "canvas-fractal-grid"
+    ]
+  },
+  {
+    "id": "bg-animated-fractal-dot-grid-demo",
+    "name": "bg-animated-fractal-dot-grid-demo",
+    "section": "examples",
+    "codePath": "code/examples/bg-animated-fractal-dot-grid-demo/bg-animated-fractal-dot-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/bg-animated-fractal-dot-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animated-fractal-dot-grid-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "bg-animated-fractal-dot-grid"
+    ]
+  },
+  {
+    "id": "bg-animated-gradient-demo",
+    "name": "bg-animated-gradient-demo",
+    "section": "examples",
+    "codePath": "code/examples/bg-animated-gradient-demo/bg-animated-gradient-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/bg-animated-gradient-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/bg-animated-gradient-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "bg-animated-gradient"
+    ]
+  },
+  {
+    "id": "popover-demo",
+    "name": "popover-demo",
+    "section": "examples",
+    "codePath": "code/examples/popover-demo/popover-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/popover-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/popover-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "popover"
+    ]
+  },
+  {
+    "id": "floating-panel-demo",
+    "name": "floating-panel-demo",
+    "section": "examples",
+    "codePath": "code/examples/floating-panel-demo/floating-panel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/floating-panel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/floating-panel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "floating-panel"
+    ]
+  },
+  {
+    "id": "color-picker-demo",
+    "name": "color-picker-demo",
+    "section": "examples",
+    "codePath": "code/examples/color-picker-demo/color-picker-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/color-picker-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/color-picker-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "color-picker"
+    ]
+  },
+  {
+    "id": "shader-lens-blur-demo",
+    "name": "shader-lens-blur-demo",
+    "section": "examples",
+    "codePath": "code/examples/shader-lens-blur-demo/shader-lens-blur-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/shader-lens-blur-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shader-lens-blur-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "shader-lens-blur",
+      "color-picker"
+    ]
+  },
+  {
+    "id": "edge-blur-demo",
+    "name": "edge-blur-demo",
+    "section": "examples",
+    "codePath": "code/examples/edge-blur-demo/edge-blur-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/edge-blur-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/edge-blur-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "edge-blur"
+    ]
+  },
+  {
+    "id": "dither-image-demo",
+    "name": "dither-image-demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-image-demo/dither-image-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/dither-image-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dither-image-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "dither-image"
+    ]
+  },
+  {
+    "id": "dither-image-demo-upload",
+    "name": "dither-image-demo-upload",
+    "section": "examples",
+    "codePath": "code/examples/dither-image-demo-upload/dither-image-demo-upload.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/dither-image-demo-upload.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/dither-image-demo-upload.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "dither-image"
+    ]
+  },
+  {
+    "id": "popover-form-demo",
+    "name": "popover-form-demo",
+    "section": "examples",
+    "codePath": "code/examples/popover-form-demo/popover-form-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/popover-form-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/popover-form-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "popover-form"
+    ]
+  },
+  {
+    "id": "expandable-demo",
+    "name": "expandable-demo",
+    "section": "examples",
+    "codePath": "code/examples/expandable-demo/expandable-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/expandable-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/expandable-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "expandable"
+    ]
+  },
+  {
+    "id": "logo-carousel-demo",
+    "name": "logo-carousel-demo",
+    "section": "examples",
+    "codePath": "code/examples/logo-carousel-demo/logo-carousel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/logo-carousel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/logo-carousel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "logo-carousel",
+      "gradient-heading"
+    ]
+  },
+  {
+    "id": "loading-carousel-demo",
+    "name": "loading-carousel-demo",
+    "section": "examples",
+    "codePath": "code/examples/loading-carousel-demo/loading-carousel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/loading-carousel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/loading-carousel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "loading-carousel"
+    ]
+  },
+  {
+    "id": "hover-video-player-demo",
+    "name": "hover-video-player-demo",
+    "section": "examples",
+    "codePath": "code/examples/hover-video-player-demo/hover-video-player-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hover-video-player-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hover-video-player-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hover-video-player"
+    ]
+  },
+  {
+    "id": "neumorph-eyebrow-demo",
+    "name": "neumorph-eyebrow-demo",
+    "section": "examples",
+    "codePath": "code/examples/neumorph-eyebrow-demo/neumorph-eyebrow-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/neumorph-eyebrow-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/neumorph-eyebrow-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "neumorph-eyebrow"
+    ]
+  },
+  {
+    "id": "neumorph-button-demo",
+    "name": "neumorph-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/neumorph-button-demo/neumorph-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/neumorph-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/neumorph-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "neumorph-button"
+    ]
+  },
+  {
+    "id": "feature-carousel-demo",
+    "name": "feature-carousel-demo",
+    "section": "examples",
+    "codePath": "code/examples/feature-carousel-demo/feature-carousel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/feature-carousel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-carousel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "feature-carousel"
+    ]
+  },
+  {
+    "id": "choice-poll-demo",
+    "name": "choice-poll-demo",
+    "section": "examples",
+    "codePath": "code/examples/choice-poll-demo/choice-poll-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/choice-poll-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/choice-poll-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "choice-poll"
+    ]
+  },
+  {
+    "id": "feature-poll-demo",
+    "name": "feature-poll-demo",
+    "section": "examples",
+    "codePath": "code/examples/feature-poll-demo/feature-poll-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/feature-poll-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-poll-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "feature-poll"
+    ]
+  },
+  {
+    "id": "feature-voting-demo",
+    "name": "feature-voting-demo",
+    "section": "examples",
+    "codePath": "code/examples/feature-voting-demo/feature-voting-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/feature-voting-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-voting-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "feature-voting"
+    ]
+  },
+  {
+    "id": "vote-tally-demo",
+    "name": "vote-tally-demo",
+    "section": "examples",
+    "codePath": "code/examples/vote-tally-demo/vote-tally-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/vote-tally-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/vote-tally-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "vote-tally"
+    ]
+  },
+  {
+    "id": "poll-widget-demo",
+    "name": "poll-widget-demo",
+    "section": "examples",
+    "codePath": "code/examples/poll-widget-demo/poll-widget-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/poll-widget-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/poll-widget-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "poll-widget"
+    ]
+  },
+  {
+    "id": "prompt-library-demo",
+    "name": "prompt-library-demo",
+    "section": "examples",
+    "codePath": "code/examples/prompt-library-demo/prompt-library-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/prompt-library-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/prompt-library-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "prompt-library"
+    ]
+  },
+  {
+    "id": "ai-instructions-demo",
+    "name": "ai-instructions-demo",
+    "section": "examples",
+    "codePath": "code/examples/ai-instructions-demo/ai-instructions-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/ai-instructions-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/ai-instructions-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "ai-instructions"
+    ]
+  },
+  {
+    "id": "intro-disclosure-demo",
+    "name": "intro-disclosure-demo",
+    "section": "examples",
+    "codePath": "code/examples/intro-disclosure-demo/intro-disclosure-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/intro-disclosure-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/intro-disclosure-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "intro-disclosure"
+    ]
+  },
+  {
+    "id": "text-gif-demo",
+    "name": "text-gif-demo",
+    "section": "examples",
+    "codePath": "code/examples/text-gif-demo/text-gif-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/text-gif-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/text-gif-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "text-gif"
+    ]
+  },
+  {
+    "id": "stripe-bg-guides-demo",
+    "name": "stripe-bg-guides-demo",
+    "section": "examples",
+    "codePath": "code/examples/stripe-bg-guides-demo/stripe-bg-guides-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/stripe-bg-guides-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/stripe-bg-guides-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "stripe-bg-guides"
+    ]
+  },
+  {
+    "id": "svg-shapes-demo",
+    "name": "svg-shapes-demo",
+    "section": "examples",
+    "codePath": "code/examples/svg-shapes-demo/svg-shapes-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/svg-shapes-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-shapes-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "svg-shapes"
+    ]
+  },
+  {
+    "id": "svg-shapes-animated-demo",
+    "name": "svg-shapes-animated-demo",
+    "section": "examples",
+    "codePath": "code/examples/svg-shapes-animated-demo/svg-shapes-animated-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/svg-shapes-animated-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-shapes-animated-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "svg-shapes-animated"
+    ]
+  },
+  {
+    "id": "svg-bands-demo",
+    "name": "svg-bands-demo",
+    "section": "examples",
+    "codePath": "code/examples/svg-bands-demo/svg-bands-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/svg-bands-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/svg-bands-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "svg-bands"
+    ]
+  },
+  {
+    "id": "grid-beam-demo",
+    "name": "grid-beam-demo",
+    "section": "examples",
+    "codePath": "code/examples/grid-beam-demo/grid-beam-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/grid-beam-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/grid-beam-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "grid-beam"
+    ]
+  },
+  {
+    "id": "youtube-video-player-demo",
+    "name": "youtube-video-player-demo",
+    "section": "examples",
+    "codePath": "code/examples/youtube-video-player-demo/youtube-video-player-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/youtube-video-player-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/youtube-video-player-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "youtube-video-player"
+    ]
+  },
+  {
+    "id": "toolbar-expandable-demo",
+    "name": "toolbar-expandable-demo",
+    "section": "examples",
+    "codePath": "code/examples/toolbar-expandable-demo/toolbar-expandable-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/toolbar-expandable-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/toolbar-expandable-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "toolbar-expandable",
+      "button",
+      "input",
+      "label",
+      "textarea"
+    ]
+  },
+  {
+    "id": "texture-overlay-demo",
+    "name": "texture-overlay-demo",
+    "section": "examples",
+    "codePath": "code/examples/texture-overlay-demo/texture-overlay-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/texture-overlay-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/texture-overlay-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "texture-overlay"
+    ]
+  },
+  {
+    "id": "squiggle-arrow-demo",
+    "name": "squiggle-arrow-demo",
+    "section": "examples",
+    "codePath": "code/examples/squiggle-arrow-demo/squiggle-arrow-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/squiggle-arrow-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/squiggle-arrow-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "squiggle-arrow"
+    ]
+  },
+  {
+    "id": "code-block-demo",
+    "name": "code-block-demo",
+    "section": "examples",
+    "codePath": "code/examples/code-block-demo/code-block-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/code-block-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/code-block-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "code-block"
+    ]
+  },
+  {
+    "id": "metal-button-demo",
+    "name": "metal-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/metal-button-demo/metal-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/metal-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/metal-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "metal-button"
+    ]
+  },
+  {
+    "id": "mock-browser-window-demo",
+    "name": "mock-browser-window-demo",
+    "section": "examples",
+    "codePath": "code/examples/mock-browser-window-demo/mock-browser-window-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/mock-browser-window-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/mock-browser-window-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "mock-browser-window",
+      "button",
+      "input",
+      "label",
+      "select",
+      "switch"
+    ]
+  },
+  {
+    "id": "morph-surface-demo",
+    "name": "morph-surface-demo",
+    "section": "examples",
+    "codePath": "code/examples/morph-surface-demo/morph-surface-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/morph-surface-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/morph-surface-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "morph-surface"
+    ]
+  },
+  {
+    "id": "distorted-glass-demo",
+    "name": "distorted-glass-demo",
+    "section": "examples",
+    "codePath": "code/examples/distorted-glass-demo/distorted-glass-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/distorted-glass-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/distorted-glass-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "distorted-glass"
+    ]
+  },
+  {
+    "id": "family-drawer-demo",
+    "name": "family-drawer-demo",
+    "section": "examples",
+    "codePath": "code/examples/family-drawer-demo/family-drawer-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/family-drawer-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/family-drawer-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "family-drawer"
+    ]
+  },
+  {
+    "id": "expandable-screen-demo",
+    "name": "expandable-screen-demo",
+    "section": "examples",
+    "codePath": "code/examples/expandable-screen-demo/expandable-screen-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/expandable-screen-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/expandable-screen-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "expandable-screen",
+      "button",
+      "input",
+      "label",
+      "select",
+      "textarea"
+    ]
+  },
+  {
+    "id": "pixel-heading-character-demo",
+    "name": "pixel-heading-character-demo",
+    "section": "examples",
+    "codePath": "code/examples/pixel-heading-character-demo/pixel-heading-character-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/pixel-heading-character-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-heading-character-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "pixel-heading-character"
+    ]
+  },
+  {
+    "id": "pixel-heading-word-demo",
+    "name": "pixel-heading-word-demo",
+    "section": "examples",
+    "codePath": "code/examples/pixel-heading-word-demo/pixel-heading-word-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/pixel-heading-word-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-heading-word-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "pixel-heading-word"
+    ]
+  },
+  {
+    "id": "pixel-paragraph-words-inverse-demo",
+    "name": "pixel-paragraph-words-inverse-demo",
+    "section": "examples",
+    "codePath": "code/examples/pixel-paragraph-words-inverse-demo/pixel-paragraph-words-inverse-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/pixel-paragraph-words-inverse-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-paragraph-words-inverse-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "pixel-paragraph-words-inverse"
+    ]
+  },
+  {
+    "id": "pixel-paragraph-words-demo",
+    "name": "pixel-paragraph-words-demo",
+    "section": "examples",
+    "codePath": "code/examples/pixel-paragraph-words-demo/pixel-paragraph-words-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/pixel-paragraph-words-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/pixel-paragraph-words-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "pixel-paragraph-words"
+    ]
+  },
+  {
+    "id": "onboarding-demo",
+    "name": "onboarding-demo",
+    "section": "examples",
+    "codePath": "code/examples/onboarding-demo/onboarding-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/onboarding-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/onboarding-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "onboarding"
+    ]
+  },
+  {
+    "id": "gradient-button-group-demo",
+    "name": "gradient-button-group-demo",
+    "section": "examples",
+    "codePath": "code/examples/gradient-button-group-demo/gradient-button-group-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/gradient-button-group-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gradient-button-group-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "gradient-button-group"
+    ]
+  },
+  {
+    "id": "terminal-animation-demo",
+    "name": "terminal-animation-demo",
+    "section": "examples",
+    "codePath": "code/examples/terminal-animation-demo/terminal-animation-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/terminal-animation-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/terminal-animation-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "terminal-animation"
+    ]
+  },
+  {
+    "id": "hero-dithering-demo",
+    "name": "hero-dithering-demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-dithering-demo/hero-dithering-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hero-dithering-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-dithering-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hero-dithering"
+    ]
+  },
+  {
+    "id": "hero-color-panels-demo",
+    "name": "hero-color-panels-demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-color-panels-demo/hero-color-panels-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hero-color-panels-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-color-panels-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hero-color-panel"
+    ]
+  },
+  {
+    "id": "hero-static-radial-gradient-demo",
+    "name": "hero-static-radial-gradient-demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-static-radial-gradient-demo/hero-static-radial-gradient-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hero-static-radial-gradient-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-static-radial-gradient-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hero-static-radial-gradient"
+    ]
+  },
+  {
+    "id": "hero-heatmap-demo",
+    "name": "hero-heatmap-demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-heatmap-demo/hero-heatmap-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hero-heatmap-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-heatmap-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hero-heatmap"
+    ]
+  },
+  {
+    "id": "hero-liquid-metal-demo",
+    "name": "hero-liquid-metal-demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-liquid-metal-demo/hero-liquid-metal-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/hero-liquid-metal-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/hero-liquid-metal-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "hero-liquid-metal"
+    ]
+  },
+  {
+    "id": "gateway-endpoint-illustration-demo",
+    "name": "gateway-endpoint-illustration-demo",
+    "section": "examples",
+    "codePath": "code/examples/gateway-endpoint-illustration-demo/gateway-endpoint-illustration-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/gateway-endpoint-illustration-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-endpoint-illustration-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "gateway-endpoint-illustration"
+    ]
+  },
+  {
+    "id": "gateway-route-illustration-demo",
+    "name": "gateway-route-illustration-demo",
+    "section": "examples",
+    "codePath": "code/examples/gateway-route-illustration-demo/gateway-route-illustration-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/gateway-route-illustration-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-route-illustration-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "gateway-route-illustration"
+    ]
+  },
+  {
+    "id": "gateway-svg-illustration-demo",
+    "name": "gateway-svg-illustration-demo",
+    "section": "examples",
+    "codePath": "code/examples/gateway-svg-illustration-demo/gateway-svg-illustration-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/gateway-svg-illustration-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/gateway-svg-illustration-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "gateway-svg-illustration"
+    ]
+  },
+  {
+    "id": "illustration-card-grid-demo",
+    "name": "illustration-card-grid-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-card-grid-demo/illustration-card-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-card-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-card-grid-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-card-grid"
+    ]
+  },
+  {
+    "id": "illustration-cursor-demo",
+    "name": "illustration-cursor-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-cursor-demo/illustration-cursor-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-cursor-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-cursor-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-cursor"
+    ]
+  },
+  {
+    "id": "illustration-comment-bubble-demo",
+    "name": "illustration-comment-bubble-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-comment-bubble-demo/illustration-comment-bubble-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-comment-bubble-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-comment-bubble-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-comment-bubble"
+    ]
+  },
+  {
+    "id": "illustration-fluid-rendering-demo",
+    "name": "illustration-fluid-rendering-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-fluid-rendering-demo/illustration-fluid-rendering-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-fluid-rendering-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-fluid-rendering-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-fluid-rendering"
+    ]
+  },
+  {
+    "id": "illustration-globe-vercel-demo",
+    "name": "illustration-globe-vercel-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-globe-vercel-demo/illustration-globe-vercel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-globe-vercel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-globe-vercel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-globe-vercel"
+    ]
+  },
+  {
+    "id": "illustration-graph-demo",
+    "name": "illustration-graph-demo",
+    "section": "examples",
+    "codePath": "code/examples/illustration-graph-demo/illustration-graph-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/illustration-graph-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/illustration-graph-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "illustration-graph"
+    ]
+  },
+  {
+    "id": "tabs-illustration-vercel-demo",
+    "name": "tabs-illustration-vercel-demo",
+    "section": "examples",
+    "codePath": "code/examples/tabs-illustration-vercel-demo/tabs-illustration-vercel-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/tabs-illustration-vercel-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/tabs-illustration-vercel-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "tabs-illustration-vercel"
+    ]
+  },
+  {
+    "id": "circuit-board-demo",
+    "name": "circuit-board-demo",
+    "section": "examples",
+    "codePath": "code/examples/circuit-board-demo/circuit-board-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/circuit-board-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/circuit-board-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "circuit-board"
+    ]
+  },
+  {
+    "id": "fluid-ai-workloads-demo",
+    "name": "fluid-ai-workloads-demo",
+    "section": "examples",
+    "codePath": "code/examples/fluid-ai-workloads-demo/fluid-ai-workloads-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/fluid-ai-workloads-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/fluid-ai-workloads-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "fluid-ai-workloads"
+    ]
+  },
+  {
+    "id": "security-checkpoint-demo",
+    "name": "security-checkpoint-demo",
+    "section": "examples",
+    "codePath": "code/examples/security-checkpoint-demo/security-checkpoint-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/security-checkpoint-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/security-checkpoint-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "security-checkpoint"
+    ]
+  },
+  {
+    "id": "merging-bubbles-demo",
+    "name": "merging-bubbles-demo",
+    "section": "examples",
+    "codePath": "code/examples/merging-bubbles-demo/merging-bubbles-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/merging-bubbles-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/merging-bubbles-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "merging-bubbles"
+    ]
+  },
+  {
+    "id": "ai-blob-warp-demo",
+    "name": "ai-blob-warp-demo",
+    "section": "examples",
+    "codePath": "code/examples/ai-blob-warp-demo/ai-blob-warp-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/ai-blob-warp-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/ai-blob-warp-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "ai-blob-warp"
+    ]
+  },
+  {
+    "id": "folded-card-demo",
+    "name": "folded-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/folded-card-demo/folded-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/folded-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/folded-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "folded-card"
+    ]
+  },
+  {
+    "id": "shadow-card-demo",
+    "name": "shadow-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/shadow-card-demo/shadow-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/shadow-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/shadow-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "shadow-card"
+    ]
+  },
+  {
+    "id": "organic-card-demo",
+    "name": "organic-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/organic-card-demo/organic-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/organic-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "organic-card"
+    ]
+  },
+  {
+    "id": "organic-card-small-demo",
+    "name": "organic-card-small-demo",
+    "section": "examples",
+    "codePath": "code/examples/organic-card-small-demo/organic-card-small-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/organic-card-small-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-card-small-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "organic-card-small"
+    ]
+  },
+  {
+    "id": "organic-button-demo",
+    "name": "organic-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/organic-button-demo/organic-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/organic-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/organic-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "organic-button"
+    ]
+  },
+  {
+    "id": "fluted-glass-demo",
+    "name": "fluted-glass-demo",
+    "section": "examples",
+    "codePath": "code/examples/fluted-glass-demo/fluted-glass-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/fluted-glass-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/fluted-glass-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "@paper-design/shaders-react"
+    ],
+    "registryDependencies": [
+      "fluted-glass",
+      "button",
+      "input",
+      "label",
+      "select",
+      "slider"
+    ]
+  },
+  {
+    "id": "speech-bubble-demo",
+    "name": "speech-bubble-demo",
+    "section": "examples",
+    "codePath": "code/examples/speech-bubble-demo/speech-bubble-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/speech-bubble-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/speech-bubble-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "speech-bubble"
+    ]
+  },
+  {
+    "id": "apple-iphone-17-pro-demo",
+    "name": "apple-iphone-17-pro-demo",
+    "section": "examples",
+    "codePath": "code/examples/apple-iphone-17-pro-demo/apple-iphone-17-pro-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/apple-iphone-17-pro-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-iphone-17-pro-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "apple-iphone-17-pro"
+    ]
+  },
+  {
+    "id": "apple-keyboard-demo",
+    "name": "apple-keyboard-demo",
+    "section": "examples",
+    "codePath": "code/examples/apple-keyboard-demo/apple-keyboard-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/apple-keyboard-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-keyboard-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "apple-keyboard"
+    ]
+  },
+  {
+    "id": "apple-watch-ultra-demo",
+    "name": "apple-watch-ultra-demo",
+    "section": "examples",
+    "codePath": "code/examples/apple-watch-ultra-demo/apple-watch-ultra-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/apple-watch-ultra-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-watch-ultra-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "apple-watch-ultra"
+    ]
+  },
+  {
+    "id": "mac-screen-demo",
+    "name": "mac-screen-demo",
+    "section": "examples",
+    "codePath": "code/examples/mac-screen-demo/mac-screen-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/mac-screen-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/mac-screen-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "mac-screen"
+    ]
+  },
+  {
+    "id": "apple-pro-display-xdr-demo",
+    "name": "apple-pro-display-xdr-demo",
+    "section": "examples",
+    "codePath": "code/examples/apple-pro-display-xdr-demo/apple-pro-display-xdr-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/apple-pro-display-xdr-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/apple-pro-display-xdr-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "apple-pro-display-xdr"
+    ]
+  },
+  {
+    "id": "marketing-hero-analytics-demo",
+    "name": "marketing-hero-analytics-demo",
+    "section": "examples",
+    "codePath": "code/examples/marketing-hero-analytics-demo/marketing-hero-analytics-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/marketing-hero-analytics-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/marketing-hero-analytics-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "marketing-hero-analytics"
+    ]
+  },
+  {
+    "id": "marketing-feature-code-demo",
+    "name": "marketing-feature-code-demo",
+    "section": "examples",
+    "codePath": "code/examples/marketing-feature-code-demo/marketing-feature-code-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/marketing-feature-code-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/marketing-feature-code-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "marketing-feature-code"
+    ]
+  },
+  {
+    "id": "feature-sticky-section-demo",
+    "name": "feature-sticky-section-demo",
+    "section": "examples",
+    "codePath": "code/examples/feature-sticky-section-demo/feature-sticky-section-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/feature-sticky-section-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/feature-sticky-section-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "feature-sticky-section"
+    ]
+  },
+  {
+    "id": "analytics-chart-demo",
+    "name": "analytics-chart-demo",
+    "section": "examples",
+    "codePath": "code/examples/analytics-chart-demo/analytics-chart-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/analytics-chart-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/analytics-chart-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "analytics-chart"
+    ]
+  },
+  {
+    "id": "kanban-board-demo",
+    "name": "kanban-board-demo",
+    "section": "examples",
+    "codePath": "code/examples/kanban-board-demo/kanban-board-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/kanban-board-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/kanban-board-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": [
+      "kanban-board"
+    ]
+  },
+  {
+    "id": "agent-suggest-card-stack-demo",
+    "name": "agent-suggest-card-stack-demo",
+    "section": "examples",
+    "codePath": "code/examples/agent-suggest-card-stack-demo/agent-suggest-card-stack-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/agent-suggest-card-stack-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/agent-suggest-card-stack-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "agent-suggest-card-stack"
+    ]
+  },
+  {
+    "id": "collab-avatar-demo",
+    "name": "collab-avatar-demo",
+    "section": "examples",
+    "codePath": "code/examples/collab-avatar-demo/collab-avatar-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/collab-avatar-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/collab-avatar-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "collab-avatar"
+    ]
+  },
+  {
+    "id": "collab-toolbar-demo",
+    "name": "collab-toolbar-demo",
+    "section": "examples",
+    "codePath": "code/examples/collab-toolbar-demo/collab-toolbar-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/collab-toolbar-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/collab-toolbar-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "collab-toolbar"
+    ]
+  },
+  {
+    "id": "halo-dropzone-demo",
+    "name": "halo-dropzone-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-dropzone-demo/halo-dropzone-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-dropzone-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-dropzone-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-dropzone"
+    ]
+  },
+  {
+    "id": "halo-search-demo",
+    "name": "halo-search-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-search-demo/halo-search-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-search-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-search-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-search",
+      "button"
+    ]
+  },
+  {
+    "id": "globe-demo",
+    "name": "globe-demo",
+    "section": "examples",
+    "codePath": "code/examples/globe-demo/globe-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/globe-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/globe-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "cobe",
+      "motion",
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "globe"
+    ]
+  },
+  {
+    "id": "file-icons-demo",
+    "name": "file-icons-demo",
+    "section": "examples",
+    "codePath": "code/examples/file-icons-demo/file-icons-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/file-icons-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/file-icons-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "file-icons"
+    ]
+  },
+  {
+    "id": "halo-button-demo",
+    "name": "halo-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-button-demo/halo-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "halo-button"
+    ]
+  },
+  {
+    "id": "copy-button-demo",
+    "name": "copy-button-demo",
+    "section": "examples",
+    "codePath": "code/examples/copy-button-demo/copy-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/copy-button-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/copy-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "copy-button"
+    ]
+  },
+  {
+    "id": "halo-card-demo",
+    "name": "halo-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-card-demo/halo-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "halo-card"
+    ]
+  },
+  {
+    "id": "border-beam-card-demo",
+    "name": "border-beam-card-demo",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-card-demo/border-beam-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/border-beam-card-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "border-beam-card"
+    ]
+  },
+  {
+    "id": "halo-tabs-demo",
+    "name": "halo-tabs-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-tabs-demo/halo-tabs-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-tabs-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-tabs-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-tabs"
+    ]
+  },
+  {
+    "id": "halo-segmented-demo",
+    "name": "halo-segmented-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-segmented-demo/halo-segmented-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-segmented-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-segmented-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-segmented"
+    ]
+  },
+  {
+    "id": "halo-toggle-group-demo",
+    "name": "halo-toggle-group-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-toggle-group-demo/halo-toggle-group-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-toggle-group-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-toggle-group-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-toggle-group"
+    ]
+  },
+  {
+    "id": "halo-notification-demo",
+    "name": "halo-notification-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-notification-demo/halo-notification-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-notification-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-notification-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": [
+      "halo-notification"
+    ]
+  },
+  {
+    "id": "halo-toast-demo",
+    "name": "halo-toast-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-toast-demo/halo-toast-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-toast-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-toast-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-toast"
+    ]
+  },
+  {
+    "id": "halo-switch-demo",
+    "name": "halo-switch-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-switch-demo/halo-switch-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-switch-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-switch-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-switch"
+    ]
+  },
+  {
+    "id": "halo-input-demo",
+    "name": "halo-input-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-input-demo/halo-input-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-input-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-input-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-input"
+    ]
+  },
+  {
+    "id": "halo-field-demo",
+    "name": "halo-field-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-field-demo/halo-field-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-field-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-field-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "halo-field"
+    ]
+  },
+  {
+    "id": "halo-progress-demo",
+    "name": "halo-progress-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-progress-demo/halo-progress-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-progress-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-progress-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-progress"
+    ]
+  },
+  {
+    "id": "border-beam-input-demo",
+    "name": "border-beam-input-demo",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-input-demo/border-beam-input-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/border-beam-input-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/border-beam-input-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "border-beam-input"
+    ]
+  },
+  {
+    "id": "halo-badge-demo",
+    "name": "halo-badge-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-badge-demo/halo-badge-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-badge-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-badge-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-badge"
+    ]
+  },
+  {
+    "id": "halo-select-demo",
+    "name": "halo-select-demo",
+    "section": "examples",
+    "codePath": "code/examples/halo-select-demo/halo-select-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/halo-select-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/halo-select-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "halo-select",
+      "button"
+    ]
+  },
+  {
+    "id": "prompt-composer-demo",
+    "name": "prompt-composer-demo",
+    "section": "examples",
+    "codePath": "code/examples/prompt-composer-demo/prompt-composer-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/prompt-composer-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/prompt-composer-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "prompt-composer"
+    ]
+  },
+  {
+    "id": "wizard-expandable-demo",
+    "name": "wizard-expandable-demo",
+    "section": "examples",
+    "codePath": "code/examples/wizard-expandable-demo/wizard-expandable-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "apps/www/registry/default/example/wizard-expandable-demo.tsx"
+    ],
+    "sourceUrl": "https://www.cult-ui.com/r/wizard-expandable-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "wizard-expandable",
+      "button",
+      "input",
+      "label",
+      "textarea"
+    ]
+  },
+  {
+    "id": "animated-badge-demo",
+    "name": "animated-badge-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-badge-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-badge-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-badge-demo.json"
+    ]
+  },
+  {
+    "id": "animated-button-demo",
+    "name": "animated-button-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-button-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-button-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-button-demo.json"
+    ]
+  },
+  {
+    "id": "animated-card-demo",
+    "name": "animated-card-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-card-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-card-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-card-demo.json"
+    ]
+  },
+  {
+    "id": "animated-composer-demo",
+    "name": "animated-composer-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for prompt-composer-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-composer-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/prompt-composer-demo.json"
+    ]
+  },
+  {
+    "id": "animated-dropzone-demo",
+    "name": "animated-dropzone-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-dropzone-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-dropzone-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-dropzone-demo.json"
+    ]
+  },
+  {
+    "id": "animated-field-demo",
+    "name": "animated-field-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-field-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-field-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-field-demo.json"
+    ]
+  },
+  {
+    "id": "animated-input-demo",
+    "name": "animated-input-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-input-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-input-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-input-demo.json"
+    ]
+  },
+  {
+    "id": "animated-notification-demo",
+    "name": "animated-notification-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-notification-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-notification-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-notification-demo.json"
+    ]
+  },
+  {
+    "id": "animated-number-demo",
+    "name": "animated-number-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for rolling-number-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-number-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/rolling-number-demo.json"
+    ]
+  },
+  {
+    "id": "animated-progress-demo",
+    "name": "animated-progress-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-progress-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-progress-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-progress-demo.json"
+    ]
+  },
+  {
+    "id": "animated-search-demo",
+    "name": "animated-search-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-search-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-search-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-search-demo.json"
+    ]
+  },
+  {
+    "id": "animated-segmented-demo",
+    "name": "animated-segmented-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-segmented-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-segmented-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-segmented-demo.json"
+    ]
+  },
+  {
+    "id": "animated-select-demo",
+    "name": "animated-select-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-select-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-select-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-select-demo.json"
+    ]
+  },
+  {
+    "id": "animated-switch-demo",
+    "name": "animated-switch-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-switch-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-switch-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-switch-demo.json"
+    ]
+  },
+  {
+    "id": "animated-tabs-demo",
+    "name": "animated-tabs-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-tabs-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-tabs-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-tabs-demo.json"
+    ]
+  },
+  {
+    "id": "animated-toast-demo",
+    "name": "animated-toast-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-toast-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-toast-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-toast-demo.json"
+    ]
+  },
+  {
+    "id": "animated-toggle-group-demo",
+    "name": "animated-toggle-group-demo",
+    "section": "examples",
+    "codePath": null,
+    "access": "free",
+    "status": "no-source",
+    "description": "Deprecated alias for halo-toggle-group-demo",
+    "sourceFiles": [],
+    "sourceUrl": "https://www.cult-ui.com/r/animated-toggle-group-demo.json",
+    "homepage": "https://www.cult-ui.com",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "https://cult-ui.com/r/halo-toggle-group-demo.json"
+    ]
+  }
+]

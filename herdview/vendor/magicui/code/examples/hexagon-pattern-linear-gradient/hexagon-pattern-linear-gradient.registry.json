@@ -1,0 +1,15 @@
+{
+  "name": "hexagon-pattern-linear-gradient",
+  "title": "Hexagon Pattern Linear Gradient",
+  "description": "Example showing a hexagon pattern with linear gradient effects.",
+  "registryDependencies": [
+    "@magicui/hexagon-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/hexagon-pattern-linear-gradient.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "noise-texture-demo-2",
+  "title": "Noise Texture Demo (newsletter card)",
+  "description": "Example showing a newsletter signup card with email input over a noise texture.",
+  "registryDependencies": [
+    "@magicui/noise-texture",
+    "button",
+    "card",
+    "input",
+    "label"
+  ],
+  "files": [
+    {
+      "path": "registry/example/noise-texture-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

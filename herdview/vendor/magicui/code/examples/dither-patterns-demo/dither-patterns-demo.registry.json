@@ -1,0 +1,15 @@
+{
+  "name": "dither-patterns-demo",
+  "title": "Dither Patterns Demo",
+  "description": "All 17 patterns from `DITHER_PATTERNS` as same-size tiles, each labelled with its pattern id.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-patterns-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

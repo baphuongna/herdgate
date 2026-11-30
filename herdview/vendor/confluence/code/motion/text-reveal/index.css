@@ -1,0 +1,62 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-trv {
+  @apply [--ui-trv-blur:8px];
+  @apply [--ui-trv-rise:0.35em];
+  @apply [--ui-trv-ease:cubic-bezier(0.2,_0.7,_0.2,_1)];
+}
+.ui-trv__sr {
+  @apply [position:absolute];
+  @apply [width:1px];
+  @apply [height:1px];
+  @apply [margin:-1px];
+  @apply [padding:0];
+  @apply [overflow:hidden];
+  @apply [clip:rect(0_0_0_0)];
+  @apply [white-space:nowrap];
+  @apply [border:0];
+}
+.ui-trv__w {
+  @apply [display:inline-block];
+  @apply [max-width:100%];
+  @apply [white-space:nowrap];
+}
+.ui-trv__p, .ui-trv__w { @apply [overflow-wrap:anywhere]; }
+.ui-trv__w:has(> .ui-trv__p) { @apply [white-space:normal]; }
+.ui-trv__p {
+  @apply [display:inline-block];
+  @apply [opacity:0];
+  @apply [filter:blur(var(--ui-trv-blur))];
+  @apply [transform:translateY(var(--ui-trv-rise))];
+  @apply [will-change:opacity,_filter,_transform];
+}
+.ui-trv[data-shown] .ui-trv__p {
+  @apply [animation:ui-trv-in_var(--ui-trv-duration)_var(--ui-trv-ease)_both];
+  @apply [animation-delay:calc(var(--ui-trv-delay)_+_var(--ui-trv-i)_*_var(--ui-trv-stagger))];
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-trv .ui-trv__p,
+  .ui-trv[data-shown] .ui-trv__p {
+    @apply [opacity:1];
+    @apply [filter:none];
+    @apply [transform:none];
+    @apply [animation:none];
+  }
+}
+:where(.dark, [data-theme="dark"]) .ui-trv {
+  @apply [--ui-trv-blur:6px];
+}
+@theme static {
+@keyframes ui-trv-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--ui-trv-blur));
+    transform: translateY(var(--ui-trv-rise));
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+}
+

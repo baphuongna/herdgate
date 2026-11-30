@@ -1,0 +1,138 @@
+/* hc: live stream on xterm.js (attach), with find (A13) and jump to bottom (A14). */
+import { TerminalComposer } from "./TerminalComposer";
+import type { Drafts } from "./shared";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, Keyboard, Search } from "lucide-react";
+import { Badge } from "@confluence/components/badge/index";
+import { Button } from "@confluence/components/button/index";
+import { EmptyState } from "@confluence/components/empty-state/index";
+import { IconButton } from "@confluence/components/icon-button/index";
+import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
+import type { Terminal, TerminalMeta } from "@/lib/model";
+import { session } from "@/lib/client/session";
+import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
+import { TerminalFindBar } from "@/components/TerminalFindBar";
+import type { Hello } from "@/lib/protocol";
+import { errorText } from "./shared";
+
+/** hc: live stream on xterm.js. */
+export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: { terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const focusTerminal = useRef<(() => void) | null>(null);
+  const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [showComposer, setShowComposer] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findToken, setFindToken] = useState(0);
+  const [finder, setFinder] = useState<TerminalFinder | null>(null);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
+  const { backend, id, key } = terminal;
+  const focusOnMount = useRef(autoFocus);
+  focusOnMount.current = autoFocus;
+
+  useLayoutEffect(() => {
+    const container = ref.current;
+    setLive(false);
+    setEnded(null);
+    setInputError(null);
+    if (!container || !hello?.attachStreamIds || !hello.backends.some((b) => b.backend === "hc" && b.online)) return;
+    let dispose: (() => void) | undefined;
+    let cancelled = false;
+    let loading = false;
+    const ready = () => session.state.hello === hello && session.state.status === "online" && session.state.syncStatus === "ready";
+    const start = () => {
+      if (cancelled || loading || dispose || !ready()) return;
+      loading = true;
+      void import("@/lib/client/attach").then(({ mountXterm }) => {
+        loading = false;
+        if (cancelled || !ready()) return;
+        const target = session.terminal(key);
+        if (target?.id !== id || target.backend !== backend) return;
+        const view = mountXterm(container, session, target, (reason) => {
+          if (!cancelled && session.state.hello === hello) {
+            setLive(false);
+            setEnded(reason);
+          }
+        }, { autoFocus: focusOnMount.current, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError });
+        const stopScroll = view.onScrollState(setScrolledUp);
+        dispose = () => { stopScroll(); view.dispose(); };
+        focusTerminal.current = view.focus;
+        liveTerminal.current = view;
+        setFinder(view.find);
+      }).catch((error) => {
+        loading = false;
+        if (!cancelled) {
+          setLive(false);
+          setEnded(errorText(error));
+        }
+      });
+    };
+    const unsubscribe = session.listen(start);
+    start();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      focusTerminal.current = null;
+      liveTerminal.current = null;
+      setFinder(null);
+      dispose?.();
+    };
+  }, [backend, id, key, hello, retry]);
+
+  if (hello && !hello.attachStreamIds) {
+    return <EmptyState title="Live stream unavailable" text="Update the Herdview adapter on this host to enable live streams. Inventory and other actions are still available." />;
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
+      <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
+        <Badge size="sm" tone={live ? "success" : "neutral"} dot live={live}>
+          {ended ? "ended" : live ? (canAct ? "Live · interactive" : "Live · input paused") : "Opening live stream…"}
+        </Badge>
+        {terminal.cwd && <code className="truncate">{terminal.cwd}</code>}
+        {terminal.status?.state === "working" && (
+          <ThinkingLoader variant="plain" size="sm" phases={[terminal.status.msg ?? "Working…"]} />
+        )}
+        {live && (
+          <span className="ml-auto flex items-center gap-2">
+            <IconButton label="Find in pane" size="sm" icon={<Search className="size-3.5" aria-hidden="true" />} onClick={openFind} />
+          </span>
+        )}
+        {live && canAct && (
+          <span className="flex items-center gap-2">
+            <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} onClick={() => focusTerminal.current?.()} />
+            <Button size="sm" variant="ghost" onClick={() => setShowComposer((v) => !v)}>
+              {showComposer ? "Hide bar" : "Prompt bar"}
+            </Button>
+          </span>
+        )}
+      </div>
+
+      {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); focusTerminal.current?.(); }} />}
+      <div className="relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+        <div ref={ref} className="h-full overflow-hidden px-1.5 py-1" />
+        {scrolledUp && (
+          <Button size="sm" variant="secondary" className="absolute bottom-3 right-3 shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => liveTerminal.current?.scrollToBottom()}>
+            Jump to bottom
+          </Button>
+        )}
+        {ended && (
+          <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-(--aui-border) bg-(--hv-page)/95 px-3 py-2 text-[12px] text-(--aui-muted)">
+            <Badge tone="warning">stream ended</Badge>
+            <span className="truncate">{ended}</span>
+            <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setRetry((n) => n + 1)}>
+              Reopen stream
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {inputError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{inputError}</p>}
+      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts} />}
+    </div>
+  );
+}

@@ -1,0 +1,12 @@
+{
+  "name": "animated-circular-progress-bar",
+  "title": "Animated Circular Progress Bar",
+  "description": "Animated Circular Progress Bar is a component that displays a circular gauge with a percentage value.",
+  "files": [
+    {
+      "path": "registry/magicui/animated-circular-progress-bar.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

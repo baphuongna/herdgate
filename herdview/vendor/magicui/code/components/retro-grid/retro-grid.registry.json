@@ -1,0 +1,12 @@
+{
+  "name": "retro-grid",
+  "title": "Retro Grid",
+  "description": "An animated scrolling retro grid effect",
+  "files": [
+    {
+      "path": "registry/magicui/retro-grid.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

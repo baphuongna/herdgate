@@ -1,0 +1,12 @@
+{
+  "name": "glyph-matrix",
+  "title": "Glyph Matrix",
+  "description": "An animated grid of subtly shifting glyphs with fade effect and theme support.",
+  "files": [
+    {
+      "path": "registry/magicui/glyph-matrix.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

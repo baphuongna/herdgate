@@ -1,0 +1,12 @@
+{
+  "name": "terminal",
+  "title": "Terminal",
+  "description": "A terminal component",
+  "files": [
+    {
+      "path": "registry/magicui/terminal.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

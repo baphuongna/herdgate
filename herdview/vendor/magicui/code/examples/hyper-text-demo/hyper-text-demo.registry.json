@@ -1,0 +1,15 @@
+{
+  "name": "hyper-text-demo",
+  "title": "Hyper Text Demo",
+  "description": "Example showing text with scrambling letter animations.",
+  "registryDependencies": [
+    "@magicui/hyper-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/hyper-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

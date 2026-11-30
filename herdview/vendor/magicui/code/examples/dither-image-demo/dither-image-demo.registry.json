@@ -1,0 +1,15 @@
+{
+  "name": "dither-image-demo",
+  "title": "Dither Image Demo",
+  "description": "A landscape photo dithered into 2px dots in three warm colors.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-image-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

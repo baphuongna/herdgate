@@ -1,0 +1,15 @@
+{
+  "name": "dither-demo",
+  "title": "Dither Demo",
+  "description": "A hero section on a violet dither horizon. CSS variables switch its colors between the light and dark themes.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

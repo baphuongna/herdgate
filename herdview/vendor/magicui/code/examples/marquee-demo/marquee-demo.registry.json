@@ -1,0 +1,15 @@
+{
+  "name": "marquee-demo",
+  "title": "Marquee Demo",
+  "description": "Example showing an infinite scrolling component.",
+  "registryDependencies": [
+    "@magicui/marquee"
+  ],
+  "files": [
+    {
+      "path": "registry/example/marquee-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

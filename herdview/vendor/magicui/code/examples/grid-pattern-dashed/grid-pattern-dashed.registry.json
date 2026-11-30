@@ -1,0 +1,15 @@
+{
+  "name": "grid-pattern-dashed",
+  "title": "Grid Pattern Dashed",
+  "description": "Example showing a dashed grid pattern.",
+  "registryDependencies": [
+    "@magicui/grid-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/grid-pattern-dashed.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

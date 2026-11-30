@@ -1,0 +1,15 @@
+{
+  "name": "word-rotate",
+  "title": "Word Rotate",
+  "description": "A vertical rotation of words",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/word-rotate.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

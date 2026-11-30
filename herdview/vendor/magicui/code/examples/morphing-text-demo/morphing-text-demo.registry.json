@@ -1,0 +1,15 @@
+{
+  "name": "morphing-text-demo",
+  "title": "Morphing Text Demo",
+  "description": "Example showing a dynamic text morphing component.",
+  "registryDependencies": [
+    "@magicui/morphing-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/morphing-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

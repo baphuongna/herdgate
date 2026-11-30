@@ -1,0 +1,15 @@
+{
+  "name": "dot-pattern-with-glow-effect",
+  "title": "Dot Pattern with glow effect",
+  "description": "Example showing a dot pattern with glow effect",
+  "registryDependencies": [
+    "@magicui/dot-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dot-pattern-with-glow-effect.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "hyper-text",
+  "title": "Hyper Text",
+  "description": "A text animation that scrambles letters before revealing the final text.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/hyper-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

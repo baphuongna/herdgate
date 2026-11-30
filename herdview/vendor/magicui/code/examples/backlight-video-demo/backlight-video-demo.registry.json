@@ -1,0 +1,14 @@
+{
+  "name": "backlight-video-demo",
+  "description": "An example of the backlight component with a video.",
+  "registryDependencies": [
+    "@magicui/backlight"
+  ],
+  "files": [
+    {
+      "path": "registry/example/backlight-video-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

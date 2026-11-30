@@ -1,0 +1,15 @@
+{
+  "name": "blur-fade-text-demo",
+  "title": "Blur Fade Text Demo",
+  "description": "Example showing blur fade animations with text.",
+  "registryDependencies": [
+    "@magicui/blur-fade"
+  ],
+  "files": [
+    {
+      "path": "registry/example/blur-fade-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

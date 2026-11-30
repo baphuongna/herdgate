@@ -1,0 +1,637 @@
+[
+  {
+    "id": "accordion",
+    "name": "Accordion",
+    "section": "components",
+    "codePath": "code/components/accordion/accordion.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A collapsible content component with smooth animations for showing and hiding content.",
+    "sourceFiles": [
+      "components/core/accordion.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/accordion.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-background",
+    "name": "Animated Background",
+    "section": "components",
+    "codePath": "code/components/animated-background/animated-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that provides animated background effects for UI elements.",
+    "sourceFiles": [
+      "components/core/animated-background.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/animated-background.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-group",
+    "name": "Animated Group",
+    "section": "components",
+    "codePath": "code/components/animated-group/animated-group.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A container component that applies coordinated animations to a group of child elements.",
+    "sourceFiles": [
+      "components/core/animated-group.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/animated-group.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-number",
+    "name": "Animated Number",
+    "section": "components",
+    "codePath": "code/components/animated-number/animated-number.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that animates number changes with smooth transitions.",
+    "sourceFiles": [
+      "components/core/animated-number.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/animated-number.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "border-trail",
+    "name": "Border Trail",
+    "section": "components",
+    "codePath": "code/components/border-trail/border-trail.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An effect that creates animated border trails around elements on interaction.",
+    "sourceFiles": [
+      "components/core/border-trail.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/border-trail.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "carousel",
+    "name": "Carousel",
+    "section": "components",
+    "codePath": "code/components/carousel/carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component for cycling through elements with smooth transitions.",
+    "sourceFiles": [
+      "components/core/carousel.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/carousel.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "cursor",
+    "name": "Cursor",
+    "section": "components",
+    "codePath": "code/components/cursor/cursor.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A custom cursor component with animated effects and interactions.",
+    "sourceFiles": [
+      "components/core/cursor.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/cursor.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dialog",
+    "name": "Dialog",
+    "section": "components",
+    "codePath": "code/components/dialog/usePreventScroll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A modal dialog component with smooth entrance and exit animations.",
+    "sourceFiles": [
+      "components/core/dialog.tsx",
+      "hooks/usePreventScroll.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/dialog.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "disclosure",
+    "name": "Disclosure",
+    "section": "components",
+    "codePath": "code/components/disclosure/disclosure.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that shows and hides content with animated transitions.",
+    "sourceFiles": [
+      "components/core/disclosure.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/disclosure.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "in-view",
+    "name": "In View",
+    "section": "components",
+    "codePath": "code/components/in-view/in-view.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that triggers animations when elements enter the viewport.",
+    "sourceFiles": [
+      "components/core/in-view.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/in-view.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "infinite-slider",
+    "name": "Infinite Slider",
+    "section": "components",
+    "codePath": "code/components/infinite-slider/infinite-slider.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A slider component that loops infinitely through its content.",
+    "sourceFiles": [
+      "components/core/infinite-slider.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/infinite-slider.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "transition-panel",
+    "name": "Transition Panel",
+    "section": "components",
+    "codePath": "code/components/transition-panel/transition-panel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A panel component with smooth transitions between different states.",
+    "sourceFiles": [
+      "components/core/transition-panel.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/transition-panel.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-effect",
+    "name": "Text Effect",
+    "section": "components",
+    "codePath": "code/components/text-effect/text-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that applies animated effects to text content.",
+    "sourceFiles": [
+      "components/core/text-effect.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-effect.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-loop",
+    "name": "Text Loop",
+    "section": "components",
+    "codePath": "code/components/text-loop/text-loop.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that cycles through different text phrases with animations.",
+    "sourceFiles": [
+      "components/core/text-loop.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-loop.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-morph",
+    "name": "Text Morph",
+    "section": "components",
+    "codePath": "code/components/text-morph/text-morph.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that morphs between different text strings with smooth transitions.",
+    "sourceFiles": [
+      "components/core/text-morph.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-morph.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-roll",
+    "name": "Text Roll",
+    "section": "components",
+    "codePath": "code/components/text-roll/text-roll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that animates text with a rolling effect.",
+    "sourceFiles": [
+      "components/core/text-roll.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-roll.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-scramble",
+    "name": "Text Scramble",
+    "section": "components",
+    "codePath": "code/components/text-scramble/text-scramble.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that creates a scrambling text effect during transitions.",
+    "sourceFiles": [
+      "components/core/text-scramble.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-scramble.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-shimmer",
+    "name": "Text Shimmer",
+    "section": "components",
+    "codePath": "code/components/text-shimmer/text-shimmer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that applies a shimmering effect to text.",
+    "sourceFiles": [
+      "components/core/text-shimmer.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-shimmer.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-shimmer-wave",
+    "name": "Text Shimmer Wave",
+    "section": "components",
+    "codePath": "code/components/text-shimmer-wave/text-shimmer-wave.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that creates a wave-like shimmer effect on text.",
+    "sourceFiles": [
+      "components/core/text-shimmer-wave.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/text-shimmer-wave.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "magnetic",
+    "name": "Magnetic",
+    "section": "components",
+    "codePath": "code/components/magnetic/magnetic.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that creates a magnetic attraction effect on hover.",
+    "sourceFiles": [
+      "components/core/magnetic.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/magnetic.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "morphing-dialog",
+    "name": "Morphing Dialog",
+    "section": "components",
+    "codePath": "code/components/morphing-dialog/useClickOutside.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A dialog that morphs from its trigger element with smooth transitions.",
+    "sourceFiles": [
+      "components/core/morphing-dialog.tsx",
+      "hooks/useClickOutside.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/morphing-dialog.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "morphing-popover",
+    "name": "Morphing Popover",
+    "section": "components",
+    "codePath": "code/components/morphing-popover/useClickOutside.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A popover component that morphs from its trigger with fluid animations.",
+    "sourceFiles": [
+      "components/core/morphing-popover.tsx",
+      "hooks/useClickOutside.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/morphing-popover.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dock",
+    "name": "Dock",
+    "section": "components",
+    "codePath": "code/components/dock/dock.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A macOS-style dock component with scaling and movement effects.",
+    "sourceFiles": [
+      "components/core/dock.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/dock.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "glow-effect",
+    "name": "Glow Effect",
+    "section": "components",
+    "codePath": "code/components/glow-effect/glow-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that creates a glowing effect on elements based on cursor movement.",
+    "sourceFiles": [
+      "components/core/glow-effect.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/glow-effect.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "image-comparison",
+    "name": "Image Comparison",
+    "section": "components",
+    "codePath": "code/components/image-comparison/image-comparison.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component for comparing two images with an interactive slider.",
+    "sourceFiles": [
+      "components/core/image-comparison.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/image-comparison.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "toolbar-dynamic",
+    "name": "Toolbar Dynamic",
+    "section": "components",
+    "codePath": "code/components/toolbar-dynamic/useClickOutside.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A toolbar component with dynamic appearance based on user interaction.",
+    "sourceFiles": [
+      "components/core/toolbar-dynamic.tsx",
+      "hooks/useClickOutside.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/toolbar-dynamic.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "toolbar-expandable",
+    "name": "Toolbar Expandable",
+    "section": "components",
+    "codePath": "code/components/toolbar-expandable/useClickOutside.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An expandable toolbar that reveals additional options with animations.",
+    "sourceFiles": [
+      "components/core/toolbar-expandable.tsx",
+      "hooks/useClickOutside.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/toolbar-expandable.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "progressive-blur",
+    "name": "Progressive Blur",
+    "section": "components",
+    "codePath": "code/components/progressive-blur/progressive-blur.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that applies progressive blur effects to elements.",
+    "sourceFiles": [
+      "components/core/progressive-blur.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/progressive-blur.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "scroll-progress",
+    "name": "Scroll Progress",
+    "section": "components",
+    "codePath": "code/components/scroll-progress/scroll-progress.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that visualizes scroll progress with animated indicators.",
+    "sourceFiles": [
+      "components/core/scroll-progress.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/scroll-progress.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sliding-number",
+    "name": "Sliding Number",
+    "section": "components",
+    "codePath": "code/components/sliding-number/sliding-number.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that transitions between numbers with a sliding animation.",
+    "sourceFiles": [
+      "components/core/sliding-number.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/sliding-number.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "react-use-measure"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "spotlight",
+    "name": "Spotlight",
+    "section": "components",
+    "codePath": "code/components/spotlight/spotlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that creates a spotlight effect following cursor movement.",
+    "sourceFiles": [
+      "components/core/spotlight.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/spotlight.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "spinning-text",
+    "name": "Spinning Text",
+    "section": "components",
+    "codePath": "code/components/spinning-text/spinning-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that animates text with a spinning rotation effect.",
+    "sourceFiles": [
+      "components/core/spinning-text.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/spinning-text.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "tilt",
+    "name": "Tilt",
+    "section": "components",
+    "codePath": "code/components/tilt/tilt.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that applies 3D tilt effects to elements based on cursor position.",
+    "sourceFiles": [
+      "components/core/tilt.tsx"
+    ],
+    "sourceUrl": "https://motion-primitives.com/c/tilt.json",
+    "homepage": "https://motion-primitives.com",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  }
+]

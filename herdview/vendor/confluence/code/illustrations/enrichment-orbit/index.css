@@ -1,0 +1,47 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-eo {
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+}
+.ui-eo-art {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+}
+.ui-eo-spin {
+  @apply [transform-origin:160px_120px];
+  @apply [animation:ui-eo-turn_7s_linear_infinite];
+}
+.ui-eo-reverse { @apply [animation-direction:reverse]; }
+.ui-eo-orbit {
+  @apply [transform-origin:160px_120px];
+  @apply [animation:ui-eo-turn_22s_linear_infinite];
+}
+.ui-eo-upright {
+  @apply [transform-box:fill-box];
+  @apply [transform-origin:center];
+  @apply [animation:ui-eo-turn_22s_linear_infinite_reverse];
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-eo-spin, .ui-eo-orbit, .ui-eo-upright { @apply [animation-play-state:paused]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-eo-rings { @apply [stroke:rgba(255,_255,_255,_0.14)]; }
+:where(.dark, [data-theme="dark"]) .ui-eo-tile { @apply [fill:#232326]; @apply [stroke:rgba(255,_255,_255,_0.08)]; }
+:where(.dark, [data-theme="dark"]) .ui-eo-drop { @apply [flood-opacity:0.4]; }
+:where(.dark, [data-theme="dark"]) .ui-eo-sliver { @apply [flood-color:#1a1a1c]; }
+:where(.dark, [data-theme="dark"]) .ui-eo-icon { @apply [fill:#c4c4c4]; }
+:where(.dark, [data-theme="dark"]) .ui-eo-mark { @apply [fill:#ededed]; }
+@theme static {
+@keyframes ui-eo-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+}
+[style*="--aui-tw-animation-delay:"] {
+  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+}
+

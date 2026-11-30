@@ -1,0 +1,15 @@
+{
+  "name": "confetti-side-cannons",
+  "title": "Confetti Side Cannons",
+  "description": "Example showing side-mounted confetti cannons.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-side-cannons.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

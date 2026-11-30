@@ -1,0 +1,15 @@
+{
+  "name": "warp-background-demo",
+  "title": "Warp Background Demo",
+  "description": "Example showing a card with a time warping background effect.",
+  "registryDependencies": [
+    "@magicui/warp-background"
+  ],
+  "files": [
+    {
+      "path": "registry/example/warp-background-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

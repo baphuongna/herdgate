@@ -1,0 +1,15 @@
+{
+  "name": "animated-grid-pattern",
+  "title": "Animated Grid Pattern",
+  "description": "A animated background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/animated-grid-pattern.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

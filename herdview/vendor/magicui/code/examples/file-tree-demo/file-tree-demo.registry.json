@@ -1,0 +1,15 @@
+{
+  "name": "file-tree-demo",
+  "title": "File Tree Demo",
+  "description": "Example showing a component that displays folder and file structure.",
+  "registryDependencies": [
+    "@magicui/file-tree"
+  ],
+  "files": [
+    {
+      "path": "registry/example/file-tree-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

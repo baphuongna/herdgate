@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo",
+  "title": "Typing Animation Demo",
+  "description": "Example showing typed character animations.",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

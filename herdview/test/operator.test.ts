@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import WebSocket from "ws";
+import { HerdviewCore } from "../adapter/core.ts";
+import { createOperator } from "../server/operator.ts";
+import { decode, encode } from "../src/lib/protocol/envelope.ts";
+import { FakeBackend } from "./helpers.ts";
+
+const origin = "https://operator.example.test";
+const password = "fixture-" + "a".repeat(32);
+const host = new URL(origin).host;
+const forwarded = { host, "cf-visitor": '{"scheme":"https"}', "x-forwarded-proto": "https" };
+
+test("Cloudflare operator grants terminal writes only after a fresh login; logout revokes the socket", { timeout: 6000 }, async (t) => {
+  const tui = new FakeBackend("tui");
+  const dir = mkdtempSync(join(tmpdir(), "hv-operator-"));
+  mkdirSync(join(dir, "assets"));
+  writeFileSync(join(dir, "index.html"), "<title>Private fixture</title>");
+  writeFileSync(join(dir, "assets/index-abcdefgh.js"), "console.log('fixture');");
+  const operator = createOperator({ core: new HerdviewCore({ backends: [tui] }), dist: dir, origin, password, expiresAt: Date.now() + 60_000 });
+  const clients: WebSocket[] = [];
+  t.after(() => { for (const ws of clients) ws.terminate(); operator.close(); rmSync(dir, { recursive: true, force: true }); });
+  operator.server.listen(0, "127.0.0.1");
+  await once(operator.server, "listening");
+  const url = `127.0.0.1:${(operator.server.address() as AddressInfo).port}`;
+  const http = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<{ status: number; cookie?: string; location?: string; cache?: string }>((resolve, reject) => {
+    const req = request(`http://${url}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...forwarded, ...headers, ...(body === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }) } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0], location: res.headers.location, cache: res.headers["cache-control"] }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+  const ws = (headers: Record<string, string>) => {
+    const ws = new WebSocket(`ws://${url}/ws`, { headers: { ...forwarded, ...headers } });
+    clients.push(ws);
+    ws.on("error", () => {});
+    return ws;
+  };
+  const rejected = async (client: WebSocket) => {
+    const [req, res] = await once(client, "unexpected-response");
+    res.resume();
+    req.destroy();
+    assert.equal(res.statusCode, 403);
+  };
+  const send = async (client: WebSocket, fields: Record<string, unknown>) => {
+    const response = once(client, "message");
+    client.send(encode(fields));
+    const [data] = await response;
+    return decode(String(data))!;
+  };
+  const rpc = (client: WebSocket, id: string, backend: "hc" | "tui", method: string, params?: object) => send(client, { t: "frame", payload: { hv: 1, kind: "rpc", id, backend, method, params } });
+  const login = (pw: string, from = origin) => http("/__operator/login", { origin: from }, new URLSearchParams({ password: pw }).toString());
+  assert.equal((await http("/", { "x-forwarded-proto": "http" })).location, origin + "/");
+  assert.equal((await http("/__operator/login", { origin, "cf-visitor": '{"scheme":"http"}' }, `password=${password}`)).status, 403);
+  assert.equal((await http("/assets/index-abcdefgh.js")).status, 401);
+  assert.equal((await login(password, "https://unrelated.example")).status, 403);
+  assert.equal((await login("old review password")).status, 403);
+  assert.equal((await login("x" + password)).status, 403);
+  // A copied secret may carry a trailing newline or space; nothing else is forgiven.
+  assert.equal((await login(`${password} \n`)).status, 303);
+  await rejected(ws({ origin, cookie: "__Host-herdview_review=old" }));
+  const auth = await login(password);
+  assert.equal(auth.status, 303);
+  assert.match(auth.cookie!, /^__Host-herdview_operator=[\w-]+; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
+  const cookie = auth.cookie!.split(";", 1)[0];
+  assert.match((await http("/assets/index-abcdefgh.js", { cookie })).cache!, /no-store/);
+  assert.equal((await http("/herdview/vendor/confluence/catalog.json", { cookie })).status, 404);
+  assert.equal((await http("/herdview/health", { cookie })).status, 404);
+  await rejected(ws({ origin: "https://unrelated.example", cookie }));
+  await rejected(ws({ cookie }));
+  assert.deepEqual(tui.rpcCalls, []);
+  const client = ws({ origin, cookie });
+  await once(client, "open");
+  assert.equal((await send(client, { t: "hello", scope: "read" })).scope, "act");
+  const params = { pane_id: "synthetic", text: "fixture", keys: ["Enter"] };
+  assert.deepEqual((await rpc(client, "send", "tui", "pane.send_input", params)).payload, { hv: 1, kind: "rpc.result", id: "send", ok: true, result: null });
+  assert.deepEqual(tui.rpcCalls, [{ method: "pane.send_input", scope: "act", params }]);
+  for (const [backend, method] of [["hc", "machine.exec"], ["tui", "layout.apply"]] as const) {
+    assert.deepEqual((await rpc(client, method, backend, method)).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
+  }
+  assert.equal(tui.rpcCalls.length, 1);
+  const closed = once(client, "close");
+  assert.equal((await http("/__operator/logout", { origin, cookie }, "")).status, 303);
+  assert.equal((await closed)[0], 4003);
+  await rejected(ws({ origin, cookie }));
+});

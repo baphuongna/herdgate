@@ -1,0 +1,15 @@
+{
+  "name": "marquee-logos",
+  "title": "Marquee Logos",
+  "description": "Example showing an infinite scrolling logo carousel.",
+  "registryDependencies": [
+    "@magicui/marquee"
+  ],
+  "files": [
+    {
+      "path": "registry/example/marquee-logos.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

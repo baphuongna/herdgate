@@ -1,0 +1,15 @@
+{
+  "name": "animated-theme-toggler-triangle-demo",
+  "title": "Animated Theme Toggler — Triangle",
+  "description": "Theme transition with a triangle clip reveal.",
+  "registryDependencies": [
+    "@magicui/animated-theme-toggler"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-theme-toggler-triangle-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

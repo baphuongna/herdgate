@@ -1,0 +1,831 @@
+// Terminal performance harness v2: ttyd (T) vs Herdview hc attach (H) vs Herdview pane TUI mirror (V).
+// Per-sample stage timestamps (t0 send, t2 DOM echo, t3 next frame; V adds t_read = pane.read),
+// sentinel-based throughput with byte counts, and 10 s server CPU + page longtask. Writes raw JSON
+// + summary.md (with a trước/sau table against the v1 baseline). Read-only against everything it
+// did not start: connects to ttyd as a client, reuses the fixture's herdr and hc, stops exactly
+// the hc PID it spawned, and closes exactly the hc terminals it created (checked by inventory).
+//
+// Usage: node test/perf/terminal-perf.mjs <build-dir> <fixture-dir> [--out <dir>] [--only t,h,v]
+//        [--samples N] [--phases echo,throughput,cpu] [--public]
+// See README.md next to this file for the definitions behind every column.
+
+import { spawnSync, execFileSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import WebSocket from "ws";
+import { buildCore, NdjsonClient } from "../../adapter/index.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { paneText } from "../../src/lib/client/workbench-reads.ts";
+import { firefox } from "../ui/firefox.mjs";
+
+const CANDIDATE_CHARS = "qwzjxvbp".split(""); // rare letters; matches run on ANSI-stripped text anyway
+const ROUNDS = 3;
+const TTYD_PORT = 7681;
+const ESC = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g; // CSI, OSC and simple escapes
+const stripAnsi = (text) => text.replace(ESC, "");
+
+/** V1 baseline (vòng 1, /tmp/hv-perf.sNkhsj, trước sửa Pump) — for the summary's trước/sau table. */
+const BASELINE_V1 = {
+  note: "vòng 1 · /tmp/hv-perf.sNkhsj · trước sửa Pump.push",
+  t: { p50: 11, p95: 14, max: 21, settle: 534, cpu: "skipped (root)" },
+  h: { p50: 55, p95: 56, max: 59, settle: 700, cpu: "hc 40.5, bridge 7.2" },
+  v: { p50: 105, p95: 120, max: 157, settle: 653, readP50: 99, cpu: "herdr 41, bridge 1.9" },
+};
+
+/** `seq 1 20000` output bytes: Σ(len(i)+1) = 108894 — the payload every target receives. */
+const SEQ_BYTES = (() => { let n = 0; for (let i = 1; i <= 20000; i++) n += String(i).length + 1; return n; })();
+
+/**
+ * Counts the bridge's outgoing attach frames while armed (H only, in this process): the bridge
+ * sends every device frame as a JSON string (bridge.ts `ws.send(encode(message))`), so an
+ * "attach.data" frame carries the PTY bytes base64 in `chunk`. `dataBytes` is the exact terminal
+ * output the page received; `wireBytes` adds JSON+base64 framing; BiDi driver frames never match.
+ */
+const attachCounter = { active: false, frames: 0, wireBytes: 0, dataBytes: 0 };
+attachCounter.begin = () => { attachCounter.active = true; attachCounter.frames = 0; attachCounter.wireBytes = 0; attachCounter.dataBytes = 0; };
+attachCounter.end = () => { attachCounter.active = false; return { frames: attachCounter.frames, wireBytes: attachCounter.wireBytes, dataBytes: attachCounter.dataBytes }; };
+{
+  const original = WebSocket.prototype.send;
+  WebSocket.prototype.send = function patchedSend(data, ...rest) {
+    if (attachCounter.active && typeof data === "string" && data.includes('"attach.data"')) {
+      attachCounter.frames += 1;
+      attachCounter.wireBytes += Buffer.byteLength(data);
+      try { const frame = JSON.parse(data); attachCounter.dataBytes += Buffer.byteLength(frame.payload?.chunk ?? frame.chunk ?? "", "base64"); } catch { /* wire only */ }
+    }
+    return original.call(this, data, ...rest);
+  };
+}
+
+function parseArgs(argv) {
+  const out = { positional: [], only: null, samples: 30, public: false, phases: new Set(["echo", "throughput", "cpu"]) };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--out") out.out = argv[++i];
+    else if (arg === "--only") {
+      out.only = new Set();
+      for (const key of (argv[++i] ?? "").split(",")) if ("thv".includes(key)) out.only.add(key);
+    } else if (arg === "--samples") out.samples = Math.max(1, Math.min(200, Number(argv[++i]) || 30));
+    else if (arg === "--phases") {
+      out.phases = new Set();
+      for (const phase of (argv[++i] ?? "").split(",")) if (["echo", "throughput", "cpu"].includes(phase)) out.phases.add(phase);
+    } else if (arg === "--public") out.public = true;
+    else if (arg === "--help" || arg === "-h") out.help = true;
+    else out.positional.push(arg);
+  }
+  if (!out.only) out.only = new Set(["t", "h", "v"]);
+  return out;
+}
+
+/** /proc/<pid>/stat utime+stime in ticks (100/s), or null when unreadable. */
+function cpuTicks(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return Number(fields[11]) + Number(fields[12]); // utime + stime, 0-based after (comm)
+  } catch { return null; }
+}
+
+const procAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/** Pids whose cmdline matches — a read-only /proc scan, never used to signal anything. */
+function findPids(match) {
+  const hits = [];
+  for (const dir of readdirSync("/proc")) {
+    if (!/^[0-9]+$/.test(dir)) continue;
+    try {
+      const cmd = readFileSync(`/proc/${dir}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
+      if (match(cmd)) hits.push({ pid: Number(dir), cmd });
+    } catch { /* not ours to read */ }
+  }
+  return hits;
+}
+
+function httpHead(url) {
+  try {
+    const res = spawnSync("curl", ["-sI", "--max-time", "10", url], { encoding: "utf8", timeout: 15000 });
+    return { status: Number(res.stdout.match(/^HTTP\/[\d.]+ (\d+)/m)?.[1] ?? 0), headers: res.stdout };
+  } catch (error) { return { status: 0, headers: "", error: String(error) }; }
+}
+
+/** hc fixture CLI, through the official client (same RPCs the app uses, e.g. `terminal.kill`). */
+const hcCli = (env, args) => spawnSync("hc", args, { encoding: "utf8", env, timeout: 20000 });
+function hcLiveTerminals(env) {
+  const res = hcCli(env, ["ls", "--json"]);
+  try { return JSON.parse(res.stdout).terminals ?? []; } catch { return null; }
+}
+function hcAddressByName(env, name) {
+  const list = hcLiveTerminals(env);
+  return list ? (list.find((t) => t.name === name)?.address ?? null) : null;
+}
+
+/**
+ * The in-page measurement library, installed on `window.__hv`. Everything timed uses the page's
+ * own performance.now(), so no WebDriver roundtrip pollutes a sample; `arm()` re-attaches the
+ * MutationObserver (following a remounted pane) and resets the quiet markers before each phase.
+ */
+const INSTALL_PAGE_LIB = () => {
+  if (window.__hv) { window.__hv.arm(); return true; }
+  const state = { el: null, mo: null, lastMut: 0, lastText: "", lastTextChange: 0, longtask: 0, watch: null, lineWatch: null };
+  const rows = () => {
+    const all = [...document.querySelectorAll(".xterm-rows")];
+    const visible = all.filter((el) => el.getClientRects().length > 0 && el.offsetParent !== null);
+    return (visible.length ? visible : all).slice(-1)[0] ?? null;
+  };
+  const textarea = () => {
+    const root = rows()?.closest(".xterm");
+    return root?.querySelector("textarea.xterm-helper-textarea") ?? document.querySelector("textarea.xterm-helper-textarea");
+  };
+  const arm = () => {
+    const el = rows();
+    if (!el) return false;
+    state.mo?.disconnect();
+    state.el = el;
+    state.mo = new MutationObserver(() => {
+      state.lastMut = performance.now();
+      const text = el.textContent;
+      if (text !== state.lastText) { state.lastText = text; state.lastTextChange = performance.now(); }
+      const watch = state.watch;
+      if (watch && !watch.seenAt && text.includes(watch.ch)) {
+        watch.seenAt = performance.now(); // t2: the token is on screen
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { watch.t3 = performance.now(); }); // t3: next frame
+      }
+      const lineWatch = state.lineWatch;
+      if (lineWatch && !lineWatch.seenAt) {
+        for (const row of el.children) if (row.textContent.trim() === lineWatch.line) { lineWatch.seenAt = performance.now(); break; }
+      }
+    });
+    state.mo.observe(el, { childList: true, subtree: true, characterData: true });
+    state.lastMut = state.lastTextChange = performance.now();
+    state.lastText = el.textContent;
+    return true;
+  };
+  try {
+    new PerformanceObserver((list) => { for (const entry of list.getEntries()) state.longtask += entry.duration; })
+      .observe({ entryTypes: ["longtask"] });
+  } catch { state.longtask = null; } // browser without longtask support
+  window.__hv = {
+    state, arm,
+    longtaskReset: () => { state.longtask = 0; },
+    type: (line) => {
+      const ta = textarea();
+      ta.focus();
+      for (const data of line) ta.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
+      return performance.now();
+    },
+    sendChar: (ch) => {
+      const ta = textarea();
+      ta.focus();
+      state.watch = { ch, seenAt: 0, t3: null };
+      const sent = performance.now(); // t0
+      ta.dispatchEvent(new InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
+      return sent;
+    },
+    waitSeen: (timeoutMs) => new Promise((res) => {
+      const deadline = Date.now() + timeoutMs;
+      const iv = setInterval(() => {
+        const watch = state.watch;
+        if (watch?.seenAt) {
+          if (watch.t3 != null) { clearInterval(iv); res({ t2: watch.seenAt, t3: watch.t3 }); }
+          else if (performance.now() - watch.seenAt > 500) { clearInterval(iv); res({ t2: watch.seenAt, t3: null }); } // rAF did not fire in time
+        } else if (Date.now() > deadline) { clearInterval(iv); res({ timeout: true }); }
+      }, 3);
+    }),
+    watchLine: (line) => {
+      state.lineWatch = { line, seenAt: 0 };
+      if (state.el && [...state.el.children].some((row) => row.textContent.trim() === line)) state.lineWatch.seenAt = performance.now();
+    },
+    waitLine: (timeoutMs) => new Promise((res) => {
+      const deadline = Date.now() + timeoutMs;
+      const iv = setInterval(() => {
+        if (state.el && !state.el.isConnected) window.__hv.arm(); // the pane remounted mid-wait
+        if (state.lineWatch?.seenAt) { clearInterval(iv); res({ seenAt: state.lineWatch.seenAt }); }
+        else if (Date.now() > deadline) { clearInterval(iv); res({ timeout: true }); }
+      }, 5);
+    }),
+    backspace: () => {
+      textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", keyCode: 8, which: 8, bubbles: true, cancelable: true }));
+      return performance.now();
+    },
+    waitGone: (ch, timeoutMs) => new Promise((res) => {
+      const deadline = Date.now() + timeoutMs;
+      const iv = setInterval(() => {
+        const el = state.el?.isConnected ? state.el : rows();
+        const text = el ? el.textContent : "";
+        if (!text.includes(ch)) { clearInterval(iv); res({ gone: true, text: text.slice(-3000) }); }
+        else if (Date.now() > deadline) { clearInterval(iv); res({ gone: false }); }
+      }, 5);
+    }),
+    read: () => {
+      if (state.el && !state.el.isConnected) arm(); // the pane remounted: follow the live terminal
+      const el = state.el;
+      const viewport = el?.closest(".xterm")?.querySelector(".xterm-viewport");
+      const now = performance.now();
+      return {
+        now, sinceMut: now - state.lastMut, sinceText: now - state.lastTextChange,
+        domRows: el ? el.children.length : 0, scrollH: viewport?.scrollHeight ?? 0,
+        rowH: el?.firstElementChild?.getBoundingClientRect().height ?? 0,
+      };
+    },
+  };
+  return arm();
+};
+
+/** The small API every target's page gets; `page` is a firefox.mjs page. */
+class PageTerm {
+  constructor(page) { this.p = page; }
+
+  async install() {
+    if (!(await this.p.eval(INSTALL_PAGE_LIB))) throw new Error("no .xterm-rows in the page");
+    this.offset = await this.p.eval(() => Date.now() - performance.now()); // page clock → wall clock
+  }
+
+  arm() { return this.p.eval(() => window.__hv.arm()); }
+
+  async quiet(ms = 300) {
+    const st = await this.p.eval(() => window.__hv.read());
+    return { quiet: st.sinceMut >= ms || st.sinceText >= ms, st };
+  }
+
+  async waitQuiet(ms, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const { quiet, st } = await this.quiet(ms);
+      if (quiet) return st;
+      if (Date.now() > deadline) return null;
+      await delay(100);
+    }
+  }
+}
+
+/** Watch `pane.read` (request then ≥20 ms sleep — never back-to-back) until the char shows up. */
+function startPaneWatch(tui, paneId, ch) {
+  let stopped = false;
+  const promise = (async () => {
+    while (!stopped) {
+      const began = Date.now();
+      try {
+        const plain = stripAnsi(paneText(await tui.request("pane.read", { pane_id: paneId, source: "visible", format: "ansi" })));
+        if (plain.includes(ch)) return { at: Date.now(), plain };
+      } catch { /* transient read error: keep watching */ }
+      await delay(Math.max(0, 20 - (Date.now() - began)));
+    }
+    return null;
+  })();
+  return { promise, stop: () => { stopped = true; } };
+}
+
+async function readPanePlain(tui, paneId) {
+  return stripAnsi(paneText(await tui.request("pane.read", { pane_id: paneId, source: "visible", format: "ansi" })));
+}
+
+/** t_scroll feed: herdr's pane-scoped `pane.scroll_changed` events on a private subscription. */
+function startScrollWatch(tui, paneId) {
+  const feed = { events: [], lost: null };
+  const stop = tui.subscribe(
+    [{ type: "pane.scroll_changed", pane_id: paneId }],
+    (line) => { feed.events.push({ at: Date.now(), line }); if (feed.events.length > 200) feed.events.splice(0, 100); },
+    (error) => { feed.lost = error.message; },
+  );
+  return { feed, stop };
+}
+
+/**
+ * Measurement 1 — key→echo stages. One unique char per sample (absent from DOM and pane.read
+ * before the send); stages: t0 = dispatch, t2 = the token on screen (MutationObserver), t3 = the
+ * requestAnimationFrame right after t2 (t1/onWriteParsed is unreachable: the app never exports the
+ * xterm Terminal instance). V adds t_read = the token first visible in `pane.read` (20 ms private
+ * poll, wall clock via the page clock offset) and t_scroll when a pane.scroll_changed lands within
+ * the sample. Backspace cleans the line so the next sample starts from the same screen.
+ */
+async function keyEcho(page, term, n, tui, paneId, scrollFeed) {
+  await page.eval(() => { window.__hv.arm(); }); // follow the current terminal (a pane may have remounted)
+  const samples = [];
+  let domText = "";
+  for (let i = 0; i < n; i++) {
+    let plain = "";
+    if (paneId) { try { plain = await readPanePlain(tui, paneId); } catch { /* watcher records the miss */ } }
+    const ch = CANDIDATE_CHARS.find((c) => !domText.includes(c) && !plain.includes(c));
+    if (!ch) { samples.push({ i, skipped: "no unique candidate char left on screen" }); continue; }
+    const watcher = paneId ? startPaneWatch(tui, paneId, ch) : null;
+    scrollFeed?.events.splice(0, scrollFeed.events.length);
+    try {
+      const t0 = await page.eval((c) => window.__hv.sendChar(c), ch);
+      const [echo, readHit] = await Promise.all([
+        page.eval((ms) => window.__hv.waitSeen(ms), 4000),
+        watcher ? Promise.race([watcher.promise, delay(4000, null)]) : null,
+      ]);
+      await page.eval(() => window.__hv.backspace());
+      const gone = await page.eval((c, ms) => window.__hv.waitGone(c, ms), ch, 4000);
+      if (gone.gone) domText = gone.text ?? domText;
+      else domText += ch; // removal failed: keep avoiding the char still on screen
+      const sample = { i, ch, t0, t2: echo.t2 ?? null, t3: echo.t3 ?? null, echoMs: echo.t2 != null ? echo.t2 - t0 : null };
+      if (echo.t3 != null) sample.frameMs = echo.t3 - echo.t2;
+      if (echo.timeout) sample.skipped = "echo timeout";
+      if (watcher && readHit?.at != null) {
+        sample.tReadWall = readHit.at;
+        sample.readMs = Math.round((readHit.at - (t0 + term.offset)) * 10) / 10; // t_read − t0
+        if (echo.t2 != null) sample.lagMs = Math.round(((echo.t2 + term.offset) - readHit.at) * 10) / 10; // t2 − t_read
+      }
+      if (watcher && !readHit) sample.readMissed = true;
+      if (scrollFeed && echo.t2 != null) {
+        const from = t0 + term.offset, to = echo.t2 + term.offset;
+        const hits = scrollFeed.events.filter((e) => e.at >= from && e.at <= to);
+        if (hits.length) sample.scrollMs = Math.round((hits[0].at - from) * 10) / 10; // t_scroll − t0
+      }
+      if (!gone.gone) sample.removalFailed = true;
+      samples.push(sample);
+    } finally {
+      watcher?.stop();
+    }
+  }
+  return samples;
+}
+
+/**
+ * Measurement 2 — throughput. Types `seq 1 20000; echo SENTINEL_<nonce>` + Enter; the end mark is
+ * the sentinel line appearing on screen (row-exact, so the echoed command line cannot match); V
+ * also times the sentinel reaching `pane.read`. The old "yên tĩnh 300 ms" settle stays as a
+ * secondary mark. Bytes: `contentBytes` is the computed payload every target receives; H also
+ * reports measured `dataBytes` (exact attach-stream bytes seen by the page), `wireBytes` and
+ * frame count from the in-process bridge.
+ */
+async function throughput(page, term, tui, paneId) {
+  await page.eval(() => { window.__hv.arm(); });
+  const sentinel = "SENTINEL_" + Math.random().toString(36).slice(2, 10);
+  const contentBytes = SEQ_BYTES + sentinel.length + 1;
+  attachCounter.begin();
+  const t0 = await page.eval((line) => window.__hv.type(line), `seq 1 20000; echo ${sentinel}` + String.fromCharCode(13));
+  // 10 s cap stays under the driver's 12 s command timeout; the settle loop keeps watching past it.
+  const domSeen = page.eval((line, ms) => { window.__hv.watchLine(line); return window.__hv.waitLine(ms); }, sentinel, 10000)
+    .then(
+      (dom) => ({ dom, bytes: attachCounter.end() }), // snapshot the byte counter at sentinel time
+      (error) => ({ dom: { timeout: true, error: String(error.message ?? error) }, bytes: attachCounter.end() }),
+    );
+  const deadline = Date.now() + 30000;
+  let readText = null, readChangedAt = Date.now(), sentinelReadAt = null;
+  let settled = null;
+  for (;;) {
+    await delay(100);
+    const st = await page.eval(() => window.__hv.read());
+    if (paneId) {
+      try {
+        const plain = await readPanePlain(tui, paneId);
+        if (sentinelReadAt == null && plain.split(/\r\n|\n/).some((line) => line.trim() === sentinel)) sentinelReadAt = Date.now();
+        if (readText !== null && plain !== readText) readChangedAt = Date.now();
+        readText = plain;
+      } catch { /* treat a read error as still changing */ }
+    }
+    const domQuiet = st.sinceMut >= 300;
+    const textQuiet = st.sinceText >= 300;
+    const readQuiet = !paneId || Date.now() - readChangedAt >= 300;
+    if ((domQuiet || textQuiet) && readQuiet) { settled = { at: st.now, by: domQuiet ? "no-mutation" : "text-stable", st }; break; }
+    if (Date.now() > deadline) break;
+  }
+  const { dom, bytes } = await domSeen;
+  const result = {
+    sentinel,
+    contentBytes,
+    sentinelMs: dom.seenAt != null ? Math.round((dom.seenAt - t0) * 10) / 10 : null,
+    settleMs: settled ? Math.round((settled.at - t0) * 10) / 10 : null,
+    settleBy: settled?.by ?? null,
+    domRows: settled?.st.domRows ?? (await page.eval(() => window.__hv.read())).domRows,
+  };
+  if (result.sentinelMs == null) result.sentinelTimeout = true;
+  if (paneId && sentinelReadAt != null) result.sentinelReadMs = Math.round((sentinelReadAt - (t0 + term.offset)) * 10) / 10;
+  if (result.sentinelMs != null) result.bytesPerSec = Math.round((contentBytes / (result.sentinelMs / 1000)));
+  if (bytes && (bytes.dataBytes > 0 || bytes.frames > 0)) {
+    result.dataBytes = bytes.dataBytes; // exact PTY bytes delivered to the page
+    result.wireBytes = bytes.wireBytes;
+    result.frames = bytes.frames;
+  }
+  if (settled?.st.rowH > 0) {
+    if (!paneId) {
+      // xterm 6's DOM renderer keeps only the viewport in the DOM and has no scroll area, so the
+      // buffer is measured by jumping to its top: `seq` numbers the lines, the top row counts.
+      const top = await page.eval(() => {
+        const screen = window.__hv.state.el?.closest(".xterm")?.querySelector(".xterm-screen") ?? document.querySelector(".xterm-screen");
+        if (!screen) return null;
+        screen.dispatchEvent(new WheelEvent("wheel", { deltaY: -1e7, deltaMode: 0, bubbles: true, cancelable: true }));
+        return new Promise((res) => setTimeout(() => {
+          const rows = [...document.querySelectorAll(".xterm-rows > div")].map((r) => r.textContent.trim()).filter(Boolean);
+          screen.dispatchEvent(new WheelEvent("wheel", { deltaY: 1e7, deltaMode: 0, bubbles: true, cancelable: true }));
+          res(rows[0] ?? null);
+        }, 300));
+      });
+      if (top != null && /^\d+$/.test(top)) {
+        result.bufferTopSeqLine = Number(top);
+        const lines = 20000 - Number(top) + 3; // seq output + the command line + the prompt
+        if (lines >= (settled.st.domRows ?? 0) && lines <= 11000) result.scrollbackRows = lines;
+      }
+    } else {
+      try {
+        const rc = await tui.request("session.snapshot", {});
+        const pane = (rc.snapshot ?? rc).panes.find((p) => p.pane_id === paneId);
+        if (pane?.scroll) result.scrollbackRows = pane.scroll.max_offset_from_bottom + pane.scroll.viewport_rows; // herdr's own buffer
+      } catch { /* snapshot is only extra context */ }
+    }
+  }
+  return result;
+}
+
+/**
+ * Measurement 3 — server CPU over a 10 s window of `yes | head -c 2000000` in the terminal; the
+ * command is re-sent whenever the screen has been quiet 300 ms so the window stays busy. CPU is
+ * /proc/<pid>/stat utime+stime, as % of one core (100 ticks/s = 100%); longtask is the page's
+ * total long-task ms in the window (Firefox PerformanceObserver).
+ */
+async function cpuWindow(page, term, pids, tui, paneId, seconds = 10) {
+  const before = Object.fromEntries(Object.entries(pids).map(([name, pid]) => [name, pid != null ? cpuTicks(pid) : null]));
+  const line = "yes | head -c 2000000" + String.fromCharCode(13);
+  await page.eval(() => { window.__hv.arm(); window.__hv.longtaskReset(); });
+  const start = Date.now();
+  let sends = 0;
+  const send = async () => { await page.eval((l) => window.__hv.type(l), line); sends++; };
+  await send();
+  let readText = null, readChangedAt = Date.now();
+  while (Date.now() - start < seconds * 1000) {
+    await delay(200);
+    let quiet = false;
+    try { quiet = (await term.quiet(300)).quiet; } catch { break; }
+    if (paneId && quiet) {
+      try {
+        const plain = await readPanePlain(tui, paneId);
+        if (readText !== null && plain !== readText) readChangedAt = Date.now();
+        readText = plain;
+        quiet = Date.now() - readChangedAt >= 300;
+      } catch { quiet = false; }
+    }
+    if (quiet && seconds * 1000 - (Date.now() - start) > 1500) await send();
+  }
+  const elapsed = (Date.now() - start) / 1000;
+  const after = Object.fromEntries(Object.entries(pids).map(([name, pid]) => [name, pid != null ? cpuTicks(pid) : null]));
+  let longtask = null;
+  try { longtask = await page.eval(() => window.__hv.state.longtask); } catch { /* page gone */ }
+  const cpu = {};
+  for (const [name, pid] of Object.entries(pids)) {
+    if (pid == null) cpu[name] = { skipped: "pid unknown" };
+    else if (before[name] == null || after[name] == null) cpu[name] = { skipped: "/proc read failed" };
+    else cpu[name] = { pid, pctCore: Math.round(((after[name] - before[name]) / elapsed) * 10) / 10 };
+  }
+  return { windowMs: Math.round(elapsed * 1000), sends, cpu, longtaskMs: longtask == null ? null : Math.round(longtask) };
+}
+
+function stats(values) {
+  const v = values.filter((x) => x != null && isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const pick = (q) => v[Math.min(v.length - 1, Math.floor(q * v.length))];
+  return { n: v.length, p50: Math.round(pick(0.5) * 10) / 10, p95: Math.round(pick(0.95) * 10) / 10, max: Math.round(v[v.length - 1] * 10) / 10 };
+}
+
+const median = (values) => {
+  const v = values.filter((x) => x != null).sort((a, b) => a - b);
+  return v.length ? Math.round(v[Math.floor((v.length - 1) / 2)] * 10) / 10 : null;
+};
+
+async function fill(page, selector, text) {
+  await page.eval((selector, text) => {
+    const input = document.querySelector(selector);
+    Object.getOwnPropertyDescriptor(input.constructor.prototype, "value").set.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, selector, text);
+}
+
+/** The app menu opens asynchronously; retry so a slow frame cannot fail a round. */
+async function menu(page, trigger, label) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await page.textClick(trigger);
+      await page.until((label) => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === label), "menu open", 2000, label);
+      await page.textClick(label, '[role="menuitem"]');
+      return;
+    } catch (error) { lastError = error; await delay(300); }
+  }
+  throw lastError;
+}
+
+/** One round against a page: open, prepare the terminal, run the chosen phases, close. */
+async function measureRound(browser, target, run, tui, hcEnv, phases) {
+  const record = { round: target.round };
+  let page;
+  try {
+    page = await browser.page(target.url, { width: 1440, height: 900 });
+    await page.until(() => !!document.querySelector(".xterm-rows")?.textContent, "terminal", 20000);
+    const term = new PageTerm(page);
+    await term.install();
+    let paneId = null;
+    let scrollWatch = null;
+    if (target.create === "hc") {
+      // A real hc terminal from the UI, exactly like the real-browser test does.
+      const name = `perf-h-${Date.now()}`;
+      await menu(page, "Herdview menu", "New terminal or workspace…");
+      await page.eval(() => { const s = document.querySelector("dialog[open] select"); s.value = "hc"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+      await fill(page, 'dialog[open] input', name);
+      await page.textClick("Create");
+      await page.until(() => document.querySelector("main").textContent.includes("Live · interactive"), "hc attach readiness", 15000);
+      record.terminal = { name, address: null, closed: null };
+      for (let i = 0; i < 10 && record.terminal.address == null; i++) {
+        record.terminal.address = hcAddressByName(hcEnv, name);
+        if (record.terminal.address == null) await delay(300);
+      }
+    } else if (target.pane === "focused") {
+      // The workbench opens the focused fixture pane. The v1 brief's "pane containing tui" does not
+      // exist in this fixture (every pane is a bash shell), so the focused pane is used and recorded.
+      const snap = await tui.request("session.snapshot", {}).then((v) => v.snapshot ?? v);
+      const focusedTab = snap.tabs.find((t) => t.focused) ?? snap.tabs[0];
+      const pane = snap.panes.find((p) => p.focused) ?? snap.panes.find((p) => p.tab_id === focusedTab?.tab_id);
+      if (!pane) throw new Error("no pane in fixture snapshot");
+      paneId = pane.pane_id;
+      record.paneId = paneId;
+      record.paneTail = (await readPanePlain(tui, paneId)).split("\n").map((l) => l.trimEnd()).filter(Boolean).slice(-2);
+      scrollWatch = startScrollWatch(tui, paneId);
+    }
+    await term.waitQuiet(300, 20000); // let earlier output (or a leftover yes) drain first
+    if (phases.has("echo")) record.keyEcho = await keyEcho(page, term, run.meta.samples, tui, paneId, scrollWatch?.feed);
+    if (phases.has("throughput")) record.throughput = await throughput(page, term, tui, paneId);
+    if (phases.has("cpu")) record.cpu = await cpuWindow(page, term, target.serverPids, tui, paneId);
+    if (scrollWatch?.feed.lost) record.scrollWatchLost = scrollWatch.feed.lost;
+    scrollWatch?.stop();
+    record.pageErrors = page.err().slice(0, 5);
+    await term.waitQuiet(300, 20000); // never leave a running `yes | head` behind on a page close
+    if (target.create === "hc" && record.terminal?.address) {
+      // Close exactly the terminal this round created (hc kill = the app's terminal.kill RPC),
+      // then remove its finished record; nothing else is ever touched.
+      const address = record.terminal.address;
+      const killed = hcCli(hcEnv, ["kill", address, "--json"]);
+      const removed = hcCli(hcEnv, ["rm", address, "--json"]);
+      record.terminal.closed = killed.status === 0 && removed.status === 0;
+      record.terminal.stillListed = hcAddressByName(hcEnv, record.terminal.name) != null;
+    } else if (target.create === "hc") {
+      record.terminal.closed = "not-created (no address found; nothing closed)";
+    }
+  } catch (error) {
+    record.skipped = String(error.message ?? error);
+  } finally {
+    try { await page?.close(); } catch { /* page already gone */ }
+  }
+  return record;
+}
+
+/** Public pages share the local measurements but have no local server pid to read /proc on. */
+async function measurePublicRound(browser, url, label, round, samples, phases, paneLogin) {
+  const record = { round, label };
+  let page;
+  try {
+    page = await browser.page(url, { width: 1440, height: 900 });
+    if (paneLogin) {
+      await page.until(() => !!document.querySelector("#pass"), "operator login form", 15000);
+      await fill(page, "#pass", paneLogin);
+      await page.eval(() => { document.querySelector('button[type="submit"]').click(); });
+    }
+    await page.until(() => !!document.querySelector(".xterm-rows")?.textContent, "terminal", 20000);
+    const term = new PageTerm(page);
+    await term.install();
+    await term.waitQuiet(300, 15000);
+    if (phases.has("echo")) record.keyEcho = await keyEcho(page, term, samples, null, null, null);
+    if (phases.has("throughput")) record.throughput = await throughput(page, term, null, null);
+    record.cpu = { skipped: "remote server: /proc not accessible" };
+    await term.waitQuiet(300, 15000);
+  } catch (error) {
+    record.skipped = String(error.message ?? error);
+  } finally {
+    try { await page?.close(); } catch { /* page already gone */ }
+  }
+  return record;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const [buildArg, fixtureArg] = args.positional;
+  if (args.help || !buildArg || !fixtureArg) {
+    console.log("usage: node test/perf/terminal-perf.mjs <build-dir> <fixture-dir> [--out <dir>] [--only t,h,v] [--samples N] [--phases echo,throughput,cpu] [--public]");
+    process.exit(args.help ? 0 : 1);
+  }
+  const build = resolve(buildArg);
+  const fixture = resolve(fixtureArg);
+  const tuiSocketPath = join(fixture, "config/herdr/sessions/hv-e2e/herdr.sock");
+  const hcSocketPath = join(fixture, "hc.sock");
+  for (const path of [join(build, "index.html"), tuiSocketPath, hcSocketPath]) {
+    if (!statSync(path, { throwIfNoEntry: false })) throw new Error(`missing ${path}`);
+  }
+  const outDir = args.out ?? await mkdtemp("/tmp/hv-perf.");
+  if (args.out) mkdirSync(args.out, { recursive: true });
+  const hcEnv = {
+    PATH: process.env.PATH, HOME: join(fixture, "home"), XDG_CONFIG_HOME: join(fixture, "config"), XDG_DATA_HOME: join(fixture, "data"),
+    XDG_STATE_HOME: join(fixture, "state"), XDG_RUNTIME_DIR: join(fixture, "run"), HC_SOCKET: hcSocketPath, HC_SESSION: "herdview-fixture",
+  };
+  const run = { meta: { started: new Date().toISOString(), argv: process.argv.slice(2), build, fixture, samples: args.samples, rounds: ROUNDS, phases: [...args.phases], public: args.public }, setup: {}, targets: {} };
+  let browser, bridge, hcSpawned;
+
+  try {
+    // ttyd pid from `ss -ltnp` — only visible when the listener belongs to this user.
+    try {
+      const ss = execFileSync("ss", ["-ltnp"], { encoding: "utf8", timeout: 10000 }).split("\n").find((line) => line.includes(`:${TTYD_PORT} `));
+      const pid = Number(ss?.match(/pid=(\d+)/)?.[1] ?? 0) || null;
+      run.setup.ttyd = pid ? { pid } : { pid: null, note: "ss shows no pid for :7681 (root-owned listener); ttyd server CPU not measurable without root" };
+    } catch (error) { run.setup.ttyd = { pid: null, note: `ss failed: ${String(error.message ?? error)}` }; }
+
+    // The fixture's herdr server pid, found read-only (never signalled).
+    const herdr = findPids((cmd) => cmd.includes("herdr") && cmd.includes("--session hv-e2e") && cmd.includes("server"));
+    run.setup.herdr = herdr.length ? { pid: herdr[0].pid, cmd: herdr[0].cmd } : { pid: null, note: "no `herdr --session hv-e2e server` process found" };
+
+    // hc fixture: reuse a running one, else start it and remember the pid for cleanup.
+    const running = spawnSync("hc", ["server", "status", "--json"], { encoding: "utf8", env: hcEnv, timeout: 20000 });
+    let status = null;
+    try { status = JSON.parse(running.stdout); } catch { /* not running */ }
+    if (status?.pid && procAlive(status.pid)) {
+      run.setup.hc = { pid: status.pid, mode: "reused-already-running", live: status.live, version: status.version };
+    } else {
+      const started = spawnSync("hc", ["server", "start", "--json"], { encoding: "utf8", env: hcEnv, timeout: 30000 });
+      let boot = null;
+      try { boot = JSON.parse(started.stdout); } catch { /* poll status below */ }
+      for (let i = 0; i < 20 && !(boot?.pid && procAlive(boot.pid)); i++) {
+        await delay(500);
+        const again = spawnSync("hc", ["server", "status", "--json"], { encoding: "utf8", env: hcEnv, timeout: 20000 });
+        try { boot = JSON.parse(again.stdout); } catch { /* keep polling */ }
+      }
+      hcSpawned = boot?.pid && procAlive(boot.pid) ? boot.pid : null;
+      run.setup.hc = hcSpawned
+        ? { pid: hcSpawned, mode: "spawned-by-harness", live: boot.live, version: boot.version }
+        : { pid: null, mode: "start-failed", stderr: String(started.stderr ?? "").slice(0, 300) };
+    }
+
+    // Live hc terminals before anything runs — the close-what-I-created check compares against this.
+    run.setup.hcInventory = { before: (hcLiveTerminals(hcEnv) ?? []).map((t) => t.address) };
+
+    if (args.only.has("h") || args.only.has("v")) {
+      const core = buildCore({ hcSocketPath, tuiSocketPath });
+      bridge = createBridge({ core, dist: build, vendor: build, scope: "act", token: null, loopback: true });
+      bridge.server.listen(0, "127.0.0.1");
+      await once(bridge.server, "listening");
+      run.setup.bridge = { port: bridge.server.address().port, pid: process.pid };
+    }
+    const tui = new NdjsonClient(tuiSocketPath);
+    browser = await firefox();
+    run.meta.firefox = browser.ver;
+
+    const targets = [];
+    if (args.only.has("t")) targets.push({ key: "t", label: "T · ttyd local", round: 0, url: `http://127.0.0.1:${TTYD_PORT}/`, serverPids: { ttyd: run.setup.ttyd.pid } });
+    if (args.only.has("h")) targets.push({ key: "h", label: "H · Herdview hc attach local", round: 0, url: `http://127.0.0.1:${bridge.server.address().port}/`, serverPids: { hc: run.setup.hc.pid, bridge: process.pid }, create: "hc" });
+    if (args.only.has("v")) targets.push({ key: "v", label: "V · Herdview pane TUI mirror local", round: 0, url: `http://127.0.0.1:${bridge.server.address().port}/`, serverPids: { herdr: run.setup.herdr.pid, bridge: process.pid }, pane: "focused" });
+    for (const target of targets) {
+      run.targets[target.key] = { label: target.label, url: target.url, rounds: [] };
+      for (let round = 1; round <= ROUNDS; round++) {
+        target.round = round;
+        run.targets[target.key].rounds.push(await measureRound(browser, target, run, tui, hcEnv, args.phases));
+      }
+    }
+
+    if (args.public) {
+      // T public only when the page is not behind Cloudflare Access; H/V public through the
+      // operator endpoint with the password from HERDVIEW_PERF_PASSWORD_FILE (never logged).
+      const head = httpHead("https://terminal.phuongnb.io.vn/");
+      const blocked = head.status === 0 || (/^HTTP\/[\d.]+ 3\d\d/m.test(head.headers) && /cloudflareaccess|cf-access/i.test(head.headers));
+      run.targets["t-public"] = { label: "T · ttyd public", url: "https://terminal.phuongnb.io.vn/", rounds: [] };
+      if (blocked) run.targets["t-public"].rounds.push({ skipped: `Cloudflare Access in front of the public ttyd (HTTP ${head.status || "no answer"}); no login attempted` });
+      else for (let round = 1; round <= ROUNDS; round++) run.targets["t-public"].rounds.push(await measurePublicRound(browser, "https://terminal.phuongnb.io.vn/", "T · ttyd public", round, args.samples, args.phases, null));
+
+      const passwordFile = process.env.HERDVIEW_PERF_PASSWORD_FILE;
+      const headHv = httpHead("https://herdview.phuongnb.io.vn/");
+      const publicSkip = (reason) => { run.targets["h-public"] = { label: "H/V · herdview public (operator)", url: "https://herdview.phuongnb.io.vn/", rounds: [{ skipped: reason }] }; };
+      if (!passwordFile) publicSkip("HERDVIEW_PERF_PASSWORD_FILE not set; public H/V skipped");
+      else if (headHv.status !== 200) publicSkip(`public herdview answered HTTP ${headHv.status || "no answer"}`);
+      else {
+        const password = (await readFile(passwordFile, "utf8")).trim();
+        run.targets["h-public"] = { label: "H/V · herdview public (operator)", url: "https://herdview.phuongnb.io.vn/", rounds: [] };
+        for (let round = 1; round <= ROUNDS; round++) run.targets["h-public"].rounds.push(await measurePublicRound(browser, "https://herdview.phuongnb.io.vn/", "H/V · herdview public (operator)", round, args.samples, args.phases, password));
+      }
+    }
+
+    // The close-what-I-created check: the live set must be exactly what it was before the run.
+    run.setup.hcInventory.after = (hcLiveTerminals(hcEnv) ?? []).map((t) => t.address);
+    run.setup.hcInventory.leftovers = run.setup.hcInventory.after.filter((a) => !run.setup.hcInventory.before.includes(a));
+    run.setup.hcInventory.equal = run.setup.hcInventory.leftovers.length === 0;
+  } finally {
+    try { await browser?.close(); } catch { /* best effort */ }
+    try { bridge?.close(); } catch { /* best effort */ }
+    if (hcSpawned && procAlive(hcSpawned)) {
+      // Stop exactly the hc pid this harness started — never any other process.
+      try { process.kill(hcSpawned, "SIGTERM"); } catch { /* already gone */ }
+      for (let i = 0; i < 25 && procAlive(hcSpawned); i++) await delay(200);
+      if (procAlive(hcSpawned)) { try { process.kill(hcSpawned, "SIGKILL"); } catch { /* already gone */ } }
+      run.setup.hc.stopped = !procAlive(hcSpawned);
+    }
+    run.meta.finished = new Date().toISOString();
+    run.meta.durationMs = Date.now() - Date.parse(run.meta.started);
+    await writeFile(join(outDir, "raw.json"), JSON.stringify(run, null, 1) + "\n");
+    await writeFile(join(outDir, "summary.md"), summary(run));
+    writeFileSync("/tmp/hv-perf-last-path", outDir + "\n");
+  }
+  console.log(summary(run));
+  console.log(`raw: ${join(outDir, "raw.json")}`);
+  console.log(`summary: ${join(outDir, "summary.md")}`);
+}
+
+/** The summary table: Đối tượng | p50 | p95 | max | sentinel | CPU server % | longtask ms | số mẫu (+ stages, bytes, trước/sau). */
+function summary(run) {
+  const lines = [`# Herdview terminal perf v2 — ${run.meta.started}`, ""];
+  const cells = (parts) => `| ${parts.join(" | ")} |`;
+  /** Server CPU as "name pct, name pct" averaged over the rounds that measured it. */
+  const cpuText = (rounds) => Object.keys(rounds[0]?.cpu?.cpu ?? {})
+    .map((name) => {
+      const values = rounds.map((r) => r.cpu?.cpu?.[name]?.pctCore).filter((x) => x != null);
+      return values.length ? `${name} ${Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10}` : `${name} skipped`;
+    })
+    .join(", ");
+  lines.push(cells(["Đối tượng", "p50 phím→echo (t2−t0)", "p95", "max", "sentinel seq (ms)", "CPU server %", "longtask ms", "số mẫu"]));
+  lines.push(cells(["---", "---", "---", "---", "---", "---", "---", "---"]));
+  const stageLines = [];
+  for (const key of ["t", "h", "v", "t-public", "h-public"]) {
+    const target = run.targets[key];
+    if (!target) continue;
+    const rounds = (target.rounds ?? []).filter((r) => !r.skipped);
+    if (!rounds.length) { lines.push(cells([target.label, "—", "—", "—", "—", "—", "—", "0"])); continue; }
+    const echo = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.echoMs)));
+    const seq = median(rounds.map((r) => r.throughput?.sentinelMs));
+    const cpu = cpuText(rounds);
+    const longtask = median(rounds.map((r) => r.cpu?.longtaskMs));
+    lines.push(cells([target.label, echo ? `${echo.p50}` : "—", echo ? `${echo.p95}` : "—", echo ? `${echo.max}` : "—", seq ?? "—", cpu || (rounds[0]?.cpu?.skipped ?? "—"), longtask ?? "—", echo?.n ?? 0]));
+
+    // Stage medians per target.
+    const frames = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.frameMs)));
+    const reads = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.readMs)));
+    const scrolls = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.scrollMs)));
+    const stage = (name, values) => { const m = median(values); return m == null ? null : `· ${name} p50 ${m} ms`; };
+    const parts = [
+      stage("t3−t2 (khung sau t2)", rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.frameMs))),
+      stage("t_read−t0", rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.readMs))),
+      stage("t2−t_read", rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.lagMs))),
+    ].filter(Boolean);
+    if (scrolls) parts.push(`· t_scroll−t0 p50 ${scrolls.p50} ms (${scrolls.n} mẫu có pane.scroll_changed)`);
+    if (median(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.lagMs))) != null) parts.push("(mốc (a) lấy mẫu bằng poll 20 ms nên t2−t_read có thể âm)");
+    if (!parts.length) parts.push("—");
+    stageLines.push(`\n${target.label} — chặng: ${parts.join(" ")}${frames ? ` (p95 t3−t2 ${frames.p95})` : ""}.`);
+
+    // Sentinel + bytes detail.
+    const tp = rounds.filter((r) => r.throughput);
+    if (tp.length) {
+      const detail = [`sentinel ${median(tp.map((r) => r.throughput.sentinelMs))} ms (median)`];
+      const read = median(tp.map((r) => r.throughput.sentinelReadMs));
+      if (read != null) detail.push(`pane.read ${read} ms`);
+      detail.push(`yên tĩnh 300 ms ${median(tp.map((r) => r.throughput.settleMs))} ms`);
+      const bps = median(tp.map((r) => r.throughput.bytesPerSec));
+      if (bps != null) detail.push(`${bps} B/s (content ${tp[0].throughput.contentBytes} B)`);
+      const data = median(tp.map((r) => r.throughput.dataBytes));
+      if (data != null) detail.push(`đo được ${data} B attach · ${median(tp.map((r) => r.throughput.wireBytes))} B wire · ${median(tp.map((r) => r.throughput.frames))} frame`);
+      const back = median(tp.map((r) => r.throughput.scrollbackRows));
+      detail.push(`${median(tp.map((r) => r.throughput.domRows))} hàng DOM${back != null ? ` · ~${back} hàng scrollback` : ""}`);
+      stageLines.push(`\n${target.label} — seq 20000: ${detail.join(" · ")}.`);
+    }
+  }
+  lines.push(...stageLines);
+
+  // Trước/sau against the v1 baseline (same definitions: echo p50/p95, quiet-300 settle, CPU).
+  lines.push("", "## Trước/sau (v1 → v2)", "");
+  lines.push(cells(["Đối tượng", "p50 trước→sau", "p95 trước→sau", "yên tĩnh trước→sau (ms)", "CPU trước→sau"]));
+  lines.push(cells(["---", "---", "---", "---", "---"]));
+  for (const key of ["t", "h", "v"]) {
+    const target = run.targets[key];
+    const before = BASELINE_V1[key];
+    if (!target) continue;
+    const rounds = (target.rounds ?? []).filter((r) => !r.skipped);
+    if (!rounds.length) { lines.push(cells([target.label, "—", "—", "—", "—"])); continue; }
+    const echo = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.echoMs)));
+    const settle = median(rounds.map((r) => r.throughput?.settleMs));
+    const cpu = cpuText(rounds) || "—";
+    const reads = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.readMs)));
+    lines.push(cells([
+      target.label,
+      `${before.p50} → ${echo ? echo.p50 : "—"}${key === "v" && reads ? ` (pane.read ${before.readP50} → ${reads.p50})` : ""}`,
+      `${before.p95} → ${echo ? echo.p95 : "—"}`,
+      `${before.settle} → ${settle ?? "—"}`,
+      `${before.cpu} → ${cpu}`,
+    ]));
+  }
+  lines.push("", `- Trước: ${BASELINE_V1.note}; sau: lần chạy này (Pump.push đã flush ngay khi idle — adapter/core.ts, không phải harness đổi).`);
+
+  lines.push("");
+  for (const target of Object.values(run.targets)) {
+    for (const r of target.rounds ?? []) {
+      if (r.skipped) lines.push(`- skipped ${target.label} vòng ${r.round ?? ""}: ${r.skipped}`);
+      for (const s of r.keyEcho ?? []) if (s.skipped) lines.push(`- ${target.label} vòng ${r.round} mẫu ${s.i}: ${s.skipped}`);
+      if (r.throughput?.sentinelTimeout) lines.push(`- ${target.label} vòng ${r.round}: sentinel không hiện trong 30 s.`);
+      if (r.terminal && r.terminal.closed !== true && r.terminal.closed != null) lines.push(`- ${target.label} vòng ${r.round}: hc terminal ${r.terminal.name} chưa đóng được (${r.terminal.closed}).`);
+      if (r.scrollWatchLost) lines.push(`- ${target.label} vòng ${r.round}: mất subscription pane.scroll_changed: ${r.scrollWatchLost}`);
+    }
+  }
+  if (run.setup.ttyd?.note) lines.push(`- CPU ttyd: ${run.setup.ttyd.note}`);
+  if (run.setup.hc) lines.push(`- hc fixture: ${run.setup.hc.mode} (pid ${run.setup.hc.pid}${run.setup.hc.stopped ? ", harness đã dừng" : ""}).`);
+  if (run.setup.hcInventory) lines.push(`- hc terminal live trước/sau: ${run.setup.hcInventory.before.length}/${run.setup.hcInventory.after?.length ?? "?"}${run.setup.hcInventory.equal ? " (bằng nhau)" : ` — leftover: ${run.setup.hcInventory.leftovers?.join(", ")}`}.`);
+  if (run.setup.herdr?.pid) lines.push(`- herdr fixture pid ${run.setup.herdr.pid} (để nguyên).`);
+  lines.push(`- Chạy ${Math.round((run.meta.durationMs ?? 0) / 1000)} s · ${run.meta.samples} mẫu phím→echo/vòng · ${run.meta.rounds} vòng/đối tượng · phases: ${run.meta.phases.join(",")}.`);
+  return lines.join("\n") + "\n";
+}
+
+// A ceiling so a wedged page can never hang the harness (results already written go to outDir).
+const watchdog = setTimeout(() => { console.error("watchdog: harness quá lâu, thoát (kết quả một phần nếu có)"); process.exit(2); }, 600_000);
+watchdog.unref();
+main().catch((error) => { console.error(error); process.exit(1); });

@@ -1,0 +1,15 @@
+{
+  "name": "animated-gradient-text-demo-2",
+  "title": "Animated Gradient Text Demo 2",
+  "description": "Second example showing text with animated gradient backgrounds.",
+  "registryDependencies": [
+    "@magicui/animated-gradient-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-gradient-text-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

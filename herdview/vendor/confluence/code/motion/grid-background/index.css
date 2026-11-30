@@ -1,0 +1,71 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+@property --ui-gb-r {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.ui-gb {
+  @apply [--ui-gb-color:rgba(0,_0,_0,_0.07)];
+  @apply [--ui-gb-ease:cubic-bezier(0.22,_1,_0.36,_1)];
+  @apply [position:relative];
+  @apply [isolation:isolate];
+  @apply [overflow:hidden];
+}
+.ui-gb-grid {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [z-index:0];
+  @apply [pointer-events:none];
+  @apply [-webkit-mask-image:radial-gradient(ellipse_at_center,_#000_20%,_transparent_var(--ui-gb-fade))];
+  @apply [mask-image:radial-gradient(ellipse_at_center,_#000_20%,_transparent_var(--ui-gb-fade))];
+}
+.ui-gb-reveal {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [overflow:hidden];
+}
+.ui-gb[data-reveal] .ui-gb-reveal {
+  @apply [--ui-gb-r:0%];
+  @apply [-webkit-mask-image:radial-gradient(circle_farthest-corner_at_center,_#000_var(--ui-gb-r),_transparent_calc(var(--ui-gb-r)_+_12%))];
+  @apply [mask-image:radial-gradient(circle_farthest-corner_at_center,_#000_var(--ui-gb-r),_transparent_calc(var(--ui-gb-r)_+_12%))];
+}
+.ui-gb[data-reveal][data-shown] .ui-gb-reveal {
+  @apply [animation:ui-gb-reveal_1.6s_var(--ui-gb-ease)_forwards];
+}
+.ui-gb-lines {
+  @apply [position:absolute];
+  @apply [inset:calc(var(--ui-gb-size)_*_-1)];
+  @apply [background-image:linear-gradient(to_right,_var(--ui-gb-line,_var(--ui-gb-color))_1px,_transparent_1px),_linear-gradient(to_bottom,_var(--ui-gb-line,_var(--ui-gb-color))_1px,_transparent_1px)];
+  @apply [background-size:var(--ui-gb-size)_var(--ui-gb-size)];
+  @apply [animation:ui-gb-drift_var(--ui-gb-speed)_linear_infinite];
+}
+.ui-gb[data-static] .ui-gb-lines {
+  @apply [animation:none];
+}
+
+.ui-gb-content {
+  @apply [position:relative];
+  @apply [z-index:1];
+  @apply [height:100%];
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-gb-lines { @apply [animation:none]; }
+  .ui-gb[data-reveal] .ui-gb-reveal { @apply [-webkit-mask-image:none]; @apply [mask-image:none]; @apply [animation:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-gb {
+  @apply [--ui-gb-color:rgba(255,_255,_255,_0.07)];
+}
+@theme static {
+
+@keyframes ui-gb-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--ui-gb-dx), var(--ui-gb-dy), 0); }
+}
+@keyframes ui-gb-reveal {
+  from { --ui-gb-r: 0%; }
+  to { --ui-gb-r: 100%; }
+}
+}
+

@@ -1,0 +1,15 @@
+{
+  "name": "icon-cloud-demo",
+  "title": "Icon Cloud Demo",
+  "description": "Example showing an interactive 3D icon cloud.",
+  "registryDependencies": [
+    "@magicui/icon-cloud"
+  ],
+  "files": [
+    {
+      "path": "registry/example/icon-cloud-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "backlight-svg-demo",
+  "description": "An example of the backlight component with SVGs.",
+  "registryDependencies": [
+    "@magicui/backlight"
+  ],
+  "files": [
+    {
+      "path": "registry/example/backlight-svg-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "glare-hover",
+  "title": "Glare Hover",
+  "description": "A diagonal glare on hover using a ::before gradient and CSS variables (angle, size, duration, color).",
+  "files": [
+    {
+      "path": "registry/magicui/glare-hover.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

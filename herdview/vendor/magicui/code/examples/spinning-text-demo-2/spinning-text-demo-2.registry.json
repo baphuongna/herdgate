@@ -1,0 +1,15 @@
+{
+  "name": "spinning-text-demo-2",
+  "title": "Spinning Text Demo 2",
+  "description": "Example showing spinning text animation.",
+  "registryDependencies": [
+    "@magicui/spinning-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/spinning-text-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

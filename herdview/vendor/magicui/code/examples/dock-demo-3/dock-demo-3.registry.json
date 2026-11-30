@@ -1,0 +1,15 @@
+{
+  "name": "dock-demo-3",
+  "title": "Dock Demo 3",
+  "description": "Third example showing a MacOS-style dock implementation.",
+  "registryDependencies": [
+    "@magicui/dock"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dock-demo-3.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

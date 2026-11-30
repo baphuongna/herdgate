@@ -1,0 +1,233 @@
+# NOT-OBTAINED — Aceternity (Pro / trả phí / cần auth)
+
+Không tạo tài khoản, không trả tiền, không lấy token. Chỉ TÊN + URL (từ sitemap công khai
+và từ gợi ý cài đặt của trang). Tổng: 220.
+
+- burn-carousel — https://ui.aceternity.com/interactions/burn-carousel — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- compare-slider — https://ui.aceternity.com/interactions/compare-slider — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- direction-aware-selection — https://ui.aceternity.com/interactions/direction-aware-selection — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- disintegrating-gallery — https://ui.aceternity.com/interactions/disintegrating-gallery — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- fluid-notch — https://ui.aceternity.com/interactions/fluid-notch — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- gooey-waitlist — https://ui.aceternity.com/interactions/gooey-waitlist — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- gravity-trail — https://ui.aceternity.com/interactions/gravity-trail — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- grid-zoom-image — https://ui.aceternity.com/interactions/grid-zoom-image — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- hover-image-links — https://ui.aceternity.com/interactions/hover-image-links — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- image-particles — https://ui.aceternity.com/interactions/image-particles — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- image-wave — https://ui.aceternity.com/interactions/image-wave — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- infinite-card-grid — https://ui.aceternity.com/interactions/infinite-card-grid — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- liquid-carousel — https://ui.aceternity.com/interactions/liquid-carousel — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- matrix-trail — https://ui.aceternity.com/interactions/matrix-trail — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- paper-plane-globe — https://ui.aceternity.com/interactions/paper-plane-globe — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- paper-plane-send — https://ui.aceternity.com/interactions/paper-plane-send — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- pixel-prompt-button — https://ui.aceternity.com/interactions/pixel-prompt-button — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- preview-slider — https://ui.aceternity.com/interactions/preview-slider — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- speed-counter — https://ui.aceternity.com/interactions/speed-counter — Pro: trang interactions — trang ghi rõ cần Aceternity Pro registry + ACETERNITY_PRO_TOKEN
+- backgrounds/background-grid-with-dots — https://ui.aceternity.com/blocks/backgrounds/background-grid-with-dots — Pro: trang blocks không có code công khai
+- backgrounds/background-grid-with-dots-and-animations — https://ui.aceternity.com/blocks/backgrounds/background-grid-with-dots-and-animations — Pro: trang blocks không có code công khai
+- backgrounds/background-with-dots — https://ui.aceternity.com/blocks/backgrounds/background-with-dots — Pro: trang blocks không có code công khai
+- backgrounds/background-with-dots-masked — https://ui.aceternity.com/blocks/backgrounds/background-with-dots-masked — Pro: trang blocks không có code công khai
+- backgrounds/background-with-dots-masked-vertical — https://ui.aceternity.com/blocks/backgrounds/background-with-dots-masked-vertical — Pro: trang blocks không có code công khai
+- backgrounds/background-with-full-video — https://ui.aceternity.com/blocks/backgrounds/background-with-full-video — Pro: trang blocks không có code công khai
+- backgrounds/background-with-lines — https://ui.aceternity.com/blocks/backgrounds/background-with-lines — Pro: trang blocks không có code công khai
+- backgrounds/background-with-noise-grid — https://ui.aceternity.com/blocks/backgrounds/background-with-noise-grid — Pro: trang blocks không có code công khai
+- backgrounds/background-with-shooting-stars — https://ui.aceternity.com/blocks/backgrounds/background-with-shooting-stars — Pro: trang blocks không có code công khai
+- backgrounds/background-with-skewed-lines — https://ui.aceternity.com/blocks/backgrounds/background-with-skewed-lines — Pro: trang blocks không có code công khai
+- backgrounds/background-with-skewed-rectangles — https://ui.aceternity.com/blocks/backgrounds/background-with-skewed-rectangles — Pro: trang blocks không có code công khai
+- bento-grids/bento-grid-illustrations — https://ui.aceternity.com/blocks/bento-grids/bento-grid-illustrations — Pro: trang blocks không có code công khai
+- bento-grids/bento-grid-with-skeletons — https://ui.aceternity.com/blocks/bento-grids/bento-grid-with-skeletons — Pro: trang blocks không có code công khai
+- bento-grids/feature-grid-with-illustrations-and-bento — https://ui.aceternity.com/blocks/bento-grids/feature-grid-with-illustrations-and-bento — Pro: trang blocks không có code công khai
+- bento-grids/masonry-bento-grid-with-images — https://ui.aceternity.com/blocks/bento-grids/masonry-bento-grid-with-images — Pro: trang blocks không có code công khai
+- bento-grids/symmetric-bento-grid — https://ui.aceternity.com/blocks/bento-grids/symmetric-bento-grid — Pro: trang blocks không có code công khai
+- bento-grids/three-column-bento-grid — https://ui.aceternity.com/blocks/bento-grids/three-column-bento-grid — Pro: trang blocks không có code công khai
+- bento-grids/three-column-with-images — https://ui.aceternity.com/blocks/bento-grids/three-column-with-images — Pro: trang blocks không có code công khai
+- blog-content-sections/blog-content-centered — https://ui.aceternity.com/blocks/blog-content-sections/blog-content-centered — Pro: trang blocks không có code công khai
+- blog-content-sections/blog-content-with-toc — https://ui.aceternity.com/blocks/blog-content-sections/blog-content-with-toc — Pro: trang blocks không có code công khai
+- blog-sections/blog-with-categories — https://ui.aceternity.com/blocks/blog-sections/blog-with-categories — Pro: trang blocks không có code công khai
+- blog-sections/blog-with-search — https://ui.aceternity.com/blocks/blog-sections/blog-with-search — Pro: trang blocks không có code công khai
+- blog-sections/blog-with-search-magazine — https://ui.aceternity.com/blocks/blog-sections/blog-with-search-magazine — Pro: trang blocks không có code công khai
+- blog-sections/simple-blog-with-grid — https://ui.aceternity.com/blocks/blog-sections/simple-blog-with-grid — Pro: trang blocks không có code công khai
+- cards/background-overlay-card — https://ui.aceternity.com/blocks/cards/background-overlay-card — Pro: trang blocks không có code công khai
+- cards/content-card — https://ui.aceternity.com/blocks/cards/content-card — Pro: trang blocks không có code công khai
+- cards/expandable-card-on-click — https://ui.aceternity.com/blocks/cards/expandable-card-on-click — Pro: trang blocks không có code công khai
+- cards/feature-block-animated-card — https://ui.aceternity.com/blocks/cards/feature-block-animated-card — Pro: trang blocks không có code công khai
+- contact-sections/contact-form-grid-with-details — https://ui.aceternity.com/blocks/contact-sections/contact-form-grid-with-details — Pro: trang blocks không có code công khai
+- contact-sections/contact-section-with-shader — https://ui.aceternity.com/blocks/contact-sections/contact-section-with-shader — Pro: trang blocks không có code công khai
+- contact-sections/contact-with-dither-image — https://ui.aceternity.com/blocks/contact-sections/contact-with-dither-image — Pro: trang blocks không có code công khai
+- contact-sections/simple-centered-contact-form — https://ui.aceternity.com/blocks/contact-sections/simple-centered-contact-form — Pro: trang blocks không có code công khai
+- cta-sections/cta-centered-masonry-gallery — https://ui.aceternity.com/blocks/cta-sections/cta-centered-masonry-gallery — Pro: trang blocks không có code công khai
+- cta-sections/cta-with-background-noise — https://ui.aceternity.com/blocks/cta-sections/cta-with-background-noise — Pro: trang blocks không có code công khai
+- cta-sections/cta-with-centered-text — https://ui.aceternity.com/blocks/cta-sections/cta-with-centered-text — Pro: trang blocks không có code công khai
+- cta-sections/cta-with-dashed-grid-lines — https://ui.aceternity.com/blocks/cta-sections/cta-with-dashed-grid-lines — Pro: trang blocks không có code công khai
+- cta-sections/cta-with-masonry-images — https://ui.aceternity.com/blocks/cta-sections/cta-with-masonry-images — Pro: trang blocks không có code công khai
+- cta-sections/cta-with-right-gradient-and-animation — https://ui.aceternity.com/blocks/cta-sections/cta-with-right-gradient-and-animation — Pro: trang blocks không có code công khai
+- cta-sections/simple-cta-with-images — https://ui.aceternity.com/blocks/cta-sections/simple-cta-with-images — Pro: trang blocks không có code công khai
+- empty-states/empty-state-vertical-grid — https://ui.aceternity.com/blocks/empty-states/empty-state-vertical-grid — Pro: trang blocks không có code công khai
+- empty-states/empty-state-with-cards — https://ui.aceternity.com/blocks/empty-states/empty-state-with-cards — Pro: trang blocks không có code công khai
+- empty-states/empty-state-with-draggable-cards — https://ui.aceternity.com/blocks/empty-states/empty-state-with-draggable-cards — Pro: trang blocks không có code công khai
+- empty-states/empty-state-with-pictures — https://ui.aceternity.com/blocks/empty-states/empty-state-with-pictures — Pro: trang blocks không có code công khai
+- empty-states/empty-state-with-stacked-cards — https://ui.aceternity.com/blocks/empty-states/empty-state-with-stacked-cards — Pro: trang blocks không có code công khai
+- faqs/faqs-with-dashed-lines — https://ui.aceternity.com/blocks/faqs/faqs-with-dashed-lines — Pro: trang blocks không có code công khai
+- faqs/faqs-with-grid — https://ui.aceternity.com/blocks/faqs/faqs-with-grid — Pro: trang blocks không có code công khai
+- faqs/frequently-asked-questions-with-accordion — https://ui.aceternity.com/blocks/faqs/frequently-asked-questions-with-accordion — Pro: trang blocks không có code công khai
+- faqs/simple-faqs-with-background — https://ui.aceternity.com/blocks/faqs/simple-faqs-with-background — Pro: trang blocks không có code công khai
+- feature-sections/bento-grid — https://ui.aceternity.com/blocks/feature-sections/bento-grid — Pro: trang blocks không có code công khai
+- feature-sections/dither-features — https://ui.aceternity.com/blocks/feature-sections/dither-features — Pro: trang blocks không có code công khai
+- feature-sections/feature-grid-with-minimal-illustrations — https://ui.aceternity.com/blocks/feature-sections/feature-grid-with-minimal-illustrations — Pro: trang blocks không có code công khai
+- feature-sections/feature-grid-with-motion-and-tabs — https://ui.aceternity.com/blocks/feature-sections/feature-grid-with-motion-and-tabs — Pro: trang blocks không có code công khai
+- feature-sections/feature-section-bento-skeletons — https://ui.aceternity.com/blocks/feature-sections/feature-section-bento-skeletons — Pro: trang blocks không có code công khai
+- feature-sections/feature-section-with-centered-skeleton — https://ui.aceternity.com/blocks/feature-sections/feature-section-with-centered-skeleton — Pro: trang blocks không có code công khai
+- feature-sections/feature-section-with-horizontal-skeletons — https://ui.aceternity.com/blocks/feature-sections/feature-section-with-horizontal-skeletons — Pro: trang blocks không có code công khai
+- feature-sections/feature-section-with-terminal — https://ui.aceternity.com/blocks/feature-sections/feature-section-with-terminal — Pro: trang blocks không có code công khai
+- feature-sections/feature-section-with-vertical-grids — https://ui.aceternity.com/blocks/feature-sections/feature-section-with-vertical-grids — Pro: trang blocks không có code công khai
+- feature-sections/feature-with-inline-icons — https://ui.aceternity.com/blocks/feature-sections/feature-with-inline-icons — Pro: trang blocks không có code công khai
+- feature-sections/features-grid-with-large-skeletons — https://ui.aceternity.com/blocks/feature-sections/features-grid-with-large-skeletons — Pro: trang blocks không có code công khai
+- feature-sections/features-section-with-skeletons — https://ui.aceternity.com/blocks/feature-sections/features-section-with-skeletons — Pro: trang blocks không có code công khai
+- feature-sections/features-with-accordion-and-image — https://ui.aceternity.com/blocks/feature-sections/features-with-accordion-and-image — Pro: trang blocks không có code công khai
+- feature-sections/features-with-hover-and-text-animation — https://ui.aceternity.com/blocks/feature-sections/features-with-hover-and-text-animation — Pro: trang blocks không có code công khai
+- feature-sections/features-with-isometric-blocks — https://ui.aceternity.com/blocks/feature-sections/features-with-isometric-blocks — Pro: trang blocks không có code công khai
+- feature-sections/features-with-square-edges — https://ui.aceternity.com/blocks/feature-sections/features-with-square-edges — Pro: trang blocks không có code công khai
+- feature-sections/features-with-stacked-isometric-boxes — https://ui.aceternity.com/blocks/feature-sections/features-with-stacked-isometric-boxes — Pro: trang blocks không có code công khai
+- feature-sections/features-with-sticky-scroll — https://ui.aceternity.com/blocks/feature-sections/features-with-sticky-scroll — Pro: trang blocks không có code công khai
+- feature-sections/multi-illustration-bento — https://ui.aceternity.com/blocks/feature-sections/multi-illustration-bento — Pro: trang blocks không có code công khai
+- feature-sections/multi-level-features-with-illustrations — https://ui.aceternity.com/blocks/feature-sections/multi-level-features-with-illustrations — Pro: trang blocks không có code công khai
+- feature-sections/multicolored-features — https://ui.aceternity.com/blocks/feature-sections/multicolored-features — Pro: trang blocks không có code công khai
+- feature-sections/simple-with-card-gradient — https://ui.aceternity.com/blocks/feature-sections/simple-with-card-gradient — Pro: trang blocks không có code công khai
+- feature-sections/simple-with-hover-effects — https://ui.aceternity.com/blocks/feature-sections/simple-with-hover-effects — Pro: trang blocks không có code công khai
+- feature-sections/three-column-features-with-image — https://ui.aceternity.com/blocks/feature-sections/three-column-features-with-image — Pro: trang blocks không có code công khai
+- footers/centered-with-logo — https://ui.aceternity.com/blocks/footers/centered-with-logo — Pro: trang blocks không có code công khai
+- footers/footer-with-big-text — https://ui.aceternity.com/blocks/footers/footer-with-big-text — Pro: trang blocks không có code công khai
+- footers/huge-footer-with-grid — https://ui.aceternity.com/blocks/footers/huge-footer-with-grid — Pro: trang blocks không có code công khai
+- footers/simple-footer-with-four-grids — https://ui.aceternity.com/blocks/footers/simple-footer-with-four-grids — Pro: trang blocks không có code công khai
+- hero-sections/centered-around-testimonials — https://ui.aceternity.com/blocks/hero-sections/centered-around-testimonials — Pro: trang blocks không có code công khai
+- hero-sections/full-background-image-with-text — https://ui.aceternity.com/blocks/hero-sections/full-background-image-with-text — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-beams-and-grid — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-beams-and-grid — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-dither-background — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-dither-background — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-flickering-lights — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-flickering-lights — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-hub — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-hub — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-images-grid-and-navbar — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-images-grid-and-navbar — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-infinite-scroll-cards — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-infinite-scroll-cards — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-mesh-gradient — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-mesh-gradient — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-mousemove — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-mousemove — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-multi-color-background — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-multi-color-background — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-noise-background — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-noise-background — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-shadow-and-scales — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-shadow-and-scales — Pro: trang blocks không có code công khai
+- hero-sections/hero-section-with-tabs — https://ui.aceternity.com/blocks/hero-sections/hero-section-with-tabs — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-background-and-navbar — https://ui.aceternity.com/blocks/hero-sections/hero-with-background-and-navbar — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-centered-image — https://ui.aceternity.com/blocks/hero-sections/hero-with-centered-image — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-chat-input — https://ui.aceternity.com/blocks/hero-sections/hero-with-chat-input — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-dither-shader — https://ui.aceternity.com/blocks/hero-sections/hero-with-dither-shader — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-fluid-gradient-and-planner — https://ui.aceternity.com/blocks/hero-sections/hero-with-fluid-gradient-and-planner — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-framed-image-and-logos — https://ui.aceternity.com/blocks/hero-sections/hero-with-framed-image-and-logos — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-generated-prompt — https://ui.aceternity.com/blocks/hero-sections/hero-with-generated-prompt — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-image-and-scales — https://ui.aceternity.com/blocks/hero-sections/hero-with-image-and-scales — Pro: trang blocks không có code công khai
+- hero-sections/hero-with-logo-ticker-and-workspace — https://ui.aceternity.com/blocks/hero-sections/hero-with-logo-ticker-and-workspace — Pro: trang blocks không có code công khai
+- hero-sections/minimal-hero-section-with-parallax-images — https://ui.aceternity.com/blocks/hero-sections/minimal-hero-section-with-parallax-images — Pro: trang blocks không có code công khai
+- hero-sections/minimal-hero-with-huge-interactions — https://ui.aceternity.com/blocks/hero-sections/minimal-hero-with-huge-interactions — Pro: trang blocks không có code công khai
+- hero-sections/modern-hero-with-gradients — https://ui.aceternity.com/blocks/hero-sections/modern-hero-with-gradients — Pro: trang blocks không có code công khai
+- hero-sections/morphing-hero-section — https://ui.aceternity.com/blocks/hero-sections/morphing-hero-section — Pro: trang blocks không có code công khai
+- hero-sections/playful-hero-section — https://ui.aceternity.com/blocks/hero-sections/playful-hero-section — Pro: trang blocks không có code công khai
+- hero-sections/two-column-with-image — https://ui.aceternity.com/blocks/hero-sections/two-column-with-image — Pro: trang blocks không có code công khai
+- illustrations/animated-beam-path-illustration — https://ui.aceternity.com/blocks/illustrations/animated-beam-path-illustration — Pro: trang blocks không có code công khai
+- illustrations/box-illustration — https://ui.aceternity.com/blocks/illustrations/box-illustration — Pro: trang blocks không có code công khai
+- illustrations/chat-conversation — https://ui.aceternity.com/blocks/illustrations/chat-conversation — Pro: trang blocks không có code công khai
+- illustrations/collaborative-cursors — https://ui.aceternity.com/blocks/illustrations/collaborative-cursors — Pro: trang blocks không có code công khai
+- illustrations/draggable-cards — https://ui.aceternity.com/blocks/illustrations/draggable-cards — Pro: trang blocks không có code công khai
+- illustrations/dynamic-island — https://ui.aceternity.com/blocks/illustrations/dynamic-island — Pro: trang blocks không có code công khai
+- illustrations/flipping-images-with-bar — https://ui.aceternity.com/blocks/illustrations/flipping-images-with-bar — Pro: trang blocks không có code công khai
+- illustrations/folder-with-files — https://ui.aceternity.com/blocks/illustrations/folder-with-files — Pro: trang blocks không có code công khai
+- illustrations/inline-icon-illustration — https://ui.aceternity.com/blocks/illustrations/inline-icon-illustration — Pro: trang blocks không có code công khai
+- illustrations/ipad-illustration — https://ui.aceternity.com/blocks/illustrations/ipad-illustration — Pro: trang blocks không có code công khai
+- illustrations/iphone-illustration — https://ui.aceternity.com/blocks/illustrations/iphone-illustration — Pro: trang blocks không có code công khai
+- illustrations/isometric-box — https://ui.aceternity.com/blocks/illustrations/isometric-box — Pro: trang blocks không có code công khai
+- illustrations/keyboard-illustration — https://ui.aceternity.com/blocks/illustrations/keyboard-illustration — Pro: trang blocks không có code công khai
+- illustrations/macbook-illustration — https://ui.aceternity.com/blocks/illustrations/macbook-illustration — Pro: trang blocks không có code công khai
+- illustrations/macbook-illustration-with-icons — https://ui.aceternity.com/blocks/illustrations/macbook-illustration-with-icons — Pro: trang blocks không có code công khai
+- illustrations/meeting-illustration — https://ui.aceternity.com/blocks/illustrations/meeting-illustration — Pro: trang blocks không có code công khai
+- illustrations/rotating-tabs-with-text — https://ui.aceternity.com/blocks/illustrations/rotating-tabs-with-text — Pro: trang blocks không có code công khai
+- illustrations/slider-illustration — https://ui.aceternity.com/blocks/illustrations/slider-illustration — Pro: trang blocks không có code công khai
+- illustrations/testimonials-hover-illustration — https://ui.aceternity.com/blocks/illustrations/testimonials-hover-illustration — Pro: trang blocks không có code công khai
+- illustrations/text-highlight-illustration — https://ui.aceternity.com/blocks/illustrations/text-highlight-illustration — Pro: trang blocks không có code công khai
+- illustrations/uptime-status-illustration — https://ui.aceternity.com/blocks/illustrations/uptime-status-illustration — Pro: trang blocks không có code công khai
+- illustrations/world-map-illustration — https://ui.aceternity.com/blocks/illustrations/world-map-illustration — Pro: trang blocks không có code công khai
+- login-and-signup-sections/login-form-with-gradient — https://ui.aceternity.com/blocks/login-and-signup-sections/login-form-with-gradient — Pro: trang blocks không có code công khai
+- login-and-signup-sections/login-signup-minimal — https://ui.aceternity.com/blocks/login-and-signup-sections/login-signup-minimal — Pro: trang blocks không có code công khai
+- login-and-signup-sections/login-with-socials-and-email — https://ui.aceternity.com/blocks/login-and-signup-sections/login-with-socials-and-email — Pro: trang blocks không có code công khai
+- login-and-signup-sections/premium-auth-split — https://ui.aceternity.com/blocks/login-and-signup-sections/premium-auth-split — Pro: trang blocks không có code công khai
+- login-and-signup-sections/registration-form-with-images — https://ui.aceternity.com/blocks/login-and-signup-sections/registration-form-with-images — Pro: trang blocks không có code công khai
+- login-and-signup-sections/signup-with-guide-lines — https://ui.aceternity.com/blocks/login-and-signup-sections/signup-with-guide-lines — Pro: trang blocks không có code công khai
+- login-and-signup-sections/simple-login-with-grid-lines — https://ui.aceternity.com/blocks/login-and-signup-sections/simple-login-with-grid-lines — Pro: trang blocks không có code công khai
+- logo-clouds/logo-cloud-marquee — https://ui.aceternity.com/blocks/logo-clouds/logo-cloud-marquee — Pro: trang blocks không có code công khai
+- logo-clouds/logo-cloud-multiple-rows — https://ui.aceternity.com/blocks/logo-clouds/logo-cloud-multiple-rows — Pro: trang blocks không có code công khai
+- logo-clouds/logo-cloud-with-blur-animation — https://ui.aceternity.com/blocks/logo-clouds/logo-cloud-with-blur-animation — Pro: trang blocks không có code công khai
+- logo-clouds/logo-cloud-with-swap-animation — https://ui.aceternity.com/blocks/logo-clouds/logo-cloud-with-swap-animation — Pro: trang blocks không có code công khai
+- logo-clouds/logos-with-blur-flip — https://ui.aceternity.com/blocks/logo-clouds/logos-with-blur-flip — Pro: trang blocks không có code công khai
+- logo-clouds/single-row-logo-cloud — https://ui.aceternity.com/blocks/logo-clouds/single-row-logo-cloud — Pro: trang blocks không có code công khai
+- logo-clouds/spotlight-logo-cloud — https://ui.aceternity.com/blocks/logo-clouds/spotlight-logo-cloud — Pro: trang blocks không có code công khai
+- navbars/navbar-classic — https://ui.aceternity.com/blocks/navbars/navbar-classic — Pro: trang blocks không có code công khai
+- navbars/navbar-dark-shadow — https://ui.aceternity.com/blocks/navbars/navbar-dark-shadow — Pro: trang blocks không có code công khai
+- navbars/navbar-mega — https://ui.aceternity.com/blocks/navbars/navbar-mega — Pro: trang blocks không có code công khai
+- navbars/navbar-pill — https://ui.aceternity.com/blocks/navbars/navbar-pill — Pro: trang blocks không có code công khai
+- navbars/navbar-underline — https://ui.aceternity.com/blocks/navbars/navbar-underline — Pro: trang blocks không có code công khai
+- navbars/navbar-with-children — https://ui.aceternity.com/blocks/navbars/navbar-with-children — Pro: trang blocks không có code công khai
+- navbars/simple-navbar-with-hover-effects — https://ui.aceternity.com/blocks/navbars/simple-navbar-with-hover-effects — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-minimal — https://ui.aceternity.com/blocks/pricing-sections/pricing-minimal — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-page-with-featured-and-enterprise — https://ui.aceternity.com/blocks/pricing-sections/pricing-page-with-featured-and-enterprise — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-with-header-and-icons — https://ui.aceternity.com/blocks/pricing-sections/pricing-with-header-and-icons — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-with-icons — https://ui.aceternity.com/blocks/pricing-sections/pricing-with-icons — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-with-switch — https://ui.aceternity.com/blocks/pricing-sections/pricing-with-switch — Pro: trang blocks không có code công khai
+- pricing-sections/pricing-with-switch-and-add-on — https://ui.aceternity.com/blocks/pricing-sections/pricing-with-switch-and-add-on — Pro: trang blocks không có code công khai
+- pricing-sections/simple-pricing-with-three-tiers — https://ui.aceternity.com/blocks/pricing-sections/simple-pricing-with-three-tiers — Pro: trang blocks không có code công khai
+- shaders/dot-distortion-shader — https://ui.aceternity.com/blocks/shaders/dot-distortion-shader — Pro: trang blocks không có code công khai
+- shaders/lines-gradient-shader — https://ui.aceternity.com/blocks/shaders/lines-gradient-shader — Pro: trang blocks không có code công khai
+- shaders/ribbon-gradient-shader — https://ui.aceternity.com/blocks/shaders/ribbon-gradient-shader — Pro: trang blocks không có code công khai
+- shaders/spotlight-shader — https://ui.aceternity.com/blocks/shaders/spotlight-shader — Pro: trang blocks không có code công khai
+- sidebars/collapsible-sidebar — https://ui.aceternity.com/blocks/sidebars/collapsible-sidebar — Pro: trang blocks không có code công khai
+- sidebars/grouped-sidebar — https://ui.aceternity.com/blocks/sidebars/grouped-sidebar — Pro: trang blocks không có code công khai
+- sidebars/simple-sidebar-with-hover — https://ui.aceternity.com/blocks/sidebars/simple-sidebar-with-hover — Pro: trang blocks không có code công khai
+- stats-sections/stats-for-changelog — https://ui.aceternity.com/blocks/stats-sections/stats-for-changelog — Pro: trang blocks không có code công khai
+- stats-sections/stats-with-gradient — https://ui.aceternity.com/blocks/stats-sections/stats-with-gradient — Pro: trang blocks không có code công khai
+- stats-sections/stats-with-grid-background — https://ui.aceternity.com/blocks/stats-sections/stats-with-grid-background — Pro: trang blocks không có code công khai
+- stats-sections/stats-with-number-ticker — https://ui.aceternity.com/blocks/stats-sections/stats-with-number-ticker — Pro: trang blocks không có code công khai
+- team-sections/about-us-section-with-cards — https://ui.aceternity.com/blocks/team-sections/about-us-section-with-cards — Pro: trang blocks không có code công khai
+- team-sections/team-section-with-light-background — https://ui.aceternity.com/blocks/team-sections/team-section-with-light-background — Pro: trang blocks không có code công khai
+- team-sections/team-section-with-scales — https://ui.aceternity.com/blocks/team-sections/team-section-with-scales — Pro: trang blocks không có code công khai
+- team-sections/team-section-with-small-avatars — https://ui.aceternity.com/blocks/team-sections/team-section-with-small-avatars — Pro: trang blocks không có code công khai
+- team-sections/team-section-with-timeline-cards — https://ui.aceternity.com/blocks/team-sections/team-section-with-timeline-cards — Pro: trang blocks không có code công khai
+- testimonials/testimonials-background-with-drag — https://ui.aceternity.com/blocks/testimonials/testimonials-background-with-drag — Pro: trang blocks không có code công khai
+- testimonials/testimonials-grid-with-centered-carousel — https://ui.aceternity.com/blocks/testimonials/testimonials-grid-with-centered-carousel — Pro: trang blocks không có code công khai
+- testimonials/testimonials-marquee-grid — https://ui.aceternity.com/blocks/testimonials/testimonials-marquee-grid — Pro: trang blocks không có code công khai
+- testimonials/testimonials-marquee-grid-boxed — https://ui.aceternity.com/blocks/testimonials/testimonials-marquee-grid-boxed — Pro: trang blocks không có code công khai
+- testimonials/testimonials-masonry-grid — https://ui.aceternity.com/blocks/testimonials/testimonials-masonry-grid — Pro: trang blocks không có code công khai
+- testimonials/testimonials-photo-carousel — https://ui.aceternity.com/blocks/testimonials/testimonials-photo-carousel — Pro: trang blocks không có code công khai
+- testimonials/testimonials-photo-carousel-tall — https://ui.aceternity.com/blocks/testimonials/testimonials-photo-carousel-tall — Pro: trang blocks không có code công khai
+- testimonials/testimonials-with-carousel — https://ui.aceternity.com/blocks/testimonials/testimonials-with-carousel — Pro: trang blocks không có code công khai
+- testimonials/testimonials-with-centered-highlight — https://ui.aceternity.com/blocks/testimonials/testimonials-with-centered-highlight — Pro: trang blocks không có code công khai
+- text-animations/text-animation-blur-fade-in — https://ui.aceternity.com/blocks/text-animations/text-animation-blur-fade-in — Pro: trang blocks không có code công khai
+- text-animations/text-animation-flipping-words — https://ui.aceternity.com/blocks/text-animations/text-animation-flipping-words — Pro: trang blocks không có code công khai
+- text-animations/text-animation-typewriter-effect — https://ui.aceternity.com/blocks/text-animations/text-animation-typewriter-effect — Pro: trang blocks không có code công khai
+- text-animations/text-generate-typewriter — https://ui.aceternity.com/blocks/text-animations/text-generate-typewriter — Pro: trang blocks không có code công khai
+- agenforce-marketing-template — https://ui.aceternity.com/templates/agenforce-marketing-template — Pro: template trả phí
+- agenlabs-agency-template — https://ui.aceternity.com/templates/agenlabs-agency-template — Pro: template trả phí
+- ai-saas-template — https://ui.aceternity.com/templates/ai-saas-template — Pro: template trả phí
+- cryptgen-marketing-aceternity — https://ui.aceternity.com/templates/cryptgen-marketing-aceternity — Pro: template trả phí
+- design-development-studio-template — https://ui.aceternity.com/templates/design-development-studio-template — Pro: template trả phí
+- devpro-portfolio-template — https://ui.aceternity.com/templates/devpro-portfolio-template — Pro: template trả phí
+- foxtrot-marketing-template — https://ui.aceternity.com/templates/foxtrot-marketing-template — Pro: template trả phí
+- minimal-portfolio-template — https://ui.aceternity.com/templates/minimal-portfolio-template — Pro: template trả phí
+- minimalist-portfolio-template — https://ui.aceternity.com/templates/minimalist-portfolio-template — Pro: template trả phí
+- nodus-agent-template — https://ui.aceternity.com/templates/nodus-agent-template — Pro: template trả phí
+- playful-marketing-aceternity — https://ui.aceternity.com/templates/playful-marketing-aceternity — Pro: template trả phí
+- proactiv-marketing-template — https://ui.aceternity.com/templates/proactiv-marketing-template — Pro: template trả phí
+- productized-agency-template — https://ui.aceternity.com/templates/productized-agency-template — Pro: template trả phí
+- schedule-marketing-template — https://ui.aceternity.com/templates/schedule-marketing-template — Pro: template trả phí
+- sidefolio-portfolio-template — https://ui.aceternity.com/templates/sidefolio-portfolio-template — Pro: template trả phí
+- simplistic-saas-template — https://ui.aceternity.com/templates/simplistic-saas-template — Pro: template trả phí
+- startup-landing-page-template — https://ui.aceternity.com/templates/startup-landing-page-template — Pro: template trả phí
+
+Bằng chứng: registry endpoint `https://ui.aceternity.com/registry/<name>.json` trả HTTP 401
+`{"error":"Unauthorized - Please provide a valid API token or sign in"}` cho mọi tên
+không nằm trong registry free (đã thử `registry/preview-slider.json`,
+`registry/hero-section-with-beams-and-grid.json`, `registry/burn-carousel.json` → 401;
+tên chắc chắn không tồn tại `registry/zzz-nonexistent-xyz.json` cũng 401 — 2026-11-30).
+Trang interactions ghi rõ: cần thêm Aceternity Pro registry vào components.json và đặt
+`ACETERNITY_PRO_TOKEN`.

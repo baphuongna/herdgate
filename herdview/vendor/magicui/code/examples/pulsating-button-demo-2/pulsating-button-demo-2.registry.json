@@ -1,0 +1,15 @@
+{
+  "name": "pulsating-button-demo-2",
+  "title": "Pulsating Button Demo 2",
+  "description": "Example showing an animated pulsating button with a ripple varaint.",
+  "registryDependencies": [
+    "@magicui/pulsating-button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/pulsating-button-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

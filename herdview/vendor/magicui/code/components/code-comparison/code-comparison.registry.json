@@ -1,0 +1,16 @@
+{
+  "name": "code-comparison",
+  "title": "Code Comparison",
+  "description": "A component which compares two code snippets.",
+  "dependencies": [
+    "shiki",
+    "@shikijs/transformers"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/code-comparison.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

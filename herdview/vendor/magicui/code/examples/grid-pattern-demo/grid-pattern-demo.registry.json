@@ -1,0 +1,15 @@
+{
+  "name": "grid-pattern-demo",
+  "title": "Grid Pattern Demo",
+  "description": "Example showing a background grid pattern made with SVGs.",
+  "registryDependencies": [
+    "@magicui/grid-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/grid-pattern-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

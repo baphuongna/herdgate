@@ -1,0 +1,291 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ibm {
+  @apply [--ui-ibm-ink:#171717];
+  @apply [--ui-ibm-text:#404040];
+  @apply [--ui-ibm-muted:#8f8f8f];
+  @apply [--ui-ibm-faint:#b5b5b5];
+  @apply [--ui-ibm-line:#e2e2e2];
+  @apply [--ui-ibm-line-hi:#a9c0ff];
+  @apply [--ui-ibm-card:#ffffff];
+  @apply [--ui-ibm-tray:#f0f0f0];
+  @apply [--ui-ibm-accent:#2f6bff];
+  /* Pulse: clear tail, accent body, a pale tip that reads as light */
+  @apply [--ui-ibm-pulse:#2f6bff];
+  @apply [--ui-ibm-tip-color:#b9cdff];
+  @apply [--ui-ibm-ring:rgba(47,_107,_255,_0.2)];
+  @apply [--ui-ibm-glow:rgba(47,_107,_255,_0.26)];
+  @apply [--ui-ibm-hub:#171717];
+  @apply [--ui-ibm-hub-mark:#ffffff];
+  @apply [--ui-ibm-hub-edge:rgba(0,_0,_0,_0.9)];
+  @apply [--ui-ibm-tooltip:#171717];
+  @apply [--ui-ibm-tooltip-text:#ffffff];
+  @apply [--ui-ibm-shadow:0_0_0_1px_rgba(0,_0,_0,_0.07),_0_1px_2px_rgba(0,_0,_0,_0.04),_0_8px_18px_-10px_rgba(0,_0,_0,_0.18)];
+  @apply [--ui-ibm-focus:rgba(23,_23,_23,_0.22)];
+  @apply [--ui-ibm-ease:cubic-bezier(0.22,_1,_0.36,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [container-type:inline-size];
+  @apply [font-family:Inter,_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_sans-serif];
+  @apply [font-size:13px];
+  @apply [color:var(--ui-ibm-text)];
+  @apply [-webkit-tap-highlight-color:transparent];
+}
+.ui-ibm *, .ui-ibm *::before, .ui-ibm *::after { @apply [box-sizing:border-box]; }
+
+/* ---------- Beams ---------- */
+
+/* Absolute, so it paints below the (positioned) tiles */
+.ui-ibm__beams {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [overflow:visible];
+  @apply [pointer-events:none];
+}
+.ui-ibm__line {
+  @apply [fill:none];
+  @apply [stroke:var(--ui-ibm-line)];
+  @apply [stroke-width:1.5];
+  @apply [stroke-linecap:round];
+  @apply [transition:stroke_300ms_var(--ui-ibm-ease),_opacity_300ms_var(--ui-ibm-ease)];
+}
+.ui-ibm__line[data-off] { @apply [stroke:var(--ui-ibm-faint)]; @apply [stroke-dasharray:2_5]; @apply [opacity:0.75]; }
+.ui-ibm[data-focus] .ui-ibm__line:not([data-focus]) { @apply [opacity:0.35]; }
+.ui-ibm__line[data-focus]:not([data-off]) { @apply [stroke:var(--ui-ibm-line-hi)]; }
+
+.ui-ibm__pulse { @apply [opacity:0]; @apply [transition:opacity_240ms_ease]; }
+.ui-ibm__pulse path { @apply [fill:none]; @apply [stroke-linecap:round]; @apply [transition:opacity_300ms_var(--ui-ibm-ease)]; }
+.ui-ibm__core { @apply [stroke-width:2]; }
+.ui-ibm__glow { @apply [stroke-width:6]; @apply [opacity:0.45]; }
+.ui-ibm[data-focus] .ui-ibm__pulse:not([data-focus]) path { @apply [opacity:0.25]; }
+.ui-ibm__pulse[data-focus] .ui-ibm__glow { @apply [opacity:0.7]; }
+.ui-ibm__stop-tail { @apply [stop-color:var(--ui-ibm-pulse)]; @apply [stop-opacity:0]; }
+.ui-ibm__stop-mid { @apply [stop-color:var(--ui-ibm-pulse)]; @apply [stop-opacity:0.9]; }
+.ui-ibm__stop-head { @apply [stop-color:var(--ui-ibm-tip-color)]; @apply [stop-opacity:1]; }
+
+/* ---------- Layout: side by side, stacked on narrow widths ---------- */
+
+.ui-ibm__scene {
+  @apply [--ui-ibm-stack:0];
+  @apply [display:grid];
+  @apply [grid-template-columns:auto_minmax(40px,_1fr)_auto_minmax(40px,_1fr)_auto];
+  @apply [grid-template-areas:"in_._hub_._out"];
+  @apply [align-items:center];
+  @apply [padding:6px_0];
+}
+.ui-ibm__group { @apply [display:flex]; @apply [flex-direction:column]; @apply [gap:26px]; }
+.ui-ibm__group--in { @apply [grid-area:in]; }
+.ui-ibm__group--out { @apply [grid-area:out]; }
+
+/* ---------- Tools ---------- */
+
+.ui-ibm__tool {
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:60px];
+  @apply [height:60px];
+  @apply [padding:0];
+  @apply [border:0];
+  @apply [border-radius:18px];
+  @apply [background:var(--ui-ibm-card)];
+  @apply [box-shadow:var(--ui-ibm-shadow)];
+  @apply [color:var(--ui-ibm-ink)];
+  @apply [font:inherit];
+  @apply [cursor:pointer];
+  @apply [transition:background-color_300ms_var(--ui-ibm-ease),_box-shadow_300ms_var(--ui-ibm-ease)];
+}
+.ui-ibm__tool:focus-visible { @apply [outline:2px_solid_var(--ui-ibm-focus)]; @apply [outline-offset:3px]; }
+.ui-ibm__logo {
+  @apply [display:grid];
+  @apply [width:28px];
+  @apply [height:28px];
+  @apply [transition:transform_300ms_var(--ui-ibm-ease),_filter_300ms_var(--ui-ibm-ease),_opacity_300ms_var(--ui-ibm-ease)];
+}
+.ui-ibm__logo > svg { @apply [width:100%]; @apply [height:100%]; }
+@media (hover: hover) {
+  .ui-ibm__tool:hover .ui-ibm__logo { @apply [transform:scale(1.08)]; }
+}
+.ui-ibm__tool[data-off] { @apply [background:var(--ui-ibm-tray)]; }
+.ui-ibm__tool[data-off] .ui-ibm__logo { @apply [filter:grayscale(1)]; @apply [opacity:0.4]; }
+
+/* Arrival glow – played with the Web Animations API */
+.ui-ibm__ring {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [border-radius:inherit];
+  @apply [box-shadow:0_0_0_3px_var(--ui-ibm-ring),_0_0_22px_2px_var(--ui-ibm-glow)];
+  @apply [opacity:0];
+  @apply [pointer-events:none];
+}
+
+/* Tooltip: points toward the centre, so it never leaves the scene */
+.ui-ibm__tip {
+  @apply [--ui-ibm-tip-from:translate(-4px,_-50%)];
+  @apply [position:absolute];
+  @apply [z-index:3];
+  @apply [top:50%];
+  @apply [left:calc(100%_+_10px)];
+  @apply [padding:5px_9px];
+  @apply [border-radius:8px];
+  @apply [background:var(--ui-ibm-tooltip)];
+  @apply [color:var(--ui-ibm-tooltip-text)];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [line-height:16px];
+  @apply [white-space:nowrap];
+  @apply [pointer-events:none];
+  @apply [opacity:0];
+  @apply [transform:var(--ui-ibm-tip-from)];
+  @apply [transition:opacity_180ms_ease,_transform_260ms_var(--ui-ibm-ease)];
+}
+.ui-ibm__group--out .ui-ibm__tip { @apply [--ui-ibm-tip-from:translate(4px,_-50%)]; @apply [left:auto]; @apply [right:calc(100%_+_10px)]; }
+.ui-ibm__tip-state { @apply [opacity:0.6]; @apply [font-weight:400]; }
+.ui-ibm__tool[data-tip] .ui-ibm__tip { @apply [opacity:1]; @apply [transform:translate(0,_-50%)]; }
+
+/* ---------- Centre ---------- */
+
+.ui-ibm__center {
+  @apply [grid-area:hub];
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:80px];
+  @apply [height:80px];
+  @apply [border-radius:24px];
+  @apply [background:var(--ui-ibm-hub)];
+  @apply [box-shadow:0_0_0_1px_var(--ui-ibm-hub-edge),_inset_0_1px_0_rgba(255,_255,_255,_0.12),_0_14px_28px_-12px_rgba(0,_0,_0,_0.38)];
+  @apply [color:var(--ui-ibm-hub-mark)];
+}
+.ui-ibm__mark { @apply [display:grid]; @apply [width:36px]; @apply [height:36px]; @apply [fill:currentColor]; }
+.ui-ibm__mark > svg { @apply [width:100%]; @apply [height:100%]; }
+.ui-ibm__ring--center { @apply [inset:-1px]; }
+
+/* Status chip under the hub – absolute, so the hub itself stays centred on the beams */
+.ui-ibm__chip {
+  @apply [position:absolute];
+  @apply [top:calc(100%_+_12px)];
+  @apply [left:50%];
+  @apply [translate:-50%_0];
+  @apply [display:block];
+  @apply [height:26px];
+  @apply [overflow:hidden];
+  @apply [border-radius:999px];
+  @apply [background:var(--ui-ibm-card)];
+  @apply [box-shadow:0_0_0_1px_rgba(0,_0,_0,_0.07),_0_1px_2px_rgba(0,_0,_0,_0.04)];
+  @apply [transition:width_320ms_var(--ui-ibm-ease)];
+}
+.ui-ibm__chip-inner {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:7px];
+  @apply [width:max-content];
+  @apply [height:26px];
+  @apply [padding:0_11px_0_10px];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [color:var(--ui-ibm-text)];
+  @apply [white-space:nowrap];
+  @apply [font-variant-numeric:tabular-nums];
+}
+.ui-ibm__status { @apply [display:inline-block]; @apply [animation:ui-ibm-in_320ms_var(--ui-ibm-ease)_both]; }
+.ui-ibm__dot {
+  @apply [width:6px];
+  @apply [height:6px];
+  @apply [border-radius:50%];
+  @apply [background:var(--ui-ibm-accent)];
+  @apply [transition:background-color_300ms_ease];
+}
+.ui-ibm__dot[data-idle] { @apply [background:var(--ui-ibm-faint)]; }
+.ui-ibm__center[data-syncing] .ui-ibm__dot { @apply [animation:ui-ibm-breathe_1.1s_ease-in-out_infinite]; }
+
+.ui-ibm__sr {
+  @apply [position:absolute];
+  @apply [width:1px];
+  @apply [height:1px];
+  @apply [overflow:hidden];
+  @apply [clip-path:inset(50%)];
+  @apply [white-space:nowrap];
+}
+
+/* Narrow: senders above, receivers below, vertical beams */
+@container (max-width: 459px) {
+  .ui-ibm__scene {
+    @apply [--ui-ibm-stack:1];
+    @apply [grid-template-columns:1fr];
+    @apply [grid-template-areas:"in"_"hub"_"out"];
+    @apply [justify-items:center];
+    @apply [row-gap:78px];
+    @apply [padding:0_0_4px];
+  }
+  /* Many tools in a row: the tiles get smaller (down to 36px) instead of running past the edge */
+  .ui-ibm__group { @apply [flex-direction:row]; @apply [justify-content:center]; @apply [width:100%]; @apply [gap:clamp(8px,_4cqw,_34px)]; }
+  .ui-ibm__tool { @apply [flex:0_1_56px]; @apply [width:auto]; @apply [min-width:36px]; @apply [height:auto]; @apply [aspect-ratio:1]; @apply [border-radius:17px]; }
+  .ui-ibm__center { @apply [width:76px]; @apply [height:76px]; @apply [border-radius:23px]; }
+  /* Tooltips sit between the rows; the outer tools align theirs to their edge */
+  .ui-ibm__tip,
+  .ui-ibm__group--out .ui-ibm__tip {
+    @apply [--ui-ibm-tip-from:translate(-50%,_-4px)];
+    @apply [top:calc(100%_+_8px)];
+    @apply [right:auto];
+    @apply [left:50%];
+  }
+  .ui-ibm__group--out .ui-ibm__tip { @apply [--ui-ibm-tip-from:translate(-50%,_4px)]; @apply [top:auto]; @apply [bottom:calc(100%_+_8px)]; }
+  .ui-ibm__tool[data-tip] .ui-ibm__tip { @apply [transform:translate(-50%,_0)]; }
+  .ui-ibm__tool:first-child .ui-ibm__tip { @apply [left:0]; @apply [translate:50%_0]; }
+  .ui-ibm__tool:last-child .ui-ibm__tip { @apply [left:100%]; @apply [translate:-50%_0]; }
+}
+
+/* Touch: the tiles are already 56px+; tooltips are shown after a tap instead of on hover */
+@media (hover: none) and (pointer: coarse) {
+  .ui-ibm__tool { @apply [min-width:44px]; @apply [min-height:44px]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-ibm__line, .ui-ibm__tool, .ui-ibm__logo, .ui-ibm__tip, .ui-ibm__chip, .ui-ibm__dot { @apply [transition:none]; }
+  .ui-ibm__status, .ui-ibm__center[data-syncing] .ui-ibm__dot { @apply [animation:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-ibm {
+  @apply [--ui-ibm-ink:#ededed];
+  @apply [--ui-ibm-text:#c8c8cc];
+  @apply [--ui-ibm-muted:#8b8b92];
+  @apply [--ui-ibm-faint:#5c5c63];
+  @apply [--ui-ibm-line:#2e2e33];
+  @apply [--ui-ibm-line-hi:#4b5f9e];
+  @apply [--ui-ibm-card:#19191b];
+  @apply [--ui-ibm-tray:#111113];
+  @apply [--ui-ibm-accent:#6d8bff];
+  @apply [--ui-ibm-pulse:#6d8bff];
+  @apply [--ui-ibm-tip-color:#ffffff];
+  @apply [--ui-ibm-ring:rgba(109,_139,_255,_0.24)];
+  @apply [--ui-ibm-glow:rgba(109,_139,_255,_0.3)];
+  @apply [--ui-ibm-hub:#26262a];
+  @apply [--ui-ibm-hub-mark:#ffffff];
+  @apply [--ui-ibm-hub-edge:rgba(255,_255,_255,_0.12)];
+  @apply [--ui-ibm-tooltip:#ededed];
+  @apply [--ui-ibm-tooltip-text:#111113];
+  @apply [--ui-ibm-shadow:0_0_0_1px_#2a2a2e,_0_1px_2px_rgba(0,_0,_0,_0.3),_0_8px_18px_-10px_rgba(0,_0,_0,_0.6)];
+  @apply [--ui-ibm-focus:rgba(255,_255,_255,_0.3)];
+}
+:where(.dark, [data-theme="dark"]) .ui-ibm__chip { @apply [box-shadow:0_0_0_1px_#2a2a2e,_0_1px_2px_rgba(0,_0,_0,_0.3)]; }
+@theme static {
+
+@keyframes ui-ibm-in { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes ui-ibm-breathe { 50% { box-shadow: 0 0 0 3px var(--ui-ibm-ring); } }
+}
+[style*="--aui-tw-opacity:"] {
+  @apply [opacity:var(--aui-tw-opacity)]!;
+}
+[style*="--aui-tw-stroke-dasharray:"] {
+  @apply [stroke-dasharray:var(--aui-tw-stroke-dasharray)]!;
+}
+[style*="--aui-tw-stroke-dashoffset:"] {
+  @apply [stroke-dashoffset:var(--aui-tw-stroke-dashoffset)]!;
+}
+[style*="--aui-tw-width:"] {
+  @apply [width:var(--aui-tw-width)]!;
+}
+

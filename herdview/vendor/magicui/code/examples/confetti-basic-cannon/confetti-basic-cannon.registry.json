@@ -1,0 +1,15 @@
+{
+  "name": "confetti-basic-cannon",
+  "title": "Confetti Basic Cannon",
+  "description": "Example showing basic confetti cannon animation.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-basic-cannon.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

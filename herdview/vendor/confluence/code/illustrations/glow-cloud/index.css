@@ -1,0 +1,75 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-glw {
+  @apply [--ui-glw-sky-top:#2475ea];
+  @apply [--ui-glw-sky-bottom:#4ac8f5];
+  @apply [--ui-glw-sky-light:rgba(110,_225,_255,_0.55)];
+  @apply [--ui-glw-white:#ffffff];
+  @apply [--ui-glw-rim:#f4fcff];
+  @apply [--ui-glw-body-1:#06a3ff];
+  @apply [--ui-glw-body-2:#18b2ff];
+  @apply [--ui-glw-body-3:#58cdff];
+  @apply [--ui-glw-eye:#cdeeff];
+  @apply [--ui-glw-eye-shade:rgba(30,_140,_230,_0.3)];
+  @apply [--ui-glw-halo:rgba(30,_150,_255,_0.2)];
+  @apply [--ui-glw-edge:rgba(20,_120,_240,_0.4)];
+  @apply [--ui-glw-shadow:rgba(10,_90,_200,_0.55)];
+  @apply [--ui-glw-ground:rgba(10,_80,_190,_0.4)];
+  @apply [position:relative];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [width:100%];
+  @apply [aspect-ratio:1];
+  @apply [cursor:pointer];
+  @apply [user-select:none];
+  @apply [-webkit-tap-highlight-color:transparent];
+  @apply [touch-action:manipulation];
+}
+.ui-glw[data-color="orange"] {
+  @apply [--ui-glw-sky-top:#e94135];
+  @apply [--ui-glw-sky-bottom:#fa9842];
+  @apply [--ui-glw-sky-light:rgba(255,_205,_150,_0.5)];
+  @apply [--ui-glw-rim:#fff9f5];
+  @apply [--ui-glw-body-1:#f45434];
+  @apply [--ui-glw-body-2:#fa7342];
+  @apply [--ui-glw-body-3:#ffb175];
+  @apply [--ui-glw-eye:#ffe8db];
+  @apply [--ui-glw-eye-shade:rgba(230,_90,_50,_0.3)];
+  @apply [--ui-glw-halo:rgba(240,_100,_60,_0.2)];
+  @apply [--ui-glw-edge:rgba(220,_80,_40,_0.4)];
+  @apply [--ui-glw-shadow:rgba(170,_50,_20,_0.5)];
+  @apply [--ui-glw-ground:rgba(150,_30,_10,_0.36)];
+}
+.ui-glw svg { @apply [display:block]; @apply [width:100%]; @apply [max-width:320px]; @apply [overflow:visible]; }
+.ui-glw__halo { @apply [fill:var(--ui-glw-halo)]; }
+.ui-glw__edge { @apply [fill:var(--ui-glw-edge)]; }
+.ui-glw__shadow { @apply [fill:var(--ui-glw-shadow)]; }
+.ui-glw__eye-shade { @apply [stroke:var(--ui-glw-eye-shade)]; }
+.ui-glw[data-bg] {
+  @apply [--ui-glw-halo:rgba(255,_255,_255,_0.55)];
+  @apply [--ui-glw-edge:rgba(255,_255,_255,_0.3)];
+  @apply [--ui-glw-shadow:var(--ui-glw-ground)];
+  @apply [background:radial-gradient(60%_55%_at_62%_42%,_var(--ui-glw-sky-light),_transparent_70%),_linear-gradient(180deg,_var(--ui-glw-sky-top),_var(--ui-glw-sky-bottom))];
+}
+:where(.dark, [data-theme="dark"]) .ui-glw {
+  @apply [--ui-glw-sky-top:#1659c8];
+  @apply [--ui-glw-sky-bottom:#2aa6e6];
+  @apply [--ui-glw-sky-light:rgba(90,_205,_255,_0.45)];
+  @apply [--ui-glw-ground:rgba(5,_50,_140,_0.5)];
+}
+:where(.dark, [data-theme="dark"]) .ui-glw[data-color="orange"] {
+  @apply [--ui-glw-sky-top:#bf2722];
+  @apply [--ui-glw-sky-bottom:#ed701d];
+  @apply [--ui-glw-sky-light:rgba(255,_175,_120,_0.42)];
+  @apply [--ui-glw-ground:rgba(110,_15,_5,_0.5)];
+}
+:where(.dark, [data-theme="dark"]) .ui-glw:not([data-bg]) {
+  @apply [--ui-glw-halo:rgba(255,_255,_255,_0.35)];
+  @apply [--ui-glw-edge:rgba(255,_255,_255,_0.25)];
+}
+[style*="--aui-tw-stop-color:"] {
+  @apply [stop-color:var(--aui-tw-stop-color)]!
+}
+[style*="--aui-tw-stop-opacity:"] {
+  @apply [stop-opacity:var(--aui-tw-stop-opacity)]!
+}
+

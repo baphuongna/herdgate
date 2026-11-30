@@ -1,0 +1,15 @@
+{
+  "name": "marquee-demo-vertical",
+  "title": "Marquee Vertical Demo",
+  "description": "Example showing a vertical infinite scrolling component.",
+  "registryDependencies": [
+    "@magicui/marquee"
+  ],
+  "files": [
+    {
+      "path": "registry/example/marquee-demo-vertical.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

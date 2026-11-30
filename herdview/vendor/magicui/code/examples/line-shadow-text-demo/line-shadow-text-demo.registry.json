@@ -1,0 +1,15 @@
+{
+  "name": "line-shadow-text-demo",
+  "title": "Line Shadow Text Demo",
+  "description": "Example showing a text component with a moving line shadow.",
+  "registryDependencies": [
+    "@magicui/line-shadow-text"
+  ],
+  "files": [
+    {
+      "path": "registry/example/line-shadow-text-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

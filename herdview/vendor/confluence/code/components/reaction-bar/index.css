@@ -1,0 +1,109 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-rbc {
+  @apply [--ui-rbc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-rbc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-rbc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-rbc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-rbc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-rbc-accent:rgba(0,_96,_226,_0.765)];
+  @apply [--ui-rbc-mine:rgba(0,_96,_226,_0.05)];
+  @apply [--ui-rbc-mine-line:rgba(0,_96,_226,_0.35)];
+  @apply [--ui-rbc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-rbc-ease:cubic-bezier(0.85,_0,_0.15,_1)];
+  @apply [--ui-rbc-h:28px];
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [flex-wrap:wrap];
+  @apply [gap:4px];
+  @apply [max-width:100%];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-rbc-text)];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-rbc *, .ui-rbc *::before, .ui-rbc *::after { @apply [box-sizing:border-box]; }
+:where(.ui-rbc) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; }
+:where(.ui-rbc) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-rbc__btn {
+  @apply [position:relative];
+  @apply [display:inline-flex];
+  @apply [flex:none];
+  @apply [align-items:center];
+  @apply [height:var(--ui-rbc-h)];
+  @apply [padding:0_8px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-rbc-line)];
+  @apply [color:var(--ui-rbc-text)];
+  @apply [transition:background-color_90ms_ease,_box-shadow_160ms_ease,_color_160ms_ease];
+  @apply [-webkit-tap-highlight-color:transparent];
+}
+.ui-rbc__btn:focus-visible { @apply [outline:2px_solid_var(--ui-rbc-focus)]; @apply [outline-offset:2px]; }
+@media (hover: hover) {
+  .ui-rbc__btn:hover { @apply [background-color:var(--ui-rbc-wash)]; @apply [color:var(--ui-rbc-ink)]; }
+  .ui-rbc__btn:hover .ui-rbc__icon { @apply [color:var(--ui-rbc-ink)]; }
+}
+.ui-rbc__btn[aria-pressed="true"],
+.ui-rbc__btn[aria-pressed="true"]:hover {
+  @apply [background-color:var(--ui-rbc-mine)];
+  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-rbc-mine-line)];
+  @apply [color:var(--ui-rbc-accent)];
+}
+
+.ui-rbc__icon { @apply [display:grid]; @apply [place-items:center]; @apply [flex:none]; @apply [width:16px]; @apply [height:16px]; @apply [color:var(--ui-rbc-icon)]; @apply [transition:color_160ms_ease]; }
+.ui-rbc__fill { @apply [fill:transparent]; @apply [transition:fill_160ms_ease]; }
+.ui-rbc__btn[aria-pressed="true"] .ui-rbc__icon { @apply [color:var(--ui-rbc-accent)]; }
+.ui-rbc__btn[aria-pressed="true"] .ui-rbc__fill { @apply [fill:currentColor]; }
+.ui-rbc__icon[data-pop] { @apply [animation:ui-rbc-pop_320ms_cubic-bezier(0.65,_0,_0.35,_1)]; }
+.ui-rbc__count {
+  @apply [display:inline-block];
+  @apply [overflow:hidden];
+  @apply [width:0];
+  @apply [height:20px];
+}
+.ui-rbc__count[data-smooth] { @apply [transition:width_400ms_var(--ui-rbc-ease)]; }
+.ui-rbc__digits {
+  @apply [display:inline-flex];
+  @apply [padding:0_2px_0_6px];
+  @apply [line-height:20px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [white-space:nowrap];
+}
+.ui-rbc__digits:empty { @apply [padding:0]; }
+.ui-rbc__digit { @apply [display:inline-block]; @apply [animation:ui-rbc-roll_400ms_var(--ui-rbc-ease)_both]; }
+@media (hover: none) and (pointer: coarse) {
+  .ui-rbc { @apply [--ui-rbc-h:36px]; @apply [gap:6px]; }
+  .ui-rbc__btn { @apply [padding:0_10px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-rbc__icon[data-pop], .ui-rbc__digit { @apply [animation:none]; }
+  .ui-rbc__count[data-smooth] { @apply [transition:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-rbc {
+  @apply [--ui-rbc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-rbc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-rbc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-rbc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-rbc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-rbc-accent:var(--aui-blue,_#4fb0fe)];
+  @apply [--ui-rbc-mine:rgba(77,_141,_255,_0.14)];
+  @apply [--ui-rbc-mine-line:rgba(77,_141,_255,_0.4)];
+  @apply [--ui-rbc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+@theme static {
+
+@keyframes ui-rbc-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.75); }
+  70% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes ui-rbc-roll {
+  from { opacity: 0; transform: translateY(70%); }
+}
+}
+[style*="--aui-tw-width:"] {
+  @apply [width:var(--aui-tw-width)]!;
+}
+

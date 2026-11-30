@@ -1,0 +1,15 @@
+{
+  "name": "pixel-image-demo",
+  "title": "Pixel Image Demo",
+  "description": "Example showing a pixelated image effect.",
+  "registryDependencies": [
+    "@magicui/pixel-image"
+  ],
+  "files": [
+    {
+      "path": "registry/example/pixel-image-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

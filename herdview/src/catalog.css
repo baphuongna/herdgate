@@ -1,0 +1,23 @@
+/* Loaded only when a live demo is opened. Use Tailwind's normal variants and theme, but
+ * keep the vendor-generated utilities out of the workbench and catalog controls. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+/* The reconstructed examples refer to these upstream theme names, but the upstream
+ * theme sheet isn't in the image. Map them to Herdview's palette. */
+@theme inline {
+  --color-surface: var(--aui-surface);
+  --color-ink: var(--aui-ink);
+  --color-muted: var(--aui-muted);
+  --color-line: var(--aui-border-strong);
+  --color-raised: var(--aui-subtle);
+  --color-canvas: var(--aui-page);
+  --color-primary: var(--aui-primary);
+  --color-shell: var(--aui-on-primary);
+}
+@layer utilities {
+  :where([data-hv-demo]) {
+    @tailwind utilities source(none);
+  }
+}
+@source "../vendor/confluence/code";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

@@ -1,0 +1,15 @@
+{
+  "name": "dia-text-reveal",
+  "title": "Dia Text Reveal",
+  "description": "A horizontal color band sweeps across text, revealing a gradient shine before settling on the base color.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/dia-text-reveal.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

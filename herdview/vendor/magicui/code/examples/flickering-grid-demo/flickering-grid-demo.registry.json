@@ -1,0 +1,15 @@
+{
+  "name": "flickering-grid-demo",
+  "title": "Flickering Grid Demo",
+  "description": "Example showing a flickering grid background.",
+  "registryDependencies": [
+    "@magicui/flickering-grid"
+  ],
+  "files": [
+    {
+      "path": "registry/example/flickering-grid-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

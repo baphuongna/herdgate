@@ -1,0 +1,12 @@
+{
+  "name": "android",
+  "title": "Android",
+  "description": "A mockup of an Android device.",
+  "files": [
+    {
+      "path": "registry/magicui/android.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

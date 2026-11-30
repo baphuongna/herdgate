@@ -1,0 +1,15 @@
+{
+  "name": "noise-texture-demo",
+  "title": "Noise Texture Demo",
+  "description": "Example showing the SVG noise texture in a framed panel with a radial mask.",
+  "registryDependencies": [
+    "@magicui/noise-texture"
+  ],
+  "files": [
+    {
+      "path": "registry/example/noise-texture-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

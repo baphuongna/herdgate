@@ -1,0 +1,15 @@
+{
+  "name": "confetti-emoji",
+  "title": "Confetti Emoji",
+  "description": "Example showing confetti with emoji particles.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-emoji.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

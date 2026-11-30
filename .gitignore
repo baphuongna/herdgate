@@ -5,6 +5,8 @@ node_modules/
 /dist/
 /frontend/ovis/node_modules/
 /frontend/ovis/dist/
+/herdview/node_modules/
+/herdview/dist/
 
 # Herdr app generates these into any mod folder it loads/checks.
 app-mod/**/jsconfig.json

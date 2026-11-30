@@ -1,0 +1,20 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ls {
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+}
+.ui-ls-art {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [display:block];
+  @apply [width:100%];
+  @apply [height:100%];
+}
+:where(.dark, [data-theme="dark"]) .ui-ls-tile { @apply [fill:#232326]; @apply [stroke:rgba(255,_255,_255,_0.08)]; }
+:where(.dark, [data-theme="dark"]) .ui-ls-drop { @apply [flood-opacity:0.4]; }
+:where(.dark, [data-theme="dark"]) .ui-ls-sliver { @apply [flood-color:#1a1a1c]; }
+:where(.dark, [data-theme="dark"]) .ui-ls-gray { @apply [stop-color:#3a3a3f]; }
+:where(.dark, [data-theme="dark"]) .ui-ls-mark { @apply [fill:#ededed]; }
+

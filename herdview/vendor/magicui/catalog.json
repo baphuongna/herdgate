@@ -1,0 +1,4898 @@
+[
+  {
+    "id": "index",
+    "name": "index",
+    "section": "styles",
+    "codePath": "code/styles/index/index.registry.json",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [],
+    "sourceUrl": "https://magicui.design/r/index.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "class-variance-authority",
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "utils"
+    ]
+  },
+  {
+    "id": "magic-card",
+    "name": "Magic Card",
+    "section": "components",
+    "codePath": "code/components/magic-card/magic-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A spotlight effect that follows your mouse cursor and highlights borders on hover.",
+    "sourceFiles": [
+      "registry/magicui/magic-card.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/magic-card.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "android",
+    "name": "Android",
+    "section": "components",
+    "codePath": "code/components/android/android.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A mockup of an Android device.",
+    "sourceFiles": [
+      "registry/magicui/android.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/android.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "warp-background",
+    "name": "Warp Background",
+    "section": "components",
+    "codePath": "code/components/warp-background/warp-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A card with a time warping background effect.",
+    "sourceFiles": [
+      "registry/magicui/warp-background.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/warp-background.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "line-shadow-text",
+    "name": "Line Shadow Text",
+    "section": "components",
+    "codePath": "code/components/line-shadow-text/line-shadow-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text component with a moving line shadow.",
+    "sourceFiles": [
+      "registry/magicui/line-shadow-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/line-shadow-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "aurora-text",
+    "name": "Aurora Text",
+    "section": "components",
+    "codePath": "code/components/aurora-text/aurora-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A beautiful aurora text effect",
+    "sourceFiles": [
+      "registry/magicui/aurora-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/aurora-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "morphing-text",
+    "name": "Morphing Text",
+    "section": "components",
+    "codePath": "code/components/morphing-text/morphing-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A dynamic text morphing component for Magic UI.",
+    "sourceFiles": [
+      "registry/magicui/morphing-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/morphing-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "scroll-progress",
+    "name": "Scroll Progress",
+    "section": "components",
+    "codePath": "code/components/scroll-progress/scroll-progress.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated Scroll Progress for your pages",
+    "sourceFiles": [
+      "registry/magicui/scroll-progress.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/scroll-progress.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "lens",
+    "name": "Lens",
+    "section": "components",
+    "codePath": "code/components/lens/lens.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A interactive component that enables zooming into images, videos and other elements.",
+    "sourceFiles": [
+      "registry/magicui/lens.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/lens.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pointer",
+    "name": "Pointer",
+    "section": "components",
+    "codePath": "code/components/pointer/pointer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that displays a pointer when hovering over an element",
+    "sourceFiles": [
+      "registry/magicui/pointer.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pointer.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "smooth-cursor",
+    "name": "smooth-cursor",
+    "section": "components",
+    "codePath": "code/components/smooth-cursor/smooth-cursor.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A customizable, physics-based smooth cursor animation component with spring animations and rotation effects",
+    "sourceFiles": [
+      "registry/magicui/smooth-cursor.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/smooth-cursor.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "progressive-blur",
+    "name": "Progressive Blur",
+    "section": "components",
+    "codePath": "code/components/progressive-blur/progressive-blur.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "The Progressive Blur component adds a smooth blur gradient effect to scrollable content, indicating more content below or above.",
+    "sourceFiles": [
+      "registry/magicui/progressive-blur.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/progressive-blur.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "neon-gradient-card",
+    "name": "Neon Gradient Card",
+    "section": "components",
+    "codePath": "code/components/neon-gradient-card/neon-gradient-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A beautiful neon card effect",
+    "sourceFiles": [
+      "registry/magicui/neon-gradient-card.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/neon-gradient-card.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "noise-texture",
+    "name": "Noise Texture",
+    "section": "components",
+    "codePath": "code/components/noise-texture/noise-texture.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An SVG fractal noise layer using feTurbulence, desaturation, and contrast controls for subtle texture overlays.",
+    "sourceFiles": [
+      "registry/magicui/noise-texture.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/noise-texture.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "meteors",
+    "name": "Meteors",
+    "section": "components",
+    "codePath": "code/components/meteors/meteors.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A meteor shower effect.",
+    "sourceFiles": [
+      "registry/magicui/meteors.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/meteors.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "grid-pattern",
+    "name": "Grid Pattern",
+    "section": "components",
+    "codePath": "code/components/grid-pattern/grid-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/grid-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/grid-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "hexagon-pattern",
+    "name": "Hexagon Pattern",
+    "section": "components",
+    "codePath": "code/components/hexagon-pattern/hexagon-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background hexagon pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/hexagon-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hexagon-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "striped-pattern",
+    "name": "Striped Pattern",
+    "section": "components",
+    "codePath": "code/components/striped-pattern/striped-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background striped pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/striped-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/striped-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "interactive-grid-pattern",
+    "name": "Interactive Grid Pattern",
+    "section": "components",
+    "codePath": "code/components/interactive-grid-pattern/interactive-grid-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A interactive background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/interactive-grid-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/interactive-grid-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "dot-pattern",
+    "name": "Dot Pattern",
+    "section": "components",
+    "codePath": "code/components/dot-pattern/dot-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background dot pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/dot-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dot-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "flickering-grid",
+    "name": "Flickering Grid",
+    "section": "components",
+    "codePath": "code/components/flickering-grid/flickering-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A flickering grid background made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/flickering-grid.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/flickering-grid.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "hero-video-dialog",
+    "name": "Hero Video Dialog",
+    "section": "components",
+    "codePath": "code/components/hero-video-dialog/hero-video-dialog.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A hero video dialog component.",
+    "sourceFiles": [
+      "registry/magicui/hero-video-dialog.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hero-video-dialog.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "code-comparison",
+    "name": "Code Comparison",
+    "section": "components",
+    "codePath": "code/components/code-comparison/code-comparison.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component which compares two code snippets.",
+    "sourceFiles": [
+      "registry/magicui/code-comparison.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/code-comparison.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "shiki",
+      "@shikijs/transformers"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "marquee",
+    "name": "Marquee",
+    "section": "components",
+    "codePath": "code/components/marquee/marquee.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An infinite scrolling component that can be used to display text, images, or videos.",
+    "sourceFiles": [
+      "registry/magicui/marquee.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/marquee.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "globe",
+    "name": "Globe",
+    "section": "components",
+    "codePath": "code/components/globe/globe.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An autorotating, interactive, and highly performant globe made using WebGL.",
+    "sourceFiles": [
+      "registry/magicui/globe.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/globe.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "cobe@^0.6.4",
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "glyph-matrix",
+    "name": "Glyph Matrix",
+    "section": "components",
+    "codePath": "code/components/glyph-matrix/glyph-matrix.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated grid of subtly shifting glyphs with fade effect and theme support.",
+    "sourceFiles": [
+      "registry/magicui/glyph-matrix.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glyph-matrix.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "glare-hover",
+    "name": "Glare Hover",
+    "section": "components",
+    "codePath": "code/components/glare-hover/glare-hover.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A diagonal glare on hover using a ::before gradient and CSS variables (angle, size, duration, color).",
+    "sourceFiles": [
+      "registry/magicui/glare-hover.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glare-hover.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "shimmer-button",
+    "name": "Shimmer Button",
+    "section": "components",
+    "codePath": "code/components/shimmer-button/shimmer-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A button with a shimmering light which travels around the perimeter.",
+    "sourceFiles": [
+      "registry/magicui/shimmer-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shimmer-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "tweet-card",
+    "name": "Tweet Card",
+    "section": "components",
+    "codePath": "code/components/tweet-card/tweet-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A card that displays a tweet with the author's name, handle, and profile picture.",
+    "sourceFiles": [
+      "registry/magicui/tweet-card.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/tweet-card.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "react-tweet"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "client-tweet-card",
+    "name": "Client Tweet Card",
+    "section": "components",
+    "codePath": "code/components/client-tweet-card/client-tweet-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A client-side version of the tweet card that displays a tweet with the author's name, handle, and profile picture.",
+    "sourceFiles": [
+      "registry/magicui/client-tweet-card.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/client-tweet-card.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "react-tweet"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bento-grid",
+    "name": "Bento Grid",
+    "section": "components",
+    "codePath": "code/components/bento-grid/bento-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Bento grid is a layout used to showcase the features of a product in a simple and elegant way.",
+    "sourceFiles": [
+      "registry/magicui/bento-grid.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/bento-grid.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "particles",
+    "name": "Particles",
+    "section": "components",
+    "codePath": "code/components/particles/particles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Particles are a fun way to add some visual flair to your website. They can be used to create a sense of depth, movement, and interactivity.",
+    "sourceFiles": [
+      "registry/magicui/particles.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/particles.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "number-ticker",
+    "name": "Number Ticker",
+    "section": "components",
+    "codePath": "code/components/number-ticker/number-ticker.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animate numbers to count up or down to a target number",
+    "sourceFiles": [
+      "registry/magicui/number-ticker.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/number-ticker.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "ripple",
+    "name": "Ripple",
+    "section": "components",
+    "codePath": "code/components/ripple/ripple.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated ripple effect typically used behind elements to emphasize them.",
+    "sourceFiles": [
+      "registry/magicui/ripple.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/ripple.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "retro-grid",
+    "name": "Retro Grid",
+    "section": "components",
+    "codePath": "code/components/retro-grid/retro-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated scrolling retro grid effect",
+    "sourceFiles": [
+      "registry/magicui/retro-grid.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/retro-grid.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-list",
+    "name": "Animated List",
+    "section": "components",
+    "codePath": "code/components/animated-list/animated-list.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A list that animates each item in sequence with a delay. Used to showcase notifications or events on your landing page.",
+    "sourceFiles": [
+      "registry/magicui/animated-list.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-list.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-shiny-text",
+    "name": "Animated Shiny Text",
+    "section": "components",
+    "codePath": "code/components/animated-shiny-text/animated-shiny-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A light glare effect which pans across text making it appear as if it is shimmering.",
+    "sourceFiles": [
+      "registry/magicui/animated-shiny-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-shiny-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-grid-pattern",
+    "name": "Animated Grid Pattern",
+    "section": "components",
+    "codePath": "code/components/animated-grid-pattern/animated-grid-pattern.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A animated background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+    "sourceFiles": [
+      "registry/magicui/animated-grid-pattern.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-grid-pattern.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "border-beam",
+    "name": "Border Beam",
+    "section": "components",
+    "codePath": "code/components/border-beam/border-beam.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated beam of light which travels along the border of its container.",
+    "sourceFiles": [
+      "registry/magicui/border-beam.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/border-beam.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-beam",
+    "name": "Animated Beam",
+    "section": "components",
+    "codePath": "code/components/animated-beam/animated-beam.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated beam of light which travels along a path. Useful for showcasing the integration features of a website.",
+    "sourceFiles": [
+      "registry/magicui/animated-beam.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-reveal",
+    "name": "Text Reveal",
+    "section": "components",
+    "codePath": "code/components/text-reveal/text-reveal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fade in text as you scroll down the page.",
+    "sourceFiles": [
+      "registry/magicui/text-reveal.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-reveal.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dia-text-reveal",
+    "name": "Dia Text Reveal",
+    "section": "components",
+    "codePath": "code/components/dia-text-reveal/dia-text-reveal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A horizontal color band sweeps across text, revealing a gradient shine before settling on the base color.",
+    "sourceFiles": [
+      "registry/magicui/dia-text-reveal.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dia-text-reveal.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hyper-text",
+    "name": "Hyper Text",
+    "section": "components",
+    "codePath": "code/components/hyper-text/hyper-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text animation that scrambles letters before revealing the final text.",
+    "sourceFiles": [
+      "registry/magicui/hyper-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hyper-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-gradient-text",
+    "name": "Animated Gradient Text",
+    "section": "components",
+    "codePath": "code/components/animated-gradient-text/animated-gradient-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated gradient background which transitions between colors for text.",
+    "sourceFiles": [
+      "registry/magicui/animated-gradient-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-gradient-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "orbiting-circles",
+    "name": "Orbiting Circles",
+    "section": "components",
+    "codePath": "code/components/orbiting-circles/orbiting-circles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A collection of circles which move in orbit along a circular path",
+    "sourceFiles": [
+      "registry/magicui/orbiting-circles.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/orbiting-circles.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "dock",
+    "name": "Dock",
+    "section": "components",
+    "codePath": "code/components/dock/dock.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An implementation of the MacOS dock using react + tailwindcss + motion",
+    "sourceFiles": [
+      "registry/magicui/dock.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dock.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "word-rotate",
+    "name": "Word Rotate",
+    "section": "components",
+    "codePath": "code/components/word-rotate/word-rotate.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A vertical rotation of words",
+    "sourceFiles": [
+      "registry/magicui/word-rotate.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/word-rotate.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "avatar-circles",
+    "name": "Avatar Circles",
+    "section": "components",
+    "codePath": "code/components/avatar-circles/avatar-circles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Overlapping circles of avatars.",
+    "sourceFiles": [
+      "registry/magicui/avatar-circles.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/avatar-circles.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "typing-animation",
+    "name": "Typing Animation",
+    "section": "components",
+    "codePath": "code/components/typing-animation/typing-animation.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Characters appearing in typed animation",
+    "sourceFiles": [
+      "registry/magicui/typing-animation.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sparkles-text",
+    "name": "Sparkles Text",
+    "section": "components",
+    "codePath": "code/components/sparkles-text/sparkles-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A dynamic text that generates continuous sparkles with smooth transitions, perfect for highlighting text with animated stars.",
+    "sourceFiles": [
+      "registry/magicui/sparkles-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/sparkles-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "spinning-text",
+    "name": "Spinning Text",
+    "section": "components",
+    "codePath": "code/components/spinning-text/spinning-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "The Spinning Text component animates text in a circular motion with customizable speed, direction, color, and transitions for dynamic and engaging effects.",
+    "sourceFiles": [
+      "registry/magicui/spinning-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/spinning-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "comic-text",
+    "name": "Comic Text",
+    "section": "components",
+    "codePath": "code/components/comic-text/comic-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Comic text animation",
+    "sourceFiles": [
+      "registry/magicui/comic-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/comic-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "icon-cloud",
+    "name": "Icon Cloud",
+    "section": "components",
+    "codePath": "code/components/icon-cloud/icon-cloud.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An interactive 3D tag cloud component",
+    "sourceFiles": [
+      "registry/magicui/icon-cloud.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/icon-cloud.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "text-animate",
+    "name": "Text Animate",
+    "section": "components",
+    "codePath": "code/components/text-animate/text-animate.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text animation component that animates text using a variety of different animations.",
+    "sourceFiles": [
+      "registry/magicui/text-animate.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "scroll-based-velocity",
+    "name": "Scroll Based Velocity",
+    "section": "components",
+    "codePath": "code/components/scroll-based-velocity/scroll-based-velocity.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Scrolling text whose speed changes based on scroll speed",
+    "sourceFiles": [
+      "registry/magicui/scroll-based-velocity.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/scroll-based-velocity.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "shiny-button",
+    "name": "Shiny Button",
+    "section": "components",
+    "codePath": "code/components/shiny-button/shiny-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A shiny button component with dynamic styles in the dark mode or light mode.",
+    "sourceFiles": [
+      "registry/magicui/shiny-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shiny-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "shine-border",
+    "name": "Shine Border",
+    "section": "components",
+    "codePath": "code/components/shine-border/shine-border.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Shine border is an animated background border effect.",
+    "sourceFiles": [
+      "registry/magicui/shine-border.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shine-border.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-circular-progress-bar",
+    "name": "Animated Circular Progress Bar",
+    "section": "components",
+    "codePath": "code/components/animated-circular-progress-bar/animated-circular-progress-bar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated Circular Progress Bar is a component that displays a circular gauge with a percentage value.",
+    "sourceFiles": [
+      "registry/magicui/animated-circular-progress-bar.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-circular-progress-bar.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "confetti",
+    "name": "Confetti",
+    "section": "components",
+    "codePath": "code/components/confetti/confetti.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Confetti animations are best used to delight your users when something special happens",
+    "sourceFiles": [
+      "registry/magicui/confetti.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "canvas-confetti",
+      "@types/canvas-confetti"
+    ],
+    "registryDependencies": [
+      "button"
+    ]
+  },
+  {
+    "id": "cool-mode",
+    "name": "Cool Mode",
+    "section": "components",
+    "codePath": "code/components/cool-mode/cool-mode.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Cool mode effect for buttons, links, and other DOMs",
+    "sourceFiles": [
+      "registry/magicui/cool-mode.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/cool-mode.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "pulsating-button",
+    "name": "Pulsating Button",
+    "section": "components",
+    "codePath": "code/components/pulsating-button/pulsating-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated pulsating button useful for capturing attention of users.",
+    "sourceFiles": [
+      "registry/magicui/pulsating-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pulsating-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "ripple-button",
+    "name": "Ripple Button",
+    "section": "components",
+    "codePath": "code/components/ripple-button/ripple-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated button with ripple useful for user engagement.",
+    "sourceFiles": [
+      "registry/magicui/ripple-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/ripple-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "file-tree",
+    "name": "File Tree",
+    "section": "components",
+    "codePath": "code/components/file-tree/file-tree.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component used to showcase the folder and file structure of a directory.",
+    "sourceFiles": [
+      "registry/magicui/file-tree.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/file-tree.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "blur-fade",
+    "name": "Blur Fade",
+    "section": "components",
+    "codePath": "code/components/blur-fade/blur-fade.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Blur fade in and out animation. Used to smoothly fade in and out content.",
+    "sourceFiles": [
+      "registry/magicui/blur-fade.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/blur-fade.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "safari",
+    "name": "Safari",
+    "section": "components",
+    "codePath": "code/components/safari/safari.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A safari browser mockup to showcase your website.",
+    "sourceFiles": [
+      "registry/magicui/safari.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/safari.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "iphone",
+    "name": "iPhone",
+    "section": "components",
+    "codePath": "code/components/iphone/iphone.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A mockup of the iPhone",
+    "sourceFiles": [
+      "registry/magicui/iphone.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/iphone.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "rainbow-button",
+    "name": "Rainbow Button",
+    "section": "components",
+    "codePath": "code/components/rainbow-button/rainbow-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated button with a rainbow effect.",
+    "sourceFiles": [
+      "registry/magicui/rainbow-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/rainbow-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "interactive-hover-button",
+    "name": "interactive-hover-button",
+    "section": "components",
+    "codePath": "code/components/interactive-hover-button/interactive-hover-button.tsx",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "registry/magicui/interactive-hover-button.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/interactive-hover-button.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "terminal",
+    "name": "Terminal",
+    "section": "components",
+    "codePath": "code/components/terminal/terminal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A terminal component",
+    "sourceFiles": [
+      "registry/magicui/terminal.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/terminal.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "video-text",
+    "name": "Video Text",
+    "section": "components",
+    "codePath": "code/components/video-text/video-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that displays text with a video playing in the background.",
+    "sourceFiles": [
+      "registry/magicui/video-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/video-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixel-image",
+    "name": "Pixel Image",
+    "section": "components",
+    "codePath": "code/components/pixel-image/pixel-image.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that displays an image with a pixelated effect, creating a retro aesthetic.",
+    "sourceFiles": [
+      "registry/magicui/pixel-image.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pixel-image.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "highlighter",
+    "name": "Highlighter",
+    "section": "components",
+    "codePath": "code/components/highlighter/highlighter.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text highlighter that mimics the effect of a human-drawn marker stroke.",
+    "sourceFiles": [
+      "registry/magicui/highlighter.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/highlighter.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "rough-notation"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-theme-toggler",
+    "name": "Theme Toggler",
+    "section": "components",
+    "codePath": "code/components/animated-theme-toggler/animated-theme-toggler.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme toggle with View Transitions and animated clip-path masks (circle, polygons, star), optional viewport-centered origin.",
+    "sourceFiles": [
+      "registry/magicui/animated-theme-toggler.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "light-rays",
+    "name": "Light Rays",
+    "section": "components",
+    "codePath": "code/components/light-rays/light-rays.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component with animated light rays which shine down from above.",
+    "sourceFiles": [
+      "registry/magicui/light-rays.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/light-rays.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dotted-map",
+    "name": "Dotted Map",
+    "section": "components",
+    "codePath": "code/components/dotted-map/dotted-map.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component with a dotted map.",
+    "sourceFiles": [
+      "registry/magicui/dotted-map.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dotted-map.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "svg-dotted-map"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "backlight",
+    "name": "Backlight",
+    "section": "components",
+    "codePath": "code/components/backlight/backlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A backlight glow effect for videos, images, and SVGs.",
+    "sourceFiles": [
+      "registry/magicui/backlight.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/backlight.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "kinetic-text",
+    "name": "Kinetic Text",
+    "section": "components",
+    "codePath": "code/components/kinetic-text/kinetic-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text component that animates font weight of characters on hover.",
+    "sourceFiles": [
+      "registry/magicui/kinetic-text.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/kinetic-text.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-3d-flip",
+    "name": "Text 3D Flip",
+    "section": "components",
+    "codePath": "code/components/text-3d-flip/text-3d-flip.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text effect that flips each letter in 3D with a staggered animation on hover.",
+    "sourceFiles": [
+      "registry/magicui/text-3d-flip.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-3d-flip.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "floating-3d-particles",
+    "name": "Floating 3D Particles",
+    "section": "components",
+    "codePath": "code/components/floating-3d-particles/floating-3d-particles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A canvas-based pseudo-3D particle field with perspective projection, continuous rotation and buoyant drift.",
+    "sourceFiles": [
+      "registry/magicui/floating-3d-particles.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/floating-3d-particles.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "dither",
+    "name": "Dither",
+    "section": "components",
+    "codePath": "code/components/dither/dither.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated WebGL2 layer of Bayer-dithered square dots that fills its parent. Pick one of 17 patterns, dither an image or a video, or write your own GLSL field. Set `colors` to one color or a list of stops, and `interactive` to brighten the dots under the pointer.",
+    "sourceFiles": [
+      "registry/magicui/dither.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": []
+  },
+  {
+    "id": "magic-card-demo",
+    "name": "Magic Card Demo",
+    "section": "examples",
+    "codePath": "code/examples/magic-card-demo/magic-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a spotlight effect that follows your mouse cursor and highlights borders on hover.",
+    "sourceFiles": [
+      "registry/example/magic-card-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/magic-card-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/magic-card"
+    ]
+  },
+  {
+    "id": "magic-card-demo-2",
+    "name": "Magic Card Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/magic-card-demo-2/magic-card-demo2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a magic card with an orb effect.",
+    "sourceFiles": [
+      "registry/example/magic-card-demo2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/magic-card-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/magic-card",
+      "@magicui/avatar-circles"
+    ]
+  },
+  {
+    "id": "android-demo",
+    "name": "Android Demo",
+    "section": "examples",
+    "codePath": "code/examples/android-demo/android-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a mockup of an Android device.",
+    "sourceFiles": [
+      "registry/example/android-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/android-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/android"
+    ]
+  },
+  {
+    "id": "android-demo-2",
+    "name": "Android Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/android-demo-2/android-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing a mockup of an Android device.",
+    "sourceFiles": [
+      "registry/example/android-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/android-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/android"
+    ]
+  },
+  {
+    "id": "android-demo-3",
+    "name": "Android Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/android-demo-3/android-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing a mockup of an Android device.",
+    "sourceFiles": [
+      "registry/example/android-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/android-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/android"
+    ]
+  },
+  {
+    "id": "warp-background-demo",
+    "name": "Warp Background Demo",
+    "section": "examples",
+    "codePath": "code/examples/warp-background-demo/warp-background-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a card with a time warping background effect.",
+    "sourceFiles": [
+      "registry/example/warp-background-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/warp-background-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/warp-background"
+    ]
+  },
+  {
+    "id": "line-shadow-text-demo",
+    "name": "Line Shadow Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/line-shadow-text-demo/line-shadow-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a text component with a moving line shadow.",
+    "sourceFiles": [
+      "registry/example/line-shadow-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/line-shadow-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/line-shadow-text"
+    ]
+  },
+  {
+    "id": "aurora-text-demo",
+    "name": "Aurora Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/aurora-text-demo/aurora-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a beautiful aurora text effect.",
+    "sourceFiles": [
+      "registry/example/aurora-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/aurora-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/aurora-text"
+    ]
+  },
+  {
+    "id": "morphing-text-demo",
+    "name": "Morphing Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/morphing-text-demo/morphing-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dynamic text morphing component.",
+    "sourceFiles": [
+      "registry/example/morphing-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/morphing-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/morphing-text"
+    ]
+  },
+  {
+    "id": "scroll-progress-demo",
+    "name": "Scroll Progress Demo",
+    "section": "examples",
+    "codePath": "code/examples/scroll-progress-demo/scroll-progress-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated scroll progress for your pages.",
+    "sourceFiles": [
+      "registry/example/scroll-progress-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/scroll-progress-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/scroll-progress"
+    ]
+  },
+  {
+    "id": "lens-demo",
+    "name": "Lens Demo",
+    "section": "examples",
+    "codePath": "code/examples/lens-demo/lens-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a lens effect component",
+    "sourceFiles": [
+      "registry/example/lens-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/lens-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "card",
+      "@magicui/lens"
+    ]
+  },
+  {
+    "id": "lens-demo-2",
+    "name": "Lens Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/lens-demo-2/lens-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing a lens effect component",
+    "sourceFiles": [
+      "registry/example/lens-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/lens-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "card",
+      "@magicui/lens"
+    ]
+  },
+  {
+    "id": "lens-demo-3",
+    "name": "Lens Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/lens-demo-3/lens-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing a lens effect component",
+    "sourceFiles": [
+      "registry/example/lens-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/lens-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "card",
+      "@magicui/lens"
+    ]
+  },
+  {
+    "id": "pointer-demo-1",
+    "name": "Pointer Demo 1",
+    "section": "examples",
+    "codePath": "code/examples/pointer-demo-1/pointer-demo-1.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a pointer effect component",
+    "sourceFiles": [
+      "registry/example/pointer-demo-1.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pointer-demo-1.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/pointer"
+    ]
+  },
+  {
+    "id": "smooth-cursor-demo",
+    "name": "smooth-cursor-demo",
+    "section": "examples",
+    "codePath": "code/examples/smooth-cursor-demo/smooth-cursor-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Basic smooth cursor example",
+    "sourceFiles": [
+      "registry/example/smooth-cursor-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/smooth-cursor-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/smooth-cursor"
+    ]
+  },
+  {
+    "id": "progressive-blur-demo",
+    "name": "Progressive Blur Demo",
+    "section": "examples",
+    "codePath": "code/examples/progressive-blur-demo/progressive-blur-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing progressive blur effect for scrollable content.",
+    "sourceFiles": [
+      "registry/example/progressive-blur-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/progressive-blur-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/progressive-blur"
+    ]
+  },
+  {
+    "id": "neon-gradient-card-demo",
+    "name": "Neon Gradient Card Demo",
+    "section": "examples",
+    "codePath": "code/examples/neon-gradient-card-demo/neon-gradient-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a beautiful neon card effect.",
+    "sourceFiles": [
+      "registry/example/neon-gradient-card-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/neon-gradient-card-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/neon-gradient-card"
+    ]
+  },
+  {
+    "id": "noise-texture-demo",
+    "name": "Noise Texture Demo",
+    "section": "examples",
+    "codePath": "code/examples/noise-texture-demo/noise-texture-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing the SVG noise texture in a framed panel with a radial mask.",
+    "sourceFiles": [
+      "registry/example/noise-texture-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/noise-texture-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/noise-texture"
+    ]
+  },
+  {
+    "id": "noise-texture-demo-2",
+    "name": "Noise Texture Demo (newsletter card)",
+    "section": "examples",
+    "codePath": "code/examples/noise-texture-demo-2/noise-texture-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a newsletter signup card with email input over a noise texture.",
+    "sourceFiles": [
+      "registry/example/noise-texture-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/noise-texture-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/noise-texture",
+      "button",
+      "card",
+      "input",
+      "label"
+    ]
+  },
+  {
+    "id": "noise-texture-demo-3",
+    "name": "Noise Texture Demo (button)",
+    "section": "examples",
+    "codePath": "code/examples/noise-texture-demo-3/noise-texture-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing NoiseTexture behind a button label inside a relative button.",
+    "sourceFiles": [
+      "registry/example/noise-texture-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/noise-texture-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/noise-texture",
+      "button"
+    ]
+  },
+  {
+    "id": "noise-texture-demo-4",
+    "name": "Noise Texture Demo (input)",
+    "section": "examples",
+    "codePath": "code/examples/noise-texture-demo-4/noise-texture-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a labeled input field with NoiseTexture filling the input container.",
+    "sourceFiles": [
+      "registry/example/noise-texture-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/noise-texture-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/noise-texture",
+      "input",
+      "label"
+    ]
+  },
+  {
+    "id": "meteors-demo",
+    "name": "Meteors Demo",
+    "section": "examples",
+    "codePath": "code/examples/meteors-demo/meteors-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a meteor shower effect.",
+    "sourceFiles": [
+      "registry/example/meteors-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/meteors-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/meteors"
+    ]
+  },
+  {
+    "id": "grid-pattern-demo",
+    "name": "Grid Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/grid-pattern-demo/grid-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background grid pattern made with SVGs.",
+    "sourceFiles": [
+      "registry/example/grid-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/grid-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/grid-pattern"
+    ]
+  },
+  {
+    "id": "striped-pattern-demo",
+    "name": "Striped Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/striped-pattern-demo/striped-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background striped pattern made with SVGs.",
+    "sourceFiles": [
+      "registry/example/striped-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/striped-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/striped-pattern"
+    ]
+  },
+  {
+    "id": "striped-pattern-dashed",
+    "name": "Striped Pattern (Dashed)",
+    "section": "examples",
+    "codePath": "code/examples/striped-pattern-dashed/striped-pattern-dashed.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background striped pattern with a dashed stroke.",
+    "sourceFiles": [
+      "registry/example/striped-pattern-dashed.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/striped-pattern-dashed.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/striped-pattern"
+    ]
+  },
+  {
+    "id": "striped-pattern-right",
+    "name": "Striped Pattern (Right)",
+    "section": "examples",
+    "codePath": "code/examples/striped-pattern-right/striped-pattern-right.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background striped pattern slanting to the right using SVG.",
+    "sourceFiles": [
+      "registry/example/striped-pattern-right.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/striped-pattern-right.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/striped-pattern"
+    ]
+  },
+  {
+    "id": "grid-pattern-linear-gradient",
+    "name": "Grid Pattern Linear Gradient",
+    "section": "examples",
+    "codePath": "code/examples/grid-pattern-linear-gradient/grid-pattern-linear-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a grid pattern with linear gradient effects.",
+    "sourceFiles": [
+      "registry/example/grid-pattern-linear-gradient.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/grid-pattern-linear-gradient.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/grid-pattern"
+    ]
+  },
+  {
+    "id": "grid-pattern-dashed",
+    "name": "Grid Pattern Dashed",
+    "section": "examples",
+    "codePath": "code/examples/grid-pattern-dashed/grid-pattern-dashed.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dashed grid pattern.",
+    "sourceFiles": [
+      "registry/example/grid-pattern-dashed.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/grid-pattern-dashed.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/grid-pattern"
+    ]
+  },
+  {
+    "id": "hexagon-pattern-demo",
+    "name": "Hexagon Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/hexagon-pattern-demo/hexagon-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background hexagon pattern made with SVGs.",
+    "sourceFiles": [
+      "registry/example/hexagon-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hexagon-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hexagon-pattern"
+    ]
+  },
+  {
+    "id": "hexagon-pattern-linear-gradient",
+    "name": "Hexagon Pattern Linear Gradient",
+    "section": "examples",
+    "codePath": "code/examples/hexagon-pattern-linear-gradient/hexagon-pattern-linear-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a hexagon pattern with linear gradient effects.",
+    "sourceFiles": [
+      "registry/example/hexagon-pattern-linear-gradient.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hexagon-pattern-linear-gradient.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hexagon-pattern"
+    ]
+  },
+  {
+    "id": "hexagon-pattern-dashed",
+    "name": "Hexagon Pattern Dashed",
+    "section": "examples",
+    "codePath": "code/examples/hexagon-pattern-dashed/hexagon-pattern-dashed.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dashed hexagon pattern.",
+    "sourceFiles": [
+      "registry/example/hexagon-pattern-dashed.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hexagon-pattern-dashed.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hexagon-pattern"
+    ]
+  },
+  {
+    "id": "hexagon-pattern-spacing",
+    "name": "Hexagon Pattern Spacing",
+    "section": "examples",
+    "codePath": "code/examples/hexagon-pattern-spacing/hexagon-pattern-spacing.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a hexagon pattern with extra spacing between cells.",
+    "sourceFiles": [
+      "registry/example/hexagon-pattern-spacing.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hexagon-pattern-spacing.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hexagon-pattern"
+    ]
+  },
+  {
+    "id": "dot-pattern-demo",
+    "name": "Dot Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/dot-pattern-demo/dot-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a background dot pattern made with SVGs.",
+    "sourceFiles": [
+      "registry/example/dot-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dot-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dot-pattern"
+    ]
+  },
+  {
+    "id": "dot-pattern-linear-gradient",
+    "name": "Dot Pattern Linear Gradient",
+    "section": "examples",
+    "codePath": "code/examples/dot-pattern-linear-gradient/dot-pattern-linear-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dot pattern with linear gradient effects.",
+    "sourceFiles": [
+      "registry/example/dot-pattern-linear-gradient.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dot-pattern-linear-gradient.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dot-pattern"
+    ]
+  },
+  {
+    "id": "dot-pattern-with-glow-effect",
+    "name": "Dot Pattern with glow effect",
+    "section": "examples",
+    "codePath": "code/examples/dot-pattern-with-glow-effect/dot-pattern-with-glow-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dot pattern with glow effect",
+    "sourceFiles": [
+      "registry/example/dot-pattern-with-glow-effect.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dot-pattern-with-glow-effect.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dot-pattern"
+    ]
+  },
+  {
+    "id": "flickering-grid-demo",
+    "name": "Flickering Grid Demo",
+    "section": "examples",
+    "codePath": "code/examples/flickering-grid-demo/flickering-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a flickering grid background.",
+    "sourceFiles": [
+      "registry/example/flickering-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/flickering-grid-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/flickering-grid"
+    ]
+  },
+  {
+    "id": "flickering-grid-rounded-demo",
+    "name": "Flickering Grid Rounded Demo",
+    "section": "examples",
+    "codePath": "code/examples/flickering-grid-rounded-demo/flickering-grid-rounded-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a flickering grid background with rounded corners.",
+    "sourceFiles": [
+      "registry/example/flickering-grid-rounded-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/flickering-grid-rounded-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/flickering-grid"
+    ]
+  },
+  {
+    "id": "hero-video-dialog-demo",
+    "name": "Hero Video Dialog Demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-video-dialog-demo/hero-video-dialog-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a hero video dialog component.",
+    "sourceFiles": [
+      "registry/example/hero-video-dialog-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hero-video-dialog-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hero-video-dialog"
+    ]
+  },
+  {
+    "id": "hero-video-dialog-demo-top-in-bottom-out",
+    "name": "Hero Video Dialog Top In Bottom Out Demo",
+    "section": "examples",
+    "codePath": "code/examples/hero-video-dialog-demo-top-in-bottom-out/hero-video-dialog-demo-top-in-bottom-out.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a hero video dialog with top-in bottom-out animation.",
+    "sourceFiles": [
+      "registry/example/hero-video-dialog-demo-top-in-bottom-out.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hero-video-dialog-demo-top-in-bottom-out.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hero-video-dialog"
+    ]
+  },
+  {
+    "id": "code-comparison-demo",
+    "name": "Code Comparison Demo",
+    "section": "examples",
+    "codePath": "code/examples/code-comparison-demo/code-comparison-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a component which compares two code snippets.",
+    "sourceFiles": [
+      "registry/example/code-comparison-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/code-comparison-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/code-comparison"
+    ]
+  },
+  {
+    "id": "marquee-demo",
+    "name": "Marquee Demo",
+    "section": "examples",
+    "codePath": "code/examples/marquee-demo/marquee-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an infinite scrolling component.",
+    "sourceFiles": [
+      "registry/example/marquee-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/marquee-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/marquee"
+    ]
+  },
+  {
+    "id": "marquee-demo-vertical",
+    "name": "Marquee Vertical Demo",
+    "section": "examples",
+    "codePath": "code/examples/marquee-demo-vertical/marquee-demo-vertical.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a vertical infinite scrolling component.",
+    "sourceFiles": [
+      "registry/example/marquee-demo-vertical.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/marquee-demo-vertical.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/marquee"
+    ]
+  },
+  {
+    "id": "marquee-logos",
+    "name": "Marquee Logos",
+    "section": "examples",
+    "codePath": "code/examples/marquee-logos/marquee-logos.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an infinite scrolling logo carousel.",
+    "sourceFiles": [
+      "registry/example/marquee-logos.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/marquee-logos.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/marquee"
+    ]
+  },
+  {
+    "id": "marquee-3d",
+    "name": "Marquee 3D",
+    "section": "examples",
+    "codePath": "code/examples/marquee-3d/marquee-3d.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a 3D infinite scrolling component.",
+    "sourceFiles": [
+      "registry/example/marquee-3d.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/marquee-3d.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/marquee"
+    ]
+  },
+  {
+    "id": "globe-demo",
+    "name": "Globe Demo",
+    "section": "examples",
+    "codePath": "code/examples/globe-demo/globe-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an autorotating, interactive WebGL globe.",
+    "sourceFiles": [
+      "registry/example/globe-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/globe-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/globe"
+    ]
+  },
+  {
+    "id": "glyph-matrix-demo",
+    "name": "Glyph Matrix Demo",
+    "section": "examples",
+    "codePath": "code/examples/glyph-matrix-demo/glyph-matrix-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated grid of subtly shifting glyphs.",
+    "sourceFiles": [
+      "registry/example/glyph-matrix-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glyph-matrix-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/glyph-matrix"
+    ]
+  },
+  {
+    "id": "glare-hover-demo",
+    "name": "Glare Hover Demo",
+    "section": "examples",
+    "codePath": "code/examples/glare-hover-demo/glare-hover-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Pricing card with diagonal hover glare (duration 600ms).",
+    "sourceFiles": [
+      "registry/example/glare-hover-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glare-hover-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/glare-hover"
+    ]
+  },
+  {
+    "id": "glare-hover-demo-cta",
+    "name": "Glare Hover Demo — CTA",
+    "section": "examples",
+    "codePath": "code/examples/glare-hover-demo-cta/glare-hover-demo-cta.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "CTA card with hover glare (700ms).",
+    "sourceFiles": [
+      "registry/example/glare-hover-demo-cta.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glare-hover-demo-cta.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/glare-hover"
+    ]
+  },
+  {
+    "id": "glare-hover-demo-alert",
+    "name": "Glare Hover Demo — Alerts",
+    "section": "examples",
+    "codePath": "code/examples/glare-hover-demo-alert/glare-hover-demo-alert.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Three alerts with custom glare colors and opacity.",
+    "sourceFiles": [
+      "registry/example/glare-hover-demo-alert.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/glare-hover-demo-alert.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/glare-hover"
+    ]
+  },
+  {
+    "id": "tweet-card-demo",
+    "name": "Tweet Card Demo",
+    "section": "examples",
+    "codePath": "code/examples/tweet-card-demo/tweet-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a tweet card with author info.",
+    "sourceFiles": [
+      "registry/example/tweet-card-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/tweet-card-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/client-tweet-card",
+      "@magicui/tweet-card"
+    ]
+  },
+  {
+    "id": "tweet-card-images",
+    "name": "Tweet Card Images",
+    "section": "examples",
+    "codePath": "code/examples/tweet-card-images/tweet-card-images.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a tweet card with images.",
+    "sourceFiles": [
+      "registry/example/tweet-card-images.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/tweet-card-images.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/client-tweet-card",
+      "@magicui/tweet-card"
+    ]
+  },
+  {
+    "id": "tweet-card-meta-preview",
+    "name": "Tweet Card Meta Preview",
+    "section": "examples",
+    "codePath": "code/examples/tweet-card-meta-preview/tweet-card-meta-preview.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a tweet card with meta preview.",
+    "sourceFiles": [
+      "registry/example/tweet-card-meta-preview.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/tweet-card-meta-preview.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/client-tweet-card",
+      "@magicui/tweet-card"
+    ]
+  },
+  {
+    "id": "shimmer-button-demo",
+    "name": "Shimmer Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/shimmer-button-demo/shimmer-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a button with a shimmering light effect.",
+    "sourceFiles": [
+      "registry/example/shimmer-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shimmer-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/shimmer-button"
+    ]
+  },
+  {
+    "id": "bento-demo",
+    "name": "Bento Demo",
+    "section": "examples",
+    "codePath": "code/examples/bento-demo/bento-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a bento grid layout for showcasing features.",
+    "sourceFiles": [
+      "registry/example/bento-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/bento-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "button",
+      "calendar",
+      "@magicui/marquee",
+      "@magicui/bento-grid",
+      "@magicui/animated-beam",
+      "@magicui/animated-list",
+      "@magicui/animated-beam-multiple-outputs",
+      "@magicui/animated-list-demo"
+    ]
+  },
+  {
+    "id": "bento-demo-vertical",
+    "name": "Bento Vertical Demo",
+    "section": "examples",
+    "codePath": "code/examples/bento-demo-vertical/bento-demo-vertical.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a vertical bento grid layout.",
+    "sourceFiles": [
+      "registry/example/bento-demo-vertical.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/bento-demo-vertical.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "@magicui/bento-grid"
+    ]
+  },
+  {
+    "id": "number-ticker-demo",
+    "name": "Number Ticker Demo",
+    "section": "examples",
+    "codePath": "code/examples/number-ticker-demo/number-ticker-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated counting numbers.",
+    "sourceFiles": [
+      "registry/example/number-ticker-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/number-ticker-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/number-ticker"
+    ]
+  },
+  {
+    "id": "number-ticker-demo-2",
+    "name": "Number Ticker Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/number-ticker-demo-2/number-ticker-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated counting numbers.",
+    "sourceFiles": [
+      "registry/example/number-ticker-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/number-ticker-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/number-ticker"
+    ]
+  },
+  {
+    "id": "number-ticker-decimal-demo",
+    "name": "Number Ticker Decimal Demo",
+    "section": "examples",
+    "codePath": "code/examples/number-ticker-decimal-demo/number-ticker-decimal-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated counting decimal numbers.",
+    "sourceFiles": [
+      "registry/example/number-ticker-decimal-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/number-ticker-decimal-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/number-ticker"
+    ]
+  },
+  {
+    "id": "ripple-demo",
+    "name": "Ripple Demo",
+    "section": "examples",
+    "codePath": "code/examples/ripple-demo/ripple-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated ripple effect.",
+    "sourceFiles": [
+      "registry/example/ripple-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/ripple-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/ripple"
+    ]
+  },
+  {
+    "id": "retro-grid-demo",
+    "name": "Retro Grid Demo",
+    "section": "examples",
+    "codePath": "code/examples/retro-grid-demo/retro-grid-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated scrolling retro grid effect.",
+    "sourceFiles": [
+      "registry/example/retro-grid-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/retro-grid-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/retro-grid"
+    ]
+  },
+  {
+    "id": "animated-list-demo",
+    "name": "Animated List Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-list-demo/animated-list-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a list with sequenced item animations.",
+    "sourceFiles": [
+      "registry/example/animated-list-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-list-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-list"
+    ]
+  },
+  {
+    "id": "animated-shiny-text-demo",
+    "name": "Animated Shiny Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-shiny-text-demo/animated-shiny-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text with a shimmering light effect.",
+    "sourceFiles": [
+      "registry/example/animated-shiny-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-shiny-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "@magicui/animated-shiny-text"
+    ]
+  },
+  {
+    "id": "particles-demo",
+    "name": "Particles Demo",
+    "section": "examples",
+    "codePath": "code/examples/particles-demo/particles-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing interactive particle effects.",
+    "sourceFiles": [
+      "registry/example/particles-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/particles-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/particles"
+    ]
+  },
+  {
+    "id": "animated-grid-pattern-demo",
+    "name": "Animated Grid Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-grid-pattern-demo/animated-grid-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated grid pattern background.",
+    "sourceFiles": [
+      "registry/example/animated-grid-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-grid-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-grid-pattern"
+    ]
+  },
+  {
+    "id": "interactive-grid-pattern-demo",
+    "name": "Interactive Grid Pattern Demo",
+    "section": "examples",
+    "codePath": "code/examples/interactive-grid-pattern-demo/interactive-grid-pattern-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an interactive grid pattern background.",
+    "sourceFiles": [
+      "registry/example/interactive-grid-pattern-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/interactive-grid-pattern-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/interactive-grid-pattern"
+    ]
+  },
+  {
+    "id": "interactive-grid-pattern-demo-2",
+    "name": "Interactive Grid Pattern Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/interactive-grid-pattern-demo-2/interactive-grid-pattern-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing an interactive grid pattern background.",
+    "sourceFiles": [
+      "registry/example/interactive-grid-pattern-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/interactive-grid-pattern-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/interactive-grid-pattern"
+    ]
+  },
+  {
+    "id": "border-beam-demo",
+    "name": "Border Beam Demo",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-demo/border-beam-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated border beam effect.",
+    "sourceFiles": [
+      "registry/example/border-beam-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/border-beam-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/border-beam"
+    ]
+  },
+  {
+    "id": "border-beam-demo-2",
+    "name": "Border Beam Demo",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-demo-2/border-beam-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated border beam effect.",
+    "sourceFiles": [
+      "registry/example/border-beam-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/border-beam-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "card",
+      "@magicui/border-beam"
+    ]
+  },
+  {
+    "id": "border-beam-demo-3",
+    "name": "Border Beam Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-demo-3/border-beam-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated border beam effect.",
+    "sourceFiles": [
+      "registry/example/border-beam-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/border-beam-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "card",
+      "input",
+      "label",
+      "@magicui/border-beam"
+    ]
+  },
+  {
+    "id": "border-beam-demo-4",
+    "name": "Border Beam Demo 4",
+    "section": "examples",
+    "codePath": "code/examples/border-beam-demo-4/border-beam-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated border beam effect.",
+    "sourceFiles": [
+      "registry/example/border-beam-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/border-beam-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "button",
+      "@magicui/border-beam"
+    ]
+  },
+  {
+    "id": "animated-beam-demo",
+    "name": "Animated Beam Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-beam-demo/animated-beam-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated beam of light effect.",
+    "sourceFiles": [
+      "registry/example/animated-beam-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "@magicui/animated-beam"
+    ]
+  },
+  {
+    "id": "animated-beam-unidirectional",
+    "name": "Animated Beam Unidirectional",
+    "section": "examples",
+    "codePath": "code/examples/animated-beam-unidirectional/animated-beam-unidirectional.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a unidirectional animated beam effect.",
+    "sourceFiles": [
+      "registry/example/animated-beam-unidirectional.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam-unidirectional.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-beam"
+    ]
+  },
+  {
+    "id": "animated-beam-bidirectional",
+    "name": "Animated Beam Bidirectional",
+    "section": "examples",
+    "codePath": "code/examples/animated-beam-bidirectional/animated-beam-bidirectional.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a bidirectional animated beam effect.",
+    "sourceFiles": [
+      "registry/example/animated-beam-bidirectional.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam-bidirectional.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-beam"
+    ]
+  },
+  {
+    "id": "animated-beam-multiple-inputs",
+    "name": "Animated Beam Multiple Inputs",
+    "section": "examples",
+    "codePath": "code/examples/animated-beam-multiple-inputs/animated-beam-multiple-inputs.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated beams with multiple input points.",
+    "sourceFiles": [
+      "registry/example/animated-beam-multiple-inputs.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam-multiple-inputs.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-beam"
+    ]
+  },
+  {
+    "id": "animated-beam-multiple-outputs",
+    "name": "Animated Beam Multiple Outputs",
+    "section": "examples",
+    "codePath": "code/examples/animated-beam-multiple-outputs/animated-beam-multiple-outputs.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animated beams with multiple output points.",
+    "sourceFiles": [
+      "registry/example/animated-beam-multiple-outputs.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-beam-multiple-outputs.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-beam"
+    ]
+  },
+  {
+    "id": "text-reveal-demo",
+    "name": "Text Reveal Demo",
+    "section": "examples",
+    "codePath": "code/examples/text-reveal-demo/text-reveal-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text that fades in on scroll.",
+    "sourceFiles": [
+      "registry/example/text-reveal-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-reveal-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-reveal"
+    ]
+  },
+  {
+    "id": "dia-text-reveal-demo",
+    "name": "Dia Text Reveal Demo",
+    "section": "examples",
+    "codePath": "code/examples/dia-text-reveal-demo/dia-text-reveal-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a sweeping color band reveal on headline text.",
+    "sourceFiles": [
+      "registry/example/dia-text-reveal-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dia-text-reveal-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dia-text-reveal"
+    ]
+  },
+  {
+    "id": "dia-text-reveal-demo-2",
+    "name": "Dia Text Reveal Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/dia-text-reveal-demo-2/dia-text-reveal-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Custom gradient colors and settled text color on a light background.",
+    "sourceFiles": [
+      "registry/example/dia-text-reveal-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dia-text-reveal-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dia-text-reveal"
+    ]
+  },
+  {
+    "id": "dia-text-reveal-demo-3",
+    "name": "Dia Text Reveal Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/dia-text-reveal-demo-3/dia-text-reveal-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Rotating phrases with repeat and repeat delay.",
+    "sourceFiles": [
+      "registry/example/dia-text-reveal-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dia-text-reveal-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dia-text-reveal"
+    ]
+  },
+  {
+    "id": "dia-text-reveal-demo-4",
+    "name": "Dia Text Reveal Demo 4",
+    "section": "examples",
+    "codePath": "code/examples/dia-text-reveal-demo-4/dia-text-reveal-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Slower sweep with delay — custom duration and timing.",
+    "sourceFiles": [
+      "registry/example/dia-text-reveal-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dia-text-reveal-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dia-text-reveal"
+    ]
+  },
+  {
+    "id": "animated-gradient-text-demo",
+    "name": "Animated Gradient Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-gradient-text-demo/animated-gradient-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text with animated gradient backgrounds.",
+    "sourceFiles": [
+      "registry/example/animated-gradient-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-gradient-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react"
+    ],
+    "registryDependencies": [
+      "@magicui/animated-gradient-text"
+    ]
+  },
+  {
+    "id": "animated-gradient-text-demo-2",
+    "name": "Animated Gradient Text Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/animated-gradient-text-demo-2/animated-gradient-text-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing text with animated gradient backgrounds.",
+    "sourceFiles": [
+      "registry/example/animated-gradient-text-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-gradient-text-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-gradient-text"
+    ]
+  },
+  {
+    "id": "orbiting-circles-demo",
+    "name": "Orbiting Circles Demo",
+    "section": "examples",
+    "codePath": "code/examples/orbiting-circles-demo/orbiting-circles-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing circles moving in orbital paths.",
+    "sourceFiles": [
+      "registry/example/orbiting-circles-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/orbiting-circles-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "@radix-ui/react-icons"
+    ],
+    "registryDependencies": [
+      "@magicui/orbiting-circles"
+    ]
+  },
+  {
+    "id": "dock-demo",
+    "name": "Dock Demo",
+    "section": "examples",
+    "codePath": "code/examples/dock-demo/dock-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a MacOS-style dock implementation.",
+    "sourceFiles": [
+      "registry/example/dock-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dock-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "button",
+      "@magicui/dock"
+    ]
+  },
+  {
+    "id": "dock-demo-2",
+    "name": "Dock Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/dock-demo-2/dock-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing a MacOS-style dock implementation.",
+    "sourceFiles": [
+      "registry/example/dock-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dock-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dock"
+    ]
+  },
+  {
+    "id": "dock-demo-3",
+    "name": "Dock Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/dock-demo-3/dock-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing a MacOS-style dock implementation.",
+    "sourceFiles": [
+      "registry/example/dock-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dock-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dock"
+    ]
+  },
+  {
+    "id": "word-rotate-demo",
+    "name": "Word Rotate Demo",
+    "section": "examples",
+    "codePath": "code/examples/word-rotate-demo/word-rotate-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing vertical word rotation animation.",
+    "sourceFiles": [
+      "registry/example/word-rotate-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/word-rotate-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/word-rotate"
+    ]
+  },
+  {
+    "id": "hyper-text-demo",
+    "name": "Hyper Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/hyper-text-demo/hyper-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text with scrambling letter animations.",
+    "sourceFiles": [
+      "registry/example/hyper-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/hyper-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/hyper-text"
+    ]
+  },
+  {
+    "id": "avatar-circles-demo",
+    "name": "Avatar Circles Demo",
+    "section": "examples",
+    "codePath": "code/examples/avatar-circles-demo/avatar-circles-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing overlapping avatar circles.",
+    "sourceFiles": [
+      "registry/example/avatar-circles-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/avatar-circles-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/avatar-circles"
+    ]
+  },
+  {
+    "id": "typing-animation-demo",
+    "name": "Typing Animation Demo",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo/typing-animation-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing typed character animations.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-2",
+    "name": "Typing Animation Multiple Words",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-2/typing-animation-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing multiple words with looping.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-3",
+    "name": "Typing Animation Custom Speed",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-3/typing-animation-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing custom typing and deleting speeds.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-4",
+    "name": "Typing Animation Start on View",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-4/typing-animation-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animation that starts when in viewport.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-5",
+    "name": "Typing Animation Without Cursor",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-5/typing-animation-demo-5.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing typing animation without cursor.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-5.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-5.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-6",
+    "name": "Typing Animation Single Play",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-6/typing-animation-demo-6.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing single play without looping.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-6.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-6.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-7",
+    "name": "Typing Animation Cursor Blinking",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-7/typing-animation-demo-7.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing cursor blinking control.",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-7.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-7.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "typing-animation-demo-8",
+    "name": "Typing Animation Cursor Styles",
+    "section": "examples",
+    "codePath": "code/examples/typing-animation-demo-8/typing-animation-demo-8.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing different cursor styles (line, block, underscore).",
+    "sourceFiles": [
+      "registry/example/typing-animation-demo-8.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/typing-animation-demo-8.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/typing-animation"
+    ]
+  },
+  {
+    "id": "scroll-based-velocity-demo",
+    "name": "Scroll Based Velocity Demo",
+    "section": "examples",
+    "codePath": "code/examples/scroll-based-velocity-demo/scroll-based-velocity-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text speed changes based on scroll velocity.",
+    "sourceFiles": [
+      "registry/example/scroll-based-velocity-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/scroll-based-velocity-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/scroll-based-velocity"
+    ]
+  },
+  {
+    "id": "scroll-based-velocity-images-demo",
+    "name": "Scroll Based Velocity Images",
+    "section": "examples",
+    "codePath": "code/examples/scroll-based-velocity-images-demo/scroll-based-velocity-images-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing Unsplash images scrolling with speed reacting to scroll velocity.",
+    "sourceFiles": [
+      "registry/example/scroll-based-velocity-images-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/scroll-based-velocity-images-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/scroll-based-velocity"
+    ]
+  },
+  {
+    "id": "sparkles-text-demo",
+    "name": "Sparkles Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/sparkles-text-demo/sparkles-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text with animated sparkle effects.",
+    "sourceFiles": [
+      "registry/example/sparkles-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/sparkles-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/sparkles-text"
+    ]
+  },
+  {
+    "id": "spinning-text-demo",
+    "name": "Spinning Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/spinning-text-demo/spinning-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing spinning text animation.",
+    "sourceFiles": [
+      "registry/example/spinning-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/spinning-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/spinning-text"
+    ]
+  },
+  {
+    "id": "spinning-text-demo-2",
+    "name": "Spinning Text Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/spinning-text-demo-2/spinning-text-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing spinning text animation.",
+    "sourceFiles": [
+      "registry/example/spinning-text-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/spinning-text-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/spinning-text"
+    ]
+  },
+  {
+    "id": "comic-text-demo",
+    "name": "Comic Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/comic-text-demo/comic-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing comic text animation.",
+    "sourceFiles": [
+      "registry/example/comic-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/comic-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/comic-text"
+    ]
+  },
+  {
+    "id": "icon-cloud-demo",
+    "name": "Icon Cloud Demo",
+    "section": "examples",
+    "codePath": "code/examples/icon-cloud-demo/icon-cloud-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an interactive 3D icon cloud.",
+    "sourceFiles": [
+      "registry/example/icon-cloud-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/icon-cloud-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/icon-cloud"
+    ]
+  },
+  {
+    "id": "icon-cloud-demo-2",
+    "name": "Icon Cloud Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/icon-cloud-demo-2/icon-cloud-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing an interactive 3D icon cloud.",
+    "sourceFiles": [
+      "registry/example/icon-cloud-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/icon-cloud-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/icon-cloud"
+    ]
+  },
+  {
+    "id": "icon-cloud-demo-3",
+    "name": "Icon Cloud Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/icon-cloud-demo-3/icon-cloud-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing an interactive 3D icon cloud.",
+    "sourceFiles": [
+      "registry/example/icon-cloud-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/icon-cloud-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/icon-cloud"
+    ]
+  },
+  {
+    "id": "text-animate-demo",
+    "name": "Text Animate Demo",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo/text-animate-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-2",
+    "name": "Text Animate Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-2/text-animate-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-3",
+    "name": "Text Animate Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-3/text-animate-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-4",
+    "name": "Text Animate Demo 4",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-4/text-animate-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fourth example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-5",
+    "name": "Text Animate Demo 5",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-5/text-animate-demo-5.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fifth example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-5.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-5.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-6",
+    "name": "Text Animate Demo 6",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-6/text-animate-demo-6.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Sixth example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-6.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-6.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-7",
+    "name": "Text Animate Demo 7",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-7/text-animate-demo-7.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Seventh example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-7.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-7.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-8",
+    "name": "Text Animate Demo 8",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-8/text-animate-demo-8.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Eighth example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-8.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-8.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "text-animate-demo-9",
+    "name": "Text Animate Demo 9",
+    "section": "examples",
+    "codePath": "code/examples/text-animate-demo-9/text-animate-demo-9.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Ninth example showing various text animations.",
+    "sourceFiles": [
+      "registry/example/text-animate-demo-9.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-animate-demo-9.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-animate"
+    ]
+  },
+  {
+    "id": "shiny-button-demo",
+    "name": "Shiny Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/shiny-button-demo/shiny-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a shiny button with dynamic styles.",
+    "sourceFiles": [
+      "registry/example/shiny-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shiny-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/shiny-button"
+    ]
+  },
+  {
+    "id": "animated-circular-progress-bar-demo",
+    "name": "Animated Circular Progress Bar Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-circular-progress-bar-demo/animated-circular-progress-bar-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated circular progress gauge.",
+    "sourceFiles": [
+      "registry/example/animated-circular-progress-bar-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-circular-progress-bar-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-circular-progress-bar"
+    ]
+  },
+  {
+    "id": "shine-border-demo",
+    "name": "Shine Border Demo",
+    "section": "examples",
+    "codePath": "code/examples/shine-border-demo/shine-border-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated shining border effect.",
+    "sourceFiles": [
+      "registry/example/shine-border-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shine-border-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/shine-border"
+    ]
+  },
+  {
+    "id": "shine-border-demo-2",
+    "name": "Shine Border Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/shine-border-demo-2/shine-border-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing an animated shining border effect.",
+    "sourceFiles": [
+      "registry/example/shine-border-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/shine-border-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/shine-border"
+    ]
+  },
+  {
+    "id": "confetti-demo",
+    "name": "Confetti Demo",
+    "section": "examples",
+    "codePath": "code/examples/confetti-demo/confetti-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing confetti animations for celebrations.",
+    "sourceFiles": [
+      "registry/example/confetti-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-basic-cannon",
+    "name": "Confetti Basic Cannon",
+    "section": "examples",
+    "codePath": "code/examples/confetti-basic-cannon/confetti-basic-cannon.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing basic confetti cannon animation.",
+    "sourceFiles": [
+      "registry/example/confetti-basic-cannon.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-basic-cannon.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-random-direction",
+    "name": "Confetti Random Direction",
+    "section": "examples",
+    "codePath": "code/examples/confetti-random-direction/confetti-random-direction.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing confetti with random directions.",
+    "sourceFiles": [
+      "registry/example/confetti-random-direction.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-random-direction.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-fireworks",
+    "name": "Confetti Fireworks",
+    "section": "examples",
+    "codePath": "code/examples/confetti-fireworks/confetti-fireworks.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing fireworks-style confetti animation.",
+    "sourceFiles": [
+      "registry/example/confetti-fireworks.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-fireworks.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-stars",
+    "name": "Confetti Stars",
+    "section": "examples",
+    "codePath": "code/examples/confetti-stars/confetti-stars.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing star-shaped confetti animation.",
+    "sourceFiles": [
+      "registry/example/confetti-stars.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-stars.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-side-cannons",
+    "name": "Confetti Side Cannons",
+    "section": "examples",
+    "codePath": "code/examples/confetti-side-cannons/confetti-side-cannons.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing side-mounted confetti cannons.",
+    "sourceFiles": [
+      "registry/example/confetti-side-cannons.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-side-cannons.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-custom-shapes",
+    "name": "Confetti Custom Shapes",
+    "section": "examples",
+    "codePath": "code/examples/confetti-custom-shapes/confetti-custom-shapes.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing confetti with custom shape particles.",
+    "sourceFiles": [
+      "registry/example/confetti-custom-shapes.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-custom-shapes.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "confetti-emoji",
+    "name": "Confetti Emoji",
+    "section": "examples",
+    "codePath": "code/examples/confetti-emoji/confetti-emoji.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing confetti with emoji particles.",
+    "sourceFiles": [
+      "registry/example/confetti-emoji.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/confetti-emoji.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/confetti"
+    ]
+  },
+  {
+    "id": "cool-mode-demo",
+    "name": "Cool Mode Demo",
+    "section": "examples",
+    "codePath": "code/examples/cool-mode-demo/cool-mode-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing cool mode effect for buttons and links.",
+    "sourceFiles": [
+      "registry/example/cool-mode-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/cool-mode-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/cool-mode"
+    ]
+  },
+  {
+    "id": "cool-mode-custom",
+    "name": "Cool Mode Custom",
+    "section": "examples",
+    "codePath": "code/examples/cool-mode-custom/cool-mode-custom.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing customized cool mode effects.",
+    "sourceFiles": [
+      "registry/example/cool-mode-custom.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/cool-mode-custom.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/cool-mode"
+    ]
+  },
+  {
+    "id": "pulsating-button-demo",
+    "name": "Pulsating Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/pulsating-button-demo/pulsating-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated pulsating button.",
+    "sourceFiles": [
+      "registry/example/pulsating-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pulsating-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/pulsating-button"
+    ]
+  },
+  {
+    "id": "pulsating-button-demo-2",
+    "name": "Pulsating Button Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/pulsating-button-demo-2/pulsating-button-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated pulsating button with a ripple varaint.",
+    "sourceFiles": [
+      "registry/example/pulsating-button-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pulsating-button-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/pulsating-button"
+    ]
+  },
+  {
+    "id": "ripple-button-demo",
+    "name": "Ripple Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/ripple-button-demo/ripple-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated button with ripple effect.",
+    "sourceFiles": [
+      "registry/example/ripple-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/ripple-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/ripple-button"
+    ]
+  },
+  {
+    "id": "file-tree-demo",
+    "name": "File Tree Demo",
+    "section": "examples",
+    "codePath": "code/examples/file-tree-demo/file-tree-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a component that displays folder and file structure.",
+    "sourceFiles": [
+      "registry/example/file-tree-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/file-tree-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/file-tree"
+    ]
+  },
+  {
+    "id": "blur-fade-demo",
+    "name": "Blur Fade Demo",
+    "section": "examples",
+    "codePath": "code/examples/blur-fade-demo/blur-fade-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing blur fade in and out animations.",
+    "sourceFiles": [
+      "registry/example/blur-fade-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/blur-fade-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/blur-fade"
+    ]
+  },
+  {
+    "id": "blur-fade-text-demo",
+    "name": "Blur Fade Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/blur-fade-text-demo/blur-fade-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing blur fade animations with text.",
+    "sourceFiles": [
+      "registry/example/blur-fade-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/blur-fade-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/blur-fade"
+    ]
+  },
+  {
+    "id": "safari-demo",
+    "name": "Safari Demo",
+    "section": "examples",
+    "codePath": "code/examples/safari-demo/safari-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a Safari browser mockup.",
+    "sourceFiles": [
+      "registry/example/safari-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/safari-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/safari"
+    ]
+  },
+  {
+    "id": "safari-demo-2",
+    "name": "Safari Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/safari-demo-2/safari-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing a Safari browser mockup.",
+    "sourceFiles": [
+      "registry/example/safari-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/safari-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/safari"
+    ]
+  },
+  {
+    "id": "safari-demo-3",
+    "name": "Safari Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/safari-demo-3/safari-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing a Safari browser mockup.",
+    "sourceFiles": [
+      "registry/example/safari-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/safari-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/safari"
+    ]
+  },
+  {
+    "id": "safari-demo-4",
+    "name": "Safari Demo 4",
+    "section": "examples",
+    "codePath": "code/examples/safari-demo-4/safari-demo-4.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Fourth example showing a Safari browser mockup.",
+    "sourceFiles": [
+      "registry/example/safari-demo-4.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/safari-demo-4.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/safari"
+    ]
+  },
+  {
+    "id": "iphone-demo",
+    "name": "iPhone Demo",
+    "section": "examples",
+    "codePath": "code/examples/iphone-demo/iphone-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an iPhone mockup.",
+    "sourceFiles": [
+      "registry/example/iphone-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/iphone-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/iphone"
+    ]
+  },
+  {
+    "id": "iphone-demo-2",
+    "name": "iPhone Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/iphone-demo-2/iphone-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Second example showing an iPhone mockup.",
+    "sourceFiles": [
+      "registry/example/iphone-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/iphone-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/iphone"
+    ]
+  },
+  {
+    "id": "iphone-demo-3",
+    "name": "iPhone Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/iphone-demo-3/iphone-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Third example showing an iPhone mockup.",
+    "sourceFiles": [
+      "registry/example/iphone-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/iphone-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/iphone"
+    ]
+  },
+  {
+    "id": "rainbow-button-demo",
+    "name": "Rainbow Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/rainbow-button-demo/rainbow-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated button with rainbow effect.",
+    "sourceFiles": [
+      "registry/example/rainbow-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/rainbow-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/rainbow-button"
+    ]
+  },
+  {
+    "id": "rainbow-button-demo-2",
+    "name": "Rainbow Button Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/rainbow-button-demo-2/rainbow-button-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an animated button with rainbow effect.",
+    "sourceFiles": [
+      "registry/example/rainbow-button-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/rainbow-button-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/rainbow-button"
+    ]
+  },
+  {
+    "id": "interactive-hover-button-demo",
+    "name": "Interactive Hover Button Demo",
+    "section": "examples",
+    "codePath": "code/examples/interactive-hover-button-demo/interactive-hover-button-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing an interactive button with hover effects.",
+    "sourceFiles": [
+      "registry/example/interactive-hover-button-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/interactive-hover-button-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/interactive-hover-button"
+    ]
+  },
+  {
+    "id": "terminal-demo",
+    "name": "Terminal Demo",
+    "section": "examples",
+    "codePath": "code/examples/terminal-demo/terminal-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a terminal with animated text.",
+    "sourceFiles": [
+      "registry/example/terminal-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/terminal-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/terminal"
+    ]
+  },
+  {
+    "id": "terminal-demo-2",
+    "name": "Terminal Demo",
+    "section": "examples",
+    "codePath": "code/examples/terminal-demo-2/terminal-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a terminal with animated text and custom delays",
+    "sourceFiles": [
+      "registry/example/terminal-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/terminal-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/terminal"
+    ]
+  },
+  {
+    "id": "video-text-demo",
+    "name": "Video Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/video-text-demo/video-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing text with a video background.",
+    "sourceFiles": [
+      "registry/example/video-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/video-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/video-text"
+    ]
+  },
+  {
+    "id": "pixel-image-demo",
+    "name": "Pixel Image Demo",
+    "section": "examples",
+    "codePath": "code/examples/pixel-image-demo/pixel-image-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a pixelated image effect.",
+    "sourceFiles": [
+      "registry/example/pixel-image-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/pixel-image-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/pixel-image"
+    ]
+  },
+  {
+    "id": "highlighter-demo",
+    "name": "Highlighter Demo",
+    "section": "examples",
+    "codePath": "code/examples/highlighter-demo/highlighter.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing the demo of a Highlighter",
+    "sourceFiles": [
+      "registry/example/highlighter-demo.tsx",
+      "registry/magicui/highlighter.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/highlighter-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "motion",
+      "rough-notation"
+    ],
+    "registryDependencies": [
+      "@magicui/highlighter"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-demo",
+    "name": "Animated Theme Toggler Demo",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-demo/animated-theme-toggler-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing animation while changing the theme.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-square-demo",
+    "name": "Animated Theme Toggler — Square",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-square-demo/animated-theme-toggler-square-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a square clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-square-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-square-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-diamond-demo",
+    "name": "Animated Theme Toggler — Diamond",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-diamond-demo/animated-theme-toggler-diamond-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a diamond-shaped clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-diamond-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-diamond-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-rectangle-demo",
+    "name": "Animated Theme Toggler — Rectangle",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-rectangle-demo/animated-theme-toggler-rectangle-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a rectangle clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-rectangle-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-rectangle-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-hexagon-demo",
+    "name": "Animated Theme Toggler — Hexagon",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-hexagon-demo/animated-theme-toggler-hexagon-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a hexagon clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-hexagon-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-hexagon-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-triangle-demo",
+    "name": "Animated Theme Toggler — Triangle",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-triangle-demo/animated-theme-toggler-triangle-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a triangle clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-triangle-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-triangle-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-star-demo",
+    "name": "Animated Theme Toggler — Star",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-star-demo/animated-theme-toggler-star-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Theme transition with a star-shaped clip reveal.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-star-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-star-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "animated-theme-toggler-next-themes-demo",
+    "name": "Animated Theme Toggler — next-themes",
+    "section": "examples",
+    "codePath": "code/examples/animated-theme-toggler-next-themes-demo/animated-theme-toggler-next-themes-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Controlled usage with next-themes so useTheme() subscribers stay in sync on toggle.",
+    "sourceFiles": [
+      "registry/example/animated-theme-toggler-next-themes-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/animated-theme-toggler-next-themes-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/animated-theme-toggler"
+    ]
+  },
+  {
+    "id": "light-rays-demo",
+    "name": "light-rays-demo",
+    "section": "examples",
+    "codePath": "code/examples/light-rays-demo/light-rays-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Demo of the light-rays component showcasing animated light rays",
+    "sourceFiles": [
+      "registry/example/light-rays-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/light-rays-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/light-rays"
+    ]
+  },
+  {
+    "id": "dotted-map-demo",
+    "name": "Dotted Map Demo",
+    "section": "examples",
+    "codePath": "code/examples/dotted-map-demo/dotted-map-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dotted map.",
+    "sourceFiles": [
+      "registry/example/dotted-map-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dotted-map-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "countries-list"
+    ],
+    "registryDependencies": [
+      "@magicui/dotted-map"
+    ]
+  },
+  {
+    "id": "dotted-map-demo-2",
+    "name": "Dotted Map Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/dotted-map-demo-2/dotted-map-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dotted map.",
+    "sourceFiles": [
+      "registry/example/dotted-map-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dotted-map-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dotted-map"
+    ]
+  },
+  {
+    "id": "dotted-map-demo-3",
+    "name": "Dotted Map Demo 3",
+    "section": "examples",
+    "codePath": "code/examples/dotted-map-demo-3/dotted-map-demo-3.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a dotted map with pulse animation.",
+    "sourceFiles": [
+      "registry/example/dotted-map-demo-3.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dotted-map-demo-3.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dotted-map"
+    ]
+  },
+  {
+    "id": "backlight-video-demo",
+    "name": "backlight-video-demo",
+    "section": "examples",
+    "codePath": "code/examples/backlight-video-demo/backlight-video-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An example of the backlight component with a video.",
+    "sourceFiles": [
+      "registry/example/backlight-video-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/backlight-video-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/backlight"
+    ]
+  },
+  {
+    "id": "backlight-image-demo",
+    "name": "backlight-image-demo",
+    "section": "examples",
+    "codePath": "code/examples/backlight-image-demo/backlight-image-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An example of the backlight component with a image.",
+    "sourceFiles": [
+      "registry/example/backlight-image-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/backlight-image-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/backlight"
+    ]
+  },
+  {
+    "id": "backlight-svg-demo",
+    "name": "backlight-svg-demo",
+    "section": "examples",
+    "codePath": "code/examples/backlight-svg-demo/backlight-svg-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An example of the backlight component with SVGs.",
+    "sourceFiles": [
+      "registry/example/backlight-svg-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/backlight-svg-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/backlight"
+    ]
+  },
+  {
+    "id": "kinetic-text-demo",
+    "name": "kinetic-text-demo",
+    "section": "examples",
+    "codePath": "code/examples/kinetic-text-demo/kinetic-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An example of the kinetic text component.",
+    "sourceFiles": [
+      "registry/example/kinetic-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/kinetic-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/kinetic-text"
+    ]
+  },
+  {
+    "id": "text-3d-flip-demo",
+    "name": "Text 3D Flip Demo",
+    "section": "examples",
+    "codePath": "code/examples/text-3d-flip-demo/text-3d-flip-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a 3D text animation that rotates each letter on hover.",
+    "sourceFiles": [
+      "registry/example/text-3d-flip-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-3d-flip-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-3d-flip"
+    ]
+  },
+  {
+    "id": "text-3d-flip-demo-2",
+    "name": "Text 3D Flip Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/text-3d-flip-demo-2/text-3d-flip-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a 3D text flip with stagger from center.",
+    "sourceFiles": [
+      "registry/example/text-3d-flip-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/text-3d-flip-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/text-3d-flip"
+    ]
+  },
+  {
+    "id": "floating-3d-particles-demo",
+    "name": "Floating 3D Particles Demo",
+    "section": "examples",
+    "codePath": "code/examples/floating-3d-particles-demo/floating-3d-particles-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing a floating 3D particle field behind hero content.",
+    "sourceFiles": [
+      "registry/example/floating-3d-particles-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/floating-3d-particles-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "lucide-react",
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/floating-3d-particles"
+    ]
+  },
+  {
+    "id": "floating-3d-particles-demo-2",
+    "name": "Floating 3D Particles Demo 2",
+    "section": "examples",
+    "codePath": "code/examples/floating-3d-particles-demo-2/floating-3d-particles-demo-2.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Example showing the particle field as a standalone background.",
+    "sourceFiles": [
+      "registry/example/floating-3d-particles-demo-2.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/floating-3d-particles-demo-2.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "next-themes"
+    ],
+    "registryDependencies": [
+      "@magicui/floating-3d-particles"
+    ]
+  },
+  {
+    "id": "dither-demo",
+    "name": "Dither Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-demo/dither-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A hero section on a violet dither horizon. CSS variables switch its colors between the light and dark themes.",
+    "sourceFiles": [
+      "registry/example/dither-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-card-demo",
+    "name": "Dither Card Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-card-demo/dither-card-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Bento grid of feature cards, each on a quiet dither pattern in the muted foreground color.",
+    "sourceFiles": [
+      "registry/example/dither-card-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-card-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-text-demo",
+    "name": "Dither Text Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-text-demo/dither-text-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A large heading filled with a cloud dither through a mix-blend-mode overlay.",
+    "sourceFiles": [
+      "registry/example/dither-text-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-text-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-image-demo",
+    "name": "Dither Image Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-image-demo/dither-image-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A landscape photo dithered into 2px dots in three warm colors.",
+    "sourceFiles": [
+      "registry/example/dither-image-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-image-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-pointer-demo",
+    "name": "Dither Pointer Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-pointer-demo/dither-pointer-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A quiet cloud field that brightens under the mouse, the pen or a held finger, with a button that turns mouse interaction on and off.",
+    "sourceFiles": [
+      "registry/example/dither-pointer-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-pointer-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-patterns-demo",
+    "name": "Dither Patterns Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-patterns-demo/dither-patterns-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "All 17 patterns from `DITHER_PATTERNS` as same-size tiles, each labelled with its pattern id.",
+    "sourceFiles": [
+      "registry/example/dither-patterns-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-patterns-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "dither-shader-demo",
+    "name": "Dither Shader Demo",
+    "section": "examples",
+    "codePath": "code/examples/dither-shader-demo/dither-shader-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Your own GLSL field, warped ribbons in the primary color, through the `shader` prop.",
+    "sourceFiles": [
+      "registry/example/dither-shader-demo.tsx"
+    ],
+    "sourceUrl": "https://magicui.design/r/dither-shader-demo.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [],
+    "registryDependencies": [
+      "@magicui/dither"
+    ]
+  },
+  {
+    "id": "utils",
+    "name": "utils",
+    "section": "lib",
+    "codePath": "code/lib/utils/utils.ts",
+    "access": "free",
+    "status": "done",
+    "sourceFiles": [
+      "registry/lib/utils.ts"
+    ],
+    "sourceUrl": "https://magicui.design/r/utils.json",
+    "homepage": "https://magicui.design",
+    "license": "MIT",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  }
+]

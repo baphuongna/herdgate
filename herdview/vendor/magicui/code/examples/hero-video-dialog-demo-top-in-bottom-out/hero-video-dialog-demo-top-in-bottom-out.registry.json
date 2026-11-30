@@ -1,0 +1,15 @@
+{
+  "name": "hero-video-dialog-demo-top-in-bottom-out",
+  "title": "Hero Video Dialog Top In Bottom Out Demo",
+  "description": "Example showing a hero video dialog with top-in bottom-out animation.",
+  "registryDependencies": [
+    "@magicui/hero-video-dialog"
+  ],
+  "files": [
+    {
+      "path": "registry/example/hero-video-dialog-demo-top-in-bottom-out.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

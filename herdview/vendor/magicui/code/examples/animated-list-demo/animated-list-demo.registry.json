@@ -1,0 +1,15 @@
+{
+  "name": "animated-list-demo",
+  "title": "Animated List Demo",
+  "description": "Example showing a list with sequenced item animations.",
+  "registryDependencies": [
+    "@magicui/animated-list"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-list-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

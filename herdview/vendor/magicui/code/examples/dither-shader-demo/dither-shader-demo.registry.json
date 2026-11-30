@@ -1,0 +1,15 @@
+{
+  "name": "dither-shader-demo",
+  "title": "Dither Shader Demo",
+  "description": "Your own GLSL field, warped ribbons in the primary color, through the `shader` prop.",
+  "registryDependencies": [
+    "@magicui/dither"
+  ],
+  "files": [
+    {
+      "path": "registry/example/dither-shader-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

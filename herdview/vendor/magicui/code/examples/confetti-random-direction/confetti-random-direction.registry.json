@@ -1,0 +1,15 @@
+{
+  "name": "confetti-random-direction",
+  "title": "Confetti Random Direction",
+  "description": "Example showing confetti with random directions.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-random-direction.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

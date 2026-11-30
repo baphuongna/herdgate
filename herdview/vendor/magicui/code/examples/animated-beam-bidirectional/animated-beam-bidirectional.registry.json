@@ -1,0 +1,15 @@
+{
+  "name": "animated-beam-bidirectional",
+  "title": "Animated Beam Bidirectional",
+  "description": "Example showing a bidirectional animated beam effect.",
+  "registryDependencies": [
+    "@magicui/animated-beam"
+  ],
+  "files": [
+    {
+      "path": "registry/example/animated-beam-bidirectional.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

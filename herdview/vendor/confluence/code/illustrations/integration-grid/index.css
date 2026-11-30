@@ -1,0 +1,83 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ig {
+  /* 1 unit of the layout grid – 1520 × 560 with 9 columns, narrower with fewer */
+  @apply [--u:calc(100cqw_/_var(--ui-ig-w,_1520))];
+  @apply [--ui-ig-ink:#0a0a0a];
+  /* Tile fill as RGB channels, so each tile can set its own opacity */
+  @apply [--ui-ig-tile:255_255_255];
+  @apply [--ui-ig-border:0_0_0];
+  @apply [--ui-ig-border-a:0.15];
+  @apply [--ui-ig-shadow-a:1];
+  @apply [--ui-ig-center:#ffffff];
+  @apply [--ui-ig-center-border:rgba(0,_0,_0,_0.14)];
+  @apply [--ui-ig-center-shadow:0_calc(16_*_var(--u))_calc(18_*_var(--u))_calc(-12_*_var(--u))_rgba(0,_0,_0,_0.14)];
+  @apply [--ui-ig-ease:cubic-bezier(0.22,_1,_0.36,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:var(--ui-ig-w,_1520)_/_560];
+  @apply [container-type:inline-size];
+}
+.ui-ig *, .ui-ig *::before, .ui-ig *::after { @apply [box-sizing:border-box]; }
+
+/* ---------- Tiles ---------- */
+
+.ui-ig-tile {
+  @apply [--s:140];
+  @apply [position:absolute];
+  @apply [left:calc((var(--x)_-_var(--s)_/_2)_*_var(--u))];
+  @apply [top:calc((var(--y)_-_var(--s)_/_2)_*_var(--u))];
+  @apply [width:calc(var(--s)_*_var(--u))];
+  @apply [height:calc(var(--s)_*_var(--u))];
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [border-radius:calc(22_*_var(--u))];
+  @apply [background:rgb(var(--ui-ig-tile)_/_var(--ui-ig-a))];
+  @apply [box-shadow:inset_0_0_0_calc(1_*_var(--u))_rgb(var(--ui-ig-border)_/_calc(var(--ui-ig-border-a)_*_(0.7_+_0.3_*_var(--ui-ig-k)))),_0_calc(12_*_var(--u))_calc(14_*_var(--u))_calc(-10_*_var(--u))_rgb(0_0_0_/_calc(0.06_*_(0.65_+_0.35_*_var(--ui-ig-k))_*_var(--ui-ig-shadow-a)))];
+  @apply [transition:transform_0.35s_var(--ui-ig-ease),_background-color_0.35s_var(--ui-ig-ease),_box-shadow_0.35s_var(--ui-ig-ease)];
+}
+/* Hover: the tile stays put and turns fully white, its logo grows a little from the centre */
+.ui-ig-tile:not(.ui-ig-tile--center):hover { @apply [--ui-ig-a:1]; }
+.ui-ig-tile:hover .ui-ig-logo { @apply [transform:scale(1.18)]; }
+
+.ui-ig-logo {
+  @apply [width:calc(52_*_var(--u))];
+  @apply [height:calc(52_*_var(--u))];
+  @apply [fill:var(--ui-ig-c,_var(--ui-ig-ink))];
+  @apply [transition:transform_0.35s_var(--ui-ig-ease)];
+}
+
+/* The centre: larger, pure white, a stronger shadow and the product mark */
+.ui-ig-tile--center {
+  @apply [--s:168];
+  @apply [z-index:1];
+  @apply [border-radius:calc(28_*_var(--u))];
+  @apply [background:var(--ui-ig-center)];
+  @apply [box-shadow:inset_0_0_0_calc(1_*_var(--u))_var(--ui-ig-center-border),_var(--ui-ig-center-shadow)];
+  @apply [color:var(--ui-ig-ink)];
+}
+.ui-ig-mark {
+  @apply [width:calc(68_*_var(--u))];
+  @apply [height:calc(68_*_var(--u))];
+  @apply [fill:var(--ui-ig-ink)];
+}
+.ui-ig-mark-soft { @apply [opacity:0.32]; }
+.ui-ig-mark-core { @apply [fill:var(--ui-ig-center)]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-ig-tile { @apply [transition:none]; }
+  .ui-ig-logo { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-ig {
+  @apply [--ui-ig-ink:#ededed];
+  @apply [--ui-ig-tile:35_35_38];
+  @apply [--ui-ig-border:255_255_255];
+  @apply [--ui-ig-border-a:0.1];
+  @apply [--ui-ig-shadow-a:4];
+  @apply [--ui-ig-center:#2a2a2d];
+  @apply [--ui-ig-center-border:rgba(255,_255,_255,_0.16)];
+  @apply [--ui-ig-center-shadow:0_calc(16_*_var(--u))_calc(18_*_var(--u))_calc(-12_*_var(--u))_rgba(0,_0,_0,_0.5)];
+}
+:where(.dark, [data-theme="dark"]) .ui-ig-logo { @apply [fill:var(--ui-ig-cd,_var(--ui-ig-c,_var(--ui-ig-ink)))]; }
+

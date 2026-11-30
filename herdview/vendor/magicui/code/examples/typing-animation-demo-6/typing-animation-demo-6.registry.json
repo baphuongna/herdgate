@@ -1,0 +1,15 @@
+{
+  "name": "typing-animation-demo-6",
+  "title": "Typing Animation Single Play",
+  "description": "Example showing single play without looping.",
+  "registryDependencies": [
+    "@magicui/typing-animation"
+  ],
+  "files": [
+    {
+      "path": "registry/example/typing-animation-demo-6.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

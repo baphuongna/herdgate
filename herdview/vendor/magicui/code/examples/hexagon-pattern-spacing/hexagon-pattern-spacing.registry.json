@@ -1,0 +1,15 @@
+{
+  "name": "hexagon-pattern-spacing",
+  "title": "Hexagon Pattern Spacing",
+  "description": "Example showing a hexagon pattern with extra spacing between cells.",
+  "registryDependencies": [
+    "@magicui/hexagon-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/hexagon-pattern-spacing.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

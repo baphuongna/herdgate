@@ -1,0 +1,15 @@
+{
+  "name": "comic-text",
+  "title": "Comic Text",
+  "description": "Comic text animation",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/comic-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

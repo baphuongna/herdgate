@@ -1,0 +1,15 @@
+{
+  "name": "confetti-custom-shapes",
+  "title": "Confetti Custom Shapes",
+  "description": "Example showing confetti with custom shape particles.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-custom-shapes.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

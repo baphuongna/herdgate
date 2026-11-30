@@ -1,0 +1,19 @@
+{
+  "name": "floating-3d-particles-demo",
+  "title": "Floating 3D Particles Demo",
+  "description": "Example showing a floating 3D particle field behind hero content.",
+  "dependencies": [
+    "lucide-react",
+    "next-themes"
+  ],
+  "registryDependencies": [
+    "@magicui/floating-3d-particles"
+  ],
+  "files": [
+    {
+      "path": "registry/example/floating-3d-particles-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

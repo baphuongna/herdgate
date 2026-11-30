@@ -1,0 +1,15 @@
+{
+  "name": "scroll-progress",
+  "title": "Scroll Progress",
+  "description": "Animated Scroll Progress for your pages",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/scroll-progress.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

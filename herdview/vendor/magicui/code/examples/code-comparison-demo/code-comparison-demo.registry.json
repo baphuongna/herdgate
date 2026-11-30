@@ -1,0 +1,15 @@
+{
+  "name": "code-comparison-demo",
+  "title": "Code Comparison Demo",
+  "description": "Example showing a component which compares two code snippets.",
+  "registryDependencies": [
+    "@magicui/code-comparison"
+  ],
+  "files": [
+    {
+      "path": "registry/example/code-comparison-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

@@ -1,0 +1,2402 @@
+[
+  {
+    "id": "3d-card-effect",
+    "name": "3d Card",
+    "section": "components",
+    "codePath": "code/components/3d-card-effect/3d-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A card that tilts in 3D as the cursor moves, with layered depth on each child element. Built with React, Tailwind CSS and CSS perspective.",
+    "sourceFiles": [
+      "components/ui/3d-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/3d-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "3d-globe",
+    "name": "3d Globe",
+    "section": "components",
+    "codePath": "code/components/3d-globe/3d-globe.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A realistic globe component with tooltips and avatar tips",
+    "sourceFiles": [
+      "components/ui/3d-globe.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/3d-globe.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "three",
+      "@react-three/fiber",
+      "@react-three/drei",
+      "@types/three"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "3d-marquee",
+    "name": "3d Marquee",
+    "section": "components",
+    "codePath": "code/components/3d-marquee/3d-marquee.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A 3D Marquee effect with grid, good for showcasing testimonials and hero sections",
+    "sourceFiles": [
+      "components/ui/3d-marquee.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/3d-marquee.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "3d-pin",
+    "name": "3d Pin",
+    "section": "components",
+    "codePath": "code/components/3d-pin/3d-pin.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A gradient pin that animates on hover, perfect for product links.",
+    "sourceFiles": [
+      "components/ui/3d-pin.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/3d-pin.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-modal",
+    "name": "Animated Modal",
+    "section": "components",
+    "codePath": "code/components/animated-modal/animated-modal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A customizable, compound modal component with animated transitions",
+    "sourceFiles": [
+      "components/ui/animated-modal.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/animated-modal.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-testimonials",
+    "name": "Animated Testimonials",
+    "section": "components",
+    "codePath": "code/components/animated-testimonials/animated-testimonials.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Minimal testimonials sections with image and quote.",
+    "sourceFiles": [
+      "components/ui/animated-testimonials.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/animated-testimonials.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "animated-tooltip",
+    "name": "Animated Tooltip",
+    "section": "components",
+    "codePath": "code/components/animated-tooltip/animated-tooltip.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A cool tooltip that reveals on hover, follows mouse pointer",
+    "sourceFiles": [
+      "components/ui/animated-tooltip.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/animated-tooltip.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "apple-cards-carousel",
+    "name": "Apple Cards Carousel",
+    "section": "components",
+    "codePath": "code/components/apple-cards-carousel/apple-cards-carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A sleek and minimal carousel implementation, as seen on apple.com",
+    "sourceFiles": [
+      "components/ui/apple-cards-carousel.tsx",
+      "hooks/use-outside-click.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/apple-cards-carousel.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "ascii-art",
+    "name": "Ascii Art",
+    "section": "components",
+    "codePath": "code/components/ascii-art/ascii-art.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Convert any image to ASCII art with customizable charsets, colors, and animations.",
+    "sourceFiles": [
+      "components/ui/ascii-art.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/ascii-art.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "aurora-background",
+    "name": "Aurora Background",
+    "section": "components",
+    "codePath": "code/components/aurora-background/aurora-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A soft animated aurora gradient background for React and Next.js. Pure CSS, respects prefers-reduced-motion, and works in light and dark mode.",
+    "sourceFiles": [
+      "components/ui/aurora-background.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/aurora-background.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-beams",
+    "name": "Background Beams",
+    "section": "components",
+    "codePath": "code/components/background-beams/background-beams.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Multiple background beams that follow a path of SVG, makes a good hero section background.",
+    "sourceFiles": [
+      "components/ui/background-beams.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-beams.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-beams-with-collision",
+    "name": "Background Beams With Collision",
+    "section": "components",
+    "codePath": "code/components/background-beams-with-collision/background-beams-with-collision.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Exploding beams in the background",
+    "sourceFiles": [
+      "components/ui/background-beams-with-collision.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-beams-with-collision.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-boxes",
+    "name": "Background Boxes",
+    "section": "components",
+    "codePath": "code/components/background-boxes/background-boxes.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A full width background box container that highlights on hover",
+    "sourceFiles": [
+      "components/ui/background-boxes.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-boxes.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-cubes-grid",
+    "name": "Background Cubes Grid",
+    "section": "components",
+    "codePath": "code/components/background-cubes-grid/background-cubes-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A grid of 3D cubes that ripples under the cursor. Use the flat isometric field or a tilted perspective grid with glowing crests.",
+    "sourceFiles": [
+      "components/ui/background-cubes-grid.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-cubes-grid.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "three",
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "npm",
+      "i",
+      "-D",
+      "@types/three"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-gradient",
+    "name": "Background Gradient",
+    "section": "components",
+    "codePath": "code/components/background-gradient/background-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated gradient that sits at the background of a card, button or anything.",
+    "sourceFiles": [
+      "components/ui/background-gradient.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-gradient.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-gradient-animation",
+    "name": "Background Gradient Animation",
+    "section": "components",
+    "codePath": "code/components/background-gradient-animation/background-gradient-animation.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Add a smooth animated gradient background to any React or Next.js page. Pure CSS keyframes, no canvas, and a dark mode variant. Copy and paste the component.",
+    "sourceFiles": [
+      "components/ui/background-gradient-animation.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-gradient-animation.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-lines",
+    "name": "Background Lines",
+    "section": "components",
+    "codePath": "code/components/background-lines/background-lines.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A set of svg paths that animate in a wave pattern. Good for hero sections background, as seen on height.app",
+    "sourceFiles": [
+      "components/ui/background-lines.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-lines.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "background-ripple-effect",
+    "name": "Background Ripple Effect",
+    "section": "components",
+    "codePath": "code/components/background-ripple-effect/background-ripple-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A grid of cells that ripple when clicked.",
+    "sourceFiles": [
+      "components/ui/background-ripple-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/background-ripple-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "bento-grid",
+    "name": "Bento Grid",
+    "section": "components",
+    "codePath": "code/components/bento-grid/bento-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Build an Apple-style bento grid in React with asymmetric tiles, hover states and a responsive collapse to one column. Works alongside shadcn/ui.",
+    "sourceFiles": [
+      "components/ui/bento-grid.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/bento-grid.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "canvas-reveal-effect",
+    "name": "Canvas Reveal Effect",
+    "section": "components",
+    "codePath": "code/components/canvas-reveal-effect/canvas-reveal-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A dot background that expands on hover, as seen on Clerk&#x27;s website",
+    "sourceFiles": [
+      "components/ui/canvas-reveal-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/canvas-reveal-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "three",
+      "@react-three/fiber"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "canvas-text",
+    "name": "Canvas Text",
+    "section": "components",
+    "codePath": "code/components/canvas-text/canvas-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Animated text component with colorful curved lines rendered on canvas, clipped to the text shape.",
+    "sourceFiles": [
+      "components/ui/canvas-text.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/canvas-text.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "card-hover-effect",
+    "name": "Card Hover Effect",
+    "section": "components",
+    "codePath": "code/components/card-hover-effect/card-hover-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Hover over the cards and the effect slides to the currently hovered card.",
+    "sourceFiles": [
+      "components/ui/card-hover-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/card-hover-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "card-spotlight",
+    "name": "Card Spotlight",
+    "section": "components",
+    "codePath": "code/components/card-spotlight/card-spotlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A card component with a spotlight effect revealing a radial gradient background",
+    "sourceFiles": [
+      "components/ui/card-spotlight.tsx",
+      "components/ui/canvas-reveal-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/card-spotlight.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "three",
+      "@react-three/fiber",
+      "@types/three"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "card-stack",
+    "name": "Card Stack",
+    "section": "components",
+    "codePath": "code/components/card-stack/card-stack.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Cards stack on top of each other after some interval. Perfect for showing testimonials.",
+    "sourceFiles": [
+      "components/ui/card-stack.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/card-stack.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "cards-free",
+    "name": "Cards Demo 1",
+    "section": "components",
+    "codePath": "code/components/cards-free/cards-demo-1.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A set of cards that can be used for different use cases",
+    "sourceFiles": [
+      "components/cards-demo-1.tsx",
+      "components/cards-demo-2.tsx",
+      "components/cards-demo-3.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/cards-demo-1.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "react-icons"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "carousel",
+    "name": "Carousel",
+    "section": "components",
+    "codePath": "code/components/carousel/carousel.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A customizable carousel with microinteractions and slider.",
+    "sourceFiles": [
+      "components/ui/carousel.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/carousel.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "chromatic-image",
+    "name": "Chromatic Image",
+    "section": "components",
+    "codePath": "code/components/chromatic-image/chromatic-image.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An interactive image with responsive color separation, displacement, and tilt.",
+    "sourceFiles": [
+      "components/ui/chromatic-image.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/chromatic-image.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "cloud-shader",
+    "name": "Cloud Shader",
+    "section": "components",
+    "codePath": "code/components/cloud-shader/cloud-shader.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Soft procedural clouds that drift across the sky. Tune speed, count, and colors with props.",
+    "sourceFiles": [
+      "components/ui/cloud-shader.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/cloud-shader.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "code-block",
+    "name": "Code Block",
+    "section": "components",
+    "codePath": "code/components/code-block/code-block.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A configurable code block component built on top of react-syntax-highlighter.",
+    "sourceFiles": [
+      "components/ui/code-block.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/code-block.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "colourful-text",
+    "name": "Colourful Text",
+    "section": "components",
+    "codePath": "code/components/colourful-text/colourful-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text component with various colours, filter and scale effects.",
+    "sourceFiles": [
+      "components/ui/colourful-text.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/colourful-text.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "comet-card",
+    "name": "Comet Card",
+    "section": "components",
+    "codePath": "code/components/comet-card/comet-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A perspective, 3D, Tilt card as seen on Perplexity Comet&#x27;s website.",
+    "sourceFiles": [
+      "components/ui/comet-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/comet-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "compare",
+    "name": "Compare",
+    "section": "components",
+    "codePath": "code/components/compare/compare.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A comparison component between two images, slide or drag to compare",
+    "sourceFiles": [
+      "components/ui/compare.tsx",
+      "components/ui/sparkles.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/compare.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "container-cover",
+    "name": "Cover",
+    "section": "components",
+    "codePath": "code/components/container-cover/cover.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A Cover component that wraps any children, providing beams and space effect, hover to reveal speed.",
+    "sourceFiles": [
+      "components/ui/cover.tsx",
+      "components/ui/sparkles.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/cover.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "container-scroll-animation",
+    "name": "Container Scroll Animation",
+    "section": "components",
+    "codePath": "code/components/container-scroll-animation/container-scroll-animation.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A scroll animation that rotates in 3d on scroll. Perfect for hero or marketing sections.",
+    "sourceFiles": [
+      "components/ui/container-scroll-animation.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/container-scroll-animation.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "container-text-flip",
+    "name": "Container Text Flip",
+    "section": "components",
+    "codePath": "code/components/container-text-flip/container-text-flip.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A container that flips through words, animating the width.",
+    "sourceFiles": [
+      "components/ui/container-text-flip.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/container-text-flip.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "direction-aware-hover",
+    "name": "Direction Aware Hover",
+    "section": "components",
+    "codePath": "code/components/direction-aware-hover/direction-aware-hover.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A direction aware hover effect using Framer Motion, Tailwindcss and good old javascript.",
+    "sourceFiles": [
+      "components/ui/direction-aware-hover.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/direction-aware-hover.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dither-shader",
+    "name": "Dither Shader",
+    "section": "components",
+    "codePath": "code/components/dither-shader/dither-shader.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A real-time ordered dithering effect for images, perfect for pixel art and retro aesthetics.",
+    "sourceFiles": [
+      "components/ui/dither-shader.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/dither-shader.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "dotted-glow-background",
+    "name": "Dotted Glow Background",
+    "section": "components",
+    "codePath": "code/components/dotted-glow-background/dotted-glow-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background effect with opacity animation, glow effect and more.",
+    "sourceFiles": [
+      "components/ui/dotted-glow-background.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/dotted-glow-background.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "draggable-card",
+    "name": "Draggable Card",
+    "section": "components",
+    "codePath": "code/components/draggable-card/draggable-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A tiltable, draggable card component that jumps on bounds.",
+    "sourceFiles": [
+      "components/ui/draggable-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/draggable-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "encrypted-text",
+    "name": "Encrypted Text",
+    "section": "components",
+    "codePath": "code/components/encrypted-text/encrypted-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text component that reveals the text gradually, gibberish effect.",
+    "sourceFiles": [
+      "components/ui/encrypted-text.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/encrypted-text.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "evervault-card",
+    "name": "Evervault Card",
+    "section": "components",
+    "codePath": "code/components/evervault-card/evervault-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A cool card with amazing hover effect, reveals encrypted text and a mixed gradient.",
+    "sourceFiles": [
+      "components/ui/evervault-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/evervault-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "expandable-card",
+    "name": "Expandable Card Demo Standard",
+    "section": "components",
+    "codePath": "code/components/expandable-card/expandable-card-demo-standard.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Click cards to expand them and show additional information",
+    "sourceFiles": [
+      "components/expandable-card-demo-standard.tsx",
+      "hooks/use-outside-click.tsx",
+      "components/expandable-card-demo-grid.tsx",
+      "hooks/use-outside-click.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/expandable-card-demo-standard.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "feature-sections-free",
+    "name": "Features Section Demo 1",
+    "section": "components",
+    "codePath": "code/components/feature-sections-free/features-section-demo-1.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A set of feature sections ranging from bento grids to simple layouts",
+    "sourceFiles": [
+      "components/features-section-demo-1.tsx",
+      "components/features-section-demo-2.tsx",
+      "components/features-section-demo-3.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/features-section-demo-1.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react",
+      "cobe"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "file-upload",
+    "name": "File Upload",
+    "section": "components",
+    "codePath": "code/components/file-upload/file-upload.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A minimal file upload form with background grid, drag and drop, and micro interactions.",
+    "sourceFiles": [
+      "components/ui/file-upload.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/file-upload.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react",
+      "react-dropzone"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "flip-words",
+    "name": "Flip Words",
+    "section": "components",
+    "codePath": "code/components/flip-words/flip-words.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that flips through a list of words",
+    "sourceFiles": [
+      "components/ui/flip-words.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/flip-words.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "floating-dock",
+    "name": "Floating Dock",
+    "section": "components",
+    "codePath": "code/components/floating-dock/floating-dock.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A floating dock mac os style component, acts as a navigation bar.",
+    "sourceFiles": [
+      "components/ui/floating-dock.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/floating-dock.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "floating-navbar",
+    "name": "Floating Navbar",
+    "section": "components",
+    "codePath": "code/components/floating-navbar/floating-navbar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A sticky Navbar that hides on scroll, reveals when scrolled up.",
+    "sourceFiles": [
+      "components/ui/floating-navbar.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/floating-navbar.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "focus-cards",
+    "name": "Focus Cards",
+    "section": "components",
+    "codePath": "code/components/focus-cards/focus-cards.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Hover over the card to focus on it, blurring the rest of the cards.",
+    "sourceFiles": [
+      "components/ui/focus-cards.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/focus-cards.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "following-pointer",
+    "name": "Following Pointer",
+    "section": "components",
+    "codePath": "code/components/following-pointer/following-pointer.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A custom pointer that follows mouse arrow and animates in pointer and content.",
+    "sourceFiles": [
+      "components/ui/following-pointer.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/following-pointer.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "github-globe",
+    "name": "Globe",
+    "section": "components",
+    "codePath": "code/components/github-globe/globe.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Recreate the GitHub homepage globe in React with three.js and react-globe.gl. Animated arcs, custom markers and auto-rotation. Copy and paste.",
+    "sourceFiles": [
+      "components/ui/globe.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/globe.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "glare-card",
+    "name": "Glare Card",
+    "section": "components",
+    "codePath": "code/components/glare-card/glare-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A glare effect that happens on hover, as seen on Linear&#x27;s website",
+    "sourceFiles": [
+      "components/ui/glare-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/glare-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "glowing-effect",
+    "name": "Glowing Effect",
+    "section": "components",
+    "codePath": "code/components/glowing-effect/glowing-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A border glow that tracks the cursor around a card or panel. Useful for feature grids and pricing tables. Built with React and Tailwind CSS.",
+    "sourceFiles": [
+      "components/ui/glowing-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/glowing-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "glowing-stars-effect",
+    "name": "Glowing Stars",
+    "section": "components",
+    "codePath": "code/components/glowing-stars-effect/glowing-stars.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Card background stars that animate on hover and animate anyway",
+    "sourceFiles": [
+      "components/ui/glowing-stars.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/glowing-stars.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "gooey-input",
+    "name": "Gooey Input",
+    "section": "components",
+    "codePath": "code/components/gooey-input/gooey-input.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A search-style input that expands with a gooey SVG filter and shared layout animation",
+    "sourceFiles": [
+      "components/ui/gooey-input.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/gooey-input.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "google-gemini-effect",
+    "name": "Google Gemini Effect",
+    "section": "components",
+    "codePath": "code/components/google-gemini-effect/google-gemini-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An effect of SVGs as seen on the Google Gemini Website",
+    "sourceFiles": [
+      "components/ui/google-gemini-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/google-gemini-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hero-highlight",
+    "name": "Hero Highlight",
+    "section": "components",
+    "codePath": "code/components/hero-highlight/hero-highlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A background effect with a text highlight component, perfect for hero sections.",
+    "sourceFiles": [
+      "components/ui/hero-highlight.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/hero-highlight.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hero-parallax",
+    "name": "Hero Parallax",
+    "section": "components",
+    "codePath": "code/components/hero-parallax/hero-parallax.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A scroll effect with rotation, translation and opacity animations.",
+    "sourceFiles": [
+      "components/ui/hero-parallax.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/hero-parallax.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hero-sections-free",
+    "name": "Hero Section Demo 1",
+    "section": "components",
+    "codePath": "code/components/hero-sections-free/hero-section-demo-1.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A set of hero sections ranging from simple to complex layouts",
+    "sourceFiles": [
+      "components/hero-section-demo-1.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/hero-section-demo-1.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react",
+      "cobe"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "hover-border-gradient",
+    "name": "Hover Border Gradient",
+    "section": "components",
+    "codePath": "code/components/hover-border-gradient/hover-border-gradient.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A hover effect that expands to the entire container with a gradient border.",
+    "sourceFiles": [
+      "components/ui/hover-border-gradient.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/hover-border-gradient.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "image-generation-loader",
+    "name": "Image Generation Loader",
+    "section": "components",
+    "codePath": "code/components/image-generation-loader/image-generation-loader.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A canvas loader that scans across an image with animated pixel grids, text masks, and progress overlays.",
+    "sourceFiles": [
+      "components/ui/image-generation-loader.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/image-generation-loader.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "images-badge",
+    "name": "Images Badge",
+    "section": "components",
+    "codePath": "code/components/images-badge/images-badge.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A badge with images that can be hovered to reveal more images.",
+    "sourceFiles": [
+      "components/ui/images-badge.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/images-badge.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "images-slider",
+    "name": "Images Slider",
+    "section": "components",
+    "codePath": "code/components/images-slider/images-slider.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A full page slider with images that can be navigated with the keyboard.",
+    "sourceFiles": [
+      "components/ui/images-slider.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/images-slider.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "infinite-moving-cards",
+    "name": "Infinite Moving Cards",
+    "section": "components",
+    "codePath": "code/components/infinite-moving-cards/infinite-moving-cards.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An infinite scrolling marquee of cards for testimonials and logos. Pauses on hover, supports both directions, and is built with Tailwind CSS.",
+    "sourceFiles": [
+      "components/ui/infinite-moving-cards.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/infinite-moving-cards.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "keyboard",
+    "name": "Keyboard",
+    "section": "components",
+    "codePath": "code/components/keyboard/keyboard.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A mac style keyboard component with mechanical keys sound effects.",
+    "sourceFiles": [
+      "components/ui/keyboard.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/keyboard.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "lamp-effect",
+    "name": "Lamp",
+    "section": "components",
+    "codePath": "code/components/lamp-effect/lamp.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A lamp effect as seen on linear, great for section headers.",
+    "sourceFiles": [
+      "components/ui/lamp.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/lamp.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "layout-grid",
+    "name": "Layout Grid",
+    "section": "components",
+    "codePath": "code/components/layout-grid/layout-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A layout effect that animates the grid item on click, powered by framer motion layout",
+    "sourceFiles": [
+      "components/ui/layout-grid.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/layout-grid.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "layout-text-flip",
+    "name": "Layout Text Flip",
+    "section": "components",
+    "codePath": "code/components/layout-text-flip/layout-text-flip.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text flip effect that changes the layout of surrounding text",
+    "sourceFiles": [
+      "components/ui/layout-text-flip.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/layout-text-flip.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "lens",
+    "name": "Lens",
+    "section": "components",
+    "codePath": "code/components/lens/lens.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A lens component to zoom into images, videos, or practically anything.",
+    "sourceFiles": [
+      "components/ui/lens.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/lens.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "link-preview",
+    "name": "Link Preview",
+    "section": "components",
+    "codePath": "code/components/link-preview/link-preview.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Dynamic link previews for your anchor tags",
+    "sourceFiles": [
+      "components/ui/link-preview.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/link-preview.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "liquid-glass",
+    "name": "Liquid Glass",
+    "section": "components",
+    "codePath": "code/components/liquid-glass/liquid-glass.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A glass surface that refracts the content behind it, with a curved rim, color fringing and a frosted fallback for every browser.",
+    "sourceFiles": [
+      "components/ui/liquid-glass.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/liquid-glass.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "loader",
+    "name": "Loader",
+    "section": "components",
+    "codePath": "code/components/loader/loader.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A set of simple and minimal loaders for your loading screens and components.",
+    "sourceFiles": [
+      "components/ui/loader.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/loader.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "macbook-scroll",
+    "name": "Macbook Scroll",
+    "section": "components",
+    "codePath": "code/components/macbook-scroll/macbook-scroll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Scroll through the page and see the image come out of the screen, as seen on Fey.com website.",
+    "sourceFiles": [
+      "components/ui/macbook-scroll.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/macbook-scroll.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "magnetic-button",
+    "name": "Magnetic Button",
+    "section": "components",
+    "codePath": "code/components/magnetic-button/magnetic-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A button that subtly drifts toward the cursor as you hover, with a spring-based return when you leave.",
+    "sourceFiles": [
+      "components/ui/magnetic-button.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/magnetic-button.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "meteors",
+    "name": "Meteors",
+    "section": "components",
+    "codePath": "code/components/meteors/meteors.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A group of beams in the background of a container, sort of like meteors.",
+    "sourceFiles": [
+      "components/ui/meteors.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/meteors.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "moving-border",
+    "name": "Moving Border",
+    "section": "components",
+    "codePath": "code/components/moving-border/moving-border.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A button and card border that animates a light around the perimeter. SVG path based, works at any border radius, styled with Tailwind CSS.",
+    "sourceFiles": [
+      "components/ui/moving-border.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/moving-border.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "multi-step-loader",
+    "name": "Multi Step Loader",
+    "section": "components",
+    "codePath": "code/components/multi-step-loader/multi-step-loader.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A step loader for screens that take a lot of time to load.",
+    "sourceFiles": [
+      "components/ui/multi-step-loader.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/multi-step-loader.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "navbar-menu",
+    "name": "Navbar Menu",
+    "section": "components",
+    "codePath": "code/components/navbar-menu/navbar-menu.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "An animated navbar with a hover-reveal dropdown menu for React and Next.js. Spring transitions, mobile fallback and Tailwind CSS styling.",
+    "sourceFiles": [
+      "components/ui/navbar-menu.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/navbar-menu.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "noise-background",
+    "name": "Noise Background",
+    "section": "components",
+    "codePath": "code/components/noise-background/noise-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A dynamic background effect with animated gradients, noise texture, and smooth motion.",
+    "sourceFiles": [
+      "components/ui/noise-background.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/noise-background.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "notch",
+    "name": "Notch",
+    "section": "components",
+    "codePath": "code/components/notch/notch.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A floating, configurable notch that pins to the top or bottom of the screen. Pass an array of items with links and it animates the active state as you switch between them.",
+    "sourceFiles": [
+      "components/ui/notch.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/notch.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "parallax-hero-images",
+    "name": "Parallax Hero Images",
+    "section": "components",
+    "codePath": "code/components/parallax-hero-images/parallax-hero-images.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Mouse-driven parallax effect, perfect for hero sections. Images blur fade in and move at different depths.",
+    "sourceFiles": [
+      "components/ui/parallax-hero-images.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/parallax-hero-images.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "parallax-scroll",
+    "name": "Parallax Scroll",
+    "section": "components",
+    "codePath": "code/components/parallax-scroll/parallax-scroll.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A multi-column parallax scrolling image grid for React. Columns move at different speeds as the page scrolls. Built with Tailwind CSS and Motion.",
+    "sourceFiles": [
+      "components/ui/parallax-scroll.tsx",
+      "components/ui/parallax-scroll-2.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/parallax-scroll.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pixelated-canvas",
+    "name": "Pixelated Canvas",
+    "section": "components",
+    "codePath": "code/components/pixelated-canvas/pixelated-canvas.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Convert any image to a pixelated canvas mouse distortion effects, as seen on Tailwind CSS Website.",
+    "sourceFiles": [
+      "components/ui/pixelated-canvas.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/pixelated-canvas.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "placeholders-and-vanish-input",
+    "name": "Placeholders And Vanish Input",
+    "section": "components",
+    "codePath": "code/components/placeholders-and-vanish-input/placeholders-and-vanish-input.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Sliding in placeholders and vanish effect of input on submit",
+    "sourceFiles": [
+      "components/ui/placeholders-and-vanish-input.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/placeholders-and-vanish-input.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "pointer-highlight",
+    "name": "Pointer Highlight",
+    "section": "components",
+    "codePath": "code/components/pointer-highlight/pointer-highlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A component that highlights text when it&#x27;s in view, with a pointer and border.",
+    "sourceFiles": [
+      "components/ui/pointer-highlight.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/pointer-highlight.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "resizable-navbar",
+    "name": "Resizable Navbar",
+    "section": "components",
+    "codePath": "code/components/resizable-navbar/resizable-navbar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A navbar that shrinks and blurs once the page scrolls, with a mobile drawer. Built for React and Next.js with Tailwind CSS and Motion.",
+    "sourceFiles": [
+      "components/ui/resizable-navbar.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/resizable-navbar.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "scales",
+    "name": "Scales",
+    "section": "components",
+    "codePath": "code/components/scales/scales.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A repeating diagonal, horizontal, or vertical line pattern background effect.",
+    "sourceFiles": [
+      "components/ui/scales.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/scales.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "shooting-stars-and-stars-background",
+    "name": "Shooting Stars",
+    "section": "components",
+    "codePath": "code/components/shooting-stars-and-stars-background/shooting-stars.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A shooting star animation on top of a starry background, as seen on figmaplug.in",
+    "sourceFiles": [
+      "components/ui/shooting-stars.tsx",
+      "components/ui/stars-background.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/shooting-stars.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sidebar",
+    "name": "Sidebar",
+    "section": "components",
+    "codePath": "code/components/sidebar/sidebar.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Expandable sidebar that expands on hover, mobile responsive and dark mode support",
+    "sourceFiles": [
+      "components/ui/sidebar.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/sidebar.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "signup-form",
+    "name": "Signup Form Demo",
+    "section": "components",
+    "codePath": "code/components/signup-form/signup-form-demo.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A customizable form built on top of shadcn&#x27;s input and label, with a touch of framer motion",
+    "sourceFiles": [
+      "components/signup-form-demo.tsx",
+      "components/ui/input.tsx",
+      "components/ui/label.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/signup-form-demo.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@radix-ui/react-label",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sparkles",
+    "name": "Sparkles",
+    "section": "components",
+    "codePath": "code/components/sparkles/sparkles.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A configurable sparkle and particle background for React. Control density, speed and colour, and layer it behind headings or hero sections.",
+    "sourceFiles": [
+      "components/ui/sparkles.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/sparkles.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tsparticles/react",
+      "@tsparticles/engine",
+      "@tsparticles/slim"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "spotlight",
+    "name": "Spotlight",
+    "section": "components",
+    "codePath": "code/components/spotlight/spotlight.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Add a spotlight beam that follows the cursor or sits behind your hero copy. SVG based, GPU friendly, and drop-in for React and Next.js.",
+    "sourceFiles": [
+      "components/ui/spotlight.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/spotlight.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "spotlight-new",
+    "name": "Spotlight New",
+    "section": "components",
+    "codePath": "code/components/spotlight-new/spotlight-new.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A new spotlight component with left and right spotlight, configurable and customizable.",
+    "sourceFiles": [
+      "components/ui/spotlight-new.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/spotlight-new.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "squiggly-text",
+    "name": "Squiggly Text",
+    "section": "components",
+    "codePath": "code/components/squiggly-text/squiggly-text.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A squiggly text effect using SVG turbulence and displacement filters, animated with Motion.",
+    "sourceFiles": [
+      "components/ui/squiggly-text.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/squiggly-text.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "stateful-button",
+    "name": "Stateful Button",
+    "section": "components",
+    "codePath": "code/components/stateful-button/stateful-button.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A button that shows a loading state when clicked, and a success state when the action is completed.",
+    "sourceFiles": [
+      "components/ui/stateful-button.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/stateful-button.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sticky-banner",
+    "name": "Sticky Banner",
+    "section": "components",
+    "codePath": "code/components/sticky-banner/sticky-banner.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A banner component that sticks to top, hides when user scrolls down",
+    "sourceFiles": [
+      "components/ui/sticky-banner.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/sticky-banner.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "sticky-scroll-reveal",
+    "name": "Sticky Scroll Reveal",
+    "section": "components",
+    "codePath": "code/components/sticky-scroll-reveal/sticky-scroll-reveal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A sticky container that sticks while scrolling, text reveals on scroll",
+    "sourceFiles": [
+      "components/ui/sticky-scroll-reveal.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/sticky-scroll-reveal.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "svg-mask-effect",
+    "name": "Svg Mask Effect",
+    "section": "components",
+    "codePath": "code/components/svg-mask-effect/svg-mask-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A mask reveal effect, hover the cursor over a container to reveal what&#x27;s underneath.",
+    "sourceFiles": [
+      "components/ui/svg-mask-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/svg-mask-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "tabs",
+    "name": "Tabs",
+    "section": "components",
+    "codePath": "code/components/tabs/tabs.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Tabs to switch content, click on a tab to check background animation.",
+    "sourceFiles": [
+      "components/ui/tabs.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/tabs.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "terminal",
+    "name": "Terminal",
+    "section": "components",
+    "codePath": "code/components/terminal/terminal.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A mac style terminal component with bash syntax highlighting and typewriter effect.",
+    "sourceFiles": [
+      "components/ui/terminal.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/terminal.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-flipping-board",
+    "name": "Text Flipping Board",
+    "section": "components",
+    "codePath": "code/components/text-flipping-board/text-flipping-board.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A split-flap display component that animates characters with flip transitions, inspired by Vestaboard.",
+    "sourceFiles": [
+      "components/ui/text-flipping-board.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/text-flipping-board.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-generate-effect",
+    "name": "Text Generate Effect",
+    "section": "components",
+    "codePath": "code/components/text-generate-effect/text-generate-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A cool text effect that fades in text on page load, one by one.",
+    "sourceFiles": [
+      "components/ui/text-generate-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/text-generate-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-hover-effect",
+    "name": "Text Hover Effect",
+    "section": "components",
+    "codePath": "code/components/text-hover-effect/text-hover-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A text hover effect that animates and outlines gradient on hover, as seen on x.ai",
+    "sourceFiles": [
+      "components/ui/text-hover-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/text-hover-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "text-reveal-card",
+    "name": "Text Reveal Card",
+    "section": "components",
+    "codePath": "code/components/text-reveal-card/text-reveal-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "Mousemove effect to reveal text content at the bottom of the card.",
+    "sourceFiles": [
+      "components/ui/text-reveal-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/text-reveal-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "timeline",
+    "name": "Timeline",
+    "section": "components",
+    "codePath": "code/components/timeline/timeline.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A scroll-animated vertical timeline for React and Next.js. Sticky headings, a progress beam and responsive layout. Built with Tailwind CSS and Motion.",
+    "sourceFiles": [
+      "components/ui/timeline.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/timeline.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "@tabler/icons-react"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "tooltip-card",
+    "name": "Tooltip Card",
+    "section": "components",
+    "codePath": "code/components/tooltip-card/tooltip-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A tooltip card container that follows mouse pointer when hovered over",
+    "sourceFiles": [
+      "components/ui/tooltip-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/tooltip-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "tracing-beam",
+    "name": "Tracing Beam",
+    "section": "components",
+    "codePath": "code/components/tracing-beam/tracing-beam.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A Beam that follows the path of an SVG as the user scrolls. Adjusts beam length with scroll speed.",
+    "sourceFiles": [
+      "components/ui/tracing-beam.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/tracing-beam.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "typewriter-effect",
+    "name": "Typewriter Effect",
+    "section": "components",
+    "codePath": "code/components/typewriter-effect/typewriter-effect.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A typewriter text animation for React and Next.js with a blinking cursor, configurable speed and per-word styling. Built with Tailwind CSS and Motion.",
+    "sourceFiles": [
+      "components/ui/typewriter-effect.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/typewriter-effect.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "vortex",
+    "name": "Vortex",
+    "section": "components",
+    "codePath": "code/components/vortex/vortex.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A wavy, swirly, vortex background ideal for CTAs and backgrounds.",
+    "sourceFiles": [
+      "components/ui/vortex.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/vortex.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "simplex-noise"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "wavy-background",
+    "name": "Wavy Background",
+    "section": "components",
+    "codePath": "code/components/wavy-background/wavy-background.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A cool background effect with waves that move.",
+    "sourceFiles": [
+      "components/ui/wavy-background.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/wavy-background.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "simplex-noise"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "webcam-pixel-grid",
+    "name": "Webcam Pixel Grid",
+    "section": "components",
+    "codePath": "code/components/webcam-pixel-grid/webcam-pixel-grid.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A real-time webcam pixel grid effect, perfect for pixel art and retro aesthetics.",
+    "sourceFiles": [
+      "components/ui/webcam-pixel-grid.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/webcam-pixel-grid.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "wobble-card",
+    "name": "Wobble Card",
+    "section": "components",
+    "codePath": "code/components/wobble-card/wobble-card.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A card effect that translates and scales on mousemove, perfect for feature cards.",
+    "sourceFiles": [
+      "components/ui/wobble-card.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/wobble-card.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge"
+    ],
+    "registryDependencies": []
+  },
+  {
+    "id": "world-map",
+    "name": "World Map",
+    "section": "components",
+    "codePath": "code/components/world-map/world-map.tsx",
+    "access": "free",
+    "status": "done",
+    "description": "A world map with animated lines and dots, programatically generated.",
+    "sourceFiles": [
+      "components/ui/world-map.tsx"
+    ],
+    "sourceUrl": "https://ui.aceternity.com/registry/world-map.json",
+    "homepage": "https://ui.aceternity.com",
+    "license": "Proprietary (personal use per https://ui.aceternity.com/terms)",
+    "dependencies": [
+      "motion",
+      "clsx",
+      "tailwind-merge",
+      "dotted-map"
+    ],
+    "registryDependencies": []
+  }
+]

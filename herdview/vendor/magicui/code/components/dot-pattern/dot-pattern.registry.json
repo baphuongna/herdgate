@@ -1,0 +1,12 @@
+{
+  "name": "dot-pattern",
+  "title": "Dot Pattern",
+  "description": "A background dot pattern made with SVGs, fully customizable using Tailwind CSS.",
+  "files": [
+    {
+      "path": "registry/magicui/dot-pattern.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

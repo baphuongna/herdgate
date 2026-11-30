@@ -1,0 +1,15 @@
+{
+  "name": "number-ticker",
+  "title": "Number Ticker",
+  "description": "Animate numbers to count up or down to a target number",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/number-ticker.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

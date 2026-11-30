@@ -1,0 +1,15 @@
+{
+  "name": "confetti-stars",
+  "title": "Confetti Stars",
+  "description": "Example showing star-shaped confetti animation.",
+  "registryDependencies": [
+    "@magicui/confetti"
+  ],
+  "files": [
+    {
+      "path": "registry/example/confetti-stars.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

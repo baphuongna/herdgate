@@ -1,0 +1,15 @@
+{
+  "name": "marquee-3d",
+  "title": "Marquee 3D",
+  "description": "Example showing a 3D infinite scrolling component.",
+  "registryDependencies": [
+    "@magicui/marquee"
+  ],
+  "files": [
+    {
+      "path": "registry/example/marquee-3d.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

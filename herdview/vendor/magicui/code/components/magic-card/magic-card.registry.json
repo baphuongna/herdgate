@@ -1,0 +1,15 @@
+{
+  "name": "magic-card",
+  "title": "Magic Card",
+  "description": "A spotlight effect that follows your mouse cursor and highlights borders on hover.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/magic-card.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

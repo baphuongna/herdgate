@@ -1,0 +1,13 @@
+{
+  "name": "backlight",
+  "title": "Backlight",
+  "description": "A backlight glow effect for videos, images, and SVGs.",
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/magicui/backlight.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

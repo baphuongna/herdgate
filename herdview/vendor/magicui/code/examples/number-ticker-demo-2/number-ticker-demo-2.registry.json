@@ -1,0 +1,15 @@
+{
+  "name": "number-ticker-demo-2",
+  "title": "Number Ticker Demo 2",
+  "description": "Example showing animated counting numbers.",
+  "registryDependencies": [
+    "@magicui/number-ticker"
+  ],
+  "files": [
+    {
+      "path": "registry/example/number-ticker-demo-2.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

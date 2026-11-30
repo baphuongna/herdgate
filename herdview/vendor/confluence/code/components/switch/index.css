@@ -1,0 +1,92 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-swc {
+  @apply [--ui-swc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-swc-subtle:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-swc-off:rgba(0,_0,_0,_0.12)];
+  @apply [--ui-swc-off-hover:rgba(0,_0,_0,_0.18)];
+  @apply [--ui-swc-on:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-swc-on-hover:rgba(0,_0,_0,_0.78)];
+  @apply [--ui-swc-thumb:#ffffff];
+  @apply [--ui-swc-thumb-shadow:0_1px_2px_rgba(0,_0,_0,_0.18),_0_0_0_0.5px_rgba(0,_0,_0,_0.04)];
+  @apply [--ui-swc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-swc-ease:cubic-bezier(0.22,_1,_0.36,_1)];
+
+  /* The track: --w × --h, the thumb --h minus 4px */
+  @apply [--w:32px];
+  @apply [--h:20px];
+
+  @apply [min-width:0];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-swc-ink)];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+.ui-swc[data-size="sm"] { @apply [--w:26px]; @apply [--h:16px]; }
+
+.ui-swc__row { @apply [display:flex]; @apply [align-items:flex-start]; @apply [gap:10px]; @apply [min-width:0]; @apply [cursor:pointer]; @apply [-webkit-tap-highlight-color:transparent]; }
+/* At the end: the text first, the switch on the far right */
+.ui-swc[data-placement="end"] .ui-swc__row { @apply [flex-direction:row-reverse]; @apply [justify-content:space-between]; @apply [gap:16px]; }
+.ui-swc[data-disabled] .ui-swc__row { @apply [cursor:not-allowed]; @apply [opacity:0.5]; }
+
+/* The switch sits on the first line of the label, centered on it */
+.ui-swc__control { @apply [position:relative]; @apply [display:grid]; @apply [flex:none]; @apply [place-items:center]; @apply [height:max(var(--h),_20px)]; }
+.ui-swc__input { @apply [position:absolute]; @apply [inset:-6px]; @apply [width:calc(100%_+_12px)]; @apply [height:calc(100%_+_12px)]; @apply [margin:0]; @apply [opacity:0]; @apply [cursor:inherit]; }
+.ui-swc__track {
+  @apply [position:relative];
+  @apply [display:block];
+  @apply [width:var(--w)];
+  @apply [height:var(--h)];
+  @apply [border-radius:999px];
+  @apply [background:var(--ui-swc-off)];
+  @apply [pointer-events:none];
+  @apply [transition:background-color_200ms_ease];
+}
+.ui-swc__thumb {
+  @apply [position:absolute];
+  @apply [top:2px];
+  @apply [left:2px];
+  @apply [width:calc(var(--h)_-_4px)];
+  @apply [height:calc(var(--h)_-_4px)];
+  @apply [border-radius:999px];
+  @apply [background:var(--ui-swc-thumb)];
+  @apply [box-shadow:var(--ui-swc-thumb-shadow)];
+  @apply [transition:transform_260ms_var(--ui-swc-ease),_width_160ms_var(--ui-swc-ease)];
+}
+.ui-swc__row:hover .ui-swc__input:not(:disabled):not(:checked) + .ui-swc__track { @apply [background:var(--ui-swc-off-hover)]; }
+.ui-swc__input:checked + .ui-swc__track { @apply [background:var(--ui-swc-on)]; }
+.ui-swc__row:hover .ui-swc__input:not(:disabled):checked + .ui-swc__track { @apply [background:var(--ui-swc-on-hover)]; }
+.ui-swc__input:checked + .ui-swc__track .ui-swc__thumb { @apply [transform:translateX(calc(var(--w)_-_var(--h)))]; }
+/* Pressed: the thumb stretches toward where it's going */
+.ui-swc__input:active:not(:disabled) + .ui-swc__track .ui-swc__thumb { @apply [width:calc(var(--h)_+_1px)]; }
+.ui-swc__input:active:not(:disabled):checked + .ui-swc__track .ui-swc__thumb { @apply [transform:translateX(calc(var(--w)_-_var(--h)_-_5px))]; }
+.ui-swc__input:focus-visible + .ui-swc__track { @apply [outline:2px_solid_var(--ui-swc-focus)]; @apply [outline-offset:2px]; }
+
+.ui-swc__text { @apply [display:grid]; @apply [flex:1]; @apply [min-width:0]; }
+.ui-swc__label { @apply [color:var(--ui-swc-ink)]; @apply [overflow-wrap:anywhere]; }
+.ui-swc__desc { @apply [font-size:12px]; @apply [line-height:16px]; @apply [color:var(--ui-swc-subtle)]; @apply [overflow-wrap:anywhere]; }
+
+/* Touch screens: a bigger switch and 15px text */
+@media (pointer: coarse) {
+  .ui-swc { @apply [--w:40px]; @apply [--h:24px]; @apply [font-size:15px]; @apply [line-height:22px]; }
+  .ui-swc[data-size="sm"] { @apply [--w:34px]; @apply [--h:20px]; }
+  .ui-swc__control { @apply [height:max(var(--h),_22px)]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-swc__track, .ui-swc__thumb { @apply [transition-duration:1ms]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-swc {
+  @apply [--ui-swc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-swc-subtle:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-swc-off:rgba(255,_255,_255,_0.16)];
+  @apply [--ui-swc-off-hover:rgba(255,_255,_255,_0.22)];
+  @apply [--ui-swc-on:var(--aui-primary,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-swc-on-hover:rgba(255,_255,_255,_0.8)];
+  @apply [--ui-swc-thumb:#ffffff];
+  @apply [--ui-swc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+:where(.dark, [data-theme="dark"]) .ui-swc__input:checked + .ui-swc__track .ui-swc__thumb { @apply [background:#161618]; @apply [box-shadow:none]; }
+

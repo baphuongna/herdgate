@@ -1,0 +1,126 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { HerdviewCore } from "../adapter/core.ts";
+import { Pacer } from "../adapter/pacer.ts";
+import { isDevicePayload } from "../src/lib/protocol/hv.ts";
+import { createBridge } from "./bridge.ts";
+
+const COOKIE = "__Host-herdview_operator";
+const METHODS = {
+  hc: new Set(["terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys"]),
+  tui: new Set(["session.snapshot", "pane.read", "workspace.create", "tab.create", "pane.split", "pane.close", "pane.rename", "pane.send_text", "pane.send_keys", "pane.send_input", "agent.prompt"]),
+};
+const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
+const HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herdview · Terminal</title><style>body{color-scheme:dark;background:#12100e;color:#f2ebdf;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100dvh}main{box-sizing:border-box;width:min(calc(100% - 32px),420px);padding:24px;background:#211e1a;border:1px solid #3e3830;border-radius:12px}h1{font-size:22px;margin:0}p{color:#c1b6a6}label{display:block;margin-bottom:6px}input,button{box-sizing:border-box;width:100%;border-radius:6px;padding:.65em;font:inherit}input{background:#12100e;border:1px solid #6b6258}button{margin-top:12px;background:#f0a830;color:#1b1407;border:0;font-weight:600}</style><main><h1>Herdview · Terminal</h1><p>Phiên điều khiển riêng. Lệnh chạy trên máy chủ đã kết nối.</p><form method="post" action="/__operator/login"><label for="pass">Mật khẩu điều khiển</label><input id="pass" name="password" type="text" required autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="96"><button type="submit">Mở Terminal</button></form></main></html>`;
+
+interface OperatorOptions {
+  core: HerdviewCore;
+  dist: string;
+  origin: string;
+  password: string;
+  expiresAt: number;
+}
+
+/** A private, short-lived Cloudflare Tunnel origin. Bind only to loopback. */
+export function createOperator({ core, dist, origin, password, expiresAt }: OperatorOptions) {
+  const url = new URL(origin);
+  if (url.origin !== origin || url.protocol !== "https:") throw new Error("An exact HTTPS origin is required");
+  if (!/^[\w-]{32,96}$/.test(password)) throw new Error("Use a random base64url operator password (at least 32 chars)");
+  const lifetime = expiresAt - Date.now();
+  if (!Number.isFinite(lifetime) || lifetime <= 0 || lifetime > 2 * 60 * 60_000) throw new Error("Invalid operator lifetime");
+  const expected = digest(password);
+  const pace = new Pacer(0.25, 12);
+  const sessions = new Set<string>();
+  let stopped = false;
+  const active = () => !stopped && Date.now() < expiresAt;
+  const session = (req: IncomingMessage): string | undefined => {
+    const value = req.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+    return value && /^[\w-]{43}$/.test(value) ? digest(value).toString("hex") : undefined;
+  };
+  const secure = (req: IncomingMessage): boolean => {
+    if (req.headers["x-forwarded-proto"] !== "https" || typeof req.headers["cf-visitor"] !== "string") return false;
+    try { return JSON.parse(req.headers["cf-visitor"])?.scheme === "https"; }
+    catch { return false; }
+  };
+  const lease = (req: IncomingMessage) => {
+    const key = session(req);
+    return { valid: () => active() && key !== undefined && sessions.has(key) };
+  };
+  const setCookie = (value: string, age: number) => `${COOKIE}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
+  const handle = async (req: IncomingMessage, res: ServerResponse, serve: (path: string) => void): Promise<void> => {
+    res.setHeader("cache-control", "private, no-store");
+    res.setHeader("strict-transport-security", "max-age=86400");
+    res.setHeader("x-content-type-options", "nosniff");
+    // Browsers can turn POST Origin into null under no-referrer (including this same-site form).
+    res.setHeader("referrer-policy", "same-origin");
+    res.setHeader("content-security-policy", `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`);
+    const end = (status: number, body = "") => { res.writeHead(status).end(body); };
+    if (req.headers.host !== url.host) return end(421);
+    if (!secure(req)) {
+      if (req.method !== "GET" && req.method !== "HEAD") return end(403);
+      res.setHeader("location", origin + "/");
+      return end(308);
+    }
+    if (!active()) return end(410, "Operator session expired.");
+    const path = req.url;
+    if (req.method === "POST" && (path === "/__operator/login" || path === "/__operator/logout")) {
+      if (req.headers.origin !== origin) return end(403);
+      if (path === "/__operator/logout") {
+        const key = session(req);
+        if (key) sessions.delete(key);
+        bridge.revoke();
+        res.setHeader("set-cookie", setCookie("", 0));
+      } else {
+        if (req.headers["content-type"]?.split(";", 1)[0] !== "application/x-www-form-urlencoded") return end(403);
+        if (!pace.take()) return end(429, "Please try again shortly.");
+        let size = 0;
+        const body: Buffer[] = [];
+        // Do not destroy the request before the 413 has gone out.
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          size += chunk.length;
+          if (size > 512) { res.setHeader("connection", "close"); return end(413); }
+          body.push(chunk);
+        }
+        const submitted = (new URLSearchParams(Buffer.concat(body).toString("utf8")).get("password") ?? "").trim();
+        if (!active() || !timingSafeEqual(digest(submitted), expected)) return end(403, "Incorrect operator password.");
+        const old = session(req);
+        if (old) sessions.delete(old);
+        if (sessions.size >= 8) sessions.delete(sessions.values().next().value!);
+        const next = randomBytes(32).toString("base64url");
+        sessions.add(digest(next).toString("hex"));
+        bridge.revoke();
+        res.setHeader("set-cookie", setCookie(next, Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))));
+      }
+      res.setHeader("location", "/");
+      return end(303);
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") return end(405);
+    const pathname = path?.split("?", 1)[0];
+    if (pathname !== "/" && !/^\/assets\/[\w.-]+\.[a-z0-9]+$/.test(pathname ?? "")) return end(404);
+    if (!lease(req).valid()) {
+      if (pathname !== "/") return end(401);
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      return end(200, HTML);
+    }
+    serve(pathname!);
+  };
+  const bridge = createBridge({ core, dist, vendor: dist, scope: "act", token: null, loopback: true, access: {
+    http: (req, res, serve) => { void handle(req, res, serve).catch(() => res.headersSent ? res.destroy() : res.writeHead(400).end()); },
+    upgrade: (req) => {
+      if (req.headers.host !== url.host || req.url !== "/ws" || req.headers.origin !== origin || !secure(req)) return null;
+      const auth = lease(req);
+      return auth.valid() ? auth : null;
+    },
+    allow: (payload) => {
+      if (!isDevicePayload(payload)) return false;
+      if (payload.kind !== "rpc") return true;
+      if (!METHODS[payload.backend].has(payload.method)) return false;
+      if (payload.method === "doc.get") return payload.params?.name === "ovis-layout";
+      // Operator shell creation is local to the connected hc. No direct machine management.
+      if (payload.method === "terminal.run" && payload.params?.on !== undefined) return false;
+      return true;
+    },
+  } });
+  const timer = setTimeout(() => { sessions.clear(); bridge.revoke(); }, lifetime).unref();
+  return { server: bridge.server, close() { if (stopped) return; stopped = true; clearTimeout(timer); sessions.clear(); bridge.close(); } };
+}

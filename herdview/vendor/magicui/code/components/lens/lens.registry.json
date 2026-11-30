@@ -1,0 +1,15 @@
+{
+  "name": "lens",
+  "title": "Lens",
+  "description": "A interactive component that enables zooming into images, videos and other elements.",
+  "dependencies": [
+    "motion"
+  ],
+  "files": [
+    {
+      "path": "registry/magicui/lens.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

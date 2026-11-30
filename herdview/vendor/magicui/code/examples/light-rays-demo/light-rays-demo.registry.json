@@ -1,0 +1,14 @@
+{
+  "name": "light-rays-demo",
+  "description": "Demo of the light-rays component showcasing animated light rays",
+  "registryDependencies": [
+    "@magicui/light-rays"
+  ],
+  "files": [
+    {
+      "path": "registry/example/light-rays-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

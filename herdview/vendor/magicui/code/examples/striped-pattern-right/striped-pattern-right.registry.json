@@ -1,0 +1,16 @@
+{
+  "name": "striped-pattern-right",
+  "title": "Striped Pattern (Right)",
+  "description": "Example showing a background striped pattern slanting to the right using SVG.",
+  "registryDependencies": [
+    "@magicui/striped-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/striped-pattern-right.tsx",
+      "type": "registry:example",
+      "target": "components/striped-pattern-right.tsx"
+    }
+  ],
+  "type": "registry:example"
+}

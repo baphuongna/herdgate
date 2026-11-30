@@ -1,0 +1,15 @@
+{
+  "name": "shiny-button-demo",
+  "title": "Shiny Button Demo",
+  "description": "Example showing a shiny button with dynamic styles.",
+  "registryDependencies": [
+    "@magicui/shiny-button"
+  ],
+  "files": [
+    {
+      "path": "registry/example/shiny-button-demo.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

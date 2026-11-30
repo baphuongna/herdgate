@@ -1,0 +1,220 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-twc {
+  @apply [--ui-twc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-twc-title:var(--aui-ink,_#000000)];
+  @apply [--ui-twc-text:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-twc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-twc-faint:var(--aui-placeholder,_rgba(0,_0,_0,_0.27))];
+  @apply [--ui-twc-star:rgba(0,_0,_0,_0.36)];
+  @apply [--ui-twc-star-off:rgba(0,_0,_0,_0.08)];
+  @apply [--ui-twc-initials:#f5f5f5];
+  @apply [--ui-twc-initials-ink:rgba(0,_0,_0,_0.45)];
+  @apply [--ui-twc-ring:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-twc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
+  @apply [--ui-twc-lift:0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_2px_4px_0_rgba(0,_0,_0,_0.04),_0_12px_24px_-12px_rgba(0,_0,_0,_0.12)];
+  @apply [--ui-twc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-twc-gap:16px];
+  @apply [--ui-twc-fade:120px];
+  @apply [--ui-twc-dim:0.6];
+  @apply [--ui-twc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [container-type:inline-size];
+  @apply [display:grid];
+  @apply [grid-template-columns:repeat(var(--ui-twc-cols,_3),_minmax(0,_1fr))];
+  /* One row exactly as tall as the wall, so a column's height never follows its (repeated) content */
+  @apply [grid-template-rows:minmax(0,_1fr)];
+  @apply [gap:var(--ui-twc-gap)];
+  @apply [width:100%];
+  @apply [min-width:0];
+  @apply [height:var(--ui-twc-height,_600px)];
+  /* Room at the sides for the lifted card's shadow and the focus ring; the wall clips everything else */
+  @apply [padding-inline:12px];
+  @apply [box-sizing:border-box];
+  @apply [overflow:hidden];
+  /* A long, eased fade – the cards dissolve into the white instead of hitting an edge */
+  @apply [-webkit-mask-image:linear-gradient(180deg,_transparent_0,_rgba(0,_0,_0,_0.35)_calc(var(--ui-twc-fade)_*_0.4),_#000_var(--ui-twc-fade),_#000_calc(100%_-_var(--ui-twc-fade)),_rgba(0,_0,_0,_0.35)_calc(100%_-_var(--ui-twc-fade)_*_0.4),_transparent_100%)];
+  @apply [mask-image:linear-gradient(180deg,_transparent_0,_rgba(0,_0,_0,_0.35)_calc(var(--ui-twc-fade)_*_0.4),_#000_var(--ui-twc-fade),_#000_calc(100%_-_var(--ui-twc-fade)),_rgba(0,_0,_0,_0.35)_calc(100%_-_var(--ui-twc-fade)_*_0.4),_transparent_100%)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [font-weight:400];
+  @apply [line-height:20px];
+  @apply [-webkit-font-smoothing:antialiased];
+}
+:where(.ui-twc) *, :where(.ui-twc) *::before, :where(.ui-twc) *::after { @apply [box-sizing:border-box]; }
+
+.ui-twc[data-empty] { @apply [display:grid]; @apply [place-items:center]; @apply [height:auto]; @apply [min-height:160px]; @apply [-webkit-mask-image:none]; @apply [mask-image:none]; }
+.ui-twc .ui-twc__empty { @apply [margin:0]; @apply [font-size:13px]; @apply [line-height:20px]; @apply [color:var(--ui-twc-muted)]; }
+
+.ui-twc__col {
+  @apply [position:relative];
+  @apply [min-width:0];
+  @apply [min-height:0];
+  @apply [height:100%];
+  @apply [cursor:grab];
+  @apply [user-select:none];
+  @apply [-webkit-user-select:none];
+  @apply [-webkit-touch-callout:none];
+}
+.ui-twc__col[data-dragging] { @apply [cursor:grabbing]; }
+.ui-twc__track { @apply [will-change:transform]; }
+.ui-twc .ui-twc__set {
+  @apply [position:relative];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [list-style:none];
+}
+/* Every card carries its gap below, so one set's height is exactly the wrap distance */
+.ui-twc .ui-twc__item { @apply [margin:0_0_var(--ui-twc-gap)]; }
+
+.ui-twc .ui-twc__card {
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [gap:16px];
+  @apply [margin:0];
+  @apply [padding:20px];
+  @apply [border-radius:calc(var(--aui-radius-lg,_10px)_+_2px)];
+  @apply [background:var(--ui-twc-card)];
+  @apply [box-shadow:var(--ui-twc-shadow)];
+  @apply [color:var(--ui-twc-text)];
+  @apply [transition:transform_320ms_var(--ui-twc-ease),_box-shadow_320ms_var(--ui-twc-ease),_opacity_320ms_var(--ui-twc-ease)];
+}
+.ui-twc__card:focus { @apply [outline:none]; }
+.ui-twc__card:focus-visible { @apply [outline:2px_solid_var(--ui-twc-focus)]; @apply [outline-offset:2px]; }
+
+/* Stars sit a little closer to the quote they rate */
+.ui-twc .ui-twc__stars { @apply [display:flex]; @apply [gap:2px]; @apply [margin-bottom:-6px]; }
+.ui-twc__stars svg { @apply [display:block]; @apply [width:12px]; @apply [height:12px]; @apply [fill:var(--ui-twc-star-off)]; }
+.ui-twc__stars svg[data-on] { @apply [fill:var(--ui-twc-star)]; }
+
+.ui-twc .ui-twc__quote { @apply [margin:0]; }
+.ui-twc .ui-twc__quote p {
+  @apply [margin:0];
+  @apply [font-size:14px];
+  @apply [font-weight:400];
+  @apply [line-height:22px];
+  @apply [letter-spacing:-0.084px];
+  @apply [color:var(--ui-twc-text)];
+  @apply [text-wrap:pretty];
+  @apply [overflow-wrap:break-word];
+  /* Line breaks in a quote are kept; very long quotes stop at ten lines so a card never outgrows the wall */
+  @apply [white-space:pre-line];
+  @apply [display:-webkit-box];
+  @apply [-webkit-box-orient:vertical];
+  @apply [-webkit-line-clamp:10];
+  @apply [line-clamp:10];
+  @apply [overflow:hidden];
+}
+
+.ui-twc .ui-twc__who { @apply [display:flex]; @apply [align-items:center]; @apply [gap:10px]; @apply [min-width:0]; @apply [margin:0]; }
+.ui-twc__avatar {
+  @apply [flex:none];
+  @apply [width:32px];
+  @apply [height:32px];
+  @apply [border-radius:50%];
+  @apply [object-fit:cover];
+  @apply [background:var(--ui-twc-initials)];
+  /* A 0.5px ring keeps light photos from melting into the card */
+  @apply [box-shadow:0_0_0_0.5px_var(--ui-twc-ring)];
+  @apply [pointer-events:none];
+}
+.ui-twc__avatar--initials {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [line-height:16px];
+  @apply [color:var(--ui-twc-initials-ink)];
+}
+.ui-twc__id { @apply [display:grid]; @apply [gap:0]; @apply [min-width:0]; }
+.ui-twc__name {
+  @apply [display:flex];
+  /* Top-aligned, so the check stays on the first line when a long name wraps */
+  @apply [align-items:flex-start];
+  @apply [gap:4px];
+  @apply [min-width:0];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-twc-title)];
+}
+/* The name identifies the person: it wraps to a second line (an email-like name breaks anywhere) and only then is cut */
+.ui-twc__name-text {
+  @apply [display:-webkit-box];
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  @apply [overflow-wrap:anywhere];
+  @apply [-webkit-box-orient:vertical];
+  @apply [-webkit-line-clamp:2];
+  @apply [line-clamp:2];
+}
+.ui-twc__verified { @apply [flex:none]; @apply [margin-top:3px]; @apply [display:block]; @apply [width:14px]; @apply [height:14px]; @apply [fill:var(--ui-twc-faint)]; }
+/* Role and company wrap once at most, then end in an ellipsis */
+.ui-twc__meta {
+  @apply [min-width:0];
+  @apply [overflow:hidden];
+  @apply [overflow-wrap:anywhere];
+  @apply [display:-webkit-box];
+  @apply [-webkit-box-orient:vertical];
+  @apply [-webkit-line-clamp:2];
+  @apply [line-clamp:2];
+  @apply [font-size:12px];
+  @apply [line-height:16px];
+  @apply [color:var(--ui-twc-muted)];
+}
+
+/* Hover: the card under the pointer lifts a little, the rest of the wall steps back */
+@media (hover: hover) {
+  .ui-twc__col:not([data-dragging]) .ui-twc__card:hover { @apply [transform:translateY(-2px)]; @apply [box-shadow:var(--ui-twc-lift)]; }
+  .ui-twc:has(.ui-twc__col:not([data-dragging]) .ui-twc__card:hover) .ui-twc__card:not(:hover) { @apply [opacity:var(--ui-twc-dim)]; }
+}
+/* Keyboard focus gets the same lift */
+.ui-twc .ui-twc__card:focus-visible { @apply [transform:translateY(-2px)]; @apply [box-shadow:var(--ui-twc-lift)]; }
+
+/* Touch screens: a little more room inside the cards, so a resting finger never covers the text it holds */
+@media (pointer: coarse) {
+  .ui-twc .ui-twc__card { @apply [padding:20px_20px_22px]; }
+}
+
+/* Narrow walls (one column on phones): a little less padding, so the quote keeps its width */
+@container (max-width: 479px) {
+  .ui-twc .ui-twc__card { @apply [padding:18px]; }
+}
+@container (max-width: 739px) {
+  .ui-twc__col { @apply [--ui-twc-gap:12px]; }
+}
+
+/* Reduced motion: a static masonry that shows every quote – no fixed height, no fade */
+.ui-twc[data-static] {
+  @apply [height:auto];
+  @apply [grid-template-rows:auto];
+  @apply [overflow:visible];
+  @apply [-webkit-mask-image:none];
+  @apply [mask-image:none];
+}
+.ui-twc[data-static] .ui-twc__col { @apply [height:auto]; @apply [cursor:auto]; @apply [user-select:auto]; @apply [-webkit-user-select:auto]; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-twc .ui-twc__card { @apply [transition:none]; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-twc {
+  @apply [--ui-twc-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-twc-title:var(--aui-ink,_#ffffff)];
+  @apply [--ui-twc-text:var(--aui-ink,_rgba(255,_255,_255,_0.88))];
+  @apply [--ui-twc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.45))];
+  @apply [--ui-twc-faint:var(--aui-placeholder,_rgba(255,_255,_255,_0.27))];
+  @apply [--ui-twc-star:rgba(255,_255,_255,_0.4)];
+  @apply [--ui-twc-star-off:rgba(255,_255,_255,_0.1)];
+  @apply [--ui-twc-initials:#2a2a2d];
+  @apply [--ui-twc-initials-ink:rgba(255,_255,_255,_0.45)];
+  @apply [--ui-twc-ring:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-twc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(255,_255,_255,_0.08),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
+  @apply [--ui-twc-lift:0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4),_0_12px_24px_-12px_rgba(0,_0,_0,_0.6)];
+  @apply [--ui-twc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+[style*="--aui-tw-transform:"] {
+  @apply [transform:var(--aui-tw-transform)]!
+}
+

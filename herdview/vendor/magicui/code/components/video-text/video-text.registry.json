@@ -1,0 +1,12 @@
+{
+  "name": "video-text",
+  "title": "Video Text",
+  "description": "A component that displays text with a video playing in the background.",
+  "files": [
+    {
+      "path": "registry/magicui/video-text.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

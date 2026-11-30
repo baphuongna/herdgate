@@ -1,0 +1,12 @@
+{
+  "name": "interactive-grid-pattern",
+  "title": "Interactive Grid Pattern",
+  "description": "A interactive background grid pattern made with SVGs, fully customizable using Tailwind CSS.",
+  "files": [
+    {
+      "path": "registry/magicui/interactive-grid-pattern.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

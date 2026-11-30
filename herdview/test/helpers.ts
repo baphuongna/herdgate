@@ -1,0 +1,170 @@
+/*
+ * Shared fakes for the adapter's tests: a BackendHandler that records every call and answers only
+ * what the test arranges, and a device channel that collects what the core sends it, in order.
+ * No socket anywhere — the core's tests run it over these.
+ */
+
+import { setTimeout as sleep } from "node:timers/promises";
+import type { DeviceChannel } from "../adapter/core.ts";
+import type { AttachParams, AttachStream, BackendHandler, EventFields, Notify } from "../adapter/types.ts";
+import type { AdapterPayload } from "../src/lib/protocol/hv.ts";
+import { decodeBase64 } from "../src/lib/protocol/hv.ts";
+import type { Scope } from "../src/lib/protocol/envelope.ts";
+
+export const wait = (ms: number): Promise<void> => sleep(ms);
+
+/** Polls `check` until it holds, failing the test after `ms`. */
+export async function until(check: () => boolean, ms = 500): Promise<void> {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (check()) return;
+    if (Date.now() >= end) throw new Error(`condition not met within ${ms} ms`);
+    await wait(2);
+  }
+}
+
+export type RpcResultPayload = Extract<AdapterPayload, { kind: "rpc.result" }>;
+
+/** The one `rpc.result` a device got for `id`, or a thrown error when it is not exactly one. */
+export function rpcResultOf(sent: AdapterPayload[], id: string): RpcResultPayload {
+  const found = sent.filter((p): p is RpcResultPayload => p.kind === "rpc.result" && p.id === id);
+  if (found.length !== 1) throw new Error(`expected exactly one rpc.result for id "${id}", got ${found.length}`);
+  return found[0]!;
+}
+
+export type AttachDataPayload = Extract<AdapterPayload, { kind: "attach.data" }>;
+
+/** The chunks a device got for `terminal`, in order, decoded from base64. */
+export function dataOf(sent: AdapterPayload[], terminal: string): Array<{ seq: number; bytes: Uint8Array }> {
+  return sent
+    .filter((p): p is AttachDataPayload => p.kind === "attach.data" && p.terminal === terminal)
+    .map((p) => ({ seq: p.seq, bytes: decodeBase64(p.chunk) }));
+}
+
+export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+export interface RpcCall {
+  method: string;
+  params: Record<string, unknown> | undefined;
+  scope: Scope;
+}
+
+/** A backend behind the core that records everything and answers nothing on its own. */
+export class FakeBackend implements BackendHandler {
+  readonly backend: "hc" | "tui";
+  online = true;
+  detail: string | undefined;
+  /** status() that never settles: hello's own timeout must answer for it. */
+  hangStatus = false;
+  rpcResult: unknown = null;
+  rpcError: Error | null = null;
+  openAttachError: Error | null = null;
+  subscribeError: Error | null = null;
+
+  readonly rpcCalls: RpcCall[] = [];
+  readonly subscribeCalls: Array<{ device: string; events: string[] }> = [];
+  readonly unsubscribeCalls: string[] = [];
+  readonly attachOpens: Array<{ device: string; params: AttachParams }> = [];
+  readonly attachCloses: Array<{ device: string; terminal: string }> = [];
+  readonly resizes: Array<{ device: string; terminal: string; cols: number; rows: number }> = [];
+  readonly inputs: Array<{ device: string; terminal: string; bytes: Uint8Array }> = [];
+  readonly focuses: Array<{ device: string; terminal: string; focused: boolean }> = [];
+  readonly credits: Array<{ device: string; terminal: string; bytes: number }> = [];
+  readonly dropDeviceCalls: string[] = [];
+  closeCount = 0;
+
+  readonly #streams = new Map<string, AttachStream>();
+  readonly #listeners = new Map<string, Notify>();
+
+  constructor(backend: "hc" | "tui", detail?: string) {
+    this.backend = backend;
+    this.detail = detail;
+  }
+
+  async status(): Promise<{ online: boolean; detail?: string }> {
+    if (this.hangStatus) await new Promise<never>(() => {});
+    return { online: this.online, ...(this.detail !== undefined ? { detail: this.detail } : {}) };
+  }
+
+  async rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown> {
+    this.rpcCalls.push({ method, params, scope });
+    if (this.rpcError) throw this.rpcError;
+    return this.rpcResult;
+  }
+
+  async subscribe(device: string, events: string[], notify: Notify): Promise<void> {
+    this.subscribeCalls.push({ device, events });
+    if (this.subscribeError) throw this.subscribeError;
+    this.#listeners.set(device, notify);
+  }
+
+  unsubscribe(device: string): void {
+    this.unsubscribeCalls.push(device);
+    this.#listeners.delete(device);
+  }
+
+  async openAttach(device: string, params: AttachParams, stream: AttachStream): Promise<void> {
+    this.attachOpens.push({ device, params });
+    if (this.openAttachError) throw this.openAttachError;
+    this.#streams.set(`${device}\u0000${params.terminal}`, stream);
+  }
+
+  async closeAttach(device: string, terminal: string): Promise<void> {
+    this.attachCloses.push({ device, terminal });
+  }
+
+  resizeAttach(device: string, terminal: string, cols: number, rows: number): void {
+    this.resizes.push({ device, terminal, cols, rows });
+  }
+
+  inputAttach(device: string, terminal: string, bytes: Uint8Array): void {
+    this.inputs.push({ device, terminal, bytes });
+  }
+
+  focusAttach(device: string, terminal: string, focused: boolean): void {
+    this.focuses.push({ device, terminal, focused });
+  }
+
+  creditAttach(device: string, terminal: string, bytes: number): void {
+    this.credits.push({ device, terminal, bytes });
+  }
+
+  dropDevice(device: string): void {
+    this.dropDeviceCalls.push(device);
+  }
+
+  close(): void {
+    this.closeCount += 1;
+  }
+
+  /** The core's stream for one attach, once `openAttach` has been called for it. */
+  streamOf(device: string, terminal: string): AttachStream | undefined {
+    return this.#streams.get(`${device}\u0000${terminal}`);
+  }
+
+  /** What a backend would push a subscribed device. */
+  notify(device: string, fields: EventFields): void {
+    this.#listeners.get(device)?.(fields);
+  }
+}
+
+/** One device, as the core sees it: its channel, and everything the core sent it, in order. */
+export class FakeDevice {
+  readonly sent: AdapterPayload[] = [];
+  readonly channel: DeviceChannel;
+  readonly id: string;
+  readonly scope: Scope;
+
+  constructor(id: string, scope: Scope) {
+    this.id = id;
+    this.scope = scope;
+    this.channel = { device: id, scope, send: (payload) => { this.sent.push(payload); } };
+  }
+
+  ofKind(kind: string): AdapterPayload[] {
+    return this.sent.filter((p) => p.kind === kind);
+  }
+}
+
+/** Pacing that never throttles in a test: one token per microsecond, a million in the burst. */
+export const FAST_PACE = { msgPerS: 1_000_000, burst: 1_000_000 };

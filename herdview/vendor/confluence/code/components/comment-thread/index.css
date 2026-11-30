@@ -1,0 +1,324 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ctc {
+  @apply [--ui-ctc-card:var(--aui-surface,_#ffffff)];
+  @apply [--ui-ctc-strong:var(--aui-ink,_#000000)];
+  @apply [--ui-ctc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-ctc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
+  @apply [--ui-ctc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
+  @apply [--ui-ctc-faint:var(--aui-placeholder,_rgba(0,_0,_0,_0.27))];
+  @apply [--ui-ctc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
+  @apply [--ui-ctc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
+  @apply [--ui-ctc-tree:rgba(0,_0,_0,_0.1)];
+  @apply [--ui-ctc-fill:rgba(0,_0,_0,_0.06)];
+  @apply [--ui-ctc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
+  @apply [--ui-ctc-solid:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
+  @apply [--ui-ctc-on-solid:var(--aui-on-primary,_#fcfcfc)];
+  @apply [--ui-ctc-accent:rgba(0,_96,_226,_0.765)];
+  @apply [--ui-ctc-ok:var(--aui-success,_#1e8a4f)];
+  @apply [--ui-ctc-shine:rgba(255,_255,_255,_0.82)];
+  @apply [--ui-ctc-avatar-ring:rgba(0,_0,_0,_0.08)];
+  /* Strokes are shadows: a 0.5px hairline plus a soft lift */
+  @apply [--ui-ctc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_var(--aui-border,_rgba(0,_0,_0,_0.06)),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
+  @apply [--ui-ctc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
+  @apply [--ui-ctc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  @apply [box-sizing:border-box];
+  @apply [container-type:inline-size];
+  @apply [display:flex];
+  @apply [flex-direction:column];
+  @apply [width:100%];
+  @apply [max-width:420px];
+  @apply [overflow:hidden];
+  @apply [border-radius:var(--aui-radius-lg,_10px)];
+  @apply [background:var(--ui-ctc-card)];
+  @apply [box-shadow:var(--ui-ctc-shadow)];
+  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [font-weight:400];
+  @apply [color:var(--ui-ctc-ink)];
+  @apply [-webkit-font-smoothing:antialiased];
+  @apply [-webkit-tap-highlight-color:transparent];
+}
+.ui-ctc *, .ui-ctc *::before, .ui-ctc *::after { @apply [box-sizing:border-box]; }
+:where(.ui-ctc) button {
+  @apply [appearance:none];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [border:0];
+  @apply [background:none];
+  @apply [font:inherit];
+  @apply [color:inherit];
+  @apply [cursor:pointer];
+  @apply [-webkit-tap-highlight-color:transparent];
+}
+:where(.ui-ctc) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-ctc button:focus-visible { @apply [outline:2px_solid_var(--ui-ctc-focus)]; @apply [outline-offset:2px]; }
+.ui-ctc__glyph { @apply [width:16px]; @apply [height:16px]; @apply [fill:none]; @apply [stroke:currentColor]; @apply [stroke-width:1.1]; @apply [stroke-linecap:round]; @apply [stroke-linejoin:round]; }
+
+/* ---------- Header ---------- */
+.ui-ctc__head {
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:8px];
+  @apply [min-height:48px];
+  @apply [padding:10px_10px_10px_16px];
+  @apply [border-bottom:0.5px_solid_var(--ui-ctc-line)];
+}
+/* A long title takes two lines at most – the count and close stay in place */
+.ui-ctc__title { @apply [display:-webkit-box]; @apply [min-width:0]; @apply [overflow:hidden]; @apply [-webkit-line-clamp:2]; @apply [-webkit-box-orient:vertical]; @apply [overflow-wrap:anywhere]; @apply [margin:0]; @apply [font-size:13px]; @apply [font-weight:500]; @apply [line-height:20px]; @apply [color:var(--ui-ctc-strong)]; }
+.ui-ctc__count { @apply [flex:none]; @apply [margin-right:auto]; @apply [white-space:nowrap]; @apply [font-size:12px]; @apply [line-height:16px]; @apply [color:var(--ui-ctc-muted)]; @apply [font-variant-numeric:tabular-nums]; }
+/* Close: a ghost icon button */
+.ui-ctc__icon-btn {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [flex:none];
+  @apply [width:28px];
+  @apply [height:28px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [color:var(--ui-ctc-icon)];
+  @apply [transition:background-color_160ms_ease,_color_160ms_ease];
+}
+.ui-ctc__icon-btn:hover { @apply [background:var(--ui-ctc-wash)]; @apply [color:var(--ui-ctc-ink)]; }
+
+/* ---------- The conversation ---------- */
+.ui-ctc__scroll {
+  @apply [display:grid];
+  @apply [gap:16px];
+  @apply [align-content:start];
+  @apply [min-height:var(--ui-ctc-min-height,_0px)];
+  @apply [max-height:var(--ui-ctc-max-height,_340px)];
+  @apply [padding:16px_16px_12px];
+  @apply [overflow-y:auto];
+  @apply [scrollbar-width:none];
+  /* Soft edges at the top and towards the reply row, so nothing ends in a hard cut */
+  @apply [-webkit-mask-image:linear-gradient(transparent,_#000_12px,_#000_calc(100%_-_10px),_transparent)];
+  @apply [mask-image:linear-gradient(transparent,_#000_12px,_#000_calc(100%_-_10px),_transparent)];
+}
+.ui-ctc__scroll::-webkit-scrollbar { @apply [display:none]; }
+/* Each message builds up piece by piece: name row, text, status – the assistant's first reply a beat later */
+.ui-ctc__msg { @apply [--ui-ctc-d:0ms]; @apply [min-width:0]; }
+.ui-ctc__msg[data-delayed] { @apply [--ui-ctc-d:700ms]; }
+.ui-ctc__msg > * { @apply [animation:ui-ctc-in_420ms_var(--ui-ctc-ease)_both]; @apply [animation-delay:var(--ui-ctc-d)]; }
+.ui-ctc__msg > :nth-child(2) { @apply [animation-delay:calc(var(--ui-ctc-d)_+_80ms)]; }
+.ui-ctc__msg > :nth-child(3) { @apply [animation-delay:calc(var(--ui-ctc-d)_+_160ms)]; }
+.ui-ctc__meta { @apply [display:flex]; @apply [align-items:center]; @apply [gap:8px]; @apply [min-width:0]; }
+.ui-ctc__avatar {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [flex:none];
+  @apply [width:20px];
+  @apply [height:20px];
+  @apply [border-radius:50%];
+  @apply [object-fit:cover];
+  @apply [overflow:hidden];
+}
+img.ui-ctc__avatar { @apply [box-shadow:0_0_0_0.5px_var(--ui-ctc-avatar-ring)]; }
+.ui-ctc__avatar svg { @apply [width:100%]; @apply [height:100%]; }
+.ui-ctc__avatar--initials { @apply [background:var(--ui-ctc-fill)]; @apply [font-size:9px]; @apply [font-weight:500]; @apply [line-height:1]; @apply [color:var(--ui-ctc-text)]; }
+.ui-ctc__name { @apply [min-width:0]; @apply [overflow:hidden]; @apply [font-size:13px]; @apply [font-weight:500]; @apply [line-height:20px]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; @apply [color:var(--ui-ctc-strong)]; }
+.ui-ctc__time { @apply [flex:none]; @apply [margin-left:auto]; @apply [font-size:12px]; @apply [line-height:16px]; @apply [white-space:nowrap]; @apply [color:var(--ui-ctc-faint)]; @apply [font-variant-numeric:tabular-nums]; }
+/* Text and status line up with the name, not the avatar */
+.ui-ctc__text { @apply [margin:4px_0_0_28px]; @apply [font-size:13px]; @apply [line-height:20px]; @apply [overflow-wrap:anywhere]; @apply [white-space:pre-line]; @apply [text-align:start]; @apply [color:var(--ui-ctc-ink)]; }
+/* "/edit": a small gray tag */
+.ui-ctc__command {
+  @apply [display:inline-block];
+  @apply [margin-right:1px];
+  @apply [padding:0_5px];
+  @apply [border-radius:var(--aui-radius-sm,_5px)];
+  @apply [background:var(--aui-subtle,_var(--ui-ctc-fill))];
+  @apply [font-size:12px];
+  @apply [font-weight:500];
+  @apply [line-height:18px];
+  @apply [color:var(--ui-ctc-text)];
+}
+
+/* Status: a ghost row – a green check, the line, and a chevron to fold the details open */
+.ui-ctc__status { @apply [margin:4px_0_0_22px]; }
+.ui-ctc__status-btn {
+  @apply [display:inline-flex];
+  @apply [align-items:center];
+  @apply [gap:6px];
+  @apply [max-width:100%];
+  @apply [height:28px];
+  @apply [padding:0_4px_0_6px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [font-size:13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-ctc-ink)];
+  @apply [transition:background-color_160ms_ease];
+}
+.ui-ctc__status-btn:hover:not(:disabled) { @apply [background:var(--ui-ctc-wash)]; }
+.ui-ctc__status-btn:disabled { @apply [cursor:default]; }
+.ui-ctc__status-text { @apply [min-width:0]; @apply [overflow:hidden]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; }
+.ui-ctc__check { @apply [width:16px]; @apply [height:16px]; @apply [fill:var(--ui-ctc-ok)]; }
+.ui-ctc__chevron { @apply [display:grid]; @apply [flex:none]; @apply [color:var(--ui-ctc-icon)]; @apply [transition:transform_260ms_var(--ui-ctc-ease),_color_160ms_ease]; }
+.ui-ctc__status-btn:hover .ui-ctc__chevron { @apply [color:var(--ui-ctc-ink)]; }
+.ui-ctc__status-btn[aria-expanded="true"] .ui-ctc__chevron { @apply [transform:rotate(180deg)]; }
+.ui-ctc__details {
+  @apply [display:grid];
+  @apply [grid-template-rows:0fr];
+  @apply [transition:grid-template-rows_320ms_var(--ui-ctc-ease)];
+}
+.ui-ctc__details[data-open] { @apply [grid-template-rows:1fr]; }
+.ui-ctc__details ul {
+  @apply [min-height:0];
+  @apply [overflow:hidden];
+  @apply [margin:0];
+  @apply [padding:0_0_0_28px];
+  @apply [list-style:none];
+}
+.ui-ctc__details li {
+  @apply [position:relative];
+  @apply [margin-top:4px];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [overflow-wrap:anywhere];
+  @apply [text-align:start];
+  @apply [color:var(--ui-ctc-text)];
+  /* Closing: lines fade out quickly while the box folds */
+  @apply [opacity:0];
+  @apply [transform:translateY(-4px)];
+  @apply [transition:opacity_160ms_ease,_transform_220ms_var(--ui-ctc-ease)];
+}
+/* Opening: lines come in one after another */
+.ui-ctc__details[data-open] li {
+  @apply [opacity:1];
+  @apply [transform:none];
+  @apply [transition-duration:320ms,_420ms];
+  @apply [transition-delay:calc(60ms_+_var(--i,_0)_*_60ms)];
+}
+/* Thin tree lines: each line gets its own corner – down on the axis of the check icon, then a rounded turn right */
+.ui-ctc__details li:first-child { @apply [margin-top:2px]; }
+.ui-ctc__details li::before {
+  @apply [content:""];
+  @apply [position:absolute];
+  @apply [left:-14.5px];
+  @apply [top:-3px];
+  @apply [width:9px];
+  @apply [height:13.5px];
+  @apply [border-left:1px_solid_var(--ui-ctc-tree)];
+  @apply [border-bottom:1px_solid_var(--ui-ctc-tree)];
+  @apply [border-bottom-left-radius:5px];
+}
+/* The first branch starts with a small gap under the check icon */
+.ui-ctc__details li:first-child::before { @apply [top:-6px]; @apply [height:16.5px]; }
+
+/* "Thinking…": a lighter band sweeps across the gray text */
+.ui-ctc__thinking { @apply [position:relative]; @apply [display:inline-block]; @apply [color:var(--ui-ctc-muted)]; }
+.ui-ctc__thinking::after {
+  @apply [content:attr(data-text)];
+  @apply [content:attr(data-text)_/_""];
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [white-space:nowrap];
+  @apply [color:transparent];
+  @apply [background:linear-gradient(90deg,_transparent_38%,_var(--ui-ctc-shine)_50%,_transparent_62%)_100%_0_/_300%_100%_no-repeat];
+  @apply [-webkit-background-clip:text];
+  @apply [background-clip:text];
+  @apply [animation:ui-ctc-sweep_1.4s_linear_infinite];
+  @apply [pointer-events:none];
+}
+
+/* ---------- Reply row: lies right in the card ---------- */
+.ui-ctc__composer {
+  @apply [flex:none];
+  @apply [display:flex];
+  @apply [align-items:center];
+  @apply [gap:8px];
+  @apply [margin:0];
+  @apply [padding:4px_10px_10px_16px];
+}
+.ui-ctc__input {
+  @apply [flex:1];
+  @apply [min-width:0];
+  @apply [height:28px];
+  @apply [margin:0];
+  @apply [padding:0];
+  @apply [border:0];
+  @apply [outline:none];
+  @apply [background:transparent];
+  @apply [font:inherit];
+  @apply [font-size:13px];
+  @apply [line-height:20px];
+  @apply [color:var(--ui-ctc-strong)];
+  @apply [caret-color:var(--ui-ctc-accent)];
+}
+.ui-ctc__input::placeholder { @apply [color:var(--ui-ctc-faint)]; @apply [opacity:1]; }
+/* Send: the dark chip – a quiet gray tile until there is something to send */
+.ui-ctc__send {
+  @apply [display:grid];
+  @apply [place-items:center];
+  @apply [flex:none];
+  @apply [width:28px];
+  @apply [height:28px];
+  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
+  @apply [background:var(--ui-ctc-solid)];
+  @apply [color:var(--ui-ctc-on-solid)];
+  @apply [transition:background-color_180ms_ease,_color_180ms_ease,_transform_160ms_var(--ui-ctc-ease)];
+}
+.ui-ctc__send:disabled { @apply [background:var(--ui-ctc-fill)]; @apply [color:var(--ui-ctc-faint)]; @apply [cursor:default]; }
+.ui-ctc__send:not(:disabled):active { @apply [transform:scale(0.94)]; }
+.ui-ctc__send svg { @apply [width:16px]; @apply [height:16px]; @apply [fill:none]; @apply [stroke:currentColor]; @apply [stroke-width:1.6]; @apply [stroke-linecap:round]; @apply [stroke-linejoin:round]; }
+
+/* Height changes glide instead of jumping */
+.ui-ctc__morph { @apply [flex:none]; @apply [overflow:hidden]; }
+.ui-ctc__morph[data-smooth] { @apply [transition:height_380ms_var(--ui-ctc-ease)]; }
+
+/* Narrow containers: a little less padding */
+@container (max-width: 340px) {
+  .ui-ctc__head { @apply [padding-left:12px]; }
+  .ui-ctc__scroll { @apply [padding-left:12px]; @apply [padding-right:12px]; }
+  .ui-ctc__composer { @apply [padding-left:12px]; }
+}
+/* Touch screens: taller hit targets */
+@media (pointer: coarse) {
+  .ui-ctc__icon-btn, .ui-ctc__send { @apply [width:34px]; @apply [height:34px]; }
+  .ui-ctc__status-btn { @apply [height:34px]; }
+  .ui-ctc__input { @apply [height:34px]; }
+  .ui-ctc__details li:first-child::before { @apply [top:-9px]; @apply [height:19.5px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-ctc__msg > *, .ui-ctc__thinking::after { @apply [animation:none]; }
+  .ui-ctc__details, .ui-ctc__details li, .ui-ctc__chevron, .ui-ctc__morph[data-smooth] { @apply [transition:none]; }
+}
+
+/* Text fields: no focus box while typing – also against global :focus-visible rules of the host page */
+.ui-ctc input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.ui-ctc textarea:focus-visible,
+.ui-ctc [contenteditable]:focus-visible { @apply [outline:none]; }
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-ctc {
+  @apply [--ui-ctc-card:var(--aui-surface,_#1c1c1e)];
+  @apply [--ui-ctc-strong:var(--aui-ink,_#ffffff)];
+  @apply [--ui-ctc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
+  @apply [--ui-ctc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
+  @apply [--ui-ctc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
+  @apply [--ui-ctc-faint:var(--aui-placeholder,_rgba(255,_255,_255,_0.3))];
+  @apply [--ui-ctc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.5))];
+  @apply [--ui-ctc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
+  @apply [--ui-ctc-tree:rgba(255,_255,_255,_0.14)];
+  @apply [--ui-ctc-fill:rgba(255,_255,_255,_0.08)];
+  @apply [--ui-ctc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
+  @apply [--ui-ctc-solid:var(--aui-primary,_rgba(255,_255,_255,_0.92))];
+  @apply [--ui-ctc-on-solid:var(--aui-on-primary,_#161618)];
+  @apply [--ui-ctc-accent:var(--aui-blue,_#4fb0fe)];
+  @apply [--ui-ctc-ok:var(--aui-green,_#5fc88a)];
+  @apply [--ui-ctc-shine:#ffffff];
+  @apply [--ui-ctc-avatar-ring:rgba(255,_255,_255,_0.1)];
+  @apply [--ui-ctc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_var(--aui-border,_rgba(255,_255,_255,_0.1)),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
+  @apply [--ui-ctc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
+}
+@theme static {
+
+@keyframes ui-ctc-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes ui-ctc-sweep { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+}
+[style*="--aui-tw-height:"] {
+  @apply [height:var(--aui-tw-height)]!;
+}
+[style*="--aui-tw-max-height:"] {
+  @apply [max-height:var(--aui-tw-max-height)]!;
+}
+

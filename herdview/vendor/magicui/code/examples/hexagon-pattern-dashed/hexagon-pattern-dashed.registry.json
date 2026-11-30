@@ -1,0 +1,15 @@
+{
+  "name": "hexagon-pattern-dashed",
+  "title": "Hexagon Pattern Dashed",
+  "description": "Example showing a dashed hexagon pattern.",
+  "registryDependencies": [
+    "@magicui/hexagon-pattern"
+  ],
+  "files": [
+    {
+      "path": "registry/example/hexagon-pattern-dashed.tsx",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}
