@@ -219,27 +219,36 @@ export interface BackLayer {
 type Entry = { id: number; close: () => void };
 const stack: Entry[] = [];
 let seq = 0;
-/** Popstates this module caused while closing a layer itself, so they are not re-dispatched. */
-let swallowing = 0;
 let listening = false;
 
 const HISTORY_STATE = "hvLayer";
 
-function browserHistory(): History | null {
-  const g = globalThis as { history?: History; addEventListener?: (t: string, f: () => void) => void };
-  return g.history && typeof g.addEventListener === "function" ? g.history : null;
+type LayerHistory = History & { state: Record<string, unknown> | null };
+
+function browserHistory(): LayerHistory | null {
+  const g = globalThis as { history?: History; addEventListener?: (t: string, f: (event: { state?: unknown }) => void) => void };
+  return g.history && typeof g.addEventListener === "function" ? (g.history as LayerHistory) : null;
+}
+
+/** The layer depth an entry carries; an entry from before this module opened anything is 0. */
+function depthOf(state: unknown): number {
+  const raw = (state as Record<string, unknown> | null)?.[HISTORY_STATE];
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 0;
 }
 
 /**
- * The `popstate` handler, exported so a unit test can drive it without a browser: the browser has
- * already consumed one entry, so exactly one layer closes — never two at once.
+ * The `popstate` handler. Each entry records the depth it belongs to, so this closes the layers the
+ * browser actually walked past — normally exactly one, and two when a fast Back swallows a second
+ * entry — and closes nothing when the popstate is the one this module caused itself while closing
+ * a layer (its state already matches the depth left behind). Exported so a unit test can drive it.
  */
-export function handlePopState(): void {
-  if (swallowing > 0) {
-    swallowing--;
-    return;
-  }
-  stack.pop()?.close();
+export function handlePopState(state?: unknown): void {
+  const target = state === undefined ? Math.max(0, stack.length - 1) : Math.min(depthOf(state), stack.length);
+  while (stack.length > target) stack.pop()?.close();
+}
+
+function onPopState(event: { state?: unknown }): void {
+  handlePopState(event.state);
 }
 
 /**
@@ -254,7 +263,7 @@ export function pushLayer(close: () => void): BackLayer {
   stack.push({ id, close });
   if (history) {
     if (!listening) {
-      (globalThis as unknown as { addEventListener(t: string, f: () => void): void }).addEventListener("popstate", handlePopState);
+      (globalThis as unknown as { addEventListener(t: string, f: (event: { state?: unknown }) => void): void }).addEventListener("popstate", onPopState);
       listening = true;
     }
     history.pushState({ ...(history.state ?? {}), [HISTORY_STATE]: stack.length }, "");
@@ -265,10 +274,8 @@ export function pushLayer(close: () => void): BackLayer {
       if (at === -1) return; // Back already closed it
       if (at === stack.length - 1) {
         stack.pop();
-        if (history) {
-          swallowing++;
-          history.back();
-        }
+        // The popstate this causes carries the depth left behind, so `handlePopState` ignores it.
+        history?.back();
       } else {
         // Closed out of order: drop the layer but leave history alone. The browser keeps an entry
         // that now belongs to a lower layer, which is harmless; Back still unwinds one layer at a time.
@@ -286,7 +293,6 @@ export function layerDepth(): number {
 /** Test seam: forget every layer without touching history. */
 export function resetLayers(): void {
   stack.length = 0;
-  swallowing = 0;
 }
 
 /**

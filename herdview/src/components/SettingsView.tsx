@@ -104,12 +104,9 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   // mounts and unmounts this page: a second entry here would push twice for one page and make the
   // first browser Back only unwind half of it.
 
-  // Keep the address bar in step with the open section, so the link is copyable (D12).
-  useEffect(() => {
-    if (!open) return;
-    const target = settingsLink(section);
-    if (location.hash !== target) history.replaceState(history.state, "", target);
-  }, [open, section]);
+  // The address bar (and therefore the deep link) is owned by the shell: `BackLayers` writes the
+  // section into the page's single history entry. A write from here would land before that entry
+  // exists on the first commit, rewriting the app's own entry instead.
 
   const matches = useMemo(() => matchSections(query), [query]);
   const chrome = readChrome();

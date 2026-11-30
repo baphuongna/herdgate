@@ -17,7 +17,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import {
   EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
-  parseDeepLink, useBackLayer, type SettingsSection,
+  parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
@@ -171,7 +171,27 @@ export function BackLayers() {
   const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia(PHONE).matches);
 
   // One history entry for the page: Back closes it before the browser leaves the app (D08).
+  // This runs before the two effects below, so the entry is pushed onto a *normalised* URL.
   useBackLayer(route.open, route.closeSettings);
+
+  /*
+   * A reload or a pasted `#settings/<section>` link leaves that hash on the app's own history entry.
+   * If the page then pushed its layer and later walked back to that entry, the hash would re-open
+   * the page it just closed. So the app entry is normalised once, on mount, before any layer entry
+   * exists; the layer's own entry is the only one that ever carries `#settings`.
+   */
+  useEffect(() => {
+    if (typeof history === "undefined") return;
+    if (parseDeepLink(location.hash)?.kind !== "settings") return;
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }, []);
+
+  /** The address bar follows the open section, on the layer's entry (never a new history entry). */
+  useEffect(() => {
+    if (!route.open || typeof history === "undefined") return;
+    const target = settingsLink(route.section);
+    if (location.hash !== target) history.replaceState(history.state, "", target);
+  }, [route.open, route.section]);
 
   useEffect(() => {
     const media = window.matchMedia(PHONE);

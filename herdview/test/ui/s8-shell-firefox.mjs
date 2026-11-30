@@ -152,6 +152,18 @@ try {
   assert.deepEqual(tui.resizes, [], "a deep link never resizes a pane");
   assert.deepEqual(tui.focuses, [], "a deep link never focuses a pane");
 
+  /* ---------- D08/D12: the page's own entry is the only one carrying #settings ---------- */
+
+  // A pasted #settings link, then leave: Back must not land on a `#settings` entry and re-open it.
+  await page.navigate(`${origin}/#settings/appearance`);
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "a pasted section link opens");
+  await page.click('[data-testid="s8-settings-close"]');
+  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the pasted link's page closes");
+  await page.eval(() => history.back());
+  await wait(250);
+  assert.equal(await page.eval(() => !!document.querySelector('[data-testid="s8-settings"]')), false, "Back after closing does not re-open the page");
+  await page.eval(() => history.replaceState(history.state, "", "/"));
+
   /* ---------- G12: the tab names the workspace; I01: install steps are shown ---------- */
 
   const tab = await page.eval(() => {

@@ -190,6 +190,33 @@ test("each open layer pushes one entry and Back closes exactly one layer", () =>
   resetLayers();
 });
 
+test("a popstate that skipped an entry closes every layer it passed, never a layer twice", () => {
+  resetLayers();
+  const closed: string[] = [];
+  pushLayer(() => closed.push("first"));
+  pushLayer(() => closed.push("second"));
+  pushLayer(() => closed.push("third"));
+  // Two entries consumed at once (a fast Back): the state after the jump says depth 1.
+  handlePopState({ hvLayer: 1 });
+  assert.deepEqual(closed, ["third", "second"], "both layers the browser walked past close");
+  assert.equal(layerDepth(), 1);
+  // The popstate caused by closing a layer ourselves carries the depth it left behind: no-op.
+  handlePopState({ hvLayer: 1 });
+  assert.deepEqual(closed, ["third", "second"], "our own history.back() closes nothing");
+  // An entry with no (or a non-numeric) marker is one from before any layer was opened — the app's
+  // own root entry — so every remaining layer closes with it. A deeper-than-stack value is clamped.
+  handlePopState({ hvLayer: 99 });
+  assert.deepEqual(closed, ["third", "second"], "a depth deeper than the stack closes nothing");
+  handlePopState(undefined);
+  assert.deepEqual(closed, ["third", "second", "first"], "Back past the last layer closes the rest");
+  assert.equal(layerDepth(), 0);
+  resetLayers();
+  pushLayer(() => closed.push("only"));
+  handlePopState({});
+  assert.deepEqual(closed, ["third", "second", "first", "only"], "an unmarked entry is depth 0");
+  resetLayers();
+});
+
 test("closing a layer out of order drops it without disturbing the layers above", () => {
   resetLayers();
   const closed: string[] = [];
