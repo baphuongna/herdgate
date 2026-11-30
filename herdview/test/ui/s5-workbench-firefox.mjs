@@ -143,6 +143,25 @@ try {
     await dialogButton(page, "Cancel");
     assert.equal(fixture.writes.some((write) => write.method === "workspace.close"), false, "cancel writes nothing");
 
+    // C07: a divider handle writes `layout.set_split_ratio` for the split it was reconstructed from.
+    await page.until(() => !!document.querySelector('[data-testid="s5-divider-root"]'), "split divider");
+    await page.eval(() => {
+      const divider = document.querySelector('[data-testid="s5-divider-root"]');
+      divider.focus();
+      divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    });
+    await until(() => fixture.writes.some((write) => write.method === "layout.set_split_ratio"), 8000);
+    const ratio = fixture.writes.find((write) => write.method === "layout.set_split_ratio").params;
+    assert.deepEqual(ratio.path, [], "the root split is []");
+    assert.equal(Math.round(ratio.ratio * 100) / 100, 0.55, "60% minus the 5% step");
+
+    // C12/C21: the tab strip shows Herdr's own tab order and moves a tab with `tab.move`.
+    await page.until(() => !!document.querySelector('[data-testid="s5-tabstrip"]'), "tab strip");
+    assert.match(await page.eval(() => document.querySelector('[data-testid="s5-tabstrip"]').innerText), /Tab one[\s\S]*Tab two/);
+    await page.textClick("Move tab Tab one right");
+    await until(() => fixture.writes.some((write) => write.method === "tab.move"), 8000);
+    assert.deepEqual(fixture.writes.find((write) => write.method === "tab.move").params, { tab_id: "t1", insert_index: 1 });
+
     // C15/D02: mute, lock and pin are this device's marks, so they never reach a backend.
     const writesBefore = fixture.writes.length;
     await menu(page, "First pane");
