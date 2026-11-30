@@ -13,7 +13,9 @@ import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
+import { clampFontSize, historyLinesFor, shouldFold, writeFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
+import { ReadingTools, useReadingOptions } from "./ReadingTools";
 import type { TuiTerminal } from "@/lib/client/attach";
 import { errorText } from "./shared";
 
@@ -22,6 +24,15 @@ const VIEW_OPTIONS: SegmentOption<"viewport" | "history">[] = [
   { value: "history", label: "History (600)" },
 ];
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+
+/** A18: two fingers moving apart or together scale the terminal font (half-pixel steps, clamped). */
+const PINCH_STEP = 0.5;
+const spread = (touches: TouchList): number => {
+  const a = touches[0];
+  const b = touches[1];
+  if (!a || !b) return 0;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+};
 
 /**
  * tui: the pane's own screen on xterm.js. Herdr 0.9.5 has no live stream, so the viewport is
@@ -67,6 +78,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [findToken, setFindToken] = useState(0);
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const reading = useReadingOptions();
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const scroller = useRef<HTMLDivElement>(null);
   const interactiveRef = useRef(false);
@@ -123,6 +136,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       });
       term.current = view;
       view.setInteractive(interactiveRef.current);
+      view.resize(grid.cols, grid.rows);
+      view.applyReading();
       setFinder(view.find);
       setMounted(true);
     }).catch((err) => { if (!disposed) setError(errorText(err)); });
@@ -141,6 +156,64 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   }, [paneId, hello]);
 
   useLayoutEffect(() => { if (mounted) term.current?.setInteractive(interactive); }, [interactive, mounted]);
+
+  const applyReading = useRef(reading);
+  applyReading.current = reading;
+  // A05: `auto` folds a phone-width pane, so the container's own width decides; a resize only re-reads it.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const sync = (): void => setFolded(shouldFold(applyReading.current.fold, el.getBoundingClientRect().width));
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    sync();
+    return () => observer.disconnect();
+  }, [mounted, reading.fold]);
+
+  // A05/A15/A19/A23/A27: every reading preference lands on the mounted mirror (and, at most, re-reads
+  // the pane's history length); none of them reaches a backend. The History read depends on
+  // `reading.historyLines`, so that effect reads it from the ref rather than re-running on each change.
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    // A18: the pinch's ceiling for the mirror; the fitting scale still keeps an unfolded grid in view.
+    if (folded) term.current?.setFontRange(reading.fontSize - 2, reading.fontSize);
+    term.current?.setFold(folded);
+    term.current?.applyReading();
+  }, [mounted, folded, reading.fontFamily, reading.lineHeight, reading.cursor, reading.cursorBlink, reading.screenReader, reading.fontSize]);
+
+  // A18: a pinch writes `s2.fontSize`, which lands on the mirror (as its ceiling) or on the live grid
+  // (as a fit). A read-scope mirror never sends the resulting size anywhere.
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    const el = ref.current;
+    if (!el) return;
+    let start = 0;
+    let base = 0;
+    const onStart = (event: TouchEvent): void => {
+      start = event.touches.length === 2 ? spread(event.touches) : 0;
+      base = applyReading.current.fontSize;
+    };
+    const onMove = (event: TouchEvent): void => {
+      if (event.touches.length !== 2 || start <= 0) return;
+      const ratio = spread(event.touches) / start;
+      if (!Number.isFinite(ratio) || ratio <= 0) return;
+      const next = clampFontSize(base * ratio);
+      if (next === applyReading.current.fontSize) return;
+      // A pinch is a read gesture: it changes the drawing and never the pane's grid.
+      writeFontSize(next);
+    };
+    const onEnd = (): void => { start = 0; };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [mounted]);
 
   useLayoutEffect(() => {
     // A different source is a different copy target. A refresh of the same source is not.
@@ -182,7 +255,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       onRead, onError,
     }) : undefined;
     if (mode === "history") {
-      void session.rpc("tui", "pane.read", { pane_id: paneId, source: "recent", lines: 600, format: "ansi" })
+      // A15: the offered counts are the ones the envelope carries in one frame; a wide pane gets fewer
+      // lines than asked for rather than a frame the socket would close on.
+      const lines = historyLinesFor(applyReading.current.historyLines, grid.cols);
+      void session.rpc("tui", "pane.read", { pane_id: paneId, source: "recent", lines, format: "ansi" })
         .then(onRead, onError);
     }
     return () => { cancelled = true; unwatch?.(); };
@@ -241,11 +317,19 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         <span className="text-[11px]" title={at ? `Last update ${new Date(at).toLocaleTimeString()}` : undefined}>
           {error ? "update failed" : !canRead ? "paused" : mode === "history" ? (at ? "on demand" : "reading…") : at ? "Live" : "opening…"}
         </span>
+        {folded && mode === "viewport" && <span className="hv-s2-badge" title={`Wrapped to the screen (${grid.cols} columns folded)`}>Fold</span>}
         {terminal.status?.state === "working" && (
           <ThinkingLoader variant="plain" size="sm" phases={[terminal.status.msg ?? `${meta?.agentName ?? "Agent"} working…`]} />
         )}
         <span className="ml-auto flex items-center gap-2">
           <code className="hidden font-(--aui-font-mono) text-[11px] sm:inline">{grid.cols}×{grid.rows}</code>
+          <ReadingTools
+            showHistory
+            fold={folded}
+            onFold={() => writeFold(folded ? "off" : "on")}
+            historyLines={reading.historyLines}
+            onHistoryLines={(lines) => { writeHistoryLines(lines); setReload((n) => n + 1); }}
+          />
           <Tooltip content="Find in pane (Mod+F)">
             <IconButton size="sm" label="Find in pane" icon={<Search className="size-3.5" aria-hidden="true" />} disabled={!mounted} onClick={openFind} />
           </Tooltip>
@@ -286,7 +370,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); term.current?.focus(); }} />}
       <div className="relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
         <div ref={scroller} className="h-full overflow-auto" onScroll={(event) => setScrolledUp(isScrolledUp(event.currentTarget))}>
-          <div ref={ref} className="hv-tui-terminal min-h-full px-1.5 py-1" aria-label="Herdr pane terminal" />
+          <div ref={ref} className={folded ? "hv-tui-terminal hv-s2-fold min-h-full px-1.5 py-1" : "hv-tui-terminal min-h-full px-1.5 py-1"} aria-label="Herdr pane terminal" />
         </div>
         {scrolledUp && (
           <Button size="sm" variant="secondary" className="absolute bottom-3 right-3 shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" })}>

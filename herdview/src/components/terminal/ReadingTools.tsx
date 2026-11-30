@@ -49,6 +49,12 @@ const CURSORS: SegmentOption<CursorStyle>[] = [
   { value: "underline", label: "Underline" },
 ];
 
+/** A05: the two widths a mirror can draw; the toggle reports the other one. */
+const FOLD_CHOICES: SegmentOption<"original" | "fold">[] = [
+  { value: "original", label: "Original width" },
+  { value: "fold", label: "Fold" },
+];
+
 /** A19: the sizes offered by the font stepper; the pinch can land on any half pixel between them. */
 export function fontSizes(): number[] {
   const sizes: number[] = [];
@@ -63,9 +69,17 @@ const STEP: SegmentOption<"smaller" | "larger">[] = [
 
 /**
  * The toolbar's reading menu. `showHistory` hides the line-count choice where the pane has no history
- * (the hc live view reads a stream, not `pane.read`).
+ * (the hc live view reads a stream, not `pane.read`); `fold` is the mirror's A05 state, owned by the
+ * view that knows its container width, so the toggle reports the explicit mode it wants.
  */
-export function ReadingTools({ showHistory = false }: { showHistory?: boolean }) {
+export function ReadingTools({ showHistory = false, fold, onFold, historyLines, onHistoryLines }: {
+  showHistory?: boolean;
+  fold?: boolean;
+  onFold?(): void;
+  /** A15: the view owns the re-read, so the chosen count comes back to it. */
+  historyLines?: number;
+  onHistoryLines?(lines: number): void;
+}) {
   const [open, setOpen] = useState(false);
   const options = useReadingOptions();
   const step = (direction: "smaller" | "larger"): void =>
@@ -82,6 +96,18 @@ export function ReadingTools({ showHistory = false }: { showHistory?: boolean })
         />
       </Tooltip>
       <Popover open={open} onClose={() => setOpen(false)} title="Reading tools" width={280} className="hv-s2-popover">
+        {onFold && (
+          <div className="hv-s2-row">
+            <span className="hv-s2-label">Wrap</span>
+            <SegmentedControl
+              aria-label="Wrap wide grid"
+              size="sm"
+              options={FOLD_CHOICES}
+              value={fold ? "fold" : "original"}
+              onChange={() => onFold()}
+            />
+          </div>
+        )}
         <div className="hv-s2-row">
           <span className="hv-s2-label" id="hv-s2-font-label">Font</span>
           <div className="hv-s2-inline">
@@ -120,8 +146,8 @@ export function ReadingTools({ showHistory = false }: { showHistory?: boolean })
               aria-label="History lines"
               size="sm"
               options={HISTORY_LINES.map((lines) => ({ value: String(lines), label: String(lines) }))}
-              value={String(options.historyLines)}
-              onChange={(value) => writeHistoryLines(Number(value))}
+              value={String(historyLines ?? options.historyLines)}
+              onChange={(value) => (onHistoryLines ?? writeHistoryLines)(Number(value))}
             />
           </div>
         )}

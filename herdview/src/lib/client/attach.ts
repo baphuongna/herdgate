@@ -10,8 +10,9 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
-import { FONT_MAX, FONT_MIN, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
+import { FONT_MAX, FONT_MIN, foldColsFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
+import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { type AttachController, type Session } from "./session";
 
 /** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
@@ -72,6 +73,8 @@ export interface TuiTerminal {
   columns(): number;
   /** A18: the pinch's ceiling for this mount (never the pane's grid size). */
   setFontRange(min: number, max: number): void;
+  /** A19/A23/A27: put a changed font, line height, screen reader or cursor on this mirror. */
+  applyReading(): void;
   dispose(): void;
   /** Find in the rows shown (A13); the page's scroll container is brought to each match. */
   find: TerminalFinder;
@@ -97,6 +100,32 @@ function fittingFontSize(term: Xterm, container: HTMLElement, min: number, max: 
 }
 
 /**
+ * A05: the width available to the grid, with the container's own padding taken out (the mirror's
+ * container is padded so the rows do not touch the edge).
+ */
+function contentWidth(container: HTMLElement): number {
+  const style = getComputedStyle(container);
+  const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return Math.max(0, container.getBoundingClientRect().width - pad);
+}
+
+/**
+ * A05: one cell's width in px at a font stack and size. Measured on a hidden probe with the same
+ * `ctx.font`-visible stack xterm uses, rather than read off xterm's own screen: the screen's width
+ * is a consequence of the column count, which is what a fold is trying to decide.
+ */
+function measureCell(container: HTMLElement, family: string, size: number): number {
+  const probe = container.ownerDocument.createElement("span");
+  probe.textContent = "M".repeat(10);
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;white-space:pre;font-kerning:none;line-height:1;font-family:${family};font-size:${size}px;`;
+  container.appendChild(probe);
+  const width = probe.getBoundingClientRect().width / 10;
+  probe.remove();
+  return width;
+}
+
+/**
  * A Herdr pane as a real terminal: xterm.js shows the pane's own grid (never resized from here,
  * the pane belongs to the TUI), keyboard input is decoded into Herdr key names or raw bytes,
  * and a paste goes to `onPaste` so Herdr brackets it when the program asked for that.
@@ -114,7 +143,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
 }): TuiTerminal {
   // allowProposedApi: search highlights use xterm's marker/decoration API (proposed, stable since 4.x).
   const reading = readingBase();
-  const FOLD_MIN_COLS = 20;
   // A27: the mirror draws the chosen shape; the blink stays the pane's own (it blinks while focused).
   const term = new Xterm({
     ...BASE, ...reading, allowProposedApi: true, cols: options.cols, rows: options.rows,
@@ -124,22 +152,21 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
   term.open(container);
+  const untap = term.element ? tapLinks(term.element) : () => {};
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
   let minFont = MIN_FONT;
   let maxFont = MAX_FONT;
   let fold = false;
-  /** This mirror's cell width at the current font, from xterm's own screen (never the backend's). */
-  const cellWidth = (): number => {
-    const screen = container.querySelector(".xterm-screen");
-    const width = screen?.getBoundingClientRect().width ?? 0;
-    return width > 0 && term.cols > 0 ? width / term.cols : 0;
-  };
-  /** A05: the fold's column count for the container's width at the preferred font size. */
+  /** The fold's column count, and the number of rows the last write needed at it. */
+  let foldRows = options.rows;
+  let resized = options.cols;
+  /**
+   * A05: the fold's column count for the container's width at the preferred font size (never the
+   * fitted-down scale, and never below a readable minimum).
+   */
   const foldCols = (): number => {
-    const cell = cellWidth();
-    const box = container.getBoundingClientRect();
-    if (!(cell > 0) || !(box.width > 0)) return Math.max(FOLD_MIN_COLS, options.cols);
-    return Math.max(FOLD_MIN_COLS, Math.floor(box.width / cell));
+    const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
+    return foldColsFor(contentWidth(container), measureCell(container, fontStack(readFontFamily()), size), resized);
   };
   const fit = (): void => {
     if (fold) {
@@ -192,7 +219,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   });
   observer.observe(container);
   const find = attachSearch(term, revealInViewports(term, container));
-  let resized = options.cols;
   return {
     find,
     write(ansi, onWritten) {
@@ -205,6 +231,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
         const rows = foldAnsiLines(ansi, cols);
         if (cols !== term.cols) term.resize(cols, term.rows);
         if (rows.length !== term.rows) term.resize(term.cols, Math.max(1, rows.length));
+        foldRows = rows.length;
         fit();
         term.write(`\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[?7h${rows.join("\r\n")}`, () => {
           if (!find.hasQuery()) invalidateSelection();
@@ -229,15 +256,18 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     setFold(on) {
       if (fold === on) return;
       fold = on;
-      if (!on) {
-        // Back to the pane's own grid: this mirror's columns follow the pane again.
-        if (resized !== term.cols) term.resize(resized, term.rows);
-      }
+      // Back to the pane's own grid: this mirror's columns and rows follow the pane again.
+      if (!on && (resized !== term.cols || foldRows !== term.rows)) term.resize(resized, foldRows);
       fit();
     },
     setFontRange(min, max) {
       minFont = Math.max(MIN_FONT, Math.min(min, FONT_MAX));
       maxFont = Math.max(minFont, Math.min(max, FONT_MAX));
+      fit();
+    },
+    applyReading() {
+      applyReading(term, { cursor: true, blink: true });
+      // A fold draws at the preferred size; an unfolded mirror keeps fitting the pane into the box.
       fit();
     },
     resize(cols, rows) {
@@ -256,6 +286,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
+      untap();
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);
@@ -298,16 +329,119 @@ export function readingBase(): { fontFamily: string; lineHeight: number } {
 
 export function applyReading(
   term: Xterm,
-  options: { cursor?: boolean } = {},
+  options: { cursor?: boolean; blink?: boolean } = {},
 ): void {
   const base = readingBase();
   if (term.options.fontFamily !== base.fontFamily) term.options.fontFamily = base.fontFamily;
   if (term.options.lineHeight !== base.lineHeight) term.options.lineHeight = base.lineHeight;
-  if (term.options.screenReaderMode !== readScreenReader()) term.options.screenReaderMode = readScreenReader();
+  const reader = readScreenReader();
+  if (term.options.screenReaderMode !== reader) term.options.screenReaderMode = reader;
   if (options.cursor) {
     const style = readCursor();
     if (term.options.cursorStyle !== style) term.options.cursorStyle = style;
   }
+  // The live view's blink follows the scope (it blinks only while the user may type), so only a
+  // mirror takes the blink preference.
+  if (options.blink) {
+    const blink = readCursorBlink();
+    if (term.options.cursorBlink !== blink) term.options.cursorBlink = blink;
+  }
+}
+
+/**
+ * A17: a finger drag on the live grid scrolls xterm's own viewport. xterm 6 has no touch scrolling
+ * (the container is `overflow: hidden`), so a drag becomes line steps through the pacer: one step per
+ * frame however often the finger reports, so a long flick moves steadily instead of lurching. The
+ * page under the terminal is not scrolled by the same gesture (the drag belongs to the grid).
+ */
+function dragScrollsGrid(element: HTMLElement, term: Xterm): () => void {
+  const pacer = createTouchWheelPacer((steps) => term.scrollLines(steps));
+  /** The grid's own row height in px (0 before the first layout: the drag then moves nothing). */
+  const rowHeight = (): number => {
+    const screen = element.querySelector(".xterm-screen");
+    const height = screen?.getBoundingClientRect().height ?? 0;
+    return height > 0 && term.rows > 0 ? height / term.rows : 0;
+  };
+  let lastY = 0;
+  let dragging = false;
+  const onStart = (event: TouchEvent): void => {
+    pacer.cancel();
+    lastY = event.touches[0]?.clientY ?? 0;
+    // Only a single finger drags; a second finger is a pinch (A18), which the view owns.
+    dragging = event.touches.length === 1;
+  };
+  const onMove = (event: TouchEvent): void => {
+    const touch = event.touches[0];
+    if (!dragging || event.touches.length !== 1 || !touch) return;
+    const dy = lastY - touch.clientY;
+    lastY = touch.clientY;
+    if (dy === 0) return;
+    // The browser would scroll the page under the grid, which is the wrong surface for this drag.
+    if (event.cancelable) event.preventDefault();
+    pacer.push(dragSteps(dy, rowHeight(), wheelSpeed()));
+  };
+  const onEnd = (): void => { dragging = false; pacer.cancel(); };
+  element.addEventListener("touchstart", onStart, { passive: true });
+  element.addEventListener("touchmove", onMove, { passive: false });
+  element.addEventListener("touchend", onEnd, { passive: true });
+  element.addEventListener("touchcancel", onEnd, { passive: true });
+  return () => {
+    pacer.dispose();
+    element.removeEventListener("touchstart", onStart);
+    element.removeEventListener("touchmove", onMove);
+    element.removeEventListener("touchend", onEnd);
+    element.removeEventListener("touchcancel", onEnd);
+  };
+}
+
+/**
+ * A20: a tap on a link. A phone sends no mousemove, and xterm's linkifier only activates a link it
+ * has already resolved under the pointer, so a tap is replayed as the sequence it expects: a move to
+ * the point, then a press and a release there once the cursor shows a link. A drag is not a tap, and
+ * a link that never resolves (or a dropped pane) leaves the gesture alone.
+ */
+function tapLinks(element: HTMLElement): () => void {
+  let press: { x: number; y: number; at: number } | null = null;
+  const fire = (type: string, x: number, y: number): void => {
+    // Dispatch where the finger is: xterm's linkifier listens on its screen element, which is a child
+    // of this terminal element, and a bubbled event from the parent never reaches it.
+    const target = element.ownerDocument.elementFromPoint(x, y) ?? element;
+    const at = element.contains(target) ? target : element.querySelector(".xterm-screen") ?? element;
+    at.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window, button: 0 }));
+  };
+  const onStart = (event: TouchEvent): void => {
+    const touch = event.touches[0];
+    press = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+  };
+  const onMove = (event: TouchEvent): void => {
+    const touch = event.touches[0];
+    // A finger that travelled is scrolling, not tapping.
+    if (!press || !touch || Math.abs(touch.clientX - press.x) > 10 || Math.abs(touch.clientY - press.y) > 10) press = null;
+  };
+  const onEnd = (): void => {
+    const tap = press;
+    press = null;
+    if (!tap || Date.now() - tap.at > 600) return;
+    fire("mousemove", tap.x, tap.y);
+    let tries = 0;
+    const step = (): void => {
+      if (!element.isConnected || tries++ > 20) return;
+      // The addon puts the pointer cursor on the element it resolved the link on (xterm's screen, a
+      // child of the terminal element), so look through the subtree as well.
+      if (!element.classList.contains("xterm-cursor-pointer") && !element.querySelector(".xterm-cursor-pointer")) { setTimeout(step, 16); return; }
+      fire("mousedown", tap.x, tap.y);
+      fire("mouseup", tap.x, tap.y);
+    };
+    step();
+  };
+  element.addEventListener("touchstart", onStart, { passive: true });
+  element.addEventListener("touchmove", onMove, { passive: true });
+  element.addEventListener("touchend", onEnd, { passive: true });
+  return () => {
+    element.removeEventListener("touchstart", onStart);
+    element.removeEventListener("touchmove", onMove);
+    element.removeEventListener("touchend", onEnd);
+  };
 }
 
 /** Mounts the stream; `onEnd` hears why the stream ended. */
@@ -344,6 +478,8 @@ export function mountXterm(
   term.loadAddon(new WebLinksAddon(linkHandler));
   const find = attachSearch(term);
   term.open(container);
+  const untap = term.element ? tapLinks(term.element) : () => {};
+  const undrag = term.element ? dragScrollsGrid(term.element, term) : () => {};
   try {
     fit.fit();
   } catch {
@@ -469,6 +605,8 @@ export function mountXterm(
       if (rafId) cancelAnimationFrame(rafId);
       unsubscribe();
       observer.disconnect();
+      untap();
+      undrag();
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);

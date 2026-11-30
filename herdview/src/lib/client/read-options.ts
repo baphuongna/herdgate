@@ -10,6 +10,9 @@
 
 import { getPref, setPref } from "./prefs.ts";
 
+/** A05: a folded grid below this many columns is unreadable; a break there would not help. */
+export const FOLD_MIN_COLS = 20;
+
 /** A05: "Original width" draws the pane's own grid; "Fold" re-wraps it at the container's width. */
 export type FoldMode = "auto" | "on" | "off";
 /** A27: xterm's three cursor shapes; the hc live pane follows the program, the mirror only draws it. */
@@ -17,8 +20,24 @@ export type CursorStyle = "block" | "bar" | "underline";
 
 /** A15: Herdr's `pane.read {source:"recent"}` asks for a line count; these are the offered ceilings. */
 export const HISTORY_LINES = [600, 2000, 5000] as const;
-/** The adapter's frame ceiling is 256 KiB, so the requested line count is also capped by the text size. */
+/** The most lines any offered count may ask for. */
 export const HISTORY_MAX_LINES = 5000;
+/**
+ * A15: one `rpc.result` is one envelope frame, and a frame over 256 KiB closes the socket
+ * (`src/protocol/envelope.ts` MAX_FRAME_BYTES). A history read is bounded below that with room for
+ * the envelope and the JSON escaping, so a wide pane's 5000-line answer is asked for in fewer lines
+ * rather than dropped by the socket.
+ */
+export const HISTORY_FRAME_BUDGET = 200 * 1024;
+
+/**
+ * A15: the line count to actually ask for: the chosen count, or as many of its lines as a frame can
+ * carry at this pane's width (`cols` cells plus the row's line break each).
+ */
+export function historyLinesFor(lines: number, cols: number): number {
+  const perLine = Math.max(8, Math.floor(cols) || 0) + 2;
+  return Math.max(1, Math.min(historyLines(lines), Math.floor(HISTORY_FRAME_BUDGET / perLine)));
+}
 /** A05: a container narrower than this folds by itself (`auto`); 700 px is a phone held upright. */
 export const FOLD_BELOW_PX = 700;
 /** A18: xterm font size in px, half-pixel steps. */
@@ -58,6 +77,11 @@ export function stepped(value: unknown, min: number, max: number, step: number, 
   return Math.min(max, Math.max(min, Math.round(snapped * 1000) / 1000));
 }
 
+/** A18: a pinch's size on the font's own grid (half a pixel), kept inside the offered range. */
+export function clampFontSize(size: number): number {
+  return stepped(size, FONT_MIN, FONT_MAX, FONT_STEP, DEFAULTS.fontSize);
+}
+
 /** One of the offered line counts, or the closest offered count to a stale stored value. */
 export function historyLines(value: unknown, fallback: number = DEFAULTS.historyLines): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -80,6 +104,15 @@ export function shouldFold(mode: FoldMode, containerWidth: number): boolean {
 /** The next fold mode the toolbar's toggle offers: the explicit opposite of what is shown now. */
 export function nextFoldMode(_mode: FoldMode, folded: boolean): FoldMode {
   return folded ? "off" : "on";
+}
+
+/**
+ * A05: how many columns a folded mirror needs to fill `width` at `cell` px per cell. Used by the
+ * mirror itself; kept here so the arithmetic (never below a readable minimum) is unit-tested.
+ */
+export function foldColsFor(width: number, cell: number, fallback: number): number {
+  if (!(width > 0) || !(cell > 0)) return Math.max(FOLD_MIN_COLS, fallback);
+  return Math.max(FOLD_MIN_COLS, Math.floor(width / cell));
 }
 
 // ---- A05: folding a wide grid into a narrower one ----
@@ -161,7 +194,7 @@ export const readFontSize = (): number => stepped(getPref<number>("s2.fontSize",
 export const readFontFamily = (): string => oneOf(FONT_FAMILIES, getPref<string>("s2.fontFamily", DEFAULTS.fontFamily), DEFAULTS.fontFamily);
 export const readLineHeight = (): number => stepped(getPref<number>("s2.lineHeight", DEFAULTS.lineHeight), LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, 0.1, DEFAULTS.lineHeight);
 export const readCursor = (): CursorStyle => oneOf(CURSOR_STYLES, getPref<string>("s2.cursor", DEFAULTS.cursor), DEFAULTS.cursor);
-export const readCursorBlink = (): boolean => getPref<boolean>("s2.cursorBlink", DEFAULTS.cursorBlink);
+export const readCursorBlink = (): boolean => getPref<boolean>("s2.cursorBlink", DEFAULTS.cursorBlink) === true;
 export const readScreenReader = (): boolean => getPref<boolean>("s2.screenReader", DEFAULTS.screenReader);
 
 export interface ReadingOptions {
@@ -175,9 +208,14 @@ export interface ReadingOptions {
   screenReader: boolean;
 }
 
-/** Every reading option at once, read fresh (a subscriber re-reads after each preference change). */
+/**
+ * Every reading option at once, read fresh (a subscriber re-reads after each preference change).
+ * The same object comes back while no value changed: `useSyncExternalStore` calls this on every
+ * render and a fresh object each time would re-render forever.
+ */
+let cached: ReadingOptions | null = null;
 export function readingOptions(): ReadingOptions {
-  return {
+  const next: ReadingOptions = {
     fold: readFold(),
     historyLines: readHistoryLines(),
     fontSize: readFontSize(),
@@ -187,6 +225,9 @@ export function readingOptions(): ReadingOptions {
     cursorBlink: readCursorBlink(),
     screenReader: readScreenReader(),
   };
+  if (cached && (Object.keys(next) as Array<keyof ReadingOptions>).every((key) => cached![key] === next[key])) return cached;
+  cached = next;
+  return cached;
 }
 
 /** The writers keep the same clamps as the readers, so a stored value is always one a view can use. */

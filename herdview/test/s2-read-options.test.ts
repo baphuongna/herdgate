@@ -12,11 +12,15 @@ import {
   FONT_MAX,
   FONT_MIN,
   FOLD_BELOW_PX,
+  clampFontSize,
+  FOLD_MIN_COLS,
   foldAnsiLine,
   foldAnsiLines,
+  foldColsFor,
   HISTORY_LINES,
   fontStack,
   historyLines,
+  historyLinesFor,
   nextFoldMode,
   oneOf,
   readCursor,
@@ -180,4 +184,32 @@ test("A05: folding keeps escape sequences and counts wide cells as two", () => {
 test("A05: a whole ANSI screen folds row by row", () => {
   const ansi = `${"a".repeat(6)}\r\n${"b".repeat(3)}\r\n`;
   assert.deepEqual(foldAnsiLines(ansi, 3), ["aaa", "aaa", "bbb", ""]);
+});
+
+test("A05: a fold's column count fills the container and never drops below readability", () => {
+  assert.equal(foldColsFor(390, 7.8, 200), 50, "a phone's width at ~8 px cells");
+  assert.equal(foldColsFor(390, 0, 200), 200, "an unmeasured cell falls back to the pane's grid");
+  assert.equal(foldColsFor(0, 8, 120), 120, "a container with no width yet falls back as well");
+  assert.equal(foldColsFor(40, 8, 300), FOLD_MIN_COLS, "a sliver stays readable rather than 5 columns");
+  assert.equal(shouldFold("auto", 389), true);
+  assert.equal(shouldFold("auto", FOLD_BELOW_PX), false, "the threshold itself is already wide");
+});
+
+test("A18: a pinch's size stays on the half-pixel grid inside the offered range", () => {
+  assert.equal(clampFontSize(13.24), 13, "a step is snapped, not truncated at random");
+  assert.equal(clampFontSize(13.26), 13.5);
+  assert.equal(clampFontSize(3), FONT_MIN);
+  assert.equal(clampFontSize(99), FONT_MAX);
+  assert.equal(clampFontSize(Number.NaN), DEFAULTS.fontSize, "a broken pinch keeps the stored size");
+  assert.equal(stepped(readFontSize(), FONT_MIN, FONT_MAX, 0.5, DEFAULTS.fontSize), readFontSize());
+});
+
+test("A15: the line count asked for stays inside one frame at the pane's width", () => {
+  assert.equal(historyLinesFor(600, 120), 600, "600 lines of a 120-column pane fit");
+  assert.equal(historyLinesFor(2000, 120), Math.floor(200 * 1024 / 122), "2000 lines of 120 columns do not (200 KiB budget)");
+  assert.equal(historyLinesFor(2000, 40), 2000, "the same count fits a narrow pane");
+  assert.equal(historyLinesFor(5000, 200), Math.floor(200 * 1024 / 202), "a wide pane's 5000-line read is capped, not dropped");
+  assert.equal(historyLinesFor(600, 0), 600, "an unknown width still asks for the chosen count");
+  assert.equal(historyLinesFor(4000, 200), Math.floor(200 * 1024 / 202), "a stale count snaps to 5000 first, then to what the frame carries");
+  assert.ok(historyLinesFor(5000, 300) >= 1, "the cap never asks for zero lines");
 });

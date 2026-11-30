@@ -44,25 +44,30 @@
   accent-color: var(--aui-primary);
 }
 
-/* A05: a folded mirror draws wrapped rows in one column, so the page never scrolls sideways.
-   `overscroll-behavior` keeps a fling inside the pane (A17). */
+/* A05: a folded mirror draws rows wrapped to its screen, so the pane never scrolls sideways.
+   `overscroll-behavior` keeps a fling inside the pane (A17); the fold's own grid is measured in
+   `attach.ts`, so nothing here forces xterm's screen or rows to a width it did not draw for. */
 .hv-s2-fold {
   overflow-x: hidden;
   overscroll-behavior: contain;
   touch-action: pan-x pan-y;
 }
 
+/* The toolbar's "Fold" marker: a quiet chip, not a second control. */
+.hv-s2-badge {
+  align-items: center;
+  background: var(--aui-fill-2, rgb(0 0 0 / 6%));
+  border-radius: 999px;
+  color: var(--aui-muted);
+  display: inline-flex;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  padding: 0.05rem 0.4rem;
+  text-transform: uppercase;
+}
+
 .hv-s2-fold .xterm {
   width: 100%;
-}
-
-.hv-s2-fold .xterm-screen {
-  width: 100% !important;
-}
-
-/* A23: the accessibility tree keeps the row text selectable but invisible, as xterm draws it. */
-.hv-s2-a11y .xterm-accessibility-tree {
-  white-space: pre-wrap;
 }
 
 /* The reading tools' trigger sits in a tight toolbar; the icon button keeps its own hit area. */
