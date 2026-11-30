@@ -165,6 +165,23 @@ export function activeHealth(state: Pick<SessionState, "status" | "hello" | "inv
   return reporting.some((backend) => confirmed(state, backend.backend)) ? "online" : "unknown";
 }
 
+/**
+ * The panes this browser may open: only a backend whose inventory is *current* can confirm a pane
+ * exists. `revalidating` still draws the last confirmed rows, but a row it cannot confirm is not
+ * opened (the same rule as `roster.ts`'s `openableKeys`), and a stale or offline backend opens none.
+ */
+export function openablePanes<T extends { backend: Backend }>(state: Pick<SessionState, "inventory">, panes: readonly T[]): T[] {
+  return panes.filter((pane) => confirmed(state, pane.backend));
+}
+
+/**
+ * Whether a pane's reported state may be drawn as a fact. Only a current inventory confirms it: in
+ * any other freshness it is what the backend said a moment ago, not a claim about now.
+ */
+export function paneConfirmed(state: Pick<SessionState, "inventory">, pane: { backend: Backend }): boolean {
+  return confirmed(state, pane.backend);
+}
+
 /** Trim a session's inventory into the cache shape, bounded so one host cannot fill storage. */
 export function cacheEntry(input: {
   active: ActiveHost;

@@ -12,7 +12,8 @@ import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, HOST_CACHE_LIMIT, MACHINE_ORDER_KEY, PANE_FILTER_KEY, RECENT_HOSTS_KEY,
   activeHealth, activeHost, activeHostKey, activeSource, cacheEntry, cacheSummary, cachedSource, cleanHostKeys, decodeCaches,
   encodeCaches, hostKey, hostOf, hostRows, isCacheEntry, isHidden, mergeCache, moveRow, orderRows, readDefaultBackend,
-  readPaneFilter, recentHosts, rememberHost, rememberOpenedHost, resolveActive, searchPanes, toggleHidden, transportKind, visibleRows,
+  openablePanes, paneConfirmed, readPaneFilter, recentHosts, rememberHost, rememberOpenedHost, resolveActive, searchPanes, toggleHidden,
+  transportKind, visibleRows,
   type ActiveHost, type HostCacheEntry,
 } from "../src/lib/client/machines.ts";
 import { getPref, setPref } from "../src/lib/client/prefs.ts";
@@ -95,6 +96,21 @@ test("the active host names the paired device by id, and the roster key matches 
   assert.equal(resolveActive(state(), [], null).identity, null);
   assert.equal(resolveActive(state({ url: "wss://other.example/v1/device/ws" }), [host], null).identity, null,
     "another Gate's saved device is never matched");
+});
+
+test("only a current inventory confirms a pane, so only those panes are opened or counted as waiting", () => {
+  const panes = [terminal("hc:t1", "Build", { status: { state: "blocked" } as Terminal["status"] }),
+    terminal("tui:p1", "Deploy", { status: { state: "blocked" } as Terminal["status"] })];
+  const current = state({ inventory: { hc: "current", tui: "current" }, terminals: panes });
+  assert.deepEqual(openablePanes(current, panes).map((pane) => pane.key), ["hc:t1", "tui:p1"], "current backends confirm their panes");
+  assert.equal(paneConfirmed(current, panes[0]!), true);
+  // A re-checking backend shows its last confirmed rows, but those rows are not opened or counted.
+  const revalidating = state({ inventory: { hc: "revalidating", tui: "current" }, terminals: panes });
+  assert.deepEqual(openablePanes(revalidating, panes).map((pane) => pane.key), ["tui:p1"], "a re-checking backend opens nothing");
+  assert.equal(paneConfirmed(revalidating, panes[0]!), false, "and its waiting report is not a fact");
+  assert.equal(paneConfirmed(revalidating, panes[1]!), true, "while the other backend's is");
+  const stale = state({ inventory: { hc: "stale", tui: "offline" }, terminals: panes });
+  assert.deepEqual(openablePanes(stale, panes), [], "a stale or offline backend opens nothing");
 });
 
 test("the active host is online only when a backend answered with a current inventory", () => {

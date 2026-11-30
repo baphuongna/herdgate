@@ -14,7 +14,7 @@ import { cloudOpener } from "@/lib/client/cloudTransport";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, MACHINE_ORDER_KEY, PANE_FILTER_KEY,
   activeHealth, cacheEntry, cacheSummary, decodeCaches, encodeCaches, hostRows, isHidden, mergeCache,
-  moveRow, orderRows, readDefaultBackend, readPaneFilter, rememberOpenedHost, resolveActive, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
+  moveRow, openablePanes, orderRows, paneConfirmed, readDefaultBackend, readPaneFilter, rememberOpenedHost, resolveActive, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { displayTitle } from "@/lib/model";
@@ -120,9 +120,11 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
   };
 
   const filteredPanes = (panes: typeof state.terminals) => prefs.paneFilter === "all" ? panes : panes.filter((pane) => pane.backend === prefs.paneFilter);
+  // Trust: only a current inventory confirms a pane exists, so only those rows are opened.
+  const openable = new Set(openablePanes(state, state.terminals).map((pane) => pane.key));
   const drawn = visibleRows(orderRows(rows, prefs.order), prefs.hidden);
   const hiddenShown = rows.filter((row) => isHidden(rows, prefs.hidden, row.key)).length;
-  const waiting = state.terminals.filter((pane) => pane.status?.state === "blocked").length;
+  const waiting = state.terminals.filter((pane) => pane.status?.state === "blocked" && paneConfirmed(state, pane)).length;
 
   return (
     <section className="hv-s6" aria-label="Machines">
@@ -218,11 +220,14 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
                       <ul className="hv-s6-panes">
                         {panes.slice(0, 12).map((pane) => (
                           <li key={pane.key}>
-                            <button type="button" className="hv-s6-pane" onClick={() => onOpenPane(pane.key)}>
+                            <button type="button" className="hv-s6-pane" onClick={() => onOpenPane(pane.key)} disabled={!openable.has(pane.key)}
+                              title={openable.has(pane.key) ? undefined : "This pane is not confirmed by a current snapshot yet."}>
                               <TerminalIcon size={13} aria-hidden="true" />
                               <span className="hv-s6-pane-label">{displayTitle(pane, state.metaByKey[pane.key])}</span>
                               <span className="hv-s6-pane-meta">{[pane.backend, state.metaByKey[pane.key]?.workspaceLabel ?? pane.workspaceId].filter(Boolean).join(" · ")}</span>
-                              {pane.status?.state === "blocked" && <Badge size="sm" tone="warning">Waiting</Badge>}
+                              {pane.status?.state === "blocked" && (paneConfirmed(state, pane)
+                                ? <Badge size="sm" tone="warning">Waiting</Badge>
+                                : <Badge size="sm" tone="neutral">Waiting, unconfirmed</Badge>)}
                             </button>
                           </li>
                         ))}
