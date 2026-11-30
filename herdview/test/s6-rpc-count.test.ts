@@ -7,8 +7,13 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { RpcCounter, rpcCountEnabled, rpcObserver, startRpcSummary } from "../adapter/transport.ts";
+import { TuiBackend } from "../adapter/tui-backend.ts";
 
 function instrumented(env: Record<string, string | undefined> = { HERDVIEW_RPC_COUNT: "1" }) {
   const lines: string[] = [];
@@ -139,4 +144,52 @@ test("the default observer arms the summary, so a real process prints on exit un
   const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
   assert.equal(code, 0);
   assert.match(stderr, /herdview rpc-count total=2 hc machine\.list=1 tui session\.snapshot=1\/failed=1/);
+});
+
+test("a real backend counts what it sent and returns exactly what it returned before", async () => {
+  // TuiBackend over a fake Herdr server: the tally is an observer of the calls the backend already
+  // makes, so the same call returns the same result and the same method reaches the socket.
+  const dir = mkdtempSync(join(tmpdir(), "hv-rpc-"));
+  const path = join(dir, "herdr.sock");
+  const seen: string[] = [];
+  const server = createServer((socket) => {
+    socket.setEncoding("utf8");
+    let buffer = "";
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        if (line.trim() === "") continue;
+        const message = JSON.parse(line) as { id: string; method: string };
+        seen.push(message.method);
+        if (message.method !== "ping" && message.method !== "pane.read") {
+          socket.write(`${JSON.stringify({ id: message.id, error: { code: "unknown_method", message: message.method } })}\n`);
+          return;
+        }
+        const answer = message.method === "pane.read" ? { text: "hello", truncated: false } : { ok: true };
+        socket.write(`${JSON.stringify({ id: message.id, result: answer })}\n`);
+      }
+    });
+    socket.on("error", () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  try {
+    const counter = new RpcCounter();
+    const backend = new TuiBackend({ socketPath: path, observe: rpcObserver("tui", counter) });
+    assert.deepEqual(await backend.rpc("pane.read", { pane_id: "p1", source: "visible" }), { text: "hello", truncated: false });
+    assert.deepEqual(await backend.status(), { online: true, detail: path }, "status still reports the same shape");
+    assert.deepEqual(seen, ["pane.read", "ping"], "the same RPCs went to the server, in the same order");
+    assert.deepEqual(counter.totals(), [
+      { backend: "tui", method: "pane.read", calls: 1, failed: 0 },
+      { backend: "tui", method: "ping", calls: 1, failed: 0 },
+    ], "the tally saw them, failed ones aside");
+    // A refused call is counted once, with failed set, and still throws what it threw before.
+    await assert.rejects(() => backend.rpc("no.such_method", {}));
+    assert.deepEqual(counter.totals().find((item) => item.method === "no.such_method"), { backend: "tui", method: "no.such_method", calls: 1, failed: 1 });
+    backend.close();
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

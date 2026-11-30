@@ -120,9 +120,12 @@ export class TuiBackend implements BackendHandler {
   async status(): Promise<{ online: boolean; detail?: string }> {
     if (this.#socketPath === null) return { online: false, detail: "no socket found" };
     try {
+      // The health probe is an RPC to the server like any other, so the tally counts it too.
       await this.#connect().request("ping", {}, 1500);
+      this.#observe("ping");
       return { online: true, detail: this.#socketPath };
     } catch (error) {
+      this.#observe("ping", true);
       return { online: false, detail: error instanceof Error ? error.message : String(error) };
     }
   }
