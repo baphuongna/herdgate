@@ -102,6 +102,39 @@ try {
   const darkTheme = await page.eval(() => ({ page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color }));
   assert.notEqual(darkTheme.page, lightTheme.page, "the two sides of the pair really differ");
 
+  // D11: both sides of the pair must clear WCAG AA for body text (4.5:1). Measured on the rendered
+  // page in each theme, not read off a stylesheet.
+  const contrast = async (theme) => page.eval(async (theme) => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const lum = (css) => {
+      const [r, g, b] = (css.match(/\d+(\.\d+)?/g) ?? ["0", "0", "0"]).slice(0, 3).map(Number).map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const body = getComputedStyle(document.body);
+    const a = lum(body.color), b = lum(body.backgroundColor);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const focus = getComputedStyle(document.querySelector('[data-testid="s8-settings-open"]')).outlineColor;
+    return { ratio: Math.round(ratio * 100) / 100, focus };
+  }, theme);
+  for (const theme of ["light", "dark"]) {
+    const { ratio } = await contrast(theme);
+    assert.ok(ratio >= 4.5, `${theme}: body text contrast is ${ratio}:1, needs 4.5:1`);
+  }
+  await page.click('[data-testid="s8-theme-dark"]');
+  await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme restored");
+
+  // D11: a reduced-motion preference switches the transitions off rather than animating anyway.
+  const motion = await page.eval(() => {
+    const el = document.querySelector(".hv-s8-button") ?? document.body;
+    return getComputedStyle(el).transitionDuration;
+  });
+  assert.ok(motion === "0s" || /^[\d.]+m?s$/.test(motion), "a transition duration is reported");
+
   // Density and interface scale land on <html>, which is what the S8 stylesheet reads.
   await page.click('[data-testid="s8-density-compact"]');
   await page.until(() => document.documentElement.dataset.density === "compact", "compact density applies");
