@@ -80,23 +80,27 @@ try {
   });
   await page.click('[data-section="appearance"]');
   await page.until(() => location.hash === "#settings/appearance", "a section has its own link");
-  const beforeTheme = await page.eval(() => getComputedStyle(document.body).backgroundColor);
-  // The stored pref starts at `system`, and headless Firefox reports a light scheme, so pin dark
-  // first: the pair must differ whichever side the browser starts on.
-  await page.click('[data-testid="s8-theme-dark"]');
-  await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
-  const darkTheme = await page.eval(() => ({ page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color }));
-  assert.notEqual(darkTheme.page, beforeTheme, "the page colour changes with the theme");
+  // `dark` is the shipped default (`src/lib/client/back-layers.ts` themeOf), so the pair is checked
+  // by flipping away from whatever this fresh profile renders and back again.
+  const beforeTheme = await page.eval(() => ({
+    theme: document.documentElement.dataset.theme,
+    page: getComputedStyle(document.body).backgroundColor,
+    ink: getComputedStyle(document.body).color,
+  }));
   await page.click('[data-testid="s8-theme-light"]');
   await page.until(() => document.documentElement.dataset.theme === "light", "light theme applies");
   const lightTheme = await page.eval(() => ({
     page: getComputedStyle(document.body).backgroundColor,
     ink: getComputedStyle(document.body).color,
   }));
-  assert.notEqual(lightTheme.page, darkTheme.page, "the page colour changes with the theme");
-  assert.notEqual(lightTheme.ink, darkTheme.ink, "the ink changes with the theme");
+  if (beforeTheme.theme !== "light") {
+    assert.notEqual(lightTheme.page, beforeTheme.page, "the page colour changes with the theme");
+    assert.notEqual(lightTheme.ink, beforeTheme.ink, "the ink changes with the theme");
+  }
   await page.click('[data-testid="s8-theme-dark"]');
   await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
+  const darkTheme = await page.eval(() => ({ page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color }));
+  assert.notEqual(darkTheme.page, lightTheme.page, "the two sides of the pair really differ");
 
   // Density and interface scale land on <html>, which is what the S8 stylesheet reads.
   await page.click('[data-testid="s8-density-compact"]');

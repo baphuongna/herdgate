@@ -42,8 +42,14 @@ export const EXPLORER_DEFAULT = 24;
 export const EXPLORER_MIN = 19;
 export const EXPLORER_MAX = 42;
 
+/**
+ * The stored pref, defaulting to `dark`: `src/styles.css` ships the dark palette as *the* app
+ * appearance, so an untouched device keeps the look every other view and test already assumes
+ * (`test/ui/catalog-firefox.mjs` pins `.bg-surface`). `system` is an explicit choice, never a
+ * surprise re-theming of a workbench on a laptop that happens to be in light mode.
+ */
 export function themeOf(value: unknown): ThemePref {
-  return value === "light" || value === "dark" ? value : "system";
+  return value === "light" || value === "dark" || value === "system" ? value : "dark";
 }
 
 export function densityOf(value: unknown): Density {
@@ -160,7 +166,7 @@ export interface Chrome {
 /** The chrome as stored right now; `prefs.ts` stays the one source of truth. */
 export function readChrome(): Chrome {
   return {
-    theme: themeOf(getPref<string>(THEME_KEY, "system")),
+    theme: themeOf(getPref<string>(THEME_KEY, "dark")),
     density: densityOf(getPref<string>(DENSITY_KEY, "cozy")),
     uiScale: uiScaleOf(getPref<number>(UI_SCALE_KEY, 100)),
     palette: storedPalette(),

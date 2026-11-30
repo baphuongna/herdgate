@@ -144,7 +144,9 @@ test("a palette document is accepted only when every token is a --aui-*/--hv-* c
 test("theme, density, scale and explorer width clamp to their documented ranges", () => {
   assert.equal(themeOf("light"), "light");
   assert.equal(themeOf("dark"), "dark");
-  for (const other of ["system", "", null, 1, undefined]) assert.equal(themeOf(other), "system");
+  assert.equal(themeOf("system"), "system", "system is an explicit choice");
+  // An unset or hand-edited pref keeps the dark palette the app already shipped.
+  for (const other of ["", null, 1, undefined, "cozy"]) assert.equal(themeOf(other), "dark");
   assert.deepEqual([...THEME_PREFS], ["system", "light", "dark"]);
 
   assert.equal(densityOf("compact"), "compact");
