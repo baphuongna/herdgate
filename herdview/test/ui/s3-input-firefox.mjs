@@ -234,6 +234,34 @@ try {
     await setDraft(p, "");
     console.log("PASS IME: a composing Enter (229 and isComposing) commits the preedit and sends nothing, and the composer is not left stuck");
 
+    // 2f3. With a selection, Ctrl+C copies it instead of interrupting; with none it is the pane's own
+    // Ctrl+C, which the key bar already sends as `ctrl+c` (B11).
+    await composerOpen(p);
+    before = sends().length;
+    await p.eval(() => {
+      const screen = document.querySelector(".xterm-screen");
+      const rect = screen.getBoundingClientRect();
+      const pos = { clientX: rect.left + 10, clientY: rect.top + 5, bubbles: true, detail: 2 };
+      screen.dispatchEvent(new MouseEvent("mousedown", { ...pos, buttons: 1 }));
+      document.dispatchEvent(new MouseEvent("mouseup", pos));
+    });
+    await p.until(() => !!document.querySelector('[aria-label="Quote selection"]'), "a selection to copy", 4000);
+    const selectedText = await p.eval(() => document.querySelector(".xterm-rows")?.textContent?.length > 0);
+    assert.equal(selectedText, true);
+    await p.eval(() => { window.copies = []; });
+    await p.eval(() => { Object.defineProperty(navigator.clipboard, "writeText", { value: async (text) => window.copies.push(text) }); });
+    await p.eval(() => {
+      const mirror = document.querySelector(".xterm-helper-textarea");
+      mirror.focus();
+      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    await wait(250);
+    const copies = await p.eval(() => window.copies);
+    assert.equal(copies.length, 1, "Ctrl+C with a selection copies it");
+    assert.ok(copies[0].includes(viewport), "and it is the selected text");
+    assert.equal(sends().length, before, "it is not also sent to the pane as an interrupt");
+    console.log("PASS copy on Ctrl+C: a selection is copied instead of interrupting; nothing is sent");
+
     // 2g. Insert a path, and the recent list remembers it (B14).
     await composerOpen(p);
     await p.textClick("Insert path");

@@ -24,7 +24,9 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
 /**
  * B11: copy what is selected when the drag that selected it is let go, when this device asks for
  * that (`copyOnSelect`: a touch screen yes, a mouse only through Ctrl+C or the copy button). Both
- * panes own their own selection, so both call this with the terminal they draw in.
+ * panes own their own selection, so both call this with the terminal they draw in. Ctrl+C (⌘C on
+ * macOS) copies the selection too — but only when there is one: with no selection the key is the
+ * program's own interrupt, exactly as a real terminal sends it.
  */
 function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
   const touch = matchMediaTouch();
@@ -38,6 +40,15 @@ function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
     if (text) void writeClipboard(text).catch(() => undefined);
   };
   document.addEventListener("pointerup", released);
+  term.attachCustomKeyEventHandler((event) => {
+    if (event.type !== "keydown") return true;
+    const copy = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c";
+    if (!copy || !isActive() || !term.hasSelection()) return true;
+    const text = term.getSelection();
+    if (text) void writeClipboard(text).catch(() => undefined);
+    event.preventDefault();
+    return false;
+  });
   return () => document.removeEventListener("pointerup", released);
 }
 import { type AttachController, type Session } from "./session";
