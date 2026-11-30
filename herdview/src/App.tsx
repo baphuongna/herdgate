@@ -27,6 +27,7 @@ import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { buildRoster } from "@/lib/client/roster";
+import { BackLayers, explorerSize } from "@/components/BackLayers";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
@@ -278,6 +279,7 @@ export function App() {
           ) : !compact && (
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
           ))}
+          <BackLayers />
           <DropdownMenu
             align="end"
             aria-label="Herdview menu"
@@ -295,7 +297,7 @@ export function App() {
         <Suspense fallback={<ViewSkeleton />}>
           {view === "workspaces" ? (
             <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1" data-explorer-hidden={compact || !sidebarOpen || undefined}>
-              <ResizablePanel id="hv-explorer" defaultSize={24} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
+              <ResizablePanel id="hv-explorer" defaultSize={explorerSize()} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
                 <WorkspaceTree compact={compact} visible={!compact && sidebarOpen} waitingKeys={roster.waitingKeys} />
               </ResizablePanel>
               <ResizableHandle withHandle className="hv-explorer-handle" aria-label="Resize explorer sidebar" />

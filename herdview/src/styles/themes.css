@@ -1,0 +1,61 @@
+/*
+ * Slice S8 chrome: light/dark token pairs (I05). `src/styles.css` keeps the dark palette as the
+ * defaults; this file only supplies the other side of the pair, keyed off `data-theme` on <html>,
+ * so a component that reads `--aui-*` re-themes without being edited.
+ *
+ * Contrast: the dark side is unchanged (its pairs were reviewed with the workbench). Every light
+ * value below is picked to clear 4.5:1 for ink on surface/page and 3:1 for the accent against the
+ * page, which the s8-shell Firefox check measures on the rendered page.
+ */
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --hv-page: #f7f4ef;
+  --hv-rail: #efeae1;
+  --hv-terminal: #fbf9f5;
+
+  --aui-page: #f7f4ef;
+  --aui-surface: #fffdfa;
+  --aui-subtle: color-mix(in srgb, #1b1710 6%, transparent);
+  --aui-overlay: rgb(60 48 30 / 0.35);
+  --aui-border: #ded5c6;
+  --aui-border-strong: #c2b6a2;
+
+  --aui-ink: #241f19;
+  --aui-muted: #5c5347;
+  --aui-placeholder: #7b7264;
+
+  /* Darker amber: #f0a830 keeps its role as a fill but is too light for text on #f7f4ef. */
+  --aui-primary: #8a5600;
+  --aui-on-primary: #fffdfa;
+  --aui-focus: #8a5600;
+
+  --aui-info: #1d6382;
+  --aui-info-soft: rgb(29 99 130 / 0.12);
+  --aui-blue: #1d6382;
+
+  --aui-success: #3f6b21;
+  --aui-success-soft: rgb(63 107 33 / 0.12);
+  --aui-green: #3f6b21;
+
+  --aui-warning: #7a5a00;
+  --aui-warning-soft: rgb(122 90 0 / 0.14);
+  --aui-amber: #7a5a00;
+  --aui-orange: #8a5600;
+
+  --aui-danger: #a3271c;
+  --aui-danger-soft: rgb(163 39 28 / 0.12);
+  --aui-red: #a3271c;
+
+  --aui-purple: #5b3f8c;
+
+  --aui-shadow-card: 0 4px 18px rgb(60 48 30 / 0.12), 0 0 0 1px #ded5c6;
+  --aui-shadow-popover: 0 18px 52px rgb(60 48 30 / 0.22), 0 0 0 1px #d3c9b8;
+}
+
+/* The terminal canvas is the PTY's own theme; keep it dark in both modes so ANSI colours stay
+ * legible and xterm's cell probe does not have to be redone. */
+html[data-theme="light"] .xterm {
+  background: #14120f;
+}
