@@ -1,0 +1,215 @@
+/*
+ * Slice S7a: the chat-ready shell — the dock beside a pane, its quick replies and dictation button, the
+ * read-only terminal peek, the outcome badge and the agent-manifest panel. Only classes used by
+ * src/components/chat/*; the tokens are the ones src/styles.css already defines, so the dock follows the
+ * theme without new colours. Nothing here is a layout of the workbench: the dock is a strip inside the
+ * pane it belongs to and the peek is an overlay above it.
+ */
+
+.hv-s7-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  border-top: 1px solid var(--aui-border);
+  background: var(--hv-rail);
+  padding: 0.35rem 0.6rem 0.5rem;
+  font-size: 12px;
+  color: var(--aui-muted);
+}
+
+.hv-s7-dock:empty {
+  display: none;
+}
+
+.hv-s7-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.hv-s7-row__label {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--aui-muted);
+}
+
+.hv-s7-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  background: var(--aui-subtle);
+  padding: 0.1rem 0.55rem;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--aui-ink);
+  cursor: pointer;
+}
+
+.hv-s7-chip:hover:not(:disabled) {
+  border-color: var(--aui-primary);
+}
+
+.hv-s7-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.hv-s7-chip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-s7-chip[data-variant="insert"] {
+  border-style: dashed;
+}
+
+.hv-s7-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--aui-muted);
+}
+
+.hv-s7-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--aui-danger);
+}
+
+/* ---- F39: the outcome badge beside the composer ---- */
+
+.hv-s7-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  background: var(--aui-subtle);
+  padding: 0.05rem 0.5rem;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.hv-s7-outcome[data-state="blocked"] {
+  border-color: color-mix(in srgb, var(--aui-warning) 45%, transparent);
+  color: var(--aui-warning);
+}
+
+.hv-s7-outcome[data-state="working"] {
+  color: var(--aui-primary);
+}
+
+.hv-s7-outcome[data-state="done"] {
+  color: var(--aui-success);
+}
+
+.hv-s7-outcome[data-state="none"] {
+  border-style: dashed;
+}
+
+/* ---- F27: the agent manifests panel ---- */
+
+.hv-s7-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 12px;
+}
+
+.hv-s7-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.hv-s7-table th,
+.hv-s7-table td {
+  border-bottom: 1px solid var(--aui-border);
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.hv-s7-table th {
+  font-weight: 600;
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+.hv-s7-table code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.hv-s7-warning {
+  color: var(--aui-warning);
+}
+
+.hv-s7-fixed {
+  margin: 0;
+  border-left: 2px solid var(--aui-border-strong);
+  padding-left: 0.5rem;
+  font-size: 11.5px;
+  color: var(--aui-muted);
+}
+
+/* ---- A03: the read-only peek overlay ---- */
+
+.hv-s7-peek {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--hv-terminal);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+}
+
+.hv-s7-peek__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--aui-border);
+  padding: 0.3rem 0.5rem;
+  font-size: 11.5px;
+  color: var(--aui-muted);
+}
+
+.hv-s7-peek__body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--aui-ink);
+}
+
+.hv-s7-peek__empty {
+  padding: 0.6rem;
+  font-size: 12px;
+  color: var(--aui-muted);
+}
+
+@media (max-width: 767px) {
+  .hv-s7-dock {
+    padding: 0.3rem 0.45rem 0.45rem;
+  }
+
+  .hv-s7-chip {
+    font-size: 11px;
+  }
+}
