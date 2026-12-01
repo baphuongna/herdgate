@@ -29,6 +29,7 @@ import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { buildRoster } from "@/lib/client/roster";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
+import { ChatDock } from "@/components/chat/ChatDock";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
@@ -305,6 +306,7 @@ export function App() {
               {/* Keep this panel and its primary terminal in place when the Explorer or viewport changes. */}
               <ResizablePanel id="hv-terminal" defaultSize={76} minSize={40} className="flex min-h-0 min-w-0 flex-col">
                 <TerminalPane compact={compact} onOpenNew={canCreate ? openNew : undefined} drafts={drafts} />
+                {primary && <ChatDock terminal={primary} meta={metaByKey[primary.key]} drafts={drafts} />}
               </ResizablePanel>
             </ResizablePanelGroup>
           ) : view === "agents" ? <AgentsView roster={roster} onOpenTerminal={(key) => {

@@ -34,7 +34,8 @@ const PEEK_POLL_MS = 2_000;
  * it finds, and a pane with no mounted terminal simply has no local position to compare.
  */
 function localScroller(from: HTMLElement | null, key: string): HTMLElement | null {
-  const frame = from?.closest<HTMLElement>(".relative.min-h-0") ?? from?.parentElement ?? null;
+  // The dock sits in the same panel as the terminal view, so the panel is the frame to look inside.
+  const frame = from?.parentElement ?? null;
   if (!frame) return null;
   const marked = frame.querySelector<HTMLElement>(`[data-terminal-key="${CSS.escape(key)}"]`);
   if (marked) return marked;

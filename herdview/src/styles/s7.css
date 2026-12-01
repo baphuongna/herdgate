@@ -162,9 +162,9 @@
 /* ---- A03: the read-only peek overlay ---- */
 
 .hv-s7-peek {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   min-height: 0;

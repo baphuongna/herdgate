@@ -141,7 +141,16 @@ try {
     assert.equal(await page.eval(() => [...document.querySelectorAll("button")].some((el) => /dictat/i.test(el.getAttribute("aria-label") ?? ""))), false,
       "no button claims a microphone");
 
-    step("peek opens, reads, closes; nothing written to the pane");
+    step("peek opens, reads, closes; nothing written to the pane and the reading kept");
+    // A03: scroll the mirror to a real position first, so "kept" means something.
+    const scrolled = await page.eval(() => {
+      const box = document.querySelector(".hv-tui-terminal")?.closest(".overflow-auto");
+      if (!box) return null;
+      box.scrollTop = Math.min(120, Math.max(0, box.scrollHeight - box.clientHeight));
+      return { top: box.scrollTop, max: box.scrollHeight - box.clientHeight };
+    });
+    assert.ok(scrolled !== null, "the mirror has a scroll box");
+    const skipPosition = (scrolled?.max ?? 0) === 0;
     const seenBefore = tui.rpcCalls.length;
     await page.textClick("Peek terminal");
     await page.until((sel) => !!document.querySelector(sel), "the peek opens", 6000, '[data-testid="s7-peek"]');
@@ -152,6 +161,7 @@ try {
     }, '[data-testid="s7-peek"]');
     assert.match(peek.text, /read-only peek/, "the overlay says it is a reading");
     assert.match(peek.position, /Reading position (kept|moved): (?:Herdr scroll offset|this page's scroll position)/, peek.position);
+    if (!skipPosition) assert.match(peek.position, /Reading position kept: this page's scroll position \(local, not Herdr's\)/, peek.position);
     const duringPeek = tui.rpcCalls.slice(seenBefore);
     assert.deepEqual(duringPeek.filter(({ method }) => !/^(?:pane\.read|session\.snapshot|server\.agent_manifests)$/.test(method)).map(({ method }) => method), [],
       "the peek asked only for reads");
@@ -161,6 +171,10 @@ try {
     await page.textClick("Close peek");
     await page.until((sel) => !document.querySelector(sel), "the peek closes", 4000, '[data-testid="s7-peek"]');
     assert.equal(await page.eval((sel) => !!document.querySelector(sel), '[data-testid="s7-peek"]'), false);
+    if (!skipPosition) {
+      const after = await page.eval(() => document.querySelector(".hv-tui-terminal")?.closest(".overflow-auto")?.scrollTop ?? null);
+      assert.equal(after, scrolled.top, "the mirror is still where the reader left it");
+    }
 
     step("manifests from the sanitized fixture, plus the fixed sentence");
     const manifestReads = () => tui.rpcCalls.filter(({ method }) => method === "server.agent_manifests").length;
