@@ -28,6 +28,14 @@ html[data-density="cozy"] .hv-s8-item {
   max-height: min(80dvh, 100%);
 }
 
+/* FIX-U2 (B): the vendor surface token follows `--aui-overlay`, which is the theme's translucent
+ * scrim tint (65 % dark / 35 % light alpha) — on a compact frame the pane's text read straight
+ * through the panel. This page is a surface of its own, so the card, its body and its fade covers
+ * all take the theme's opaque surface token instead; the rail already uses the opaque `--hv-rail`. */
+.hv-s8-settings-dialog {
+  --ui-dlgc-surface: var(--aui-surface);
+}
+
 .hv-s8-settings-dialog .ui-dlgc__body {
   /* The two columns own their own scrolling; the body only bounds them. */
   overflow: hidden;
@@ -67,6 +75,9 @@ html[data-density="cozy"] .hv-s8-item {
   min-width: 0;
   overflow: auto;
   padding: 12px clamp(12px, 2.5vw, 22px) 24px;
+  /* FIX-U2 (B): opaque like the rail beside it, so the content column is a surface, not a window
+     onto whatever sits behind the dialog. The panel under it is the same colour. */
+  background: var(--aui-surface);
 }
 
 .hv-s8-title {

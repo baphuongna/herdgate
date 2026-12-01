@@ -1079,6 +1079,10 @@ function PeekPopover({ terminal, title, anchor, onClose }: {
   if (!host) return null;
 
   return createPortal(
+    // FIX-U2 (C): the portal node is a plain wrapper — no background, no border, no shadow, no
+    // size of its own — and the card it wraps carries every pixel. The wrapper used to paint the
+    // card's own look AND a popover shadow sized for a 900 px dialog (`--aui-shadow-popover`, a
+    // 52 px blur), which read as a translucent rectangle far larger than the card itself.
     <div
       className="hv-s5-peek"
       data-testid="s5-peek"
@@ -1086,21 +1090,23 @@ function PeekPopover({ terminal, title, anchor, onClose }: {
       aria-label={`Peek at ${terminal.id}`}
       style={{ left, top, width }}
     >
-      <div className="hv-s5-peek-head">
-        <span className="hv-s5-peek-title">{title}</span>
-        <button type="button" className="hv-s5-peek-close" aria-label="Close pane peek" onClick={onClose}>
-          <XIcon className="size-3" aria-hidden="true" />
-        </button>
+      <div className="hv-s5-peek-card">
+        <div className="hv-s5-peek-head">
+          <span className="hv-s5-peek-title">{title}</span>
+          <button type="button" className="hv-s5-peek-close" aria-label="Close pane peek" onClick={onClose}>
+            <XIcon className="size-3" aria-hidden="true" />
+          </button>
+        </div>
+        {terminal.backend !== "tui" ? (
+          <p className="hv-s5-peek-note">herdr-core panes have a live stream: open the pane to read it.</p>
+        ) : (
+          <>
+            {error ? <p role="status" className="hv-s5-peek-note">Peek unavailable: {error}</p> : null}
+            <pre className="hv-s5-peek-body" aria-label={`Recent output of ${terminal.id}`}>{lines || (error ? "" : "Reading the pane…")}</pre>
+            <p className="hv-s5-peek-note">Read-only peek: no input, resize or focus reaches the pane.</p>
+          </>
+        )}
       </div>
-      {terminal.backend !== "tui" ? (
-        <p className="hv-s5-peek-note">herdr-core panes have a live stream: open the pane to read it.</p>
-      ) : (
-        <>
-          {error ? <p role="status" className="hv-s5-peek-note">Peek unavailable: {error}</p> : null}
-          <pre className="hv-s5-peek-body" aria-label={`Recent output of ${terminal.id}`}>{lines || (error ? "" : "Reading the pane…")}</pre>
-          <p className="hv-s5-peek-note">Read-only peek: no input, resize or focus reaches the pane.</p>
-        </>
-      )}
     </div>,
     host,
   );

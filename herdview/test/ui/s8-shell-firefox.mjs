@@ -181,11 +181,13 @@ try {
   await page.click('[data-testid="s8-lang-en"]');
   await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Language", "back to English");
 
-  // Back: section → index, then the layer closes, then the app is still there.
+  // Back: a section returns to the index. FIX-U2: the index itself has no Back any more (the
+  // dialog header already carries the ×, and Esc/backdrop close the modal), so the header's own ×
+  // is what ends the layer — exactly the one-close-button rule the fix added.
   await page.click('[data-testid="s8-settings-back"]');
   await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "All settings", "in-page Back returns to the index");
-  await page.click('[data-testid="s8-settings-back"]');
-  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "a second Back closes the page");
+  await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
+  await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the dialog's own × closes the page");
   await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench is still mounted");
 
   // Browser Back closes one layer at a time: open the page twice, go back once.
@@ -220,7 +222,7 @@ try {
   // A pasted #settings link, then leave: Back must not land on a `#settings` entry and re-open it.
   await page.navigate(`${origin}/#settings/appearance`);
   await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "a pasted section link opens");
-  await page.click('[data-testid="s8-settings-close"]');
+  await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the pasted link's page closes");
   await page.eval(() => history.back());
   // Back's own landing is the condition: the URL left the `#settings` entry behind (landing on one
@@ -249,7 +251,7 @@ try {
   }));
   assert.ok(install.hint.length > 10, "the platform's manual steps are always shown");
   assert.equal(install.button, false, "no install button without a real prompt event");
-  await page.click('[data-testid="s8-settings-close"]');
+  await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "settings closed again");
 
   /* ---------- Settings deep link opens the page directly ---------- */
