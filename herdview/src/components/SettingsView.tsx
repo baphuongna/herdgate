@@ -90,9 +90,16 @@ export interface SettingsViewProps {
   onOpenWorkbench?: () => void;
   /** I01: the captured `beforeinstallprompt` event, when the browser offered one. */
   install?: { ready: boolean; prompt: Event | null };
+  /**
+   * FIX-U2: true when the shell mounts this inside the confluence `Dialog`, whose header already
+   * carries the title, the description and the ×. The rail then repeats none of them, and its
+   * in-page Back exists only inside a section (at the index the modal's own Esc/×/backdrop are
+   * the ways out). False keeps the standalone page's own header for any other mount.
+   */
+  inDialog?: boolean;
 }
 
-export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, onOpenWorkbench, install }: SettingsViewProps) {
+export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, onOpenWorkbench, install, inDialog = false }: SettingsViewProps) {
   const { t, lang } = useT();
   const state = useSession();
   const [query, setQuery] = useState("");
@@ -134,24 +141,30 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   return (
     <div className="hv-s8-settings" data-compact={compact || undefined} data-testid="s8-settings" data-lang={lang}>
       <aside className="hv-s8-rail" aria-label={t("settings.title")}>
-        <div className="hv-s8-row" data-spread>
-          <h2 className="hv-s8-title">{t("settings.title")}</h2>
-          <div className="hv-s8-row">
-            <button
-              type="button"
-              className="hv-s8-button"
-              onClick={() => (section === null ? close() : back())}
-              aria-label={t("settings.back")}
-              data-testid="s8-settings-back"
-            >
-              <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
-            </button>
-            {/* The modal's own × sits in the dialog header; this one is the in-content way out. */}
-            <button type="button" className="hv-s8-button" onClick={close} aria-label={t("settings.close")} data-testid="s8-settings-close">
-              <X size={14} aria-hidden="true" />
-            </button>
+        {/* FIX-U2 (A): inside the Dialog the header already names the page and owns the close, so
+            the row below repeats neither; it exists only for a section's in-page Back. */}
+        {(!inDialog || section !== null) && (
+          <div className="hv-s8-row" data-spread>
+            {!inDialog && <h2 className="hv-s8-title">{t("settings.title")}</h2>}
+            <div className="hv-s8-row">
+              <button
+                type="button"
+                className="hv-s8-button"
+                onClick={() => (section === null ? close() : back())}
+                aria-label={t("settings.back")}
+                data-testid="s8-settings-back"
+              >
+                <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
+              </button>
+              {/* Outside a dialog this is the only way out; inside one it would be a second ×. */}
+              {!inDialog && (
+                <button type="button" className="hv-s8-button" onClick={close} aria-label={t("settings.close")} data-testid="s8-settings-close">
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
         <label className="hv-s8-field">
           <span className="hv-s8-sr">{t("settings.search")}</span>
           <span className="relative flex items-center">

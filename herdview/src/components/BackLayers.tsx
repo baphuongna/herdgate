@@ -314,6 +314,7 @@ export function BackLayers() {
               onThrow={() => setCrash(true)}
               install={{ ready: installable, prompt: promptRef.current }}
               compact={compact}
+              inDialog
               onOpenWorkbench={route.closeSettings}
             />
           )}
