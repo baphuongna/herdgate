@@ -148,11 +148,15 @@ export function AgentManifests() {
         <ManifestTable manifests={rows} />
       )}
       {error && <p className="hv-s7-error" role="alert">{error}</p>}
-      <p className="hv-s7-fixed" data-testid="s7-manifests-installed">
-        {INSTALLED_NOTE}
-        <br />
-        <span lang="en">{INSTALLED_NOTE_EN}</span>
-      </p>
+      {/* UX3: the fixed vi+en sentences fold to one truncated line with a "more" affordance; the
+          full text stays in the DOM under the same testid. */}
+      <details className="hv-s7-fold" data-testid="s7-manifests-installed">
+        <summary className="hv-s7-fold__summary">
+          <span className="hv-s7-fold__line">{INSTALLED_NOTE}</span>
+        </summary>
+        <p className="hv-s7-note">{INSTALLED_NOTE}</p>
+        <p className="hv-s7-note" lang="en">{INSTALLED_NOTE_EN}</p>
+      </details>
     </div>
   );
 }

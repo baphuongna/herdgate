@@ -13,18 +13,12 @@
  * request exists. A read is a read: it needs no scope, but the endpoint's own list still decides, and
  * `file.write`/`file.edit` are never reachable from here.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FileText, Plus, RefreshCw, Route } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw, Route } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Button } from "@confluence/components/button/index";
 import { Dialog } from "@confluence/components/dialog/index";
 import { session, useSession } from "@/lib/client/session.ts";
-import type { Drafts } from "@/components/terminal/shared";
-import { dockedComposerField } from "@/lib/client/s7-prefs.ts";
-import type { Terminal, TerminalMeta } from "@/lib/model.ts";
-import { AttachButton } from "./Attach";
-import { NewSessionDialog } from "./NewSession";
-import { SessionRefButton } from "./SessionRef";
 import {
   MENTION_NOTE,
   MENTION_NOTE_EN,
@@ -225,7 +219,6 @@ export function MentionPanel({ target, draft, caret }: MentionProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
   const [anyPath, setAnyPath] = useState<boolean>(readAnyPath);
   const [edited, setEdited] = useState("");
-  const id = useId();
   useEffect(() => subscribeFilesPrefs(() => setAnyPath(readAnyPath())), []);
   const home = useMemo(() => paneHome(target.cwd), [target.cwd]);
   const hcOnline = hello?.backends.some((backend) => backend.backend === "hc" && backend.online) ?? false;
@@ -286,9 +279,6 @@ export function MentionPanel({ target, draft, caret }: MentionProps) {
   return (
     <div className="hv-s7b-mention" data-testid="s7b-mention" data-state={token ? verdict : "idle"}>
       <div className="hv-s7-row">
-        <span className="hv-s7-row__label" id={`${id}-label`}>
-          <FileText className="mr-1 inline size-3" aria-hidden="true" />@ file
-        </span>
         {token ? (
           <>
             <input
@@ -340,77 +330,18 @@ export function MentionPanel({ target, draft, caret }: MentionProps) {
           <pre className="hv-s7b-preview__text" aria-label="File head">{resolved.preview}</pre>
         </div>
       )}
-      <p className="hv-s7-fixed" data-testid="s7b-mention-note">
-        {MENTION_NOTE}
-        <br />
-        <span lang="en">{MENTION_NOTE_EN}</span>
-      </p>
       <p className="hv-s7-note" aria-live="polite">
         {status !== "online" ? "Not connected." : !hcOnline ? "herdr-core is not connected: file.read is its own method." : ""}
       </p>
-    </div>
-  );
-}
-
-/**
- * S7b's whole row: attach (F17), the role menu and the @ file read (F16), the new-session wizard (F26) and
- * the pane's agent-session pointer (F06). It sits in the dock and shares its handoff — text into the
- * draft, never a send — so all four live here and the dock keeps one copy of the draft.
- *
- * It is in this file rather than the dock's because the dock's own footprint in S7b is one line: the row
- * owns the caret listener, the mention token and the wizard's open state, and the dock owns none of them.
- */
-export function AdvancedRow({ terminal, meta, drafts, insert, setDraft, dock }: {
-  terminal: Terminal;
-  meta?: TerminalMeta;
-  drafts: Drafts;
-  insert(text: string): void;
-  setDraft(value: string): void;
-  dock: { readonly current: HTMLElement | null };
-}) {
-  const key = terminal.key;
-  const { hello } = useSession();
-  const [caret, setCaret] = useState<number | null>(null);
-  const [wizard, setWizard] = useState(false);
-  // The caret the mention is read from is the docked pane's own field, never another pane's: the
-  // listener sits on the document because the composer's bar can open after this row mounts, and
-  // `dockedComposerField` is what keeps the read to this pane's field. `select` does not bubble, so the
-  // listener is capturing; the read itself is cheap and only stores one number.
-  useEffect(() => {
-    const read = (): void => {
-      const field = dockedComposerField(dock.current);
-      setCaret(field && document.activeElement === field ? field.selectionStart : null);
-    };
-    read();
-    document.addEventListener("keyup", read, true);
-    document.addEventListener("click", read, true);
-    document.addEventListener("select", read, true);
-    return () => {
-      document.removeEventListener("keyup", read, true);
-      document.removeEventListener("click", read, true);
-      document.removeEventListener("select", read, true);
-    };
-  }, [dock]);
-  const target = {
-    insert,
-    field: () => dockedComposerField(dock.current),
-    replace: (value: string, next: number): void => {
-      setDraft(value);
-      const field = dockedComposerField(dock.current);
-      queueMicrotask(() => { try { field?.setSelectionRange(next, next); } catch { /* the field is gone */ } });
-    },
-    draft: () => drafts.values.get(key) ?? "",
-    scope: hello?.scope ?? null,
-    cwd: meta?.foregroundCwd ?? terminal.cwd,
-  };
-  return (
-    <div className="hv-s7-row" data-testid="s7b-row">
-      <AttachButton terminal={terminal} onInsert={insert} />
-      <CommandMenu target={target} />
-      <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setWizard(true)} icon={<Plus className="size-3" aria-hidden="true" />}>Phiên mới</Button>
-      <SessionRefButton terminal={terminal} meta={meta} />
-      <NewSessionDialog open={wizard} onOpenChange={setWizard} />
-      <MentionPanel target={target} draft={target.draft()} caret={caret} />
+      {/* UX3: the two long vi+en sentences fold to one truncated line with a "more" affordance;
+          the full text stays in the DOM under the same testid. */}
+      <details className="hv-s7-fold" data-testid="s7b-mention-note">
+        <summary className="hv-s7-fold__summary">
+          <span className="hv-s7-fold__line">{MENTION_NOTE}</span>
+        </summary>
+        <p className="hv-s7-note">{MENTION_NOTE}</p>
+        <p className="hv-s7-note" lang="en">{MENTION_NOTE_EN}</p>
+      </details>
     </div>
   );
 }

@@ -155,6 +155,14 @@ const EN = {
   "shell.swUnavailable": "Service worker unavailable in this context.",
   "shell.settings": "Settings",
 
+  "dockTitle": "Reply to {pane}",
+  "nothingWaiting": "Nothing is waiting on this pane.",
+  "outcome": "What the pane reports",
+  "replies": "Replies",
+  "attach": "Attach a file",
+  "dockOpen": "Open the reply sheet",
+  "dockClose": "Close the reply sheet",
+
   "install.title": "Install Herdview",
   "install.desc": "Installed, Herdview opens in its own window and keeps the shell for a cold start.",
   "install.button": "Install",
@@ -307,6 +315,14 @@ const VI: Messages = {
   "shell.offline": "Ngoại tuyến: đang dùng vỏ đã lưu.",
   "shell.swUnavailable": "Ngữ cảnh này không dùng được service worker.",
   "shell.settings": "Cài đặt",
+
+  "dockTitle": "Trả lời {pane}",
+  "nothingWaiting": "Pane này không chờ gì.",
+  "outcome": "Pane báo gì",
+  "replies": "Trả lời",
+  "attach": "Đính kèm tệp",
+  "dockOpen": "Mở bảng trả lời",
+  "dockClose": "Đóng bảng trả lời",
 
   "install.title": "Cài Herdview",
   "install.desc": "Khi đã cài, Herdview mở trong cửa sổ riêng và giữ vỏ ứng dụng cho lần mở nguội.",
