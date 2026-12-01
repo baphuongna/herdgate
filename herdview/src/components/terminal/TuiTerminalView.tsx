@@ -71,6 +71,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [mode, setMode] = useState<"viewport" | "history">("viewport");
   const [browsing, setBrowsing] = useState(false);
   const historyOffset = useRef(0); // Pixels back from the live end on the first wheel/swipe.
+  const liveDrawn = useRef(false);
   const changeMode = (next: "viewport" | "history") => {
     historyOffset.current = 0;
     setBrowsing(false);
@@ -260,6 +261,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
 
   useLayoutEffect(() => {
     // A different source is a different copy target. A refresh of the same source is not.
+    liveDrawn.current = false;
     term.current?.write("");
     lastPlain.current = "";
     updateSelection("none");
@@ -276,6 +278,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     let drawn: string | undefined;
     if (mode === "viewport") view.resize(grid.cols, grid.rows);
     setError(null);
+    let scrollFrame = 0;
     const onRead = (result: unknown) => {
       if (cancelled) return;
       const ansi = paneText(result);
@@ -283,11 +286,26 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       // and a fresh, different screen is always drawn whole (no partial frame is skipped).
       setError(null); // An identical successful read still clears an earlier read error.
       if (ansi === drawn) return;
+      const box = scroller.current;
+      const before = box?.scrollTop ?? 0;
+      // The outer DOM box, not xterm's buffer, scrolls a folded or overflowing mirror.
+      const follow = mode === "viewport" && box &&
+        (!liveDrawn.current || box.scrollHeight - box.clientHeight - before <= 2);
       drawn = ansi;
       view.write(ansi, () => {
         if (cancelled) return;
         lastPlain.current = ansi.replace(ANSI, "");
         setAt(Date.now());
+        if (follow) {
+          cancelAnimationFrame(scrollFrame);
+          scrollFrame = requestAnimationFrame(() => {
+            if (cancelled) return;
+            liveDrawn.current = true;
+            const end = box.scrollHeight - box.clientHeight;
+            // Respect a scroll up that happened while the frame was being painted.
+            if (box.scrollTop >= Math.min(before, end) - 2) box.scrollTop = end;
+          });
+        }
         if (mode === "history" && historyOffset.current > 0) requestAnimationFrame(() => {
           if (cancelled || !scroller.current) return;
           const box = scroller.current;
@@ -315,6 +333,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     }
     return () => {
       cancelled = true;
+      cancelAnimationFrame(scrollFrame);
       if (unwatch) {
         document.removeEventListener("visibilitychange", resume);
         unwatch();

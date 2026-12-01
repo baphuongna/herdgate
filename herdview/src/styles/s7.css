@@ -136,7 +136,9 @@
 }
 
 .hv-s7-sheet::backdrop {
-  background: var(--aui-overlay);
+  /* P0-2 (r2-A): the sheet's dimming layer is the theme's scrim; the floating surface above it
+   * is opaque through its own panel colour. */
+  background: var(--aui-scrim);
 }
 
 .hv-s7-sheet__panel {

@@ -19,7 +19,10 @@
   --aui-page: #110f0d;
   --aui-surface: #1e1b17;
   --aui-subtle: color-mix(in srgb, #f5efe6 7%, transparent);
-  --aui-overlay: rgb(8 6 4 / 0.65);
+  /* P0-2 (r2-A): `--aui-overlay` is the catalogs' name for an *elevated surface* — the vendored
+   * dropdown-menu, popover, hover-card, context-menu and dialog panels all read it — so it must be
+   * opaque. The translucent modal tint belongs to `--aui-scrim`, not this token. */
+  --aui-overlay: var(--aui-surface);
   --aui-border: #2c2722;
   --aui-border-strong: #3f3830;
 
@@ -113,11 +116,34 @@
   /* stacking: tooltips, always topmost — reads: tooltip layer (§3.3) */
   --hv-z-tooltip: 600;
 
-  /* the two colours §3.5 adds; declared here (dark), consumed by a later slice, not this one */
+  /* the two colours §3.5 adds; the scrim is now read by every modal backdrop (r2-A) */
   /* text on a `--aui-*-soft` fill — reads: soft signal chips (§3.5; 4.22:1 before) */
   --aui-signal-on: oklch(89% 0.13 82);
-  /* modal backdrop — reads: overlay backdrops (§3.5; replaces fixed --aui-overlay 0.65 later) */
+  /* modal backdrop — reads: overlay backdrops (§3.5): the dialog layer and the s7 sheet */
   --aui-scrim: oklch(10% 0.01 250 / 0.6);
+}
+
+/* P0-2 (r2-A): a modal's dimming layer is the theme's scrim, not the vendor default
+ * (0.16 light / 0.5 dark), which left the page behind a dialog brighter than the sheet beside
+ * it. The floating *surface* above the scrim is opaque through `--aui-overlay`. */
+dialog.ui-dlgc {
+  --ui-dlgc-scrim: var(--aui-scrim);
+}
+
+/* Tooltip has its own token, unlike the other Confluence floating surfaces. */
+:root .ui-tipc {
+  --ui-tipc-bg: var(--aui-overlay);
+  --ui-tipc-ink: var(--aui-ink);
+  --ui-tipc-muted: var(--aui-muted);
+}
+
+/* Hide the scrollbar, but leave a fade and let a sideways drag start on a key. */
+.hv-keybar .hv-keybar__row {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to left, transparent, black var(--hv-space-md));
+
+  &::-webkit-scrollbar { display: none; }
+  & > .hv-key { touch-action: pan-x; }
 }
 
 /*
