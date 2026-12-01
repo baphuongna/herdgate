@@ -138,7 +138,7 @@ export function App() {
         toggleExplorer();
       } else if (!event.shiftKey && (key === "1" || key === "2" || key === "3")) {
         event.preventDefault();
-        if (!OPERATOR || key !== "3") setView(key === "1" ? "workspaces" : key === "2" ? "agents" : "catalog");
+        if (!OPERATOR || key !== "3") setView(key === "1" ? "workspaces" : key === "2" ? "agents" : key === "3" ? "machines" : "catalog");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -316,7 +316,7 @@ export function App() {
             else session.notify({ badge: "Needs you", title: "Pane not confirmed",
               text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
-          }} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
+          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
         </Suspense>
       </main>
       <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>

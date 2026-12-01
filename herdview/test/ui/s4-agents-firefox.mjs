@@ -59,15 +59,16 @@ const fakeTui = () => {
   return tui;
 };
 
-async function open(browser, scope) {
+async function open(browser, scope, size = { width: 1000, height: 900 }) {
   const hc = fakeHc();
   const tui = fakeTui();
   const bridge = createBridge({ core: new HerdviewCore({ backends: [hc, tui] }), dist, vendor: dist, scope, loopback: true, token: null });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
-  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1000, height: 900 });
-  await page.until(() => [...document.querySelectorAll("button")].some((el) => el.innerText.trim() === "Agents"), "app ready");
-  await page.textClick("Agents");
+  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, size);
+  await page.until(() => !!document.querySelector("button"), "app ready", 12_000);
+  // UX7: the Agents view is a place with its own chord, not a chip in the header.
+  await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
   await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "agents rows", 8000, 'section[aria-labelledby="hv-needs-you"]');
   return { hc, tui, bridge, page };
 }
@@ -84,7 +85,8 @@ try {
   {
     const { hc, tui, bridge, page } = await open(browser, "read");
     const needs = 'section[aria-labelledby="hv-needs-you"]';
-    await page.until((sel) => document.querySelector(sel)?.innerText.includes("Waiting"), "a waiting row", 6000, needs);
+    // §2.7: the row says "waiting" in words, not only in a colour.
+    await page.until((sel) => /waiting/.test(document.querySelector(sel)?.innerText ?? ""), "a waiting row", 6000, needs);
     assert.match(await text(page, needs), /hc same/, "the blocked hc row leads Needs you");
     // Time in state: a badge with a short duration, and the summary line for the session.
     await page.until(() => /^\d+[smhd]$/.test(document.querySelector(".hv-s4-time")?.textContent ?? ""), "a time badge", 6000);
@@ -103,19 +105,26 @@ try {
       const holder = window;
       if (holder.__realNow) Date.now = holder.__realNow;
     });
+    // UX7/G63: the heading is glyph + word + a count chip, never " · ".
+    // UX7 folds the by-state roster to one line ("All panes n"), so the groups are opened first.
+    await page.eval(() => document.querySelector("details.hv-s4-roster > summary")?.click());
+    await page.until(() => document.querySelectorAll(".hv-s4-group > h2").length > 0, "the by-state roster", 4000);
     const groups = await page.eval(() => [...document.querySelectorAll(".hv-s4-group > h2")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(groups.slice(0, 3), ["? Waiting · 1", "• Working · 1", "Ready · 3"],
+    assert.deepEqual(groups.slice(0, 3), ["? Waiting 1", "• Working 1", "Ready 3"],
       `groups read waiting, working, ready in that order: ${JSON.stringify(groups)}`);
-    assert.ok(groups.at(-1).includes("No state"), `a row with no reported state comes last: ${JSON.stringify(groups.at(-1))}`);
+    assert.ok(groups.at(-1)?.includes("No state"), `a row with no reported state comes last: ${JSON.stringify(groups.at(-1))}`);
     assert.match(await text(page, 'section[aria-labelledby="hv-s4-stats"]'), /Working time: 0s[\s\S]*Turns finished: 0/, "the session totals start at zero");
     // F01: the three indicator sets (Classic/Dots/Symbols) are a preference, and the word stays either way.
     step("indicators");
+    // UX7: the indicator set and the chime are behind one "Options" disclosure, not a bar of controls.
+    await page.eval(() => document.querySelector(".hv-s4-settings > summary")?.click());
+    await page.until(() => !!document.querySelector(".hv-s4-settings[open] .hv-s4-indicators"), "options open", 4000);
     assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-indicators > button[aria-pressed=\"true\"]").length), 1, "one indicator set is chosen");
     assert.match(await text(page, ".hv-s4-indicators"), /classic/, "the plain set is the default");
     await page.textClick("Status indicators: symbols");
     await page.until(() => /\u25D0/.test(document.querySelector(".hv-s4-indicators")?.innerText ?? ""), "the symbols set is drawn", 4000);
     const waitingGroup = await page.eval(() => document.querySelector(".hv-s4-group > h2")?.innerText.replace(/\s+/g, " ") ?? "");
-    assert.match(waitingGroup, /\u00D7 Waiting · 1/, `the group mark follows the set and the word stays: ${JSON.stringify(waitingGroup)}`);
+    assert.match(waitingGroup, /\u00D7 Waiting 1/, `the group mark follows the set and the word stays: ${JSON.stringify(waitingGroup)}`);
     assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.indicators")), '"symbols"', "the set is a per-device preference");
     await page.textClick("Status indicators: classic");
     await page.until(() => /\?/.test(document.querySelector(".hv-s4-group > h2")?.innerText ?? ""), "the plain set returns", 4000);
@@ -123,9 +132,12 @@ try {
     step("inbox");
     await page.textClick("Inbox");
     await page.until((sel) => document.querySelector(sel)?.innerText.includes("the longest wait first"), "inbox mode", 6000, needs);
-    const inboxRows = await page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((el) => el.innerText.replace(/\s+/g, " ")), needs);
+    const inboxRows = await page.eval((sel) => [...document.querySelectorAll(`${sel} li.hv-s4-row`)].map((el) => el.innerText.replace(/[\u25CF\u00D7?\u2022]/g, " ").replace(/\s+/g, " ").trim()), needs);
     assert.equal(inboxRows.length, 1, JSON.stringify(inboxRows));
     assert.match(inboxRows[0], /hc same/);
+    // "Handled" is in the row's expanded detail (UX7 moved every secondary action there).
+    await page.eval(() => document.querySelector(".hv-s4-row-open")?.click());
+    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark handled: hc same"), "the handled control", 4000);
     await page.textClick("Mark handled: hc same");
     await page.until((sel) => document.querySelector(sel)?.innerText.includes("Every waiting pane is marked handled"), "handled hides the row", 6000, needs);
     assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.dismissed") !== null), true, "the dismissal is a per-device preference");
@@ -175,6 +187,8 @@ try {
   {
     const { hc, tui, bridge, page } = await open(browser, "act");
     const needs = 'section[aria-labelledby="hv-needs-you"]';
+    // UX7: the seen controls live in the expanded row, so the row is opened first.
+    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc same/.test(el.getAttribute("aria-label") ?? ""))?.click());
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark seen at turn 4"), "a seen control with the row's turn", 8000);
     await page.textClick("Mark seen at turn 4");
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
@@ -185,14 +199,17 @@ try {
     hcState.get("same").turn = 5;
     await page.eval(() => window.localStorage.clear());
     await page.navigate(`http://127.0.0.1:${bridge.server.address().port}/`);
-    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.innerText.trim() === "Agents"), "app ready again");
-    await page.textClick("Agents");
+    await page.until(() => !!document.querySelector("button"), "app ready again", 12_000);
+    await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
+    await page.until(() => !!document.querySelector(".hv-s4-row-open"), "agents rows again", 8000);
+    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc same/.test(el.getAttribute("aria-label") ?? ""))?.click());
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark unread"), "an unread control", 8000);
     await page.until(() => document.querySelectorAll(".hv-s4-unread").length >= 1, "the unread dot for a turn past the receipt", 8000);
     await page.textClick("Mark unread");
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
       && params.terminal === "same" && JSON.stringify(params.labels) === JSON.stringify({ "herdr.seen": "4" })), 6000);
     // A finished terminal keeps its turn but takes no label write: the guard reads the terminal's own state.
+    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc expired/.test(el.getAttribute("aria-label") ?? ""))?.click());
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark seen at turn 7"), "the finished row's control", 6000);
     await page.textClick("Mark seen at turn 7");
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -213,6 +230,32 @@ try {
     await page.close();
     bridge.close();
     console.log("act: Mark seen writes herdr.seen through terminal.label, Mark unread lowers it, unread dot, nothing else written");
+  }
+  // ---- 390 × 740 (§2.7/§3.4): the same view, a 44 px row, and the row's one button still whole ----
+  {
+    const { bridge, page } = await open(browser, "read", { width: 390, height: 740 });
+    const needs = 'section[aria-labelledby="hv-needs-you"]';
+    await page.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-row`).length >= 1, "phone rows", 8000, needs);
+    const phone = await page.eval((sel) => {
+      const rows = [...document.querySelectorAll(`${sel} li.hv-s4-row`)];
+      const buttons = rows.map((row) => row.querySelector("button.hv-s4-row-open"));
+      return {
+        heights: rows.map((row) => Math.round(row.getBoundingClientRect().height)),
+        labels: buttons.map((button) => button?.getAttribute("aria-label") ?? ""),
+        overflow: document.querySelector("main").scrollWidth - document.querySelector("main").clientWidth,
+        dots: (document.querySelector("main").innerText.match(/·/g) ?? []).length,
+      };
+    }, needs);
+    assert.deepEqual(phone.heights.filter((height) => Math.abs(height - 44) > 1), [],
+      `every phone row is 44 ± 1 px, got ${JSON.stringify(phone.heights)}`);
+    assert.ok(phone.labels.every((label) => /, .+, (waiting|working|idle|done|re-checking)$/.test(label)),
+      `each row still reads pane, workspace, state: ${JSON.stringify(phone.labels)}`);
+    assert.equal(phone.overflow, 0, "the phone list does not scroll sideways");
+    assert.equal(phone.dots, 0, "no middle-dot string on a phone either");
+    assert.deepEqual(page.err(), []);
+    await page.close();
+    bridge.close();
+    console.log("phone: 44 px rows, one whole-row button per pane, no sideways scroll, no middle dots");
   }
   console.log(`Firefox ${browser.ver}: S4 Agents — clock, groups, inbox, alerts, seen`);
 } finally {

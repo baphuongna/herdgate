@@ -41,8 +41,9 @@ try {
   const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 640 });
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
   await p.textClick("Needs you · 1");
-  await p.until(() => document.querySelector("main h1")?.textContent === "Needs you", "waiting queue");
-  await p.textClick("Open pane: Waiting pane");
+  // UX7 (§2.7): the Agents heading and the row's Open label are the slice's own copy now.
+  await p.until(() => document.querySelector("main h1")?.textContent === "Panes waiting on you", "waiting queue");
+  await p.textClick("Open Waiting pane");
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "waiting pane");
   await draft(p, "Trả lời thử");
   assert.equal(await sendDisabled(p), true);

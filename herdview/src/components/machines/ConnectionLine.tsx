@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Globe, Laptop, Network, Plug } from "lucide-react";
 import { Badge, type BadgeTone } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
@@ -10,8 +11,28 @@ import type { SessionState } from "@/lib/client/session";
  * only what the session knows: the transport it opened, the Gate it authenticated to, and the scope
  * the adapter hello granted. A relay/direct distinction is *not* reported by this stack (see S6
  * report), so the word here is the path we can prove, never a guess.
+ *
+ * UX7 (§2.7, G63): the model joins its facts with ` · `; the view never prints that character — a
+ * hairline between two spans carries the same "these are separate facts" reading.
  */
 const TONE: Record<HostHealth, BadgeTone> = { online: "success", offline: "neutral", checking: "info", unknown: "warning" };
+const HEALTH_WORD: Record<HostHealth, string> = { online: "Online", offline: "Offline", checking: "Checking", unknown: "Unverified" };
+
+/** A model string whose facts were joined with ` · `, drawn as hairline-separated parts. */
+export function Parts({ text, className }: { text: string; className?: string }) {
+  const parts = text.split(" · ").filter((part) => part.length > 0);
+  return (
+    <span className={className ? `hv-s6-parts ${className}` : "hv-s6-parts"}>
+      {parts.map((part, index) => (
+        <Fragment key={`${index}:${part}`}><span>{part}</span></Fragment>
+      ))}
+    </span>
+  );
+}
+
+export function connectionWord(health: HostHealth): string {
+  return HEALTH_WORD[health];
+}
 
 export function ConnectionLine({ active, state }: { active: ActiveHost; state: Pick<SessionState, "status" | "detail" | "hello"> }) {
   const line = connectionLine(active, state);
@@ -19,10 +40,10 @@ export function ConnectionLine({ active, state }: { active: ActiveHost; state: P
   const Icon = path.kind === "gate" ? Globe : path.kind === "local" ? Laptop : Plug;
   return (
     <div className="hv-s6-line" role="status" aria-label="Connection">
-      <Badge size="sm" tone={TONE[line.health]} dot>{line.health === "checking" ? "checking" : line.health}</Badge>
+      <Badge size="sm" tone={TONE[line.health]} dot>{HEALTH_WORD[line.health]}</Badge>
       <Icon size={14} aria-hidden="true" />
-      <span className="hv-s6-line-label">{line.label}</span>
-      <span className="hv-s6-line-detail">{line.detail}</span>
+      <span className="hv-s6-line-label"><Parts text={line.label} /></span>
+      <span className="hv-s6-line-detail"><Parts text={line.detail} /></span>
     </div>
   );
 }
