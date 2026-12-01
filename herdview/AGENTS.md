@@ -10,7 +10,11 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
   or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. All 268
   Confluence items are searchable; only documented demos/fixtures are live, and extra catalogs
-  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license.
+  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license
+  (they are on the public `origin/herdview` — see `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1 for the purge plan).
+- **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
+  composer 32, one keybar row), the glossary and the slice order S0–S6 live in
+  `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
   per-open `streamId` support; the browser requires it for all live attaches. A legacy client may

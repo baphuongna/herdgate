@@ -1,0 +1,565 @@
+EN keys: 125
+hardcoded: 511
+AgentsView.tsx	attr	A turn ended after the last look
+AgentsView.tsx	attr	Agents
+AgentsView.tsx	attr	Agents options
+AgentsView.tsx	attr	Agents view mode
+AgentsView.tsx	attr	Machine inventory
+AgentsView.tsx	attr	Mark unread
+AgentsView.tsx	attr	Status indicators
+AgentsView.tsx	attr	This pane is not confirmed by a current snapshot yet.
+AgentsView.tsx	attr	Unread turn
+AgentsView.tsx	text	Agent
+AgentsView.tsx	text	All panes
+AgentsView.tsx	text	Chime on new alerts
+AgentsView.tsx	text	Handled
+AgentsView.tsx	text	Inbox
+AgentsView.tsx	text	Key
+AgentsView.tsx	text	List
+AgentsView.tsx	text	Open
+AgentsView.tsx	text	Options
+AgentsView.tsx	text	Path
+AgentsView.tsx	text	Re-checking
+AgentsView.tsx	text	Scroll
+AgentsView.tsx	text	Seen
+AgentsView.tsx	text	Session
+AgentsView.tsx	text	Size
+AgentsView.tsx	text	Syncing
+AgentsView.tsx	text	Tab
+AgentsView.tsx	text	Turn
+AgentsView.tsx	text	Unread
+AgentsView.tsx	text	Workspace
+AgentsView.tsx	tpl	${group.key}:rechecking
+AgentsView.tsx	tpl	${group.label}, ${group.keys.length}
+AgentsView.tsx	tpl	${group.label}, ${group.source}
+AgentsView.tsx	tpl	${index}:${part}
+AgentsView.tsx	tpl	Mark handled: ${title}
+AgentsView.tsx	tpl	Re-checking, ${group.label}
+AgentsView.tsx	tpl	Status indicators: ${style}
+CommandPalette.tsx	label	Close side-by-side view
+CommandPalette.tsx	label	Configure host connection…
+CommandPalette.tsx	label	Go to Agents · Needs you
+CommandPalette.tsx	label	Go to Catalog
+CommandPalette.tsx	label	Go to Machines · hosts and connection
+CommandPalette.tsx	label	Go to Workbench
+CommandPalette.tsx	label	New terminal or workspace…
+CommandPalette.tsx	label	Open diagnostics…
+CommandPalette.tsx	label	Refresh backends
+CommandPalette.tsx	text	Connected
+CommandPalette.tsx	text	Open host
+ConnectionDialog.tsx	attr	Bridge WebSocket endpoint
+ConnectionDialog.tsx	attr	Bridge token
+ConnectionDialog.tsx	attr	Cloud Gate
+ConnectionDialog.tsx	attr	Device name
+ConnectionDialog.tsx	attr	Host Connection
+ConnectionDialog.tsx	attr	Transport preset
+ConnectionDialog.tsx	attr	gate.example.com
+ConnectionDialog.tsx	label	Local Bridge
+ConnectionDialog.tsx	text	Act — send input and commands (host approval required)
+ConnectionDialog.tsx	text	Adapter session
+ConnectionDialog.tsx	text	Cancel pairing
+ConnectionDialog.tsx	text	Close
+ConnectionDialog.tsx	text	Connect
+ConnectionDialog.tsx	text	Connect saved device
+ConnectionDialog.tsx	text	Disconnect
+ConnectionDialog.tsx	text	Forget
+ConnectionDialog.tsx	text	Gate account token (pair a new device)
+ConnectionDialog.tsx	text	Host room
+ConnectionDialog.tsx	text	Load hosts to pair
+ConnectionDialog.tsx	text	No rooms on this Gate account. Provision a host first.
+ConnectionDialog.tsx	text	Pair device
+ConnectionDialog.tsx	text	Pairing access
+ConnectionDialog.tsx	text	Read — observe only
+ConnectionDialog.tsx	text	Retry current device
+ConnectionDialog.tsx	text	Saved device for this Gate
+ConnectionDialog.tsx	text	Waiting for the Gate’s owner hello…
+DiagnosticsDialog.tsx	attr	Diagnostics feed
+DiagnosticsDialog.tsx	attr	No adapter or RPC errors
+DiagnosticsDialog.tsx	attr	No events recorded yet
+DiagnosticsDialog.tsx	attr	Protocol & Event Diagnostics
+DiagnosticsDialog.tsx	label	Adapter Log
+DiagnosticsDialog.tsx	label	Live Events
+DiagnosticsDialog.tsx	text	Clear feed
+DiagnosticsDialog.tsx	text	Done
+DiagnosticsDialog.tsx	text	Refresh snapshot
+MachinesView.tsx	attr	Loading hosts
+MachinesView.tsx	attr	Machines
+MachinesView.tsx	attr	Machines: name, status, panes
+MachinesView.tsx	attr	New terminal runtime
+MachinesView.tsx	attr	Panes shown
+MachinesView.tsx	attr	The connected host cannot be hidden
+MachinesView.tsx	label	Herdr TUI’s terminals
+MachinesView.tsx	label	herdr-core’s terminals
+MachinesView.tsx	text	A view filter only: both runtimes stay connected.
+MachinesView.tsx	text	Cached
+MachinesView.tsx	text	Hide
+MachinesView.tsx	text	How to pair
+MachinesView.tsx	text	New terminals start on
+MachinesView.tsx	text	No pane on this host matches the filter.
+MachinesView.tsx	text	Pair a host…
+MachinesView.tsx	text	Show
+MachinesView.tsx	text	Show all
+MachinesView.tsx	text	Waiting
+MachinesView.tsx	tpl	${hidden ? "Show" : "Hide"} ${row.label}
+MachinesView.tsx	tpl	Move ${row.label} down
+MachinesView.tsx	tpl	Move ${row.label} up
+NewTerminalDialog.tsx	attr	Base revision
+NewTerminalDialog.tsx	attr	Branch
+NewTerminalDialog.tsx	attr	Checkout path
+NewTerminalDialog.tsx	attr	HEAD
+NewTerminalDialog.tsx	attr	Herdr suggests a path under its worktree root
+NewTerminalDialog.tsx	attr	Initial command
+NewTerminalDialog.tsx	attr	Leave empty for an interactive shell
+NewTerminalDialog.tsx	attr	Leave empty to reuse the current branch
+NewTerminalDialog.tsx	attr	Working directory
+NewTerminalDialog.tsx	text	Agent…
+NewTerminalDialog.tsx	text	Cancel
+NewTerminalDialog.tsx	text	Create a
+NewTerminalDialog.tsx	text	Local host (default)
+NewTerminalDialog.tsx	text	Machine
+NewTerminalDialog.tsx	text	Recent folders
+NewTerminalDialog.tsx	text	Runs
+NewTerminalDialog.tsx	text	Unavailable machine
+NewTerminalDialog.tsx	text	Unavailable workspace
+NewTerminalDialog.tsx	tpl	Use folder ${path}
+SettingsView.tsx	tpl	s8-density-${value}
+SettingsView.tsx	tpl	s8-lang-${value}
+SettingsView.tsx	tpl	s8-theme-${pref}
+TerminalFindBar.tsx	attr	Close find
+TerminalFindBar.tsx	attr	Find in pane
+TerminalFindBar.tsx	attr	Find in pane…
+TerminalFindBar.tsx	attr	Next match
+TerminalFindBar.tsx	attr	Previous match
+TerminalPane.tsx	attr	Close split view
+TerminalPane.tsx	attr	Compare side-by-side
+TerminalPane.tsx	attr	Open second terminal side-by-side
+TerminalPane.tsx	attr	Rename terminal
+TerminalPane.tsx	attr	Resize split terminals
+TerminalPane.tsx	attr	Swap with primary pane
+TerminalPane.tsx	attr	Tab pane layout
+TerminalPane.tsx	attr	Terminal
+TerminalPane.tsx	attr	Terminal actions
+TerminalPane.tsx	attr	Terminal label
+TerminalPane.tsx	label	Copy terminal ID
+TerminalPane.tsx	label	Copy working directory
+TerminalPane.tsx	label	Rename terminal…
+TerminalPane.tsx	label	Split Herdr pane down
+TerminalPane.tsx	label	Split Herdr pane right
+TerminalPane.tsx	text	Agent:
+TerminalPane.tsx	text	CWD:
+TerminalPane.tsx	text	Create terminal
+TerminalPane.tsx	text	Dismiss
+TerminalPane.tsx	text	Promise
+TerminalPane.tsx	text	Save label
+TerminalPane.tsx	tpl	${closeLabel}?
+TerminalPane.tsx	tpl	${title} (${terminal.id}) will stop, including any processes running there.
+ViewSkeleton.tsx	attr	Loading view
+WorkspaceTree.tsx	attr	Alerts muted on this device
+WorkspaceTree.tsx	attr	Close pane peek
+WorkspaceTree.tsx	attr	Explorer options
+WorkspaceTree.tsx	attr	Filter panes
+WorkspaceTree.tsx	attr	Filter terminals
+WorkspaceTree.tsx	attr	Filter…
+WorkspaceTree.tsx	attr	Locked on this device
+WorkspaceTree.tsx	attr	Move pane beside another
+WorkspaceTree.tsx	attr	New label
+WorkspaceTree.tsx	attr	Open side-by-side
+WorkspaceTree.tsx	attr	Pinned on this device
+WorkspaceTree.tsx	attr	Rename pane
+WorkspaceTree.tsx	attr	Workspace actions
+WorkspaceTree.tsx	attr	Workspaces
+WorkspaceTree.tsx	attr	Workspaces and terminals
+WorkspaceTree.tsx	label	Branch lines
+WorkspaceTree.tsx	label	Collapse all
+WorkspaceTree.tsx	label	Expand all
+WorkspaceTree.tsx	label	Follow the Herdr TUI focus
+WorkspaceTree.tsx	label	Layout Doc
+WorkspaceTree.tsx	label	Move beside another pane…
+WorkspaceTree.tsx	label	Move workspace down
+WorkspaceTree.tsx	label	Move workspace up
+WorkspaceTree.tsx	label	Open in primary pane
+WorkspaceTree.tsx	label	Rename tab…
+WorkspaceTree.tsx	label	Rename…
+WorkspaceTree.tsx	label	Sessions
+WorkspaceTree.tsx	label	Split pane down
+WorkspaceTree.tsx	label	Split pane right
+WorkspaceTree.tsx	text	Read-only peek: no input, resize or focus reaches the pane.
+WorkspaceTree.tsx	text	Save
+WorkspaceTree.tsx	text	This tab has no other pane to move beside. Split it first.
+WorkspaceTree.tsx	tpl	${kids.length} panes
+WorkspaceTree.tsx	tpl	Actions for ${label}
+WorkspaceTree.tsx	tpl	Filter: ${filterLabel[filter]} (clear)
+WorkspaceTree.tsx	tpl	Peek at ${terminal.id}
+WorkspaceTree.tsx	tpl	Recent output of ${terminal.id}
+WorkspaceTree.tsx	tpl	git branch: ${branch}
+agents/s4-bits.tsx	attr	Recent alerts
+agents/s4-bits.tsx	text	Alerts
+agents/s4-bits.tsx	text	Awaiting confirmation:
+agents/s4-bits.tsx	text	Rows:
+agents/s4-bits.tsx	text	This session
+agents/s4-bits.tsx	text	Turns finished:
+agents/s4-bits.tsx	text	Working time:
+agents/s4-bits.tsx	tpl	${label} for ${since === null ? "an unknown time" : formatSince(since)}
+agents/s4-bits.tsx	tpl	Alerts: ${ALERT_WORDS[kind]}
+agents/s4-bits.tsx	tpl	Dismiss alert: ${alert.title}
+catalog/CatalogView.tsx	attr	Catalog
+catalog/CatalogView.tsx	attr	Catalog items
+catalog/CatalogView.tsx	attr	Catalog pages
+catalog/CatalogView.tsx	attr	Name, id, or dependency…
+catalog/CatalogView.tsx	attr	Next page
+catalog/CatalogView.tsx	attr	Previous page
+catalog/CatalogView.tsx	text	Access or usage
+catalog/CatalogView.tsx	text	All items
+catalog/CatalogView.tsx	text	All sections
+catalog/CatalogView.tsx	text	Back to catalog
+catalog/CatalogView.tsx	text	Free
+catalog/CatalogView.tsx	text	Pro
+catalog/CatalogView.tsx	text	Retry catalog
+catalog/CatalogView.tsx	text	Search catalog items
+catalog/CatalogView.tsx	text	Section
+catalog/CatalogView.tsx	text	Upstream
+catalog/CatalogView.tsx	text	Vendored UI library
+catalog/CatalogView.tsx	tpl	${action} border-transparent underline
+catalog/CatalogView.tsx	tpl	${action} justify-self-start
+catalog/CatalogView.tsx	tpl	${field} capitalize
+catalog/ItemPreview.tsx	attr	Could not load file
+catalog/ItemPreview.tsx	attr	Could not load preview
+catalog/ItemPreview.tsx	attr	Inspector mode
+catalog/ItemPreview.tsx	attr	Live preview unavailable
+catalog/ItemPreview.tsx	attr	Loading file…
+catalog/ItemPreview.tsx	attr	Loading preview…
+catalog/ItemPreview.tsx	attr	Maximum preview width
+catalog/ItemPreview.tsx	attr	No source file in the vendor image
+catalog/ItemPreview.tsx	attr	Preview error
+catalog/ItemPreview.tsx	label	CSS
+catalog/ItemPreview.tsx	label	Preview
+catalog/ItemPreview.tsx	label	Source
+catalog/ItemPreview.tsx	text	Copy path
+catalog/ItemPreview.tsx	text	Dependencies:
+catalog/ItemPreview.tsx	text	Docs
+catalog/ItemPreview.tsx	text	Rendering
+catalog/ItemPreview.tsx	text	Retry
+catalog/ItemPreview.tsx	tpl	${availability.reason} Open Source to inspect the code.
+catalog/ItemPreview.tsx	tpl	${control} justify-self-start
+catalog/ItemPreview.tsx	tpl	${library.dir}/${resolved}
+catalog/ItemPreview.tsx	tpl	registry:${dep}
+catalog/PreviewFixtures.tsx	attr	Enable notifications
+catalog/PreviewFixtures.tsx	text	Choose a view
+catalog/PreviewFixtures.tsx	text	Example button
+catalog/PreviewFixtures.tsx	text	Ready
+chat/AgentManifests.tsx	attr	Agent manifests
+chat/AgentManifests.tsx	attr	Herdr agent manifests
+chat/AgentManifests.tsx	text	Check again
+chat/AgentManifests.tsx	text	State
+chat/AgentManifests.tsx	text	Version
+chat/AgentManifests.tsx	text	Warning
+chat/AgentManifests.tsx	tpl	${manifest.agent}:${manifest.source}
+chat/Attach.tsx	attr	Attach a file to this terminal
+chat/Attach.tsx	tpl	${id}-file
+chat/ChatDock.tsx	text	Dictation
+chat/ChatDock.tsx	text	Phiên mới
+chat/ChatDock.tsx	text	Roles and commands
+chat/ChatDock.tsx	text	Terminal peek
+chat/ChatDock.tsx	tpl	${t("dockOpen")} · ⌘J
+chat/CommandMenu.tsx	attr	A per-device setting, off by default: without it an absolute path is read only under your home directory.
+chat/CommandMenu.tsx	attr	File head
+chat/CommandMenu.tsx	attr	Path after @
+chat/CommandMenu.tsx	attr	herdr-core templates
+chat/CommandMenu.tsx	text	Cho phép mọi đường dẫn
+chat/CommandMenu.tsx	text	Insert
+chat/CommandMenu.tsx	text	Read one line
+chat/CommandMenu.tsx	text	Suggestion:
+chat/CommandMenu.tsx	text	Type
+chat/CommandMenu.tsx	text	Use in draft
+chat/CommandMenu.tsx	tpl	Insert ${template.name}
+chat/CommandOutcome.tsx	text	No status yet
+chat/Dictation.tsx	text	Dictation is off on a read-only connection.
+chat/NewSession.tsx	attr	--plan, --effort high, a task…
+chat/NewSession.tsx	attr	Extra arguments
+chat/NewSession.tsx	attr	Model
+chat/NewSession.tsx	attr	Name
+chat/NewSession.tsx	attr	Thư mục
+chat/NewSession.tsx	attr	hc refuses a duplicate live name
+chat/NewSession.tsx	text	Connect to a host before starting a session.
+chat/NewSession.tsx	text	Huỷ
+chat/NewSession.tsx	text	No agent listed
+chat/NewSession.tsx	text	No backend here can start a session: herdr-core is offline, and
+chat/NewSession.tsx	text	Start on
+chat/NewSession.tsx	text	Sẽ chạy
+chat/NewSession.tsx	tpl	${row.source}:${row.kind}
+chat/QuickReplies.tsx	attr	Quick replies, one per line
+chat/QuickReplies.tsx	attr	Reset quick replies to the default set
+chat/QuickReplies.tsx	text	Defaults
+chat/QuickReplies.tsx	text	No quick replies on this device.
+chat/QuickReplies.tsx	text	Save replies
+chat/SessionRef.tsx	attr	Agent session
+chat/SessionRef.tsx	text	Herdr TUI is not connected, and
+chat/SessionRef.tsx	text	Herdr answered
+chat/SessionRef.tsx	text	Mở terminal
+chat/TerminalPeek.tsx	attr	Close peek
+chat/TerminalPeek.tsx	text	Nothing here resizes, focuses or types into the pane.
+chat/TerminalPeek.tsx	text	Peek terminal
+chat/TerminalPeek.tsx	text	Reading the pane…
+chat/TerminalPeek.tsx	text	The pane reported no text for its visible screen.
+chat/TerminalPeek.tsx	tpl	${terminal.label} terminal, read-only
+machines/ConnectionLine.tsx	attr	Connection
+machines/MachineDetail.tsx	attr	herdr-core machines
+machines/MachineDetail.tsx	text	Add SSH machine
+machines/MachineDetail.tsx	text	Connect now
+machines/MachineDetail.tsx	text	Refresh machines
+machines/MachineDetail.tsx	text	Remove
+machines/MachineDetail.tsx	text	Rename
+machines/MachineDetail.tsx	text	Temporary
+machines/MachineDialog.tsx	attr	Default: that core's own default
+machines/MachineDialog.tsx	attr	Default: the target's host
+machines/MachineDialog.tsx	attr	Instead of ssh, e.g. ssh -p 2222 -i key user@ip
+machines/MachineDialog.tsx	attr	New name
+machines/MachineDialog.tsx	attr	Target
+machines/MachineDialog.tsx	attr	Via command
+machines/MachineDialog.tsx	attr	hc session there
+machines/MachineDialog.tsx	attr	user@host[:port] or an ~/.ssh/config Host
+machines/MachineDialog.tsx	text	Add machine
+machines/MachineDialog.tsx	text	Confirm
+machines/MachineDialog.tsx	text	Remove machine
+machines/MachineDialog.tsx	text	Rename machine
+src/App.tsx	attr	Herdview menu
+src/App.tsx	attr	Notifications
+src/App.tsx	attr	Open command palette
+src/App.tsx	attr	Primary view
+src/App.tsx	attr	Resize explorer sidebar
+src/App.tsx	attr	Workspace Explorer
+src/App.tsx	label	Command palette…
+src/App.tsx	label	Diagnostics…
+src/App.tsx	label	Reload / sign in again
+src/App.tsx	label	Sign out
+src/App.tsx	label	Workbench
+src/App.tsx	text	Command
+src/App.tsx	text	No connection notices.
+src/App.tsx	text	Reload / sign in
+src/App.tsx	tpl	Notifications (${notices.length})
+src/App.tsx	tpl	Switch pane · ${primaryTitle}
+terminal/KeyBar.tsx	attr	Arrow pad
+terminal/KeyBar.tsx	attr	Edit key bar
+terminal/KeyBar.tsx	attr	Key bar keys
+terminal/KeyBar.tsx	attr	Key bar order
+terminal/KeyBar.tsx	attr	Terminal keys
+terminal/KeyBar.tsx	text	Reset
+terminal/KeyBar.tsx	tpl	Move ${label} left
+terminal/KeyBar.tsx	tpl	Move ${label} right
+terminal/PaneToolbar.tsx	attr	Keyboard
+terminal/PaneToolbar.tsx	attr	Pane view
+terminal/PaneToolbar.tsx	attr	Re-read pane
+terminal/PaneToolbar.tsx	label	Viewport
+terminal/PaneToolbar.tsx	text	Fold
+terminal/PaneToolbar.tsx	tpl	Wrapped to the screen (${s.grid.cols} columns folded)
+terminal/ReadingTools.tsx	attr	Blinking cursor
+terminal/ReadingTools.tsx	attr	Cursor shape
+terminal/ReadingTools.tsx	attr	Font size
+terminal/ReadingTools.tsx	attr	Font size in pixels
+terminal/ReadingTools.tsx	attr	History lines
+terminal/ReadingTools.tsx	attr	Line height
+terminal/ReadingTools.tsx	attr	Reading tools
+terminal/ReadingTools.tsx	attr	Screen reader
+terminal/ReadingTools.tsx	attr	Terminal font family
+terminal/ReadingTools.tsx	attr	Wrap wide grid
+terminal/ReadingTools.tsx	label	Bar
+terminal/ReadingTools.tsx	label	Block
+terminal/ReadingTools.tsx	label	Original width
+terminal/ReadingTools.tsx	label	Underline
+terminal/ReadingTools.tsx	text	Cursor
+terminal/ReadingTools.tsx	text	Family
+terminal/ReadingTools.tsx	text	Font
+terminal/ReadingTools.tsx	text	History
+terminal/ReadingTools.tsx	text	Wrap
+terminal/TerminalComposer.tsx	attr	/home/me/project or a file path
+terminal/TerminalComposer.tsx	attr	Clipboard request
+terminal/TerminalComposer.tsx	attr	Edit shortcuts
+terminal/TerminalComposer.tsx	attr	Extra terminal keys
+terminal/TerminalComposer.tsx	attr	Input delivery mode
+terminal/TerminalComposer.tsx	attr	Input mode
+terminal/TerminalComposer.tsx	attr	Input settings
+terminal/TerminalComposer.tsx	attr	Insert path
+terminal/TerminalComposer.tsx	attr	Keep the screen awake while typing
+terminal/TerminalComposer.tsx	attr	Keys sent to the pane
+terminal/TerminalComposer.tsx	attr	More terminal keys
+terminal/TerminalComposer.tsx	attr	OSC 52 clipboard
+terminal/TerminalComposer.tsx	attr	Paste without Enter
+terminal/TerminalComposer.tsx	attr	Path to insert
+terminal/TerminalComposer.tsx	attr	Prompt or command
+terminal/TerminalComposer.tsx	attr	Quote selection
+terminal/TerminalComposer.tsx	attr	Recent paths
+terminal/TerminalComposer.tsx	attr	Terminal input
+terminal/TerminalComposer.tsx	attr	Wheel speed
+terminal/TerminalComposer.tsx	label	Shell Text
+terminal/TerminalComposer.tsx	text	Allow
+terminal/TerminalComposer.tsx	text	Clear
+terminal/TerminalComposer.tsx	text	Clipboard from the pane (OSC 52)
+terminal/TerminalComposer.tsx	text	Deny
+terminal/TerminalComposer.tsx	text	Edit shortcuts…
+terminal/TerminalComposer.tsx	text	Program wants to copy to your clipboard:
+terminal/TerminalComposer.tsx	text	Send
+terminal/TerminalComposer.tsx	text	Shortcuts
+terminal/TerminalComposer.tsx	text	Typing
+terminal/TerminalComposer.tsx	tpl	Clear ${label}
+terminal/TerminalComposer.tsx	tpl	Record ${label}
+terminal/TerminalComposer.tsx	tpl	min-w-0 flex-1${secret ? " hv-secret" : ""}
+terminal/TuiTerminalView.tsx	attr	Back to live
+terminal/TuiTerminalView.tsx	attr	Herdr pane terminal
+terminal/TuiTerminalView.tsx	text	Agent waiting — reply in the pane, or use the prompt bar.
+terminal/TuiTerminalView.tsx	text	Reply…
+terminal/UnsentText.tsx	attr	Unsent input
+terminal/UnsentText.tsx	text	Back to draft
+terminal/UnsentText.tsx	text	Discard
+terminal/XtermView.tsx	attr	Copy selection
+terminal/XtermView.tsx	attr	Live stream unavailable
+terminal/XtermView.tsx	text	Reopen stream
+terminal/shared.tsx	label	Backspace
+terminal/shared.tsx	label	Ctrl+C
+terminal/shared.tsx	label	Ctrl+D
+terminal/shared.tsx	label	Ctrl+L
+terminal/shared.tsx	label	Delete
+terminal/shared.tsx	label	End
+terminal/shared.tsx	label	Enter
+terminal/shared.tsx	label	Esc
+terminal/shared.tsx	label	Home
+terminal/shared.tsx	label	PgDn
+terminal/shared.tsx	label	PgUp
+workbench-ops/SplitDividers.tsx	tpl	Split ratio ${Math.round(ratio * 100)} percent
+workbench-ops/SplitDividers.tsx	tpl	s5-divider-${key}
+workbench-ops/StatusBar.tsx	attr	Workbench status
+workbench-ops/StatusBar.tsx	tpl	${waiting} pane(s) waiting for you
+workbench-ops/StatusBar.tsx	tpl	Inventory: hc ${inventory.hc}, tui ${inventory.tui}
+workbench-ops/TabLayout.tsx	attr	Panes of this tab
+workbench-ops/TabStrip.tsx	attr	New tab in this workspace
+workbench-ops/TabStrip.tsx	tpl	${tab.label} · ${tab.paneCount} pane${tab.paneCount === 1 ? "" : "s"}
+workbench-ops/TabStrip.tsx	tpl	Close tab ${tab.label}
+workbench-ops/TabStrip.tsx	tpl	Move tab ${tab.label} left
+workbench-ops/TabStrip.tsx	tpl	Move tab ${tab.label} right
+workbench-ops/TabStrip.tsx	tpl	Tabs of ${workspace?.label ?? "workspace"}
+
+=== i18n EN ===
+app.name	Herdview
+nav.settings	Settings
+settings.title	Settings
+settings.subtitle	Per-device preferences, stored in this browser only
+settings.open	Open settings
+settings.close	Close settings
+settings.back	Back
+settings.search	Search settings
+settings.index	All settings
+section.appearance	Appearance
+section.appearance.desc	Theme, density and interface size
+section.terminal	Terminal
+section.terminal.desc	Text size and line height for panes
+section.alerts	Alerts
+section.alerts.desc	How waiting panes get your attention
+section.keybar	Key bar
+section.keybar.desc	The quick-keys row above the keyboard
+section.machines	Machines
+section.machines.desc	Hosts this browser has connected to
+section.devices	Paired devices
+section.devices.desc	Device credentials saved by this browser
+section.language	Language
+section.language.desc	Interface language
+section.setup	Setup guide
+section.setup.desc	Step-by-step first-run check
+section.data	Data
+section.data.desc	Export, import or reset preferences
+section.about	About
+section.about.desc	Build, links and diagnostics
+theme.label	Theme
+theme.system	System
+theme.light	Light
+theme.dark	Dark
+theme.hint	System follows your operating system.
+density.label	Density
+density.compact	Compact
+density.cozy	Cozy
+density.hint	Compact trims padding in rails and lists.
+terminal.hint	Read by the terminal slices (pref keys s2.*); this page only stores it.
+alerts.waiting	Highlight panes waiting for you
+alerts.sound	Play a short sound
+alerts.hint	Preferences only: the Agents slice reads s4.* when it ships alerts.
+keybar.desc	Keys are configured where the bar is shown.
+keybar.open	Open the Workbench
+machines.desc	One host at a time. Add or change it from the connection dialog.
+machines.open	Open the host connection
+machines.status	Connection
+machines.online	Connected
+machines.offline	Not connected
+agents.empty	No pane is waiting. Agents lists a pane the moment its own status says so.
+agents.row	{pane}, {workspace}, {state}
+agents.open	Open {pane}
+agents.loading	Reading the last snapshot…
+unverified	Unverified
+machines.col.name	Name
+machines.col.status	Status
+machines.col.panes	Panes
+machines.empty	No machine reported.
+machines.ok	Checked again just now.
+machines.connecting	Connecting…
+machines.unreachable	Unreachable
+machines.connected	Connected
+devices.empty	No paired device is saved in this browser.
+devices.gate	Gate
+devices.name	Device
+devices.id	ID
+devices.forget	Forget
+devices.forgotten	Forgotten.
+devices.hint	Only local secrets are removed. The Gate keeps its own record until you revoke it there.
+devices.stranger	A device paired elsewhere would show up here; Gate does not send events about it, so Herdview cannot warn about “It's me / Not me”.
+lang.label	Language
+lang.system	Match the browser
+lang.hint	Applies to Settings and shell messages.
+data.export	Export preferences
+data.import	Import preferences
+data.reset	Reset S8 preferences
+data.imported	Imported {n} preference(s).
+data.invalid	That file is not a Herdview preference export.
+data.prune	No sync server exists yet: use this file to carry settings between devices.
+data.empty	No preference has been stored in this browser yet.
+data.exported	Export ready; the file downloaded.
+palette.import	Import colour palette…
+palette.title	Colour palette
+palette.applied	Palette “{name}” applied.
+palette.invalid	Palette rejected: {reason}
+palette.reset	Reset palette
+palette.hint	JSON with --aui-* colour tokens only; nothing in it is executed.
+setup.title	Setup guide
+setup.desc	These checks read the live session; nothing is sent to a server.
+setup.step.connect	Connect to a host
+setup.step.scope	Know your scope
+setup.step.backend	Find a backend
+setup.step.pane	Open a pane
+setup.done	Done
+setup.pending	Waiting
+setup.failed	Not ready
+setup.skip	Hide the guide
+setup.reopen	Show the guide
+setup.hidden	The guide stays available here.
+setup.act	Interactive: input is allowed for panes that confirm a live stream.
+about.version	Version
+about.copy	Copy
+about.copied	Copied.
+about.build	Build
+about.operator	Remote operator build
+about.web	Local web build
+error.title	Something went wrong
+error.desc	Herdview hit an error while rendering. Your terminals and host connection are unaffected.
+error.detail	Details
+error.retry	Retry
+error.reload	Reload
+shell.reload	Reload
+shell.offline	Offline: showing the last saved shell.
+shell.settings	Settings
+outcome	What the pane reports
+replies	Replies
+attach	Attach a file
+install.title	Install Herdview
+install.desc	Installed, Herdview opens in its own window and keeps the shell for a cold start.
+install.button	Install
+install.ios	On iPhone/iPad: Share ▸ Add to Home Screen, then open it from the home screen.
+install.android	On Android Chrome: menu ▸ Add to Home screen (or Install app).
+install.desktop	In Chrome or Edge: the install button in the address bar, or menu ▸ Install Herdview.
+install.done	Herdview is already installed on this device.
+install.unavailable	This browser cannot offer an install prompt; the steps above still work.

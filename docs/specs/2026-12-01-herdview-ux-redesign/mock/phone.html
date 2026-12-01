@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Herdview — target shell, phone 390</title>
+<style>
+:root{--page:#110f0d;--rail:#161411;--term:#151310;--surface:#1e1b17;--subtle:rgba(245,239,230,.07);--border:#2c2722;--border2:#3f3830;--ink:#f3ece1;--muted:#9e9384;--ph:#6b6258;--primary:#f0a830;--on-primary:#1a1205;--warn:#e8c55c;--warn-soft:rgba(232,197,92,.14);--danger:#ff7b70;--blue:#6cb8d6;--r:8px;--rsm:6px;
+--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow-x:clip;background:var(--page);color:var(--ink);font:12px/1.35 var(--font);-webkit-font-smoothing:antialiased}
+.shell{display:grid;grid-template-rows:44px 28px 36px 1fr auto 44px;height:100vh;width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
+.header{display:flex;align-items:center;gap:8px;padding:0 8px 0 10px;border-bottom:1px solid var(--border);background:var(--rail)}
+.picker{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.picker .t{font-weight:600;font-size:13px;line-height:1.15}.picker .s{color:var(--muted);font-size:11px;line-height:1.15}
+.pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 9px;border:1px solid var(--border2);border-radius:999px;background:var(--surface);font-size:12px}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 3px rgba(240,168,48,.18)}.pill b{font-weight:600}
+.ib{width:32px;height:32px;border-radius:var(--rsm);display:grid;place-items:center;color:var(--muted)}
+.tabs{display:flex;align-items:stretch;border-bottom:1px solid var(--border);background:var(--rail)}
+.tab2{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:var(--muted);position:relative}
+.tab2[aria-selected=true]{color:var(--ink);background:var(--page)}
+.tab2[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--primary)}
+.tab2 i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.g{width:10px;height:10px;border-radius:50%;display:inline-block}.g.idle{border:1.5px solid var(--muted)}.g.wait{background:var(--warn)}
+.tabs .sp{flex:1}.tabs .ib{align-self:center;margin-right:4px}
+.band{display:flex;align-items:center;gap:4px;padding:0 4px 0 10px;border-bottom:1px solid var(--border);background:var(--rail)}
+.crumb{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;flex:1;min-width:0}.crumb b{color:var(--ink);font-weight:600}.crumb i{color:var(--ph);font-style:normal}
+.term{background:var(--term);padding:6px;font:13px/17px var(--mono);color:#d9d2c6;white-space:pre;overflow:hidden;min-height:0}
+.c{color:#6b6258}.g2{color:#93c36b}.y{color:#e8c55c}
+.decision{border-top:1px solid var(--border);background:var(--rail);padding:8px 10px 6px}
+.q{display:flex;gap:8px;align-items:flex-start;font-size:12px}.q .who{font-weight:600}.q .ago{color:var(--ph);font-size:11px;margin-left:auto}
+.q p{margin:2px 0 0;color:var(--muted)}
+.opts{display:flex;gap:6px;margin-top:8px;overflow:hidden;mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.opt{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--border2);background:var(--surface);display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.opt b{color:var(--warn);font-weight:600}
+.opt.more{color:var(--muted)}
+.composer{height:32px;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;border-top:1px solid var(--border);font-size:12px;color:var(--ph)}
+.composer .send{height:24px;padding:0 10px;border-radius:var(--rsm);background:var(--primary);color:var(--on-primary);display:flex;align-items:center;font-weight:600;font-size:12px}
+.keybar{display:flex;align-items:center;gap:6px;padding:0 6px;border-top:1px solid var(--border);background:var(--rail);overflow:hidden;mask-image:linear-gradient(90deg,#000 90%,transparent)}
+.key{height:36px;min-width:36px;padding:0 10px;border-radius:var(--rsm);border:1px solid var(--border2);background:var(--surface);display:grid;place-items:center;font-size:12.5px;color:var(--ink)}
+.key.sticky{margin-left:auto;background:var(--subtle)}
+</style></head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div class="picker"><span class="g idle"></span><div><div class="t">main ▾</div><div class="s">sample-app</div></div></div>
+    <span class="pill"><i></i><b>3</b></span>
+    <span class="ib">⋯</span>
+  </header>
+  <div class="tabs" role="tablist">
+    <div class="tab2" aria-selected="true"><span class="g idle"></span>1 main</div>
+    <div class="tab2" aria-selected="false"><i></i>2 pi-worker</div>
+    <span class="sp"></span><span class="ib">＋</span>
+  </div>
+  <div class="band"><div class="crumb">sample-app <i>›</i> Tab 1 <i>›</i> <b>main</b></div><span class="ib">Aa</span><span class="ib">⌕</span><span class="ib">⋯</span></div>
+  <div class="term"><span class="y">❯</span> npm test
+<span class="c">on branch main</span>
+$ git status
+running 318 tests
+ok  1 - envelope round-trips
+ok  2 - the pump flushes at once
+ok  3 - a pane is a terminal
+ok  4 - scope stays read
+ok  5 - attach budget
+ok  6 - roster trust
+ok  7 - the draft survives a view switch
+<span class="c"># tests 318</span>
+<span class="g2"># pass 318</span>
+<span class="c"># fail 0</span>
+
+<span class="y">❯</span> <span style="display:inline-block;width:8px;height:15px;background:#f3ece1;vertical-align:-2px"></span></div>
+  <section class="decision" aria-label="pi-worker đang chờ">
+    <div class="q"><span class="g wait"></span><span class="who">pi-worker đang chờ</span><span class="ago">4 phút</span></div>
+    <p>What should I do with the failing test?</p>
+    <div class="opts"><span class="opt"><b>1</b> Run it again</span><span class="opt"><b>2</b> Read the log</span><span class="opt"><b>3</b> Explain…</span><span class="opt more">Mở phiên</span></div>
+  </section>
+  <div class="composer"><span style="flex:1">Trả lời pi-worker…</span><span class="send">Gửi</span></div>
+  <div class="keybar"><span class="key">Esc</span><span class="key">Tab</span><span class="key">Ctrl</span><span class="key">←</span><span class="key">↑</span><span class="key">↓</span><span class="key">→</span><span class="key">PgUp</span><span class="key sticky">Enter</span></div>
+</div>
+</body></html>

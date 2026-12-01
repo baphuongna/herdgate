@@ -1,0 +1,440 @@
+{
+  "phone:F1:pickerOpened": true,
+  "phone:F1:afterSelect": {
+    "banner": true,
+    "dock": "Waiting yes",
+    "tabs": "● 1 2 pi 2"
+  },
+  "phone:F1:sheet": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740
+  },
+  "phone:F1:afterChip": {
+    "composer": [
+      {
+        "label": "Terminal input",
+        "value": ""
+      },
+      {
+        "label": "Prompt or command",
+        "value": "yes"
+      }
+    ],
+    "dock": "Waiting yes Reply to pi-worker What the pane reports Waiting waiting 1s From the"
+  },
+  "phone:F1": {
+    "taps": 5,
+    "steps": [
+      "picker",
+      "pi-worker",
+      "dock row",
+      "chip yes",
+      "Send"
+    ],
+    "ms": 3399,
+    "writes": {}
+  },
+  "phone:F2": {
+    "taps": 2,
+    "ms": 1599,
+    "now": "pane 2 sample-app Needs you · 3"
+  },
+  "phone:F8": {
+    "taps": 3,
+    "ms": 973,
+    "bar": {
+      "count": "1/9",
+      "input": null
+    }
+  },
+  "phone:F4:paletteMatches": [
+    "Go to Machines · hosts and connection"
+  ],
+  "phone:F4": {
+    "via": "palette",
+    "taps": 5,
+    "ms": 2786,
+    "view": "Machines One host is connected at a time. Saved hosts show what this browser las"
+  },
+  "phone:F6:plus": null,
+  "phone:F6": {
+    "taps": 2,
+    "steps": [
+      "menu",
+      "explorer"
+    ],
+    "ms": 1066,
+    "writes": {
+      "pane.read": 15
+    }
+  },
+  "phone:settings-inventory:error": "TypeError: can't access property \"querySelectorAll\", layer is null",
+  "phone:palette": {
+    "count": 53,
+    "lines": [
+      "Command palette",
+      "Current pane",
+      "pane 2",
+      "Local host · 127.0.0.1:46353 · sample-app · 1 · wR:p2 · /home/demo/projects/app-2",
+      "tui",
+      "Needs you",
+      "pi-worker",
+      "Local host · 127.0.0.1:46353 · sample-app · pi · wR:p3 · /home/demo/projects/app-3",
+      "tui",
+      "pane 9",
+      "Local host · 127.0.0.1:46353 · sandbox · 1 · w2:p9 · /home/demo/projects/app-9",
+      "tui",
+      "hc target",
+      "Local host · 127.0.0.1:46353 · Build · hc-target",
+      "hc",
+      "Panes",
+      "pane 1",
+      "Local host · 127.0.0.1:46353 · sample-app · 1 · wR:p1 · /home/demo/projects/app-1",
+      "tui",
+      "pane 4",
+      "Local host · 127.0.0.1:46353 · sample-app · pi · wR:p4 · /home/demo/projects/app-4",
+      "tui",
+      "pane 5",
+      "Local host · 127.0.0.1:46353 · source · 1 · w8:p5 · /home/demo/projects/app-5",
+      "tui",
+      "pane 6",
+      "Local host · 127.0.0.1:46353 · source · 1 · w8:p6 · /home/demo/projects/app-6",
+      "tui",
+      "pane 7",
+      "Local host · 127.0.0.1:46353 · source · 2 · w8:p7 · /home/demo/projects/app-7",
+      "tui",
+      "pane 8",
+      "Local host · 127.0.0.1:46353 · sandbox · 1 · w2:p8 · /home/demo/projects/app-8",
+      "tui",
+      "pane 10",
+      "Local host · 127.0.0.1:46353 · sandbox · 2 · w2:p10 · /home/demo/projects/app-10",
+      "tui",
+      "pane 11",
+      "Local host · 127.0.0.1:46353 · sandbox · 2 · w2:p11 · /home/demo/projects/app-11",
+      "tui",
+      "Hosts",
+      "Local host · 127.0.0.1:46353",
+      "local bridge",
+      "Connected",
+      "Navigation",
+      "Go to Workbench",
+      "Go to Agents · Needs you",
+      "Go to Machines · hosts and connection",
+      "Open workspace explorer…",
+      "Actions",
+      "New terminal or workspace…",
+      "Refresh backends",
+      "Open diagnostics…"
+    ]
+  },
+  "phone:terminalActions": [
+    {
+      "t": "Copy terminal ID wR:p2",
+      "disabled": false,
+      "x": 169,
+      "y": 124,
+      "w": 205,
+      "h": 49
+    },
+    {
+      "t": "Copy working directory /home/demo/projects/app-2",
+      "disabled": false,
+      "x": 169,
+      "y": 174,
+      "w": 205,
+      "h": 49
+    },
+    {
+      "t": "Refresh snapshot",
+      "disabled": false,
+      "x": 169,
+      "y": 234,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Rename terminal…",
+      "disabled": false,
+      "x": 169,
+      "y": 267,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Zoom this pane",
+      "disabled": false,
+      "x": 169,
+      "y": 300,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Mute alerts on this device",
+      "disabled": false,
+      "x": 169,
+      "y": 333,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Lock this pane",
+      "disabled": false,
+      "x": 169,
+      "y": 366,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Split Herdr pane right",
+      "disabled": false,
+      "x": 169,
+      "y": 409,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Split Herdr pane down",
+      "disabled": false,
+      "x": 169,
+      "y": 442,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Close pane",
+      "disabled": false,
+      "x": 169,
+      "y": 485,
+      "w": 205,
+      "h": 32
+    }
+  ],
+  "desktop:F1:afterSelect": {
+    "banner": true,
+    "dock": "Ready Nothing is waiting on this pane.",
+    "tabs": "● 1 2 pi 2"
+  },
+  "desktop:F1:sheet": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900
+  },
+  "desktop:F1:afterChip": {
+    "composer": [
+      {
+        "label": "Terminal input",
+        "value": ""
+      },
+      {
+        "label": "Terminal input",
+        "value": ""
+      }
+    ],
+    "dock": "Ready yes Reply to pane 1 What the pane reports Ready ready 1s From the pane's r"
+  },
+  "desktop:F1": {
+    "taps": 3,
+    "steps": [
+      "explorer row pi-worker",
+      "dock row",
+      "chip yes"
+    ],
+    "ms": 2116,
+    "writes": {}
+  },
+  "desktop:F2": {
+    "taps": 1,
+    "ms": 604,
+    "now": "Herdview Workbench Agents online Interactive tui hc Needs yo"
+  },
+  "desktop:F8-find:error": "SyntaxError: Document.querySelectorAll: '[object Object]' is not a valid selector",
+  "desktop:settings": {
+    "sections": [
+      "appearance",
+      "terminal",
+      "alerts",
+      "keybar",
+      "machines",
+      "devices",
+      "language",
+      "setup",
+      "data",
+      "about"
+    ],
+    "idx": [],
+    "controls": 1,
+    "under44": 1,
+    "small": [
+      "Search settings"
+    ],
+    "words": 145,
+    "text": "Settings Per-device preferences, stored in this browser only Search settings All settings Appearance Theme, density and interface size Terminal Text size and line height for panes Alerts How waiting panes get your attention Key bar The quick-keys row above the keyboard Machines Hosts this browser has connected to Paired devices Device credentials saved by this browser Language Interface language Setup guide Step-by-step first-run check Data Export, import or reset preferences About Build, links and diagnostics Esc Close settings All settings 10 settings Appearance Theme, density and interface "
+  },
+  "desktop:palette": {
+    "count": 77,
+    "lines": [
+      "Command palette",
+      "Current pane",
+      "pane 1",
+      "Local host · 127.0.0.1:46353 · sample-app · 1 · wR:p1 · /home/demo/projects/app-1",
+      "tui",
+      "Needs you",
+      "pi-worker",
+      "Local host · 127.0.0.1:46353 · sample-app · pi · wR:p3 · /home/demo/projects/app-3",
+      "tui",
+      "pane 9",
+      "Local host · 127.0.0.1:46353 · sandbox · 1 · w2:p9 · /home/demo/projects/app-9",
+      "tui",
+      "hc target",
+      "Local host · 127.0.0.1:46353 · Build · hc-target",
+      "hc",
+      "Panes",
+      "pane 2",
+      "Local host · 127.0.0.1:46353 · sample-app · 1 · wR:p2 · /home/demo/projects/app-2",
+      "tui",
+      "pane 4",
+      "Local host · 127.0.0.1:46353 · sample-app · pi · wR:p4 · /home/demo/projects/app-4",
+      "tui",
+      "pane 5",
+      "Local host · 127.0.0.1:46353 · source · 1 · w8:p5 · /home/demo/projects/app-5",
+      "tui",
+      "pane 6",
+      "Local host · 127.0.0.1:46353 · source · 1 · w8:p6 · /home/demo/projects/app-6",
+      "tui",
+      "pane 7",
+      "Local host · 127.0.0.1:46353 · source · 2 · w8:p7 · /home/demo/projects/app-7",
+      "tui",
+      "pane 8",
+      "Local host · 127.0.0.1:46353 · sandbox · 1 · w2:p8 · /home/demo/projects/app-8",
+      "tui",
+      "pane 10",
+      "Local host · 127.0.0.1:46353 · sandbox · 2 · w2:p10 · /home/demo/projects/app-10",
+      "tui",
+      "pane 11",
+      "Local host · 127.0.0.1:46353 · sandbox · 2 · w2:p11 · /home/demo/projects/app-11",
+      "tui",
+      "Hosts",
+      "Local host · 127.0.0.1:46353",
+      "local bridge",
+      "Connected",
+      "Navigation",
+      "Go to Workbench",
+      "Go to Agents · Needs you",
+      "Go to Machines · hosts and connection",
+      "Toggle Explorer sidebar",
+      "Actions",
+      "New terminal or workspace…",
+      "Refresh backends",
+      "Open diagnostics…",
+      "Side by side",
+      "Split with pane 2",
+      "tui · wR:p2",
+      "Split with pi-worker",
+      "tui · wR:p3",
+      "Split with pane 4",
+      "tui · wR:p4",
+      "Split with pane 5",
+      "tui · w8:p5",
+      "Split with pane 6",
+      "tui · w8:p6",
+      "Split with pane 7",
+      "tui · w8:p7",
+      "Split with pane 8",
+      "tui · w2:p8",
+      "Split with pane 9",
+      "tui · w2:p9",
+      "Split with pane 10",
+      "tui · w2:p10",
+      "Split with pane 11",
+      "tui · w2:p11",
+      "Split with hc target",
+      "hc · hc-target",
+      "↑ ↓ navigate · Enter select · Esc close"
+    ]
+  },
+  "desktop:terminalActions": [
+    {
+      "t": "Copy terminal ID wR:p1",
+      "disabled": false,
+      "x": 1219,
+      "y": 124,
+      "w": 205,
+      "h": 49
+    },
+    {
+      "t": "Copy working directory /home/demo/projects/app-1",
+      "disabled": false,
+      "x": 1219,
+      "y": 174,
+      "w": 205,
+      "h": 49
+    },
+    {
+      "t": "Refresh snapshot",
+      "disabled": false,
+      "x": 1219,
+      "y": 234,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Rename terminal…",
+      "disabled": false,
+      "x": 1219,
+      "y": 267,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Zoom this pane",
+      "disabled": false,
+      "x": 1219,
+      "y": 300,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Mute alerts on this device",
+      "disabled": false,
+      "x": 1219,
+      "y": 333,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Lock this pane",
+      "disabled": false,
+      "x": 1219,
+      "y": 366,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Split Herdr pane right",
+      "disabled": false,
+      "x": 1219,
+      "y": 409,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Split Herdr pane down",
+      "disabled": false,
+      "x": 1219,
+      "y": 442,
+      "w": 205,
+      "h": 32
+    },
+    {
+      "t": "Close pane",
+      "disabled": false,
+      "x": 1219,
+      "y": 485,
+      "w": 205,
+      "h": 32
+    }
+  ]
+}
