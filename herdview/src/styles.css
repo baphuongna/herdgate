@@ -60,6 +60,76 @@
 
   --aui-font: "Inter", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --aui-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /*
+   * UX1 foundation tokens (SDD 2026-12-01 §2.8/§3.4/§3.5). Sizes are theme-independent (declared
+   * once here); the two colours below are the dark side — themes.css carries the light pair.
+   * UX1 only declares them: nothing reads a --hv-* token yet, so no rendered pixel changes here.
+   */
+  /* frame header/footer band height — reads: shell frame (§3.4) */
+  --hv-frame: 44px;
+  /* tab strip height — reads: workbench tab strip (§3.4) */
+  --hv-tabs: 28px;
+  /* status line height (collapsible) — reads: status bar (§3.4) */
+  --hv-status: 22px;
+  /* keybar height (hideable) — reads: terminal keybar (§3.4) */
+  --hv-keybar: 44px;
+  /* composer rest height (grows to 96 at 3 lines) — reads: chat composer (§3.4) */
+  --hv-composer: 32px;
+  /* explorer row, desktop comfy — reads: pane tree rows (§3.4) */
+  --hv-row: 26px;
+  /* explorer row, phone/compact touch — reads: pane tree rows (§3.4) */
+  --hv-row-touch: 40px;
+  /* text floor G75: nothing readable renders under 11 px — reads: every text style */
+  --hv-text-micro: 11px;
+  /* quiet labels, chips, badges — reads: label rows (§3.4) */
+  --hv-text-label: 11.5px;
+  /* secondary text — reads: supporting copy (§3.4) */
+  --hv-text-sm: 12.5px;
+  /* body text and the terminal pane's default — reads: body copy, s2.fontSize default (§3.4) */
+  --hv-text-md: 13px;
+  /* section headings — reads: headings (§3.4) */
+  --hv-text-lg: 15px;
+  /* spacing scale G24b, only 2/4/8/12/16/24/40 — reads: all paddings/gaps/margins */
+  --hv-space-3xs: 2px;
+  --hv-space-2xs: 4px;
+  --hv-space-xs: 8px;
+  --hv-space-sm: 12px;
+  --hv-space-md: 16px;
+  --hv-space-lg: 24px;
+  --hv-space-xl: 40px;
+  /* stacking: page content — reads: static layout (§3.3) */
+  --hv-z-base: 1;
+  /* stacking: raised cards, hovered rows — reads: raised surfaces (§3.3) */
+  --hv-z-raised: 10;
+  /* stacking: dropdowns, palette — reads: dropdown layers (§3.3) */
+  --hv-z-dropdown: 100;
+  /* stacking: sticky bars — reads: sticky headers (§3.3) */
+  --hv-z-sticky: 200;
+  /* stacking: one modal at a time — reads: modal layers (§3.3) */
+  --hv-z-modal: 400;
+  /* stacking: toasts above a modal — reads: toast layer (§3.6) */
+  --hv-z-toast: 500;
+  /* stacking: tooltips, always topmost — reads: tooltip layer (§3.3) */
+  --hv-z-tooltip: 600;
+
+  /* the two colours §3.5 adds; declared here (dark), consumed by a later slice, not this one */
+  /* text on a `--aui-*-soft` fill — reads: soft signal chips (§3.5; 4.22:1 before) */
+  --aui-signal-on: oklch(89% 0.13 82);
+  /* modal backdrop — reads: overlay backdrops (§3.5; replaces fixed --aui-overlay 0.65 later) */
+  --aui-scrim: oklch(10% 0.01 250 / 0.6);
+}
+
+/*
+ * Focus ring recipe (SDD §2.8) — one recipe for every slice; UX1 records it, UX2+ apply it:
+ * `outline: 2px solid var(--aui-focus); outline-offset: 2px`, controls inside a row inset it
+ * (`outline-offset: -2px`), and the ring never animates (G15).
+ */
+
+/* G75 11 px text floor: the vendored Kbd caps its key labels at 10.5 px; the catalog is read-only,
+ * so the floor is raised here, app-side. `[data-size="md"]` (12 px) stays more specific and wins. */
+.ui-kbdc {
+  font-size: var(--hv-text-micro);
 }
 
 html,

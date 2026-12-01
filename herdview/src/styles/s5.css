@@ -181,7 +181,8 @@
 /* Rows the device marked (D02 pinned, D16 background) without touching the tree component. */
 .hv-s5-row-badge {
   margin-left: 0.25rem;
-  font-size: 10px;
+  /* G75 floor: was 10px (UX1 static scan; renders on D02/D16-marked tree rows) */
+  font-size: var(--hv-text-micro);
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--aui-muted);
@@ -222,7 +223,8 @@
   border-radius: var(--aui-radius-sm);
   background: var(--aui-surface);
   padding: 0.05rem 0.35rem;
-  font-size: 10px;
+  /* G75 floor: was 10px (UX1 static scan; renders while a row is being dragged) */
+  font-size: var(--hv-text-micro);
   color: var(--aui-ink);
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
 }
@@ -306,7 +308,8 @@
 
 .hv-s5-peek-note {
   margin: 0.15rem 0 0;
-  font-size: 10.5px;
+  /* G75 floor: was 10.5px (UX1 static scan; renders under the peek preview) */
+  font-size: var(--hv-text-micro);
   line-height: 1.35;
   color: var(--aui-muted);
 }

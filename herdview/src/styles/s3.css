@@ -222,7 +222,8 @@
   background: none;
   color: var(--aui-muted);
   font: inherit;
-  font-size: 0.68rem;
+  /* G75 floor: was 0.68rem ≈ 10.88px (UX1 static scan; chip renders in the connect dialogs) */
+  font-size: var(--hv-text-micro);
   padding: 1px 6px;
   cursor: pointer;
 }

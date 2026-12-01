@@ -60,7 +60,8 @@
   border-radius: 999px;
   color: var(--aui-muted);
   display: inline-flex;
-  font-size: 10.5px;
+  /* G75 floor: was 10.5px (UX1 measured 265 leaves, this chip among the sub-11 ones) */
+  font-size: var(--hv-text-micro);
   letter-spacing: 0.02em;
   padding: 0.05rem 0.4rem;
   text-transform: uppercase;
