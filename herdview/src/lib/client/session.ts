@@ -25,6 +25,7 @@ import {
 } from "../model.ts";
 import { openTransport, type Transport, type TransportHandlers, type TransportStatus } from "./transport.ts";
 import { addMachineParams, machineParams, renameMachineParams } from "./s6-machines-rpc.ts";
+import { PUT_CHUNK_BYTES } from "./s7-attach.ts";
 import { paneReadsFor } from "./workbench-reads.ts";
 
 export interface AttachHandlers {
@@ -1062,6 +1063,73 @@ export class Session {
     const paneId = typeof root?.["pane_id"] === "string" ? root["pane_id"] as string : undefined;
     if (generation === this.#generation && paneId && this.terminal(`tui:${paneId}`)) this.select(`tui:${paneId}`);
     else if (generation === this.#generation && workspaceId) this.#log(`worktree created (${workspaceId})`);
+  }
+
+  // ---- S7b: the five methods the operator decision of 01/12 allows (F16/F17/F26 and the write dialogs) ----
+
+  /**
+   * F16: one `file.read`. A read needs no scope, but the operator endpoint's own list and the caller's
+   * path rule decide what is asked; `cwd` is the pane's directory so a relative path means what it
+   * means in that pane. `limit` is normally 1 (a lookup) or the caller's head-of-file read.
+   */
+  async readFile(path: string, options: { cwd?: string | null; offset?: number; limit?: number } = {}): Promise<unknown> {
+    const cwd = options.cwd?.trim();
+    return this.rpc("hc", "file.read", {
+      path,
+      ...(cwd ? { cwd } : {}),
+      ...(options.offset !== undefined ? { offset: Math.max(1, Math.floor(options.offset)) } : {}),
+      ...(options.limit !== undefined ? { limit: Math.max(0, Math.floor(options.limit)) } : {}),
+    });
+  }
+
+  /** F16's write side: only reachable from a dialog that showed the contents and was confirmed. */
+  async writeFile(path: string, text: string, options: { cwd?: string | null } = {}): Promise<unknown> {
+    if (!this.canAct) throw new Error("Writing a file needs an interactive host connection with a current inventory.");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "file.write", {
+      path,
+      data: encodeBase64(new TextEncoder().encode(text)),
+      ...(options.cwd?.trim() ? { cwd: options.cwd.trim() } : {}),
+    });
+    if (generation === this.#generation) this.#log(`file.write ${path}`);
+    return result;
+  }
+
+  /** F16's edit side: `edits` are `{old, new}` pairs, all made or none (hc `file.edit`). */
+  async editFile(path: string, edits: ReadonlyArray<{ old: string; new: string }>, options: { cwd?: string | null } = {}): Promise<unknown> {
+    if (!this.canAct) throw new Error("Editing a file needs an interactive host connection with a current inventory.");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "file.edit", {
+      path,
+      edits: edits.map((edit) => ({ old: edit.old, new: edit.new })),
+      ...(options.cwd?.trim() ? { cwd: options.cwd.trim() } : {}),
+    });
+    if (generation === this.#generation) this.#log(`file.edit ${path}`);
+    return result;
+  }
+
+  /** F16: herdr-core's own role/command templates (`{templates: TemplateInfo[]}`). */
+  async listTemplates(): Promise<unknown> {
+    return this.rpc("hc", "templates.list");
+  }
+
+  /**
+   * F17: put one file beside a live terminal. `data` is base64 of the whole file and one frame carries
+   * `PUT_CHUNK_BYTES` raw bytes at most; `s7-attach.ts` plans the frames and refuses a file that does not
+   * fit in one, because `terminal.put` has no append and no offset. Nothing is typed: the answer's
+   * `path` is what a caller inserts into a draft.
+   */
+  async putTerminal(terminal: Terminal, file: { name: string; bytes: Uint8Array }): Promise<unknown> {
+    if (terminal.backend !== "hc") throw new Error("terminal.put is herdr-core's; a Herdr TUI pane has no such method.");
+    if (!this.canAct) throw new Error("Attaching needs an interactive host connection with a current inventory.");
+    if (file.bytes.byteLength === 0) throw new Error("The file is empty; there is nothing to put beside the terminal.");
+    if (file.bytes.byteLength > PUT_CHUNK_BYTES) {
+      throw new Error(`One terminal.put frame carries ${PUT_CHUNK_BYTES} raw bytes; ${file.name} is ${file.bytes.byteLength}. The method has no append, so one file cannot be sent in parts.`);
+    }
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "terminal.put", { terminal: terminal.id, name: file.name, data: encodeBase64(file.bytes) });
+    if (generation === this.#generation) this.#log(`terminal.put ${file.name} (${file.bytes.byteLength} bytes)`);
+    return result;
   }
 }
 

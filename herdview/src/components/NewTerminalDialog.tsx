@@ -7,6 +7,7 @@ import "@confluence/components/dialog/index.css";
 import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
 import { creationTargets, opAvailable, type CreationTarget } from "@/components/workbench/availability";
+import { NewSessionDialog } from "@/components/chat/NewSession";
 import { folderChoices, PREFS, pushRecent, readList, writeList } from "@/components/workbench/s5Prefs";
 import { DEFAULT_BACKEND_KEY, readDefaultBackend, type DefaultBackend } from "@/lib/client/machines";
 import { getPref } from "@/lib/client/prefs";
@@ -40,6 +41,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
   const { hello, status, machines, workspaces, terminals, metaByKey } = state;
   const [draft, setDraft] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [wizard, setWizard] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const baseTargets = creationTargets(state, workspaces.length);
@@ -138,6 +140,8 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>Cancel</Button>
+          {/* S7b (F26): the agent wizard, beside the plain shell creation it builds on. */}
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => { dismiss(); setWizard(true); }}>Agent…</Button>
           <Button variant="primary" size="sm" loading={busy} disabled={busy || unavailable !== null} icon={<Plus size={14} />} onClick={() => void submit()}>
             {busy ? "Creating…" : "Create"}
           </Button>
@@ -227,6 +231,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated }: {
         {unavailable && <p role="status" className="text-xs text-(--aui-muted)">{unavailable}</p>}
         {error && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{error}</p>}
       </div>
+      <NewSessionDialog open={wizard} onOpenChange={setWizard} onCreated={onCreated} />
     </Dialog>
   );
 }

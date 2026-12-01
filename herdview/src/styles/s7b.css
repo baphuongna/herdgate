@@ -1,0 +1,174 @@
+/*
+ * Slice S7b: the composer's advanced rows — attach (F17), the role menu and @ mention (F16), the new-session
+ * wizard (F26) and the agent-session pointer (F06). Only classes used by src/components/chat/{Attach,
+ * CommandMenu,NewSession,SessionRef}.tsx; every colour is a token src/styles.css already defines, so the
+ * panels follow the theme and add none of their own.
+ */
+
+/* ---- F17: attach ---- */
+
+.hv-s7b-attach {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+
+/* The input is the file picker's real control; the button beside it is what a person presses. */
+.hv-s7b-attach__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.hv-s7b-attach__note {
+  flex-basis: 100%;
+}
+
+/* ---- F16: roles and the @ mention ---- */
+
+.hv-s7b-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s7b-list__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  padding: 0.4rem 0.5rem;
+}
+
+.hv-s7b-list__item[data-usable] {
+  border-style: dashed;
+}
+
+.hv-s7b-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.hv-s7b-list__head code,
+.hv-s7b-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.hv-s7b-mention {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.hv-s7b-mention__path {
+  min-width: 8ch;
+  flex: 1 1 12ch;
+  max-width: 40ch;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  padding: 0.15rem 0.4rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--aui-ink);
+}
+
+.hv-s7b-mention[data-state="outside"] .hv-s7b-mention__path,
+.hv-s7b-mention[data-state="traversal"] .hv-s7b-mention__path {
+  border-color: var(--aui-warning);
+}
+
+.hv-s7b-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 11px;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s7b-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  padding: 0.35rem 0.5rem;
+}
+
+.hv-s7b-preview__text {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--aui-ink);
+}
+
+/* ---- F26: the new-session wizard and F06's pointer ---- */
+
+.hv-s7b-command {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  border-left: 2px solid var(--aui-primary);
+  background: var(--aui-subtle);
+  padding: 0.35rem 0.5rem;
+}
+
+.hv-s7b-command code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--aui-ink);
+}
+
+.hv-s7b-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.hv-s7b-kv dt {
+  color: var(--aui-muted);
+}
+
+.hv-s7b-kv dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.hv-s7b-kv code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .hv-s7b-mention__path {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

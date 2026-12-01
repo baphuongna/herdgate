@@ -435,3 +435,29 @@ test("S5 repository grouping: workspaces file under the repo worktree.list names
   assert.deepEqual(groupByRepository(tree, []).map((node) => node.id), ["ws:w1", "ws:w2", "ws:w3", "hc"]);
   assert.deepEqual(groupByRepository(tree, worktreesFrom({ worktrees: [] })).map((node) => node.id), ["ws:w1", "ws:w2", "ws:w3", "hc"]);
 });
+
+// ---- S7b: the composer's five herdr-core methods in the same gate ----
+
+test("S7b gate: file and template methods are herdr-core's, and the three writes still need act", () => {
+  const live = host(true, true);
+  // Two reads: an online hc is enough, and neither needs `act`.
+  assert.equal(opAvailable(live, "file.read", false, "hc"), "ok", "reading a file is a read");
+  assert.equal(opAvailable(live, "templates.list", false, "hc"), "ok");
+  // Three writes: `act` and a current inventory, like every other write in this gate.
+  for (const op of ["terminal.put", "file.write", "file.edit"] as const) {
+    assert.equal(WORKBENCH_OPS[op].write, true, `${op} changes something on the host`);
+    assert.match((opAvailable(host(true, true, "read"), op, true, "hc") as { reason: string }).reason, /read only/);
+    assert.match((opAvailable(live, op, false, "hc") as { reason: string }).reason, /inventory is current/);
+    assert.equal(opAvailable(live, op, true, "hc"), "ok");
+  }
+  // They are not Herdr TUI methods (herdr 0.9.5, protocol 22), so a tui pane is never offered one.
+  for (const op of ["file.read", "templates.list", "terminal.put", "file.write", "file.edit"] as const) {
+    assert.equal(WORKBENCH_OPS[op].backend, "hc");
+    assert.match((opAvailable(live, op, true, "tui") as { reason: string }).reason, /herdr-core only/);
+  }
+  // F26's `agent.start` is Herdr's own write, and it is on the tui side with the rest of the layout ops.
+  assert.equal(WORKBENCH_OPS["agent.start"].backend, "tui");
+  assert.equal(WORKBENCH_OPS["agent.start"].method, "agent.start");
+  assert.match((opAvailable(live, "agent.start", false, "tui") as { reason: string }).reason, /inventory is current/);
+  assert.match((opAvailable(live, "agent.start", true, "hc") as { reason: string }).reason, /Herdr TUI only/);
+});

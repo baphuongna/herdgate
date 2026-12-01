@@ -126,6 +126,19 @@ test("classify reads the allow-lists per backend", () => {
   assert.equal(classify("tui", "terminal.list"), "unknown"); // nor the other way around
   assert.equal(classify("hc", "doc.delete"), "unknown"); // no such method
   assert.equal(classify("tui", "pane.bogus"), "unknown");
+  // S7b (operator decision 01/12): the composer's five herdr-core methods, each on the side that
+  // matches what it does to the host — reads observe, writes change.
+  assert.equal(classify("hc", "templates.list"), "read");
+  assert.equal(classify("hc", "file.read"), "read");
+  assert.equal(classify("hc", "terminal.put"), "write");
+  assert.equal(classify("hc", "file.write"), "write");
+  assert.equal(classify("hc", "file.edit"), "write");
+  // None of them exists on the Herdr TUI socket API (herdr 0.9.5, protocol 22).
+  for (const method of ["templates.list", "file.read", "terminal.put", "file.write", "file.edit"]) {
+    assert.equal(classify("tui", method), "unknown", `${method} is not a tui method`);
+  }
+  // machine.exec stays a write and stays out of the operator (its own test proves the refusal).
+  assert.equal(classify("hc", "machine.exec"), "write");
 });
 
 test("isBackend knows the two backends", () => {
