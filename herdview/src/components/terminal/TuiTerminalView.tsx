@@ -1,5 +1,5 @@
 /* tui: the pane's own screen on xterm.js as a mirror of Herdr (no live stream in 0.9.5), with find and jump to bottom. */
-import { TerminalComposer } from "./TerminalComposer";
+import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, Bot, Check, Copy, Keyboard, RefreshCw, Search } from "lucide-react";
@@ -97,6 +97,21 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
   interactiveRef.current = interactive;
   const blocked = terminal.status?.state === "blocked";
+  // B05: the toolbar's Keyboard button opens whatever takes the keys in this device's mode — the
+  // mirror in `direct`, the composer's draft when the device types on the input line. Opening the
+  // draft also unhides the prompt bar, and the token re-runs the focus once the bar has mounted.
+  const composer = useRef<ComposerHandle | null>(null);
+  const [draftFocus, setDraftFocus] = useState(0);
+  useEffect(() => {
+    if (draftFocus && showComposer) composer.current?.focusDraft();
+  }, [draftFocus, showComposer]);
+  const openKeyboard = (): void => {
+    if (interactive) term.current?.focus();
+    else {
+      setShowComposer(true);
+      setDraftFocus((n) => n + 1);
+    }
+  };
 
   useLayoutEffect(() => {
     const container = ref.current;
@@ -349,7 +364,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
           <Tooltip content="Read the pane again now">
             <IconButton size="sm" label="Re-read pane" icon={<RefreshCw className="size-3.5" aria-hidden="true" />} disabled={!canRead} onClick={() => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1))} />
           </Tooltip>
-          <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!interactive || !mounted} onClick={() => term.current?.focus()} />
+          <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!mounted || mode !== "viewport" || !canAct} onClick={openKeyboard} />
           <Button size="sm" variant="ghost" onClick={() => setShowComposer((v) => !v)}>
             {showComposer ? "Hide bar" : "Prompt bar"}
           </Button>
@@ -383,9 +398,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         )}
       </div>
 
-      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && mounted} drafts={drafts}
+      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && mounted} drafts={drafts} ref={composer}
         onFocusTerminal={() => term.current?.focus()}
         getSelection={() => term.current?.getSelection() ?? ""}
+        hasSelection={selection === "selected"}
         enqueue={(item) => queue.current?.enqueue(item) ?? Promise.reject(new Error("Terminal input is closed"))} />}
     </div>
   );

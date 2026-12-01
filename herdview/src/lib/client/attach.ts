@@ -37,18 +37,22 @@ function followWheelSpeed(term: Xterm): () => void {
 /**
  * B11: copy what is selected when the drag that selected it is let go, when this device asks for
  * that (`copyOnSelect`: a touch screen yes, a mouse only through Ctrl+C or the copy button). Both
- * panes own their own selection, so both call this with the terminal they draw in. Ctrl+C (⌘C on
+ * panes own their own selection, so both call this with the terminal they draw in. Copying is a
+ * local gesture — it needs a selection and nothing else: not the right to type into the pane, not
+ * an interactive scope, and it never sends a byte to the backend in any scope. Ctrl+C (⌘C on
  * macOS) copies the selection too — but only when there is one: with no selection the key is the
  * program's own interrupt, exactly as a real terminal sends it.
  */
-function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
-  const touch = matchMediaTouch();
+function copyOnRelease(term: Xterm): () => void {
   const released = (event: PointerEvent): void => {
+    // The device decides at the moment of the gesture (a hybrid device can switch its primary
+    // pointer), so read it live rather than once at mount.
+    const touch = matchMediaTouch();
     if (!copyOnSelect(touch)) return;
     // A touch drag selects in xterm; a mouse drag also selects, so only take the gesture the device wants.
     if (event.pointerType === "mouse" && touch) return;
     if (event.pointerType === "touch" && !touch) return;
-    if (!isActive() || !term.hasSelection()) return;
+    if (!term.hasSelection()) return;
     const text = term.getSelection();
     if (text) void writeClipboard(text).catch(() => undefined);
   };
@@ -56,7 +60,11 @@ function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== "keydown") return true;
     const copy = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c";
-    if (!copy || !isActive() || !term.hasSelection()) return true;
+    if (!copy) return true;
+    // Local in every scope: with a selection the key copies it (and never interrupts the program,
+    // interactive or not); without one it stays the program's own Ctrl+C, which only a pane the
+    // device may type into takes anyway.
+    if (!term.hasSelection()) return true;
     const text = term.getSelection();
     if (text) void writeClipboard(text).catch(() => undefined);
     event.preventDefault();
@@ -258,8 +266,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   };
   container.addEventListener("paste", paste, true);
   // B11: letting go of a selection drag copies it on a device that asks for that (a touch screen);
-  // a mouse keeps Ctrl+C and the copy button, which the desktop already has.
-  const stopCopy = copyOnRelease(term, () => interactive);
+  // a mouse keeps Ctrl+C and the copy button. Local in every scope: not gated by `interactive`.
+  const stopCopy = copyOnRelease(term);
   // B13: a program's OSC 52 goes through the gesture gate, never straight to the clipboard.
   const osc = term.parser.registerOscHandler(52, (data) => {
     const parsed = parseOsc52(data);
@@ -516,7 +524,7 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void } = {},
 ): {
   dispose(): void;
   focus(): void;
@@ -533,6 +541,8 @@ export function mountXterm(
   fontSize(): number;
   /** The DOM element whose rows the fold and the touch gestures read. */
   element(): HTMLElement;
+  /** B11: the text currently selected in this pane, for the copy button (local, never sent). */
+  getSelection(): string;
 } {
   const reading = readingBase();
   // A24: the wheel scrolls by `scrollSensitivity` rows a notch; the policy is stored per device.
@@ -571,8 +581,8 @@ export function mountXterm(
     if (parsed.kind === "set") offerOsc52(parsed.text, writeClipboard, (error) => options.onInputError?.(errorText(error)));
     return true;
   });
-  // B11: the same gesture on the live pane, gated by the same device decision.
-  const stopCopy = copyOnRelease(term, () => act);
+  // B11: the same gesture on the live pane, local in every scope — not gated by `act`.
+  const stopCopy = copyOnRelease(term);
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   const syncScope = (): void => {
@@ -613,6 +623,8 @@ export function mountXterm(
     { cols: term.cols, rows: term.rows },
   );
   const unsubscribe = session.listen(syncScope);
+  // B11: the copy button follows what this pane has selected; the selection itself never leaves the page.
+  const selection = term.onSelectionChange(() => options.onSelectionChange?.(term.hasSelection()));
   const data = term.onData((text) => {
     if (!act) return;
     const sent = controller?.input(text);
@@ -687,6 +699,7 @@ export function mountXterm(
       report();
       return () => { scroll.dispose(); resize.dispose(); scroller?.removeEventListener("scroll", report); };
     },
+    getSelection: () => term.getSelection(),
     dispose() {
       active = false;
       disposed = true;
@@ -702,6 +715,7 @@ export function mountXterm(
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
       data.dispose();
+      selection.dispose();
       resize.dispose();
       controller?.close();
       term.dispose();

@@ -1,13 +1,14 @@
 /* hc: live stream on xterm.js (attach), with find (A13) and jump to bottom (A14). */
-import { TerminalComposer } from "./TerminalComposer";
+import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
-import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, Keyboard, Search } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, Check, Copy, Keyboard, Search } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Button } from "@confluence/components/button/index";
 import { EmptyState } from "@confluence/components/empty-state/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
+import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
@@ -32,6 +33,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
   const focusTerminal = useRef<(() => void) | null>(null);
   const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
   const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; fontSize(): number } | null>(null);
+  // B11: what this pane has selected, and the copy that never leaves the page. The live pane has
+  // no other copy affordance (its toolbar had Find and Keyboard only), so the selection is the button.
+  const getSelection = useRef<(() => string) | null>(null);
+  const [selection, setSelection] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reading = useReadingOptions();
   const latest = useRef(reading);
   latest.current = reading;
@@ -48,6 +56,35 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
   const { backend, id, key } = terminal;
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const direct = inputModeAllowsDirect(asInputMode(inputMode));
+  // B05: the toolbar's Keyboard button opens the live grid in `direct`, the composer's draft when
+  // the device types on the input line (unhiding the prompt bar with it).
+  const composer = useRef<ComposerHandle | null>(null);
+  const [draftFocus, setDraftFocus] = useState(0);
+  useEffect(() => {
+    if (draftFocus && showComposer) composer.current?.focusDraft();
+  }, [draftFocus, showComposer]);
+  const openKeyboard = (): void => {
+    if (direct) focusTerminal.current?.();
+    else {
+      setShowComposer(true);
+      setDraftFocus((n) => n + 1);
+    }
+  };
+  /** B11: copy the selection — a local write to the clipboard, no byte reaches the backend. */
+  const copySelection = async (): Promise<void> => {
+    const text = getSelection.current?.();
+    if (!text) return;
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    } catch (err) {
+      setCopied(false);
+      setCopyError(errorText(err));
+    }
+  };
   const focusOnMount = useRef(autoFocus);
   focusOnMount.current = autoFocus;
 
@@ -74,12 +111,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
             setLive(false);
             setEnded(reason);
           }
-        }, { autoFocus: focusOnMount.current, interactive: direct, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError });
+        }, { autoFocus: focusOnMount.current, interactive: direct, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); } });
         const stopScroll = view.onScrollState(setScrolledUp);
         dispose = () => { stopScroll(); view.dispose(); };
         focusTerminal.current = view.focus;
         liveTerminal.current = view;
         readingView.current = view;
+        getSelection.current = view.getSelection;
         setFinder(view.find);
       }).catch((error) => {
         loading = false;
@@ -97,7 +135,9 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
       focusTerminal.current = null;
       liveTerminal.current = null;
       readingView.current = null;
+      getSelection.current = null;
       setFinder(null);
+      setSelection(false);
       dispose?.();
     };
   }, [backend, id, key, hello, retry]);
@@ -108,6 +148,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
     readingView.current?.applyReading();
     readingView.current?.setFontSize(reading.fontSize);
   }, [reading.fontSize, reading.fontFamily, reading.lineHeight, reading.cursor, reading.screenReader, live]);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   // A18: a pinch writes `s2.fontSize` for this device, for both the live grid and the mirror.
   useLayoutEffect(() => {
@@ -157,11 +199,20 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
           <span className="ml-auto flex items-center gap-2">
             <ReadingTools />
             <IconButton label="Find in pane" size="sm" icon={<Search className="size-3.5" aria-hidden="true" />} onClick={openFind} />
+            <Tooltip content="Copy selection">
+              <IconButton
+                label="Copy selection"
+                size="sm"
+                icon={copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                disabled={!selection}
+                onClick={() => void copySelection()}
+              />
+            </Tooltip>
           </span>
         )}
         {live && canAct && (
           <span className="flex items-center gap-2">
-            <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} onClick={() => focusTerminal.current?.()} />
+            <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} onClick={openKeyboard} />
             <Button size="sm" variant="ghost" onClick={() => setShowComposer((v) => !v)}>
               {showComposer ? "Hide bar" : "Prompt bar"}
             </Button>
@@ -189,7 +240,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
       </div>
 
       {inputError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{inputError}</p>}
-      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts}
+      {copyError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{copyError}</p>}
+      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts} ref={composer}
         onFocusTerminal={() => focusTerminal.current?.()}
         enqueue={undefined} />}
     </div>

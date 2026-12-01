@@ -2,7 +2,7 @@
 import { type Drafts, type SendMode, QUICK_KEYS, EXTRA_KEYS, errorText } from "./shared";
 import { KeyBar, KeyPad } from "./KeyBar";
 import { UnsentText, type UnsentItem } from "./UnsentText";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Bot, ClipboardPaste, Eye, EyeOff, Send, Settings2, Terminal as TerminalIcon } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Button } from "@confluence/components/button/index";
@@ -25,6 +25,7 @@ import {
   RECENT_PATHS_PREF,
   WAKE_LOCK_PREF,
   WHEEL_SPEED_PREF,
+  inputModeAllowsDirect,
   pushRecentPath,
   setInputMode,
   storedRange,
@@ -57,13 +58,22 @@ import { queuedInputCount, subscribeQueuedInput, type QueuedInput } from "@/lib/
  * selections (B12), unsent text after a failed send (B10), the secret mask (B15), inserting a
  * path (B14), the OSC 52 confirmation chip (B13) and the type-ahead count (B07).
  */
-export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFocusTerminal, getSelection }: {
+/** What a view may ask of the composer: put the keyboard on the draft (B05, `line` mode). */
+export interface ComposerHandle {
+  focusDraft(): void;
+}
+
+export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFocusTerminal, getSelection, hasSelection, ref }: {
   terminal: Terminal; meta?: TerminalMeta; canAct: boolean; drafts: Drafts;
   enqueue?: (item: QueuedInput) => Promise<void>;
-  /** Focus the terminal's own input (B05); the view passes this only where it can be focused. */
+  /** Focus the terminal's own input (B05, `direct` mode); the view passes this only where it can be focused. */
   onFocusTerminal?: () => void;
   /** The text currently selected in the pane (B12), quoted into the draft, never sent. */
   getSelection?: () => string;
+  /** Whether that selection exists right now (B12): the quote button waits for one, not for `canAct`. */
+  hasSelection?: boolean;
+  /** B05: the view's toolbar Keyboard button opens this draft when the device types on the input line. */
+  ref?: Ref<ComposerHandle>;
 }) {
   const hasAgent = Boolean(meta?.agentName || (terminal.status && terminal.status.state !== "unknown"));
   const blocked = terminal.backend === "tui" && terminal.status?.state === "blocked";
@@ -75,6 +85,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     : hasAgent && terminal.backend === "tui" ? chosenMode ?? "agent" : "shell";
   const key = terminal.key;
   const draft = drafts.values.get(key) ?? "";
+  // B05/B12: the field the keyboard button focuses and the quote lands in; the views reach it
+  // through the `ComposerHandle` ref so their toolbar button can open the same surface.
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  useImperativeHandle(ref, () => ({ focusDraft: () => field.current?.focus() }), []);
   const setDraft = (value: string) => {
     if (value) drafts.values.set(key, value);
     else drafts.values.delete(key);
@@ -113,6 +127,9 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   // wheel speed (A24), wake lock (B19) and OSC 52 policy (B13), all per device.
   const [inputModeState, setInputModeState] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const inputMode = (INPUT_MODES as readonly string[]).includes(inputModeState) ? (inputModeState as InputMode) : "auto";
+  // B05: the keyboard button opens whatever surface takes the keys in this mode — the terminal
+  // itself in `direct`, the draft the device types into when it stays on the input line.
+  const allowsDirect = inputModeAllowsDirect(inputMode);
   const [wheelSpeed, setWheelSpeed] = useStoredPref<number>(WHEEL_SPEED_PREF, 3);
   const [wakeLock, setWakeLock] = useStoredPref<boolean>(WAKE_LOCK_PREF, true);
   const [osc52, setOsc52] = useStoredPref<string>(OSC52_PREF, "ask");
@@ -276,17 +293,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [recording, bindings]);
 
-  if (hello?.scope === "read" && !draft && !pending && !sendError) {
-    return (
-      <div className="flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-xs text-(--aui-muted)">
-        <div className="flex items-center justify-between gap-2">
-          <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>
-          <Badge size="sm">observe</Badge>
-        </div>
-        <KeyBar canAct={false} onKey={() => undefined} disabledNote="Observe-only session: keys are not sent." />
-      </div>
-    );
-  }
+  // B12/rule 2: a read-only session still renders the composer's local row — quoting a selection,
+  // the input settings, a draft that survives — with the read-only banner; only the sends are
+  // closed (every send path checks `canAct`), so nothing here writes anywhere.
+  const readOnly = hello?.scope === "read";
 
   const modeOptions: SegmentOption<SendMode | "choose">[] = [
     { value: "agent", label: `Agent (${meta?.agentName ?? "prompt"})`, disabled: blocked, icon: <Bot className="size-3" aria-hidden="true" /> },
@@ -296,7 +306,13 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
 
   return (
     <div className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
-      {!canAct && <p className="m-0 text-xs text-(--aui-muted)">{hello?.scope === "read" ? "Read-only session" : syncStatus === "syncing" ? "Synchronizing… input paused" : "Input paused until the session is synchronized"}</p>}
+      {readOnly && (
+        <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
+          <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>
+          <Badge size="sm">observe</Badge>
+        </div>
+      )}
+      {!canAct && !readOnly && <p className="m-0 text-xs text-(--aui-muted)">{syncStatus === "syncing" ? "Synchronizing… input paused" : "Input paused until the session is synchronized"}</p>}
       {blocked && (
         <div className="flex items-center gap-2 rounded-(--aui-radius-sm) border border-(--aui-warning)/35 bg-(--aui-warning-soft) px-2.5 py-1.5 text-xs text-(--aui-warning)">
           <Bot className="size-3.5 shrink-0" aria-hidden="true" />
@@ -342,17 +358,18 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       <div className="flex items-start gap-2">
         {/* The queue orders presses behind whatever is in flight, so the row stays live: a tap
             during a send joins the line instead of being refused. */}
-        <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} />
+        <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
         <KeyPad canAct={canAct} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
         <div className="ml-auto flex items-center gap-1">
           {onFocusTerminal && (
             <Tooltip content="Open the phone keyboard on the terminal (B05)">
-              <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct} onClick={onFocusTerminal} />
+              <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct}
+                onClick={() => (allowsDirect ? onFocusTerminal?.() : field.current?.focus())} />
             </Tooltip>
           )}
           {getSelection && (
             <Tooltip content="Quote the selection into the draft (B12)">
-              <IconButton label="Quote selection" icon={<span className="text-[11px]">❝</span>} size="sm" disabled={!canAct} onClick={quoteSelection} />
+              <IconButton label="Quote selection" icon={<span className="text-[11px]">❝</span>} size="sm" disabled={!hasSelection} onClick={quoteSelection} />
             </Tooltip>
           )}
           <Tooltip content="Input settings">
@@ -408,6 +425,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       <div className="flex items-end gap-2">
         <div className={`min-w-0 flex-1${secret ? " hv-secret" : ""}`} data-on={secret || undefined}>
           <TextArea
+            ref={field}
             aria-label="Prompt or command"
             minRows={1}
             maxRows={5}
@@ -458,20 +476,24 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             </Tooltip>
           </div>
         </div>
-        {terminal.backend === "tui" && mode === "shell" && <Tooltip content="Paste into the pane without pressing Enter">
+        {(!readOnly || draft) && terminal.backend === "tui" && mode === "shell" && <Tooltip content="Paste into the pane without pressing Enter">
           <IconButton label="Paste without Enter" icon={<ClipboardPaste size={16} aria-hidden="true" />} size="md" disabled={!canAct || pending !== null || !draft} onClick={() => sendNow(false)} />
         </Tooltip>}
-        <Button
-          variant="primary"
-          size="md"
-          loading={pending === "draft"}
-          disabled={!canAct || !mode || pending !== null || !draft || (mode === "agent" && !draft.trim())}
-          title={mode === "agent" ? "Send agent prompt" : "Send text and press Enter"}
-          icon={<Send className="size-3.5" aria-hidden="true" />}
-          onClick={() => sendNow()}
-        >
-          Send
-        </Button>
+        {/* A read session draws the send affordances only once there is something to send (a draft
+            the dock or a quote can still fill); they stay blocked — read never writes. */}
+        {(!readOnly || draft) && (
+          <Button
+            variant="primary"
+            size="md"
+            loading={pending === "draft"}
+            disabled={!canAct || !mode || pending !== null || !draft || (mode === "agent" && !draft.trim())}
+            title={mode === "agent" ? "Send agent prompt" : "Send text and press Enter"}
+            icon={<Send className="size-3.5" aria-hidden="true" />}
+            onClick={() => sendNow()}
+          >
+            Send
+          </Button>
+        )}
       </div>
 
       {sendError && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{sendError}</p>}
