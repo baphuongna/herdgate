@@ -317,3 +317,162 @@ Ba luật chung, không lặp lại ở từng module:
   (**chỉ** phần chiều cao/CSS; `fix-p1` sở hữu logic poll), `src/styles/s2.css`, `src/styles/s3.css`.
 - **Phụ thuộc.** `fix-p1` (TuiTerminalView + input-queue). Slice này **không** sửa file của họ; chỉ CSS
   và props hiển thị. Pref: `s2.fontSize`, `s3.keybar` (đã có), **mới** `ux.composer` = `"line" | "panel"`.
+
+### §2.5 Chat dock S7: ChatDock, CommandMenu `/`, NewSession, AgentManifests, TerminalPeek, Attach `@`, SessionRef, QuickReplies, Dictation, CommandOutcome
+
+- **Mục đích.** Trả lời một agent đang chờ, và xem nó vừa nói gì — mà không cần biết RPC nào đứng sau.
+- **Vấn đề đo được.** Dock là một cột dọc trong cùng cột với pane: **270 px** ở desktop, **524 px** ở
+  390 (đo `terminal:desktop:dock`, `layout:mobile:boxes`). Trên phone nó **đè** composer và xterm
+  (`layout:mobile:bands`: dock từ y=218 tới đáy). Bên trong: 4 nhãn uppercase (G67), hàng 22–29 px
+  (G39b), riêng hàng quick replies cao **176 px** ở desktop.
+- **Giải phẫu mới.** Hai hình thái, không phải một cột:
+  1. **Collapsed row 28 px** ở đáy pane (desktop): `a chip trạng thái · chip quick-reply gần nhất ·
+     glyph ⌘ · nút mở sheet`. Đây là *toàn bộ* dock khi không mở.
+  2. **Sheet** (mở bằng click/glyph, `--z-modal`, `min(78dvh, 34rem)`) trên phone, **dialog** 720 px trên
+     desktop: bên trong là các nhóm hiện tại — Outcome, Replies, Attach, Session, Manifests, Dictation —
+     mỗi nhóm là một **section** 32 px header + nội dung, không phải hàng `hv-s7-row__label` uppercase.
+  CommandMenu `/` là popover neo vào composer (`--z-dropdown`), không phải một band.
+- **Trạng thái.** `collapsed` (default, 28 px) · `hover` một bước · `focus` ring · `open` (sheet) ·
+  `empty` = không có gì để trả lời → collapsed row đọc "Nothing waiting" + ẩn hẳn sau 1 lần chạm ·
+  `loading` = skeleton 3 hàng 32 px · `error` = dòng danger + retry (không toast: người dùng đang nhìn) ·
+  `offline` = sheet vẫn mở, mọi action `disabled` 3 kênh, một dòng nói vì sao · `readOnly` = chip.
+- **Tương tác.** `⌘J` mở/đóng sheet (mới, hợp nhất với `⌘K`); `Esc` đóng; trong sheet `↑↓` giữa các
+  reply, `Enter` chọn, `⌘↵` gửi; `@` mở Attach (giữ), `/` mở CommandMenu (giữ), mic mở Dictation (giữ).
+  Trên phone: chạm collapsed row = sheet; sheet có grabber kéo xuống để đóng (không cần nút X, nhưng vẫn có).
+- **Copy.** `dockTitle`: en "Reply to {pane}", vi "Trả lời {pane}" · `nothingWaiting`: en "Nothing is
+  waiting on this pane.", vi "Pane này không chờ gì." · `outcome`: en "What the pane reports", vi
+  "Pane báo gì" (**thay** nhãn "Outcome") · `replies`: en "Replies", vi "Trả lời" (**thay** "Quick replies") ·
+  `attach`: en "Attach a file", vi "Đính kèm tệp" (**thay** "@ file").
+- **Compact.** Dock **không bao giờ** là cột: collapsed row 28 px, sheet khi mở. Mục tiêu: khi sheet
+  đóng, xterm + composer + keybar ≥ 60% màn hình.
+- **Access.** collapsed row là `<button aria-expanded aria-controls>`; sheet `role="dialog"` +
+  `aria-modal` + trap focus + trả focus về row; nhóm là `<section aria-labelledby>`; chip reply ≥ 40 px
+  trên touch.
+- **Nghiệm thu.** (a) `.hv-s7-dock` height ≤ 28 khi collapsed, ở cả hai bề rộng;
+  (b) ở 390, `layout:mobile:boxes.xterm.paintedH` ≥ 0.45 × 740 khi dock collapsed (**hiện 0**);
+  (c) 0 nhãn uppercase trong dock; (d) mọi hàng trong sheet ≥ 32 px (≥ 40 px ở 390);
+  (e) `Esc` đóng sheet và focus quay về collapsed row; (f) test `test/ui/s7-chat-firefox.mjs` +
+  `ux-chat-sheet-firefox.mjs` (mới, đo (a),(b),(c),(e)).
+- **File chạm.** `src/components/chat/*.tsx` (ChatDock, CommandMenu, QuickReplies, Attach, Dictation,
+  SessionRef, CommandOutcome, AgentManifests, NewSession, TerminalPeek), `src/styles/s7.css`,
+  `src/styles/s7b.css`. Pref: `ux.dock` = `"collapsed" | "open"` (mặc định `collapsed`), `s7.quickReplies` (đã có).
+- **Phụ thuộc.** `fix-u1` (D quét qua loa nói "ChatDock chỉ sửa chiều cao compact"). Slice này **đổi
+  hình thái**, nên phải land **sau** fix-u1 để không tranh file.
+- **Chưa đo.** CommandMenu `/` và NewSession không mở được trong lượt đo của phiên này
+  (`chat:commandTrigger` false, `chat:menu.items` 0). Mục này **spec từ source**, không phải từ số đo.
+
+### §2.6 Overlay toàn cục: CommandPalette, DiagnosticsDialog, ErrorBoundary, ConnectionDialog, NewTerminalDialog, SetupGuide, Settings
+
+- **Mục đích.** Một chỗ để làm mọi việc không phải gõ vào terminal; và một cách thoát khỏi nó bằng Esc.
+- **Giải phẫu / quy ước chung** (đo: `dialog:newTerminal` 400×594, `dialog:diagnostics` 680×394,
+  `guide:present` 1196×358, palette 560×600):
+  | Overlay | Kích thước | Vào từ | Đóng bằng |
+  |---|---|---|---|
+  | CommandPalette | `min(560px, 100%)`, cao ≤ 600 | `⌘K`, `/` trong composer | Esc, chọn, backdrop |
+  | Settings | desktop `min(900px, 92vw)` × ≤ 80dvh; phone bottom sheet ≤ 78dvh | ⌘, hoặc nút trong frame | Esc, ×, backdrop |
+  | NewTerminalDialog | 400 px (desktop), full-height sheet ở 390 | menu ⋮ / `⌘N` | Esc, Cancel |
+  | DiagnosticsDialog | 680 px, ≥ 90 words | menu ⋮ | Esc, Done |
+  | ConnectionDialog | 400 px | menu ⋮ khi offline | Esc, Connect (giữ nguyên hành vi) |
+  | SetupGuide | **chỉ** sheet lần đầu, không phải section thường trực | tự mở 1 lần (`s8.guideDone`) | Esc, "Got it" |
+  | ErrorBoundary | thay toàn shell | crash | Reload / Retry (giữ) |
+- **Trạng thái.** `closed` · `opening` (backdrop fade 220 ms, panel scale .96→1, `prefers-reduced-motion`
+  → crossfade 150 ms) · `open` · `busy` (`aria-busy`, submit spinner) · `error` (dòng danger trong body,
+  focus vào field lỗi) · `closing` (65% của enter, `--ease-in`). Không overlay nào animate width/height.
+- **Tương tác.** Esc luôn đóng lớp trên cùng; backdrop click đóng (trừ khi `busy`); focus vào phần tử
+  tương tác **đầu tiên**, không phải nút ×; focus trả về **đúng control đã mở**; Back của trình duyệt
+  đóng overlay (BackLayers giữ một history entry). Trên phone: kéo grabber xuống để đóng sheet.
+- **Copy.** `close`: "Close" / "Đóng" · `cancel`: "Cancel" / "Hủy" · `done`: "Done" / "Xong" ·
+  `settingsStored`: en "Stored on this device", vi "Lưu trên thiết bị này" · `noMatch`: en "No setting
+  matches “{q}”.", vi "Không có thiết lập nào khớp “{q}”." · `setupGuide`: en "First run", vi "Lần đầu dùng".
+- **Compact.** Mọi thứ ≥ 480 px thành sheet neo đáy (`place-items: end stretch`), không phải dialog giữa
+  màn hình; body cuộn được; footer action dính đáy trong safe area.
+- **Access.** `<dialog>` native + `showModal()` (Confluence `Dialog` đã vậy) → trap focus miễn phí;
+  `aria-labelledby` trỏ title; nút × có `aria-label`; 0 control không ring; 44 px ở touch.
+- **Nghiệm thu.** (a) `getBoundingClientRect()` của `#hv-terminal` và `.xterm` **không đổi** trước/sau
+  khi mở từng overlay (đo được: hiện `dialog:shift` == `dialog:before` → đã đúng, phải giữ);
+  (b) Settings ở 1440 **không** bằng viewport (hiện `settings:desktop:layer` = 1440×900 → phải
+  `< 0.95 viewport`); (c) ở 390, mọi overlay có `role` dialog và cao ≤ 0.8 × 740;
+  (d) Esc đóng và `document.activeElement` là control đã mở;
+  (e) test `test/ui/ux-overlay-firefox.mjs` (fix-u1 sở hữu) mở rộng: (a)–(d) cho cả 6 overlay.
+- **File chạm.** `src/components/{CommandPalette,DiagnosticsDialog,NewTerminalDialog,ConnectionDialog,SetupGuide,SettingsView,BackLayers}.tsx`,
+  `src/styles/s8.css`. Pref: `ux.sheet` = `"auto" | "dialog"` (mặc định `auto` = sheet ở compact).
+- **Phụ thuộc.** `fix-u1` C (Settings/SetupGuide = modal) — **baseline**, không làm lại.
+
+### §2.7 Views: AgentsView, MachinesView, MachineDialog, MachineDetail, ConnectionLine
+
+- **Mục đích.** Trả lời "pane nào đang chờ tôi" (Agents) và "host nào còn sống" (Machines) mà không
+  phải mở từng pane.
+- **Vấn đề đo được.** Agents: **786 từ** ở desktop (G58-adjacent), 450 ở 390; hàng là chuỗi middle dot
+  `sample-app · pi · tui · wR:p3` (G63); cao hàng 66–104 px. Machines: 565 từ, 0 lỗi contrast, không
+  cuộn ngang (đo `machines:rows`, `agents:desktop:dump`).
+- **Giải phẫu.** Agents = danh sách một dòng/pane: `glyph trạng thái · tên pane (đậm) · workspace
+  (muted) · backend (muted) · key (mono, phải) · nút Open`. Cao hàng **28 px** desktop / **44 px** phone.
+  Bộ lọc là segmented control 28 px ở đầu view (giữ). Chi tiết (manifest, session path, scroll) vào
+  hàng mở rộng, không phải hàng chính.
+  Machines = bảng 3 cột: `Tên · Trạng thái · Panes`, hairline ngang, không card lồng card; `MachineDetail`
+  là dialog 480 px.
+- **Trạng thái.** `loading` skeleton 5 hàng · `empty` một dòng + một action ("Open Workbench") ·
+  `stale`/`revalidating` chip trên hàng · `error` dòng danger + Check again (giữ) · `offline` hàng vẫn
+  đọc được, đánh dấu · `waiting` là glyph + chữ "waiting", **không** chỉ màu (G40-adjacent).
+- **Tương tác.** `↑↓/Enter` mở pane; `⌘2` Agents, `⌘3` Machines; click hàng = mở rộng, click "Open" =
+  mở pane (giữ kiểm tra `openableKeys`). Trên phone: hàng 44 px, "Open" là nút toàn hàng.
+- **Copy.** `agentsTitle`: en "Panes waiting on you", vi "Pane đang chờ bạn" · `empty`: en "No pane is
+  waiting. Agents lists a pane the moment its own status says so.", vi "Không có pane nào chờ. Agents
+  chỉ liệt kê khi trạng thái của pane nói vậy." · `machinesTitle`: en "Machines", vi "Máy" ·
+  `unverified`: en "Unverified", vi "Chưa xác minh".
+- **Compact.** Một cột; hàng 44 px; cột backend gộp vào dòng thứ hai của hàng (28 px + 16 px).
+- **Access.** Danh sách là `<ul>` + `<li>` với một `<button>` toàn hàng; `aria-label` đọc đủ
+  "pi-worker, sample-app, waiting"; bảng Machines có `<th scope="col">`.
+- **Nghiệm thu.** (a) số từ của Agents ở 1440 giảm từ 786 xuống ≤ 300; (b) 0 chuỗi chứa `·` trong
+  `main` (G63); (c) hàng 28 px ± 1 desktop, 44 px ± 1 ở 390; (d) 0 lỗi contrast (giữ mức hiện tại);
+  (e) test `test/ui/roster-firefox.mjs` (update) + `test/ui/s6c-machines-firefox.mjs`.
+- **File chạm.** `src/components/{AgentsView,MachinesView}.tsx`, `src/components/agents/s4-bits.tsx`,
+  `src/components/machines/{MachineDialog,MachineDetail,ConnectionLine}.tsx`, `src/styles/{s4,s6,s6c}.css`.
+  Pref: `s4.alertKinds`, `s6.paneFilter` (đã có).
+- **Phụ thuộc.** Không ai đang sửa các file này. Đây là nhóm **an toàn nhất** để làm sớm.
+
+### §2.8 Nền tảng: tokens, typography, spacing, density, theme, i18n, focus ring
+
+- **Mục đích.** Một nơi duy nhất quyết định mọi màu và mọi cỡ chữ, để 45 pref `sX.*` không sinh ra 45
+  hệ typography.
+- **Token mới** (đặt trong `src/styles.css` `:root`, cạnh `--aui-*`; light block trong `themes.css`):
+  ```css
+  --hv-frame: 44px;  --hv-tabs: 28px;  --hv-status: 22px;  --hv-keybar: 44px;  --hv-composer: 32px;
+  --hv-row: 26px;    --hv-row-touch: 40px;
+  --hv-text-micro: 11px;   /* floor: nothing readable under 11 (G75) */
+  --hv-text-label: 11.5px; --hv-text-sm: 12.5px; --hv-text-md: 13px; --hv-text-lg: 15px;
+  --hv-space-3xs: 2px; --hv-space-2xs: 4px; --hv-space-xs: 8px; --hv-space-sm: 12px;
+  --hv-space-md: 16px; --hv-space-lg: 24px; --hv-space-xl: 40px;
+  --hv-z-base: 1; --hv-z-raised: 10; --hv-z-dropdown: 100; --hv-z-sticky: 200;
+  --hv-z-modal: 400; --hv-z-toast: 500; --hv-z-tooltip: 600;
+  ```
+  Màu: giữ nguyên bộ `--aui-*` đang có (0 lỗi contrast). **Thêm đúng hai** biến còn thiếu:
+  `--aui-signal-on` (chữ trên nền `--aui-*-soft`, hiện chỉ 4.22:1 ở một số chỗ) và `--aui-scrim`.
+  Chuyển dần sang oklch **chỉ khi** phải sửa giá trị đó; không viết lại bảng màu (rủi ro hồi quy contrast).
+- **Density.** `compact` = `(width < 768px)` (`App.tsx:37`). Ba mức, không phải hai: `comfy` (desktop,
+  `--hv-row: 26px`), `compact` (390, `--hv-row-touch: 40px`), và `dense` cho danh sách dài
+  (`s8.density` đã có). Font pane 13 px desktop / 12 px phone (`s2.fontSize` ghi đè được).
+- **Theme.** Dark là mặc định (`color-scheme: dark` trong `styles.css`). Light là **re-derive**, không
+  invert (`themes.css:9-61`). Terminal **giữ tối ở cả hai theme** (đã có: `themes.css:60`,
+  `html[data-theme="light"] .xterm { background: #14120f }`) vì ANSI 16 màu không đổi được.
+- **i18n.** `src/lib/i18n.ts` (378 dòng, 264 cặp key) là **nguồn duy nhất** cho S8 + shell. Luật: mọi
+  nhãn **mới** phải thêm cả `en` và `vi` (type `Record<MessageKey, string>` chặn nửa dịch). Nhãn của
+  S2–S7 hiện là tiếng Anh trong component — slice nào chạm component đó thì chuyển nhãn sang i18n,
+  không làm một lượt riêng.
+- **Focus ring.** Một recipe duy nhất: `outline: 2px solid var(--aui-focus); outline-offset: 2px`
+  (inset −2 trên control trong hàng), **không** animate (G15), 3:1 trên cả hai nền.
+- **Nghiệm thu.** (a) mọi text leaf ≥ 11 px; (b) 0 lỗi contrast ở dark + light + vi (giữ 0 hiện tại);
+  (c) 0 focus stop không ring; (d) `--hv-*` token có mặt và **không** literal nào mới ngoài token block
+  (sloplint 48); (e) test `test/ui/s8-shell-firefox.mjs` + assert mới cho (a),(c).
+- **File chạm.** `src/styles.css`, `src/styles/themes.css`, `src/components/workbench/workbench.css`,
+  `src/lib/i18n.ts`, `src/lib/client/prefs.ts` (chỉ đọc; **không** thêm union).
+- **Phụ thuộc.** Không. Đây là slice **đầu tiên** phải làm, mọi slice khác đọc token của nó.
+
+### §2.9 Catalog (hạ nguồn — một đoạn)
+
+Catalog là **read-only inventory** (AGENTS.md): 268 mục Confluence, chỉ demo/fixture là live. Nó không
+nằm trong đường đi của người vận hành (operator build **không có** Catalog: `OPERATOR` loại nó khỏi
+`viewItems`). Redesign **không** chạm: (a) `CatalogView.tsx`, `catalog.css`, `vendor/**` — bất biến;
+(b) mọi thứ trong Catalog vẫn đọc token `--aui-*`, nên nó tự re-theme khi §2.8 đổi token (đó là hợp
+đồng của vendor). Nếu Catalog trông lệch sau redesign, sửa **token**, không sửa vendor. Không có tiêu
+chí nghiệm thu riêng; nó được phủ bởi `test/ui/catalog-firefox.mjs` (không đổi).
