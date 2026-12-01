@@ -137,7 +137,9 @@ try {
       assert.equal(await activeIndex(page), 0);
       await page.key(">");
       assert.deepEqual(await groupsIn(page), ["Actions"]);
-      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), compact ? 7 : 8);
+      // The web build adds two web-only actions (Catalog view, connect a host); the operator has neither.
+      const webOnly = await page.eval(() => !document.querySelector('form[action="/__operator/logout"]') ? 2 : 0);
+      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), (compact ? 7 : 8) + webOnly);
       await page.key(keys.backspace);
       assert.deepEqual(await groupsIn(page), numbers.groups);
       await page.key("#");
