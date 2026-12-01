@@ -13,9 +13,7 @@ const COPY_ATTR = new Set(["aria-label", "title", "placeholder", "label", "alt",
 const legalKeys = new Set<string>(messageKeys());
 
 // Exact, single-use exception. Do not grandfather any new strings.
-const EXISTING_VI = new Set([
-  "components/chat/ChatDock.tsx: Phiên mới", // S3a moves this to t(); remove at integration
-]);
+const EXISTING_VI = new Set<string>();
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

@@ -18,7 +18,7 @@ import "@confluence/components/dialog/index.css";
 import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import "@confluence/components/dropdown-menu/index.css";
 import { IconButton } from "@confluence/components/icon-button/index";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
+import { SegmentedControl } from "@confluence/components/segmented-control/index";
 import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
@@ -41,13 +41,6 @@ import { ReadingTools, useReadingOptions } from "./ReadingTools";
 const viewOptions = (t: Translator["t"], historyLines: number): { value: "viewport" | "history"; label: string }[] => [
   { value: "viewport", label: t("pane.viewPort") },
   { value: "history", label: `${t("pane.viewHistory")} (${historyLines})` },
-];
-
-/** The band's segmented on a native (live) pane: the stream is the only view there is. */
-const liveOptionsOf = (t: Translator["t"]): SegmentOption<"viewport" | "history" | "live">[] => [
-  { value: "viewport", label: t("pane.viewPort"), disabled: true },
-  { value: "history", label: t("pane.viewHistory"), disabled: true },
-  { value: "live", label: t("pane.viewLive") },
 ];
 
 /** Keep the toolbar's rendered controls in step with its CSS band. */
@@ -261,19 +254,20 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
         { label: t("pane.splitDown"), disabled: !canSplit, onSelect: () => run(() => session.splitTuiPane(s.terminal, "down")) },
       ],
     },
-    { label: t("pane.close"), divider: true, danger: true, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setConfirmClose({ terminal: s.terminal, title, hello }); } },
+    { label: t(s.terminal.backend === "hc" ? "pane.kill" : "pane.close"), divider: true, danger: true, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setConfirmClose({ terminal: s.terminal, title, hello }); } },
   ];
 
   return (
-    <div className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
+    <div data-pane-id={s.terminal.id} data-grid-cols={s.grid.cols} data-grid-rows={s.grid.rows} className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
       <div className="hv-pane-toolbar-crumb min-w-0 flex-1">
         <HoverCard content={detailsCard} align="end" width={290}>
           <span className="block min-w-0"><Breadcrumb items={crumbs} /></span>
         </HoverCard>
       </div>
 
+      {/* Native xterm pages its own scrollback (Page Up/Down), so it gets a plain Live badge, not a view toggle. */}
       {!narrow && (s.native ? (
-        <SegmentedControl aria-label={viewLabel} size="sm" options={liveOptionsOf(t)} value="live" />
+        <span className="hv-s2-badge">{t("pane.viewLive")}</span>
       ) : (
         <SegmentedControl aria-label={viewLabel} size="sm" options={viewOptions(t, reading.historyLines)} value={s.mode} onChange={a.setMode} />
       ))}
@@ -348,7 +342,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
         role="alertdialog"
         open={confirmClose !== null}
         onOpenChange={(open) => { if (!open) setConfirmClose(null); }}
-        title={t("pane.close")}
+        title={t(confirmClose?.terminal.backend === "hc" ? "pane.kill" : "pane.close")}
         description={t("pane.closeConfirm", { pane: confirmClose?.title ?? "" })}
         size="sm"
         initialFocus={cancelClose}
@@ -363,7 +357,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
               setConfirmClose(null);
               run(() => session.closeTerminal(terminal));
             }}>
-              {t("pane.close")}
+              {t(confirmClose?.terminal.backend === "hc" ? "pane.kill" : "pane.close")}
             </Button>
           </>
         )}

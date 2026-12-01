@@ -1,7 +1,6 @@
 import "@confluence/components/badge/index.css";
 import "@confluence/components/breadcrumb/index.css";
 import "@confluence/components/button/index.css";
-import "@confluence/components/dialog/index.css";
 import "@confluence/components/dropdown-menu/index.css";
 import "@confluence/components/empty-state/index.css";
 import "@confluence/components/hover-card/index.css";
@@ -12,7 +11,6 @@ import "@confluence/components/segmented-control/index.css";
 import "@confluence/components/text-area/index.css";
 import "@confluence/components/thinking-loader/index.css";
 import "@confluence/components/tooltip/index.css";
-import "@confluence/components/text-field/index.css";
 import type { Drafts } from "./terminal/shared";
 
 import { XtermView } from "./terminal/XtermView";
@@ -21,7 +19,6 @@ import { DecisionInputContext, ViewportDecisionCard, type DecisionInput } from "
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Columns2, Terminal as TerminalIcon, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
-import { Dialog } from "@confluence/components/dialog/index";
 import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import { EmptyState } from "@confluence/components/empty-state/index";
 import { IconButton } from "@confluence/components/icon-button/index";
@@ -35,9 +32,7 @@ import { rememberPane, rememberedPane, windowNameOf } from "@/components/workben
 import { TabLayout } from "@/components/workbench-ops/TabLayout";
 import { TabStrip } from "@/components/workbench-ops/TabStrip";
 import "@/styles/s5.css";
-import { TextField } from "@confluence/components/text-field/index";
 import type { Hello } from "@/lib/protocol";
-import { errorText } from "./terminal/shared";
 
 /** Proportional clickable mini-map when a Herdr TUI tab contains multiple split panes. */
 function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; activePaneId: string }) {
@@ -122,36 +117,17 @@ function SingleTerminalFrame({
 }) {
   const meta = metaByKey[terminal.key];
   const title = displayTitle(terminal, meta);
-  const closeLabel = terminal.backend === "hc" ? "Kill terminal" : "Close pane";
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [rename, setRename] = useState<string | null>(null);
   // S1b: the old 37 px pane header (a second breadcrumb, a details chip, the backend badge and the
   // "Terminal actions" menu) is gone; the band above the pane is `PaneToolbar`. What the header
   // alone offered for a compared pane stays, as a strip that only exists while a split is open.
   const [frameMenu, setFrameMenu] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [closeError, setCloseError] = useState<string | null>(null);
-  const busy = useRef(false);
   // C07: the SplitDividers layer measures its drags against this element's box.
   const body = useRef<HTMLDivElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const runAction = async (action: () => Promise<void>, close = false): Promise<void> => {
-    if (busy.current) return;
-    busy.current = true;
-    setPending(true);
-    const setError = close ? setCloseError : setActionError;
-    setError(null);
-    try {
-      await action();
-      if (close) { drafts.values.delete(terminal.key); setConfirmClose(false); }
-    } catch (error) {
-      setError(errorText(error));
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  };
+  // S1b/integration: the band's Pane actions menu owns rename and close. When this frame goes away because the
+  // pane was closed (it is no longer in the session), its draft goes with it; a view switch keeps it.
+  useEffect(() => () => {
+    if (!session.terminal(terminal.key)) drafts.values.delete(terminal.key);
+  }, [terminal.key]);
   const tabLayout = useMemo(
     () => (terminal.backend === "tui" && terminal.tabId ? layouts.find((l) => l.tabId === terminal.tabId) ?? null : null),
     [terminal.backend, terminal.tabId, layouts],
@@ -222,40 +198,6 @@ function SingleTerminalFrame({
         />
       )}
 
-      <Dialog open={rename !== null} onOpenChange={(open) => { if (!open && !busy.current) setRename(null); }} title="Rename terminal" size="sm" closeOnBackdrop={!pending} closeButton={!pending}>
-        <form className="flex flex-col gap-3" onSubmit={(event) => {
-          event.preventDefault();
-          if (pending || !canAct || !rename?.trim()) return;
-          void runAction(async () => { await session.renameTerminal(terminal, rename); setRename(null); });
-        }}>
-          <TextField label="Terminal label" value={rename ?? ""} maxLength={120} disabled={pending} onChange={(event) => setRename(event.target.value)} />
-          {actionError && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{actionError}</p>}
-          <Button type="submit" variant="primary" loading={pending} disabled={!canAct || pending || !rename?.trim()}>Save label</Button>
-        </form>
-      </Dialog>
-      {rename === null && actionError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{actionError}</p>}
-      <Dialog
-        role="alertdialog"
-        open={confirmClose}
-        onOpenChange={(open) => { if (!busy.current) setConfirmClose(open); }}
-        title={`${closeLabel}?`}
-        description={`${title} (${terminal.id}) will stop, including any processes running there.`}
-        size="sm"
-        initialFocus={cancel}
-        closeOnBackdrop={false}
-        closeButton={false}
-        footer={(
-          <>
-            <Button ref={cancel} variant="secondary" disabled={pending} onClick={() => setConfirmClose(false)}>Cancel</Button>
-            <Button variant="destructive" loading={pending} disabled={!canAct || pending} onClick={() => void runAction(() => session.closeTerminal(terminal), true)}>
-              {pending ? "Closing…" : closeLabel}
-            </Button>
-          </>
-        )}
-      >
-        {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
-        {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
-      </Dialog>
       {slot === "primary" && decisionInput?.key === terminal.key && decisionInput.mode === "viewport" && (
         <ViewportDecisionCard terminal={terminal} meta={meta}
           canAct={canAct && decisionInput.ready && !drafts.pending.has(terminal.key)} send={decisionInput.send} />

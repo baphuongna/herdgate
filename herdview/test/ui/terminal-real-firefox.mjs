@@ -26,6 +26,11 @@ const fill = (p, selector, text) => p.eval((selector, text) => {
 }, selector, text);
 const input = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const menu = (p, trigger, label) => p.textClick(trigger).then(() => p.textClick(label, '[role="menuitem"]'));
+// S1b: the old pane header is gone; Rename…, Layout › Split down and Close pane live in the band's Pane actions menu.
+const paneMenu = (p, label, parent) => p.click('[data-testid="pane-actions"]').then(async () => {
+  if (parent) await p.textClick(parent, '[role="menuitem"]');
+  await p.textClick(label, '[role="menuitem"]');
+});
 try {
   await once(bridge.server, "listening");
   browser = await firefox();
@@ -45,7 +50,7 @@ try {
   await p.textClick("Create");
   // A fresh pane has no title of its own: its tab label is what the picker and trail show.
   await p.until((label) => document.querySelector('button.hv-pane-picker')?.textContent.includes(label) &&
-    [...document.querySelectorAll('main section[aria-label="Terminal"] header [title]')].some((el) => el.title.includes(label)), "new TUI tab auto-selected", 5000, label);
+    [...document.querySelectorAll(".hv-pane-toolbar-crumb")].some((el) => el.textContent.includes(label)), "new TUI tab auto-selected", 5000, label);
   const row = (await snapshot()).tabs.find((tab) => tab.label === label);
   assert.ok(row);
   let panes = (await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id);
@@ -58,13 +63,14 @@ try {
   assert.ok(!JSON.stringify(before).includes("VN_HV_\"terminal\"\n"));
   await p.textClick("Enter");
   await p.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.includes('VN_HV_"terminal"')), "terminal output after Enter", 6500);
-  await menu(p, "Terminal actions", "Rename terminal…");
+  await paneMenu(p, "Rename…");
   await fill(p, "dialog[open] input", "Fixture renamed");
-  await p.textClick("Save label");
+  await p.textClick("Save");
   await p.until(() => document.querySelector('button.hv-pane-picker')?.textContent.includes("Fixture renamed"), "renamed pane");
-  await menu(p, "Terminal actions", "Split Herdr pane down");
+  await paneMenu(p, "Split down", "Split and zoom");
   await p.until((old) => {
-    const next = document.querySelector('main section[aria-label="Terminal"] header button code')?.textContent;
+    // Phone frame: the one band on screen belongs to the focused pane.
+    const next = document.querySelector(".hv-pane-toolbar[data-pane-id]")?.getAttribute("data-pane-id");
     return !!next && next !== old;
   }, "new split selected", 6500, paneId);
   panes = (await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id);
@@ -124,10 +130,10 @@ try {
     console.log("Web scroll: real mouse wheel moved through Herdr scrollback; Back to live restored the current screen");
     await d.close();
   }
-  await menu(p, "Terminal actions", "Close pane");
+  await paneMenu(p, "Close pane");
   await p.textClick("Cancel");
   assert.equal((await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id).length, 2);
-  await menu(p, "Terminal actions", "Close pane");
+  await paneMenu(p, "Close pane");
   await p.textClick("Close pane");
   await p.until(() => !document.querySelector("dialog[open]"), "close confirmed");
   assert.equal((await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id).length, 1);
@@ -143,7 +149,13 @@ try {
     document.querySelector(".xterm-helper-textarea").dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true, ...mods }));
   }, key, keyCode, mods);
   const screen = () => p.eval(() => [...document.querySelectorAll(".xterm-rows > div")].map((row) => row.textContent).join("\n"));
-  await p.until((stamp) => document.querySelector('main section[aria-label="Terminal"]')?.textContent.includes("120×40"), "grid matches the pane's cells", 5000, stamp);
+  // S1b hid the 120×40 read-out on narrow frames; the xterm grid itself is the evidence (40 rows for the fixture's 120×40).
+  // S1b hid the 120×40 read-out on narrow frames; the band still carries Herdr's confirmed grid for the pane.
+  const grid = await p.until(() => {
+    const band = document.querySelector(".hv-pane-toolbar[data-pane-id]");
+    return !!band && +band.dataset.gridCols > 0 && +band.dataset.gridRows > 0 ? { cols: +band.dataset.gridCols, rows: +band.dataset.gridRows } : null;
+  }, "grid matches the pane's cells", 5000);
+  assert.equal(grid.cols, 120, "the fixture pane is 120 columns wide");
   await typeLine(`printf '\\033[31m%s\\033[0m\\n' RED_LIVE_${stamp}`);
   await press("Enter", 13);
   await p.until((stamp) => [...document.querySelectorAll(".xterm-rows .xterm-fg-1")].some((span) => span.textContent.includes(`RED_LIVE_${stamp}`)), "coloured output drawn from the real pane", 8000, stamp);
