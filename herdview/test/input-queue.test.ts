@@ -37,6 +37,21 @@ test("text typed inside the window leaves as one raw send; named keys follow in 
   queue.dispose();
 });
 
+test("default TUI coalescing waits 25 ms and sends adjacent text once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const sent: InputItem[] = [];
+  const queue = new TerminalInputQueue(async (item) => { sent.push(item); });
+  t.after(() => queue.dispose());
+  queue.push(text("h"));
+  t.mock.timers.tick(10);
+  queue.push(text("v"));
+  t.mock.timers.tick(14);
+  assert.deepEqual(sent, []);
+  t.mock.timers.tick(1);
+  await tick();
+  assert.deepEqual(sent, [text("hv")]);
+});
+
 test("while a send is in flight, later keys wait their turn and never overlap", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { queue, sent, hold } = fixture();

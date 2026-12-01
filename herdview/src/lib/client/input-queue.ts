@@ -1,8 +1,10 @@
 /*
  * Keystrokes leave in the order they were typed, one send in flight at a time, so a pane never
- * sees "Enter" before the text it submits. Text typed within a short window is one raw send;
- * a named key flushes immediately. Nothing is ever retried: a send with an uncertain outcome
- * is reported, and the rest of that batch is dropped rather than replayed.
+ * sees "Enter" before the text it submits. Text typed within a short window is one raw send
+ * (25 ms by default: a burst of adjacent typed characters can share a round trip);
+ * a named key flushes immediately, and a key of another kind never joins a text batch. Nothing is
+ * ever retried: a send with an uncertain outcome is reported, and the rest of that batch is
+ * dropped rather than replayed.
  */
 
 import type { InputItem } from "./keys.ts";
@@ -37,16 +39,20 @@ export function subscribeQueuedInput(listener: () => void): () => void {
 }
 
 export interface InputQueueOptions {
-  /** How long typed text may collect before it leaves as one send. */
+  /**
+   * How long typed text may collect before it leaves as one send (25 ms: a fast typist's burst is
+   * one round trip instead of one 140 ms round trip per key; a named key still flushes at once).
+   */
   intervalMs?: number;
   /** Largest raw text in one send. */
   maxTextBytes?: number;
   onError?(error: Error, dropped: number): void;
   onDrop?(error: Error): void;
-  onSent?(): void;
 }
 
 const encoder = new TextEncoder();
+/** Typed text waits this long for the rest of its burst: one round trip per keystroke is 140 ms of lag each. */
+const TEXT_FLUSH_MS = 25;
 
 export class TerminalInputQueue {
   #items: Entry[] = [];
@@ -74,7 +80,7 @@ export class TerminalInputQueue {
       this.#items.push({ item: item.kind === "keys" ? { ...item, keys: [...item.keys] } : { ...item } });
       addQueued(1);
     }
-    this.#schedule(item.kind === "keys" ? 0 : (this.#options.intervalMs ?? 40));
+    this.#schedule(item.kind === "keys" ? 0 : (this.#options.intervalMs ?? TEXT_FLUSH_MS));
   }
 
   /** Explicit composer/key-bar action: wait for actual delivery before clearing its draft. */
@@ -142,7 +148,6 @@ export class TerminalInputQueue {
         }
         addQueued(-1);
         entry.done?.resolve();
-        if (!this.#disposed) this.#options.onSent?.();
       }
     } finally {
       this.#running = false;

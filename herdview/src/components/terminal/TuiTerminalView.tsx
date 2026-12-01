@@ -10,7 +10,7 @@ import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
-import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
+import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, historyLinesFor, shouldFold, writeFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
@@ -134,11 +134,11 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
           if (!disposed) setInputError(dropped ? `${err.message} — ${dropped} item${dropped === 1 ? "" : "s"} dropped` : err.message);
         },
         onDrop: (err) => onDrop(`${paneId}: ${err.message}`),
-        onSent: () => reads.invalidate(paneId),
       },
     );
     queue.current = pending;
-    const take = (item: InputItem) => { pending.push(item); reads.invalidate(paneId); };
+    // Session invalidates after delivery; a pre-send read competes with input and may still be stale.
+    const take = (item: InputItem) => pending.push(item);
     void import("@/lib/client/attach").then(({ mountTuiTerminal }) => {
       if (disposed) return;
       view = mountTuiTerminal(container, {
@@ -249,30 +249,33 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     const view = term.current;
     if (!mounted || !view) return;
     let cancelled = false;
-    let lastAnsi: string | undefined;
+    let drawn: string | undefined;
     if (mode === "viewport") view.resize(grid.cols, grid.rows);
     setError(null);
     const onRead = (result: unknown) => {
       if (cancelled) return;
       const ansi = paneText(result);
-      if (ansi !== lastAnsi) {
-        lastAnsi = ansi;
-        view.write(ansi, () => {
-          if (cancelled) return;
-          lastPlain.current = ansi.replace(ANSI, "");
-          setAt(Date.now());
-        });
-      }
-      setError(null);
+      // A21: an unchanged screen is not written again — an idle pane costs no parse and no repaint,
+      // and a fresh, different screen is always drawn whole (no partial frame is skipped).
+      setError(null); // An identical successful read still clears an earlier read error.
+      if (ansi === drawn) return;
+      drawn = ansi;
+      view.write(ansi, () => {
+        if (cancelled) return;
+        lastPlain.current = ansi.replace(ANSI, "");
+        setAt(Date.now());
+      });
     };
     const onError = (err: unknown) => { if (!cancelled) setError(errorText(err)); };
+    const isVisible = () => !document.hidden && !!ref.current?.getClientRects().length;
+    const resume = () => { if (isVisible()) reads.invalidate(paneId); };
     const unwatch = mode === "viewport" ? reads.watch(paneId, {
       source: "visible",
       format: "ansi",
-      intervalMs: () => (focusedRef.current ? 200 : 700),
-      isVisible: () => !document.hidden && !!ref.current?.getClientRects().length,
-      onRead, onError,
+      intervalMs: () => (focusedRef.current ? FOCUSED_POLL_MS : 700),
+      isVisible, onRead, onError,
     }) : undefined;
+    if (unwatch) document.addEventListener("visibilitychange", resume);
     if (mode === "history") {
       // A15: the offered counts are the ones the envelope carries in one frame; a wide pane gets fewer
       // lines than asked for rather than a frame the socket would close on.
@@ -280,7 +283,13 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       void session.rpc("tui", "pane.read", { pane_id: paneId, source: "recent", lines, format: "ansi" })
         .then(onRead, onError);
     }
-    return () => { cancelled = true; unwatch?.(); };
+    return () => {
+      cancelled = true;
+      if (unwatch) {
+        document.removeEventListener("visibilitychange", resume);
+        unwatch();
+      }
+    };
   }, [paneId, hello, reads, mode, reload, mounted, grid.cols, grid.rows]);
 
   useEffect(() => {

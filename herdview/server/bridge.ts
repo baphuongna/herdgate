@@ -87,7 +87,18 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
     }
   });
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
+  // The operator uses this bridge too. Keep dictionaries isolated per message, and retain the
+  // same inbound limit on inflated data (ws checks maxPayload after decompression as well).
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_FRAME_BYTES,
+    perMessageDeflate: {
+      threshold: 1024,
+      concurrencyLimit: 2,
+      clientNoContextTakeover: true,
+      serverNoContextTakeover: true,
+    },
+  });
   const leases = new Map<WebSocket, { valid(): boolean; disconnect(): void }>();
   const revoke = (): void => {
     for (const lease of leases.values()) if (!lease.valid()) lease.disconnect();

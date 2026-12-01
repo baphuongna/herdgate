@@ -78,6 +78,7 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.equal(tui.rpcCalls.length, 0);
   const client = ws({ origin, cookie });
   await once(client, "open");
+  assert.equal(client.extensions, "permessage-deflate");
   assert.equal((await send(client, { t: "hello", scope: "read" })).scope, "act");
   const params = { pane_id: "synthetic", text: "fixture", keys: ["Enter"] };
   assert.deepEqual((await rpc(client, "send", "tui", "pane.send_input", params)).payload, { hv: 1, kind: "rpc.result", id: "send", ok: true, result: null });
