@@ -156,6 +156,50 @@ test("pacer: a dropped device's queued frames never leave; other devices' still 
   bridge.closeAll();
 });
 
+test("pacer: ssh.flow holds one channel — its child is not read, its queued frames wait, other channels pass — and releases it in order", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const img = fakeProc();
+  const keys = fakeProc();
+  const { bridge, text } = bridgeOver([img, keys], { msgPerS: 10, msgBurst: 2, bytesPerS: 1e9, burstBytes: 1e9 });
+  bridge.handle("laptop", { op: "ssh.open", ch: "img", cmd: "hc connect" });
+  bridge.handle("phone", { op: "ssh.open", ch: "keys", cmd: "hc connect" });
+  for (let i = 0; i < 6; i++) img.stdout.write(frame(i));
+  assert.equal(text("img").length, 2, "the burst");
+  assert.equal(bridge.handle("laptop", { op: "ssh.flow", ch: "img", paused: true }), true, "the gate's pause is a bridged frame");
+  assert.equal(img.stdout.isPaused(), true, "the host stops reading the held channel's child");
+  assert.equal(keys.stdout.isPaused(), false, "and only that one");
+  keys.stdout.write("k");
+  pump(t, 250); // its flush, then a frame budget at 10/s
+  assert.deepEqual(text("keys"), ["k×1"], "another channel's frame goes while img is held");
+  pump(t, 1000);
+  assert.equal(text("img").length, 2, "nothing more of the held channel leaves, however long the wait");
+  bridge.handle("laptop", { op: "ssh.flow", ch: "img", paused: false });
+  assert.equal(img.stdout.isPaused(), false, "released");
+  pump(t, 1000);
+  assert.deepEqual(text("img"), Array.from({ length: 6 }, (_, i) => `${String.fromCharCode(65 + i)}×65536`), "the held frames follow in order");
+  assert.equal(bridge.handle("laptop", { op: "ssh.flow", ch: "gone", paused: true }), true, "a pause for a channel that already ended is acknowledged, not an error");
+  bridge.closeAll();
+});
+
+test("pacer: a channel held by ssh.flow stays paused when the queue-pressure pause lifts", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const img = fakeProc();
+  const keys = fakeProc();
+  const { bridge } = bridgeOver([img, keys], { msgPerS: 10, msgBurst: 2, bytesPerS: 1e9, burstBytes: 1e9 }, 150_000);
+  bridge.handle("laptop", { op: "ssh.open", ch: "img", cmd: "hc connect" });
+  bridge.handle("phone", { op: "ssh.open", ch: "keys", cmd: "hc connect" });
+  for (let i = 0; i < 6; i++) keys.stdout.write(frame(i)); // ~350 KB of base64 waiting: past the pause mark
+  assert.equal(keys.stdout.isPaused(), true, "queue pressure stops every child");
+  assert.equal(img.stdout.isPaused(), true);
+  bridge.handle("laptop", { op: "ssh.flow", ch: "img", paused: true });
+  pump(t, 1000); // the keys frames drain at 10/s, the queue empties, the pressure lifts
+  assert.equal(keys.stdout.isPaused(), false, "the other channel is read again");
+  assert.equal(img.stdout.isPaused(), true, "the held one is not");
+  bridge.handle("laptop", { op: "ssh.flow", ch: "img", paused: false });
+  assert.equal(img.stdout.isPaused(), false, "until the gate releases it");
+  bridge.closeAll();
+});
+
 test("pacer: the default budget fits the old gate's per-message ceiling; a gate's published budget replaces it at nine tenths, garbage does not", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const proc = fakeProc();

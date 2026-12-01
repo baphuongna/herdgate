@@ -28,6 +28,7 @@ export interface SshBridgeOptions {
 }
 
 export interface SshBridge {
+  /** A device's `ssh.*` payload from the gate (`ssh.open`, input, close) or the gate's own `ssh.flow` hold/release for a channel. */
   handle(device: string, payload: unknown): boolean;
   dropDevice(device: string): void;
   closeAll(): void;

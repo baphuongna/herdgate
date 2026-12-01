@@ -54,6 +54,26 @@ separate, known gap.
    (bounded at 16 MiB, then it stops reading its children); two clocks (the gate's and the host's) — the publisher
    uses nine tenths of what it is told, and never less than two frames and one maximum frame per burst.
 
+**The other end of the same pipe: a device slower than its host.** Option 3 lets a host push 14 MiB/s; a phone on
+a cellular link may read 2. What the device does not absorb, ssh2 holds *at the gate* (its channel window shuts,
+`Channel._write` keeps the chunk and every later one in the stream's write buffer) — the gate never looked at
+`write()`'s answer, so the backlog grew with the whole stream: four phones asking for a 50 MiB scrollback at once
+was ~190 MiB in a gate the size of a small VPS. Nothing told the host to stop. Fixed the same way, in the gate's
+own frame vocabulary (no new message type):
+
+- `src/cloud/sshd.ts`: when `write()` to a device's channel returns `false` (2 MiB held, past ssh2's mark) the gate
+  sends the host `ssh.flow { paused: true }` once, and `paused: false` on the stream's `drain` (the device reads
+  again). Past `SSH_FLOW_BACKLOG_LIMIT` (64 MiB) it closes that one channel instead — exit 111, `ssh.close` to the
+  host, `ssh: <device>/<ch> closed: device too slow (held N MiB for it)` — so a host that predates or ignores the
+  hold costs the gate a bounded backlog and one channel, never its memory. Only the data stream holds; stderr is a
+  trickle with a drain of its own.
+- `plugin/server/ssh.mjs`: `ssh.flow paused` stops reading that channel's child (it blocks on its pipe) and keeps
+  its queued frames in the lanes while other channels pass; `paused: false` resumes both, in order. The
+  queue-pressure pause lifts around a held channel without unholding it.
+
+SSH semantics worth knowing: a stalled client learns of a close only once it has drained what was already sent its
+way — the device sees the `111` the moment it reads again, with the gate's memory already freed.
+
 ## Decision
 
 - `src/protocol/envelope.ts`: `RATE_SSH_MSG_PER_S` 600, `RATE_SSH_BURST` 1200, `RATE_SSH_BYTES_PER_S` 16 MiB,
@@ -69,8 +89,10 @@ separate, known gap.
   `LEGACY_SSH_LIMITS` (54/s, 96 burst — inside the old contract with room for replies and pings) is the default;
   `setLimits(limits.ssh)` takes a gate's published budget at 0.9. The plugin's own socket code calls it on hello;
   `HerdGateAgent` calls the adapter's new `onCloudHello(hello)` and exposes `agent.limits`.
-- Unchanged: the frame ceiling (256 KiB), the device and bridge legs' budgets, the sshd (frames over 400 KB of
-  base64 are still dropped), scopes and the allow-list.
+- Unchanged: the frame ceiling (256 KiB), the device and bridge legs' budgets, the sshd's frame cap (frames over
+  400 KB of base64 are still dropped), scopes and the allow-list.
+- `src/cloud/sshd.ts` + `plugin/server/ssh.mjs`: the hold (`ssh.flow`) and the backlog cap (`SSH_FLOW_BACKLOG_LIMIT`
+  64 MiB) for a device that stopped reading — above.
 
 ## Acceptance (measured)
 
@@ -86,6 +108,9 @@ separate, known gap.
 | Pacer: pause/resume of the children's stdout at the queue bound | same | pass |
 | Pacer: dropped device's frames never leave | same | pass |
 | Pacer: default is the old contract; `setLimits` at 0.9; garbage changes nothing | same | pass |
+| Pacer: `ssh.flow` holds one channel (child unread, its frames wait, others pass), releases it in order; a hold survives the queue-pressure pause lifting | same | pass |
+| A stalled device on a real link: the gate asks for the hold once, nothing more reaches the device, releases once it reads, every byte of 12 MiB arrives, no `rate`, no redial | `test/ssh-stream-rate.test.ts` | pass (0.9 s) |
+| A host that ignores the hold: `ssh.flow` once, then `ssh.close`, the channel closed with 111, `too slow` in the gate's log, the publisher socket untouched | same | pass (72 MiB, ~5 s) |
 | Related suites (ssh, bridge, mobile, publisher, gateway, e2e…): 86 tests | targeted run | 85 pass, 1 environment artefact (below) |
 
 The environment artefact: `plugin: serve is a no-op until paired` runs `serve` with `process.env` copied, and this
@@ -96,7 +121,9 @@ that variable unset the file passes 10/10; nothing in the fix touches that path.
 
 Both halves are independent and safe in every combination: a new publisher on an old gate paces itself under the old
 contract (images arrive, slower); an old publisher on a new gate no longer trips the message budget but still has no
-pacing of its own. The fix reaches a host only when its gate *and* its publisher are updated (the plugin under
+pacing of its own. The hold is the same: a new gate asks an old publisher and gets no answer (bounded by the cap:
+that channel closes past 64 MiB, as an unpaced stream deserved); a new publisher on an old gate never hears `ssh.flow`
+and behaves as before. The fix reaches a host only when its gate *and* its publisher are updated (the plugin under
 `plugin/`, the npm package, the Windows/Linux publisher). Nothing to configure.
 
 ## Not covered
@@ -104,3 +131,10 @@ pacing of its own. The fix reaches a host only when its gate *and* its publisher
 Images in Herdview, the PWA and the read-only Mobile adapter (text mirrors by design — herdview SDD A09–A11), and
 the bridge leg's own `bucket(600, 1200)` for phones through the VPS edge, which counts the phone's small SSH packets,
 not the host's stream.
+
+The upstream direction — an image *pasted* from the remote client into the host (`herdr remote-client-bridge`
+upstream, Herdr's own upload worker) — rides device → gate → publisher `feed()` → the child's stdin, with a 1 MiB
+kill threshold on the child's stdin backlog (`input queue limit`). Arrivals are bounded by the device's upload
+link (32 KiB SSH packets, no gate budget on that leg) and the bridge's consumption is a Rust parser writing a
+temporary file, so the threshold was left as it was; if a paste ever cuts a channel with `input queue limit`, that
+is the number to revisit.

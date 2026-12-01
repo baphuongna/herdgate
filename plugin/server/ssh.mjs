@@ -130,7 +130,9 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
   // Every frame a channel produces — its data, then its `ssh.closed` — waits here in order. Two
   // lanes keep each channel's order intact while another channel's small frames (a keystroke
   // echo) go ahead of a channel that is carrying an image. Past `queuePauseChars` the host stops
-  // reading its children (their pipes fill, they block) and resumes at a quarter of it.
+  // reading its children (their pipes fill, they block) and resumes at a quarter of it. A channel
+  // the gate holds (`ssh.flow`: its device stopped reading) waits here too, child unread, until
+  // the gate releases it.
   let limits = floorLimits(sshStreamLimits(initialLimits) ?? LEGACY_SSH_LIMITS);
   let pauseChars = queuePauseChars;
   const small = [];
@@ -150,8 +152,14 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       const out = c.proc?.stdout;
       if (!out) continue;
       if (paused) out.pause();
-      else out.resume();
+      else if (!c.flowPaused) out.resume(); // a channel the gate holds stays held
     }
+  };
+
+  // The first frame either lane may send: a channel the gate holds (`ssh.flow`) waits where it is.
+  const next = (lane) => {
+    for (let i = 0; i < lane.length; i++) if (!lane[i].c.flowPaused) return i;
+    return -1;
   };
 
   const drain = () => {
@@ -162,11 +170,12 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
     msgDebt = Math.max(0, msgDebt - idle * limits.msgPerS);
     byteDebt = Math.max(0, byteDebt - idle * limits.bytesPerS);
     for (;;) {
-      const lane = small.length ? small : bulk;
-      const frame = lane[0];
-      if (!frame) break;
+      const lane = small.length && next(small) >= 0 ? small : bulk;
+      const idx = next(lane);
+      if (idx < 0) break;
+      const frame = lane[idx];
       if (msgDebt + 1 > limits.msgBurst || byteDebt + frame.chars > limits.burstBytes) break;
-      lane.shift();
+      lane.splice(idx, 1);
       if (lane === bulk && --frame.c.bulkQueued === 0) bulkChannels.delete(frame.c);
       msgDebt += 1;
       byteDebt += frame.chars;
@@ -174,9 +183,11 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       send(frame.c.device, frame.payload);
     }
     if (childrenPaused && queuedChars <= pauseChars / 4) setChildrenPaused(false);
-    if (!small.length && !bulk.length) return;
+    const lane = small.length && next(small) >= 0 ? small : bulk;
+    const idx = next(lane);
+    if (idx < 0) return; // nothing to send: empty, or every frame belongs to a held channel
     // When the head may go: both debts must decay far enough. One millisecond keeps us off the boundary.
-    const head = small.length ? small[0] : bulk[0];
+    const head = lane[idx];
     const waitMs = Math.max(0, Math.max((msgDebt + 1 - limits.msgBurst) / limits.msgPerS, (byteDebt + head.chars - limits.burstBytes) / limits.bytesPerS) * 1000);
     drainTimer = setTimeout(drain, Math.max(1, Math.ceil(waitMs) + 1));
     drainTimer.unref?.();
@@ -378,6 +389,28 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       const op = payload.op;
       if (typeof op !== "string" || !op.startsWith("ssh.")) return false;
       const ch = typeof payload.ch === "string" ? payload.ch : "";
+
+      if (op === "ssh.flow") {
+        // The gate holds a channel whose device stopped reading (its SSH window is shut) and releases
+        // it when the device catches up: stop reading the child meanwhile, keep its queued frames,
+        // let other channels pass. A publisher that predates this never sees the frame; one that
+        // ignores it costs the gate memory, bounded by the gate's own backlog cap.
+        const c = channels.get(key(device, ch));
+        const out = c?.proc?.stdout;
+        if (out) {
+          c.flowPaused = payload.paused === true;
+          if (c.flowPaused) out.pause();
+          else if (!childrenPaused) out.resume();
+          if (!c.flowPaused) {
+            if (drainTimer) {
+              clearTimeout(drainTimer);
+              drainTimer = null;
+            }
+            drain();
+          }
+        }
+        return true;
+      }
 
       if (op === "ssh.open") {
         const scope = scopeOf(device);

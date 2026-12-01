@@ -107,6 +107,75 @@ function collect(port: number, username: string, password: string, expected: num
 const emitter = (mib: number) =>
   `const c=Buffer.alloc(65536,65);(async()=>{for(let i=0;i<${mib}*16;i++){if(!process.stdout.write(c))await new Promise(r=>process.stdout.once("drain",r));}})();setInterval(()=>{},1e9);`;
 
+/** A real publisher behind a real bridge, one stand-in process per channel; `frames` is every payload the gate sent the host. */
+function publisher(mib: number, frames: Record<string, unknown>[], log: (l: string) => void, ignoreFlow = false) {
+  let agent: HerdGateAgent;
+  const bridge = createSshBridge({
+    send: (device, payload) => agent.send(device, payload),
+    scopeOf: (device) => agent.scopeOf(device),
+    resolveHc: () => "hc",
+    spawnImpl: (_bin, _args, opts) => spawn(process.execPath, ["-e", emitter(mib)], opts),
+  });
+  const adapter: AgentAdapter = {
+    info: () => ({ name: "stream-host", version: "0.0.0" }),
+    // `ignoreFlow`: a publisher from before the hold existed — it never sees `ssh.flow`.
+    onFrame: (device, payload) => {
+      frames.push(payload as Record<string, unknown>);
+      if (!ignoreFlow || (payload as { op?: string }).op !== "ssh.flow") bridge.handle(device, payload);
+    },
+    onDevices: () => {},
+    onPairAsk: (ask: PairAsk) => ask.scope === "act",
+    onCloudHello: (hello) => { bridge.setLimits(hello.limits?.ssh); },
+  };
+  return {
+    bridge,
+    async start(base: string, roomToken: string) {
+      agent = new HerdGateAgent({ endpoint: base.replace("http", "ws") + "/v1/agent/ws", roomToken, adapter, log });
+      agent.start();
+      await agent.firstHello;
+      return agent;
+    },
+  };
+}
+
+/**
+ * One `hc connect` over SSH whose reader stalls until `release` — a phone on a link slower than the host.
+ * `expected: Infinity` never completes on its own: the channel has to be closed for it.
+ */
+function collectStalled(port: number, username: string, password: string, expected: number, maxMs: number, release: Promise<void>) {
+  let bytes = 0;
+  const result = new Promise<{ bytes: number; code: number | null; ended: "complete" | "closed" | "timeout" }>((resolve, reject) => {
+    const conn = new Client();
+    let done = false;
+    let watch: NodeJS.Timeout | null = null;
+    const finish = (code: number | null, ended: "complete" | "closed" | "timeout") => {
+      if (done) return;
+      done = true;
+      if (watch) clearInterval(watch);
+      try { conn.end(); } catch { /* gone */ }
+      resolve({ bytes, code, ended });
+    };
+    const timer = setTimeout(() => finish(null, "timeout"), maxMs);
+    conn
+      .on("ready", () => {
+        conn.exec("hc connect", (err, stream) => {
+          if (err) return reject(err);
+          stream.pause();
+          stream.on("data", (d: Buffer) => { bytes += d.length; });
+          stream.on("close", (code: number | null) => { clearTimeout(timer); finish(code, "closed"); });
+          void release.then(() => {
+            stream.resume();
+            if (!Number.isFinite(expected)) return;
+            watch = setInterval(() => { if (bytes >= expected) { clearTimeout(timer); finish(0, "complete"); } }, 20);
+          });
+        });
+      })
+      .on("error", (e) => { if (!done) { done = true; clearTimeout(timer); reject(e); } })
+      .connect({ host: "127.0.0.1", port, username, password, readyTimeout: 8_000 });
+  });
+  return { result, bytes: () => bytes };
+}
+
 test("a 20 MiB burst on a bridged channel arrives whole: the gate budgets stream frames by bytes and names them, the publisher paces inside them", { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdgate-stream-"));
   const cloudLog: string[] = [];
@@ -211,6 +280,85 @@ test("stream frames are not charged to the reply budget, and replies are still c
     assert.equal(agent.ws.readyState, WebSocket.OPEN, "a thousand stream frames did not trip the reply budget");
     for (let i = 0; i < 300; i++) agent.ws.send(encode({ t: "frame", device: "d_none", payload: { op: "view", n: i } }));
     assert.deepEqual(await agent.closed, { code: 1008, reason: "rate" }, "three hundred replies still do");
+  } finally {
+    await cloud.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a device slower than its host: the gate has the host hold that channel once the device's window shuts, and releases it when the device catches up", { timeout: 90_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdgate-stream-slow-"));
+  const cloudLog: string[] = [];
+  const agentLog: string[] = [];
+  const frames: Record<string, unknown>[] = [];
+  const cloud = await startCloud({
+    accounts: [{ id: "a1", name: "owner", token: ACCOUNT }],
+    log: (l: string) => cloudLog.push(l),
+    ssh: { port: 0, keyPath: join(dir, "hostkey.json") },
+  });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const host = publisher(12, frames, (l: string) => agentLog.push(l));
+  try {
+    const roomToken = await provision(base);
+    const agent = await host.start(base, roomToken);
+    const device = await pairAct(base, await roomIdOf(base), "slow-phone");
+    const expected = 12 * MiB;
+    let release!: () => void;
+    const client = collectStalled(cloud.ssh!.port!, device.id, device.secret, expected, 60_000, new Promise<void>((r) => (release = r)));
+    await until(() => frames.some((f) => f.op === "ssh.flow" && f.paused === true), 30_000);
+    const held = client.bytes();
+    assert.ok(held < expected, `the host was told to hold the channel before the stream was through (${held} bytes read)`);
+    assert.ok(!frames.some((f) => f.op === "ssh.closed"), "the channel stays open while held — a slow device is not a dropped one");
+    release();
+    const r = await client.result;
+    assert.equal(r.ended, "complete", `the stream ended by completing, not by ${r.ended}`);
+    assert.equal(r.bytes, expected, "every byte arrived once the device caught up");
+    assert.deepEqual(frames.filter((f) => f.op === "ssh.flow").map((f) => f.paused), [true, false], "held once, released once");
+    assert.ok(!agentLog.some((l) => l.includes("disconnected")), `the publisher was never dropped: ${agentLog.join(" | ")}`);
+    assert.ok(!cloudLog.some((l) => /rate/.test(l)), `the gate saw no flood: ${cloudLog.filter((l) => /rate/.test(l)).join(" | ")}`);
+    host.bridge.closeAll();
+    agent.stop();
+  } finally {
+    await cloud.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a host that ignores the hold: the gate closes that one channel past a bounded backlog instead of buffering the stream without end", { timeout: 90_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdgate-stream-cap-"));
+  const cloudLog: string[] = [];
+  const agentLog: string[] = [];
+  const frames: Record<string, unknown>[] = [];
+  const cloud = await startCloud({
+    accounts: [{ id: "a1", name: "owner", token: ACCOUNT }],
+    log: (l: string) => cloudLog.push(l),
+    ssh: { port: 0, keyPath: join(dir, "hostkey.json") },
+  });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  // 72 MiB from a process that is never held: the device's window (2 MiB) and the gate's write
+  // buffer (2 MiB) fill, the hold is asked for and dropped on the floor, and the backlog climbs
+  // to the cap at the stream budget's pace (~5 s) — or would, without the cap, without end.
+  const host = publisher(72, frames, (l: string) => agentLog.push(l), true);
+  try {
+    const roomToken = await provision(base);
+    const agent = await host.start(base, roomToken);
+    const device = await pairAct(base, await roomIdOf(base), "stalled-phone");
+    let release!: () => void;
+    const client = collectStalled(cloud.ssh!.port!, device.id, device.secret, Infinity, 60_000, new Promise<void>((r) => (release = r)));
+    await until(() => frames.some((f) => f.op === "ssh.close"), 30_000);
+    const ops = frames.map((f) => f.op);
+    assert.deepEqual(ops.filter((op) => op === "ssh.flow" || op === "ssh.close"), ["ssh.flow", "ssh.close"], `the hold was asked for exactly once, then the host was told to close: ${ops.filter((op) => op !== "ssh.data").join(",")}`);
+    assert.ok(cloudLog.some((l) => /too slow/.test(l)), `the gate said why: ${cloudLog.filter((l) => /ssh/.test(l)).join(" | ")}`);
+    // SSH semantics: a client learns of a close only once it has drained what was already sent
+    // its way — the stalled device sees it the moment it reads again, with the gate's exit code.
+    release();
+    const r = await client.result;
+    assert.equal(r.ended, "closed", "the channel was closed, not left to time out");
+    assert.equal(r.code, 111, "closed the way the gate refuses a channel");
+    assert.ok(!agentLog.some((l) => l.includes("disconnected")), `the publisher socket itself stays: ${agentLog.join(" | ")}`);
+    assert.ok(!cloudLog.some((l) => /rate/.test(l)), `and nothing was a flood: ${cloudLog.filter((l) => /rate/.test(l)).join(" | ")}`);
+    host.bridge.closeAll();
+    agent.stop();
   } finally {
     await cloud.close();
     rmSync(dir, { recursive: true, force: true });
