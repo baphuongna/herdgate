@@ -30,7 +30,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | A12 | Đồng bộ cuộn lịch sử với Herdr/native client | `L/terminalWheel.ts`, `DESIGN#terminal-host` | Chưa — hc scrollback cục bộ; TUI History snapshot 600 dòng |
 | A13 | Find trong lịch sử (Mod+Shift+F), số kết quả, trước/sau, highlight; **nhảy/cuộn trong find di chuyển viewport chung cho mọi client kể cả TUI** | `C/FindBar.tsx`, `L/paneFind.ts`, `D/guide.md#features` | Một phần — find cục bộ trên viewport, History 600 và scrollback hc sống (`@xterm/addon-search`, Mod+F, đếm, trước/sau, case, `TerminalFindBar.tsx`, `L/find.ts`); chưa đồng bộ viewport với TUI/app |
 | A14 | Jump to bottom khi đang ở trên lịch sử | `C/TerminalViewportTools.tsx` | Có — nút Jump to bottom trên mirror TUI (cuộn trang) và hc live (cuộn xterm), chỉ hiện khi đang cuộn lên (`TerminalPane.tsx`, 01/12) |
-| A15 | Đọc toàn bộ output qua chế độ riêng | `L/useWholeOutput.ts` | Có — History 600/2000/5000, cap `historyLinesFor` ≤ 256 KiB/frame (~1013 dòng @200 cột) (S2b) |
+| A15 | Đọc toàn bộ output qua chế độ riêng | `L/useWholeOutput.ts` | Có — History 600/2000/5000, ngân sách tính theo byte JSON thật (`MAX_FRAME_BYTES − 512`), adapter trả `frame_too_large` thay vì để socket chết (S2b, fix-r1) |
 | A16 | Chuyển wheel/drag cho ứng dụng terminal hỗ trợ chuột (giữ Alt để cuộn nhanh hơn bằng trackpad); drag trong pane OpenCode vào OpenCode, Shift/Option-drag để chọn trong Ovis; Codex chọn/cuộn khi bật thử nghiệm | `L/terminalWheel.ts`, `D/guide.md#features` | Một phần — không hứa passthrough chuột cho TUI mirror |
 | A17 | Touch fling và pacing wheel trên điện thoại | `L/touchFling.ts`, `L/touchWheelPacer.ts` | Có — `touch-wheel-pacer.ts` (S2b); chưa nghiệm thu máy thật |
 | A18 | Pinch đổi font terminal | `L/pinchFontSize.ts` | Có — pinch → `s2.fontSize` (S2b) |
@@ -61,8 +61,8 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | B08 | Composer giữ draft theo pane | `L/terminalDraft.ts`, `C/TerminalInput.tsx` | Có — giữ qua đổi pane trong phiên; không phục hồi qua reload |
 | B09 | Insert/Paste không Enter; Send là hành động riêng | `C/TerminalInput.tsx`, `L/useTerminalSends.ts` | Có |
 | B10 | Trả lại/giữ input chưa gửi, xem lại sau đứt kết nối | `C/UnsentText.tsx`, `C/PendingMessages.tsx` | Có — unsent text trả lại sau khi gửi bị từ chối (S3b) |
-| B11 | Copy selection khi buông drag (tôn trọng `[ui] copy_on_select` của herdr), Ctrl+C copy thay vì interrupt | `L/useSelection.ts`, `D/guide.md#features` | Có — copy-on-release + Ctrl+C copy khi có selection (S3b) |
-| B12 | Đưa đoạn selection vào composer dưới dạng trích dẫn, chưa gửi | `L/terminalQuote.ts` | Chưa |
+| B11 | Copy selection khi buông drag (tôn trọng `[ui] copy_on_select` của herdr), Ctrl+C copy thay vì interrupt | `L/useSelection.ts`, `D/guide.md#features` | Có — copy-on-release + Ctrl+C copy khi có selection + nút Copy cho pane hc, **cục bộ ở mọi scope**, không gửi byte (S3b, fix-r1) |
+| B12 | Đưa đoạn selection vào composer dưới dạng trích dẫn, chưa gửi | `L/terminalQuote.ts` | Có — Quote selection vào draft, kể cả scope read (banner chỉ-đọc vẫn giữ hàng cục bộ), không gửi (S3b, fix-r1) |
 | B13 | OSC 52 clipboard có cổng gesture | `L/osc52Clipboard.ts` | Có — cổng OSC 52 ask/allow/deny, cap 100 KB, từ chối ký tự điều khiển (S3b) |
 | B14 | Paste đường dẫn thư mục hoặc chèn file từ picker | `L/pasteFolders.ts`, `DESIGN#terminal-host` | Một phần — chèn đường dẫn (S3b); picker file chưa |
 | B15 | Chế độ nhập che bí mật trong terminal | `C/SecretInput.tsx` | Có — chế độ nhập che bí mật (S3b) |

@@ -91,7 +91,7 @@ Tài khoản/relay/Portal (H01–H10 trừ phần Gate thay thế), files/diff/P
 | Lát cắt | Unit | Firefox fixture | Fixture thật (`/tmp/hv-real.*`) | Máy thật | Build web/operator |
 |---|---|---|---|---|---|
 | S1 (xong) | 137/137 | find, roster, workbench, terminal-input, cloud | `terminal-real-firefox.mjs` pass | chưa | pass |
-| S2–S8 (xong 01/12 03:50, §7) + S7a (07:45) | 311/311 trên `941e8ea6` | 13/13: s2-reading, s3-input, s4-agents, s5-workbench, s6-machines, s7-chat, s8-shell, roster, workbench, terminal-input, terminal-find, cloud (+ catalog qua `vite preview`) | pass trên cùng build | **chưa** (B06 IME Safari/Gboard; A05/A17/A18/A23; F34 mic) | pass (operator: không SW, không `shell.json`) |
+| S2–S8 (xong 01/12 03:50, §7) + S7a (07:45) + fix-r1 (§7.2, `fcbd6b1e`) | 315/315 | 13/13: s2-reading, s3-input, s4-agents, s5-workbench, s6-machines, s7-chat, s8-shell, roster, workbench, terminal-input, terminal-find, cloud (+ catalog qua `vite preview`) | pass trên cùng build | **chưa** (B06 IME Safari/Gboard; A05/A17/A18/A23; F34 mic) | pass (operator: không SW, không `shell.json`) |
 
 ## 5. Những gì lượt này không chứng minh
 
@@ -135,6 +135,23 @@ Không chứng minh trong lượt này: mọi thứ trên **máy thật**; ca SW
 - Schema sống trùng khít ảnh chụp: Herdr 0.9.5 `herdr api schema --json` sha256 `9e2af207…` (102 method, 26 event), hc 0.1.21 `b26260b2…` (32 method). Grep `transcript|approval|todo|usage|quota|cost|effort|model|memory|goal` = **0** trong cả hai; hc `Status{state,kind,msg,progress}` có `kind` = permission/question/auth nhưng không có options/id; tui `agent.read` là đọc màn hình (`ReadSource`), không phải transcript.
 - **30 hàng = 2 có nguồn · 7 một phần · 21 blocked.** Ovis lấy dữ liệu S7 từ ngoài Herdr (transcript file riêng, hook approval riêng, store quota của tool, đọc màn hình input) — không có ở Herdview theo U06.
 - Đã apply **S7a** (5 hàng, 1 RPC đọc `server.agent_manifests` đi đủ chuỗi). **S7b** chờ quyết định người vận hành (§6.4): `file.read` đọc mọi đường dẫn trên host; `terminal.put` ghi byte vào PTY (act); `templates.list`. 21 hàng cần RPC upstream: `agent.session.read`, `approval.list/settle`, `question.current/answer`, `plan.get`, `usage.get`/`context.get`, `agents.catalog`, `suggestion.current`, `artifact.list`, `btw.open`.
+
+### 7.2 Vòng review → fix sau tích hợp (01/12 07:30–08:30 +07)
+
+Review độc lập vòng 1 (`/tmp/hv-review-int/report.md`, trên `aceffe81`, có probe tái hiện) → **2H/2M/2L**; vòng 2 (`/tmp/hv-review-int2/report.md`, audit mọi đường ghi + diff S7a) → **0H/0M/3L**. Fix-r1 (`hv/fix-r1b` → `fcbd6b1e`, nghiệm thu trong worktree rồi fast-forward):
+
+| # | Mức | Vấn đề | Fix | Bằng chứng |
+|---|---|---|---|---|
+| 1 | HIGH | `historyLinesFor` tính ngân sách bỏ escape JSON → 6/27 tổ hợp hợp lệ tạo frame > 256 KiB; qua Cloud Gate **đứt socket device** | ngân sách = `MAX_FRAME_BYTES − 512`, mô hình byte JSON tệ nhất theo dòng (`read-options.ts`); **guard adapter** đo 3 dạng frame thật, quá trần trả `rpc.result ok:false code:frame_too_large` (`adapter/core.ts`) | `test/frame-budget.test.ts` (8 cols × 3 asked × 3 dạng dòng ≤ 256 KiB); probe vòng 1: 6/27 → **0/27**; `probe-gate-oversize2 100 2000` không đứt |
+| 2 | HIGH | copy-on-release/Ctrl+C copy bị khoá bởi `interactive`/`act` → điện thoại `line` + pane hc không copy được | copy là hành vi cục bộ: `copyOnRelease(term)` không còn `isActive`, Ctrl+C copy chỉ khi có selection, nút **Copy selection** cho pane hc (`XtermView`) | probe 4/4 combos copy; Firefox 390×740 `auto` + ép coarse: copy-on-release + Ctrl+C + nút ở `act`/`read`, mirror + hc, 0 byte gửi |
+| 3 | MED | nút Keyboard ở `line` không mở bàn phím (hc focus nothing / tui stdin off) | `line` → focus draft composer (mở prompt bar nếu ẩn); `direct` giữ nguyên | probe 4/4 `focusAfter TEXTAREA`; gõ `z` vào draft, 0 send |
+| 4 | MED | scope `read` ẩn Quote/Keyboard/Input settings | bỏ early-return; banner chỉ-đọc + hàng cục bộ vẫn render; Quote disable chỉ khi không có selection | probe: read `quote enabled`, draft `"> …"`, sends=0 |
+| 5 | LOW | `attach.ts` import thiếu `.ts` | thêm `.ts`; quét `src/lib`/`test`/`adapter`/`server` = 0 | scan |
+| 6 | LOW | 20 `wait(ms)` cứng trong `s3-input`/`s2-reading`/`s8-shell` | thay bằng `until(...)` điều kiện thật; 0 `wait(` còn lại | mỗi script 2 lần đều pass |
+
+Vòng 2 xác nhận (có probe): **40/40 method write** (8 hc + 32 tui) và 4 frame attach đều đi qua một cửa có `canAct` (+ adapter chặn lớp 2); read scope qua tương tác thật trên 10 bề mặt = 33 RPC đọc, **0 write/resize/focus**, 4/4 `attach.open observe:true`; operator giữ mức an toàn sau khi thêm `server.agent_manifests`. 3 LOW còn lại (flake `s6-machines` đợi localStorage; caret selector toàn cục của ChatDock; baseline peek tính lại khi đang mở) đang sửa ở `hv/fix-r2b`.
+
+Bài học vòng này: (1) trần frame phải đo trên **frame đã encode**, không phải ước lượng từ `cols` — `ws maxPayload` ở Gate đóng socket khi nhận, nên lỗi là **mất phiên**, không phải một RPC lỗi; (2) hành vi cục bộ (copy, quote, cuộn) không được gắn vào cờ quyền `act`/`interactive`; (3) test UI phải đợi **DOM**, không đợi `localStorage`/`setTimeout`; (4) worker discovery/review thiếu env fixture hoặc neo probe vào worktree của mình → khi nghiệm thu cha cần chạy lại probe với đường dẫn của **worktree ứng viên**.
 
 ## Phụ lục A — 139 hàng còn thiếu trong phạm vi, gán lát (tự sinh từ checklist; script kiểm 139/139 + 5 "Có")
 
