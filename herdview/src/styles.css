@@ -285,8 +285,10 @@ body {
   bottom: 0.75rem;
 }
 
-.xterm .xterm-viewport,
-.hv-term-scroll {
+/* Firefox paints its default (light) scrollbar on every overflowing box — the palette list, the
+   Explorer tree, menus, sheets. Theme them all, thin and quiet; a component that hides its
+   scrollbar (keybar, mirror, tab strip) says so later with a class selector. */
+* {
   scrollbar-width: thin;
   scrollbar-color: var(--aui-border-strong) transparent;
 }
