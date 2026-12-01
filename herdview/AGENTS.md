@@ -8,10 +8,11 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ## Boundaries
 
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
-  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. All 268
-  Confluence items are searchable; only documented demos/fixtures are live, and extra catalogs
-  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license
-  (they are on the public `origin/herdview` — see `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1 for the purge plan).
+  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. The 75 Free
+  Confluence items are searchable and live; extra catalogs are source-only. The 193 Pro entries carry
+  no license: their sources were removed from this branch's history on 2026-12-01 and are ignored by
+  `.gitignore` (a local-only copy may exist on disk for the dev catalog — never commit or import it;
+  see `vendor/confluence/UPSTREAM.md` and `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1).
 - **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
   composer 32, one keybar row), the glossary and the slice order S0–S6 live in
   `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.

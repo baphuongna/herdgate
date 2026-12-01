@@ -41,7 +41,7 @@ vào phần miền*; R5 *không có lưới* → số literal và 11 px thành c
 
 | # | Quyết định | Vì sao chặn |
 |---|---|---|
-| **C1** | **Gỡ 193 component "Pro" của Confluence khỏi nhánh công khai** (hoặc làm repo riêng tư) | `origin/herdview` (GitHub `baphuongna/herdgate`, **PUBLIC**) chứa 452 file `herdview/vendor/confluence/`, trong đó `UPSTREAM.md` ghi rõ 193 mục Pro *"carry no license… personal use only… not redistributed"`. Bản deploy công khai **không** chứa chúng (đã kiểm: build operator 8 asset, 0 hit). Xem §12.1 |
+| **C1** | **Gỡ 193 component "Pro" của Confluence khỏi nhánh công khai** (hoặc làm repo riêng tư) — **đã duyệt, đã làm 21:25** (§12.1) | `origin/herdview` (GitHub `baphuongna/herdgate`, **PUBLIC**) chứa 452 file `herdview/vendor/confluence/`, trong đó `UPSTREAM.md` ghi rõ 193 mục Pro *"carry no license… personal use only… not redistributed"`. Bản deploy công khai **không** chứa chúng (đã kiểm: build operator 8 asset, 0 hit). Xem §12.1 |
 | C2 | Design system = **Confluence Free (75, MIT) làm nền + kit 12 recipe tự viết**; mượn *pattern* của component Pro (Agent Inbox, Running Now, Away Summary…) nhưng **không import** | C1; và để "component khớp nhau" cần một lớp kit duy nhất, không import thẳng 24 thứ ở 212 chỗ |
 | C3 | Shell chuẩn: tab strip **28**, band **40** (desktop) / **36** (phone), status **22**, composer **32**, keybar **44 một hàng**, header **một pill** | Đổi chiều cao là đổi mọi ảnh chụp/test; cần duyệt một lần |
 | C4 | **Một picker** (thay 3) và palette ≤ 20 dòng khi mở; "Split with pane N" ×12 ra khỏi palette | Palette hiện 53–77 dòng [r3] |
@@ -469,9 +469,18 @@ deploy → kiểm byte công khai → ghi learning-log. Không slice nào chạm
   tương tác từ `fc68eea2`), force-push `origin/herdview` (nhánh do tôi tạo hôm nay; `main` không đổi), `.gitignore` thư mục Pro, giữ bản đọc
   ở `~/.cache/herdview-vendor/confluence-pro/` (không build); giữ Free 75 + manifest + `UPSTREAM.md` + 2 licence. **(b)** làm repo riêng tư
   — không đổi code, đổi độ mở. **(c)** giữ nguyên — không khuyến nghị.
-- Tôi **chưa** làm gì chờ duyệt (viết lại lịch sử + force-push là quyết định của người sở hữu repo).
+- **Đã làm (01/12 21:25 +07, sau khi người dùng duyệt C1):** `herdview` viết lại lịch sử từ `fc68eea2`
+  bằng `git filter-branch --index-filter` (144 commit, 17 merge giữ nguyên, 549 commit, subject không
+  đổi; đúng 296 file xoá, tất cả trong danh sách Pro; 0 đường dẫn Pro còn lại trong lịch sử); 193 thư
+  mục Pro vào `herdview/.gitignore`; `SOURCE-MANIFEST.sha256` sinh lại cho 155 file tracked (bản cũ trừ
+  dòng Pro, chỉ khác hash `UPSTREAM.md` vì sửa notice); `UPSTREAM.md` ghi lại việc này; bản đầy đủ
+  (7,9 MB) chỉ còn ở `~/.cache/herdview-vendor/confluence-full/`; `refs/backup/herdview-pre-purge`
+  (`1723bd17`) giữ lịch sử cũ cục bộ, không push. Force-push có lease lên `origin/herdview`; `main`
+  không đổi. Giới hạn: GitHub vẫn có thể giữ object cũ theo SHA cho đến khi GC của họ — không có gì làm
+  được từ phía client ngoài việc không tham chiếu nữa.
 
 ### 12.2 Các quyết định sản phẩm
+**Người dùng duyệt toàn bộ C2–C7 và yêu cầu chạy subagent song song (01/12 21:20 +07).** Phân wave xem §11 và `/tmp/hv-workers.md`.
 - **C2** design system: Confluence Free + kit 12 recipe; pattern Pro tự viết (không import). Ảnh hưởng: mọi slice S1+.
 - **C3** shell chuẩn §5.2 (28/40/36/22, composer 32, keybar 44 một hàng, một pill). Mockup r3 là hợp đồng hình ảnh.
 - **C4** một Picker; palette ≤ 20 dòng; "Split with…" rời palette.
