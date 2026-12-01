@@ -1,44 +1,110 @@
 /*
- * Slice S7a's dock: the row of chat-shell controls beside the pane it belongs to.
+ * UX3 (spec §2.5): the chat shell has two shapes, never a column under the pane.
  *
- * It is one strip, not a view and not a chat surface: nothing here reads a transcript or claims a
- * result, because neither backend publishes one (see the slice's discovery). What it does own is the
- * draft handoff — a quick reply (F19) and a dictation result (F34) are both insertions into the same
- * draft the composer sends, so a chip or a phrase never becomes a send of its own. The other two rows
- * are reads with a source: the pane's own reported state (F39) and Herdr's agent manifests (F27), and a
- * read-only peek at the pane's terminal (A03).
+ * 1. A **collapsed row 28 px** at the bottom of the pane: a status chip (the pane's own reported
+ *    state), the nearest quick-reply chip, a glyph and a ⌘J hint. That is the *whole* dock while it
+ *    is closed, so the terminal keeps the space the old column ate (measured: the phone's scroll
+ *    region was ~102 px with the dock open; it is the sheet that pays for the rest).
+ * 2. A **sheet** the row opens: a native `<dialog>` + `showModal()` — the top layer, an inert page
+ *    behind it and a contained Tab — carrying every S7/S7a/S7b duty as a `<section>` with a plain
+ *    (non-uppercase) header: Outcome, Replies, Attach (`@`, `terminal.put`), Session/NewSession,
+ *    Roles/Manifests, Dictation, TerminalPeek. `ux.dock` (`"collapsed" | "open"`) is the per-device
+ *    shape, restored across reloads; `Esc` (the dialog's own `cancel`), the close ×, a backdrop
+ *    press, the grabber's pull-down and `⌘J` all close it and hand the focus back to the row.
  *
- * `draft` is the composer's text for the selected pane and `onDraft` writes it back through the same
- * `Drafts` map the composer uses (`src/components/terminal/shared`), so the two never hold two copies.
+ * The draft handoff is unchanged from S7a: a quick reply (F19) and a dictation result (F34) are
+ * insertions into the draft the composer sends, never a send of their own; `read` still observes and
+ * `act` is still what attach/run need. The dock sits beside its pane inside the terminal panel, and
+ * `dockedComposerField(dock.current)` is still how a split view's other composer is left alone.
  */
-import { useEffect, useRef, useState } from "react";
-import { Bot, Eye } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronUp, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
+import { IconButton } from "@confluence/components/icon-button/index";
+import { Kbd } from "@confluence/components/kbd/index";
+import { useT } from "@/lib/i18n";
+import { getPref, setPref } from "@/lib/client/prefs.ts";
+import { useSession } from "@/lib/client/session.ts";
+import { speechRecognitionConstructor } from "@/lib/client/speech.ts";
+import { caretAfterInsert, dockedComposerField, insertIntoDraft, knownState, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
 import type { Drafts } from "@/components/terminal/shared";
 import type { Terminal, TerminalMeta } from "@/lib/model.ts";
-import { useSession } from "@/lib/client/session.ts";
-import { caretAfterInsert, dockedComposerField, insertIntoDraft, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
 import { CommandOutcome } from "./CommandOutcome";
-import { QuickReplies } from "./QuickReplies";
+import { useQuickReplies, QuickReplies } from "./QuickReplies";
 import { Dictation } from "./Dictation";
 import { AgentManifestsButton } from "./AgentManifests";
 import { PeekButton } from "./TerminalPeek";
-import { AdvancedRow } from "./CommandMenu";
+import { AttachButton } from "./Attach";
+import { CommandMenu, MentionPanel, type Insertion } from "./CommandMenu";
+import { SessionRefButton } from "./SessionRef";
+import { NewSessionDialog } from "./NewSession";
 import "@/styles/s7.css";
+
+/** UX3: the dock's per-device shape (spec §2.5), read exactly as `prefs.ts` stores it. */
+export const DOCK_SHAPE_PREF = "ux.dock";
+
+/** The stored shape, or the default `collapsed` for a value this build does not know. */
+export function readDockShape(): "collapsed" | "open" {
+  return getPref<string>(DOCK_SHAPE_PREF, "collapsed") === "open" ? "open" : "collapsed";
+}
+
+/** How far the grabber must be pulled before the sheet takes it as a dismissal (px). */
+const GRAB_DISMISS_PX = 88;
 
 export function ChatDock({ terminal, meta, drafts }: {
   terminal: Terminal;
   meta?: TerminalMeta;
   drafts: Drafts;
 }) {
-  const { hello, inventory, selected } = useSession();
+  const { hello } = useSession();
+  const { t } = useT();
   const scope = hello?.scope ?? null;
   const key = terminal.key;
   const draft = drafts.values.get(key) ?? "";
   const [preview, setPreview] = useState("");
   const dock = useRef<HTMLElement>(null);
+  const row = useRef<HTMLButtonElement>(null);
+  const sheetId = useId();
   // A pane switch starts a clean preview; the draft itself belongs to the pane and stays.
   useEffect(() => setPreview(""), [key]);
+  const [open, setOpen] = useState(readDockShape);
+  const replies = useQuickReplies()[0];
+
+  const setDockOpen = (next: boolean): void => {
+    setOpen(next ? "open" : "collapsed");
+    setPref(DOCK_SHAPE_PREF, next ? "open" : "collapsed");
+  };
+  /** Every close path ends here: the row is the control that opened it, so it takes the focus back. */
+  const closeSheet = (): void => {
+    setDockOpen(false);
+    row.current?.focus({ preventScroll: true });
+  };
+  const openSheet = (): void => {
+    row.current?.focus({ preventScroll: true });
+    setDockOpen(true);
+  };
+
+  /**
+   * `⌘J`/`⌃J` toggles the sheet (spec §2.5): never stolen from the terminal's own keys, never fired
+   * under another modal, and never when the browser or an earlier listener already handled the key.
+   */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "j") return;
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest(".xterm")) return;
+      // Behind another dialog (Roles, manifests, the wizard): that one owns the keys for now.
+      const host = target instanceof Element ? target.closest("dialog[open]") : null;
+      if (host !== null && host.id !== sheetId) return;
+      event.preventDefault();
+      if (open === "open") closeSheet();
+      else openSheet();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, sheetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setDraft = (value: string): void => {
     if (value) drafts.values.set(key, value);
@@ -70,41 +136,338 @@ export function ChatDock({ terminal, meta, drafts }: {
     }
   };
 
-  const readOnly = scope === "read";
-  const confirmed = inventory[terminal.backend] === "current";
+  const state = knownState(terminal.status?.state ?? null);
+  const paneName = meta?.name ?? terminal.label;
+  // The pane is worth a reply chip when it is waiting or a draft exists; otherwise the row says so
+  // in one quiet line (spec §2.5's `empty` state) instead of advertising a reply nothing needs.
+  const answerable = state === "blocked" || draft !== "";
+  const reply = answerable ? replies[0] : undefined;
 
   return (
-    <section ref={dock} className="hv-s7-dock" aria-label="Chat shell">
-      <div className="hv-s7-row">
-        <span className="hv-s7-row__label">Outcome</span>
-        <CommandOutcome terminal={terminal} />
-        <span className="hv-s7-note" data-testid="s7-outcome-source">
-          From the pane's reported status{confirmed ? "" : ` — the ${terminal.backend} inventory is ${inventory[terminal.backend]}, so nothing is claimed`}.
-        </span>
-        <span className="ml-auto flex items-center gap-1">
-          <PeekButton terminal={terminal} meta={meta} frame={dock.current} />
-          <AgentManifestsButton />
-        </span>
-      </div>
-
-      <QuickReplies
-        onInsert={insert}
-        note={readOnly ? "Read-only connection: a chip fills the draft, and Send stays blocked." : "A chip fills the draft; it never sends."}
-      />
-
-      <div className="hv-s7-row">
-        <Dictation onInsert={insert} onPreview={setPreview} scope={scope} />
-        {preview && (
-          <span className="hv-s7-note" data-testid="s7-dictation-preview">
-            <Bot className="size-3" aria-hidden="true" /> hearing: {preview}
-          </span>
+    <section ref={dock} className="hv-s7-dock" data-testid="s7-dock" aria-label={t("dockTitle", { pane: paneName })}>
+      <button
+        ref={row}
+        type="button"
+        className="hv-s7-collapsed"
+        aria-expanded={open === "open"}
+        aria-controls={sheetId}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+J Control+J"
+        title={`${t("dockOpen")} · ⌘J`}
+        onClick={openSheet}
+      >
+        <span className="hv-s7-collapsed__status" data-state={state ?? "none"}>{outcomeWordOf(terminal.status?.state)}</span>
+        {reply !== undefined ? (
+          <span className="hv-s7-collapsed__reply" title={reply}>{reply}</span>
+        ) : (
+          <span className="hv-s7-collapsed__idle">{t("nothingWaiting")}</span>
         )}
-        <span className="ml-auto hv-s7-note" data-testid="s7-state">
-          <Eye className="size-3" aria-hidden="true" /> pane reports {outcomeWordOf(terminal.status?.state)}
+        <span className="hv-s7-collapsed__glyph">
+          <ChevronUp className="size-3.5" aria-hidden="true" />
         </span>
-      </div>
-
-      <AdvancedRow terminal={terminal} meta={meta} drafts={drafts} insert={insert} setDraft={setDraft} dock={dock} />
+        <span className="hv-s7-collapsed__kbd">
+          <Kbd keys={["mod", "j"]} />
+        </span>
+      </button>
+      {open === "open" && (
+        <DockSheet
+          id={sheetId}
+          terminal={terminal}
+          meta={meta}
+          drafts={drafts}
+          dock={dock}
+          insert={insert}
+          setDraft={setDraft}
+          preview={preview}
+          setPreview={setPreview}
+          scope={scope}
+          paneName={paneName}
+          onClose={closeSheet}
+        />
+      )}
     </section>
+  );
+}
+
+/** The sheet's own props: everything the sections need, plus the one way out. */
+interface DockSheetProps {
+  id: string;
+  terminal: Terminal;
+  meta?: TerminalMeta;
+  drafts: Drafts;
+  dock: { readonly current: HTMLElement | null };
+  insert(text: string): void;
+  setDraft(value: string): void;
+  preview: string;
+  setPreview(text: string): void;
+  scope: "read" | "act" | null;
+  paneName: string;
+  onClose(): void;
+}
+
+/**
+ * The sheet itself: a native modal dialog (§3.3's third portal kind — `<dialog>` with
+ * `place-items: end stretch` on a phone). `showModal()` is what buys the tier: the top layer over
+ * every z-index, an inert page behind it and a Tab that cannot leave, so no focus trap of our own
+ * and no `--z-*` bookkeeping; `Esc` arrives as the dialog's own `cancel` event.
+ */
+function DockSheet({ id, terminal, meta, drafts, dock, insert, setDraft, preview, setPreview, scope, paneName, onClose }: DockSheetProps): ReactNode {
+  const { t } = useT();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const grab = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  // Open into the top layer once, on mount; the state (not the dialog) owns the way out.
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (!el.open) el.showModal();
+    el.querySelector<HTMLElement>(".hv-s7-sheet__close")?.focus({ preventScroll: true });
+    return () => {
+      if (el.open) el.close();
+    };
+  }, []);
+
+  // Esc: the browser fires `cancel` on a modal dialog; we keep the element open and close by state,
+  // so the sheet never unmounts out from under a focus that is owed to the row.
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    const onCancel = (event: Event): void => {
+      event.preventDefault();
+      close.current();
+    };
+    el.addEventListener("cancel", onCancel);
+    return () => el.removeEventListener("cancel", onCancel);
+  }, []);
+
+  // The grabber: a pull past GRAB_DISMISS_PX dismisses, a shorter one snaps back (the panel's own
+  // transform transition); `pointerup`/`pointercancel` end the drag wherever the pointer went.
+  useEffect(() => {
+    const handle = grab.current;
+    if (!handle) return;
+    const panel = (): HTMLElement | null => handle.closest<HTMLElement>(".hv-s7-sheet__panel");
+    let dragging = false;
+    let startY = 0;
+    let dy = 0;
+    const down = (event: PointerEvent): void => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      dragging = true;
+      startY = event.clientY;
+      dy = 0;
+      panel()?.style.setProperty("transition", "none");
+    };
+    const move = (event: PointerEvent): void => {
+      if (!dragging) return;
+      dy = Math.max(0, event.clientY - startY);
+      panel()?.style.setProperty("transform", `translateY(${dy}px)`);
+    };
+    const up = (): void => {
+      if (!dragging) return;
+      dragging = false;
+      const el = panel();
+      if (el) {
+        el.style.removeProperty("transition");
+        el.style.removeProperty("transform");
+      }
+      const dismiss = dy > GRAB_DISMISS_PX;
+      dy = 0;
+      if (dismiss) close.current();
+    };
+    handle.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      handle.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, []);
+
+  // A press that starts and ends on the sheet's own backdrop closes it, like every modal here.
+  const onBackdrop = (event: React.MouseEvent<HTMLDialogElement>): void => {
+    if (event.target === event.currentTarget) close.current();
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      id={id}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      className="hv-s7-sheet"
+      data-testid="s7-sheet"
+      data-pane={terminal.key}
+      onClick={onBackdrop}
+    >
+      <div className="hv-s7-sheet__panel">
+        <div ref={grab} className="hv-s7-sheet__grab" aria-hidden="true" />
+        <header className="hv-s7-sheet__head">
+          <h2 id={titleId} className="hv-s7-sheet__title">{t("dockTitle", { pane: paneName })}</h2>
+          <IconButton
+            size="sm"
+            className="hv-s7-sheet__close"
+            label={t("dockClose")}
+            title={t("dockClose")}
+            icon={<X className="size-3.5" aria-hidden="true" />}
+            onClick={() => close.current()}
+          />
+        </header>
+        <div className="hv-s7-sheet__body">
+          <SheetSections
+            terminal={terminal}
+            meta={meta}
+            drafts={drafts}
+            dock={dock}
+            insert={insert}
+            setDraft={setDraft}
+            preview={preview}
+            setPreview={setPreview}
+            scope={scope}
+          />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+interface SheetSectionsProps {
+  terminal: Terminal;
+  meta?: TerminalMeta;
+  drafts: Drafts;
+  dock: { readonly current: HTMLElement | null };
+  insert(text: string): void;
+  setDraft(value: string): void;
+  preview: string;
+  setPreview(text: string): void;
+  scope: "read" | "act" | null;
+}
+
+/**
+ * The sheet's body: the S7/S7a/S7b groups as `<section aria-labelledby>` with plain 32 px headers
+ * (40 px on a phone). The groups are the old dock's rows, so nothing the slices shipped is lost —
+ * only the column they were stacked in.
+ */
+function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview, setPreview, scope }: SheetSectionsProps): ReactNode {
+  const { t } = useT();
+  const { hello, inventory } = useSession();
+  const key = terminal.key;
+  const [caret, setCaret] = useState<number | null>(null);
+  const [wizard, setWizard] = useState(false);
+  // Web Speech decides whether the Dictation section exists at all (Firefox: it does not).
+  const [speech] = useState(() => speechRecognitionConstructor() !== null);
+  const outcomeHead = useId();
+  const repliesHead = useId();
+  const attachHead = useId();
+  const sessionHead = useId();
+  const rolesHead = useId();
+  const dictationHead = useId();
+  const peekHead = useId();
+
+  // The caret a mention is read from is the docked pane's own field, never another pane's: the
+  // listener sits on the document because the composer's bar can open after this sheet mounts, and
+  // `dockedComposerField` keeps the read to this pane's field. The read no longer requires the field
+  // to hold the focus — the sheet is modal, so the composer behind it is inert while it is open; the
+  // field's own `selectionStart` is the caret the person left there, and it is what a mention needs.
+  useEffect(() => {
+    const read = (): void => {
+      const field = dockedComposerField(dock.current);
+      setCaret(field ? field.selectionStart : null);
+    };
+    read();
+    document.addEventListener("keyup", read, true);
+    document.addEventListener("click", read, true);
+    document.addEventListener("select", read, true);
+    return () => {
+      document.removeEventListener("keyup", read, true);
+      document.removeEventListener("click", read, true);
+      document.removeEventListener("select", read, true);
+    };
+  }, [dock]);
+
+  const target: Insertion = {
+    insert,
+    field: () => dockedComposerField(dock.current),
+    replace: (value: string, next: number): void => {
+      setDraft(value);
+      const field = dockedComposerField(dock.current);
+      queueMicrotask(() => { try { field?.setSelectionRange(next, next); } catch { /* the field is gone */ } });
+    },
+    draft: () => drafts.values.get(key) ?? "",
+    scope: hello?.scope ?? null,
+    cwd: meta?.foregroundCwd ?? terminal.cwd,
+  };
+
+  return (
+    <>
+      <section className="hv-s7-sheet__section" aria-labelledby={outcomeHead}>
+        <h3 className="hv-s7-sheet__section-head" id={outcomeHead}>{t("outcome")}</h3>
+        <div className="hv-s7-row">
+          <CommandOutcome terminal={terminal} />
+          <span className="hv-s7-note" data-testid="s7-outcome-source">
+            From the pane's reported status{inventory[terminal.backend] === "current" ? "" : ` — the ${terminal.backend} inventory is ${inventory[terminal.backend]}, so nothing is claimed`}.
+          </span>
+        </div>
+        <span className="hv-s7-note" data-testid="s7-state">
+          pane reports {outcomeWordOf(terminal.status?.state)}
+        </span>
+      </section>
+
+      <section className="hv-s7-sheet__section" aria-labelledby={repliesHead}>
+        <h3 className="hv-s7-sheet__section-head" id={repliesHead}>{t("replies")}</h3>
+        <QuickReplies
+          onInsert={insert}
+          labelId={repliesHead}
+          note={scope === "read" ? "Read-only connection: a chip fills the draft, and Send stays blocked." : "A chip fills the draft; it never sends."}
+        />
+      </section>
+
+      <section className="hv-s7-sheet__section" aria-labelledby={attachHead}>
+        <h3 className="hv-s7-sheet__section-head" id={attachHead}>{t("attach")}</h3>
+        <div className="hv-s7-row" data-testid="s7b-row">
+          <AttachButton terminal={terminal} onInsert={insert} />
+        </div>
+        <MentionPanel target={target} draft={target.draft()} caret={caret} />
+      </section>
+
+      <section className="hv-s7-sheet__section" aria-labelledby={sessionHead}>
+        <h3 className="hv-s7-sheet__section-head" id={sessionHead}>Session</h3>
+        <div className="hv-s7-row">
+          <SessionRefButton terminal={terminal} meta={meta} />
+          <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setWizard(true)}>Phiên mới</Button>
+        </div>
+        <NewSessionDialog open={wizard} onOpenChange={setWizard} />
+      </section>
+
+      <section className="hv-s7-sheet__section" aria-labelledby={rolesHead}>
+        <h3 className="hv-s7-sheet__section-head" id={rolesHead}>Roles and commands</h3>
+        <div className="hv-s7-row">
+          <CommandMenu target={target} />
+          <AgentManifestsButton />
+        </div>
+      </section>
+
+      {speech && (
+        <section className="hv-s7-sheet__section" aria-labelledby={dictationHead}>
+          <h3 className="hv-s7-sheet__section-head" id={dictationHead}>Dictation</h3>
+          <Dictation onInsert={insert} onPreview={setPreview} scope={scope} />
+          {preview && (
+            <span className="hv-s7-note" data-testid="s7-dictation-preview">hearing: {preview}</span>
+          )}
+        </section>
+      )}
+
+      <section className="hv-s7-sheet__section" aria-labelledby={peekHead}>
+        <h3 className="hv-s7-sheet__section-head" id={peekHead}>Terminal peek</h3>
+        <div className="hv-s7-row">
+          <PeekButton terminal={terminal} meta={meta} frame={dock.current} />
+        </div>
+      </section>
+    </>
   );
 }

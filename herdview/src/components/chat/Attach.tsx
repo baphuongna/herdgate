@@ -142,9 +142,16 @@ export function AttachButton({ terminal, onInsert }: AttachProps) {
       {profile(progress)}
       {error && <p className="hv-s7-error" role="alert" data-testid="s7b-attach-error">{error}</p>}
       {!availability.ok && <span className="hv-s7-note" data-testid="s7b-attach-unavailable">{availability.reason}</span>}
-      <span className="hv-s7-note hv-s7b-attach__note" data-testid="s7b-attach-note">
-        {ATTACH_NOTE} <span lang="en">{ATTACH_NOTE_EN}</span>
-      </span>
+      {/* UX3: the two long vi+en sentences fold to one truncated line with a "more" affordance —
+          a native <details>, so no script and no focus to manage; the full text stays in the DOM
+          (the same testid) for whoever opens it. */}
+      <details className="hv-s7-fold hv-s7b-attach__note" data-testid="s7b-attach-note">
+        <summary className="hv-s7-fold__summary">
+          <span className="hv-s7-fold__line">{ATTACH_NOTE}</span>
+        </summary>
+        <p className="hv-s7-note">{ATTACH_NOTE}</p>
+        <p className="hv-s7-note" lang="en">{ATTACH_NOTE_EN}</p>
+      </details>
     </span>
   );
 }

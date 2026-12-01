@@ -14,6 +14,10 @@
 //   (e) F06 session pointer: `agent.get`'s `agent_session` with the "no structured transcript" sentence.
 //   (f) read scope: the file picker is disabled, the wizard refuses, and 0 writes reach either backend.
 //
+// UX3 moved S7b's controls into the sheet the dock's collapsed row opens, so a section opens it
+// (`openDock`) before touching them and closes it (`closeDock`) when a step needs the page behind
+// it — typing a draft into the composer. Every assertion below is unchanged.
+//
 // Nothing here writes to a real session: both backends are `test/helpers.ts` fakes behind
 // `adapter/core.ts`, the same shape every other Firefox check uses.
 import assert from "node:assert/strict";
@@ -128,10 +132,23 @@ async function open(browser, scope, options = {}) {
   await once(bridge.server, "listening");
   const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 950 });
   await page.until((sel) => !!document.querySelector(sel), options.hcDocked ? "the live hc terminal" : "the pane's mirror", 12_000, options.hcDocked ? ".xterm" : ".hv-tui-terminal");
-  await page.until((sel) => !!document.querySelector(sel), "S7b's row is mounted", 8000, '[data-testid="s7b-row"]');
-  await page.until(() => [...document.querySelectorAll('[data-testid="s7b-row"] button')].some((el) => el.getClientRects().length > 0), "S7b's row is visible", 6000);
+  await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the dock's collapsed row is mounted", 8000);
   return { tui, hc, bridge, page };
 }
+
+/** UX3: open the dock's sheet — a press on the collapsed row — and wait for its dialog. */
+const openDock = async (page) => {
+  if (await page.eval(() => !!document.querySelector('[data-testid="s7-sheet"]'))) return;
+  await page.click(".hv-s7-collapsed");
+  await page.until(() => !!document.querySelector('[data-testid="s7-sheet"]'), "the dock's sheet opens", 6000);
+  await new Promise((r) => setTimeout(r, 350));
+};
+
+/** UX3: close it the way a person does with Esc — the dialog's own `cancel` event. */
+const closeDock = async (page) => {
+  await page.eval(() => document.querySelector('[data-testid="s7-sheet"]')?.dispatchEvent(new Event("cancel", { cancelable: true })));
+  await page.until(() => !document.querySelector('[data-testid="s7-sheet"]'), "the dock's sheet closes", 6000);
+};
 
 /** A real File in the page, handed to the input's own `change` handler — the event a person triggers. */
 async function pick(page, name, bytes) {
@@ -178,6 +195,7 @@ try {
     const { tui, hc, bridge, page } = await open(browser, "act", { hcDocked: true });
     await page.textClick("Prompt bar");
     await composerOpen(page);
+    await openDock(page);
 
     step("F17: a file past one frame is refused with its size, before any read");
     await pick(page, "video.mp4", PUT_CHUNK_BYTES + 1);
@@ -208,8 +226,12 @@ try {
     assert.equal(sends(tui), 0, "the attach typed nothing into any pane");
 
     step("F16: an @ mention offers only the typed path, reads one line, and never sends");
+    // The sheet is modal, so the draft is typed into the composer with it closed, then reopened: the
+    // mention panel latches the caret the field still holds.
+    await closeDock(page);
     // The caret sits right after the path: "look at " is 8 characters, `@` is 8, so 19 + the `@`.
     await typeInto(page, "look at @src/App.tsx", "look at @src/App.tsx".length);
+    await openDock(page);
     await page.until((sel) => !!document.querySelector(sel), "the mention row follows the caret", 6000, '[data-testid="s7b-mention"][data-state="inside"]');
     const readsBefore = hc.rpcCalls.filter(({ method }) => method === "file.read").length;
     await page.textClick("Read one line");
@@ -223,7 +245,9 @@ try {
     assert.equal(sends(tui), 0, "a mention never sends");
 
     step("F16: an absolute path outside the pane's home is refused before any request exists");
+    await closeDock(page);
     await typeInto(page, "see @/etc/hostname", "see @/etc/hostname".length);
+    await openDock(page);
     await page.until((sel) => !!document.querySelector(sel), "the refusal appears", 6000, '[data-testid="s7b-mention-refusal"]');
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-mention-refusal"]'),
       /Only paths under \/home\/fixture are read/);
@@ -309,6 +333,7 @@ try {
   // ================= (e): the dock on a Herdr pane, which is the one that reports agent_session =====
   {
     const { tui, hc, bridge, page } = await open(browser, "act");
+    await openDock(page);
 
     step("F06: the pane's agent_session pointer is shown, with the sentence that there is no transcript");
     await page.textClick("Session");
@@ -331,6 +356,7 @@ try {
   // ================= (c-empty) (f): an empty templates answer, and a read connection =================
   {
     const { tui, hc, bridge, page } = await open(browser, "read", { hcDocked: true, emptyTemplates: true });
+    await openDock(page);
 
     step("F16: an empty templates.list is stated, not filled with invented roles");
     await page.textClick("Roles");

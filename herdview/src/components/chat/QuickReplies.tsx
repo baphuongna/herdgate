@@ -35,13 +35,15 @@ export function useQuickReplies(): [string[], (next: readonly string[]) => void]
   }];
 }
 
-export function QuickReplies({ onInsert, disabled, note }: {
+export function QuickReplies({ onInsert, disabled, note, labelId }: {
   /** F19: put the chip's text into the draft. The dock owns the draft; this panel never sends. */
   onInsert(text: string): void;
   /** `scope=read` still inserts — the Send button is what a read connection refuses, not the draft. */
   disabled?: boolean;
   /** A quiet line under the chips (the dock says what a read connection will do with them). */
   note?: string;
+  /** The heading that names this group where it is mounted (the sheet's section header). */
+  labelId?: string;
 }) {
   const [replies, setReplies] = useQuickReplies();
   const [editing, setEditing] = useState(false);
@@ -69,14 +71,11 @@ export function QuickReplies({ onInsert, disabled, note }: {
 
   return (
     <div className="hv-s7-row" data-testid="s7-quick-replies">
-      <span className="hv-s7-row__label" id={`${id}-label`}>
-        Quick replies
-      </span>
       {replies.length === 0 && !editing ? (
         <span className="hv-s7-note">No quick replies on this device.</span>
       ) : null}
       {replies.length > 0 && (
-        <span className="hv-s7-row" role="group" aria-labelledby={`${id}-label`}>
+        <span className="hv-s7-row" role="group" aria-labelledby={labelId ?? `${id}-label`}>
           {replies.map((reply) => (
             <button
               key={reply}
