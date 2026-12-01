@@ -200,6 +200,23 @@ const EN = {
   "install.done": "Herdview is already installed on this device.",
   "install.unavailable": "This browser cannot offer an install prompt; the steps above still work.",
   "install.shellOff": "The shell worker is not active in this build, so an installed copy has no offline start.",
+
+  /* kit.* — the 12 recipes in src/components/kit/ (blueprint §6, glossary §9.1). */
+  "kit.needsYou": "Needs you",
+  "kit.running": "Running",
+  "kit.idle": "Idle",
+  "kit.off": "Offline",
+  "kit.pinned": "Pinned",
+  "kit.selected": "Selected",
+  "kit.composer.writeTo": "Write to {pane}…",
+  "kit.composer.send": "Send",
+  "kit.composer.sending": "Sending…",
+  "kit.decision.open": "Open session",
+  "kit.toaster.region": "Notifications",
+  "kit.toaster.undo": "Undo",
+  "kit.toaster.dismiss": "Dismiss",
+  "kit.loading": "Loading",
+  "kit.dialog.close": "Close",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -389,6 +406,23 @@ const VI: Messages = {
   "install.done": "Herdview đã được cài trên thiết bị này.",
   "install.unavailable": "Trình duyệt này không hiện lời mời cài; các bước ở trên vẫn dùng được.",
   "install.shellOff": "Bản dựng này không bật service worker, nên bản đã cài không có khởi động ngoại tuyến.",
+
+  /* kit.* — 12 recipe trong src/components/kit/ (blueprint §6, thuật ngữ §9.1). */
+  "kit.needsYou": "Cần bạn",
+  "kit.running": "Đang chạy",
+  "kit.idle": "Rảnh",
+  "kit.off": "Mất kết nối",
+  "kit.pinned": "Đã ghim",
+  "kit.selected": "Đã chọn",
+  "kit.composer.writeTo": "Soạn cho {pane}…",
+  "kit.composer.send": "Gửi",
+  "kit.composer.sending": "Đang gửi…",
+  "kit.decision.open": "Mở phiên",
+  "kit.toaster.region": "Thông báo",
+  "kit.toaster.undo": "Hoàn tác",
+  "kit.toaster.dismiss": "Đóng",
+  "kit.loading": "Đang tải",
+  "kit.dialog.close": "Đóng",
 };
 
 const DICTS: Record<Lang, Messages> = { en: EN as Messages, vi: VI };
