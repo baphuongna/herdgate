@@ -614,3 +614,160 @@ Luật bất biến (từ `roster-sdd`): không suy ra máy từ tên hiển th�
 | Settings | (đồng bộ, không cần) | "No setting matches “{q}”." | — |
 | Palette | (kết quả tức thì) | "No pane or command matches." | — |
 | Catalog | skeleton lưới | "No item in this catalog." | giữ nguyên (hạ nguồn) |
+
+---
+
+## §4 Kế hoạch lát UX1..UX9
+
+Chín lát, xếp **theo giá trị cho điện thoại** chứ không theo độ dễ. Quy ước: mỗi lát sở hữu **tập file
+không giao nhau** với lát khác; `App.tsx` mỗi lát **≤ 2 dòng**; mỗi lát có **một** test Firefox mới
+hoặc sửa; không lát nào chờ lát khác ngoài thứ tự dưới đây.
+
+Hai ràng buộc về thứ tự, không phải sở thích:
+`UX1` phải land **trước** mọi lát khác (nó viết ra token mà các lát đọc), và `UX3` phải land **sau**
+`fix-u1`/`fix-p1` vì nó chạm cùng file với họ.
+
+### UX1 — Token nền tảng (không đổi một pixel nào)
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.8: `--hv-*` (frame/tabs/status/row/space/z/type), `--aui-signal-on`, `--aui-scrim`, sàn chữ 11 px |
+| **File sở hữu** | `src/styles.css`, `src/styles/themes.css`, `src/components/workbench/workbench.css`, `src/lib/i18n.ts` |
+| **App.tsx** | 0 dòng |
+| **Test** | `test/ui/s8-shell-firefox.mjs`: assert token có mặt, 0 text < 11 px, 0 lỗi contrast ở 2 theme |
+| **Pref** | không |
+| **Rủi ro** | thấp (thêm biến, không đổi giá trị cũ). Rủi ro thật: ai đó thêm literal màu mới → sloplint 48 |
+| **Giá trị** | 0 cho người dùng hôm nay, nhưng là điều kiện của 8 lát sau |
+
+### UX2 — Frame 44 px + bỏ nhãn uppercase + `overflow-x: clip` (điện thoại thấy ngay)
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.1 + G67 + G34: frame 50 → 44; 5 nhãn uppercase → chữ thường; `clip` |
+| **File sở hữu** | `src/components/workbench/workbench.css`, `src/styles/{s2,s5,s6,s7}.css`, `src/components/CommandPalette.tsx` |
+| **App.tsx** | ≤ 2 dòng (bỏ class không dùng) |
+| **Test** | `test/ui/ux-frame-firefox.mjs` (mới): frame === 44 cả hai bề rộng; `overflow-x: clip`; 0 `text-transform: uppercase` |
+| **Pref** | `ux.frame` (`"44"` mặc định) |
+| **Rủi ro** | thấp. Nhãn uppercase đang là tín hiệu duy nhất cho "pinned/background" → phải thay bằng glyph |
+| **Giá trị** | **cao**: 6 px×2 + 90 px chrome trên phone; bỏ 5 nhãn là bỏ cảm giác "máy sinh ra" |
+
+### UX3 — Terminal chiếm lại màn hình điện thoại (lát quan trọng nhất)
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.5 + §2.4: chat dock 524 px → collapsed row 28 px; composer 226 → 32; xterm painted **0 → ≥ 45%** |
+| **File sở hữu** | `src/components/chat/*.tsx`, `src/styles/s7.css`, `src/styles/s7b.css`, `src/components/terminal/TerminalComposer.tsx`, `src/components/terminal/KeyBar.tsx` |
+| **App.tsx** | ≤ 2 dòng |
+| **Test** | `test/ui/ux-chat-sheet-firefox.mjs` (mới): dock ≤ 28; `xterm.paintedH ≥ 0.45 × 740`; Esc đóng sheet, focus về row |
+| **Pref** | `ux.dock` (`"collapsed"`), `ux.composer` (`"line"`) |
+| **Rủi ro** | **trung bình-cao**: đổi hình thái dock là thay đổi hành vi, không chỉ CSS. Làm **sau** `fix-u1` (họ sửa `ChatDock.tsx` chiều cao compact) và **không** chạm `TuiTerminalView.tsx` (fix-p1) |
+| **Giá trị** | **cao nhất**: đây là lỗi số 1 — terminal bị vẽ 0 px |
+
+### UX4 — Explorer: peek portal + hàng 26/40 px
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.2: peek `position: fixed` không chiếm viewport (−249 px → 0); hàng 28 → 26 desktop / 40 phone; bỏ badge uppercase |
+| **File sở hữu** | `src/components/WorkspaceTree.tsx`, `src/styles/s5.css` |
+| **App.tsx** | 0 |
+| **Test** | `test/ui/ux-overlay-firefox.mjs` (fix-u1 sở hữu) + assert **mới**: chiều cao scroll viewport của tree không đổi |
+| **Pref** | `ux.railWidth` (dùng lại `s8.explorerWidth` nếu được) |
+| **Rủi ro** | thấp (fix-u1 đã làm portal; lát này chỉ siết số đo). Nếu fix-u1 chưa land, lát này **chờ** |
+| **Giá trị** | trung bình-cao: hidden rows không còn rơi khỏi màn hình khi peek |
+
+### UX5 — Tab strip 28 + StatusBar 22 + bỏ middle dot (G63)
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.3: tab 40 → 28; status 27 → 22 (thu được đã có); status bar hết `·` |
+| **File sở hữu** | `src/components/workbench-ops/{TabStrip,StatusBar,SplitDividers}.tsx`, `src/styles/s5.css` |
+| **App.tsx** | ≤ 2 dòng (footer) |
+| **Test** | `test/ui/ux-frame-firefox.mjs`: tabstrip === 28; status ≤ 22; 0 chuỗi `·` trong status |
+| **Pref** | `ux.tabStrip` |
+| **Rủi ro** | thấp |
+| **Giá trị** | trung bình: 12 px + một grammar đọc được thay vì debug log |
+
+### UX6 — Overlay: một thang z, một luật đóng
+
+| | |
+|---|---|
+| **Mục tiêu** | §3.3 + §2.6: mọi overlay dùng `--hv-z-*`; Esc một listener ở `BackLayers`; focus trả về nguồn; Settings ≤ 0.95 viewport |
+| **File sở hữu** | `src/components/{BackLayers,CommandPalette,DiagnosticsDialog,NewTerminalDialog,ConnectionDialog,SetupGuide,SettingsView}.tsx`, `src/styles/s8.css` |
+| **App.tsx** | ≤ 2 dòng |
+| **Test** | `test/ui/ux-overlay-firefox.mjs`: mở/đóng 6 overlay, đo `#hv-terminal` không đổi, Esc trả focus |
+| **Pref** | `ux.sheet` |
+| **Rủi ro** | trung bình (BackLayers là điểm chung với fix-u1) — land **sau** fix-u1 |
+| **Giá trị** | trung bình: hết cảnh "Settings đè cả app", và Esc luôn là đường thoát |
+
+### UX7 — Views: Agents một dòng/pane, Machines bảng
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.7: 786 → ≤ 300 từ; 0 chuỗi `·`; hàng 28/44; 0 lỗi contrast mới |
+| **File sở hữu** | `src/components/{AgentsView,MachinesView}.tsx`, `src/components/agents/s4-bits.tsx`, `src/components/machines/*.tsx`, `src/styles/{s4,s6,s6c}.css` |
+| **App.tsx** | 0 |
+| **Test** | `test/ui/roster-firefox.mjs` (update) + `s6c-machines-firefox.mjs` |
+| **Pref** | không mới |
+| **Rủi ro** | **thấp nhất** — không ai đang sửa các file này. Có thể làm sớm nếu UX1 xong |
+| **Giá trị** | trung bình: view ít dùng nhưng là "nơi trả lời pane nào đang chờ" |
+
+### UX8 — Bảng phím tắt hợp nhất (`key-bindings.ts` là nguồn)
+
+| | |
+|---|---|
+| **Mục tiêu** | §3.2: mọi chord trong `key-bindings.ts`; Settings tự sinh bảng; thêm `⌘,` `⌘J` `⌘⇧[`/`]` |
+| **File sở hữu** | `src/lib/client/key-bindings.ts`, `src/components/SettingsView.tsx` (mục Key bindings) |
+| **App.tsx** | ≤ 2 dòng (đăng ký chord mới) |
+| **Test** | `test/key-bindings.test.ts` (mở rộng) + `test/ui/ux-keys-firefox.mjs` (mới) |
+| **Pref** | `s3.bindings` (đã có) |
+| **Rủi ro** | trung bình: `⌘J`/`⌘,` có thể đụng phím của trình duyệt; phải kiểm `event.defaultPrevented` |
+| **Giá trị** | trung bình-cao: người vận hành dùng bàn phím 9–11 pane |
+
+### UX9 — Sàn chữ, density ba mức, i18n cho nhãn mới
+
+| | |
+|---|---|
+| **Mục tiêu** | §2.8: 0 text < 11 px; `comfy/compact/dense`; mọi nhãn mới có `en`+`vi` |
+| **File sở hữu** | `src/lib/i18n.ts`, `src/styles.css` (chỉ density), các component đã chạm ở UX2–UX7 |
+| **App.tsx** | 0 |
+| **Test** | `test/i18n.test.ts` (đã có) + `test/ui/s8-shell-firefox.mjs` (assert 11 px) |
+| **Pref** | `s8.density`, `s8.lang` (đã có) |
+| **Rủi ro** | thấp |
+| **Giá trị** | thấp nhưng là "finish": thứ cuối cùng làm nó không còn đọc như máy sinh |
+
+### §4.1 Thứ tự thi công và cổng chất lượng
+
+```
+UX1 ─┬─ UX2 ─┬─ UX3 (sau fix-u1 + fix-p1)
+     │        ├─ UX4 (sau fix-u1)
+     │        └─ UX5 ─ UX6 (sau fix-u1)
+     ├─ UX7 (làm được ngay sau UX1)
+     └─ UX8 ─ UX9
+```
+
+**Cổng cho mỗi lát** (không lát nào merge nếu thiếu): `npm run typecheck` 0; `npm test` ≥ 318, 0 fail;
+build web + operator; test Firefox của lát đó ở **390×740 và 1440×900**; **0 lỗi contrast mới** (giữ
+mức 0 hiện tại); sloplint trên mockup nếu lát đó sửa mockup. Ghi số đo **trước/sau** vào report, dùng
+đúng khoá trong `measurements.json` để so được.
+
+**Nếu chỉ làm được một lát:** UX3. Nó biến "terminal bị vẽ 0 px" thành "terminal dùng được", và đó là
+toàn bộ lý do có herdview trên điện thoại.
+
+---
+
+## §5 Những gì spec này không quyết
+
+| Việc | Vì sao không | Ai quyết |
+|---|---|---|
+| Sửa `server/**`, `adapter/**`, `workbench-reads.ts`, `input-queue.ts` | `fix-p1` đang sở hữu; mọi con số latency ở đây phụ thuộc họ | `fix-p1` |
+| Sửa `WorkspaceTree`, `SettingsView`, `BackLayers`, `StatusBar` | `fix-u1` đang sở hữu; spec lấy kết quả của họ làm baseline | `fix-u1` |
+| Tên mặt chữ thật (Inter? JetBrains Mono?) | Đo được là chúng **không load** (`document.fonts.size === 0`); chọn face là quyết định sản phẩm, không phải UX | owner |
+| Có ship Catalog cho operator hay không | Hiện operator build loại Catalog; giữ nguyên | owner |
+| Chiều cao KeyBar 44 hay 40 | 44 là touch target; 40 tiết kiệm 4 px — cần một lần thử trên máy thật | owner, sau UX3 |
+
+### Giả định đã dùng
+
+1. Fixture 11 pane / 3 workspace là đại diện cho 9–11 pane của người vận hành.
+2. `fix-u1` và `fix-p1` land như brief của họ nói; nếu không, UX3–UX6 phải chờ và số đo "after" đổi.
+3. Harness `test/ui/firefox.mjs` là nguồn số đo hợp lệ (nó là harness repo đã dùng cho mọi test UI).
+4. Không có ảnh nào được nhìn trong phiên này; mọi kết luận về ngoại quan đều dựa trên số đo DOM.
