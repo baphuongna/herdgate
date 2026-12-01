@@ -25,6 +25,17 @@ import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 
+/** S1b: a tui pane keeps "Prompt bar" in Pane actions › Reading and input; an hc pane keeps its own button. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const openPromptBar = async (p, scope = null) => {
+  const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
+  if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
+  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-toolbar [data-testid="pane-actions"]').click(); }, scope);
+  await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+  await p.textClick("Reading and input", MENU_ROWS);
+  await p.textClick("Prompt bar", MENU_ROWS);
+};
+
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
 
@@ -143,7 +154,7 @@ try {
     await startClosed(page);
     step("quick reply inserts into the draft, never sends");
     assert.equal(sends(tui), 0, "nothing was sent before the interaction");
-    await page.textClick("Prompt bar");
+    await openPromptBar(page);
     await page.until(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
     await openDock(page);
     assert.equal(await page.eval(() => document.querySelectorAll('textarea[aria-label^="Write to "]').length), 1,
@@ -261,7 +272,7 @@ try {
     await closeDock(page);
     await startClosed(page);
     step("a read connection still fills the draft, and Send stays blocked");
-    await page.textClick("Prompt bar");
+    await openPromptBar(page);
     await page.until(() => document.body.innerText.includes("Read-only session"), "the read-only notice", 6000);
     assert.equal(await page.eval(() => !![...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "Send")), false,
       "a read connection has no Send button before there is a draft");
@@ -311,9 +322,14 @@ try {
     await page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       const bar = [...panes[1].querySelectorAll("button")].find((b) => b.textContent.trim() === "Prompt bar");
-      if (!bar) throw new Error("no Prompt bar on the split pane");
-      bar.click();
+      if (bar) bar.click();
+      else panes[1].querySelector('.hv-pane-toolbar [data-testid="pane-actions"]')?.click();
     });
+    if (!(await page.eval(() => [...document.querySelectorAll("textarea")].some((el) => el.getClientRects().length > 0 && (el.getAttribute("aria-label") ?? "").startsWith("Write to"))))) {
+      await page.until(() => !!document.querySelector('[role="menu"]'), "the split pane's menu", 4000);
+      await page.textClick("Reading and input", MENU_ROWS);
+      await page.textClick("Prompt bar", MENU_ROWS);
+    }
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       return !!panes[1].querySelector('textarea[aria-label^="Write to "]');
@@ -344,7 +360,7 @@ try {
       "the split pane's caret is where its reader left it, not moved by the chip");
     await closeDock(page);
     // The docked pane's own bar is still closed: its draft is read by opening it after the fact.
-    await page.textClick("Prompt bar");
+    await openPromptBar(page);
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       return !!panes[0].querySelector('textarea[aria-label^="Write to "]');

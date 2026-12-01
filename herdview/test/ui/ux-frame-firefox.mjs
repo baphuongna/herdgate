@@ -122,7 +122,7 @@ const chipCorners = (page) => page.eval(() => {
 const checkTerminal = (height, min, frame) => {
   if (height < min) console.warn(`S1b integration gate (needs S3a's composer): ${frame} terminal ${height}px < ${min}px`);
 };
-const openPaneMenu = (page) => page.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+const openPaneMenu = (page) => page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
 const menuRows = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const pick = (page, text) => page.textClick(text, menuRows);
 const approx = (actual, expected, label) => assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} ≉ ${expected}`);
@@ -268,12 +268,12 @@ try {
       await page.until((label) => document.activeElement.querySelector('.ui-dmc__text')?.textContent === label, `Esc returns to ${group}`, 6000, group);
     }
     await page.key('\uE00C');
-    await page.until(() => document.activeElement === document.querySelector('.hv-pane-toolbar button[aria-label="Pane actions"]') && !document.querySelector('.hv-pane-toolbar .hv-shell-menu'), 'Esc restores the pane trigger');
+    await page.until(() => document.activeElement === document.querySelector('.hv-pane-toolbar [data-testid="pane-actions"]') && !document.querySelector('.hv-pane-toolbar .hv-shell-menu'), 'Esc restores the pane trigger');
     await openPaneMenu(page);
     await pick(page, 'Close pane');
     await page.until(() => document.activeElement.closest('dialog[open]') && document.activeElement.textContent.trim() === 'Cancel', 'close confirmation starts on Cancel');
     await page.key('\uE00C');
-    await page.until(() => !document.querySelector('dialog[open]') && document.activeElement.matches('.hv-pane-toolbar button[aria-label="Pane actions"]') && getComputedStyle(document.documentElement).overflowX === 'clip', 'Esc cancels close, restores the trigger and releases scroll lock');
+    await page.until(() => !document.querySelector('dialog[open]') && document.activeElement.matches('.hv-pane-toolbar [data-testid="pane-actions"]') && getComputedStyle(document.documentElement).overflowX === 'clip', 'Esc cancels close, restores the trigger and releases scroll lock');
     assert.ok(!tui.rpcCalls.some(({ method }) => method === 'pane.close'), 'opening and cancelling close sends no close');
     if (compact) {
       await openPaneMenu(page);

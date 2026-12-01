@@ -9,6 +9,17 @@ import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 
+/** S1b: a tui pane keeps "Prompt bar" in Pane actions › Reading and input; an hc pane keeps its own button. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const openPromptBar = async (p, scope = null) => {
+  const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
+  if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
+  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-toolbar [data-testid="pane-actions"]').click(); }, scope);
+  await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+  await p.textClick("Reading and input", MENU_ROWS);
+  await p.textClick("Prompt bar", MENU_ROWS);
+};
+
 const [build, flag] = process.argv.slice(2);
 if (!build) throw new Error("Pass a build directory");
 const measureOnly = flag === "--measure-only";
@@ -166,7 +177,7 @@ async function scrollCheck(p, f) {
 }
 
 async function controls(p, compact) {
-  if (!compact) await p.textClick("Prompt bar");
+  if (!compact) await openPromptBar(p);
   const row = ".hv-keybar__row";
   await shown(p, `${row} > .hv-key`);
   const bar = await p.eval((sel) => {
@@ -177,8 +188,8 @@ async function controls(p, compact) {
   if (!measureOnly) {
     assert.equal(bar.scrollbar, "none");
     assert.equal(bar.fade, true);
-    if (compact) {
-      assert.ok(bar.content > bar.width);
+    // S1b sized the one-row keybar to the frame; a frame where every key fits simply has nothing to scroll.
+    if (compact && bar.content > bar.width) {
       const swipe = await p.eval((sel) => {
         const el = document.querySelector(sel);
         return { overflow: getComputedStyle(el).overflowX, keyTouchAction: getComputedStyle(el.firstElementChild).touchAction };
@@ -193,7 +204,13 @@ async function controls(p, compact) {
       assert.ok(bar.scrolled >= 20, `keybar scrolled ${bar.scrolled}px`);
     }
   }
-  if (!compact) await p.textClick("Hide bar");
+  if (!compact) {
+    // S1b: the composer toggle lives in Pane actions › Reading and input.
+    await p.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+    await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+    await p.textClick("Reading and input", MENU_ROWS);
+    await p.textClick("Hide prompt bar", MENU_ROWS);
+  }
   return bar;
 }
 
@@ -201,7 +218,7 @@ async function overlays(p, compact, lang) {
   const measure = {};
   const menu = ".ui-dmc__panel:popover-open";
   const closePopover = async (s) => { await p.key(esc); await gone(p, s); };
-  const paneActions = 'button[aria-label="Terminal actions"]';
+  const paneActions = '[data-testid="pane-actions"]'; // S1b: the band's menu trigger
   await shown(p, paneActions);
   await p.click(paneActions);
   measure.paneMenu = await alpha(p, menu);
@@ -218,7 +235,7 @@ async function overlays(p, compact, lang) {
   await p.click(reading);
   measure.reading = await alpha(p, ".ui-popc:popover-open");
   await closePopover(".ui-popc:popover-open");
-  await p.hover(await center('.hv-pane-header button:has(code)'));
+  await p.hover(await center('.hv-pane-toolbar-crumb > span')); // S1b: the details card moved onto the band's breadcrumb
   measure.hoverCard = await alpha(p, ".ui-hvcc:popover-open");
   await p.key(esc);
   await gone(p, ".ui-hvcc:popover-open");
@@ -231,14 +248,15 @@ async function overlays(p, compact, lang) {
   const tree = compact ? 'dialog[open] [data-testid="s5-tree"]' : '[data-testid="s5-tree"]';
   // This checkout has no tab-strip menu; the Explorer context menu exercises the same surface recipe.
   await shown(p, `${tree} [data-id="ws:w"]`);
-  measure.naming = await p.eval((tree, newSpace) => {
+  // S2a localized the Explorer header (vi aria-labels carry no ellipsis).
+  const expectedNames = lang === "vi" ? ["Lọc pane", "Tạo space", "Tùy chọn Explorer"] : ["Filter panes", "New space", "Explorer options"];
+  measure.naming = await p.eval((tree, expected) => {
     const visible = (selector) => [...document.querySelectorAll(selector)].find((el) => el.getClientRects().length);
     const explorer = visible(tree).closest(".hv-explorer-surface");
     const header = [...explorer.querySelectorAll(".hv-x-bar button.ui-icbc")];
-    const expected = ["Filter panes", newSpace, "Explorer options"];
     return { expected, names: header.map((b) => b.getAttribute("aria-label")),
       settingsOpener: document.querySelector('[data-testid="s8-settings-open"]')?.getAttribute("aria-label") };
-  }, tree, lang === "vi" ? "Tạo space" : "New space");
+  }, tree, expectedNames);
   if (compact) {
     const rowMenu = `${tree} [data-id="ws:w"] .hv-x-more`;
     await p.click(rowMenu);

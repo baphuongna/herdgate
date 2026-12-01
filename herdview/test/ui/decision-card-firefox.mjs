@@ -10,6 +10,19 @@ import { buildCore } from "../../adapter/index.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until, wait } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
+/** S1b: the view choice is the band's segmented control on desktop and Pane actions › Reading and input on a phone. */
+const setView = async (page, pattern) => {
+  const picked = await page.eval((src) => {
+    const re = new RegExp(src);
+    const b = [...document.querySelectorAll('.hv-pane-toolbar button, .hv-pane-toolbar [role="radio"]')].find((el) => el.getClientRects().length > 0 && re.test(el.textContent.trim()));
+    if (!b) return false; b.click(); return true;
+  }, pattern.source);
+  if (picked) return;
+  await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+  await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+  await page.textClick("Reading and input", '[role="menuitem"], [role="menuitemradio"]');
+  await page.eval((src) => [...document.querySelectorAll('[role="menuitemradio"]')].find((el) => new RegExp(src).test(el.innerText.trim()))?.click(), pattern.source);
+};
 
 if (!process.argv[2]) throw new Error("Pass the operator build directory");
 const dist = resolve(process.argv[2]);
@@ -243,9 +256,9 @@ try {
     assert.equal(await page.eval(() => document.activeElement.matches(".hv-s7-sheet__close")), true);
     await page.key("\uE00C");
     await page.until((sel) => document.activeElement.matches(sel), "Esc gives focus back to Open session", 6000, `${CARD} button:last-child`);
-    await page.eval(() => [...document.querySelectorAll("button")].find((el) => el.textContent.trim().startsWith("History (")).click());
+    await setView(page, /^History/);
     await page.until((sel) => !document.querySelector(sel), "card hidden in History", 6000, CARD);
-    await page.textClick("Viewport");
+    await setView(page, /^Viewport/);
     await page.until((sel) => document.querySelector(sel)?.disabled === false, "card restored in Viewport", 6000, REPLY);
     assertDelivery(fx, "yes");
     console.log(`390×740 focused: 1 chip activation, 1 RPC (${rpcMs}ms); ${JSON.stringify(m)}; sheet focus and History verified`);
@@ -284,7 +297,11 @@ try {
   }, (page) => page.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi"))));
 
   await run("act", "pi", desktop, async (page, fx) => {
-    await tap(page, '.hv-pane-toolbar button[aria-label="Keyboard"]');
+    // S1b: Keyboard lives in Pane actions › Reading and input.
+    await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+    await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+    await page.textClick("Reading and input", '[role="menuitem"], [role="menuitemradio"]');
+    await page.textClick("Keyboard", '[role="menuitem"]');
     await page.until((sel) => document.activeElement.matches(sel), "Keyboard in line mode opens and focuses the composer", 6000, FIELD);
     const m = await measure(page);
     assert.deepEqual(m.viewport, [1440, 900]);

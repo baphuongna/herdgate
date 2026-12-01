@@ -97,7 +97,7 @@ async function compose(p, keyCode) {
  * pane's ⋯ menu (Pane actions › Reading and input), where a submenu opens on click. */
 const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const paneAction = async (p, ...path) => {
-  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.click('.hv-pane-toolbar [data-testid="pane-actions"]');
   await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
   for (const label of path) await p.textClick(label, MENU_ROWS);
 };
@@ -250,7 +250,7 @@ try {
 
     // S1b: Re-read pane lives in the pane menu; the band control that must keep focus across polls is
     // the menu's trigger (Pane actions).
-    await p.eval(() => document.querySelector('[aria-label="Pane actions"]').focus());
+    await p.eval(() => document.querySelector('[data-testid="pane-actions"]').focus());
     const before = polls();
     await until(() => polls() >= before + 3, 5000);
     assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Pane actions");
@@ -260,7 +260,7 @@ try {
     await p.until(terminalFocused, "desktop Viewport auto-focus");
     await p.viewport({ width: 390, height: 740 });
     await p.until(() => document.querySelector(".hv-workbench-shell").hasAttribute("data-compact"), "compact layout");
-    await p.eval(() => document.querySelector('[aria-label="Pane actions"]').focus());
+    await p.eval(() => document.querySelector('[data-testid="pane-actions"]').focus());
     await view(p, "History (600)");
     await view(p, "Viewport");
     assert.equal(await p.eval(terminalFocused), false);

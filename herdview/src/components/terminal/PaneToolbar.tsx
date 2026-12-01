@@ -6,8 +6,11 @@
  * this pane here, Lock | Split right, Split down | Close pane). */
 import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
 import { BellOff, Check, Columns2, Copy, Keyboard, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Search, SquarePen, Unlock } from "lucide-react";
+import { Badge } from "@confluence/components/badge/index";
 import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
 import "@confluence/components/breadcrumb/index.css";
+import { HoverCard } from "@confluence/components/hover-card/index";
+import "@confluence/components/hover-card/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
 import { Dialog } from "@confluence/components/dialog/index";
@@ -179,6 +182,34 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
     ];
   }, [s.terminal, s.meta, state.workspaces, t]);
 
+  // The details card the legacy header (removed by S1b) showed on hover: pane id, title, cwd, machine, agent, grid.
+  const crumbTitle = displayTitle(s.terminal, s.meta);
+  const detailsCard = (
+    <div className="flex flex-col gap-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2 font-medium text-(--aui-ink)">
+        <span>{crumbTitle}</span>
+        <code>{s.terminal.id}</code>
+      </div>
+      {s.meta?.terminalTitle && s.meta.terminalTitle !== crumbTitle && (
+        <div className="text-(--aui-muted)">Title: {s.meta.terminalTitle}</div>
+      )}
+      {s.terminal.cwd && (
+        <div className="text-(--aui-muted)">
+          CWD: <code className="break-all text-(--aui-ink)">{s.meta?.foregroundCwd ?? s.terminal.cwd}</code>
+        </div>
+      )}
+      {s.terminal.machine && <div className="text-(--aui-muted)">Machine: {s.terminal.machine}</div>}
+      {s.meta?.agentName && (
+        <div className="text-(--aui-muted)">
+          Agent: <Badge size="sm" tone="info">{s.meta.agentName}</Badge> {s.meta.agentSessionSource ? `(${s.meta.agentSessionSource})` : ""}
+        </div>
+      )}
+      {s.meta?.cols && s.meta.rows && (
+        <div className="text-(--aui-muted)">Grid: {s.meta.cols} × {s.meta.rows}</div>
+      )}
+    </div>
+  );
+
   const canSplit = s.terminal.backend === "tui" && s.canAct && opAvailable(state, "pane.split", session.canAct, "tui") === "ok";
   const canZoom = s.terminal.backend === "tui" && opAvailable(state, "pane.zoom", session.canAct, "tui") === "ok";
 
@@ -236,7 +267,9 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   return (
     <div className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
       <div className="hv-pane-toolbar-crumb min-w-0 flex-1">
-        <Breadcrumb items={crumbs} />
+        <HoverCard content={detailsCard} align="end" width={290}>
+          <span className="block min-w-0"><Breadcrumb items={crumbs} /></span>
+        </HoverCard>
       </div>
 
       {!narrow && (s.native ? (
@@ -285,6 +318,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
             <IconButton
               {...triggerProps}
               ref={menuTrigger}
+              data-testid="pane-actions"
               onClick={() => toggle()}
               size="sm"
               label={t("pane.menu")}

@@ -68,7 +68,7 @@ const openTools = async (p) => {
  * opens on click. The behaviour picked from there is unchanged. */
 const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const paneAction = async (p, ...path) => {
-  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.click('.hv-pane-toolbar [data-testid="pane-actions"]');
   await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
   for (const label of path) await p.textClick(label, MENU_ROWS);
 };
@@ -118,7 +118,7 @@ try {
   await page.textClick("2000", ".hv-s2-popover button");
   // A15: the History row is named with the count in force, so the choice is visible where it is picked.
   // S1b: a phone keeps the view choice in the pane menu's "Reading and input" submenu.
-  await page.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
   await page.textClick("Reading and input", MENU_ROWS);
   await page.until(() => [...document.querySelectorAll('[role="menuitemradio"]')].some((b) => b.innerText?.trim() === "History (2000)"), "the History tab names the chosen count", 4000);
   await page.textClick("History (2000)", MENU_ROWS);
@@ -130,7 +130,7 @@ try {
   assert.ok(asked > 0 && asked <= 2000, `the read asks for a frame's worth of the chosen 2000 (saw ${asked})`);
   // The grid the view reads for is the one the toolbar names (the layout's cols×rows).
   // S1b: on a phone the toolbar's grid chip is the pane menu's header, in the DOM while the menu is open.
-  await page.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
   const shownCols = await page.until(() => Number(document.querySelector(".hv-pane-menu-grid")?.textContent.match(/(\d+)×(\d+)/)?.[1] ?? 0), "the pane menu names the grid", 4000);
   await page.key("\uE00C");
   await page.until(() => !document.querySelector(".hv-pane-toolbar .hv-shell-menu"), "the pane menu closed");

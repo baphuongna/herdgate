@@ -41,7 +41,7 @@ const PAGE_SCROLLER = '[aria-label="Herdr pane terminal"]';
 /** S1b: a phone keeps the view choice in the pane's ⋯ menu (Pane actions › Reading and input). */
 const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const paneAction = async (p, ...path) => {
-  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.click('.hv-pane-toolbar [data-testid="pane-actions"]');
   await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
   for (const label of path) await p.textClick(label, MENU_ROWS);
 };

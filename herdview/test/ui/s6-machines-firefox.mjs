@@ -44,7 +44,8 @@ async function assertSubtitle(p, copy) {
     range.selectNodeContents(el);
     return { copy: el.textContent.trim(), lines: range.getClientRects().length, lang: document.documentElement.lang };
   }, machines);
-  assert.deepEqual(subtitle, { copy: copy ?? (subtitle?.lang === "vi" ? "Mỗi lần một máy đang kết nối" : "One machine connected at a time"), lines: 1 });
+  assert.equal(subtitle?.lines, 1, "the subtitle is one line");
+  assert.equal(subtitle?.copy, copy ?? (subtitle?.lang === "vi" ? "Mỗi lần một máy đang kết nối" : "One machine connected at a time"));
 }
 // UX7 (§2.7): the roster is a three-column table, so a host is a `<tr data-kind>` with its name in
 // the first cell. Nothing else about the flow changed: same rows, same trust words, same controls.
