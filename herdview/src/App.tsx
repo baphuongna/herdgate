@@ -28,6 +28,7 @@ import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { buildRoster } from "@/lib/client/roster";
+import { getPref } from "@/lib/client/prefs";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
@@ -192,7 +193,7 @@ export function App() {
   };
 
   return (
-    <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined}>
+    <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined} data-frame={getPref("ux.frame", "44")}>
       <header className="hv-workbench-header">
         <div className="flex min-w-0 items-center gap-2">
           {compact && view === "workspaces" ? (
