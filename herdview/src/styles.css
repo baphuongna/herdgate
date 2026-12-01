@@ -4,6 +4,94 @@
 @import "tailwindcss" source(none);
 @source "./";
 
+.hv-palette.ui-dlgc {
+  --ui-dlgc-surface: var(--aui-surface);
+  --ui-dlgc-scrim: var(--aui-scrim);
+  z-index: var(--hv-z-modal);
+}
+.hv-palette .ui-dlgc__title { font-size: var(--hv-text-lg); }
+.hv-palette-list {
+  max-block-size: calc(100dvh - 4 * var(--hv-frame));
+  margin-block-start: var(--hv-space-xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hv-palette-group-label,
+.hv-palette-empty {
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  color: var(--aui-muted);
+  font-size: var(--hv-text-micro);
+}
+.hv-palette-group-label { font-weight: 500; }
+.hv-palette-option {
+  --hv-palette-row-size: var(--hv-row);
+  --hv-palette-hit-size: var(--hv-row);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--hv-palette-hit-size);
+  padding: 0 var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+  cursor: pointer;
+  text-align: start;
+  font-size: var(--hv-text-sm);
+}
+.hv-palette-option:hover,
+.hv-palette-option[aria-selected="true"] { background: var(--aui-subtle); }
+.hv-palette-option[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--aui-border-strong); }
+.hv-palette-option[aria-current="true"] { color: var(--aui-primary); }
+.hv-palette-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--hv-space-xs);
+  block-size: var(--hv-palette-row-size);
+}
+.hv-palette-icon,
+.hv-palette-context { color: var(--aui-muted); }
+.hv-palette-waiting { color: var(--aui-warning); }
+.hv-palette-copy {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hv-palette-badge {
+  padding-inline: var(--hv-space-2xs);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  color: var(--aui-muted);
+  font-size: var(--hv-text-micro);
+}
+.hv-palette-menu { display: block; }
+.hv-palette-menu-trigger {
+  min-block-size: var(--hv-row);
+  padding-inline: var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-palette-menu-panel.ui-dmc__panel { --ui-dmc-surface: var(--aui-surface); }
+.hv-palette-menu-panel .ui-dmc__item { min-block-size: var(--hv-row); }
+.hv-palette[data-compact] .hv-palette-option {
+  --hv-palette-row-size: var(--hv-row-touch);
+  --hv-palette-hit-size: var(--hv-frame);
+}
+.hv-palette[data-compact] .ui-dlgc__close {
+  min-inline-size: var(--hv-frame);
+  min-block-size: var(--hv-frame);
+}
+.hv-palette[data-compact] .hv-palette-field .ui-tfc__box { block-size: var(--hv-frame); }
+@media (pointer: coarse) {
+  .hv-palette .hv-palette-option {
+    --hv-palette-row-size: var(--hv-row-touch);
+    --hv-palette-hit-size: var(--hv-frame);
+  }
+  .hv-palette .ui-dlgc__close { min-inline-size: var(--hv-frame); min-block-size: var(--hv-frame); }
+  .hv-palette .hv-palette-field .ui-tfc__box { block-size: var(--hv-frame); }
+  .hv-palette-menu-trigger,
+  .hv-palette-menu-panel .ui-dmc__item { min-block-size: var(--hv-frame); }
+}
+
 /*
  * The catalog's `--aui-*` tokens are optional global overrides: every item carries its own fallback
  * and nothing else defines them. Herdgate's palette (warm amber-phosphor terminal accent + semantic

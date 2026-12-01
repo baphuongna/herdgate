@@ -345,16 +345,15 @@ try {
       await page.textClick("Workbench", '[role="menuitem"]');
       await page.click('[aria-label="Herdview menu"]');
       await page.textClick("Command palette…", '[role="menuitem"]');
-      await page.textClick("Go to Machines · hosts and connection", '[role="option"]');
     } else {
       await page.textClick("Agents", ".ui-segc__opt");
       await page.until(() => document.querySelector("main")?.innerText.includes("Panes waiting on you"), "agents view");
       await assertNoOverflow("the agents view");
       await page.textClick("Workbench", ".ui-segc__opt");
       await page.click('[aria-label="Open command palette"]');
-      await page.textClick("Go to Machines · hosts and connection", '[role="option"]');
     }
-    await page.until(() => document.querySelector("main")?.innerText.includes("Machines"), "machines view");
+    await page.textClick("Go to Machines", 'dialog[open] [role="option"]');
+    await page.until(() => !!document.querySelector('main section[aria-label="Machines"]'), "machines view");
     await page.until(() => !document.querySelector("dialog[open]"), "the palette dialog closed");
     await assertNoOverflow("the machines view");
 

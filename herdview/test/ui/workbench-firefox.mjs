@@ -71,9 +71,12 @@ try {
   await p.viewport({ width: 1440, height: 900 });
   for (const next of ["idle", "blocked"]) {
     state = next;
-    await p.click('button[aria-label="Explorer options"]');
-    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh"), "the Explorer options menu", 4000);
-    await p.textClick("Refresh", '[role="menuitem"]');
+    await p.click('button[aria-label="Open command palette"]');
+    await p.until(() => document.activeElement?.matches('dialog[aria-label="Command palette"] input'), "palette focuses search");
+    for (const key of [">", "r", "e", "f"]) await p.key(key);
+    assert.deepEqual(await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')].map((row) => row.innerText)), ["Refresh"]);
+    await p.key("\uE007");
+    await p.until(() => !document.querySelector("dialog[open]"), "refresh closes the palette");
     await p.until((blocked) => !!document.querySelector('[data-testid="decision-card"]') === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");
@@ -142,7 +145,7 @@ try {
   await p.until(() => !document.querySelector('dialog[open]'), "Cancel closes the reopened dialog");
   assert.equal(splits().length, 2, "reopening and cancelling never sends another split");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, reply mode resets on desktop`);
+  console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, palette refresh resets reply mode on desktop`);
 } finally {
   await browser?.close();
   bridge.close();
