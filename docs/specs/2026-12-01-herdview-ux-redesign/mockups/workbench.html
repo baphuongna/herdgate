@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herdview UX redesign, workbench shell (static mockup)</title>
+<meta name="description" content="Static mockup of the redesigned Herdview workbench: a 44px frame, an overlay peek, and a terminal that owns the screen on a phone.">
+<style>
+/* Hallmark · v2.0.0 · static mockup, app scope · shape: app screen · idea: "the frame recedes, the terminal keeps the screen" · vibe: instrument panel, quiet chrome · paper: dark cool graphite · display: kept project face (Inter) · accent: amber a person, cool an instrument · posture: restrained · modes: light+dark · pre-emit critique: P4 H5 E4 S5 R4 V3 · weakest: V, a second overlay card repeats the peek's geometry */
+/* Hallmark · waived 58 · the mockup prints the copy of every control at once so a reviewer can read it without clicking; a live screen shows one view */
+/* Hallmark · answered F15 · one primary recipe, one container cap, one radius per level */
+/* Hallmark · answered F16 · selection, caret and scrollbar are themed below */
+:root {
+  color-scheme: dark;
+  --ux-paper: oklch(17% 0.008 250);
+  --ux-paper-2: oklch(21% 0.009 250);
+  --ux-paper-3: oklch(13.5% 0.007 250);
+  --ux-ink: oklch(95% 0.005 250);
+  --ux-ink-2: oklch(83% 0.008 250);
+  --ux-muted: oklch(71% 0.01 250);
+  --ux-rule: oklch(31% 0.01 250);
+  --ux-rule-2: oklch(42% 0.012 250);
+  --ux-signal: oklch(82% 0.15 80);
+  --ux-signal-ink: oklch(18% 0.04 75);
+  --ux-signal-soft: oklch(29% 0.05 80);
+  --ux-instrument: oklch(77% 0.12 245);
+  --ux-instrument-soft: oklch(29% 0.05 245);
+  --ux-bad: oklch(70% 0.17 25);
+  --ux-bad-soft: oklch(24.5% 0.035 25);
+  --ux-focus: oklch(82% 0.15 80);
+  /* text that sits on --ux-signal-soft needs one more step than the same hue on paper (gate 40) */
+  --ux-signal-on: oklch(89% 0.13 82);
+  --ux-ok: oklch(76% 0.15 150);
+  --ux-shadow-overlay: 0 8px 16px oklch(10% 0.01 250 / 0.4);
+  --ux-shadow-modal: 0 16px 32px oklch(10% 0.01 250 / 0.45);
+  --ux-font: "Inter", system-ui, sans-serif;
+  --ux-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ux-radius: 8px;
+  --ux-radius-sm: 6px;
+  --ux-frame: 44px;
+  --ux-tabs: 28px;
+  --ux-status: 22px;
+  --ux-keybar: 44px;
+  --ux-composer: 32px;
+  --ux-row: 26px;
+  --ux-row-touch: 40px;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px;
+  --space-md: 16px; --space-lg: 24px; --space-xl: 40px;
+  --text-micro: 10.5px; --text-label: 11.5px; --text-sm: 12.5px; --text-md: 13px; --text-lg: 15px;
+  --dur-micro: 120ms; --dur-short: 220ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+html[data-mode="light"] {
+  color-scheme: light;
+  --ux-paper: oklch(97.5% 0.006 90);
+  --ux-paper-2: oklch(94% 0.008 90);
+  --ux-paper-3: oklch(99% 0.004 90);
+  --ux-ink: oklch(20% 0.012 250);
+  --ux-ink-2: oklch(32% 0.012 250);
+  --ux-muted: oklch(46% 0.012 250);
+  --ux-rule: oklch(86% 0.008 250);
+  --ux-rule-2: oklch(74% 0.01 250);
+  --ux-signal: oklch(49% 0.145 70);
+  --ux-signal-ink: oklch(98% 0.005 90);
+  --ux-signal-soft: oklch(93% 0.04 80);
+  --ux-instrument: oklch(48% 0.13 245);
+  --ux-instrument-soft: oklch(93% 0.03 245);
+  --ux-bad: oklch(50% 0.18 25);
+  --ux-bad-soft: oklch(94% 0.03 25);
+  --ux-focus: oklch(49% 0.145 70);
+  --ux-signal-on: oklch(37% 0.125 70);
+  --ux-ok: oklch(46% 0.14 150);
+  --ux-shadow-overlay: 0 8px 16px oklch(40% 0.02 250 / 0.16);
+  --ux-shadow-modal: 0 16px 32px oklch(40% 0.02 250 / 0.2);
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body {
+  margin: 0;
+  background: var(--ux-paper);
+  color: var(--ux-ink);
+  font-family: var(--ux-font);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ux-signal-soft); color: var(--ux-ink); }
+:focus-visible { outline: 2px solid var(--ux-focus); outline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+
+/* --- the page around the mockups: it is a spec artifact, not the product --- */
+.spec { max-width: 1360px; margin: 0 auto; padding: var(--space-lg) var(--space-md) var(--space-xl); }
+.spec > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm) var(--space-md);
+  padding-bottom: var(--space-sm); border-bottom: 1px solid var(--ux-rule); }
+.spec > header h1 { font-size: var(--text-lg); }
+.spec > header p { color: var(--ux-muted); font-size: var(--text-label); max-width: 62ch; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); margin-top: var(--space-lg); }
+@media (min-width: 1180px) { .pair { grid-template-columns: minmax(0, 1180px) minmax(0, 390px); } }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-top: var(--space-xs); color: var(--ux-muted); font-size: var(--text-label); }
+figcaption b { color: var(--ux-ink-2); font-weight: 600; }
+
+/* --- the shell itself --- */
+.shell {
+  display: grid;
+  grid-template-rows: var(--ux-frame) minmax(0, 1fr) auto;
+  height: 700px;
+  background: var(--ux-paper);
+  border: 1px solid var(--ux-rule);
+  border-radius: var(--ux-radius);
+  overflow: hidden;
+}
+.shell.phone { height: 620px; }
+
+.frame {
+  display: flex; align-items: center; gap: var(--space-sm);
+  min-width: 0; padding: 0 var(--space-sm);
+  background: var(--ux-paper-2);
+  border-bottom: 1px solid var(--ux-rule);
+}
+.brand { display: flex; align-items: center; gap: var(--space-xs); min-width: 0;
+  font-size: var(--text-md); font-weight: 600; letter-spacing: -0.01em; }
+.brand svg { flex: none; color: var(--ux-signal); }
+.views { display: flex; gap: var(--space-3xs); padding: var(--space-3xs); border: 1px solid var(--ux-rule);
+  border-radius: var(--ux-radius-sm); }
+.views button { min-height: 24px; padding: var(--space-3xs) var(--space-xs); border-radius: 4px; font-size: var(--text-label); color: var(--ux-muted); }
+.views button[aria-current="page"] { background: var(--ux-paper-3); color: var(--ux-ink); }
+.frame .end { margin-left: auto; display: flex; align-items: center; gap: var(--space-2xs); }
+.frame-key { display: inline-flex; align-items: center; gap: var(--space-2xs); height: 28px; padding: 0 var(--space-xs);
+  border: 1px solid var(--ux-rule); border-radius: var(--ux-radius-sm); font-size: var(--text-label); color: var(--ux-muted); }
+.frame-key:hover { background: var(--ux-paper-3); color: var(--ux-ink); }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; min-width: 0;
+  border-radius: var(--ux-radius-sm); color: var(--ux-muted); }
+.icon-btn:hover { background: var(--ux-paper-3); color: var(--ux-ink); }
+/* G39b: app controls sit at 30-32 with a 44px target, 40 on a coarse pointer */
+.icon-btn::before { content: ""; position: absolute; inset: -6px; }
+.icon-btn { position: relative; }
+.needs { display: inline-flex; align-items: center; gap: var(--space-2xs); height: 24px; padding: 0 var(--space-xs);
+  border-radius: var(--ux-radius-sm); background: var(--ux-signal-soft); color: var(--ux-signal-on);
+  font-size: var(--text-label); font-weight: 500; }
+.needs .live { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* the pane picker replaces the brand on a phone: one chip naming the open pane */
+.picker { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; flex: 1; white-space: nowrap;
+  height: 34px; padding: 0 var(--space-xs); border-radius: var(--ux-radius-sm); text-align: left; }
+.picker:hover { background: var(--ux-paper-3); }
+.picker .title { display: block; font-size: var(--text-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.picker .where { display: block; font-size: var(--text-micro); color: var(--ux-muted); overflow: hidden; text-overflow: ellipsis; }
+
+/* --- the workbench body: explorer + pane --- */
+.body { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 0; }
+.shell.phone .body { grid-template-columns: minmax(0, 1fr); }
+.rail { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--ux-rule); background: var(--ux-paper); }
+.shell.phone .rail { display: none; }
+.rail-top { display: flex; align-items: center; gap: var(--space-2xs); padding: var(--space-xs) var(--space-xs) var(--space-2xs); }
+.rail-top h2 { font-size: var(--text-label); font-weight: 500; color: var(--ux-muted); margin-right: auto; }
+.tree { padding: 0 var(--space-2xs) var(--space-xs); overflow: hidden; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree .ws { display: flex; align-items: center; gap: var(--space-2xs); height: var(--ux-row);
+  padding: 0 var(--space-2xs); font-size: var(--text-label); color: var(--ux-ink-2); }
+.tree .ws .count { margin-left: auto; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
+.tree .pane { display: flex; align-items: center; gap: var(--space-2xs); height: var(--ux-row);
+  padding: 0 var(--space-2xs) 0 var(--space-md); border-radius: 4px; font-size: var(--text-sm); }
+.tree .pane:hover, .tree .pane[data-hover] { background: var(--ux-paper-2); }
+.tree .pane[aria-selected="true"] { background: var(--ux-signal-soft); color: var(--ux-signal-on); }
+.tree .pane .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree .pane .state { margin-left: auto; font-size: var(--text-micro); color: var(--ux-muted); }
+.tree .pane .state[data-s="waiting"] { color: var(--ux-signal); }
+
+/* --- the pane: tab strip, well, chrome --- */
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ux-paper); }
+.tabs { display: flex; align-items: stretch; gap: var(--space-3xs); height: var(--ux-tabs);
+  padding: 0 var(--space-xs); background: var(--ux-paper-2); border-bottom: 1px solid var(--ux-rule); overflow: hidden; }
+.tab { display: flex; align-items: center; gap: var(--space-2xs); padding: 0 var(--space-xs); min-width: 0;
+  font-size: var(--text-label); color: var(--ux-muted); border-bottom: 2px solid transparent; }
+.tab[aria-selected="true"] { color: var(--ux-ink); border-bottom-color: var(--ux-signal); }
+.tab .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ux-instrument); flex: none; }
+.tab[data-wait] .dot { background: var(--ux-signal); }
+.tabs .more { margin-left: auto; }
+
+.crumbs { display: flex; align-items: center; gap: var(--space-2xs); height: 26px; padding: 0 var(--space-xs);
+  font-size: var(--text-label); color: var(--ux-muted); border-bottom: 1px solid var(--ux-rule); }
+.crumbs b { color: var(--ux-ink-2); font-weight: 500; }
+.crumbs .end { margin-left: auto; display: flex; gap: var(--space-3xs); }
+
+.well { flex: 1; min-height: 0; padding: var(--space-xs) var(--space-sm); background: var(--ux-paper-3);
+  font-family: var(--ux-mono); font-size: var(--text-md); line-height: 1.38; color: var(--ux-ink-2);
+  overflow: hidden; }
+.well .a { color: var(--ux-muted); }
+.well .g { color: var(--ux-ok); }
+.well .y { color: var(--ux-signal); }
+.well .c { color: var(--ux-instrument); }
+
+/* the key bar: 28px, one scrollable row, never wrapped (compact only) */
+.keybar { display: flex; gap: var(--space-2xs); align-items: center; height: var(--ux-keybar);
+  padding: 0 var(--space-xs); background: var(--ux-paper-2); border-top: 1px solid var(--ux-rule);
+  overflow-x: auto; scrollbar-width: none; }
+.keybar::-webkit-scrollbar { display: none; }
+.key { flex: none; height: 40px; min-width: 40px; padding: 0 var(--space-xs); display: inline-grid; place-items: center;
+  border: 1px solid var(--ux-rule); border-radius: 4px; font-size: var(--text-micro); color: var(--ux-ink-2); }
+.key:active { background: var(--ux-signal-soft); color: var(--ux-signal-on); }
+
+/* the composer: one line at rest, it grows to a textarea on focus (never shifts the frame) */
+.composer { display: flex; align-items: center; gap: var(--space-2xs); min-height: var(--ux-composer);
+  padding: 0 var(--space-xs); background: var(--ux-paper-2); border-top: 1px solid var(--ux-rule); }
+.composer .mode { flex: none; height: 20px; padding: 0 var(--space-2xs); border-radius: 4px;
+  font-size: var(--text-micro); color: var(--ux-signal-on); background: var(--ux-signal-soft); }
+.composer input { flex: 1; min-width: 0; height: 22px; border: 0; background: transparent;
+  font-size: var(--text-sm); outline: 2px solid transparent; outline-offset: -2px; }
+.composer input::placeholder { color: var(--ux-muted); }
+.composer input:focus-visible { outline-color: var(--ux-focus); }
+.composer .send { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px;
+  border-radius: 4px; background: var(--ux-signal); color: var(--ux-signal-ink); }
+
+/* the status line: 22px, one line, everything secondary in the title */
+.status { display: flex; align-items: center; gap: var(--space-2xs); height: var(--ux-status); padding: 0 var(--space-xs);
+  border-top: 1px solid var(--ux-rule); background: var(--ux-paper-2);
+  font-size: var(--text-micro); color: var(--ux-muted); white-space: nowrap; }
+.status .sep { color: var(--ux-rule-2); }
+.status .vr { width: 1px; height: 10px; background: var(--ux-rule-2); margin: 0 var(--space-3xs); }
+.status .wait { color: var(--ux-signal); }
+.status .fold { position: relative; margin-left: auto; display: inline-grid; place-items: center; width: 16px; height: 16px; }
+.status .fold::before { content: ""; position: absolute; inset: -12px; }
+.status-min { position: fixed; right: 10px; bottom: 10px; width: 20px; height: 20px; }
+
+/* --- the peek: a portal popover beside the row, the rail never moves --- */
+.peek {
+  position: fixed; z-index: var(--z-tooltip); width: 300px; max-width: calc(100vw - 32px);
+  pointer-events: none;
+  background: var(--ux-paper-2); border: 1px solid var(--ux-rule-2); border-radius: var(--ux-radius);
+  box-shadow: var(--ux-shadow-overlay);
+}
+.peek .head { display: flex; align-items: center; gap: var(--space-2xs); padding: var(--space-2xs) var(--space-xs);
+  border-bottom: 1px solid var(--ux-rule); font-size: var(--text-label); font-weight: 600; }
+.peek .head .id { margin-left: auto; font-family: var(--ux-mono); font-size: var(--text-micro);
+  font-weight: 400; color: var(--ux-instrument); }
+.peek pre { margin: 0; padding: var(--space-xs); font-family: var(--ux-mono); font-size: var(--text-micro);
+  line-height: 1.45; color: var(--ux-ink-2); white-space: pre-wrap; overflow-wrap: break-word; }
+.peek .foot { padding: var(--space-2xs) var(--space-xs); border-top: 1px solid var(--ux-rule);
+  font-size: var(--text-micro); color: var(--ux-muted); }
+
+/* the overlay demonstration frame: it shows what the popover covers, at the position it takes */
+.stage { position: relative; }
+.stage .peek { position: absolute; right: 44px; top: 118px; }
+
+/* zoomed module cards, used by the second column of the page */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); margin-top: var(--space-xl); }
+@media (min-width: 900px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card { border: 1px solid var(--ux-rule); border-radius: var(--ux-radius); overflow: hidden; background: var(--ux-paper); }
+.card h3 { padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--ux-rule);
+  font-size: var(--text-label); font-weight: 500; color: var(--ux-muted); }
+.card .in { padding: var(--space-md); }
+
+/* dialog: a sheet on a phone, a capped panel on a desk */
+.dialog { width: min(900px, 100%); max-height: 80dvh; display: flex; flex-direction: column;
+  background: var(--ux-paper); border-radius: var(--ux-radius);
+  box-shadow: var(--ux-shadow-modal), 0 0 0 1px var(--ux-rule-2); }
+.dialog .top { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--ux-rule); }
+.dialog .top h3 { font-size: var(--text-md); }
+.dialog .top .close { margin-left: auto; }
+.dialog .cols { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 0; }
+.dialog .nav { border-right: 1px solid var(--ux-rule); padding: var(--space-xs); display: flex; flex-direction: column; gap: var(--space-3xs); }
+.dialog .nav button { text-align: left; padding: var(--space-xs); border-radius: 4px; font-size: var(--text-label); color: var(--ux-muted); }
+.dialog .nav button[aria-current="true"] { background: var(--ux-paper-2); color: var(--ux-ink); }
+.dialog .content { padding: var(--space-md); overflow: auto; display: flex; flex-direction: column; gap: var(--space-sm); }
+.field { display: grid; gap: var(--space-2xs); }
+.field label { font-size: var(--text-label); color: var(--ux-ink-2); }
+.field .help { font-size: var(--text-micro); color: var(--ux-muted); min-height: 1lh; }
+.seg { display: inline-flex; gap: var(--space-3xs); padding: var(--space-3xs); border: 1px solid var(--ux-rule); border-radius: var(--ux-radius-sm); }
+.seg button { height: 26px; padding: 0 var(--space-sm); border-radius: 4px; font-size: var(--text-label); color: var(--ux-muted); }
+.seg button[aria-pressed="true"] { background: var(--ux-signal); color: var(--ux-signal-ink); }
+.input { height: 32px; padding: 0 var(--space-xs); border: 1px solid var(--ux-rule-2); border-radius: var(--ux-radius-sm);
+  background: var(--ux-paper-3); font-size: var(--text-sm); outline: 2px solid transparent; outline-offset: -3px; }
+.input:focus-visible { outline-color: var(--ux-focus); }
+.sheet-table { width: 100%; border-collapse: collapse; font-size: var(--text-label); }
+.sheet-table th { text-align: left; font-weight: 500; color: var(--ux-muted); padding: 0 var(--space-xs) var(--space-2xs); }
+.sheet-table td { padding: var(--space-2xs) var(--space-xs); border-top: 1px solid var(--ux-rule); }
+.sheet-table td kbd { font-family: var(--ux-mono); font-size: var(--text-micro); padding: 1px var(--space-2xs);
+  border: 1px solid var(--ux-rule-2); border-radius: 3px; color: var(--ux-ink-2); }
+.sheet-table td:first-child { color: var(--ux-ink-2); }
+
+/* palette rows */
+.palette { width: min(560px, 100%); background: var(--ux-paper); border: 1px solid var(--ux-rule-2);
+  border-radius: var(--ux-radius); overflow: hidden; }
+.palette .search { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--ux-rule); }
+.palette .search input { flex: 1; border: 0; height: 28px; background: transparent; font-size: var(--text-md); }
+.palette ul { list-style: none; margin: 0; padding: var(--space-2xs); max-height: 260px; overflow: auto; }
+.palette li { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-2xs) var(--space-xs);
+  border-radius: 4px; font-size: var(--text-label); }
+.palette li[aria-selected="true"] { background: var(--ux-signal-soft); color: var(--ux-signal-on); }
+.palette li .meta { margin-left: auto; font-family: var(--ux-mono); font-size: var(--text-micro); color: var(--ux-muted); }
+.palette li[aria-selected="true"] .meta { color: var(--ux-signal-on); }
+
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-xs);
+  margin-top: var(--space-md); }
+.metric { padding: var(--space-xs); border: 1px solid var(--ux-rule); border-radius: var(--ux-radius-sm); }
+.metric b { display: block; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.metric span { font-size: var(--text-micro); color: var(--ux-muted); }
+.metric[data-tone="good"] b { color: var(--ux-instrument); }
+.metric[data-tone="bad"] b { color: var(--ux-bad); }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="spec">
+  <header>
+    <h1>Workbench shell, redesigned</h1>
+    <p>Static mockup, no build. The frame is 44 px, the tab strip 28, the status line 22 and folded to nothing, and the terminal takes everything left. The peek is a portal popover: it never resizes the explorer. Sample pane text stands in for a real capture and is labelled as a sample.</p>
+  </header>
+
+  <div class="pair">
+    <!-- ============ desktop 1440 ============ -->
+    <figure>
+      <div class="shell stage" role="img" aria-label="Desktop workbench at 1440 by 900: a 44px frame, a 28px tab strip, a 248px explorer, the terminal, and a 22px status line.">
+        <div class="frame">
+          <span class="brand">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4l4 4-4 4M9 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Herdview
+          </span>
+          <div class="views" role="group" aria-label="Views">
+            <button type="button" aria-current="page">Workbench</button>
+            <button type="button">Agents</button>
+            <button type="button">Machines</button>
+          </div>
+          <span class="end">
+            <span class="needs"><span class="live" aria-hidden="true"></span>3 waiting</span>
+            <button type="button" class="frame-key">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              Command <span style="font-family:var(--ux-mono);font-size:10px;color:var(--ux-ink-2)">⌘K</span>
+            </button>
+            <button type="button" class="icon-btn" aria-label="Settings">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            </button>
+            <button type="button" class="icon-btn" aria-label="More">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.4" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="12.6" cy="8" r="1.1" fill="currentColor"/></svg>
+            </button>
+          </span>
+        </div>
+
+        <div class="body">
+          <aside class="rail" aria-label="Workspace explorer">
+            <div class="rail-top">
+              <h2>Explorer</h2>
+              <button type="button" class="icon-btn" aria-label="Filter panes" tabindex="-1">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="tree">
+              <ul>
+                <li>
+                  <div class="ws"><span>7 sample-app</span><span class="count">3</span></div>
+                  <ul>
+                    <li class="pane" aria-selected="true"><span class="name">main</span><span class="state">idle</span></li>
+                    <li class="pane"><span class="name">vite dev</span><span class="state">working</span></li>
+                    <li class="pane" data-hover><span class="name">pi-worker</span><span class="state" data-s="waiting">waiting</span></li>
+                  </ul>
+                </li>
+                <li>
+                  <div class="ws"><span>4 source</span><span class="count">3</span></div>
+                  <ul>
+                    <li class="pane"><span class="name">pi - source</span><span class="state">working</span></li>
+                    <li class="pane"><span class="name">sh</span><span class="state">idle</span></li>
+                  </ul>
+                </li>
+                <li>
+                  <div class="ws"><span>1 sandbox</span><span class="count">5</span></div>
+                </li>
+              </ul>
+            </div>
+          </aside>
+
+          <section class="pane" aria-label="Sample pane">
+            <div class="tabs" role="tablist" aria-label="Tabs">
+              <button type="button" class="tab" role="tab" aria-selected="true">1</button>
+              <button type="button" class="tab" role="tab" aria-selected="false" data-wait><span role="status" aria-label="waiting"><span class="dot" aria-hidden="true"></span></span>pi</button>
+              <button type="button" class="icon-btn more" aria-label="New tab">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="crumbs">
+              <span>wR</span><span aria-hidden="true">›</span><b>sample-app</b><span aria-hidden="true">›</span><span>main</span>
+              <span class="end">
+                <button type="button" class="icon-btn" aria-label="Find in pane" tabindex="-1">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                </button>
+                <button type="button" class="icon-btn" aria-label="Reading tools" tabindex="-1">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                </button>
+              </span>
+            </div>
+            <div class="well" aria-label="Sample pane output, not a real capture">
+              <div><span class="a">❯</span> npm test</div>
+              <div class="a">running 318 tests</div>
+              <div class="g">ok 1 - envelope round-trips</div>
+              <div class="g">ok 2 - the pump flushes at once</div>
+              <div class="g">ok 3 - a pane is a terminal</div>
+              <div class="g">ok 4 - scope stays read</div>
+              <div><span class="c"># pass 318</span> <span class="a">·</span> <span class="y"># fail 0</span></div>
+              <div><span class="a">❯</span> <span style="background:var(--ux-ink);color:var(--ux-paper-3)">&nbsp;</span></div>
+            </div>
+            <div class="composer">
+              <span class="mode">agent</span>
+              <input aria-label="Draft for main" placeholder="Draft for main, Enter to send">
+              <button type="button" class="send" aria-label="Send draft">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8l12-5-5 12-2.4-4.6L2 8z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="status">
+              <span>TUI</span><span class="sep" aria-hidden="true">›</span><span>sample-app</span>
+              <span class="sep" aria-hidden="true">›</span><span>main</span>
+              <span class="vr" aria-hidden="true"></span><span class="wait">3 waiting</span>
+              <span class="vr" aria-hidden="true"></span><span>interactive</span>
+              <button type="button" class="fold" aria-label="Hide the status line" aria-pressed="true">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- the peek: fixed, beside the hovered row, pointer-events none -->
+        <div class="peek" role="tooltip" aria-hidden="true">
+          <div class="head">
+            pi-worker
+            <span class="id">wR:p9</span>
+          </div>
+          <pre>π What should I do with the failing test?
+<span style="color:var(--ux-signal)">Agent waiting, pick an answer</span>
+  1) Run it again
+  2) Read the log
+  3) Explain the failure
+❯</pre>
+          <div class="foot">Read-only peek. Input, resize and focus never reach the pane.</div>
+        </div>
+      </div>
+      <figcaption><b>Desktop 1440 × 900.</b> Frame 44, tabs 28, status 22, explorer 248. The peek floats beside the row it describes: the rail keeps its width and its scroll position.</figcaption>
+    </figure>
+
+    <!-- ============ phone 390 ============ -->
+    <figure>
+      <div class="shell phone" role="img" aria-label="Phone workbench at 390 by 740: the same 44px frame with a pane picker, a 28px tab strip, the terminal, a 44px key bar and a 32px composer.">
+        <div class="frame">
+          <button type="button" class="picker">
+            <span>
+              <span class="title">pi-worker</span>
+              <span class="where">sample-app, tab pi</span>
+            </span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="margin-left:auto"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="icon-btn" aria-label="Explorer">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h5l1.4 1.6H14V13H2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="icon-btn" aria-label="More">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.4" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="12.6" cy="8" r="1.1" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <div class="body">
+          <section class="pane" aria-label="Sample pane on a phone">
+            <div class="tabs" role="tablist" aria-label="Tabs">
+              <button type="button" class="tab" role="tab" aria-selected="false">1</button>
+              <button type="button" class="tab" role="tab" aria-selected="true" data-wait><span role="status" aria-label="waiting"><span class="dot" aria-hidden="true"></span></span>pi</button>
+              <button type="button" class="icon-btn more" aria-label="New tab" tabindex="-1">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="well">
+              <div><span class="y">π</span> What should I do with the failing test?</div>
+              <div class="y">Agent waiting, pick an answer</div>
+              <div>  1) Run it again</div>
+              <div>  2) Read the log</div>
+              <div>  3) Explain the failure</div>
+              <div><span class="a">❯</span> <span style="background:var(--ux-ink);color:var(--ux-paper-3)">&nbsp;</span></div>
+            </div>
+            <div class="keybar" aria-label="Quick keys">
+              <button type="button" class="key">Esc</button>
+              <button type="button" class="key">Tab</button>
+              <button type="button" class="key">Ctrl</button>
+              <button type="button" class="key">↑</button>
+              <button type="button" class="key">↓</button>
+              <button type="button" class="key">Enter</button>
+              <button type="button" class="key">1</button>
+              <button type="button" class="key">2</button>
+            </div>
+            <div class="composer">
+              <span class="mode">agent</span>
+              <input aria-label="Draft for pi-worker" placeholder="Type for the pane">
+              <button type="button" class="send" aria-label="Send draft">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8l12-5-5 12-2.4-4.6L2 8z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+      <figcaption><b>Phone 390 × 740.</b> Frame 44 with the picker and two icons only, tabs 28, key bar 44 (a real touch target), composer 32. The status line and the explorer are not here: the pane keeps 76% of the screen with every bar open.</figcaption>
+    </figure>
+  </div>
+
+  <div class="metrics" role="list" aria-label="The numbers this mockup is measured against">
+    <div class="metric" role="listitem"><b>44</b><span>frame height, was 50</span></div>
+    <div class="metric" role="listitem"><b>28</b><span>tab strip, was 40</span></div>
+    <div class="metric" role="listitem"><b>22</b><span>status line, was 27 and folded to 0</span></div>
+    <div class="metric" role="listitem"><b>76%</b><span>of the phone screen given to the pane with every bar open, was 0 px</span></div>
+    <div class="metric" data-tone="good" role="listitem"><b>0 px</b><span>the rail moves when the peek opens</span></div>
+    <div class="metric" data-tone="good" role="listitem"><b>4.5:1</b><span>floor for every label; 6.09 is today’s lightest</span></div>
+  </div>
+
+  <!-- ============ module cards ============ -->
+  <div class="cards">
+    <div class="card">
+      <h3>Settings, a dialog over the pane it came from</h3>
+      <div class="in" style="padding:0">
+        <div class="dialog" role="img" aria-label="Settings as a 900 pixel capped dialog: a section list on the left, the section's controls on the right." style="width:100%;box-shadow:none;border:0;border-radius:0">
+          <div class="top">
+            <h3>Settings</h3>
+            <span style="font-size:var(--text-micro);color:var(--ux-muted)">Stored on this device</span>
+            <button type="button" class="icon-btn close" aria-label="Close settings">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="cols">
+            <div class="nav">
+              <button type="button" aria-current="true">Appearance</button>
+              <button type="button">Terminal</button>
+              <button type="button">Key bar</button>
+              <button type="button">Alerts</button>
+              <button type="button">Devices</button>
+            </div>
+            <div class="content">
+              <div class="field">
+                <label>Theme</label>
+                <div class="seg" role="group" aria-label="Theme">
+                  <button type="button" aria-pressed="true">Dark</button>
+                  <button type="button" aria-pressed="false">Light</button>
+                  <button type="button" aria-pressed="false">System</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="s-touch">Row height on a touch screen</label>
+                <input class="input" id="s-touch" value="40 px" readonly>
+                <span class="help">Applies at 768 px and under. Every row stays a 44 px target.</span>
+              </div>
+              <div class="field">
+                <label for="s-scale">Interface size</label>
+                <input class="input" id="s-scale" value="100%" readonly>
+                <span class="help">The pane’s own text size is set under Terminal.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Command palette, one list, one key hint per row</h3>
+      <div class="in" style="display:grid;place-items:center">
+        <div class="palette" role="img" aria-label="Command palette: a search field and a list of panes and commands, one selected.">
+          <div class="search">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="color:var(--ux-muted)"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <input aria-label="Search panes and commands" placeholder="Search panes and commands">
+            <span style="font-family:var(--ux-mono);font-size:var(--text-micro);color:var(--ux-muted)">esc</span>
+          </div>
+          <ul role="listbox" aria-label="Results">
+            <li role="option" aria-selected="true">pi-worker <span class="meta">wR:p9 waiting</span></li>
+            <li role="option" aria-selected="false">vite dev <span class="meta">wR:p2</span></li>
+            <li role="option" aria-selected="false">pi - source <span class="meta">w8:p1</span></li>
+            <li role="option" aria-selected="false">Split side-by-side <span class="meta">⌘D</span></li>
+            <li role="option" aria-selected="false">Hide explorer <span class="meta">⌘B</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Shortcuts, one sheet for the terminal, the chat and the app</h3>
+      <div class="in">
+        <table class="sheet-table">
+          <thead><tr><th scope="col">Action</th><th scope="col">Key</th><th scope="col">Where</th></tr></thead>
+          <tbody>
+            <tr><td>Palette</td><td><kbd>⌘K</kbd></td><td>everywhere</td></tr>
+            <tr><td>Switch pane</td><td><kbd>⌘K</kbd> then <kbd>p</kbd></td><td>everywhere</td></tr>
+            <tr><td>Explorer</td><td><kbd>⌘B</kbd></td><td>everywhere</td></tr>
+            <tr><td>Find in pane</td><td><kbd>⌘F</kbd></td><td>focus in the pane</td></tr>
+            <tr><td>Send the draft</td><td><kbd>⌘↵</kbd></td><td>composer focused</td></tr>
+            <tr><td>New line in the draft</td><td><kbd>⇧↵</kbd></td><td>composer focused</td></tr>
+            <tr><td>Send Esc, Tab, Ctrl</td><td><kbd>key bar</kbd></td><td>phone</td></tr>
+            <tr><td>Close any overlay</td><td><kbd>Esc</kbd></td><td>everywhere</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Empty and error states, said in one line and one action</h3>
+      <div class="in" style="display:grid;gap:var(--space-sm)">
+        <div style="display:flex;gap:var(--space-xs);align-items:baseline">
+          <span style="font-family:var(--ux-mono);font-size:var(--text-micro);color:var(--ux-muted)">offline</span>
+          <p style="font-size:var(--text-label);color:var(--ux-ink-2)">The host is unreachable. Panes you drew stay readable; keys queue until it answers.</p>
+        </div>
+        <div style="display:flex;gap:var(--space-xs);align-items:baseline">
+          <span style="font-family:var(--ux-mono);font-size:var(--text-micro);color:var(--ux-muted)">empty</span>
+          <p style="font-size:var(--text-label);color:var(--ux-ink-2)">No pane is waiting. Agents shows a pane the moment its own status says so.</p>
+        </div>
+        <div style="display:flex;gap:var(--space-xs);align-items:baseline">
+          <span style="font-family:var(--ux-mono);font-size:var(--text-micro);color:var(--ux-bad)">error</span>
+          <p style="font-size:var(--text-label);color:var(--ux-ink-2)">The write was refused: this session is read-only. Reconnect with act to type.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p style="margin-top:var(--space-lg);color:var(--ux-muted);font-size:var(--text-label)">
+    Light mode is the same tokens re-derived, never inverted: <button type="button" class="frame-key" onclick="document.documentElement.dataset.mode = document.documentElement.dataset.mode === 'light' ? 'dark' : 'light'">Toggle light mode</button>
+  </p>
+</main>
+</body>
+</html>
