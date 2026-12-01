@@ -294,7 +294,7 @@ try {
     await page.textClick("New session");
     await page.until((sel) => !!document.querySelector(sel), "the wizard opens", 6000, '[data-testid="s7b-new-session"]');
     await page.until((sel) => !!document.querySelector(sel), "the command line is shown", 6000, '[data-testid="s7b-new-session-command"]');
-    assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-new-session-model-note"]'), /Không có field model/);
+    assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-new-session-model-note"]'), /The backends have no model field/);
     // Pick a different kind and set a model; the shown line must follow before anything runs.
     await page.eval(() => {
       const select = [...document.querySelectorAll('[data-testid="s7b-new-session-agent"]')].find((el) => el.getClientRects().length > 0);
@@ -397,12 +397,19 @@ try {
     await page.textClick("Herdview menu");
     await page.textClick("New terminal or workspace…", '[role="menuitem"]');
     await page.until(() => !!document.querySelector("dialog[open]"), "the creation dialog opens", 6000);
-    await page.textClick("Agent…");
+    await page.textClick("Choose an agent…");
     await page.until((sel) => !!document.querySelector(sel), "the wizard opens from the header", 8000, '[data-testid="s7b-new-session"]');
     const shown = await page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", '[data-testid="s7b-new-session-command"]');
     assert.match(shown, /terminal\.run/, shown);
     assert.match(shown, /"cwd":"\/home\/fixture\/project"/, "the pane's own cwd is the default folder");
-    await page.textClick("Huỷ");
+    // S2a: the wizard's cancel went through t() ("Huỷ" → "Cancel"), so click it inside the wizard
+    // dialog (the creation dialog stays open beneath it and is cancelled by the next line).
+    await page.eval(() => {
+      const wizard = [...document.querySelectorAll("dialog[open]")].find((d) => d.querySelector('[data-testid="s7b-new-session"]'));
+      const cancel = wizard && [...wizard.querySelectorAll("button")].find((b) => b.innerText.trim() === "Cancel" && b.getClientRects().length > 0);
+      if (!cancel) throw new Error("No Cancel in the wizard dialog");
+      cancel.click();
+    });
     await page.textClick("Cancel");
     assert.deepEqual(rpcWrites([hc, tui]), [], "opening the wizard and cancelling wrote nothing");
     assert.deepEqual(page.err(), []);

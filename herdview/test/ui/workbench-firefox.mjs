@@ -72,8 +72,8 @@ try {
   for (const next of ["idle", "blocked"]) {
     state = next;
     await p.click('button[aria-label="Explorer options"]');
-    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh backends"), "the Explorer options menu", 4000);
-    await p.textClick("Refresh backends", '[role="menuitem"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh"), "the Explorer options menu", 4000);
+    await p.textClick("Refresh", '[role="menuitem"]');
     await p.until((blocked) => !!document.querySelector('[data-testid="decision-card"]') === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");
@@ -103,6 +103,44 @@ try {
     ["pane.send_text", "ec"], ["pane.send_keys", ["backspace", "up"]], ["pane.send_text", "ho hi"],
     ["pane.send_keys", ["enter", "ctrl+c"]], ["pane.send_input", "pasted line"],
   ]);
+  const splits = () => tui.rpcCalls.filter(({ method }) => method === "pane.split");
+  const createDialog = 'dialog[open] select';
+  const openCreate = async (size) => {
+    await p.viewport(size);
+    await p.until((compact) => document.querySelector('.hv-workbench-shell').hasAttribute('data-compact') === compact,
+      "workbench frame", 4000, size.width === 390);
+    await p.click('button[aria-label="Herdview menu"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "New terminal or workspace…" && item.getClientRects().length > 0),
+      "Create is visible in the header menu");
+    await p.textClick("New terminal or workspace…", '[role="menuitem"]');
+    await p.until((selector) => document.querySelector(selector)?.value === "tui-pane", "Herdr defaults to Pane", 4000, createDialog);
+    assert.deepEqual(await p.eval((selector) => {
+      const select = document.querySelector(selector);
+      return [select.selectedOptions[0]?.textContent, document.activeElement === select];
+    }, createDialog), ["Pane", true], "the first field has focus and names the default type");
+  };
+  const desktop = { width: 1440, height: 900 };
+  const phone = { width: 390, height: 740 };
+  for (const [i, size] of [desktop, phone].entries()) {
+    await openCreate(size);
+    assert.equal(splits().length, i, "opening the form does not split the pane");
+    await p.textClick("Create", 'dialog[open] button');
+    await until(() => splits().length === i + 1, 6000);
+    assert.equal(splits()[i].params?.target_pane_id, pane.pane_id);
+    assert.equal(splits()[i].params?.direction, "right");
+    await p.until(() => !document.querySelector('dialog[open]'), "creation dialog closed");
+    console.log(`Firefox ${browser.ver}: Workbench ${size.width}×${size.height}, 0 splits on open, 1 split on Create`);
+  }
+  await openCreate(phone);
+  await p.key("\uE00C"); // WebDriver Escape
+  // A native close can remove [open] before the layer's exit transition has unmounted it.
+  await p.until(() => !document.querySelector('dialog.hv-workbench-dialog') && document.activeElement?.getAttribute('aria-label') === "Herdview menu",
+    "Escape closes the dialog, completes its exit, and restores the header trigger");
+  assert.equal(splits().length, 2, "Escape never sends another split");
+  await openCreate(phone);
+  await p.textClick("Cancel", 'dialog[open] button');
+  await p.until(() => !document.querySelector('dialog[open]'), "Cancel closes the reopened dialog");
+  assert.equal(splits().length, 2, "reopening and cancelling never sends another split");
   assert.deepEqual(p.err(), []);
   console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, reply mode resets on desktop`);
 } finally {

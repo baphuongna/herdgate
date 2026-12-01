@@ -2,12 +2,19 @@
 // S6 (E01/E02/E03/E09/E11/E13/D07): the Machines view and the palette's host search, against an
 // isolated Gateway + Herdview host (test/fixtures/cloud-local.ts) — never the user's session.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HerdviewCore } from "../../adapter/core.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { FakeBackend } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 import { localCloud } from "../fixtures/cloud-local.ts";
 
 if (!process.argv[2]) throw new Error("Pass the production build directory.");
-const cloud = await localCloud(resolve(process.argv[2]));
+const dist = resolve(process.argv[2]);
+const operator = process.argv.includes("--operator");
+const cloud = operator ? null : await localCloud(dist);
 let browser;
 /** Every surface a secret could leak to: page text, the URL, storage, and password inputs. */
 const surfaces = (p) => p.eval(() => JSON.stringify({
@@ -62,7 +69,58 @@ const openMachines = async (p) => {
   await p.until((sel) => !!document.querySelector(sel), "machines view", 6000, machines);
 };
 
-try {
+async function assertSubtitle(p, selector = machines, copy = "One machine connected at a time") {
+  const subtitle = await p.eval((selector) => {
+    const el = document.querySelector(`${selector} .hv-s6-sub`);
+    if (!el) return null;
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return { copy: el.textContent.trim(), lines: text.getClientRects().length };
+  }, selector);
+  assert.deepEqual(subtitle, { copy, lines: 1 });
+}
+
+// Operator has no connection dialog or compact Machines keyboard shortcut. Enter from the
+// header palette on both frames; this exercises the subtitle without pairing a Cloud device.
+async function checkOperator() {
+  const tui = new FakeBackend("tui");
+  tui.rpcResult = { snapshot: { panes: [], tabs: [], workspaces: [] } };
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [tui] }), dist,
+    vendor: fileURLToPath(new URL("../../vendor", import.meta.url)), scope: "read", token: null, loopback: true });
+  try {
+    bridge.server.listen(0, "127.0.0.1");
+    await once(bridge.server, "listening");
+    browser = await firefox();
+    const url = `http://127.0.0.1:${bridge.server.address().port}/`;
+    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 740 }]) {
+      const p = await browser.page(url, size);
+      const compact = size.width === 390;
+      if (compact) {
+        await p.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")));
+        await p.navigate(url);
+        await p.until(() => document.documentElement.lang === "vi", "Vietnamese UI");
+        await p.click('button[aria-label="Herdview menu"]');
+        await p.textClick("Command palette…", '[role="menuitem"]');
+        await p.until(() => !!document.querySelector('dialog[open] input[role="combobox"]'), "palette open");
+        await typeInPalette(p, "machines");
+        await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')]
+          .find((row) => /Machines/.test(row.innerText))?.click());
+      } else await openMachines(p);
+      const selector = compact ? 'section[aria-label="Máy"]' : machines;
+      await p.until((sel) => !!document.querySelector(sel), "Machines opened", 6000, selector);
+      await assertSubtitle(p, selector, compact ? "Mỗi lần một máy đang kết nối" : undefined);
+      assert.deepEqual(p.err(), []);
+      console.log(`Firefox ${browser.ver}: operator Machines ${size.width}×${size.height} (${compact ? "vi" : "en"}), subtitle 1 line`);
+      await p.close();
+    }
+  } finally {
+    await browser?.close();
+    bridge.close();
+  }
+}
+
+if (operator) await checkOperator();
+else try {
   await cloud.startHost(false);
   browser = await firefox();
   const url = cloud.base + "/?offline";
@@ -86,6 +144,7 @@ try {
   // --- E01/E02: the connected host is drawn online, and it is the only live claim ---
   await openMachines(p);
   await p.until((sel) => !!document.querySelector(`${sel} tr[data-kind="active"]`), "active row", 8000, machines);
+  await assertSubtitle(p);
   const live = await rows(p);
   const activeRow = live.find((row) => row.kind === "active");
   assert.ok(activeRow, "the connected host has a row");
@@ -112,7 +171,7 @@ try {
     "check again notice", 10_000, machines);
 
   // --- E13: the runtime filter and the default backend are view/preference only ---
-  await p.textClick("Herdr TUI’s terminals", `${machines} button`);
+  await p.textClick("Herdr panes", `${machines} button`);
   let stored = await prefs(p);
   assert.equal(stored["s6.paneFilter"], "tui", "the filter is remembered on this device");
   assert.equal(await p.eval(() => document.querySelectorAll('section[aria-label="Machines"] tr[data-kind]').length > 0), true, "filtering panes draws no claim about other backends");
@@ -230,6 +289,7 @@ try {
   const phone = await browser.page(url, { width: 390, height: 740 });
   await openMachines(phone);
   await phone.until((sel) => !!document.querySelector(`${sel} table`), "the phone table", 8000, machines);
+  await assertSubtitle(phone);
   const phoneView = await phone.eval((sel) => {
     const main = document.querySelector("main");
     const root = document.querySelector(sel);

@@ -224,7 +224,7 @@ try {
     assert.match(table[0], /fixture-one 2026\.10\.01\.1 remote current/, JSON.stringify(table));
     assert.match(table[1], /fixture-two — local local override local definition shadows the remote one/, JSON.stringify(table));
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7-manifests-installed"]'),
-      /Đã cài trên máy này: chưa kiểm được/, "the fixed sentence is there verbatim");
+      /Installed on this machine: not checkable here/, "the fixed sentence is there verbatim");
     assert.equal(manifestReads(), 1, "one manifest read for the confirmed inventory");
     await page.textClick("Check again");
     await until(() => manifestReads() === 2, 6000);

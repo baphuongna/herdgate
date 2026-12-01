@@ -198,12 +198,12 @@ try {
     assert.deepEqual(fixture.writes.find((write) => write.method === "workspace.rename").params, { workspace_id: "w1", label: "Alpha renamed" });
 
     await menu(page, "Alpha renamed");
-    await item(page, "Close workspace…");
+    await item(page, "Close space…");
     const question = await page.eval(() => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog')]
       .filter((node) => node.getClientRects().length > 0)
       .map((node) => node.innerText.replace(/\s+/g, " "))
       .join(" | "));
-    assert.match(question, /Close workspace/i, question);
+    assert.match(question, /Close space/i, question);
     assert.match(question, /agent is running|agents are running/, "the close question names the running agent");
     assert.match(question, /2 tabs and 3 panes/, question);
     await dialogButton(page, "Cancel");
@@ -329,7 +329,7 @@ try {
     // C15/D02: mute, lock and pin are this device's marks, so they never reach a backend.
     const writesBefore = fixture.writes.length;
     await menu(page, "First pane");
-    await item(page, "Mute alerts on this device");
+    await item(page, "Mute this pane here");
     await menu(page, "First pane");
     await item(page, "Pin on this device");
     assert.equal(fixture.writes.length, writesBefore, "a device mark is not a backend write");
@@ -338,7 +338,7 @@ try {
 
     // C11: the workspace order is the device's own preference, applied to the tree.
     await menu(page, "Beta workspace");
-    await item(page, "Move workspace up");
+    await item(page, "Move space up");
     const order = await page.eval(() => [...document.querySelectorAll('[role="treeitem"]')]
       .filter((row) => /^ws:/.test(row.dataset.id ?? ""))
       .map((row) => row.dataset.id));
@@ -394,7 +394,7 @@ try {
     await fillCreation(p, "Explore labs", "/work/labs");
     assert.equal(creationFixture.writes.length, 0, "typing creates nothing");
     await dialogButton(p, "Create");
-    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab · Shell pane 1"), "new Space with its named tab and pane under it");
+    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab › Shell pane 1"), "new Space with its named tab and pane under it");
     assert.deepEqual(creationFixture.writes, [{ method: "workspace.create", params: { label: "Explore labs", cwd: "/work/labs" } }]);
 
     await p.until(() => [...document.querySelectorAll('.hv-explorer-surface button')].some(b => b.getAttribute('aria-label') === 'New space' && !b.disabled), "inventory current after create");
@@ -405,7 +405,7 @@ try {
     await fillCreation(p, "Useful logs", "/work/beta");
     await dialogButton(p, "Create");
     await p.until(() => !!document.querySelector('[data-id="ws:w2"] [data-id="tui:created-pane-2"]'), "new tab in the chosen Space");
-    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs · Shell pane 2$/);
+    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs › Shell pane 2$/);
     assert.deepEqual(creationFixture.writes.at(-1), { method: "tab.create", params: { workspace_id: "w2", label: "Useful logs", cwd: "/work/beta" } });
 
     await p.viewport({ width: 390, height: 740 });
@@ -441,15 +441,15 @@ try {
     assert.equal(await read.page.eval(() => [...document.querySelectorAll('.hv-explorer-surface button')].find((b) => b.getAttribute('aria-label') === 'New space')?.disabled), true, "read scope cannot create spaces");
     await menu(read.page, "Alpha workspace");
     const offered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.innerText.trim()));
-    assert.equal(offered.some((label) => /^(Rename…|Close workspace…|New tab)/.test(label)), false, JSON.stringify(offered));
+    assert.equal(offered.some((label) => /^(Rename…|Close space…|New tab)/.test(label)), false, JSON.stringify(offered));
     assert.equal(offered.includes("Pin on this device"), true, "a device mark needs no act");
-    assert.equal(offered.includes("Move workspace up"), true, "the device's own order needs no act");
+    assert.equal(offered.includes("Move space up"), true, "the device's own order needs no act");
     // Reordering on this device still writes nothing to the session.
     await read.page.eval(() => {
       const row = [...document.querySelectorAll('[role="treeitem"]')].find((item) => item.querySelector(".ui-tvc__label")?.textContent === "Beta workspace");
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     });
-    await item(read.page, "Move workspace up");
+    await item(read.page, "Move space up");
     assert.ok(await read.page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s5.workspaceOrder")).length > 0), "the order is a local preference");
     const zoomOffered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => /Zoom this pane/.test(item.innerText)));
     assert.equal(zoomOffered, false);

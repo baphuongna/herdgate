@@ -43,6 +43,7 @@ import {
   type MentionToken,
 } from "@/lib/client/s7-files.ts";
 import { errorText } from "@/components/terminal/shared";
+import { useT } from "@/lib/i18n";
 import "@/styles/s7b.css";
 
 /** The dock's insertion handoff, the same shape the S7a chips use: text in, never a send. */
@@ -213,6 +214,7 @@ export interface MentionProps {
  */
 export function MentionPanel({ target, draft, caret }: MentionProps) {
   const { status, hello } = useSession();
+  const { t } = useT();
   const [token, setToken] = useState<MentionToken | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,8 +309,8 @@ export function MentionPanel({ target, draft, caret }: MentionProps) {
             setAnyPath(event.target.checked);
             writeAnyPath(event.target.checked);
           }} />
-          <span title="A per-device setting, off by default: without it an absolute path is read only under your home directory.">
-            Cho phép mọi đường dẫn
+          <span title={t("attach.allowAllPathsHint")}>
+            {t("attach.allowAllPaths")}
           </span>
         </label>
       </div>
