@@ -62,9 +62,8 @@
   display: inline-flex;
   /* G75 floor: was 10.5px (UX1 measured 265 leaves, this chip among the sub-11 ones) */
   font-size: var(--hv-text-micro);
-  letter-spacing: 0.02em;
+  /* UX2 (G67): no uppercase/tracked labels — the quiet chip reads in the body face, one step down. */
   padding: 0.05rem 0.4rem;
-  text-transform: uppercase;
 }
 
 .hv-s2-fold .xterm {

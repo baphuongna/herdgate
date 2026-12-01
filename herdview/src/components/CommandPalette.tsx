@@ -263,7 +263,7 @@ export function CommandPalette(props: Props) {
         {filtered.map((item, index) => (
           <div key={item.id} role="presentation">
             {item.group !== filtered[index - 1]?.group && (
-              <div aria-hidden="true" className="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wider uppercase text-(--aui-muted)">{item.group}</div>
+              <div aria-hidden="true" className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-(--aui-muted)">{item.group}</div>
             )}
             <button
               id={rowId(index)}

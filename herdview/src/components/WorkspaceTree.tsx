@@ -302,9 +302,23 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                   : term.status?.state === "blocked" && !waitingKeys.has(term.key)
                     ? <Badge size="sm">{inventory[term.backend] === "revalidating" ? "Re-checking" : inventory[term.backend] === "pending" ? "Syncing" : "Unavailable"}</Badge>
                     : statusBadge(term.status, term.focused)}
-                {pinned.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-pinned">pinned</span>}
-                {locked.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-locked" title="Locked on this device">locked</span>}
-                {muted.includes(term.key) && <span className="hv-s5-row-badge" data-testid="s5-muted" title="Alerts muted on this device">muted</span>}
+                {/* UX2 (G67): the uppercase words were the only pinned/locked/muted signal —
+                 * each mark is now a glyph already used in this tree, named for AT and hover. */}
+                {pinned.includes(term.key) && (
+                  <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
+                    <PinIcon className="size-3" aria-hidden="true" />
+                  </span>
+                )}
+                {locked.includes(term.key) && (
+                  <span className="hv-s5-row-badge" data-testid="s5-locked" role="img" aria-label="Locked on this device" title="Locked on this device">
+                    <Lock className="size-3" aria-hidden="true" />
+                  </span>
+                )}
+                {muted.includes(term.key) && (
+                  <span className="hv-s5-row-badge" data-testid="s5-muted" role="img" aria-label="Alerts muted on this device" title="Alerts muted on this device">
+                    <BellOff className="size-3" aria-hidden="true" />
+                  </span>
+                )}
               </span>
             ),
           });
@@ -343,8 +357,21 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             : {}),
           meta: (
             <span className="inline-flex items-center gap-1 text-[11px] text-(--aui-muted)">
-              {pinned.includes(node.id) && <span className="hv-s5-row-badge" data-testid="s5-pinned">pinned</span>}
-              {isTab && mutedPanes(kids, muted) > 0 && <span className="hv-s5-row-badge" title="Panes with alerts muted on this device">muted {mutedPanes(kids, muted)}</span>}
+              {pinned.includes(node.id) && (
+                <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
+                  <PinIcon className="size-3" aria-hidden="true" />
+                </span>
+              )}
+              {isTab && mutedPanes(kids, muted) > 0 && (
+                <span
+                  className="hv-s5-row-badge"
+                  role="img"
+                  aria-label={`Panes with alerts muted on this device: ${mutedPanes(kids, muted)}`}
+                  title="Panes with alerts muted on this device"
+                >
+                  <BellOff className="size-3" aria-hidden="true" /> {mutedPanes(kids, muted)}
+                </span>
+              )}
               {branch && branchLine(branch)}
               {kids.length > 0 ? kids.length : "0"}
             </span>
