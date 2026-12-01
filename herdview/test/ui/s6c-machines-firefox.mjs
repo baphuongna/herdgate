@@ -28,8 +28,18 @@ const openMachines = async (p) => {
   await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')]
     .find((row) => /Machines/.test(row.innerText))?.click());
   await p.until(() => !!document.querySelector('section[aria-label="Machines"]'), "machines view", 6000);
-  await p.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the hc fleet section", 6000);
+  await p.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the hc fleet entry", 6000);
+  // UX7 (§2.7): the fleet is a 480 px dialog now, opened from the Machines view, not a second card.
+  await p.eval(() => document.querySelector('[data-testid="s6c-machines"] button')?.click());
+  await p.until(() => !!document.querySelector('dialog[open] [data-testid="s6c-machine"], dialog[open] .hv-s6c-empty'), "the fleet dialog", 6000);
 };
+
+/** The dialog card is the 480 px surface the spec asks for, and it is opaque (fix-u2's lesson). */
+const dialogBox = (p) => p.eval(() => {
+  const panel = document.querySelector("dialog[open] .ui-dlgc__panel");
+  if (!panel) return null;
+  return { width: Math.round(panel.getBoundingClientRect().width), surface: getComputedStyle(panel).backgroundColor };
+});
 
 /** Fill the dialog field whose label contains `name`, the way a user's typing would. */
 const set = (p, name, value) => p.eval((name, value) => {
@@ -85,8 +95,11 @@ try {
   browser = await firefox();
   const p = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 860 });
   await openMachines(p);
-  assert.match(await p.eval(() => document.querySelector('[data-testid="s6c-machines"]').innerText),
+  assert.match(await p.eval(() => document.querySelector("dialog[open]").innerText),
     /no CPU\/RAM\/disk/, "the section says hc reports no CPU/RAM/disk (E10)");
+  const box = await dialogBox(p);
+  assert.ok(box.width >= 440 && box.width <= 500, `the fleet is a ~480 px dialog, got ${box.width}`);
+  assert.equal(/rgba\(.*0\.\d+\)$/.test(box.surface), false, `the dialog paints an opaque surface, got ${box.surface}`);
   const seeded = await row(p, "old");
   assert.equal(seeded?.state, "unreachable", "the state word is hc's own, never a live guess");
   assert.match(seeded?.text ?? "", /why: ssh: connection refused/, "E10: hc's why is drawn as it is");
@@ -96,7 +109,7 @@ try {
   // E06: add a machine; the params hc receives are exactly the schema's. The add button only
   // lights up once the act hello and a current hc inventory are in (opAvailable), so waiting for
   // it is also the wait for canAct.
-  await p.until(() => ![...document.querySelectorAll('[data-testid="s6c-machines"] button')]
+  await p.until(() => ![...document.querySelectorAll('dialog[open] button')]
     .find((b) => b.textContent.includes("Add SSH machine"))?.disabled, "act connection ready", 8000);
   await p.textClick("Add SSH machine");
   await p.until(() => !!document.querySelector("dialog[open]"), "add dialog");
@@ -163,7 +176,7 @@ try {
   await openMachines(read);
   await read.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
     .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "the read connection lists hc's fleet", 8000, "vps");
-  const addDisabled = await read.eval(() => [...document.querySelectorAll('[data-testid="s6c-machines"] button')]
+  const addDisabled = await read.eval(() => [...document.querySelectorAll('dialog[open] button')]
     .find((b) => b.textContent.includes("Add SSH machine"))?.disabled);
   assert.equal(addDisabled, true, "read scope offers no add");
   const rowWrites = await read.eval(() => [...document.querySelectorAll('[data-testid="s6c-machine"] button')]
@@ -172,11 +185,41 @@ try {
   await rowButton(read, "vps", "Rename").catch(() => {}); // a forced click must still do nothing
   assert.equal(writeCalls(readHc).length, 0, "read scope sent zero machine writes");
   assert.ok(readHc.rpcCalls.some(({ method }) => method === "machine.list"), "the read itself still answers");
-  assert.match(await read.eval(() => document.querySelector('[data-testid="s6c-machines"]').innerText),
+  assert.match(await read.eval(() => document.querySelector("dialog[open]").innerText),
     /read only|Machine changes stay unavailable/, "the section says why the writes are unavailable");
   await read.close();
   readBridge.close();
-  console.log(`Firefox ${browser.ver}: S6c add with identity confirm + no-fingerprint note, rename, remove with second ask, connect line, E10 fields; read scope sends no machine write`);
+  // --- 390 × 740: the same fleet dialog on a phone (a sheet, still opaque, still the fleet) ---
+  const phoneHc = new FakeHcBackend();
+  phoneHc.seed(fakeHcMachine({ name: "vps", target: "vps.example", state: "connected" }));
+  const phoneBridge = createBridge({ core: new HerdviewCore({ backends: [phoneHc] }), dist, vendor, scope: "read", token: null, loopback: true });
+  phoneBridge.server.listen(0, "127.0.0.1");
+  await once(phoneBridge.server, "listening");
+  const phone = await browser.page(`http://127.0.0.1:${phoneBridge.server.address().port}/`, { width: 390, height: 740 });
+  // Compact frames hide the header's palette button, so the chord §2.7 gives Machines is the way in.
+  await phone.until(() => !!document.querySelector("main"), "phone app", 12_000);
+  await phone.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "3", metaKey: true, bubbles: true })));
+  await phone.until(() => !!document.querySelector('section[aria-label="Machines"]'), "phone machines view", 8000);
+  await phone.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the phone fleet entry", 6000);
+  await phone.eval(() => document.querySelector('[data-testid="s6c-machines"] button')?.click());
+  await phone.until(() => !!document.querySelector('dialog[open] [data-testid="s6c-machine"]'), "the phone fleet dialog", 6000);
+  await phone.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "the phone fleet lists hc's machines", 8000, "vps");
+  const phoneBox = await dialogBox(phone);
+  assert.ok(phoneBox.width >= 340 && phoneBox.width <= 390, `the phone sheet stays inside the frame, got ${phoneBox.width}`);
+  assert.equal(/rgba\(.*0\.\d+\)$/.test(phoneBox.surface), false, `the phone sheet is opaque too, got ${phoneBox.surface}`);
+  const phoneRow = await phone.eval(() => {
+    const item = [...document.querySelectorAll('[data-testid="s6c-machine"]')][0];
+    return { text: item.innerText.replace(/\s+/g, " "), state: item.dataset.state, disabled: [...item.querySelectorAll("button")].every((b) => b.disabled) };
+  });
+  assert.match(phoneRow.text, /Connected/, "the state is a word, not only a colour");
+  assert.equal(phoneRow.disabled, true, "a read connection offers no machine write on a phone either");
+  assert.equal(await phone.eval(() => document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth + 1), true,
+    "the phone sheet does not make the frame scroll sideways");
+  assert.deepEqual(phone.err(), []);
+  await phone.close();
+  phoneBridge.close();
+  console.log(`Firefox ${browser.ver}: S6c add with identity confirm + no-fingerprint note, rename, remove with second ask, connect line, E10 fields; read scope sends no machine write; a phone shows the fleet in an opaque sheet`);
 } finally {
   await browser?.close();
 }
