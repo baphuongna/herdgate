@@ -81,10 +81,10 @@
 }
 
 .hv-s6-toolbar-label {
-  font-size: 11px;
+  /* UX2 (G67): was 11px / 0.06em / uppercase — now the quiet label step (§3.4 `--hv-text-label`),
+   * body face, no tracking. The words live in MachinesView.tsx (UX7's file, untouched here). */
+  font-size: var(--hv-text-label);
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--aui-muted);
 }
 

@@ -183,8 +183,8 @@
   margin-left: 0.25rem;
   /* G75 floor: was 10px (UX1 static scan; renders on D02/D16-marked tree rows) */
   font-size: var(--hv-text-micro);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  /* UX2 (G67): no uppercase/tracked labels. The marks themselves became glyphs (Pin/Lock/BellOff
+   * with aria-label + title in WorkspaceTree.tsx), so the words no longer carry the signal. */
   color: var(--aui-muted);
 }
 

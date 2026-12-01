@@ -1,3 +1,13 @@
+/* UX2 (G34): the app never scrolls the page horizontally — clip both roots instead of `hidden`,
+ * which would turn the page into a scroll container, and instead of `100vw` hacks. Vertical
+ * scrolling is untouched: `clip` pairs with the default `visible` without creating a scrollbar. */
+html, body { overflow-x: clip; }
+
+/* UX2 (§2.1): the frame band height is the `--hv-frame` token. `ux.frame = "48"` (big-finger use)
+ * lands as `data-frame` on the shell root and raises the token by inheritance — the single override,
+ * since nothing else re-declares the token. */
+[data-frame="48"] { --hv-frame: 48px; }
+
 .hv-workbench-shell {
   box-sizing: border-box;
   display: grid;
@@ -12,14 +22,17 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 50px;
-  padding: 4px 12px;
+  /* §2.1: exactly one frame band tall (44 px; `data-frame="48"` → 48). A fixed height, not a
+   * min-height: the band must not move a pixel when the needs-you chip or the status chips
+   * appear, and it must stay exact at both 1440 and 390 (G75 measurement floor). */
+  height: var(--hv-frame);
+  padding: 0 12px;
   background: var(--hv-rail);
   border-bottom: 1px solid var(--aui-border);
 }
 
 .hv-workbench-shell[data-compact] .hv-workbench-header {
-  padding: 2px 6px;
+  padding: 0 6px;
   gap: 4px;
 }
 
@@ -56,6 +69,11 @@
   background: var(--aui-subtle);
 }
 
+/* §2.8 recipe — `outline: 2px solid var(--aui-focus)`, inset −2 for a control in a row, no
+ * animation, immediate under `:focus-visible`. Every control inside the frame gets it: the picker,
+ * needs-you, the bell, settings and ⋮ here, and the ⌘K button plus the view chips through the same
+ * recipe in their vendored styles (`.ui-buttonc`, `.ui-segc__opt` both read `--aui-focus`). */
+.hv-workbench-header :is(button, [role="button"]):focus-visible,
 .hv-header-action:focus-visible,
 .hv-pane-picker:focus-visible {
   outline: 2px solid var(--aui-focus);
