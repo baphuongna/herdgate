@@ -1,0 +1,102 @@
+/* Slice S6c (hc machines, E06/E10). Scoped under .hv-s6c so nothing here restyles the roster,
+ * the workbench or the vendored components. Tokens only: --aui-* / --hv-*. */
+
+.hv-s6c {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+}
+
+.hv-s6c-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.hv-s6c-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hv-s6c-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--aui-muted);
+}
+
+.hv-s6c-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--aui-muted);
+}
+
+.hv-s6c-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s6c-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+}
+
+.hv-s6c-row[data-state="connected"] { border-color: color-mix(in oklab, currentColor 12%, var(--aui-border)); }
+.hv-s6c-row[data-state="needs_login"],
+.hv-s6c-row[data-state="unreachable"] { border-color: var(--aui-border-strong); }
+
+.hv-s6c-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.hv-s6c-field {
+  font-size: 12px;
+  color: var(--aui-muted);
+  overflow-wrap: anywhere;
+}
+
+.hv-s6c-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* The identity panel: what hc itself answered, and the standing no-fingerprint disclaimer. */
+.hv-s6c-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  font-size: 12.5px;
+}
+
+.hv-s6c-identity-facts {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.hv-s6c-identity-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--aui-muted);
+}

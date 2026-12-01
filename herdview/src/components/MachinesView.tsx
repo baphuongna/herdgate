@@ -20,6 +20,8 @@ import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { displayTitle } from "@/lib/model";
 import type { AppView } from "@/components/CommandPalette";
 import { ConnectionLine, ConnectionPathMark } from "@/components/machines/ConnectionLine";
+// S6c: the hc backend's own machine fleet (add/dial/rename/forget), drawn below the host roster.
+import { MachineDetail } from "@/components/machines/MachineDetail";
 
 const HEALTH_TONE: Record<HostHealth, BadgeTone> = { online: "success", offline: "neutral", checking: "info", unknown: "warning" };
 const HEALTH_WORD: Record<HostHealth, string> = { online: "Online", offline: "Offline", checking: "Checking", unknown: "Not checked" };
@@ -251,6 +253,7 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
             <button type="button" className="hv-s6-link" onClick={() => setPref(HIDDEN_MACHINES_KEY, [])}>Show all</button>
           </p>
         )}
+        <MachineDetail />
         <p className="hv-s6-note">
           {waiting > 0 ? `${waiting} pane${waiting === 1 ? "" : "s"} waiting. ` : ""}
           {view === "workspaces" ? "The Workbench shows the connected host's panes." : "Switch views from the header or the command palette."}

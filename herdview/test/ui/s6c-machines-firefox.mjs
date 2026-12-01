@@ -1,0 +1,182 @@
+// node test/ui/s6c-machines-firefox.mjs /absolute/path/to/private-vite-build
+// S6c (E06/E10): the Machines view's herdr-core fleet — add over ssh with the identity confirm
+// (host + hc version, and the no-fingerprint note), rename, remove with a second ask, the E10
+// field lines — against an isolated bridge + a fake hc (test/fixtures/hc-fake.ts). The read-scope
+// half proves no machine write is even sendable, let alone sent.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HerdviewCore } from "../../adapter/core.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { FakeHcBackend, fakeHcMachine } from "../fixtures/hc-fake.ts";
+import { firefox } from "./firefox.mjs";
+
+if (!process.argv[2]) throw new Error("Pass the production build directory.");
+const dist = resolve(process.argv[2]);
+const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
+
+const openMachines = async (p) => {
+  await p.click('button[aria-label="Open command palette"]');
+  await p.until(() => !!document.querySelector('dialog[open] input[role="combobox"]'), "palette open", 4000);
+  await p.eval((value) => {
+    const input = document.querySelector('dialog[open] input[role="combobox"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, "machines");
+  await p.until(() => [...document.querySelectorAll('dialog[open] [role="option"]')].some((row) => /Machines/.test(row.innerText)), "the palette offers the Machines view", 4000);
+  await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')]
+    .find((row) => /Machines/.test(row.innerText))?.click());
+  await p.until(() => !!document.querySelector('section[aria-label="Machines"]'), "machines view", 6000);
+  await p.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the hc fleet section", 6000);
+};
+
+/** Fill the dialog field whose label contains `name`, the way a user's typing would. */
+const set = (p, name, value) => p.eval((name, value) => {
+  const label = [...document.querySelectorAll("dialog[open] label")].find((el) => el.textContent.includes(name));
+  const input = label?.querySelector("input") ?? document.getElementById(label?.htmlFor ?? "");
+  if (!input) throw new Error(`Input not found: ${name}`);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}, name, value);
+const check = (p, name) => p.eval((name) => {
+  const label = [...document.querySelectorAll("dialog[open] label")].find((el) => el.textContent.includes(name));
+  const input = label?.querySelector("input") ?? document.getElementById(label?.htmlFor ?? "");
+  if (!input) throw new Error(`Checkbox not found: ${name}`);
+  input.click();
+}, name);
+const press = (p, label, testid) => p.eval((label, testid) => {
+  const button = testid
+    ? document.querySelector(`dialog[open] [data-testid="${testid}"]`)
+    : [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === label);
+  if (!button) throw new Error(`Button not found: ${label}`);
+  button.click();
+  return true;
+}, label, testid ?? null);
+const row = (p, name) => p.eval((name) => {
+  const found = [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .find((item) => item.querySelector(".hv-s6c-name")?.textContent === name);
+  return found ? { text: found.innerText, state: found.dataset.state } : null;
+}, name);
+const rowButton = async (p, machine, label) => {
+  await p.eval((name, label) => {
+    const found = [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+      .find((item) => item.querySelector(".hv-s6c-name")?.textContent === name);
+    const button = [...found.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
+    if (!button) throw new Error(`No ${label} on ${name}`);
+    button.click();
+    return true;
+  }, machine, label);
+};
+const writeCalls = (hc) => hc.rpcCalls.filter(({ method }) => /^machine\.(add|connect|rename|rm)$/.test(method));
+
+let browser;
+try {
+  // --- act scope: the whole E06 flow. One machine hc already knows is seeded, unreachable with
+  // the fields it would report (why, since_ms, logout protection) so the E10 lines are drawn. ---
+  const hc = new FakeHcBackend();
+  hc.seed(fakeHcMachine({
+    name: "old", target: "old.example", state: "unreachable", since_ms: hc.now,
+    why: "ssh: connection refused", keeps_running_after_logout: false,
+  }));
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [hc] }), dist, vendor, scope: "act", token: null, loopback: true });
+  bridge.server.listen(0, "127.0.0.1");
+  await once(bridge.server, "listening");
+  browser = await firefox();
+  const p = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 860 });
+  await openMachines(p);
+  assert.match(await p.eval(() => document.querySelector('[data-testid="s6c-machines"]').innerText),
+    /no CPU\/RAM\/disk/, "the section says hc reports no CPU/RAM/disk (E10)");
+  const seeded = await row(p, "old");
+  assert.equal(seeded?.state, "unreachable", "the state word is hc's own, never a live guess");
+  assert.match(seeded?.text ?? "", /why: ssh: connection refused/, "E10: hc's why is drawn as it is");
+  assert.match(seeded?.text ?? "", /not connected since/, "E10: since_ms becomes a since line");
+  assert.match(seeded?.text ?? "", /no logout protection/, "E10: keeps_running_after_logout=false is drawn");
+
+  // E06: add a machine; the params hc receives are exactly the schema's. The add button only
+  // lights up once the act hello and a current hc inventory are in (opAvailable), so waiting for
+  // it is also the wait for canAct.
+  await p.until(() => ![...document.querySelectorAll('[data-testid="s6c-machines"] button')]
+    .find((b) => b.textContent.includes("Add SSH machine"))?.disabled, "act connection ready", 8000);
+  await p.textClick("Add SSH machine");
+  await p.until(() => !!document.querySelector("dialog[open]"), "add dialog");
+  await set(p, "Target", "can@10.0.0.7:2222");
+  await check(p, "Temporary");
+  await press(p, "Add machine");
+  await p.until(() => !!document.querySelector('[data-testid="s6c-identity"]'), "identity panel", 8000);
+  const added = writeCalls(hc).at(-1);
+  assert.equal(added.method, "machine.add");
+  assert.deepEqual(added.params, { target: "can@10.0.0.7:2222", temporary: true }, "blank fields never travel; hc gets the schema's fields");
+  const identity = await p.eval(() => document.querySelector('[data-testid="s6c-identity"]')?.innerText ?? "");
+  assert.match(identity, /host 10\.0\.0\.7/, "the identity hc itself reported");
+  assert.match(identity, /hc version 0\.1\.21/);
+  assert.match(identity, /hc returns no fingerprint/, "and the note says identity is only that");
+  await press(p, null, "s6c-confirm-identity");
+  await p.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "the fleet re-read from hc shows the machine", 8000, "10.0.0.7");
+  const drawn = await row(p, "10.0.0.7");
+  assert.equal(drawn.state, "connected", "the state word is hc's own");
+  assert.match(drawn.text, /ssh can@10\.0\.0\.7:2222/);
+  assert.match(drawn.text, /hc 0\.1\.21/);
+  assert.match(drawn.text, /Temporary/);
+
+  // machine.connect: the answer's line and identity are drawn from hc's answer.
+  await rowButton(p, "10.0.0.7", "Connect now");
+  await p.until(() => !!document.querySelector('[data-testid="s6c-connect-info"]'), "connect answer", 8000);
+  const connectInfo = await p.eval(() => document.querySelector('[data-testid="s6c-connect-info"]')?.innerText ?? "");
+  assert.match(connectInfo, /Connected/, "hc's own state word for the dial");
+  assert.match(connectInfo, /hc returns no fingerprint/);
+  assert.equal(writeCalls(hc).at(-1).method, "machine.connect");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.7" });
+
+  // Rename: only this core's name changes.
+  await rowButton(p, "10.0.0.7", "Rename");
+  await p.until(() => !!document.querySelector("dialog[open]"), "rename dialog");
+  await set(p, "New name", "vault");
+  await press(p, "Rename machine");
+  await p.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "renamed in the re-read fleet", 8000, "vault");
+  assert.equal(writeCalls(hc).at(-1).method, "machine.rename");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.7", new_name: "vault" });
+
+  // Remove: the dialog is the second ask, naming what goes.
+  await rowButton(p, "vault", "Remove");
+  await p.until(() => document.querySelector("dialog[open]")?.textContent.includes("Remove vault"), "remove asks again", 4000);
+  assert.match(await p.eval(() => document.querySelector("dialog[open]")?.innerText ?? ""), /terminals keep running there/,
+    "the ask says what hc's schema says: its terminals keep running there");
+  await press(p, null, "s6c-remove-confirm");
+  await p.until((name) => ![...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "gone after hc confirms", 8000, "vault");
+  assert.equal(writeCalls(hc).at(-1).method, "machine.rm");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "vault" });
+  assert.equal(writeCalls(hc).filter(({ method }) => method === "machine.exec").length, 0, "no exec path exists in this UI");
+  await p.close();
+  bridge.close();
+
+  // --- read scope: the writes are not offered, and none reach the core ---
+  const readHc = new FakeHcBackend();
+  readHc.seed(fakeHcMachine({ name: "vps", target: "vps.example" }));
+  const readBridge = createBridge({ core: new HerdviewCore({ backends: [readHc] }), dist, vendor, scope: "read", token: null, loopback: true });
+  readBridge.server.listen(0, "127.0.0.1");
+  await once(readBridge.server, "listening");
+  const read = await browser.page(`http://127.0.0.1:${readBridge.server.address().port}/`, { width: 1280, height: 860 });
+  await openMachines(read);
+  await read.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "the read connection lists hc's fleet", 8000, "vps");
+  const addDisabled = await read.eval(() => [...document.querySelectorAll('[data-testid="s6c-machines"] button')]
+    .find((b) => b.textContent.includes("Add SSH machine"))?.disabled);
+  assert.equal(addDisabled, true, "read scope offers no add");
+  const rowWrites = await read.eval(() => [...document.querySelectorAll('[data-testid="s6c-machine"] button')]
+    .map((b) => ({ label: b.textContent.trim(), disabled: b.disabled })));
+  for (const button of rowWrites) assert.equal(button.disabled, true, `${button.label} is read-only`);
+  await rowButton(read, "vps", "Rename").catch(() => {}); // a forced click must still do nothing
+  assert.equal(writeCalls(readHc).length, 0, "read scope sent zero machine writes");
+  assert.ok(readHc.rpcCalls.some(({ method }) => method === "machine.list"), "the read itself still answers");
+  assert.match(await read.eval(() => document.querySelector('[data-testid="s6c-machines"]').innerText),
+    /read only|Machine changes stay unavailable/, "the section says why the writes are unavailable");
+  await read.close();
+  readBridge.close();
+  console.log(`Firefox ${browser.ver}: S6c add with identity confirm + no-fingerprint note, rename, remove with second ask, connect line, E10 fields; read scope sends no machine write`);
+} finally {
+  await browser?.close();
+}
