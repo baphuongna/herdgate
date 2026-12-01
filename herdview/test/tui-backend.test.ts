@@ -136,6 +136,10 @@ test("rpc passes a method through, and an error answer keeps its code as Adapter
   try {
     const backend = backendOn(server);
     assert.deepEqual(await backend.rpc("ping", {}), { pong: true });
+    // S7a's one new RPC: the backend forwards it generically, so no adapter change was needed.
+    const manifests = await backend.rpc("server.agent_manifests", {});
+    assert.deepEqual(manifests, {}, "a method the fake does not model still goes through untouched");
+    assert.equal(server.requests.at(-1)?.method, "server.agent_manifests", "and reaches Herdr by its own name");
     await assert.rejects(
       backend.rpc("boom", {}),
       (error: unknown) => error instanceof AdapterError && error.code === "not_found" && error.message === "no such method",
