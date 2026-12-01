@@ -64,7 +64,7 @@ function copyOnRelease(term: Xterm, isActive: () => boolean): () => void {
   });
   return () => document.removeEventListener("pointerup", released);
 }
-import { type AttachController, type Session } from "./session";
+import { type AttachController, type Session } from "./session.ts";
 
 /** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
 const THEME = {
