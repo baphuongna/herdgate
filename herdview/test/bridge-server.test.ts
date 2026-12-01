@@ -65,7 +65,11 @@ test("direct same-origin, Vite's preserved Host/Origin, and native clients can s
   const { connect, origin } = await fixture(t);
   for (const headers of [undefined, { origin }, { host: "localhost:5174", origin: "http://localhost:5174" }]) {
     const ws = connect(headers);
-    await once(ws, "open");
+    const [[upgrade]] = await Promise.all([once(ws, "upgrade"), once(ws, "open")]);
+    const extensions = upgrade.headers["sec-websocket-extensions"] ?? "";
+    assert.match(extensions, /permessage-deflate/);
+    assert.match(extensions, /server_no_context_takeover/);
+    assert.match(extensions, /client_no_context_takeover/);
     assert.deepEqual(await message(ws, { t: "hello" }), hello);
     assert.deepEqual(await message(ws, { t: "ping", n: 7 }), { v: 1, t: "pong", n: 7 });
   }

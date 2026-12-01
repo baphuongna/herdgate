@@ -37,7 +37,9 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 - **A Herdr pane is a terminal, not a transcript.** Herdr 0.9.5 has no live stream for its panes, so
   `mountTuiTerminal` mirrors the screen: xterm sized to the pane's real `cols`×`rows` (never resizes
   the pane), repainted from `pane.read format:"ansi"` (`source:"visible"`) in one write, polled
-  200 ms focused / 700 ms not, re-read after sends and `pane.scroll_changed`. Scroll hints only
+  120 ms focused / 700 ms unfocused on a visible page, re-read after sends and `pane.scroll_changed`.
+  The mirror skips identical frames; coordinated subscribers share reads without replacing each other.
+  Scroll hints only
   cover changes to scroll state; keep polling for in-place and non-scrolling output (see
   `test/perf/tui-scroll-invalidation.mjs`). Keys decode to Herdr key names or raw
   bytes (`pane.send_text`), text and paste go through `send_input` (`src/lib/client/keys.ts`,

@@ -221,6 +221,9 @@ try {
       document.dispatchEvent(new MouseEvent("mouseup", pos));
     });
     await p.until(() => !!document.querySelector('[aria-label="Copy selection"]'), "xterm selected a word");
+    const idlePolls = polls();
+    await until(() => polls() >= idlePolls + 3);
+    // A full-screen xterm write clears selection; identical polling responses must not redraw it.
     await p.textClick("Copy selection");
     assert.equal(await p.eval(() => window.copies.at(-1)), viewport);
     const copies = await p.eval(() => window.copies.length);
