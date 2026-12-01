@@ -166,3 +166,154 @@ Measured on `a998a110` at 1440×900 and 390×740, dark theme, plus light and `vi
 own interest: (a) contrast, 0 failures in either theme and in `vi`; (b) the roster's honesty, which
 never invents a machine and marks stale inventory instead of guessing; (c) the terminal as a terminal,
 ANSI mirrored in one write with a real cols×rows. Every slice is scored against those three.
+
+---
+
+## §2 Spec redesign từng module
+
+Đọc mỗi khối theo cùng một khung: **Mục đích · Giải phẫu · Trạng thái · Tương tác · Copy (vi/en) ·
+Compact · Access · Tiêu chí nghiệm thu (đo được) · File chạm + pref · Phụ thuộc**.
+Ba luật chung, không lặp lại ở từng module:
+
+1. **Một khung 44 px.** `--hv-frame: 44px` (desktop và 390). Không band nào cao hơn 44 px trừ khi nó
+   là nội dung (terminal, danh sách). Mọi band phụ phải **thu được về 0**.
+2. **Không đẩy layout.** Mọi thứ mở ra là overlay/portal; `getBoundingClientRect` của shell, sidebar
+   và pane **không đổi** khi overlay mở. Đây là tiêu chí đo được ở mọi module bên dưới.
+3. **Nhãn là chữ thường.** Không uppercase, không tracking > 0.03em trên bất kỳ nhãn nào (G67).
+
+### §2.1 App shell, frame, BackLayers, hash router
+
+- **Mục đích.** Nói bạn đang ở pane nào, backend nào còn sống; và là chỗ duy nhất để mở mọi thứ khác.
+- **Giải phẫu** (trái → phải, một hàng, 44 px):
+  `brand 24` · `view chips 3×~64` (desktop only) · `needs-you chip` · `spacer` · `⌘K` (desktop) ·
+  `settings 32→44 target` · `⋮ 32→44 target`. Trên 390: `picker (flex 1)` · `explorer` · `⋮`.
+  Thứ tự z của shell: content `--z-base`, sticky frame `--z-sticky`, overlay `--z-modal`.
+- **Trạng thái.**
+  `default` nền `--hv-rail` + hairline dưới · `hover` một bước sáng (`--aui-subtle`), không đổi cỡ ·
+  `focus` ring 2 px `--aui-focus`, **tức thì** · `active` 1 px drop · `disabled` 3 kênh (opacity .55,
+  `cursor: not-allowed`, thuộc tính `disabled`) · `loading` = chip `connecting` (không spinner trong frame) ·
+  `empty` = không có pane: picker đọc "Choose pane" · `error`/`offline` = chip `offline` màu
+  `--aui-danger` + menu có "Host connection…" · `read` = chip "Read only" (không bao giờ ẩn trên phone).
+- **Tương tác.** Chuột: click. Bàn phím: `Tab` đi qua picker → needs-you → ⌘K → settings → ⋮,
+  `Enter/Space` mở, `Esc` đóng lớp trên cùng. Chạm: picker mở sheet pane (nửa dưới màn hình), `⋮` mở
+  sheet menu. Back của trình duyệt: mỗi overlay là **một** history entry (`BackLayers` giữ), Back đóng
+  overlay chứ không rời app.
+- **Copy.**
+  `needsYou`: en "{n} waiting", vi "{n} đang chờ" · `picker`: en "Switch pane", vi "Đổi pane" ·
+  `offline`: en "Host unreachable", vi "Không tới được host" · `readOnly`: en "Read only", vi "Chỉ đọc".
+  Không dùng dấu `·` (G63): dùng hairline hoặc chip.
+- **Compact** (≤ 768 px, `App.tsx:37` `PHONE`). Frame 44, **chỉ** picker + explorer + ⋮. View chips và
+  ⌘K biến mất (đã có trong menu và trong palette). Chiều cao frame **không đổi** khi có/không có chip
+  needs-you: chip nằm trong picker dưới dạng một chấm trạng thái có `role="status"`.
+- **Access.** `role="banner"`; picker `aria-haspopup="dialog"`; chip needs-you là **button** (không phải
+  badge trang trí) có `aria-label` đầy đủ; mọi control giữ ring 3:1 trên `--hv-rail`.
+- **Nghiệm thu.**
+  (a) `.hv-workbench-header` height === 44, sai số 0, ở cả hai bề rộng;
+  (b) `overflow-x` computed là `clip` trên `html` và `body`;
+  (c) 0 phần tử focus không có ring (harness `focusAudit`);
+  (d) số focus stop ở 390 ≤ 8 trước khi mở picker;
+  (e) test Firefox mới `test/ui/ux-frame-firefox.mjs`: đo (a), (b), (c), và Back đóng overlay.
+- **File chạm.** `src/App.tsx` (≤ 2 dòng cho mỗi lát), `src/components/workbench/workbench.css`,
+  `src/components/BackLayers.tsx`, `src/styles/s8.css`. Pref mới: `ux.frame` = `"44" | "48"` (chỉ để
+  người dùng phóng to khi ngón tay to) — mặc định `"44"`.
+- **Phụ thuộc.** `fix-u1` (Settings modal + `s5.statusBar`). Không tranh file với họ.
+
+### §2.2 Explorer sidebar `WorkspaceTree` + peek
+
+- **Mục đích.** Chọn pane trong 9–11 pane mà không phải mở 9 tab; và cho biết một pane nói gì mà
+  không cần mở nó.
+- **Giải phẫu.** `rail 248 px` (desktop; hiện 345) · header rail 28 px (filter + expand) · hàng workspace
+  26 px · hàng pane 26 px thụt 16 px · **peek là portal popover** `position: fixed`, rộng 300 px,
+  `z-index` `--z-tooltip`, `pointer-events: none`, đặt cạnh hàng được trỏ.
+  Trên 390 explorer **không phải sidebar** mà là sheet (xem §2.6).
+- **Trạng thái.** `default` · `hover` nền `--aux-paper-2` (một tín hiệu duy nhất) · `focus` ring trong
+  hàng · `selected` nền `--aux-signal-soft` + chữ `--aux-signal-on` (đã đo 4.22 → **nâng** lên
+  `--ux-signal-on`) · `pinned`/`background` = glyph, không phải nhãn uppercase · `waiting` = glyph +
+  `title`, có `role="status"` nếu là pane đang chờ người · `loading` hàng xám 26 px ·
+  `empty` "No pane in this filter." + một action · `error`/stale: hàng vẫn đọc được, có nhãn "last
+  reported" trong `title` · `offline`: toàn rail giữ nguyên, header nói "Host unreachable".
+- **Tương tác.** `↑↓` di chuyển, `→` mở rộng, `←` thu, `Enter` mở pane, `Esc` đóng peek, `⌘B` ẩn/hiện
+  rail (desktop). Peek: **chỉ chuột**, dwell 400 ms, tắt khi rời hàng/Esc/cuộn/chạm/phím bất kỳ.
+  Chạm trên hàng = mở pane (không bao giờ mở peek).
+- **Copy.** `filterAll`: en "All", vi "Tất cả" · `empty`: en "No pane in this filter.", vi "Không có pane
+  trong bộ lọc này." · `peekNote`: en "Read-only peek. Input, resize and focus never reach the pane.",
+  vi "Xem nhanh chỉ đọc. Không có input, resize hay focus tới pane." · `stale`: en "last reported", vi
+  "báo lúc".
+- **Compact.** Rail biến mất khỏi layout (không phải `display:none` trên một cột 248 px — cột đó phải
+  không tồn tại). Sheet explorer: `min(70dvh, 32rem)`, hàng 40 px, có search 44 px ở đầu.
+- **Access.** `role="tree"` (đã có), mỗi hàng `role="treeitem"` + `aria-selected`; peek là
+  `role="tooltip"` + `aria-describedby` trỏ từ hàng, **không** `role="dialog"`, **không** trap focus.
+- **Nghiệm thu.**
+  (a) `getBoundingClientRect()` của `.hv-s5-tree` **không đổi** khi peek mở (fix-u1 đã có; test giữ);
+  (b) **mới**: chiều cao scroll viewport của tree cũng không đổi (`peekbox.mjs` hiện −249 px) — peek
+  phải `position: fixed` để không tham gia layout;
+  (c) hàng pane 26 px ± 1 ở 1440, 40 px ± 1 ở 390;
+  (d) 0 nhãn uppercase trong rail (`getComputedStyle().textTransform !== "uppercase"`);
+  (e) test Firefox `test/ui/ux-overlay-firefox.mjs` (fix-u1 sở hữu) + thêm assert (b).
+- **File chạm.** `src/components/WorkspaceTree.tsx`, `src/styles/s5.css`, `src/components/workbench/workbench.css`.
+  Pref: `ux.railWidth` (mặc định 248, hiện `s8.explorerWidth`) — **không** thêm key mới nếu dùng lại được.
+- **Phụ thuộc.** `fix-u1` D03 là baseline; slice chỉ siết số đo và bỏ nhãn uppercase.
+
+### §2.3 Workbench: TabStrip, SplitDividers, StatusBar
+
+- **Mục đích.** Cho biết tab nào đang mở trong workspace này, và chia hai pane khi cần so sánh.
+- **Giải phẫu.** Tab strip **28 px** (hiện 40): tab `~72 px` + glyph trạng thái 5 px + `+` 24 px.
+  Divider 1 px `--aui-border-strong`, vùng kéo 8 px (không đổi layout). StatusBar **22 px**, một hàng,
+  cuối hàng có nút thu 18 px (fix-u1); thu rồi = chip 20 px góc phải dưới.
+- **Trạng thái.** Tab: `default` chữ muted · `selected` chữ ink + gạch dưới 2 px `--aux-signal` ·
+  `hover` nền subtle · `focus` ring · `waiting` glyph signal (không phải chấm trang trí: chỉ tab đang
+  chờ mới có, kèm `aria-label`) · `zoomed` glyph · `error` (tab chết) glyph danger + `title` lý do.
+  StatusBar: `show` / `hide` (`s5.statusBar`), `stale` in "last reported", `offline` in danger.
+- **Tương tác.** `⌘1..9` chọn tab (mới), `⌘⇧[`/`]` tab trước/sau, `⌘W` đóng tab (có confirm),
+  `⌘D` split, `⌘B` explorer. Trên 390: chạm tab = chọn; nhấn giữ = menu tab (đóng/đổi tên) — bỏ 6 nút
+  24 px hiện tại.
+- **Copy.** `statusbar`: en "TUI › sample-app › main", không `·`; vi giữ nguyên tên riêng ·
+  `waiting`: "{n} waiting" / "{n} đang chờ" · `hideBar`: en "Hide the status line", vi "Ẩn thanh trạng thái".
+- **Compact.** Tab strip **28 px** (không 40). StatusBar mặc định **ẩn** trên compact (`s5.statusBar`
+  default theo bề rộng, đã có trong fix-u1). Divider thành 1 px không kéo được (không split trên phone).
+- **Access.** `role="tablist"` + `role="tab"` + `aria-selected`; nút thu có `aria-pressed`;
+  StatusBar `role="status"` + `aria-live="polite"` chỉ cho phần "waiting" (không đọc lại toàn dòng).
+- **Nghiệm thu.** (a) `.hv-s5-tabstrip` height === 28 ở cả hai bề rộng; (b) `s5-statusbar` height ≤ 22;
+  (c) sau khi thu, **không còn** phần tử nào cao > 24 px ở đáy; (d) tab chờ có `aria-label` chứa
+  "waiting"; (e) test `test/ui/s5-workbench-firefox.mjs` (update selector) + `ux-frame-firefox.mjs`.
+- **File chạm.** `src/components/workbench-ops/{TabStrip,StatusBar,SplitDividers}.tsx`, `src/styles/s5.css`.
+  Pref: `s5.statusBar` (đã có), **mới** `ux.tabStrip` = `"28" | "32"`.
+- **Phụ thuộc.** `fix-u1` (StatusBar ≤ 24 + toggle) — slice chỉ hạ 28/22 và bỏ chấm.
+
+### §2.4 Terminal: XtermView/TuiTerminalView, Composer, KeyBar, ReadingTools, FindBar
+
+- **Mục đích.** Đây là sản phẩm. Mọi thứ khác trong app tồn tại để pane này chạy.
+- **Giải phẫu** (trên → dưới, trong pane): tab strip 28 · breadcrumb 24 · **xterm flex 1** ·
+  KeyBar 44 (chỉ compact, hoặc khi người dùng mở) · Composer 32 (một hàng, lớn dần khi focus) ·
+  StatusBar 22 (thu được). FindBar là overlay trong pane (37 px) chứ không phải một hàng layout.
+  ReadingTools là popover `--z-dropdown`, rộng 280.
+- **Trạng thái.** xterm: `live` (đang poll) · `frozen` (không đổi hash → không `term.write`) ·
+  `readOnly` (banner một hàng, không chặn chữ) · `offline` (giữ màn hình cuối, ghi "last drawn
+  HH:mm") · `attaching` (`attachReady` chưa tới → composer + keys `disabled` 3 kênh).
+  Composer: `default` placeholder = tên pane · `focus` ring inset 2 px · `draft` (chữ + nút gửi bật) ·
+  `sending` (nút gửi thành spinner, **không** đổi chiều rộng) · `unsent` (draft còn sau khi đổi view:
+  glyph nhỏ + `title`) · `lineMode` (chế độ Shell Text: chip nói rõ "sends text + Enter") ·
+  `refused` (danger text, giữ draft).
+- **Tương tác.** Gõ trực tiếp vào xterm (không composer) khi `interactive`; `⌘F` find; `⇧PgUp/PgDn`
+  cuộn; `⌘↵` gửi draft; `⇧↵` xuống dòng trong draft; KeyBar gửi `Esc/Tab/Ctrl/arrows/Enter`.
+  Trên phone: chạm pane = focus xterm (mở bàn phím hệ thống); KeyBar là hàng cuộn ngang 40 px.
+- **Copy.** `composerPlaceholder`: en "Draft for {pane}", vi "Soạn cho {pane}" ·
+  `keybarEsc`: "Esc" (giữ nguyên mọi ngôn ngữ) · `lineMode`: en "Shell Text sends the text, then Enter",
+  vi "Shell Text gửi chữ, rồi Enter" · `readOnly`: en "Read-only session, input stays off",
+  vi "Phiên chỉ đọc, không gửi được input".
+- **Compact.** Terminal **chiếm tối đa**: frame 44 + tabs 28 = 72 px chrome; phần còn lại là xterm +
+  composer 32 + keybar 44 (keybar thu được bằng pref `s3.keybar`). Chat dock **không** nằm dưới pane
+  trên phone (§2.5). Mục tiêu: xterm ≥ 60% ở 390×740 khi mọi thứ mở.
+- **Access.** xterm có `aria-label` "Terminal {pane}"; composer có `<label>` thật (sr-only) + `name`;
+  KeyBar mỗi phím là `<button type="button">` có `aria-label` đầy đủ ("Send Escape"), không chỉ glyph;
+  FindBar `role="search"`.
+- **Nghiệm thu.** (a) xterm **painted height** ≥ 60% của 740 ở 390 khi composer + keybar mở;
+  (b) composer height === 32 ở rest, ≤ 96 khi focus (3 dòng);
+  (c) KeyBar mỗi phím ≥ 40×40 ở 390, `overflow-x` không cắt mất phím cuối mà không có affordance;
+  (d) 0 nhãn 10.5 px trong composer/keybar;
+  (e) test `test/ui/terminal-input-firefox.mjs` + `ux-terminal-firefox.mjs` (mới: đo (a),(b),(c)).
+- **File chạm.** `src/components/terminal/{TerminalComposer,KeyBar,ReadingTools}.tsx`,
+  `src/components/TerminalFindBar.tsx`, `src/components/terminal/{XtermView,TuiTerminalView}.tsx`
+  (**chỉ** phần chiều cao/CSS; `fix-p1` sở hữu logic poll), `src/styles/s2.css`, `src/styles/s3.css`.
+- **Phụ thuộc.** `fix-p1` (TuiTerminalView + input-queue). Slice này **không** sửa file của họ; chỉ CSS
+  và props hiển thị. Pref: `s2.fontSize`, `s3.keybar` (đã có), **mới** `ux.composer` = `"line" | "panel"`.
