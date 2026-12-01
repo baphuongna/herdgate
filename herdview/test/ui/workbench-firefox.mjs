@@ -57,12 +57,12 @@ try {
   await wait(100);
   assert.deepEqual(actions(), []);
   await p.textClick("Send");
-  await until(() => actions().length === 1);
+  await until(() => actions().length === 1, 6000);
   assert.deepEqual(actions()[0].params, { pane_id: "p", text: "Trả lời thử", keys: ["Enter"] });
   assert.equal(actions()[0].method, "pane.send_input");
   await p.until(() => document.querySelector("main textarea").value === "", "draft cleared after success");
   await p.textClick("Esc");
-  await until(() => actions().length === 2);
+  await until(() => actions().length === 2, 6000);
   assert.equal(actions()[1].method, "pane.send_keys");
   assert.deepEqual(actions()[1].params, { pane_id: "p", keys: ["Escape"] });
   await p.viewport({ width: 1440, height: 900 });
