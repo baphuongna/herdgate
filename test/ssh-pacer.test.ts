@@ -218,4 +218,11 @@ test("pacer: the default budget fits the old gate's per-message ceiling; a gate'
   assert.equal(bridge.setLimits({ msgPerS: 1, msgBurst: 1, bytesPerS: 1, burstBytes: 1 }), true);
   assert.deepEqual(bridge.limits, { msgPerS: 1, msgBurst: 2, bytesPerS: 65536, burstBytes: 262144 }, "a published budget is floored at what one stream needs to move");
   bridge.closeAll();
+  const lines: string[] = [];
+  const logged = createSshBridge({ send: () => {}, scopeOf: () => "act", log: (l: string) => lines.push(l), limits: LEGACY_SSH_LIMITS });
+  assert.equal(logged.setLimits({ msgPerS: 1000, msgBurst: 500, bytesPerS: 1e9, burstBytes: 1e9 }), true);
+  assert.deepEqual(lines, ["ssh: stream budget from the gate — 900/s, burst 450 frames and 858.3 MiB, then 858.3 MiB/s"], "one line names the budget the host now paces inside — what an operator looks for after a gate update");
+  assert.equal(logged.setLimits("fast"), false);
+  assert.equal(lines.length, 1, "garbage is not logged");
+  logged.closeAll();
 });

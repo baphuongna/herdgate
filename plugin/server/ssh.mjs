@@ -556,6 +556,7 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       const parsed = sshStreamLimits(next);
       if (!parsed) return false;
       limits = floorLimits(Object.fromEntries(Object.entries(parsed).map(([field, n]) => [field, n * LIMITS_HEADROOM])));
+      log(`ssh: stream budget from the gate — ${Math.round(limits.msgPerS)}/s, burst ${Math.round(limits.msgBurst)} frames and ${(limits.burstBytes / 1048576).toFixed(1)} MiB, then ${(limits.bytesPerS / 1048576).toFixed(1)} MiB/s`);
       if (drainTimer) {
         clearTimeout(drainTimer);
         drainTimer = null;
