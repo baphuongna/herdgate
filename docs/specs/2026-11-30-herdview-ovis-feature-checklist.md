@@ -140,11 +140,11 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | E03 | Chọn đúng pane/workspace xuyên PC từ palette, có Recent | `D/guide.md#features`, `L/machinePalette.ts` | Có — palette xuyên host, Recent nhớ host (S6b) |
 | E04 | Thêm/kết nối PC có địa chỉ trực tiếp qua LAN/HTTPS | `C/ConnectStart.tsx`, `S/lan-https.ts`, `D/guide.md#access-and-safety` | Một phần — bridge URL có sẵn, không auto-provision LAN HTTPS |
 | E05 | Tìm PC trên Tailscale và kết nối đường trực tiếp | `L/useTailnetNodes.ts`, `D/guide.md#through-tailscale` | Chưa có discovery riêng |
-| E06 | Cấu hình/thêm máy SSH và xác nhận host identity | `C/MachineDialog.tsx`, `D/remote-pcs.md` | Chưa — roster chỉ hiển thị SSH nếu hc đã báo |
+| E06 | Cấu hình/thêm máy SSH và xác nhận host identity | `C/MachineDialog.tsx`, `D/remote-pcs.md` | Có — thêm/kết nối/đổi tên/xoá máy SSH qua hc `machine.*` (act, bridge + operator theo quyết định 01/12); xác nhận identity theo host/version/id — hc 0.1.21 không trả fingerprint (S6c) |
 | E07 | Cài/cập nhật bridge trên PC SSH đã chọn | `S/pc-install.ts`, `S/pc-update.ts`, `D/remote-pcs.md` | Ngoài — không tự SSH/cài đặt |
 | E08 | Chọn phiên Herdr tìm thấy trên máy hoặc **Start a new herdr here**; tìm hc theo `OVIS_HC_BIN` → thư mục cài → PATH → PATH login shell, chỉ chạy ứng viên thuộc sở hữu user/root, cần protocol generation 1 | `C/FoundHerdrChoices.tsx`, `S/herdr-discovery.ts`, `D/guide.md#herdr-app-terminals` | Một phần — discovery socket/session local theo cấu hình; chưa có picker từ xa |
 | E09 | Ẩn/hiện và sắp máy ở sidebar | `L/hiddenMachines.ts`, `C/MachineSidebar.tsx` | Có — ẩn/sắp máy, host active không ẩn (S6b) |
-| E10 | CPU/RAM/disk của PC được chọn trong status bar, đọc mỗi 5 s khi trang hiển thị; **machine hc không hiện** | `C/MachineStats.tsx`, `D/guide.md#features` | Chưa |
+| E10 | CPU/RAM/disk của PC được chọn trong status bar, đọc mỗi 5 s khi trang hiển thị; **machine hc không hiện** | `C/MachineStats.tsx`, `D/guide.md#features` | Một phần — state/target/via/session/version/why/since/temporary từ `machine.list` (S6c); hc không có CPU/RAM/disk |
 | E11 | Cho biết PC đang nối bằng direct, relay hoặc đường khác | `C/ConnectionRouteMark.tsx`, `L/connectionTrace.ts` | Có — đường đi local bridge / Cloud Gate, không bịa relay/direct (S6b) |
 | E12 | Ghép điện thoại bằng link/QR/mã | `C/PhonePanel.tsx`, `C/CompactPair.tsx` | Thay thế — Gate pairing có, chưa có QR |
 | E13 | Chuyển runtime Herdr ↔ herdr-core (một server một runtime, confirm "Show herdr TUI's terminals?") hoặc **Move everything** (dựng lại workspace/tab/split/tên, agent mở lại phiên, chờ agent/shell rảnh; scrollback không đi); trên hc Ovis **trả lời socket API của herdr từ hc** (`S/herdr-core/adapter.ts`) | `L/runtimeSwitch.ts`, `C/RuntimeMove.tsx`, `D/runtime-move.md`, `D/guide.md#herdr-app-terminals` | Có — `s6.defaultBackend` xếp thứ tự khi cả hai online (S6b) |
@@ -165,7 +165,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | F03 | Inbox đa pane, ưu tiên việc đang chờ | `C/InboxMode.tsx`, `C/InboxList.tsx` | Có — inbox ưu tiên việc chờ, "Handled" (S4b) |
 | F04 | Hiện approval có lựa chọn và kiểm nó còn hiện hành trước khi trả lời | `C/PromptCard.tsx`, `S/approvals/hub.ts` | Chưa — chỉ mở pane, trả lời text/phím có chủ ý |
 | F05 | Câu hỏi một/nhiều bước, chọn plan và trả lời từ card | `C/PromptCard.tsx`, `S/dialogs/interaction-plan.ts` | Chưa có hợp đồng card |
-| F06 | Đọc transcript gốc theo agent và quay về terminal nếu không hỗ trợ; bảng **Supported agents** 20 dòng: Claude Code đủ; Codex/omp/omo gần đủ; pi/OpenCode/Hermes/Devin/Antigravity/Grok/gjc một phần; còn lại hiện text terminal | `C/ChatView.tsx`, `S/transcript-reader.ts`, `D/guide.md#supported-agents` | Chưa — terminal, không parse chat |
+| F06 | Đọc transcript gốc theo agent và quay về terminal nếu không hỗ trợ; bảng **Supported agents** 20 dòng: Claude Code đủ; Codex/omp/omo gần đủ; pi/OpenCode/Hermes/Devin/Antigravity/Grok/gjc một phần; còn lại hiện text terminal | `C/ChatView.tsx`, `S/transcript-reader.ts`, `D/guide.md#supported-agents` | Một phần — SessionRef hiện `agent_session` + mở terminal; không có RPC transcript (blocked upstream) (S7b) |
 | F07 | Timeline chat và giữ vị trí cuộn khi đọc lại | `C/ChatTimeline.tsx`, `L/chatScrollMemory.ts` | Chưa |
 | F08 | Tìm hội thoại cũ (kể cả trang trước, mới nhất trước, không highlight, bỏ tool output/thinking), mở đúng lượt theo kết quả | `C/ConversationSearch.tsx`, `S/conversation-search.ts`, `D/guide.md#features` | Chưa |
 | F09 | Minimap nhảy giữa các lượt đã gửi | `C/ChatMinimap.tsx` | Chưa |
@@ -175,8 +175,8 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | F13 | Gộp lệnh, edit, tool output và progress thành block theo turn | `L/workBlocks.ts`, `D/guide.md#features` | Chưa |
 | F14 | Plan/todo có tiến độ theo bước | `C/BackgroundTasks.tsx`, `L/plan.ts` | Chưa |
 | F15 | Xem background task/subagent và kết quả khi kết thúc | `C/BackgroundAgentDetail.tsx`, `S/agent-tasks.ts`, `DESIGN#background-tasks-ended` | Chưa trong Herdview — plugin Agents có vòng đời riêng |
-| F16 | Composer có slash-command/skills và `@` file mention; đính kèm theo đường dẫn tới 32 MB; draft theo pane; gửi khi agent đang chạy → lượt sau với ↑ Send now; chip `/name` `$name` khi lệnh của pane biết skill | `C/Composer.tsx`, `L/skillMentions.ts`, `L/mentions.ts`, `D/guide.md#features` | Một phần — terminal composer có nhập text và draft; không có suggestion/catalog từ pane |
-| F17 | Đính kèm file hoặc ảnh trong composer | `L/sendUserFile.ts`, `D/guide.md#features` | Chưa |
+| F16 | Composer có slash-command/skills và `@` file mention; đính kèm theo đường dẫn tới 32 MB; draft theo pane; gửi khi agent đang chạy → lượt sau với ↑ Send now; chip `/name` `$name` khi lệnh của pane biết skill | `C/Composer.tsx`, `L/skillMentions.ts`, `L/mentions.ts`, `D/guide.md#features` | Một phần — menu `templates.list` + `@` theo path người gõ qua `file.read` (giới hạn `$HOME`, pref `s7.anyPath`); không có `file.list` trong hc nên không có cây thư mục (S7b) |
+| F17 | Đính kèm file hoặc ảnh trong composer | `L/sendUserFile.ts`, `D/guide.md#features` | Có — đính kèm file/ảnh ≤ 8 MB qua `terminal.put` (một frame, hc không có append/chunk) rồi chèn đường dẫn vào draft (S7b) |
 | F18 | Accept gợi ý prompt vào draft, không gửi tự động | `C/Composer.tsx`, `DESIGN#touch-prompt-suggestions` | Chưa |
 | F19 | Quick replies cấu hình theo thiết bị | `C/SettingsDialog.tsx`, `DESIGN#composer` | Có — quick replies theo thiết bị (pref `s7.quickReplies`), chip chèn draft không tự gửi (S7a) |
 | F20 | Bubble chờ xác nhận sau Send, không lẫn với text đã vào transcript | `C/SentWaiting.tsx`, `L/sentWaiting.ts` | Chưa cho chat |
@@ -185,7 +185,7 @@ Phạm vi: Ovis web tại pin [`fe3058a`](https://github.com/devswha/ovis/tree/f
 | F23 | Comment/trích dẫn trên câu trả lời | `C/ReplyComments.tsx`, `L/chatQuote.ts` | Chưa |
 | F24 | Mở OMP side conversation | `C/OmpBtw.tsx`, `S/omp-btw.ts` | Chưa |
 | F25 | Duyệt artifact/đồ thị agent | `C/Artifacts.tsx`, `C/Visualization.tsx` | Chưa |
-| F26 | Chọn agent, folder, model/mode khi tạo phiên | `C/AgentPicker.tsx`, `C/NewSessionDialog.tsx`, `L/agentLaunchMode.ts` | Chưa có wizard agent; tạo terminal/workspace đã có |
+| F26 | Chọn agent, folder, model/mode khi tạo phiên | `C/AgentPicker.tsx`, `C/NewSessionDialog.tsx`, `L/agentLaunchMode.ts` | Một phần — wizard phiên mới: agent (argv)/thư mục; model = argv theo quy ước, không có field model thật (S7b) |
 | F27 | Phát hiện agent đã cài và hướng dẫn cài, đăng nhập, cấu hình riêng agent | `C/AgentSetupCard.tsx`, `C/AgentsSettings.tsx`, `D/agent-catalog.md` | Một phần — bảng agent Herdr biết qua `server.agent_manifests` (read) + "đã cài trên máy này: chưa kiểm được" (S7a); phát hiện cài thật không có RPC |
 | F28 | Cảnh báo in-app khi agent chờ/xong/pane kết thúc và lọc loại | `L/useAlerts.ts`, `C/AlertChips.tsx` | Có — chip cảnh báo + lọc, chime sau gesture (S4b); webhook bị CSP operator chặn (chưa) |
 | F29 | Âm thanh và webhook alert tùy chọn (preset ntfy/Slack/Discord/Telegram bot token/JSON tuỳ chọn) | `L/alertSound.ts`, `C/AlertWebhookGroup.tsx` | Chưa |
