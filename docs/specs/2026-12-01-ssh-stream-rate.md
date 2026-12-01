@@ -1,7 +1,8 @@
 # Bridged streams through the Gate: budgeted by bytes, paced by the publisher
 
 Scale: **LỚN** (protocol surface on the agent leg + production behaviour of every publisher). Status: **applied** on
-`fix/ssh-stream-rate` (2026-12-01), not released — the gate and the publishers run the fix only after a release.
+`fix/ssh-stream-rate` (2026-12-01) and **live on the gate's own host** since 22:41 as a pinned hotfix over v0.15.2 (see
+Rollout); other hosts get it with the next release.
 
 ## Symptom (live, 2026-12-01 11:00)
 
@@ -125,6 +126,24 @@ pacing of its own. The hold is the same: a new gate asks an old publisher and ge
 that channel closes past 64 MiB, as an unpaced stream deserved); a new publisher on an old gate never hears `ssh.flow`
 and behaves as before. The fix reaches a host only when its gate *and* its publisher are updated (the plugin under
 `plugin/`, the npm package, the Windows/Linux publisher). Nothing to configure.
+
+### Deployed on the gate's own host (2026-12-01 22:41) — a pinned hotfix, not a release
+
+- `hotfix/ssh-stream-rate` = tag `v0.15.2` + this fix cherry-picked (clean: none of the touched source files changed
+  between v0.15.2 and `herdview`), built with `scripts/build-release.sh` into `dist/0.15.2` (SHA256SUMS ok;
+  `console/dist` byte-identical to the staged 0.15.2 build; `cloud-release` + console tests 18/18 on the artifact).
+- Gate `~/apps/herdgate-gate/herdgate-cloud-0.15.2-hotfix-d3f805a9` (npm ci --omit=dev --omit=optional, patch-ssh2);
+  publishers `~/apps/herdgate-release/v0.15.2-hotfix-d3f805a9` (npm tarball + package-lock, the same 8 modules as
+  v0.15.0, patch-ssh2). `pin.conf` of `herdgate.service`, `herdgate-home-tui.service`,
+  `herdgate-mobile-tui-control.service`; rollback is `cp pin.conf.0-15-1.bak pin.conf` (gate) /
+  `pin.conf.0-15-0.bak` (publishers), `daemon-reload`, restart.
+- Live: `gate started (v0.15.2)`, healthz ok, three agents back within 2 s, DESKTOP-37QJAHC re-attached over
+  `remote-client-bridge` at 22:41:55; both publishers logged `ssh: stream budget 540/s (1080 burst, 14.4 MiB/s,
+  57.6 MiB burst)`; no `rate`, `refused` or `too slow` since. Artifact rehearsal — the deployed gate binary on a
+  temp state and the deployed publisher package, 10 MiB × 1 and 6 MiB × 2: whole in ≈0.8 s, no `rate`
+  (`/tmp/hg-rate-repro/repro-artifact.ts`).
+- Still the owner's: bump/tag/publish (0.15.3) so every other host gets it through `herdgate update`, and merge
+  `fix/ssh-stream-rate` (or the hotfix branch) into the main line.
 
 ## Not covered
 
