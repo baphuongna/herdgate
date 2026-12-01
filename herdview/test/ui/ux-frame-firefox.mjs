@@ -60,11 +60,9 @@ const overflowState = () => ({
   innerWidth: window.innerWidth,
 });
 /** (c) every rendered text leaf, with the computed transform of its element.
- * Exemptions: `.xterm` (ANSI canvas, not app copy), the Catalog section (§2.9, immutable), and
- * `.hv-s7-row__label` — the chat slice's one uppercase label, owned by UX3 (s7.css:33). Remove
- * that third exemption when UX3 lands; UX2 owns every other leaf and asserts all of them. */
+ * Exemptions: `.xterm` (ANSI canvas, not app copy) and the Catalog section (§2.9, immutable). */
 const uppercaseLeaves = () => {
-  const skip = (el) => el.closest(".xterm") || el.closest('section[aria-label="Catalog"]') || el.closest(".hv-s7-row__label") || ["STYLE", "SCRIPT", "TITLE", "TEMPLATE"].includes(el.tagName);
+  const skip = (el) => el.closest(".xterm") || el.closest('section[aria-label="Catalog"]') || ["STYLE", "SCRIPT", "TITLE", "TEMPLATE"].includes(el.tagName);
   const leaves = [];
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
