@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
-import { bytesOf, FakeBackend, until, wait } from "../helpers.ts";
+import { bytesOf, FakeBackend, until } from "../helpers.ts";
 import { historyLinesFor } from "../../src/lib/client/read-options.ts";
 import { firefox } from "./firefox.mjs";
 
@@ -150,7 +150,7 @@ try {
   // xterm draws its cursor only while the terminal has focus, so each shape is read after a focus.
   const cursorClasses = async () => {
     await page.eval(() => document.querySelector(".xterm-helper-textarea").focus());
-    await wait(150);
+    await page.until(() => [...document.querySelectorAll(".xterm-rows span")].some((el) => /xterm-cursor/.test(el.className)), "the cursor is drawn after the focus", 4000);
     return page.eval(() => [...document.querySelectorAll(".xterm-rows span")].map((el) => el.className).filter((name) => /xterm-cursor/.test(name)).join(" "));
   };
   await openTools(page);
@@ -216,7 +216,11 @@ try {
     const row = [...document.querySelectorAll(".xterm-rows > div")].find((el) => el.textContent?.includes("https://example.test/wide"));
     row?.scrollIntoView({ block: "center" });
   });
-  await wait(400);
+  await page.until(() => {
+    const row = [...document.querySelectorAll(".xterm-rows > div")].find((el) => el.textContent?.includes("https://example.test/wide"));
+    const box = row?.getBoundingClientRect();
+    return !!box && box.top >= 0 && box.bottom <= window.innerHeight;
+  }, "the link row is on screen", 4000);
   const point = await page.eval(() => {
     const rows = [...document.querySelectorAll(".xterm-rows > div")];
     const row = rows.find((el) => el.textContent?.includes("https://example.test/wide"));
@@ -264,7 +268,10 @@ try {
     await touch(page, ".xterm-screen", "touchmove", [[liveBox.x, liveBox.top + step * 40]]);
   }
   await touch(page, ".xterm-screen", "touchend", []);
-  await wait(500);
+  await page.until((before) => {
+    const line = /live line (\d+)/.exec(document.querySelector(".xterm-rows")?.textContent ?? "");
+    return !!line && Number(line[1]) < before;
+  }, "the drag moved the live grid back through its scrollback", 8000, beforeDrag);
   const afterDrag = await firstLine();
   assert.ok(afterDrag < beforeDrag, `a drag moved the live grid back through its scrollback (line ${beforeDrag} → ${afterDrag})`);
   // A pinch is not a drag: two fingers change the font and never scroll the grid.
@@ -272,8 +279,23 @@ try {
   await touch(page, ".xterm-screen", "touchstart", [[liveBox.x - 30, 200], [liveBox.x + 30, 200]]);
   await touch(page, ".xterm-screen", "touchmove", [[liveBox.x - 80, 200], [liveBox.x + 80, 200]]);
   await touch(page, ".xterm-screen", "touchend", []);
-  await wait(400);
-  assert.equal(await firstLine(), beforePinch, "a pinch left the live grid where it was");
+  // The pinched size reaching xterm's own measure element is what says the gesture was applied.
+  await page.until((size) => {
+    const probe = document.querySelector(".xterm-char-measure-element");
+    return !!probe && Math.abs(parseFloat(getComputedStyle(probe).fontSize) - size) < 0.51;
+  }, "the pinched size is applied to the grid", 6000, pinched);
+  // Then wait for the redraw that new size forces to settle: two consecutive polls see the same
+  // top row (the reflow itself can re-anchor the top row by a row — that is not a scroll).
+  await page.until(() => {
+    const line = Number(/live line (\d+)/.exec(document.querySelector(".xterm-rows")?.textContent ?? "")?.[1] ?? 0);
+    if (line === 0) return false;
+    const last = window.pinchTopRow;
+    window.pinchTopRow = line;
+    return last === line;
+  }, "the live grid settled after the pinch", 8000);
+  const afterPinch = await firstLine();
+  assert.ok(Math.abs(afterPinch - beforePinch) <= 2,
+    `a pinch left the live grid where it was (line ${beforePinch} → ${afterPinch}: the redraw's own reflow, not a scroll)`);
 
   // ---- the reading path never writes, resizes or focuses the pane ----
   const forbidden = tui.rpcCalls.filter(({ method }) => /^pane\.(send_|resize|close|focus)|^agent\.prompt$|^pane\.report/.test(method));

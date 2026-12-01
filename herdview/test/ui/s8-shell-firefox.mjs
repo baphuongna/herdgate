@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
-import { FakeBackend, until, wait } from "../helpers.ts";
+import { FakeBackend, until } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
@@ -180,7 +180,9 @@ try {
   // A pane key that does not exist must not select anything, and certainly not write.
   await page.navigate(`${origin}/#pane=nope`);
   await page.until(() => !!document.querySelector(".xterm-rows"), "an unknown pane link still renders the app");
-  await wait(200);
+  // The deep link was processed once the app is back on its own pane (a full re-boot: reconnect,
+  // inventory, repaint), so any write it could have made is already recorded.
+  await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), "the app is back on its pane", 8000);
   assert.deepEqual(tui.inputs, [], "a deep link never types into a pane");
   assert.deepEqual(tui.resizes, [], "a deep link never resizes a pane");
   assert.deepEqual(tui.focuses, [], "a deep link never focuses a pane");
@@ -193,7 +195,9 @@ try {
   await page.click('[data-testid="s8-settings-close"]');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the pasted link's page closes");
   await page.eval(() => history.back());
-  await wait(250);
+  // Back's own landing is the condition: the URL left the `#settings` entry behind (landing on one
+  // is exactly the bug — it would re-open the page), and the app rendered the entry it landed on.
+  await page.until(() => !location.hash.startsWith("#settings") && !!document.querySelector(".xterm-rows"), "Back landed on a workbench entry", 4000);
   assert.equal(await page.eval(() => !!document.querySelector('[data-testid="s8-settings"]')), false, "Back after closing does not re-open the page");
   await page.eval(() => history.replaceState(history.state, "", "/"));
 
