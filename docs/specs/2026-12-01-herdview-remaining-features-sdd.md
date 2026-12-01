@@ -51,7 +51,7 @@ Sau fix: `npm test` **137/137**, typecheck sạch, build web + operator, Firefox
 ### 2.3 Checklist sau S1
 
 - **A13** → *Một phần — find cục bộ (viewport, History 600, scrollback hc sống) với Mod+F, đếm, trước/sau, case; chưa đồng bộ viewport với TUI/app.*
-- **A14** → *Có — nút Jump to bottom trên mirror TUI (cuộn trang) và hc live (cuộn xterm), chỉ hiện khi đang cuộn lên; kiểm trên hc thật.*
+- **A14** → *Bỏ có chủ đích (01/12): không còn nút "Jump to bottom"; native cuộn về cuối bằng wheel/vuốt/Page Down như terminal thật, snapshot mode chỉ giữ **Back to live** để rời History (`2026-12-01-herdview-terminal-native-sdd.md` §4.1).*
 
 ## 3. Toàn bộ tính năng còn lại và thứ tự lát cắt
 
@@ -180,11 +180,11 @@ Bài học vòng này: (1) trần frame phải đo trên **frame đã encode**, 
 | A09 | Chưa | S2 Đọc mobile | Hiển thị ảnh Kitty trong terminal — *`@xterm/addon-image` chính thức (MIT) — tùy chọn, sau A05* |
 | A10 | Chưa | S2 Đọc mobile | Hiển thị ảnh iTerm và Sixel — *như A09* |
 | A11 | Chưa có lớp sửa riêng | S2 Đọc mobile | Làm nét box-drawing/block và sửa độ rộng glyph nhiều cell — *tùy chọn, đo trên máy thật* |
-| A12 | Chưa | S9 Chờ upstream/API | Đồng bộ cuộn lịch sử với Herdr/native client — *đồng bộ cuộn với client Herdr — cần viewport thật từ Herdr* |
+| A12 | Có (native) | Native 01/12 | Đồng bộ cuộn lịch sử với Herdr/native client — *wheel/Page qua `attach.scroll`, scrollback thật của Herdr; mirror/`read` vẫn cục bộ* |
 | A13 | Một phần | S1 (đã apply) | Find trong lịch sử (Mod+Shift+F), số kết quả, trước/sau, highlight; **nhảy/cuộn trong find di chuyển |
-| A14 | Có | S1 (đã apply) | Jump to bottom khi đang ở trên lịch sử |
+| A14 | Bỏ có chủ đích | 01/12 | Jump to bottom khi đang ở trên lịch sử — *không có nút riêng; cuộn về cuối như terminal thật; snapshot mode chỉ giữ Back to live* |
 | A15 | Một phần | S2 Đọc mobile | Đọc toàn bộ output qua chế độ riêng |
-| A16 | Một phần | S3 Nhập mobile | Chuyển wheel/drag cho ứng dụng terminal hỗ trợ chuột (giữ Alt để cuộn nhanh hơn bằng trackpad); drag |
+| A16 | Một phần | S3 Nhập mobile | Chuyển wheel/drag cho ứng dụng terminal hỗ trợ chuột (giữ Alt để cuộn nhanh hơn bằng trackpad); *native: Herdr tự mã hoá SGR chuột khi app bật mouse reporting*; drag |
 | A17 | Chưa | S2 Đọc mobile | Touch fling và pacing wheel trên điện thoại |
 | A18 | Chưa | S2 Đọc mobile | Pinch đổi font terminal |
 | A19 | Một phần | S2 Đọc mobile | Chọn font terminal, line height và font cài trên thiết bị |

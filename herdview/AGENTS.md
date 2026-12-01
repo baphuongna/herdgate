@@ -43,7 +43,10 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   events to alternate-screen or mouse-reporting apps when appropriate. This is one controller per
   pane, not an independently sized view of the same PTY for every device. Herdr 0.9.5 also locks the
   PTY at the controller's size until it releases: while the web shows a tab (even unfocused), Herdr TUI
-  cannot resize that tab's panes; the release-on-blur design is parked in `/tmp/hv-sizing-draft.*`.
+  cannot resize that tab's panes; the release-on-blur prototype is parked in
+  `docs/specs/2026-12-01-herdview-terminal-native/` (analysis and options in
+  `docs/specs/2026-12-01-herdview-terminal-native-sdd.md` §5; Herdr's own `terminal session observe`
+  renders at the viewer's size without the lock but takes no scroll — the leading fix).
   The fit addon subtracts only the `.xterm` element's own padding, so `XtermView` mounts xterm in a
   padding-free inner box inside the padded clip box; a Herdview "Jump to bottom" button no longer
   exists (wheel, touch and Page keys return to the live end, as in a real terminal). In a pane Herdr

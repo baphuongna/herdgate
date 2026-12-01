@@ -1,0 +1,871 @@
+# Parked sizing-lease prototype for Herdview (native Herdr terminal control).
+# Captured 2026-12-01 from the working tree BEFORE commit 4e01ae14; the hunks that remove the
+# "Jump to bottom" button, add the Pi indicator link and fix the native padding are already in
+# 4e01ae14. Worth re-applying on 4e01ae14 with `git apply --3way` and dropping the duplicates:
+#   TerminalPane.tsx, PaneToolbar.tsx, TabLayout.tsx (lease wiring + toolbar toggle), and the
+#   tmux-hosted real Herdr TUI part of test/ui/terminal-native-firefox.mjs.
+# Design, measurements and the recommended direction: ../2026-12-01-herdview-terminal-native-sdd.md §5.
+
+diff --git a/herdview/src/components/TerminalPane.tsx b/herdview/src/components/TerminalPane.tsx
+index 6da03473..c02a7e96 100644
+--- a/herdview/src/components/TerminalPane.tsx
++++ b/herdview/src/components/TerminalPane.tsx
+@@ -17,6 +17,7 @@ import type { Drafts } from "./terminal/shared";
+ 
+ import { XtermView } from "./terminal/XtermView";
+ import { TuiTerminalView } from "./terminal/TuiTerminalView";
++import { useWebTerminalSizing } from "./terminal/useWebTerminalSizing";
+ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import { ArrowLeftRight, BellOff, Columns2, Copy, Folder, Info, Lock, Maximize2, MoreHorizontal, RefreshCw, Pencil, Pin, Terminal as TerminalIcon, Unlock, X } from "lucide-react";
+ import { Badge } from "@confluence/components/badge/index";
+@@ -167,6 +168,9 @@ function SingleTerminalFrame({
+   // A tab with several panes is drawn whole, at Herdr's rectangles – unless Herdr zoomed one pane,
+   // the operator compares two panes side by side, or this is a phone (one pane per screen).
+   const showTab = drawnTabOf(terminal, layouts, hasSplit, compact) !== null;
++  const sizing = useWebTerminalSizing(terminal.backend === "tui" && canAct &&
++    hello?.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal) === true,
++    hello, showTab ? `tab:${tabLayout?.tabId}` : terminal.key);
+ 
+   const crumbs = useMemo((): BreadcrumbItem[] => {
+     if (terminal.backend === "tui") {
+@@ -402,11 +406,11 @@ function SingleTerminalFrame({
+       </Dialog>
+       <div className="relative min-h-0 flex-1" ref={body}>
+         {showTab && tabLayout ? (
+-          <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
+-        ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
+-          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} />
++          <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} sizing={sizing} metaByKey={metaByKey} onDrop={onDrop} />
++        ) : (terminal.backend === "hc" && terminal.attachable) || sizing?.enabled ? (
++          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} sizing={sizing} />
+         ) : (
+-          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
++          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} sizing={sizing} onDrop={onDrop} />
+         )}
+       </div>
+     </div>
+diff --git a/herdview/src/components/terminal/PaneToolbar.tsx b/herdview/src/components/terminal/PaneToolbar.tsx
+index 686efc54..d3663468 100644
+--- a/herdview/src/components/terminal/PaneToolbar.tsx
++++ b/herdview/src/components/terminal/PaneToolbar.tsx
+@@ -1,6 +1,6 @@
+ /* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes. */
+ import { useSyncExternalStore } from "react";
+-import { Check, Copy, Keyboard, RefreshCw, Search } from "lucide-react";
++import { Check, Copy, Keyboard, Maximize2, Minimize2, RefreshCw, Search } from "lucide-react";
+ import { Button } from "@confluence/components/button/index";
+ import { IconButton } from "@confluence/components/icon-button/index";
+ import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
+@@ -10,6 +10,7 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
+ import { useSession } from "@/lib/client/session";
+ import { writeFold } from "@/lib/client/read-options";
+ import { ReadingTools, useReadingOptions } from "./ReadingTools";
++import type { WebTerminalSizing } from "./useWebTerminalSizing";
+ 
+ /**
+  * A15: the History label names the count in force, so a phone that asked for 2000 lines reads
+@@ -28,6 +29,7 @@ export type PaneToolbarState = {
+   grid: { cols: number; rows: number };
+   mode: "viewport" | "history";
+   native?: boolean;
++  sizing?: WebTerminalSizing;
+   at: number | null;
+   error: string | null;
+   folded: boolean;
+@@ -143,6 +145,13 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
+         {!s.native && <Tooltip content="Read the pane again now">
+           <IconButton size="sm" label="Re-read pane" icon={<RefreshCw className="size-3.5" aria-hidden="true" />} disabled={!canRead} onClick={a.reread} />
+         </Tooltip>}
++        {s.sizing && (
++          <Tooltip content={s.sizing.enabled ? "Give terminal sizing back to Herdr TUI" : "Fit the PTY to this browser until you leave the window"}>
++            <IconButton label={s.sizing.enabled ? "Use Herdr size" : "Resize in browser"} size="sm"
++              icon={s.sizing.enabled ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
++              onClick={s.sizing.toggle} />
++          </Tooltip>
++        )}
+         <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!s.mounted || s.mode !== "viewport" || !s.canAct} onClick={a.openKeyboard} />
+         <Button size="sm" variant="ghost" onClick={a.toggleComposer}>
+           {s.showComposer ? "Hide bar" : "Prompt bar"}
+diff --git a/herdview/src/components/terminal/TuiTerminalView.tsx b/herdview/src/components/terminal/TuiTerminalView.tsx
+index d495fb8a..38029675 100644
+--- a/herdview/src/components/terminal/TuiTerminalView.tsx
++++ b/herdview/src/components/terminal/TuiTerminalView.tsx
+@@ -1,4 +1,4 @@
+-/* tui: the pane's own screen on xterm.js as a mirror of Herdr (no live stream in 0.9.5), with find and jump to bottom. */
++/* Herdr's own grid on xterm.js without taking PTY sizing away from the TUI. */
+ import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
+ import type { Drafts } from "./shared";
+ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+@@ -8,7 +8,7 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
+ import { session, useSession } from "@/lib/client/session";
+ import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";
+ import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
+-import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
++import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
+ import { clampFontSize, historyLinesFor, shouldFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
+ import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
+ import { TerminalFindBar } from "@/components/TerminalFindBar";
+@@ -16,6 +16,7 @@ import { useReadingOptions } from "./ReadingTools";
+ import { PaneToolbar, type PaneToolbarActions, type PaneToolbarBand, type PaneToolbarState } from "./PaneToolbar";
+ import type { TuiTerminal } from "@/lib/client/attach";
+ import { errorText } from "./shared";
++import type { WebTerminalSizing } from "./useWebTerminalSizing";
+ 
+ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+ 
+@@ -36,7 +37,7 @@ const spread = (touches: TouchList): number => {
+  */
+ type CopySelection = "none" | "selected" | "changed";
+ 
+-export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop, band, onFocused, fit = false }: {
++export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop, band, onFocused, sizing, fit = false }: {
+   terminal: Terminal;
+   meta?: TerminalMeta;
+   canAct: boolean;
+@@ -50,6 +51,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+    * toolbar's state and actions there instead of drawing the toolbar itself (the band shows the
+    * focused pane's). Left out, the toolbar is drawn inline above the mirror. */
+   band?: PaneToolbarBand;
++  sizing?: WebTerminalSizing;
+   /** The mirror took the keyboard focus – in a tab layout that is the pane the header now describes. */
+   onFocused?(): void;
+   /** Scale the whole grid into the box instead of folding it: a pane of a drawn tab layout is narrow
+@@ -92,7 +94,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+   const [findOpen, setFindOpen] = useState(false);
+   const [findToken, setFindToken] = useState(0);
+   const [finder, setFinder] = useState<TerminalFinder | null>(null);
+-  const [scrolledUp, setScrolledUp] = useState(false);
+   const [folded, setFolded] = useState(false);
+   const reading = useReadingOptions();
+   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
+@@ -105,6 +106,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
+   const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
+   interactiveRef.current = interactive;
++  const piLatest = useRef(false);
++  piLatest.current = canAct && mode === "viewport" && meta?.agentName?.toLowerCase() === "pi";
+   const blocked = terminal.status?.state === "blocked";
+   // B05: the toolbar's Keyboard button opens whatever takes the keys in this device's mode — the
+   // mirror in `direct`, the composer's draft when the device types on the input line. Opening the
+@@ -154,6 +157,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+         cols: grid.cols, rows: grid.rows, interactive: false,
+         onData: take,
+         onPaste: (text) => take({ kind: "paste", text }),
++        piLatest: () => session.canAct && piLatest.current,
+         onInputError: setInputError,
+         onSelectionChange: (selected) => {
+           if (selected) {
+@@ -330,20 +334,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+ 
+   useEffect(() => () => clearTimeout(copyTimer.current), []);
+ 
+-  // The page scrolls the mirror's rows; "jump to the bottom" (A14) is offered only while scrolled back.
+-  // xterm renders a frame after the write callback, so watch the sizes rather than the write itself.
+-  useEffect(() => {
+-    const el = scroller.current;
+-    const content = el?.firstElementChild;
+-    if (!el || !content) return;
+-    const sync = (): void => setScrolledUp(isScrolledUp(el));
+-    const observer = new ResizeObserver(sync);
+-    observer.observe(el);
+-    observer.observe(content);
+-    sync();
+-    return () => observer.disconnect();
+-  }, [mounted]);
+-
+   const copyOutput = async (): Promise<void> => {
+     const selected = term.current?.getSelection();
+     if ((selection !== "none" || copySelection.current !== "none") && !selected) {
+@@ -370,8 +360,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+   // published to the tab's band, whose single toolbar serves whichever pane is focused.
+   const toolbarState = useMemo<PaneToolbarState>(() => ({
+     key, paneId, terminal, meta, grid: { cols: grid.cols, rows: grid.rows },
+-    mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct,
+-  }), [key, paneId, terminal, meta, grid.cols, grid.rows, mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct]);
++    mode, sizing, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct,
++  }), [key, paneId, terminal, meta, grid.cols, grid.rows, mode, sizing, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct]);
+   // The actions are stable for the life of the view and always reach the latest render's closures.
+   const handlers = useRef({ changeMode, openFind, copyOutput, openKeyboard, reread: () => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1)) });
+   handlers.current = { changeMode, openFind, copyOutput, openKeyboard, reread: () => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1)) };
+@@ -408,7 +398,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+       )}
+       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); term.current?.focus(); }} />}
+       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+-        <div ref={scroller} className="hv-term-scroll h-full overflow-auto" onScroll={(event) => setScrolledUp(isScrolledUp(event.currentTarget))}
++        <div ref={scroller} className="hv-term-scroll h-full overflow-auto"
+           onWheelCapture={(event) => {
+             if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+             // Let the browser scroll the mirror, not xterm's private (and replaced each poll) buffer.
+@@ -422,12 +412,9 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
+           {/* Only the live view is fitted; History is allowed to grow into the native scroll box. */}
+           <div ref={ref} className={folded ? "hv-tui-terminal hv-s2-fold min-h-full px-1.5 py-1" : fit && mode === "viewport" ? "hv-tui-terminal h-full px-1.5 py-1" : "hv-tui-terminal min-h-full px-1.5 py-1"} aria-label="Herdr pane terminal" />
+         </div>
+-        {(browsing || scrolledUp) && (
+-          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label={browsing ? "Back to live" : "Jump to bottom"} onClick={() => {
+-            if (browsing) changeMode("viewport");
+-            else scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+-          }}>
+-            {browsing ? "Back to live" : "Jump to bottom"}
++        {browsing && (
++          <Button size="sm" variant="secondary" className="hv-back-to-live shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} onClick={() => changeMode("viewport")}>
++            Back to live
+           </Button>
+         )}
+       </div>
+diff --git a/herdview/src/components/terminal/XtermView.tsx b/herdview/src/components/terminal/XtermView.tsx
+index 4f96952d..a4f356dd 100644
+--- a/herdview/src/components/terminal/XtermView.tsx
++++ b/herdview/src/components/terminal/XtermView.tsx
+@@ -2,7 +2,7 @@
+ import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
+ import type { Drafts } from "./shared";
+ import { useEffect, useLayoutEffect, useRef, useState } from "react";
+-import { ArrowDown, Check, Copy, Keyboard, Search } from "lucide-react";
++import { Check, Copy, Keyboard, Search } from "lucide-react";
+ import { Badge } from "@confluence/components/badge/index";
+ import { Button } from "@confluence/components/button/index";
+ import { EmptyState } from "@confluence/components/empty-state/index";
+@@ -19,6 +19,7 @@ import type { Hello } from "@/lib/protocol";
+ import { ReadingTools, useReadingOptions } from "./ReadingTools";
+ import { errorText } from "./shared";
+ import { PaneToolbar, type PaneToolbarBand, type PaneToolbarEntry } from "./PaneToolbar";
++import type { WebTerminalSizing } from "./useWebTerminalSizing";
+ 
+ /** A18: two fingers moving apart or together scale the terminal font (half-pixel steps, clamped). */
+ const spread = (touches: TouchList): number => {
+@@ -28,13 +29,12 @@ const spread = (touches: TouchList): number => {
+   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+ };
+ 
+-export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, band, compact, onFocused }: {
++export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, band, compact, sizing, onFocused }: {
+   terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts;
+-  band?: PaneToolbarBand; compact?: boolean; onFocused?: () => void;
++  band?: PaneToolbarBand; compact?: boolean; sizing?: WebTerminalSizing; onFocused?: () => void;
+ }) {
+   const ref = useRef<HTMLDivElement>(null);
+   const focusTerminal = useRef<(() => void) | null>(null);
+-  const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
+   const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; setDirect(on: boolean): void } | null>(null);
+   // B11: what this pane has selected, and the copy that never leaves the page. The live pane has
+   // no other copy affordance (its toolbar had Find and Keyboard only), so the selection is the button.
+@@ -55,10 +55,11 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
+   const [findOpen, setFindOpen] = useState(false);
+   const [findToken, setFindToken] = useState(0);
+   const [finder, setFinder] = useState<TerminalFinder | null>(null);
+-  const [scrolledUp, setScrolledUp] = useState(false);
+   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
+   const { backend, id, key } = terminal;
+   const native = backend === "tui";
++  const piLatest = useRef(false);
++  piLatest.current = native && meta?.agentName?.toLowerCase() === "pi";
+   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
+   const direct = inputModeAllowsDirect(asInputMode(inputMode));
+   const directNow = useRef(direct);
+@@ -120,15 +121,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
+             setEnded(reason);
+           }
+         }, {
+-          autoFocus: focusOnMount.current, interactive: directNow.current, onFocused,
++          autoFocus: focusOnMount.current, interactive: directNow.current, onFocused, piLatest: () => piLatest.current,
+           onReady: () => { if (!cancelled) setLive(true); },
+           onGrid: native ? (cols, rows) => { if (!cancelled) setGrid({ cols, rows }); } : undefined,
+           onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); },
+         });
+-        const stopScroll = view.onScrollState(setScrolledUp);
+-        dispose = () => { stopScroll(); view.dispose(); };
++        dispose = view.dispose;
+         focusTerminal.current = view.focus;
+-        liveTerminal.current = view;
+         readingView.current = view;
+         getSelection.current = view.getSelection;
+         setFinder(view.find);
+@@ -146,7 +145,6 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
+       cancelled = true;
+       unsubscribe();
+       focusTerminal.current = null;
+-      liveTerminal.current = null;
+       readingView.current = null;
+       getSelection.current = null;
+       setFinder(null);
+@@ -195,7 +193,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
+   }, []);
+ 
+   const nativeToolbar: PaneToolbarEntry = {
+-    s: { key, paneId: id, terminal, meta, grid, mode: "viewport", native: true, at: live ? 1 : null,
++    s: { key, paneId: id, terminal, meta, grid, mode: "viewport", native: true, sizing, at: live ? 1 : null,
+       error: ended, folded: false, mounted: live, selection: selection ? "selected" : "none", copied, copyError, showComposer, canAct },
+     a: { setMode: () => {}, openFind, copyOutput: copySelection, toggleComposer: () => setShowComposer((v) => !v),
+       openKeyboard, reread: () => {}, historyLines: () => {} },
+@@ -244,11 +242,6 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
+       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); focusTerminal.current?.(); }} />}
+       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+         <div ref={ref} data-testid={native ? "herdr-native-terminal" : undefined} className="h-full overflow-hidden px-1.5 py-1" />
+-        {scrolledUp && (
+-          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => liveTerminal.current?.scrollToBottom()}>
+-            Jump to bottom
+-          </Button>
+-        )}
+         {ended && (
+           <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-(--aui-border) bg-(--hv-page)/95 px-3 py-2 text-[12px] text-(--aui-muted)">
+             <Badge tone="warning">stream ended</Badge>
+diff --git a/herdview/src/components/workbench-ops/TabLayout.tsx b/herdview/src/components/workbench-ops/TabLayout.tsx
+index ccc65044..cec808d8 100644
+--- a/herdview/src/components/workbench-ops/TabLayout.tsx
++++ b/herdview/src/components/workbench-ops/TabLayout.tsx
+@@ -6,6 +6,7 @@ import { TuiTerminalView } from "@/components/terminal/TuiTerminalView";
+ import { XtermView } from "@/components/terminal/XtermView";
+ import { BandToolbar, PaneToolbarBand } from "@/components/terminal/PaneToolbar";
+ import type { Drafts } from "@/components/terminal/shared";
++import type { WebTerminalSizing } from "@/components/terminal/useWebTerminalSizing";
+ import { SplitDividers } from "@/components/workbench-ops/SplitDividers";
+ import { previewSplitRect, type SplitPreview } from "@/components/workbench/s5";
+ import "@/styles/s5.css";
+@@ -27,6 +28,7 @@ export function TabLayout({
+   canAct,
+   hello,
+   drafts,
++  sizing,
+   metaByKey,
+   onDrop,
+ }: {
+@@ -35,11 +37,11 @@ export function TabLayout({
+   canAct: boolean;
+   hello: Hello | null;
+   drafts: Drafts;
++  sizing?: WebTerminalSizing;
+   metaByKey: Record<string, TerminalMeta>;
+   onDrop(message: string): void;
+ }) {
+   const { terminals } = useSession();
+-  const native = hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal);
+   // The band each pane publishes its toolbar to, and the panes' own box (the dividers measure
+   // against it, not against the band).
+   const [band] = useState(() => new PaneToolbarBand());
+@@ -89,8 +91,8 @@ export function TabLayout({
+             {!isFocused && (
+               <span className="hv-tab-pane-name" aria-hidden="true">{displayTitle(terminal, meta)}</span>
+             )}
+-            {native ? <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={isFocused} hello={hello}
+-              drafts={drafts} band={band} onFocused={() => session.select(terminal.key)} /> : <TuiTerminalView
++            {sizing?.enabled ? <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={isFocused} hello={hello}
++              drafts={drafts} band={band} sizing={sizing} onFocused={() => session.select(terminal.key)} /> : <TuiTerminalView
+               terminal={terminal}
+               meta={meta}
+               canAct={canAct}
+@@ -100,6 +102,7 @@ export function TabLayout({
+               grid={grid}
+               onDrop={onDrop}
+               band={band}
++              sizing={sizing}
+               fit
+               onFocused={() => session.select(terminal.key)}
+             />}
+diff --git a/herdview/src/lib/client/attach.ts b/herdview/src/lib/client/attach.ts
+index e8ee7b17..cc26f726 100644
+--- a/herdview/src/lib/client/attach.ts
++++ b/herdview/src/lib/client/attach.ts
+@@ -24,6 +24,41 @@ function writeClipboard(text: string): Promise<void> {
+ 
+ const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+ 
++/** Herdr's rendered frames do not include the app's mouse mode. In a known Pi pane, the
++ * rendered indicator and its advertised keyboard shortcut have the same action in Pi. */
++function linkPiLatest(term: Xterm, enabled: () => boolean, send: () => void) {
++  const label = "↓ Jump to latest message · Ctrl+End";
++  const range = (y: number) => {
++    const line = term.buffer.active.getLine(y - 1);
++    if (!line || !enabled()) return undefined;
++    // Pi overlays the label on a transcript row; there may be text or a scrollbar on either side.
++    const index = line.translateToString(true).indexOf(label);
++    if (index < 0) return undefined;
++    // UTF-16 offsets aren't grid columns (wide cells/emoji may precede the indicator).
++    const cell = (offset: number) => {
++      let text = 0;
++      for (let x = 0; x < term.cols; x++) {
++        const c = line.getCell(x);
++        if (!c?.getWidth()) continue;
++        text += c.getChars().length || 1;
++        if (text > offset) return x + 1;
++      }
++      return term.cols;
++    };
++    return { start: { x: cell(index), y }, end: { x: cell(index + label.length - 1), y } };
++  };
++  return term.registerLinkProvider({
++    provideLinks(y, callback) {
++      const hit = range(y);
++      callback(hit ? [{ range: hit, text: label, activate(event) {
++        if (event.button !== 0 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !range(y)) return;
++        event.preventDefault();
++        send();
++      } }] : undefined);
++    },
++  });
++}
++
+ /**
+  * A24: the wheel speed is a live per-device preference — the sheet changes it while a pane is open,
+  * so the pane follows instead of waiting for a remount. Returns the unsubscribe.
+@@ -202,6 +237,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
+   interactive: boolean;
+   onData(item: InputItem): void;
+   onPaste(text: string): void;
++  piLatest?(): boolean;
+   onInputError?(message: string): void;
+   onSelectionChange?(selected: boolean): void;
+   onSelectionInvalidated?(): void;
+@@ -249,6 +285,9 @@ export function mountTuiTerminal(container: HTMLElement, options: {
+   };
+   fit();
+   let interactive = options.interactive;
++  const piLink = linkPiLatest(term, () => options.piLatest?.() === true, () => {
++    options.onData({ kind: "text", text: "\x1b[1;5F" }); // Ctrl+End
++  });
+   const data = term.onData((input) => {
+     if (interactive) for (const item of decodeTerminalInput(input)) options.onData(item);
+   });
+@@ -365,6 +404,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
+       if (raf) cancelAnimationFrame(raf);
+       observer.disconnect();
+       untap();
++      piLink.dispose();
+       osc.dispose();
+       stopCopy();
+       unfollowWheel();
+@@ -541,15 +581,13 @@ export function mountXterm(
+   session: Session,
+   terminal: Terminal,
+   onEnd: (reason: string) => void,
+-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void } = {},
++  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean } = {},
+ ): {
+   dispose(): void;
+   focus(): void;
+   find: TerminalFinder;
+-  scrollToBottom(): void;
+   /** B21: `direct` typing off when the device types on the input line; the pane stays readable. */
+   setDirect(on: boolean): void;
+-  onScrollState(listener: (scrolledUp: boolean) => void): () => void;
+   /** A18/A19/A23/A27: put the preferences on the live view (no resize, no RPC). */
+   applyReading(): void;
+   /** A18: the pinch's new font size; a read-scope view never sends the resulting resize. */
+@@ -626,8 +664,9 @@ export function mountXterm(
+   let act = false;
+   // B21: `direct` typing is off when the device types on the input line; the pane stays readable.
+   let direct = options.interactive !== false;
+-  let disposed = false;
+   let controller: AttachController | undefined;
++  const piLink = native ? linkPiLatest(term, () => active && ready && session.canAct && options.piLatest?.() === true,
++    () => { controller?.input("\x1b[1;5F"); }) : undefined;
+   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+   // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
+   // the toolbar's copy button uses, so a refused write is reported and never retried.
+@@ -758,40 +797,16 @@ export function mountXterm(
+     },
+     fontSize: () => term.options.fontSize ?? readFontSize(),
+     element: () => term.element ?? container,
+-    scrollToBottom() {
+-      // xterm sets the row position at once but maps its scrollable element's position back to rows only
+-      // after the DOM round trip, and from a position near the top that can land two rows short: look
+-      // again on a timer and repeat until the last line shows (never after the pane is gone).
+-      let attempts = 0;
+-      const attempt = (): void => {
+-        if (disposed) return;
+-        term.scrollToBottom();
+-        if (++attempts < 6) setTimeout(() => { if (term.buffer.active.viewportY < term.buffer.active.baseY) attempt(); }, 80);
+-      };
+-      attempt();
+-    },
+-    onScrollState(listener) {
+-      // xterm's own viewport: scrolled back whenever the top of the viewport is above the last line.
+-      // Wheel, scrollbar and the scrollable element's own round trips update ydisp without firing
+-      // onScroll (xterm 6 suppresses it), so the element's scroll event is watched as well.
+-      const report = (): void => listener(term.buffer.active.viewportY < term.buffer.active.baseY);
+-      const scroll = term.onScroll(report);
+-      const resize = term.onResize(report);
+-      const scroller = container.querySelector(".xterm-scrollable-element");
+-      scroller?.addEventListener("scroll", report, { passive: true });
+-      report();
+-      return () => { scroll.dispose(); resize.dispose(); scroller?.removeEventListener("scroll", report); };
+-    },
+     getSelection: () => term.getSelection(),
+     dispose() {
+       active = false;
+-      disposed = true;
+       if (rafId) cancelAnimationFrame(rafId);
+       clearTimeout(resizeTimer);
+       unsubscribe();
+       observer.disconnect();
+       untap();
+       undrag();
++      piLink?.dispose();
+       container.removeEventListener("wheel", onWheel, true);
+       container.removeEventListener("keydown", onPageKey, true);
+       container.removeEventListener("paste", onPaste, true);
+diff --git a/herdview/src/lib/client/find-keys.ts b/herdview/src/lib/client/find-keys.ts
+index 4f7a0898..8f767054 100644
+--- a/herdview/src/lib/client/find-keys.ts
++++ b/herdview/src/lib/client/find-keys.ts
+@@ -1,6 +1,6 @@
+ /*
+- * The dependency-free half of "find in a terminal" (checklist A13) and "jump to the bottom" (A14):
+- * the shortcut, the result label, the scroll state and the finder's types. TerminalPane and the find
++ * The dependency-free half of "find in a terminal" (checklist A13):
++ * the shortcut, the result label and the finder's types. TerminalPane and the find
+  * bar import from here so the search addon (≈37 KB) stays in the lazy terminal chunk (find.ts).
+  */
+ 
+@@ -29,8 +29,3 @@ export function findLabel(index: number, count: number): string {
+   if (count === 0) return "No matches";
+   return index < 0 ? `${count} matches` : `${index + 1}/${count}`;
+ }
+-
+-/** True while the container is scrolled away from its end by more than a few pixels. */
+-export function isScrolledUp(box: { scrollTop: number; clientHeight: number; scrollHeight: number }): boolean {
+-  return box.scrollHeight - box.scrollTop - box.clientHeight > 8;
+-}
+diff --git a/herdview/src/styles.css b/herdview/src/styles.css
+index 5f5662c6..1270ef36 100644
+--- a/herdview/src/styles.css
++++ b/herdview/src/styles.css
+@@ -164,10 +164,8 @@ body {
+   animation: none;
+ }
+ 
+-/* "Jump to bottom" floats over the mirror's corner. The confluence button is `position: relative`
+- * by its own rule, which outranks the utility class, so the float is this rule: in flow the button
+- * sat under the mirror, overflowed a side-by-side panel and gave it a scrollbar. */
+-.hv-term-body > .hv-jump-bottom {
++/* The snapshot mirror's Back to live control overlays History without shrinking the scroll area. */
++.hv-term-body > .hv-back-to-live {
+   position: absolute;
+   right: 0.75rem;
+   bottom: 0.75rem;
+diff --git a/herdview/test/find.test.ts b/herdview/test/find.test.ts
+index b063d8a8..57f23a9f 100644
+--- a/herdview/test/find.test.ts
++++ b/herdview/test/find.test.ts
+@@ -1,7 +1,7 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+ import { createFinder, type SearchDriver } from "../src/lib/client/find.ts";
+-import { findLabel, isFindShortcut, isScrolledUp } from "../src/lib/client/find-keys.ts";
++import { findLabel, isFindShortcut } from "../src/lib/client/find-keys.ts";
+ 
+ test("only Mod+F without Alt is the find shortcut, on either modifier and either case", () => {
+   const key = (init: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; key: string }>) => isFindShortcut({ metaKey: false, ctrlKey: false, altKey: false, key: "f", ...init });
+@@ -21,14 +21,6 @@ test("the result label counts from one and says so when nothing matches or no ma
+   assert.equal(findLabel(-1, 5000), "5000 matches", "over the highlight limit the addon reports no active index");
+ });
+ 
+-test("jump to the bottom is offered only when the container is scrolled back by more than a few pixels", () => {
+-  assert.equal(isScrolledUp({ scrollTop: 0, clientHeight: 300, scrollHeight: 300 }), false);
+-  assert.equal(isScrolledUp({ scrollTop: 10, clientHeight: 300, scrollHeight: 300 }), false, "within the tolerance");
+-  assert.equal(isScrolledUp({ scrollTop: 700, clientHeight: 300, scrollHeight: 1008 }), false);
+-  assert.equal(isScrolledUp({ scrollTop: 400, clientHeight: 300, scrollHeight: 1008 }), true);
+-  assert.equal(isScrolledUp({ scrollTop: 0, clientHeight: 300, scrollHeight: 2000 }), true);
+-});
+-
+ /** A stand-in for SearchAddon: records the steps and lets a test emit what the addon would report. */
+ function fakeSearch() {
+   const calls: string[] = [];
+diff --git a/herdview/test/ui/firefox.mjs b/herdview/test/ui/firefox.mjs
+index 6202482b..25ea55b9 100644
+--- a/herdview/test/ui/firefox.mjs
++++ b/herdview/test/ui/firefox.mjs
+@@ -121,6 +121,7 @@ export async function firefox() {
+       };
+       /** A real pointer hover at a viewport point. */
+       const hover = (at) => pointer([point(at.x, at.y, 0)]);
++      const clickAt = (at) => pointer([point(at.x, at.y, 0), { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
+       const wheel = ({ x, y }, deltaY) => command("input.performActions", {
+         context, actions: [{ type: "wheel", id: "hv-wheel", actions: [
+           { type: "scroll", origin: "viewport", x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, duration: 0 },
+@@ -129,7 +130,7 @@ export async function firefox() {
+       const key = (value) => command("input.performActions", {
+         context, actions: [{ type: "key", id: "hv-key", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }],
+       });
+-      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, wheel, key,
++      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key,
+         /** A PNG of the viewport, as a Buffer. */
+         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
+         err: () => errors.filter((error) => error.source?.context === context).map((error) => error.text),
+diff --git a/herdview/test/ui/terminal-find-firefox.mjs b/herdview/test/ui/terminal-find-firefox.mjs
+index da45f932..1a05dd53 100644
+--- a/herdview/test/ui/terminal-find-firefox.mjs
++++ b/herdview/test/ui/terminal-find-firefox.mjs
+@@ -1,5 +1,5 @@
+ // node test/ui/terminal-find-firefox.mjs <isolated build>
+-// Checklist A13 (find in history) and A14 (jump to bottom) on the TUI mirror, phone viewport, read scope:
++// Find and normal scrolling on the TUI mirror, phone viewport, read scope:
+ // the query only touches xterm's buffer — no RPC beyond the inventory reads, no input, focus or resize.
+ import assert from "node:assert/strict";
+ import { once } from "node:events";
+@@ -97,7 +97,6 @@ try {
+   // History (600): three matches down a long grid the page scrolls; each step brings its row into view.
+   await page.textClick("History (600)");
+   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("line 120"), "history frame", 8000);
+-  await page.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button while scrolled up", 4000);
+   await page.textClick("Find in pane");
+   await page.until((sel) => !!document.querySelector(sel), "find bar opens from the toolbar", 4000, BAR);
+   await typeQuery(page, "needle");
+@@ -115,19 +114,23 @@ try {
+   await keyOn(page, INPUT, { key: "Escape", code: "Escape" });
+   await page.until((sel) => !document.querySelector(sel), "Escape closes the bar", 4000, BAR);
+ 
+-  // Jump to bottom: scroll back to the top, then the button returns to the latest line.
+-  await page.eval((sel) => { const el = document.querySelector(sel).parentElement; el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); }, PAGE_SCROLLER);
+-  await page.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button after scrolling up");
+-  assert.equal(await page.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the mirror's jump button floats over the mirror");
+-  await page.textClick("Jump to bottom");
+-  await page.until((sel) => { const el = document.querySelector(sel).parentElement; return el.scrollHeight - el.scrollTop - el.clientHeight <= 8; }, "scrolled to the bottom", 4000, PAGE_SCROLLER);
+-  await page.until(() => !document.querySelector('button[aria-label="Jump to bottom"]'), "jump button hides at the bottom", 4000);
++  // Normal scrolling still reaches the end; no floating Jump to bottom control in History.
++  const mirrorPoint = await page.eval((sel) => {
++    const el = document.querySelector(sel).parentElement;
++    el.scrollTop = 0;
++    const r = el.getBoundingClientRect();
++    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
++  }, PAGE_SCROLLER);
++  await page.until((sel) => document.querySelector(sel).parentElement.scrollTop === 0, "at top of History", 4000, PAGE_SCROLLER);
++  assert.equal(await page.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
++  await page.wheel(mirrorPoint, 3000);
++  await page.until((sel) => { const el = document.querySelector(sel).parentElement; return el.scrollHeight - el.scrollTop - el.clientHeight <= 8; }, "wheel scrolled to the bottom", 4000, PAGE_SCROLLER);
+   assert.equal(await page.eval(() => { const main = document.querySelector("main"); return main.scrollWidth <= main.clientWidth + 1; }), true, "no horizontal overflow of the pane");
+ 
+   assert.deepEqual(page.err(), []);
+ 
+   // hc live stream on a desktop viewport: the same bar searches xterm's own scrollback and the addon
+-  // scrolls xterm's viewport to each match; "jump to bottom" returns to the live end.
++  // scrolls xterm's viewport to each match; normal scrolling returns to the live end.
+   const desktop = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 800 });
+   await desktop.until(() => !!document.querySelector('[role="treeitem"][data-id="hc:hc-fixture"] .ui-tvc__row'), "hc row in the explorer");
+   await desktop.eval(() => document.querySelector('[role="treeitem"][data-id="hc:hc-fixture"] .ui-tvc__row').click());
+@@ -148,15 +151,15 @@ try {
+   // Only rows inside xterm's viewport get decoration elements; the other two matches are off-screen.
+   await desktop.until(() => document.querySelectorAll(".xterm-decoration").length >= 1, "live match highlighted");
+   // xterm 6 scrolls through its own scrollable element, so the proof is what the viewport shows.
+-  const rowsText = () => document.querySelector(".xterm-rows")?.textContent ?? "";
+   await desktop.until(() => document.querySelector(".xterm-rows")?.textContent.includes("needle line 10"), "live viewport scrolled back to the first match", 4000);
+-  await desktop.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button on the live view");
+-  assert.equal(await desktop.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the jump button floats over the mirror, never in its flow");
+-  await desktop.textClick("Jump to bottom");
+-  // The stream ends with CRLF, so the live end is the row "filler line 199" plus the empty prompt line.
+-  await desktop.until(() => { const text = document.querySelector(".xterm-rows")?.textContent ?? ""; return text.includes("filler line 199") && !text.includes("needle line 10"); }, "live view back at the bottom", 4000);
+-  await desktop.until(() => !document.querySelector('button[aria-label="Jump to bottom"]'), "live jump button hides");
+-  // A jump may leave the active match anywhere, and the addon re-highlights ~200 ms after the scroll
++  assert.equal(await desktop.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
++  const livePoint = await desktop.eval(() => {
++    const r = document.querySelector(".xterm-screen").getBoundingClientRect();
++    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
++  });
++  await desktop.wheel(livePoint, 5000);
++  await desktop.until(() => { const text = document.querySelector(".xterm-rows")?.textContent ?? ""; return text.includes("line 200") && !text.includes("needle line 10"); }, "wheel returned to the live end", 4000);
++  // The scroll can leave the active match anywhere, and the addon re-highlights ~200 ms after the scroll
+   // bar's appearance changes the layout (which drops the active index), so wait for the label to hold
+   // still for 600 ms, then check "next" relative to where the active match is (from the top if none).
+   const settledLabel = async (p) => {
+@@ -209,7 +212,7 @@ try {
+     assert.deepEqual(backend.focuses, []);
+   }
+   assert.deepEqual(desktop.err(), []);
+-  console.log(`Firefox ${browser.ver}: find in pane (Mod+F, refocus on a second Mod+F, count, Enter/Shift+Enter, case toggle, Esc, highlights) on the TUI viewport and a 120-line history with page-scroll reveal and jump to bottom, and on a hc live stream with xterm scrollback, reopened under the open bar; read scope, no writes`);
++  console.log(`Firefox ${browser.ver}: find in pane (Mod+F, refocus on a second Mod+F, count, Enter/Shift+Enter, case toggle, Esc, highlights) on the TUI viewport and a 120-line history with page-scroll reveal, and on a hc live stream with xterm scrollback, reopened under the open bar; wheel reaches the end without a floating button; read scope, no writes`);
+ } finally {
+   await browser?.close();
+   bridge.close();
+diff --git a/herdview/test/ui/terminal-native-firefox.mjs b/herdview/test/ui/terminal-native-firefox.mjs
+index 98e01b1f..cb3ef1f7 100644
+--- a/herdview/test/ui/terminal-native-firefox.mjs
++++ b/herdview/test/ui/terminal-native-firefox.mjs
+@@ -1,14 +1,16 @@
+ // A disposable Herdr fixture only, never the default session. Tests browser input against the PTY.
+ import assert from "node:assert/strict";
+ import { once } from "node:events";
++import { execFileSync } from "node:child_process";
++import { stat, writeFile } from "node:fs/promises";
+ import { setTimeout as sleep } from "node:timers/promises";
+-import { stat } from "node:fs/promises";
+ import { join, resolve } from "node:path";
++import { pathToFileURL } from "node:url";
+ import { buildCore, NdjsonClient } from "../../adapter/index.ts";
+ import { createBridge } from "../../server/bridge.ts";
+ import { firefox } from "./firefox.mjs";
+ 
+-const [dist, scratch, bin] = process.argv.slice(2);
++const [dist, scratch, bin, piTui] = process.argv.slice(2);
+ if (!dist || !/^\/tmp\/hv-real\.[a-zA-Z0-9]+$/.test(scratch ?? "") || !bin) throw new Error("Pass build, disposable fixture directory and Herdr binary");
+ const socket = join(scratch, "config/herdr/sessions/hv-e2e/herdr.sock");
+ assert.ok((await stat(socket)).isSocket());
+@@ -16,7 +18,9 @@ const api = new NdjsonClient(socket);
+ const snapshot = async () => { const result = await api.request("session.snapshot", {}); return result.snapshot ?? result; };
+ const core = buildCore({ backends: ["tui"], tuiSocketPath: socket, tuiTerminalBin: bin });
+ const bridge = createBridge({ core, dist: resolve(dist), vendor: resolve(dist), scope: "act", token: null, loopback: true });
+-let browser, tab;
++const tmuxSocket = join(scratch, `native-ui-${process.pid}.sock`);
++const tmux = (...args) => execFileSync("tmux", ["-S", tmuxSocket, ...args], { timeout: 3000, stdio: "pipe" });
++let browser, tab, tuiStarted = false;
+ try {
+   bridge.server.listen(0, "127.0.0.1");
+   await once(bridge.server, "listening");
+@@ -26,13 +30,20 @@ try {
+   const left = (await snapshot()).panes.find((p) => p.tab_id === tab).pane_id;
+   await api.request("pane.split", { target_pane_id: left, direction: "right", focus: false });
+   const right = (await snapshot()).panes.find((p) => p.tab_id === tab && p.pane_id !== left).pane_id;
++  // A real Herdr TUI client in a private tmux server, pointing only to the disposable session.
++  tmux("-f", "/dev/null", "new-session", "-d", "-x", "126", "-y", "42", "-e", `HERDR_SOCKET_PATH=${socket}`,
++    "-e", `XDG_CONFIG_HOME=${join(scratch, "config")}`, "-e", "HERDR_ENV=", bin);
++  tuiStarted = true;
+   browser = await firefox();
+   const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
+   const leaf = (label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].some((el) => el.textContent.includes(label));
+   await page.until(leaf, "new tab in explorer", 8000, label);
+   await page.eval((label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].find((el) => el.textContent.includes(label)).closest('.ui-tvc__row').click(), label);
+   const pane = (id) => `[data-testid="s5-tab-pane"][data-pane="${id}"]`;
+-  await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 2 && /Live/.test(document.querySelector('[data-testid="s5-tab-toolbar"]').textContent), "native pane controls open", 8000);
++  const nativeCount = (count) => page.until((count) => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === count, `native panes = ${count}`, 8000, count);
++  const sizeButton = (label) => page.until((label) => !!document.querySelector(`button[aria-label="${label}"]`), label, 6000, label);
++  await sizeButton("Resize in browser");
++  assert.equal(await page.eval(() => !!document.querySelector('[data-testid="herdr-native-terminal"]')), false, "viewing by default takes no control");
+   const command = (id, text) => api.request("pane.send_input", { pane_id: id, text, keys: ["Enter"] });
+   const size = async (id, stamp) => {
+     await command(id, `printf '${stamp} '; stty size`);
+@@ -50,6 +61,12 @@ try {
+     }
+     assert.fail(`${stamp}: last PTY size ${grid} did not match`);
+   };
++  const tuiBefore = await size(left, "SIZE_TUI");
++  tmux("resize-window", "-x", "154", "-y", "50");
++  await resized(left, "SIZE_TUI_WIDER", ([rows, cols]) => rows > tuiBefore[0] && cols > tuiBefore[1]);
++  await page.textClick("Resize in browser");
++  await nativeCount(2);
++  await page.until(() => /Live/.test(document.querySelector('[data-testid="s5-tab-toolbar"]').textContent), "native control opened by choice", 8000);
+   const before = [await size(left, "SIZE_BEFORE_L"), await size(right, "SIZE_BEFORE_R")];
+   const start = await page.eval(() => {
+     const box = document.querySelector('[data-testid="s5-divider-root"]').getBoundingClientRect();
+@@ -76,6 +93,7 @@ try {
+   await page.until((sel) => /NATIVE_0\d\d/.test(document.querySelector(`${sel} .xterm-rows`).textContent) && !document.querySelector(`${sel} .xterm-rows`).textContent.includes('NATIVE_160'), "native wheel shows older lines", 8000, pane(left));
+   const scroll = (await snapshot()).panes.find((p) => p.pane_id === left).scroll;
+   assert.ok(scroll?.offset_from_bottom > 0, JSON.stringify(scroll));
++  assert.equal(await page.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
+   assert.equal((await snapshot()).panes.find((p) => p.pane_id === right).scroll?.offset_from_bottom ?? 0, 0);
+   for (let i = 0; i < 4; i++) await page.wheel(point, 320);
+   await page.until(screen, "wheel down returns to live", 8000, pane(left), "NATIVE_160");
+@@ -97,18 +115,82 @@ try {
+   await page.until(screen, "Page Down returns to live", 6000, pane(left), "NATIVE_160");
+   assert.equal(await offset(), 0);
+   assert.equal(await page.eval(() => document.querySelectorAll('[aria-label="Pane view"]').length), 0, "no History mode toggle needed");
++  await page.eval(() => window.dispatchEvent(new Event("blur")));
++  await sizeButton("Resize in browser");
++  await nativeCount(0);
++  await api.request("pane.send_keys", { pane_id: left, keys: ["Ctrl+C"] });
++  // TUI changes rows and columns again while the browser and the same pane remain open.
++  tmux("resize-window", "-x", "110", "-y", "32");
++  const released = await resized(left, "SIZE_TUI_RESUMED", ([rows, cols]) => rows < smaller[0] - 3 && cols < smaller[1] - 8);
++  console.log(`TUI owns sizing by default and after web blur: PTY ${released.join("×")}, browser still open`);
+   await page.viewport({ width: 390, height: 740 });
++  await sizeButton("Resize in browser");
++  await page.textClick("Resize in browser");
+   const mobile = '[data-testid="herdr-native-terminal"]';
+   await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 1 && !document.querySelector('[data-testid="s5-tab-layout"]'), "phone keeps one native pane", 8000);
+-  await page.until(screen, "the native controller reopened on the phone-sized pane", 8000, mobile, "NATIVE_160");
++  await page.until(() => document.querySelector('.hv-pane-toolbar')?.textContent.includes('Live'), "mobile native controller ready", 8000);
++  await command(left, "for i in $(seq 1 160); do printf 'TOUCH_%03d\\n' \"$i\"; done");
++  await page.until(screen, "fresh scrollback on the phone-sized pane", 8000, mobile, "TOUCH_160");
+   const touch = await page.eval((sel) => { const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect(); return { x: r.left + 32, y: r.top + 80 }; }, mobile);
+   await page.drag(touch, { x: touch.x, y: touch.y + 200 }, { steps: 35, type: "touch" });
+-  await page.until((sel) => !document.querySelector(`${sel} .xterm-rows`).textContent.includes('NATIVE_160'), "slow touch drag shows earlier output", 6000, mobile);
++  await page.until((sel) => !document.querySelector(`${sel} .xterm-rows`).textContent.includes('TOUCH_160'), "slow touch drag shows earlier output", 6000, mobile);
+   assert.ok(await offset() > 0);
+-  assert.deepEqual(page.err(), []);
+   console.log(`Native scroll: offset ${scroll.offset_from_bottom}→0 on wheel down; sibling unchanged; Page Up/Down and touch on one pane at 390 px (Firefox ${browser.ver})`);
++  if (piTui) {
++    // Run Pi's real fullscreen renderer without an agent, model or credentials. It draws and
++    // handles the exact control the coding agent uses, on a real PTY in the disposable session.
++    const script = join(scratch, `pi-renderer-${process.pid}.mjs`);
++    await writeFile(script, `import { ProcessTerminal, Text, TuiAltScreen } from ${JSON.stringify(pathToFileURL(resolve(piTui, "index.js")).href)};
++const ui = new TuiAltScreen(new ProcessTerminal(), false, undefined, { scrollToEndIndicator: () => ' ↓ Jump to latest message · Ctrl+End ' });
++ui.addChild(new Text(Array.from({length: 120}, (_, i) => i === 119 ? 'PI_LATEST_FIXTURE' : 'Transcript line ' + (i + 1)).join('\\n')));
++ui.start();
++process.on('SIGTERM', () => { ui.stop(); process.exit(0); });
++`);
++    await page.viewport({ width: 1440, height: 900 });
++    await sizeButton("Resize in browser");
++    await nativeCount(0);
++    await api.request("pane.report_agent", { pane_id: right, source: "herdview-e2e", agent: "pi", state: "idle" });
++    await command(right, `node ${script}`);
++    const target = pane(right);
++    const clickLatest = async () => {
++      await page.until(screen, "Pi shows its current transcript", 8000, target, "PI_LATEST_FIXTURE");
++      await api.request("pane.send_text", { pane_id: right, text: "\x1b[1;5H" }); // Ctrl+Home to scroll Pi, not Herdr
++      await page.until(screen, "Pi draws its own jump indicator", 5000, target, "Jump to latest message").catch(async (error) => {
++        const frame = await page.eval((sel) => [...document.querySelectorAll(`${sel} .xterm-rows > div`)].map((row) => row.textContent.trim()).filter(Boolean), target);
++        throw new Error(`${error.message}: ${JSON.stringify(frame.slice(-5))}`);
++      });
++      const point = await page.eval((sel) => {
++        const screen = document.querySelector(`${sel} .xterm-screen`);
++        const rows = screen.querySelector('.xterm-rows');
++        const row = [...rows.children].find((el) => el.textContent.includes('Jump to latest message'));
++        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
++        // The renderer may split the label across spans; click a middle word's rendered cell.
++        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
++          const index = node.textContent.indexOf('latest');
++          if (index < 0) continue;
++          const range = document.createRange();
++          range.setStart(node, index); range.setEnd(node, index + 1);
++          const r = range.getBoundingClientRect();
++          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
++        }
++      }, target);
++      assert.ok(point, "Pi control has a live click target");
++      await page.clickAt(point);
++      await page.until(screen, "click brings Pi itself back to latest message", 8000, target, "PI_LATEST_FIXTURE");
++      assert.equal(await page.eval(screen, target, "Jump to latest message"), false);
++    };
++    await clickLatest();
++    await page.textClick("Resize in browser");
++    await nativeCount(2);
++    await clickLatest();
++    await page.textClick("Use Herdr size");
++    await nativeCount(0);
++    console.log("Pi fullscreen renderer: a real click jumps to latest in Herdr-size and browser-size modes");
++  }
++  assert.deepEqual(page.err(), []);
+ } finally {
+   await browser?.close();
+   bridge.close();
++  if (tuiStarted) tmux("kill-server");
+   if (tab) await api.request("tab.close", { tab_id: tab });
+ }
+diff --git a/herdview/test/ui/terminal-real-firefox.mjs b/herdview/test/ui/terminal-real-firefox.mjs
+index 4dc99e75..9169492c 100644
+--- a/herdview/test/ui/terminal-real-firefox.mjs
++++ b/herdview/test/ui/terminal-real-firefox.mjs
+@@ -179,7 +179,7 @@ try {
+     for (const data of line) input.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
+   });
+   await p.until(() => [...document.querySelectorAll(".xterm-rows")].some((el) => el.textContent.includes("ISOLATED_HC_OK")), "hc typed line, Enter and streamed output", 8000);
+-  // Jump to bottom (A14) on the real stream: 150 lines of scrollback, scroll xterm back, jump, the end shows again.
++  // Real hc stream: scroll back through 150 lines and return to the end using xterm's own keys.
+   await p.eval(() => {
+     const input = document.querySelector(".xterm-helper-textarea");
+     input.focus();
+@@ -195,10 +195,13 @@ try {
+     await press("PageUp", 33, { shiftKey: true });
+     await new Promise((r) => setTimeout(r, 300));
+   }
+-  await p.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button while scrolled back on the real stream", 4000);
+   assert.equal(await showsEnd(), false, "the viewport is away from the end");
+-  await p.textClick("Jump to bottom");
+-  await p.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.trim() === "150") && !document.querySelector('button[aria-label="Jump to bottom"]'), "jump to bottom returned to the live end", 4000);
++  assert.equal(await p.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
++  for (let pages = 0; pages < 4 && !(await showsEnd()); pages++) {
++    await press("PageDown", 34, { shiftKey: true });
++    await new Promise((r) => setTimeout(r, 300));
++  }
++  assert.equal(await showsEnd(), true, "Shift+PageDown returned to the live end");
+   assert.deepEqual(p.err(), []);
+-  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, jump to bottom on 150 real scrollback lines`);
++  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, xterm scroll keys on 150 real scrollback lines`);
+ } finally { await browser?.close(); bridge.close(); }
