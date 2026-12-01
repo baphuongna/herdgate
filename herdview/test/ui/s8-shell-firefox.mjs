@@ -310,6 +310,119 @@ try {
   await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the phone modal closes");
   assert.deepEqual(phone.err(), []);
 
+  /* ---------- UX1: foundation tokens, the 11 px text floor, contrast (SDD 2026-12-01 §2.8/§3.5) ---------- */
+
+  // The 26 --hv-* tokens are theme-independent; the two §3.5 colours carry a dark and a light value
+  // and are only declared in this slice (a later slice starts reading them).
+  const HV_SIZES = {
+    "--hv-frame": "44px", "--hv-tabs": "28px", "--hv-status": "22px", "--hv-keybar": "44px",
+    "--hv-composer": "32px", "--hv-row": "26px", "--hv-row-touch": "40px",
+    "--hv-text-micro": "11px", "--hv-text-label": "11.5px", "--hv-text-sm": "12.5px",
+    "--hv-text-md": "13px", "--hv-text-lg": "15px",
+    "--hv-space-3xs": "2px", "--hv-space-2xs": "4px", "--hv-space-xs": "8px", "--hv-space-sm": "12px",
+    "--hv-space-md": "16px", "--hv-space-lg": "24px", "--hv-space-xl": "40px",
+    "--hv-z-base": "1", "--hv-z-raised": "10", "--hv-z-dropdown": "100", "--hv-z-sticky": "200",
+    "--hv-z-modal": "400", "--hv-z-toast": "500", "--hv-z-tooltip": "600",
+  };
+  const SIGNAL = { dark: "oklch(89% 0.13 82)", light: "oklch(37% 0.125 70)" };
+  const SCRIM = { dark: "oklch(10% 0.01 250 / 0.6)", light: "oklch(45% 0.02 250 / 0.35)" };
+  // Firefox's computed style keeps oklch() but collapses whitespace and drops a redundant leading
+  // zero (0.13 → .13, "250 / 0.6" → "250/.6"), so both sides go through the same normalizer.
+  const norm = (v) => v.trim().toLowerCase().replaceAll(" ", "").replaceAll(/0\./g, ".");
+
+  // In-page audit: every visible text leaf outside .xterm — icon-only glyphs (no Unicode
+  // letter/number) excluded — with its computed font size and WCAG contrast against the first
+  // opaque ancestor background, so the floor and the contrast rule share one measurement.
+  const audit = (page, theme) => page.eval(async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // Catalog controls transition colour (90 ms) and width (200 ms); measure after they settle so a
+    // mid-flight blend is not mistaken for a contrast failure.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const parse = (c) => {
+      if (!c) return null;
+      const box = (parse.box ??= document.createElement("canvas").getContext("2d"));
+      box.fillStyle = "#000"; box.fillStyle = c;
+      const out = String(box.fillStyle);
+      if (out.startsWith("#")) {
+        const h = out.length === 4 ? out.slice(1).split("").map((x) => x + x).join("") : out.slice(1, 7);
+        return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 };
+      }
+      const m = out.match(/^rgba?\(([^)]+)\)$/);
+      if (!m) return null;
+      const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    };
+    const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const ratio = (a, b) => Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100;
+    const bgOf = (el) => {
+      for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+        const c = parse(getComputedStyle(node).backgroundColor);
+        if (c && c.a >= 0.999) return c;
+      }
+      return parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 };
+    };
+    const where = (el) => { const c = (el.className || "").toString().trim().split(/\s+/)[0];
+      return el.tagName.toLowerCase() + (c ? "." + c : ""); };
+    const leaves = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.closest(".xterm")) continue;
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (r.width <= 0 || r.height <= 0 || s.visibility === "hidden" || s.display === "none" || s.opacity === "0") continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0)) continue;
+      if (!/\p{L}|\p{N}/u.test((el.textContent || "").trim())) continue; /* icon-only */
+      const size = parseFloat(s.fontSize);
+      const large = size >= 24 || (size >= 18.66 && (Number(s.fontWeight) || 400) >= 700);
+      const fg = parse(s.color), bg = bgOf(el);
+      leaves.push({ where: where(el), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5 });
+    }
+    return {
+      leaves: leaves.length,
+      belowFloor: leaves.filter((l) => l.size < 10.95),
+      contrastFails: leaves.filter((l) => l.c == null || l.c < l.need),
+    };
+  }, theme);
+
+  for (const [frame, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 740 }]]) {
+    const p = await browser.page(`${origin}/`, size);
+    await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), `${frame} workbench`);
+    const tokens = async (want) => p.eval((want) => {
+      const s = getComputedStyle(document.documentElement);
+      return Object.fromEntries([...Object.keys(want), "--aui-signal-on", "--aui-scrim"].map((n) => [n, s.getPropertyValue(n).trim()]));
+    }, HV_SIZES);
+    // (1) every token present with its exact value, in dark …
+    const dark = await tokens(HV_SIZES);
+    for (const [name, value] of Object.entries(HV_SIZES)) assert.equal(dark[name], value, `${frame} ${name} is ${value}`);
+    assert.equal(norm(dark["--aui-signal-on"]), norm(SIGNAL.dark), `${frame} dark --aui-signal-on`);
+    assert.equal(norm(dark["--aui-scrim"]), norm(SCRIM.dark), `${frame} dark --aui-scrim`);
+    // (2)+(3) nothing readable under 11 px, no contrast failure, dark first …
+    let seen = await audit(p, "dark");
+    assert.deepEqual(seen.belowFloor, [], `${frame} dark: every text leaf is at least 11 px`);
+    assert.deepEqual(seen.contrastFails, [], `${frame} dark: no contrast failure below 4.5:1`);
+    // … then light: flip first, then the size tokens prove theme-independent and the colour pair flips (§3.5).
+    seen = await audit(p, "light");
+    const light = await tokens(HV_SIZES);
+    for (const [name, value] of Object.entries(HV_SIZES)) assert.equal(light[name], value, `${frame} light ${name} stays ${value}`);
+    assert.equal(norm(light["--aui-signal-on"]), norm(SIGNAL.light), `${frame} light --aui-signal-on`);
+    assert.equal(norm(light["--aui-scrim"]), norm(SCRIM.light), `${frame} light --aui-scrim`);
+    assert.deepEqual(seen.belowFloor, [], `${frame} light: every text leaf is at least 11 px`);
+    assert.deepEqual(seen.contrastFails, [], `${frame} light: no contrast failure below 4.5:1`);
+    // … and vi: the app re-renders its own strings in Vietnamese and both themes still hold.
+    await p.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")));
+    await p.navigate(`${origin}/`);
+    await p.until(() => document.documentElement.lang === "vi", `the ${frame} page boots in Vietnamese`);
+    seen = await audit(p, "dark");
+    assert.deepEqual(seen.belowFloor, [], `${frame} vi dark: every text leaf is at least 11 px`);
+    assert.deepEqual(seen.contrastFails, [], `${frame} vi dark: no contrast failure`);
+    seen = await audit(p, "light");
+    assert.deepEqual(seen.belowFloor, [], `${frame} vi light: every text leaf is at least 11 px`);
+    assert.deepEqual(seen.contrastFails, [], `${frame} vi light: no contrast failure`);
+    assert.deepEqual(p.err(), [], `the ${frame} audit page logged no console error`);
+    await p.close();
+  }
+
   /* ---------- Read scope: nothing but inventory reads and pane reads ---------- */
 
   const calls = [...tui.rpcCalls];
@@ -323,7 +436,7 @@ try {
   const unexpected = page.err().filter((text) => !/Herdview (?:test error|render error)/.test(text));
   assert.deepEqual(unexpected, [], "no console error other than the deliberate crash");
 
-  console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, read-scope only`);
+  console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, UX1 tokens/11 px floor/contrast, read-scope only`);
 } finally {
   await browser?.close();
   bridge.close();
