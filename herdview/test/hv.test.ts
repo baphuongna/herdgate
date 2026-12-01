@@ -117,6 +117,9 @@ test("classify reads the allow-lists per backend", () => {
   assert.equal(classify("tui", "session.snapshot"), "read");
   assert.equal(classify("tui", "pane.read"), "read");
   assert.equal(classify("tui", "agent.read"), "read");
+  // F27: the agent manifests are a read on the TUI and unknown everywhere else.
+  assert.equal(classify("tui", "server.agent_manifests"), "read");
+  assert.equal(classify("hc", "server.agent_manifests"), "unknown");
   assert.equal(classify("tui", "pane.send_text"), "write");
   assert.equal(classify("tui", "agent.prompt"), "write");
   assert.equal(classify("hc", "session.snapshot"), "unknown"); // a tui method is not hc's

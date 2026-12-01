@@ -181,6 +181,22 @@ test("the inbound bucket admits a normal burst then closes with the envelope rat
   assert.ok(routed.mock.callCount() >= RATE_BURST - 1 && routed.mock.callCount() < RATE_BURST * 2);
 });
 
+test("the local bridge forwards server.agent_manifests as a read and refuses a method it does not know", async (t) => {
+  const tui = new FakeBackend("tui");
+  tui.rpcResult = { type: "agent_manifest_status", manifests: [{ agent: "fixture", source: "remote:/tmp/fixture.toml", source_kind: "remote", active_version: "1", local_override_shadowing_remote: false }] };
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [tui] }) });
+  const ws = connect();
+  await once(ws, "open");
+  await message(ws, { t: "hello" });
+  const call = (id: string, method: string) => message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id, method, params: {} } });
+  assert.deepEqual(await call("m1", "server.agent_manifests"), { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m1", ok: true, result: tui.rpcResult } });
+  assert.deepEqual(tui.rpcCalls.at(-1), { method: "server.agent_manifests", scope: "act", params: {} });
+  // A method the allow-list does not carry never reaches the backend.
+  const seen = tui.rpcCalls.length;
+  assert.deepEqual(await call("m2", "server.reload_agent_manifests"), { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m2", ok: false, error: { backend: "tui", code: "unknown_method", message: "server.reload_agent_manifests" } } });
+  assert.equal(tui.rpcCalls.length, seen, "the refused method never reached Herdr");
+});
+
 test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral listener", { timeout: 5000, skip: process.platform === "win32" }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), "hv-entry-"));
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/main.ts", import.meta.url))], {

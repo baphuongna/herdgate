@@ -7,12 +7,14 @@ import { useSyncExternalStore } from "react";
 import type { AdapterPayload, Backend, DevicePayload, Hello, Method } from "../protocol/index.ts";
 import { classify, decodeBase64, encodeBase64 } from "../protocol/index.ts";
 import {
+  agentManifestsOf,
   displayTitle,
   fromHcDoc,
   fromHcList,
   fromHcListDetails,
   fromTuiSnapshot,
   fromTuiSnapshotDetails,
+  type AgentManifestInfo,
   type MachineSummary,
   type TabLayoutView,
   type TabSummary,
@@ -88,6 +90,8 @@ export interface SessionState {
   focusedKey: string | null;
   /** Pane id → the reason Herdr gave for not restoring it after a restart (`PaneInfo.restore_error`). */
   restoreErrors: Record<string, string>;
+  /** F27: Herdr's agent manifests — the rows, when they were read, why a read failed, and for which snapshot. */
+  agentManifests: { rows: AgentManifestInfo[]; at: number | null; error: string | null; forSnapshot: number | null };
 }
 
 const BACKENDS = ["hc", "tui"] as const;
@@ -190,6 +194,7 @@ export class Session {
     log: [],
     focusedKey: null,
     restoreErrors: {},
+    agentManifests: { rows: [], at: null, error: null, forSnapshot: null },
   };
   #listeners = new Set<() => void>();
   #transport: Transport | null = null;
@@ -347,6 +352,7 @@ export class Session {
       splitKey: null,
       focusedKey: null,
       restoreErrors: {},
+      agentManifests: { rows: [], at: null, error: null, forSnapshot: null },
       snapshotAt: null,
     });
     endStreams();
@@ -519,6 +525,21 @@ export class Session {
   subscribeEvents(backend: Backend, events: string[] = []): Promise<void> {
     if (this.#state.status === "online" && this.#state.hello) this.#send({ hv: 1, kind: "subscribe", backend, events });
     return Promise.resolve();
+  }
+
+  /** F27: Herdr's agent manifests. A failed read keeps the rows and records why; it never makes the inventory stale. */
+  async refreshAgentManifests(): Promise<void> {
+    if (this.#state.status !== "online" || !this.#state.hello?.backends.some((node) => node.backend === "tui" && node.online)) return;
+    const generation = this.#generation;
+    const forSnapshot = this.#state.snapshotAt;
+    const keep = (patch: { rows?: AgentManifestInfo[]; error: string | null }) =>
+      ({ ...this.#state.agentManifests, ...patch, at: patch.rows ? Date.now() : this.#state.agentManifests.at, forSnapshot });
+    try {
+      const rows = agentManifestsOf(await this.rpc("tui", "server.agent_manifests"));
+      if (generation === this.#generation) this.#set({ agentManifests: keep({ rows, error: null }) });
+    } catch (error) {
+      if (generation === this.#generation) this.#set({ agentManifests: keep({ error: error instanceof Error ? error.message : String(error) }) });
+    }
   }
 
   /** Explicit refresh queues both backends. Events queue only the backend that changed. */

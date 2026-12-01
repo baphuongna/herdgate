@@ -11,6 +11,9 @@ const METHODS = {
   // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
   tui: new Set([
     "session.snapshot", "pane.read", "pane.layout", "layout.export",
+    // F27: the agent manifests Herdr reports. Read-only and parameterless, so the endpoint learns
+    // which definitions this Herdr knows and nothing about the machine beyond that.
+    "server.agent_manifests",
     "workspace.create", "workspace.rename", "workspace.move", "workspace.close",
     "tab.create", "tab.rename", "tab.move", "tab.close",
     "pane.split", "pane.swap", "pane.move", "pane.zoom", "pane.rename", "pane.resize", "pane.close",

@@ -72,6 +72,9 @@ export const TUI_READ_METHODS = [
   "agent.get",
   "agent.read",
   "agent.explain",
+  // F27: which agent definitions this Herdr knows, their versions and warnings. Read-only: Herdr
+  // probes its own agent catalog, never whether a command is installed on the machine.
+  "server.agent_manifests",
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",

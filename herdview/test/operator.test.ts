@@ -86,6 +86,14 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
     assert.deepEqual((await rpc(client, method, backend, method)).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
   }
   assert.equal(tui.rpcCalls.length, 1);
+  // F27: the agent manifests are a read of Herdr's own catalog, so the operator endpoint answers them
+  // without a scope of its own; a method it does not name is still refused before the backend.
+  assert.deepEqual((await rpc(client, "manifests", "tui", "server.agent_manifests")).payload,
+    { hv: 1, kind: "rpc.result", id: "manifests", ok: true, result: null });
+  assert.deepEqual({ method: tui.rpcCalls.at(-1)?.method, scope: tui.rpcCalls.at(-1)?.scope }, { method: "server.agent_manifests", scope: "act" });
+  assert.deepEqual((await rpc(client, "reload-manifests", "tui", "server.reload_agent_manifests")).payload,
+    { hv: 1, kind: "rpc.result", id: "reload-manifests", ok: false, error: { backend: "tui", code: "operator_method_denied", message: "This endpoint only allows terminal operations." } },
+    "the manifest reload is not in the operator's list");
   // Slice S5's layout operations are terminal operations, so the operator endpoint answers them.
   const allowed: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
     ["workspace.rename", { workspace_id: "w", label: "Renamed" }],

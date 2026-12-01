@@ -145,6 +145,73 @@ export function fromTuiSnapshot(result: unknown): { terminals: Terminal[]; tree:
   return { terminals, tree };
 }
 
+/**
+ * F27: one agent manifest as Herdr's `server.agent_manifests` reports it (`AgentManifestInfo`, protocol
+ * 22). It says which agent definitions this Herdr knows, where they came from and which version is
+ * active — never whether the agent's command is installed on this machine, which Herdr does not probe.
+ */
+export interface AgentManifestInfo {
+  agent: string;
+  source: string;
+  sourceKind: string;
+  activeVersion?: string;
+  cachedRemoteVersion?: string;
+  warning?: string;
+  remoteUpdateError?: string;
+  remoteUpdateResult?: string;
+  localOverrideShadowingRemote: boolean;
+}
+
+/**
+ * `server.agent_manifests` → rows. The answer carries a `type` (`agent_manifest_status`) and a
+ * `manifests[]`; anything else (an older protocol, an error body) is no rows rather than a guess.
+ */
+export function agentManifestsOf(result: unknown): AgentManifestInfo[] {
+  if (!isRec(result)) return [];
+  const inner = isRec(result["result"]) ? result["result"] : null;
+  const rows = Array.isArray(result["manifests"]) ? result["manifests"] : Array.isArray(inner?.["manifests"]) ? inner["manifests"] : null;
+  if (!rows) return [];
+  const out: AgentManifestInfo[] = [];
+  for (const row of rows) {
+    if (!isRec(row) || !str(row["agent"]) || !str(row["source"])) continue;
+    out.push({
+      agent: str(row["agent"])!,
+      source: str(row["source"])!,
+      sourceKind: str(row["source_kind"]) ?? "unknown",
+      ...(str(row["active_version"]) ? { activeVersion: str(row["active_version"]) } : {}),
+      ...(str(row["cached_remote_version"]) ? { cachedRemoteVersion: str(row["cached_remote_version"]) } : {}),
+      ...(str(row["warning"]) ? { warning: str(row["warning"]) } : {}),
+      ...(str(row["remote_update_error"]) ? { remoteUpdateError: str(row["remote_update_error"]) } : {}),
+      ...(str(row["remote_update_result"]) ? { remoteUpdateResult: str(row["remote_update_result"]) } : {}),
+      localOverrideShadowingRemote: row["local_override_shadowing_remote"] === true,
+    });
+  }
+  return out.sort((a, b) => a.agent.localeCompare(b.agent));
+}
+
+/**
+ * A03: herdr-core's `terminal.read` answer (`ReadResult`) as the peek overlay shows it. The read is a
+ * text snapshot with its own completeness note; the overlay says so instead of pretending to stream.
+ */
+export interface TerminalReadView {
+  text: string;
+  complete: boolean;
+  how?: string;
+  why?: string;
+}
+
+export function fromHcRead(result: unknown): TerminalReadView | null {
+  if (!isRec(result)) return null;
+  const text = result["text"];
+  if (typeof text !== "string") return null;
+  return {
+    text,
+    complete: result["complete"] === true,
+    ...(str(result["how"]) ? { how: str(result["how"]) } : {}),
+    ...(str(result["why"]) ? { why: str(result["why"]) } : {}),
+  };
+}
+
 /** hc's layout document (`doc.get` on "ovis-layout") as a tree, whatever shape its value has. */
 export function fromHcDoc(result: unknown): TreeNode[] {
   if (!isRec(result)) return [];
