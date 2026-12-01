@@ -1,6 +1,6 @@
 /*
- * The dependency-free half of "find in a terminal" (checklist A13) and "jump to the bottom" (A14):
- * the shortcut, the result label, the scroll state and the finder's types. TerminalPane and the find
+ * The dependency-free half of "find in a terminal" (checklist A13):
+ * the shortcut, the result label and the finder's types. TerminalPane and the find
  * bar import from here so the search addon (≈37 KB) stays in the lazy terminal chunk (find.ts).
  */
 
@@ -28,9 +28,4 @@ export function isFindShortcut(event: { metaKey: boolean; ctrlKey: boolean; altK
 export function findLabel(index: number, count: number): string {
   if (count === 0) return "No matches";
   return index < 0 ? `${count} matches` : `${index + 1}/${count}`;
-}
-
-/** True while the container is scrolled away from its end by more than a few pixels. */
-export function isScrolledUp(box: { scrollTop: number; clientHeight: number; scrollHeight: number }): boolean {
-  return box.scrollHeight - box.scrollTop - box.clientHeight > 8;
 }

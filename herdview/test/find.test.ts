@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFinder, type SearchDriver } from "../src/lib/client/find.ts";
-import { findLabel, isFindShortcut, isScrolledUp } from "../src/lib/client/find-keys.ts";
+import { findLabel, isFindShortcut } from "../src/lib/client/find-keys.ts";
 
 test("only Mod+F without Alt is the find shortcut, on either modifier and either case", () => {
   const key = (init: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; key: string }>) => isFindShortcut({ metaKey: false, ctrlKey: false, altKey: false, key: "f", ...init });
@@ -19,14 +19,6 @@ test("the result label counts from one and says so when nothing matches or no ma
   assert.equal(findLabel(2, 3), "3/3");
   assert.equal(findLabel(-1, 0), "No matches");
   assert.equal(findLabel(-1, 5000), "5000 matches", "over the highlight limit the addon reports no active index");
-});
-
-test("jump to the bottom is offered only when the container is scrolled back by more than a few pixels", () => {
-  assert.equal(isScrolledUp({ scrollTop: 0, clientHeight: 300, scrollHeight: 300 }), false);
-  assert.equal(isScrolledUp({ scrollTop: 10, clientHeight: 300, scrollHeight: 300 }), false, "within the tolerance");
-  assert.equal(isScrolledUp({ scrollTop: 700, clientHeight: 300, scrollHeight: 1008 }), false);
-  assert.equal(isScrolledUp({ scrollTop: 400, clientHeight: 300, scrollHeight: 1008 }), true);
-  assert.equal(isScrolledUp({ scrollTop: 0, clientHeight: 300, scrollHeight: 2000 }), true);
 });
 
 /** A stand-in for SearchAddon: records the steps and lets a test emit what the addon would report. */

@@ -41,7 +41,15 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   tab switch or disconnect. Xterm fits the pane to the browser; once its grid settles, Herdr resizes
   the actual PTY. Wheel, touch and Page Up/Down go to Herdr, which owns scrollback and routes wheel
   events to alternate-screen or mouse-reporting apps when appropriate. This is one controller per
-  pane, not an independently sized view of the same PTY for every device.
+  pane, not an independently sized view of the same PTY for every device. Herdr 0.9.5 also locks the
+  PTY at the controller's size until it releases: while the web shows a tab (even unfocused), Herdr TUI
+  cannot resize that tab's panes; the release-on-blur design is parked in `/tmp/hv-sizing-draft.*`.
+  The fit addon subtracts only the `.xterm` element's own padding, so `XtermView` mounts xterm in a
+  padding-free inner box inside the padded clip box; a Herdview "Jump to bottom" button no longer
+  exists (wheel, touch and Page keys return to the live end, as in a real terminal). In a pane Herdr
+  reports as `pi`, the fullscreen renderer's "↓ Jump to latest message · Ctrl+End" indicator is a link
+  that sends Ctrl+End (Herdr's frames carry no mouse mode to forward); `terminal-pi-firefox.mjs`
+  runs Pi's real `TuiAltScreen` to prove the click in both modes.
 - **The snapshot mirror supports older and read-only hosts.** `mountTuiTerminal` paints xterm at
   the pane's real `cols`×`rows` (never resizes
   the pane), repainted from `pane.read format:"ansi"` (`source:"visible"`) in one write, polled
@@ -77,6 +85,7 @@ node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + 
 # /tmp/hv-real.*): start both yourself, then
 node test/ui/terminal-real-firefox.mjs "$out/operator" /tmp/hv-real.XXXXXX
 node test/ui/terminal-native-firefox.mjs "$out/build" /tmp/hv-real.XXXXXX "$HOME/.local/bin/herdr"
+node test/ui/terminal-pi-firefox.mjs "$out/build" /tmp/hv-real.XXXXXX "$HOME/.local/bin/herdr" "$(npm root -g)/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-tui/dist"
 ```
 
 For Catalog, run `./node_modules/.bin/vite preview --host 127.0.0.1 --outDir "$out/build"`, then

@@ -1,5 +1,5 @@
 // node test/ui/terminal-find-firefox.mjs <isolated build>
-// Checklist A13 (find in history) and A14 (jump to bottom) on the TUI mirror, phone viewport, read scope:
+// Find and normal scrolling on the TUI mirror, phone viewport, read scope:
 // the query only touches xterm's buffer — no RPC beyond the inventory reads, no input, focus or resize.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -97,7 +97,6 @@ try {
   // History (600): three matches down a long grid the page scrolls; each step brings its row into view.
   await page.textClick("History (600)");
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("line 120"), "history frame", 8000);
-  await page.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button while scrolled up", 4000);
   await page.textClick("Find in pane");
   await page.until((sel) => !!document.querySelector(sel), "find bar opens from the toolbar", 4000, BAR);
   await typeQuery(page, "needle");
@@ -115,19 +114,23 @@ try {
   await keyOn(page, INPUT, { key: "Escape", code: "Escape" });
   await page.until((sel) => !document.querySelector(sel), "Escape closes the bar", 4000, BAR);
 
-  // Jump to bottom: scroll back to the top, then the button returns to the latest line.
-  await page.eval((sel) => { const el = document.querySelector(sel).parentElement; el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); }, PAGE_SCROLLER);
-  await page.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button after scrolling up");
-  assert.equal(await page.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the mirror's jump button floats over the mirror");
-  await page.textClick("Jump to bottom");
-  await page.until((sel) => { const el = document.querySelector(sel).parentElement; return el.scrollHeight - el.scrollTop - el.clientHeight <= 8; }, "scrolled to the bottom", 4000, PAGE_SCROLLER);
-  await page.until(() => !document.querySelector('button[aria-label="Jump to bottom"]'), "jump button hides at the bottom", 4000);
+  // Normal scrolling still reaches the end; no floating Jump to bottom control in History.
+  const mirrorPoint = await page.eval((sel) => {
+    const el = document.querySelector(sel).parentElement;
+    el.scrollTop = 0;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, PAGE_SCROLLER);
+  await page.until((sel) => document.querySelector(sel).parentElement.scrollTop === 0, "at top of History", 4000, PAGE_SCROLLER);
+  assert.equal(await page.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
+  await page.wheel(mirrorPoint, 3000);
+  await page.until((sel) => { const el = document.querySelector(sel).parentElement; return el.scrollHeight - el.scrollTop - el.clientHeight <= 8; }, "wheel scrolled to the bottom", 4000, PAGE_SCROLLER);
   assert.equal(await page.eval(() => { const main = document.querySelector("main"); return main.scrollWidth <= main.clientWidth + 1; }), true, "no horizontal overflow of the pane");
 
   assert.deepEqual(page.err(), []);
 
   // hc live stream on a desktop viewport: the same bar searches xterm's own scrollback and the addon
-  // scrolls xterm's viewport to each match; "jump to bottom" returns to the live end.
+  // scrolls xterm's viewport to each match; normal scrolling returns to the live end.
   const desktop = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 800 });
   await desktop.until(() => !!document.querySelector('[role="treeitem"][data-id="hc:hc-fixture"] .ui-tvc__row'), "hc row in the explorer");
   await desktop.eval(() => document.querySelector('[role="treeitem"][data-id="hc:hc-fixture"] .ui-tvc__row').click());
@@ -148,15 +151,15 @@ try {
   // Only rows inside xterm's viewport get decoration elements; the other two matches are off-screen.
   await desktop.until(() => document.querySelectorAll(".xterm-decoration").length >= 1, "live match highlighted");
   // xterm 6 scrolls through its own scrollable element, so the proof is what the viewport shows.
-  const rowsText = () => document.querySelector(".xterm-rows")?.textContent ?? "";
   await desktop.until(() => document.querySelector(".xterm-rows")?.textContent.includes("needle line 10"), "live viewport scrolled back to the first match", 4000);
-  await desktop.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button on the live view");
-  assert.equal(await desktop.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the jump button floats over the mirror, never in its flow");
-  await desktop.textClick("Jump to bottom");
-  // The stream ends with CRLF, so the live end is the row "filler line 199" plus the empty prompt line.
-  await desktop.until(() => { const text = document.querySelector(".xterm-rows")?.textContent ?? ""; return text.includes("filler line 199") && !text.includes("needle line 10"); }, "live view back at the bottom", 4000);
-  await desktop.until(() => !document.querySelector('button[aria-label="Jump to bottom"]'), "live jump button hides");
-  // A jump may leave the active match anywhere, and the addon re-highlights ~200 ms after the scroll
+  assert.equal(await desktop.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
+  const livePoint = await desktop.eval(() => {
+    const r = document.querySelector(".xterm-screen").getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await desktop.wheel(livePoint, 5000);
+  await desktop.until(() => { const text = document.querySelector(".xterm-rows")?.textContent ?? ""; return text.includes("line 200") && !text.includes("needle line 10"); }, "wheel returned to the live end", 4000);
+  // The scroll can leave the active match anywhere, and the addon re-highlights ~200 ms after the scroll
   // bar's appearance changes the layout (which drops the active index), so wait for the label to hold
   // still for 600 ms, then check "next" relative to where the active match is (from the top if none).
   const settledLabel = async (p) => {
@@ -209,7 +212,7 @@ try {
     assert.deepEqual(backend.focuses, []);
   }
   assert.deepEqual(desktop.err(), []);
-  console.log(`Firefox ${browser.ver}: find in pane (Mod+F, refocus on a second Mod+F, count, Enter/Shift+Enter, case toggle, Esc, highlights) on the TUI viewport and a 120-line history with page-scroll reveal and jump to bottom, and on a hc live stream with xterm scrollback, reopened under the open bar; read scope, no writes`);
+  console.log(`Firefox ${browser.ver}: find in pane (Mod+F, refocus on a second Mod+F, count, Enter/Shift+Enter, case toggle, Esc, highlights) on the TUI viewport and a 120-line history with page-scroll reveal, and on a hc live stream with xterm scrollback, reopened under the open bar; wheel reaches the end without a floating button; read scope, no writes`);
 } finally {
   await browser?.close();
   bridge.close();

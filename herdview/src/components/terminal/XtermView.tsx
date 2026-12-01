@@ -2,7 +2,7 @@
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, Check, Copy, Keyboard, Search } from "lucide-react";
+import { Check, Copy, Keyboard, Search } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Button } from "@confluence/components/button/index";
 import { EmptyState } from "@confluence/components/empty-state/index";
@@ -34,7 +34,6 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const focusTerminal = useRef<(() => void) | null>(null);
-  const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
   const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; setDirect(on: boolean): void } | null>(null);
   // B11: what this pane has selected, and the copy that never leaves the page. The live pane has
   // no other copy affordance (its toolbar had Find and Keyboard only), so the selection is the button.
@@ -55,10 +54,11 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   const [findOpen, setFindOpen] = useState(false);
   const [findToken, setFindToken] = useState(0);
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
-  const [scrolledUp, setScrolledUp] = useState(false);
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const { backend, id, key } = terminal;
   const native = backend === "tui";
+  const piLatest = useRef(false);
+  piLatest.current = native && meta?.agentName?.toLowerCase() === "pi";
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const direct = inputModeAllowsDirect(asInputMode(inputMode));
   const directNow = useRef(direct);
@@ -120,15 +120,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
             setEnded(reason);
           }
         }, {
-          autoFocus: focusOnMount.current, interactive: directNow.current, onFocused,
+          autoFocus: focusOnMount.current, interactive: directNow.current, onFocused, piLatest: () => piLatest.current,
           onReady: () => { if (!cancelled) setLive(true); },
           onGrid: native ? (cols, rows) => { if (!cancelled) setGrid({ cols, rows }); } : undefined,
           onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); },
         });
-        const stopScroll = view.onScrollState(setScrolledUp);
-        dispose = () => { stopScroll(); view.dispose(); };
+        dispose = view.dispose;
         focusTerminal.current = view.focus;
-        liveTerminal.current = view;
         readingView.current = view;
         getSelection.current = view.getSelection;
         setFinder(view.find);
@@ -146,7 +144,6 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
       cancelled = true;
       unsubscribe();
       focusTerminal.current = null;
-      liveTerminal.current = null;
       readingView.current = null;
       getSelection.current = null;
       setFinder(null);
@@ -243,12 +240,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
 
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); focusTerminal.current?.(); }} />}
       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
-        <div ref={ref} data-testid={native ? "herdr-native-terminal" : undefined} className="h-full overflow-hidden px-1.5 py-1" />
-        {scrolledUp && (
-          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => liveTerminal.current?.scrollToBottom()}>
-            Jump to bottom
-          </Button>
-        )}
+        {/* The outer box carries the padding and only clips; xterm mounts in an inner box without
+         * padding. The fit addon subtracts only the `.xterm` element's own padding from its parent's
+         * size, so with the padding on the mount box the grid ran into the right and bottom padding
+         * (measured: 0.8 px and 0.2 px left of 6 px and 4 px) and was clipped there. */}
+        <div className="h-full overflow-hidden px-1.5 py-1">
+          <div ref={ref} data-testid={native ? "herdr-native-terminal" : undefined} className="h-full" />
+        </div>
         {ended && (
           <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-(--aui-border) bg-(--hv-page)/95 px-3 py-2 text-[12px] text-(--aui-muted)">
             <Badge tone="warning">stream ended</Badge>

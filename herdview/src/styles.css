@@ -164,10 +164,8 @@ body {
   animation: none;
 }
 
-/* "Jump to bottom" floats over the mirror's corner. The confluence button is `position: relative`
- * by its own rule, which outranks the utility class, so the float is this rule: in flow the button
- * sat under the mirror, overflowed a side-by-side panel and gave it a scrollbar. */
-.hv-term-body > .hv-jump-bottom {
+/* The snapshot mirror's Back to live control overlays History without shrinking the scroll area. */
+.hv-term-body > .hv-back-to-live {
   position: absolute;
   right: 0.75rem;
   bottom: 0.75rem;

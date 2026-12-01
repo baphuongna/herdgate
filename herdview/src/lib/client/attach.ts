@@ -24,6 +24,41 @@ function writeClipboard(text: string): Promise<void> {
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** Herdr's rendered frames do not include the app's mouse mode. In a known Pi pane, the
+ * rendered indicator and its advertised keyboard shortcut have the same action in Pi. */
+function linkPiLatest(term: Xterm, enabled: () => boolean, send: () => void) {
+  const label = "↓ Jump to latest message · Ctrl+End";
+  const range = (y: number) => {
+    const line = term.buffer.active.getLine(y - 1);
+    if (!line || !enabled()) return undefined;
+    // Pi overlays the label on a transcript row; there may be text or a scrollbar on either side.
+    const index = line.translateToString(true).indexOf(label);
+    if (index < 0) return undefined;
+    // UTF-16 offsets aren't grid columns (wide cells/emoji may precede the indicator).
+    const cell = (offset: number) => {
+      let text = 0;
+      for (let x = 0; x < term.cols; x++) {
+        const c = line.getCell(x);
+        if (!c?.getWidth()) continue;
+        text += c.getChars().length || 1;
+        if (text > offset) return x + 1;
+      }
+      return term.cols;
+    };
+    return { start: { x: cell(index), y }, end: { x: cell(index + label.length - 1), y } };
+  };
+  return term.registerLinkProvider({
+    provideLinks(y, callback) {
+      const hit = range(y);
+      callback(hit ? [{ range: hit, text: label, activate(event) {
+        if (event.button !== 0 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !range(y)) return;
+        event.preventDefault();
+        send();
+      } }] : undefined);
+    },
+  });
+}
+
 /**
  * A24: the wheel speed is a live per-device preference — the sheet changes it while a pane is open,
  * so the pane follows instead of waiting for a remount. Returns the unsubscribe.
@@ -202,6 +237,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   interactive: boolean;
   onData(item: InputItem): void;
   onPaste(text: string): void;
+  piLatest?(): boolean;
   onInputError?(message: string): void;
   onSelectionChange?(selected: boolean): void;
   onSelectionInvalidated?(): void;
@@ -249,6 +285,9 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   };
   fit();
   let interactive = options.interactive;
+  const piLink = linkPiLatest(term, () => options.piLatest?.() === true, () => {
+    options.onData({ kind: "text", text: "\x1b[1;5F" }); // Ctrl+End
+  });
   const data = term.onData((input) => {
     if (interactive) for (const item of decodeTerminalInput(input)) options.onData(item);
   });
@@ -365,6 +404,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       untap();
+      piLink.dispose();
       osc.dispose();
       stopCopy();
       unfollowWheel();
@@ -541,15 +581,13 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean } = {},
 ): {
   dispose(): void;
   focus(): void;
   find: TerminalFinder;
-  scrollToBottom(): void;
   /** B21: `direct` typing off when the device types on the input line; the pane stays readable. */
   setDirect(on: boolean): void;
-  onScrollState(listener: (scrolledUp: boolean) => void): () => void;
   /** A18/A19/A23/A27: put the preferences on the live view (no resize, no RPC). */
   applyReading(): void;
   /** A18: the pinch's new font size; a read-scope view never sends the resulting resize. */
@@ -626,8 +664,9 @@ export function mountXterm(
   let act = false;
   // B21: `direct` typing is off when the device types on the input line; the pane stays readable.
   let direct = options.interactive !== false;
-  let disposed = false;
   let controller: AttachController | undefined;
+  const piLink = native ? linkPiLatest(term, () => active && ready && session.canAct && options.piLatest?.() === true,
+    () => { controller?.input("\x1b[1;5F"); }) : undefined;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
   // the toolbar's copy button uses, so a refused write is reported and never retried.
@@ -758,40 +797,16 @@ export function mountXterm(
     },
     fontSize: () => term.options.fontSize ?? readFontSize(),
     element: () => term.element ?? container,
-    scrollToBottom() {
-      // xterm sets the row position at once but maps its scrollable element's position back to rows only
-      // after the DOM round trip, and from a position near the top that can land two rows short: look
-      // again on a timer and repeat until the last line shows (never after the pane is gone).
-      let attempts = 0;
-      const attempt = (): void => {
-        if (disposed) return;
-        term.scrollToBottom();
-        if (++attempts < 6) setTimeout(() => { if (term.buffer.active.viewportY < term.buffer.active.baseY) attempt(); }, 80);
-      };
-      attempt();
-    },
-    onScrollState(listener) {
-      // xterm's own viewport: scrolled back whenever the top of the viewport is above the last line.
-      // Wheel, scrollbar and the scrollable element's own round trips update ydisp without firing
-      // onScroll (xterm 6 suppresses it), so the element's scroll event is watched as well.
-      const report = (): void => listener(term.buffer.active.viewportY < term.buffer.active.baseY);
-      const scroll = term.onScroll(report);
-      const resize = term.onResize(report);
-      const scroller = container.querySelector(".xterm-scrollable-element");
-      scroller?.addEventListener("scroll", report, { passive: true });
-      report();
-      return () => { scroll.dispose(); resize.dispose(); scroller?.removeEventListener("scroll", report); };
-    },
     getSelection: () => term.getSelection(),
     dispose() {
       active = false;
-      disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       clearTimeout(resizeTimer);
       unsubscribe();
       observer.disconnect();
       untap();
       undrag();
+      piLink?.dispose();
       container.removeEventListener("wheel", onWheel, true);
       container.removeEventListener("keydown", onPageKey, true);
       container.removeEventListener("paste", onPaste, true);

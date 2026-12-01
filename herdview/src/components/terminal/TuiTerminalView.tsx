@@ -1,4 +1,4 @@
-/* tui: the pane's own screen on xterm.js as a mirror of Herdr (no live stream in 0.9.5), with find and jump to bottom. */
+/* Herdr's own screen on xterm.js: the snapshot mirror, or the native stream's grid. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
-import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
+import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, historyLinesFor, shouldFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
@@ -92,7 +92,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [findOpen, setFindOpen] = useState(false);
   const [findToken, setFindToken] = useState(0);
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
-  const [scrolledUp, setScrolledUp] = useState(false);
   const [folded, setFolded] = useState(false);
   const reading = useReadingOptions();
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
@@ -105,6 +104,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
   interactiveRef.current = interactive;
+  const piLatest = useRef(false);
+  piLatest.current = canAct && mode === "viewport" && meta?.agentName?.toLowerCase() === "pi";
   const blocked = terminal.status?.state === "blocked";
   // B05: the toolbar's Keyboard button opens whatever takes the keys in this device's mode — the
   // mirror in `direct`, the composer's draft when the device types on the input line. Opening the
@@ -154,6 +155,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         cols: grid.cols, rows: grid.rows, interactive: false,
         onData: take,
         onPaste: (text) => take({ kind: "paste", text }),
+        piLatest: () => session.canAct && piLatest.current,
         onInputError: setInputError,
         onSelectionChange: (selected) => {
           if (selected) {
@@ -330,20 +332,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
-  // The page scrolls the mirror's rows; "jump to the bottom" (A14) is offered only while scrolled back.
-  // xterm renders a frame after the write callback, so watch the sizes rather than the write itself.
-  useEffect(() => {
-    const el = scroller.current;
-    const content = el?.firstElementChild;
-    if (!el || !content) return;
-    const sync = (): void => setScrolledUp(isScrolledUp(el));
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    observer.observe(content);
-    sync();
-    return () => observer.disconnect();
-  }, [mounted]);
-
   const copyOutput = async (): Promise<void> => {
     const selected = term.current?.getSelection();
     if ((selection !== "none" || copySelection.current !== "none") && !selected) {
@@ -408,7 +396,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       )}
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); term.current?.focus(); }} />}
       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
-        <div ref={scroller} className="hv-term-scroll h-full overflow-auto" onScroll={(event) => setScrolledUp(isScrolledUp(event.currentTarget))}
+        <div ref={scroller} className="hv-term-scroll h-full overflow-auto"
           onWheelCapture={(event) => {
             if (event.ctrlKey || event.metaKey || !event.deltaY) return;
             // Let the browser scroll the mirror, not xterm's private (and replaced each poll) buffer.
@@ -422,12 +410,9 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
           {/* Only the live view is fitted; History is allowed to grow into the native scroll box. */}
           <div ref={ref} className={folded ? "hv-tui-terminal hv-s2-fold min-h-full px-1.5 py-1" : fit && mode === "viewport" ? "hv-tui-terminal h-full px-1.5 py-1" : "hv-tui-terminal min-h-full px-1.5 py-1"} aria-label="Herdr pane terminal" />
         </div>
-        {(browsing || scrolledUp) && (
-          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label={browsing ? "Back to live" : "Jump to bottom"} onClick={() => {
-            if (browsing) changeMode("viewport");
-            else scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-          }}>
-            {browsing ? "Back to live" : "Jump to bottom"}
+        {browsing && (
+          <Button size="sm" variant="secondary" className="hv-back-to-live shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Back to live" onClick={() => changeMode("viewport")}>
+            Back to live
           </Button>
         )}
       </div>

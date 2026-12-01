@@ -121,6 +121,7 @@ export async function firefox() {
       };
       /** A real pointer hover at a viewport point. */
       const hover = (at) => pointer([point(at.x, at.y, 0)]);
+      const clickAt = (at) => pointer([point(at.x, at.y, 0), { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
       const wheel = ({ x, y }, deltaY) => command("input.performActions", {
         context, actions: [{ type: "wheel", id: "hv-wheel", actions: [
           { type: "scroll", origin: "viewport", x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, duration: 0 },
@@ -129,7 +130,7 @@ export async function firefox() {
       const key = (value) => command("input.performActions", {
         context, actions: [{ type: "key", id: "hv-key", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }],
       });
-      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, wheel, key,
+      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key,
         /** A PNG of the viewport, as a Buffer. */
         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
         err: () => errors.filter((error) => error.source?.context === context).map((error) => error.text),

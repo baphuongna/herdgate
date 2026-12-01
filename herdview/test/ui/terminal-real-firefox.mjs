@@ -179,7 +179,7 @@ try {
     for (const data of line) input.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
   });
   await p.until(() => [...document.querySelectorAll(".xterm-rows")].some((el) => el.textContent.includes("ISOLATED_HC_OK")), "hc typed line, Enter and streamed output", 8000);
-  // Jump to bottom (A14) on the real stream: 150 lines of scrollback, scroll xterm back, jump, the end shows again.
+  // Real hc stream: scroll back through 150 lines and return to the end using xterm's own keys.
   await p.eval(() => {
     const input = document.querySelector(".xterm-helper-textarea");
     input.focus();
@@ -195,10 +195,13 @@ try {
     await press("PageUp", 33, { shiftKey: true });
     await new Promise((r) => setTimeout(r, 300));
   }
-  await p.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button while scrolled back on the real stream", 4000);
   assert.equal(await showsEnd(), false, "the viewport is away from the end");
-  await p.textClick("Jump to bottom");
-  await p.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.trim() === "150") && !document.querySelector('button[aria-label="Jump to bottom"]'), "jump to bottom returned to the live end", 4000);
+  assert.equal(await p.eval(() => !!document.querySelector('button[aria-label="Jump to bottom"]')), false);
+  for (let pages = 0; pages < 4 && !(await showsEnd()); pages++) {
+    await press("PageDown", 34, { shiftKey: true });
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.equal(await showsEnd(), true, "Shift+PageDown returned to the live end");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, jump to bottom on 150 real scrollback lines`);
+  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, xterm scroll keys on 150 real scrollback lines`);
 } finally { await browser?.close(); bridge.close(); }

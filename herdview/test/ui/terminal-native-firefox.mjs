@@ -33,6 +33,17 @@ try {
   await page.eval((label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].find((el) => el.textContent.includes(label)).closest('.ui-tvc__row').click(), label);
   const pane = (id) => `[data-testid="s5-tab-pane"][data-pane="${id}"]`;
   await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 2 && /Live/.test(document.querySelector('[data-testid="s5-tab-toolbar"]').textContent), "native pane controls open", 8000);
+  // The grid must sit inside the pane's own padding on every side. The fit addon subtracts only the
+  // `.xterm` element's padding, so with the padding on the mount box the right and bottom padding
+  // were consumed (0.8 px and 0.2 px left) and the last column and row looked cut off.
+  const padding = (box) => page.eval((box) => {
+    const outer = document.querySelector(box).getBoundingClientRect();
+    const screen = document.querySelector(`${box} .xterm-screen`).getBoundingClientRect();
+    return [screen.left - outer.left, screen.top - outer.top, outer.right - screen.right, outer.bottom - screen.bottom];
+  }, box);
+  for (const id of [left, right]) {
+    assert.ok((await padding(pane(id))).every((px, side) => px >= [5, 3, 5, 3][side]), `padding around ${id}: ${await padding(pane(id))}`);
+  }
   const command = (id, text) => api.request("pane.send_input", { pane_id: id, text, keys: ["Enter"] });
   const size = async (id, stamp) => {
     await command(id, `printf '${stamp} '; stty size`);
@@ -100,6 +111,7 @@ try {
   await page.viewport({ width: 390, height: 740 });
   const mobile = '[data-testid="herdr-native-terminal"]';
   await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 1 && !document.querySelector('[data-testid="s5-tab-layout"]'), "phone keeps one native pane", 8000);
+  assert.ok((await padding('.hv-term-body')).every((px, side) => px >= [5, 3, 5, 3][side]), `padding on the phone: ${await padding('.hv-term-body')}`);
   await page.until(screen, "the native controller reopened on the phone-sized pane", 8000, mobile, "NATIVE_160");
   const touch = await page.eval((sel) => { const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect(); return { x: r.left + 32, y: r.top + 80 }; }, mobile);
   await page.drag(touch, { x: touch.x, y: touch.y + 200 }, { steps: 35, type: "touch" });
