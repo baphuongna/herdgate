@@ -12,6 +12,9 @@
 //   (f) fix-r2: in a split view a chip fills the docked pane's draft and never touches the other
 //       pane's composer — no caret read or move on it, and 0 send RPCs
 //
+// UX3 moved the chips, the peek and the manifests into the sheet the collapsed row opens, so the
+// dock's operations open it first (`openDock`) — the behaviour each step asserts is unchanged.
+//
 // Nothing here writes to a real session: both backends are `test/helpers.ts` fakes behind
 // `adapter/core.ts`, the same shape every other Firefox check uses.
 import assert from "node:assert/strict";
@@ -87,6 +90,21 @@ const startClosed = async (page) => {
   });
   await new Promise((r) => setTimeout(r, 200));
 };
+
+/** UX3: open the dock's sheet — a press on the collapsed row — and wait for its dialog. */
+const openDock = async (page) => {
+  if (await page.eval(() => !!document.querySelector('[data-testid="s7-sheet"]'))) return;
+  await page.click(".hv-s7-collapsed");
+  await page.until(() => !!document.querySelector('[data-testid="s7-sheet"]'), "the dock's sheet opens", 6000);
+  // Let the entrance animation finish before anything measures the sheet's rows.
+  await new Promise((r) => setTimeout(r, 350));
+};
+
+/** UX3: close it the way a person does with Esc — the dialog's own `cancel` event. */
+const closeDock = async (page) => {
+  await page.eval(() => document.querySelector('[data-testid="s7-sheet"]')?.dispatchEvent(new Event("cancel", { cancelable: true })));
+  await page.until(() => !document.querySelector('[data-testid="s7-sheet"]'), "the dock's sheet closes", 6000);
+};
 const WRITE_RPC = /^(?:pane\.(?:send_|resize|focus|close|rename|split|move|swap|zoom)|agent\.prompt|agent\.start|terminal\.(?:send|keys|run|kill|label|rm)|doc\.set|workspace\.|tab\.|layout\.(?:apply|set_split_ratio)|worktree\.)/;
 
 /** One isolated bridge + page, on the scope and snapshot the caller asks for. */
@@ -99,7 +117,7 @@ async function open(browser, scope, focusedPaneId) {
   await once(bridge.server, "listening");
   const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 900 });
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("output of"), "the pane's mirror", 10_000, ".hv-tui-terminal");
-  await page.until(() => !!document.querySelector('[data-testid="s7-quick-replies"]'), "the chat dock is mounted", 6000);
+  await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the chat dock's collapsed row is mounted", 6000);
   return { tui, hc, bridge, page };
 }
 
@@ -127,6 +145,7 @@ try {
     assert.equal(sends(tui), 0, "nothing was sent before the interaction");
     await page.textClick("Prompt bar");
     await page.until(() => [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
+    await openDock(page);
     const draft = () => page.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? null);
     assert.equal(await draft(), "");
     await page.textClick("continue", ".hv-s7-chip");
@@ -229,6 +248,7 @@ try {
   // ================= (e) (a-readonly): a read connection on the pane with no reported status =================
   {
     const { tui, hc, bridge, page } = await open(browser, "read", "quiet");
+    await openDock(page);
 
     step("no status, no badge");
     assert.equal(await page.eval((sel) => !!document.querySelector(sel), '[data-testid="s7-outcome"]'), false,
@@ -242,6 +262,7 @@ try {
     await page.until(() => document.body.innerText.includes("Read-only session"), "the read-only notice", 6000);
     assert.equal(await page.eval(() => !![...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "Send")), false,
       "a read connection has no Send button before there is a draft");
+    await openDock(page);
     await page.textClick("continue", ".hv-s7-chip");
     // The dock wrote the draft: the composer now shows it, read-only, and Send is still refused.
     await page.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the draft reaches the composer", 6000);
@@ -307,8 +328,14 @@ try {
     assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
       "the split pane's field holds focus with its own caret");
 
+    await openDock(page);
     await page.textClick("continue", ".hv-s7-chip");
     await page.textClick("explain", ".hv-s7-chip");
+    // The sheet is modal now, so the focus lives inside it while it is open; what must not change is
+    // the split pane's own text and caret — the chip never read or moved them.
+    assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: false },
+      "the split pane's caret is where its reader left it, not moved by the chip");
+    await closeDock(page);
     // The docked pane's own bar is still closed: its draft is read by opening it after the fact.
     await page.textClick("Prompt bar");
     await page.until(() => {
@@ -322,8 +349,7 @@ try {
     });
     assert.deepEqual(await drafts(), { docked: "continue explain", split: "abcdef" },
       "the chips appended to the docked pane's draft; the split pane's draft never changed");
-    assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
-      "and the split pane's caret is where its reader left it, not moved by the chip");
+    assert.equal((await splitField()).caret, 2, "the split pane's caret is still 2, not moved by the chip");
     assert.equal(sends(tui), 0, "no chip sent anything");
     assert.deepEqual(writesTo([tui, hc]), [], "the split page wrote nothing to a backend");
     assert.deepEqual(page.err(), []);
