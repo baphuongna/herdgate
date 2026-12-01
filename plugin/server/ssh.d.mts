@@ -1,5 +1,13 @@
 import type { ChildProcess } from "node:child_process";
 
+/** A stream budget for bridged frames, as `src/protocol/envelope.ts` `SshStreamLimits` sends it. */
+export interface SshStreamLimitsInput {
+  msgPerS: number;
+  msgBurst: number;
+  bytesPerS: number;
+  burstBytes: number;
+}
+
 export interface SshBridgeOptions {
   send(device: string, payload: Record<string, unknown>): void;
   scopeOf(device: string): "read" | "act" | null;
@@ -13,14 +21,24 @@ export interface SshBridgeOptions {
   mobileTuiAdapter?: { device: string; script: string; scope?: "read" | "act" } | null;
   trustedReadCore?: string | null;
   spawnImpl?: (bin: string, args: string[], opts: { stdio: ("pipe" | null)[]; shell: boolean; windowsHide?: boolean; env?: NodeJS.ProcessEnv }) => ChildProcess;
+  /** The stream budget to start with (`LEGACY_SSH_LIMITS` when absent); `setLimits` replaces it after the gate's hello. */
+  limits?: SshStreamLimitsInput | null;
+  /** Base64 chars of waiting frames above which the host stops reading its children, until a quarter is left. */
+  queuePauseChars?: number;
 }
 
 export interface SshBridge {
   handle(device: string, payload: unknown): boolean;
   dropDevice(device: string): void;
   closeAll(): void;
+  /** Pace inside a gate's published budget (agent `hello` → `limits.ssh`), at nine tenths of it. False when the value is not a budget. */
+  setLimits(limits: unknown): boolean;
+  /** The budget in force. */
+  readonly limits: SshStreamLimitsInput;
 }
 
+export const LEGACY_SSH_LIMITS: Readonly<SshStreamLimitsInput>;
+export function sshStreamLimits(value: unknown): SshStreamLimitsInput | null;
 export const READ_METHODS: Set<string>;
 export function translateBootstrap(cmd: string): string | null;
 export function createSshBridge(options: SshBridgeOptions): SshBridge;

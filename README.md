@@ -235,6 +235,13 @@ ssh -p 2222 d_xxxxxxxx@your-gate        # password = the device key shown once a
 - Herdgate only starts supported Core exec commands or fixed Herdr bridge commands. It does not offer
   a generic SSH shell, SFTP or SSH port forwarding.
 - Real Core mode requires `herdr-core` (`hc`); the TUI adapter does not.
+- **Stream frames are budgeted by bytes.** What a bridged session outputs (`herdr --remote`, Core, the Mobile
+  adapter) rides the publisher's socket as `ssh.data` chunks; the gate budgets those by bytes (16 MiB/s, 64 MiB in
+  one burst) and by a generous message count, not out of the small per-message budget of `view` replies, and names
+  the budget in its agent `hello`. The publisher paces inside it (one queue per host, each channel in order, small
+  frames of other channels first) and starts inside the older per-message contract until a gate says otherwise.
+  Before the fix one 10 MiB image closed the whole publisher (`1008 rate`) and every remote session with it.
+  Spec: [docs/specs/2026-12-01-ssh-stream-rate.md](docs/specs/2026-12-01-ssh-stream-rate.md).
 
 **Note:** ssh2 1.17.0 has a malformed `server-sig-algs` EXT_INFO (a missing comma garbles the
 algorithm list) that makes real OpenSSH clients silently abandon publickey auth right after

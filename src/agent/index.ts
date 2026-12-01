@@ -6,7 +6,7 @@
  */
 
 import { encode } from "../protocol/envelope.ts";
-import type { AgentToCloud, CloudToAgent, DeviceView } from "../protocol/agent.ts";
+import type { AgentToCloud, CloudHelloAgent, CloudToAgent, DeviceView } from "../protocol/agent.ts";
 import { type AgentAdapter, type PairAsk } from "./adapter.ts";
 import WebSocket from "ws";
 
@@ -31,6 +31,7 @@ export class HerdGateAgent {
   #stop = false;
   #attempt = 0;
   #devices: DeviceView[] = [];
+  #limits: CloudHelloAgent["limits"] = undefined;
   #firstHello!: () => void;
   /** Resolves after the cloud's first `hello`; rejects on stop before that. */
   readonly firstHello: Promise<void>;
@@ -91,6 +92,11 @@ export class HerdGateAgent {
     return this.#devices.find((d) => d.id === device)?.scope ?? null;
   }
 
+  /** The gate's last `hello`'s budgets; `ssh` is what a bridged host may put on this socket (absent on an older gate). */
+  get limits(): CloudHelloAgent["limits"] {
+    return this.#limits;
+  }
+
   #send(msg: AgentToCloud): void {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(encode(msg as unknown as Record<string, unknown>));
   }
@@ -119,8 +125,10 @@ export class HerdGateAgent {
         helloed = true;
         this.#attempt = 0;
         this.#devices = m.devices ?? [];
+        this.#limits = m.limits ?? undefined;
         this.#log(`cloud hello: room ${m.roomId} (${m.roomName}), ${this.#devices.length} device(s)`);
         this.#o.adapter.onDevices(this.#devices);
+        this.#o.adapter.onCloudHello?.(m);
         this.#firstHello();
         return;
       }

@@ -49,6 +49,8 @@ const agent = new HerdGateAgent({
   adapter: {
     info: () => ({ name, version: "tui-core-pilot", capabilities: [controller ? "interactive" : "read-only"] }),
     onPairAsk: () => false,
+    // A gate that names its stream budget: the bridge paces inside it (LEGACY_SSH_LIMITS until then).
+    onCloudHello: (hello) => { if (bridge.setLimits(hello.limits?.ssh)) log(`ssh: stream budget ${bridge.limits.msgPerS}/s (${bridge.limits.msgBurst} burst)`); },
     onDevices: (devices) => {
       const next = new Set(devices.filter((d) => allows(d.id, d.scope)).map((d) => d.id));
       for (const id of allowedDevices) if (!next.has(id)) bridge.dropDevice(id);
