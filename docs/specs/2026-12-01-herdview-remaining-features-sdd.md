@@ -91,8 +91,7 @@ Tài khoản/relay/Portal (H01–H10 trừ phần Gate thay thế), files/diff/P
 | Lát cắt | Unit | Firefox fixture | Fixture thật (`/tmp/hv-real.*`) | Máy thật | Build web/operator |
 |---|---|---|---|---|---|
 | S1 (xong) | 137/137 | find, roster, workbench, terminal-input, cloud | `terminal-real-firefox.mjs` pass | chưa | pass |
-| S2–S6, S8 (xong 01/12 03:50, §7) | 284/284 trên `aceffe81` | 12/12: s2-reading, s3-input, s4-agents, s5-workbench, s6-machines, s8-shell, roster, workbench, terminal-input, terminal-find, cloud (+ catalog qua `vite preview`) | pass trên cùng build | **chưa** (B06 IME Safari/Gboard; A05/A17/A18/A23) | pass (operator: không SW, không `shell.json`) |
-| S7 | chưa xếp | — | — | — | — |
+| S2–S8 (xong 01/12 03:50, §7) + S7a (07:45) | 311/311 trên `941e8ea6` | 13/13: s2-reading, s3-input, s4-agents, s5-workbench, s6-machines, s7-chat, s8-shell, roster, workbench, terminal-input, terminal-find, cloud (+ catalog qua `vite preview`) | pass trên cùng build | **chưa** (B06 IME Safari/Gboard; A05/A17/A18/A23; F34 mic) | pass (operator: không SW, không `shell.json`) |
 
 ## 5. Những gì lượt này không chứng minh
 
@@ -125,10 +124,17 @@ Bằng chứng chung trên build tích hợp (`/tmp/hv-int3-build-last`): typech
 | S5b workbench | C07–C09, C11, C14–C17, C20, C22, D13, D14, D15, E17 | C12 (overflow dải tab), C13 (kéo/preview), C21 (sang workspace khác), D02 (sắp trong thẻ) | C04/C05 (`fs.*`), C18 (`session.history`), D03/D05/D16/D17 (chưa xếp) | `s5-workbench` 5/5; allow-list operator mở **chỉ** layout/rename/move/close/tab/`pane.*`/`set_split_ratio`; `worktree.*`, `machine.exec` bị từ chối (có test) |
 | S6b máy | E01, E02, E03, B18, E09, D07, E11, E13, E15 | — | E05/E08/E10 (không có RPC discovery/stat), E06 (`hc machine.add` = act, cần người vận hành), A22 (thuộc S2) | `s6-machines` Firefox + 19 unit; đếm RPC in-memory, opt-in `HERDVIEW_RPC_COUNT=1`, timer `unref`; `protocol/hv.ts`/`core.ts`/`server/` không đổi |
 | S8b vỏ | I01, I02, I03, I06, I08, D08, D10, D11, D12, G12 | I04 (en/vi; ja/ko/zh), I05 (import bảng màu), I07 (sync đa thiết bị), I13 (Brotli phía server), D04 (kéo divider) | F30 push (cần VAPID + server), E04 LAN (Gate là đường duy nhất), H05 (Gate không phát thiết bị lạ) | `s8-shell` ×8 sạch; bug thật đã sửa: `caches.open().name === undefined` làm SW xoá cache vừa cài; 3 race popstate; inline script bị CSP chặn (đã bỏ); SettingsView tách chunk lazy |
-| S7 chat | — | — | 30 hàng, chưa xếp — discovery schema trước (§6.2) | — |
+| S7a chat shell (xong 01/12 07:45, `941e8ea6`) | F19 | F34 (mic máy thật), A03 (chưa có chat), F39 (chỉ badge từ `Status`/`turn`; menu `/` không có nguồn), F27 (`server.agent_manifests`; cài thật không có RPC) | 21 hàng blocked theo discovery `/tmp/hv-s7-discovery/report.md` (không có transcript/approval/question/plan/usage/context/model/effort ở Herdr 0.9.5 lẫn hc 0.1.21); S7b (`file.read`/`terminal.put`/`templates.list`) chờ người vận hành | `s7-chat` Firefox: chip chèn draft với **0** `send`; không có nút mic khi không có `SpeechRecognition`; peek 0 resize/focus/input; `server.reload_agent_manifests` bị bridge/operator từ chối (test) |
+| S7 (phần còn lại) | — | — | 21 hàng blocked, 4 hàng S7b chờ quyết định | — |
 | S9 | — | — | 7 hàng chờ upstream | — |
 
 Không chứng minh trong lượt này: mọi thứ trên **máy thật**; ca SW "deploy mới → Update ready" và `beforeinstallprompt` (harness không phát); A16 mouse-report; deploy public (chưa làm, cần cho phép mới).
+
+### 7.1 S7 — kết quả discovery (01/12 06:51, worker chỉ đọc; báo cáo `/tmp/hv-s7-discovery/report.md`, `matrix.json`)
+
+- Schema sống trùng khít ảnh chụp: Herdr 0.9.5 `herdr api schema --json` sha256 `9e2af207…` (102 method, 26 event), hc 0.1.21 `b26260b2…` (32 method). Grep `transcript|approval|todo|usage|quota|cost|effort|model|memory|goal` = **0** trong cả hai; hc `Status{state,kind,msg,progress}` có `kind` = permission/question/auth nhưng không có options/id; tui `agent.read` là đọc màn hình (`ReadSource`), không phải transcript.
+- **30 hàng = 2 có nguồn · 7 một phần · 21 blocked.** Ovis lấy dữ liệu S7 từ ngoài Herdr (transcript file riêng, hook approval riêng, store quota của tool, đọc màn hình input) — không có ở Herdview theo U06.
+- Đã apply **S7a** (5 hàng, 1 RPC đọc `server.agent_manifests` đi đủ chuỗi). **S7b** chờ quyết định người vận hành (§6.4): `file.read` đọc mọi đường dẫn trên host; `terminal.put` ghi byte vào PTY (act); `templates.list`. 21 hàng cần RPC upstream: `agent.session.read`, `approval.list/settle`, `question.current/answer`, `plan.get`, `usage.get`/`context.get`, `agents.catalog`, `suggestion.current`, `artifact.list`, `btw.open`.
 
 ## Phụ lục A — 139 hàng còn thiếu trong phạm vi, gán lát (tự sinh từ checklist; script kiểm 139/139 + 5 "Có")
 
