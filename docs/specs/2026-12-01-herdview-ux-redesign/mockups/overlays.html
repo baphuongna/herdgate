@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herdview UX redesign, overlay endpoints at 390 and 1440</title>
+<meta name="description" content="Static mockup of the four overlay endpoints: the settings sheet, the command sheet, the palette and the peek, drawn at phone width and desktop width over the same pane.">
+<style>
+/* Hallmark · v2.0.0 · static mockup, app scope · shape: app screen · idea: "every overlay is an endpoint: it names where you were, it closes back into it" · vibe: instrument panel, quiet chrome · paper: dark cool graphite · display: kept project face (Inter) · accent: amber a person, cool an instrument · posture: restrained · modes: light+dark · pre-emit critique: P5 H4 E5 S5 R4 V4 · weakest: R, four overlays on one page is the most a reviewer can hold; the sheets share one head recipe on purpose */
+/* Hallmark · waived 58 · the mockup prints every overlay's copy at once so a reviewer can read the system without opening four panels; a live screen shows one overlay */
+/* Hallmark · answered F15 · one primary recipe, one container cap, one radius per level */
+/* Hallmark · answered F16 · selection, caret and scrollbar are themed below */
+:root {
+  color-scheme: dark;
+  --ux-paper: oklch(17% 0.008 250);
+  --ux-paper-2: oklch(21% 0.009 250);
+  --ux-paper-3: oklch(13.5% 0.007 250);
+  --ux-ink: oklch(95% 0.005 250);
+  --ux-ink-2: oklch(83% 0.008 250);
+  --ux-muted: oklch(71% 0.01 250);
+  --ux-rule: oklch(31% 0.01 250);
+  --ux-rule-2: oklch(42% 0.012 250);
+  --ux-signal: oklch(82% 0.15 80);
+  --ux-signal-ink: oklch(18% 0.04 75);
+  --ux-signal-soft: oklch(29% 0.05 80);
+  --ux-signal-on: oklch(89% 0.13 82);
+  --ux-instrument: oklch(77% 0.12 245);
+  --ux-instrument-soft: oklch(29% 0.05 245);
+  --ux-bad: oklch(70% 0.17 25);
+  --ux-focus: oklch(82% 0.15 80);
+  --ux-scrim: oklch(10% 0.01 250 / 0.6);
+  --ux-shadow-modal: 0 16px 32px oklch(10% 0.01 250 / 0.45);
+  --ux-font: "Inter", system-ui, sans-serif;
+  --ux-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ux-radius: 8px;
+  --ux-radius-sm: 6px;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px;
+  --space-md: 16px; --space-lg: 24px; --space-xl: 40px;
+  --text-micro: 10.5px; --text-label: 11.5px; --text-sm: 12.5px; --text-md: 13px; --text-lg: 15px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+html[data-mode="light"] {
+  color-scheme: light;
+  --ux-paper: oklch(97.5% 0.006 90);
+  --ux-paper-2: oklch(94% 0.008 90);
+  --ux-paper-3: oklch(99% 0.004 90);
+  --ux-ink: oklch(20% 0.012 250);
+  --ux-ink-2: oklch(32% 0.012 250);
+  --ux-muted: oklch(46% 0.012 250);
+  --ux-rule: oklch(86% 0.008 250);
+  --ux-rule-2: oklch(74% 0.01 250);
+  --ux-signal: oklch(49% 0.145 70);
+  --ux-signal-ink: oklch(98% 0.005 90);
+  --ux-signal-soft: oklch(93% 0.04 80);
+  --ux-signal-on: oklch(37% 0.125 70);
+  --ux-instrument: oklch(45% 0.13 245);
+  --ux-instrument-soft: oklch(93% 0.03 245);
+  --ux-bad: oklch(50% 0.18 25);
+  --ux-focus: oklch(49% 0.145 70);
+  --ux-scrim: oklch(45% 0.02 250 / 0.35);
+  --ux-shadow-modal: 0 16px 32px oklch(40% 0.02 250 / 0.2);
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--ux-paper); color: var(--ux-ink); font-family: var(--ux-font);
+  font-size: var(--text-md); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--ux-signal-soft); color: var(--ux-ink); }
+:focus-visible { outline: 2px solid var(--ux-focus); outline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:active { transform: translateY(1px); }
+.list li[role="option"]:active { background: var(--ux-paper-2); }
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+svg { flex: none; }
+
+.page { max-width: 1360px; margin: 0 auto; padding: var(--space-lg) var(--space-md) var(--space-xl); }
+.page > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-md);
+  padding-bottom: var(--space-sm); border-bottom: 1px solid var(--ux-rule); }
+.page > header h1 { font-size: var(--text-lg); }
+.page > header p { max-width: 66ch; color: var(--ux-muted); font-size: var(--text-label); }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); margin-top: var(--space-lg); }
+@media (min-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+figure { margin: 0; min-width: 0; }
+figcaption { margin-top: var(--space-xs); color: var(--ux-muted); font-size: var(--text-label); }
+figcaption b { color: var(--ux-ink-2); font-weight: 600; }
+
+/* The stage is the pane behind the overlay: the same rect in every frame, so the reviewer can see
+   that nothing behind it moves. */
+.stage { position: relative; height: 560px; overflow: hidden; border: 1px solid var(--ux-rule);
+  border-radius: var(--ux-radius); background: var(--ux-paper); }
+.stage.phone { max-width: 390px; height: 640px; }
+.behind { position: absolute; inset: 0; display: grid; grid-template-rows: 34px 1fr 32px; }
+.behind .bar { display: flex; align-items: center; gap: var(--space-xs); padding: 0 var(--space-sm);
+  background: var(--ux-paper-2); border-bottom: 1px solid var(--ux-rule); font-size: var(--text-label); color: var(--ux-muted); }
+.behind .bar b { color: var(--ux-ink); font-weight: 600; }
+.behind .well { padding: var(--space-sm); background: var(--ux-paper-3); font-family: var(--ux-mono);
+  font-size: var(--text-sm); line-height: 1.5; color: var(--ux-ink-2); overflow: hidden; }
+.behind .well .a { color: var(--ux-muted); }
+.behind .well .y { color: var(--ux-signal); }
+.behind .foot { display: flex; align-items: center; gap: var(--space-2xs); padding: 0 var(--space-sm);
+  background: var(--ux-paper-2); border-top: 1px solid var(--ux-rule); font-size: var(--text-micro); color: var(--ux-muted); }
+.scrim { position: absolute; inset: 0; background: var(--ux-scrim); }
+
+/* endpoints */
+.layer { position: absolute; inset: 0; display: grid; padding: var(--space-sm); z-index: var(--z-modal); }
+.layer.sheet { place-items: end stretch; }
+.layer.dialog { place-items: center; }
+.layer.palette { place-items: start center; padding-top: var(--space-lg); }
+.sheet-panel { width: 100%; max-height: 78%; display: flex; flex-direction: column;
+  background: var(--ux-paper); border-radius: var(--ux-radius) var(--ux-radius) 0 0;
+  box-shadow: var(--ux-shadow-modal), 0 0 0 1px var(--ux-rule-2); overflow: hidden; }
+.dialog-panel { width: min(560px, 100%); max-height: 82%; display: flex; flex-direction: column;
+  background: var(--ux-paper); border-radius: var(--ux-radius);
+  box-shadow: var(--ux-shadow-modal), 0 0 0 1px var(--ux-rule-2); overflow: hidden; }
+.palette-panel { width: min(520px, 100%); background: var(--ux-paper); border-radius: var(--ux-radius);
+  box-shadow: var(--ux-shadow-modal), 0 0 0 1px var(--ux-rule-2); overflow: hidden; }
+.grabber { width: 36px; height: 4px; border-radius: 2px; background: var(--ux-rule-2); margin: var(--space-xs) auto var(--space-2xs); }
+.head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--ux-rule); }
+.head h2 { font-size: var(--text-md); }
+.head .where { font-size: var(--text-micro); color: var(--ux-muted); }
+.head .close { margin-left: auto; display: inline-grid; place-items: center; width: 32px; height: 32px;
+  border-radius: var(--ux-radius-sm); color: var(--ux-muted); }
+.head .close:hover { background: var(--ux-paper-2); color: var(--ux-ink); }
+.body { padding: var(--space-sm); overflow: auto; display: flex; flex-direction: column; gap: var(--space-sm); }
+.field { display: grid; gap: var(--space-2xs); }
+.field > label { font-size: var(--text-label); color: var(--ux-ink-2); }
+.field .help { font-size: var(--text-micro); color: var(--ux-muted); min-height: 1lh; }
+.seg { display: inline-flex; gap: var(--space-3xs); padding: var(--space-3xs); border: 1px solid var(--ux-rule); border-radius: var(--ux-radius-sm); }
+.seg button { min-height: 26px; padding: 0 var(--space-sm); border-radius: 4px; font-size: var(--text-label); color: var(--ux-muted); }
+.seg button[aria-pressed="true"] { background: var(--ux-signal); color: var(--ux-signal-ink); }
+.input { height: 32px; padding: 0 var(--space-xs); border: 1px solid var(--ux-rule-2); border-radius: var(--ux-radius-sm);
+  background: var(--ux-paper-3); font-size: var(--text-sm); outline: 2px solid transparent; outline-offset: -3px; }
+.input:focus-visible { outline-color: var(--ux-focus); }
+.foot { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-top: 1px solid var(--ux-rule); }
+.foot .note { margin-right: auto; font-size: var(--text-micro); color: var(--ux-muted); }
+.btn { min-height: 32px; padding: 0 var(--space-sm); border-radius: var(--ux-radius-sm);
+  border: 1px solid var(--ux-rule-2); font-size: var(--text-label); }
+.btn.primary { background: var(--ux-signal); border-color: transparent; color: var(--ux-signal-ink); font-weight: 500; }
+.list { list-style: none; margin: 0; padding: var(--space-2xs); max-height: 240px; overflow: auto; }
+.list li { display: flex; align-items: center; gap: var(--space-xs); min-height: 32px; padding: 0 var(--space-xs);
+  border-radius: 4px; font-size: var(--text-label); }
+.list li[aria-selected="true"] { background: var(--ux-signal-soft); color: var(--ux-signal-on); }
+.list li .meta { margin-left: auto; font-family: var(--ux-mono); font-size: var(--text-micro); color: var(--ux-muted); }
+.list li[aria-selected="true"] .meta { color: var(--ux-signal-on); }
+.search { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--ux-rule); }
+.search input { flex: 1; min-width: 0; height: 28px; border: 0; background: transparent; font-size: var(--text-md); }
+.search kbd { font-family: var(--ux-mono); font-size: var(--text-micro); color: var(--ux-muted);
+  padding: 1px var(--space-2xs); border: 1px solid var(--ux-rule-2); border-radius: 3px; }
+
+/* the peek is the one overlay that is not modal: no scrim, no trap, pointer-events none */
+.peek { position: absolute; left: 56px; top: 96px; width: 288px; max-width: calc(100% - 32px);
+  pointer-events: none; z-index: var(--z-tooltip); background: var(--ux-paper-2);
+  border-radius: var(--ux-radius-sm); box-shadow: var(--ux-shadow-modal), 0 0 0 1px var(--ux-rule-2); }
+.peek .head { padding: var(--space-2xs) var(--space-xs); font-size: var(--text-label); }
+.peek .head .id { margin-left: auto; font-family: var(--ux-mono); font-size: var(--text-micro); color: var(--ux-instrument); }
+.peek pre { margin: 0; padding: var(--space-xs); font-family: var(--ux-mono); font-size: var(--text-micro);
+  line-height: 1.45; color: var(--ux-ink-2); white-space: pre-wrap; overflow-wrap: break-word; }
+.peek .cap { padding: var(--space-2xs) var(--space-xs); border-top: 1px solid var(--ux-rule);
+  font-size: var(--text-micro); color: var(--ux-muted); }
+
+/* the ladder: the z tokens drawn as a list, not as a diagram of one */
+.ladder { margin-top: var(--space-xl); }
+.ladder h2 { font-size: var(--text-md); margin-bottom: var(--space-xs); }
+table { width: 100%; border-collapse: collapse; font-size: var(--text-label); }
+th { text-align: left; font-weight: 500; color: var(--ux-muted); padding: 0 var(--space-xs) var(--space-2xs); }
+td { padding: var(--space-2xs) var(--space-xs); border-top: 1px solid var(--ux-rule); vertical-align: top; }
+td:first-child { white-space: nowrap; color: var(--ux-ink-2); }
+td code, p code { font-family: var(--ux-mono); font-size: var(--text-micro); color: var(--ux-instrument); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>Overlays are endpoints</h1>
+    <p>Four ways to open something over the pane, one way back. A modal traps focus, has a scrim, closes on Escape and on a backdrop press, and returns focus to the control that opened it. The peek does none of that: it is read-only, it never takes the pointer, and it is announced as a description, not a dialog.</p>
+  </header>
+
+  <div class="grid">
+    <figure>
+      <div class="stage phone">
+        <div class="behind" aria-hidden="true">
+          <div class="bar"><b>pi-worker</b><span>sample-app</span></div>
+          <div class="well"><div class="y">π What should I do with the failing test?</div><div class="y">Agent waiting, pick an answer</div><div>  1) Run it again</div><div>  2) Read the log</div><div>  3) Explain the failure</div><div class="a">❯</div></div>
+          <div class="foot">TUI › sample-app</div>
+        </div>
+        <div class="scrim" aria-hidden="true"></div>
+        <div class="layer sheet">
+          <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+            <div class="grabber" aria-hidden="true"></div>
+            <div class="head">
+              <h2 id="sheet-title">Settings</h2>
+              <span class="where">back to pi-worker</span>
+              <button type="button" class="close" aria-label="Close settings">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="body">
+              <div class="field">
+                <label>Theme</label>
+                <div class="seg" role="group" aria-label="Theme">
+                  <button type="button" aria-pressed="true">Dark</button>
+                  <button type="button" aria-pressed="false">Light</button>
+                  <button type="button" aria-pressed="false">System</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="p-row">Row height on touch</label>
+                <input class="input" id="p-row" value="40 px" readonly>
+                <span class="help">Every row keeps a 44 px target.</span>
+              </div>
+            </div>
+            <div class="foot">
+              <span class="note">Escape or the backdrop closes this sheet.</span>
+              <button type="button" class="btn">Cancel</button>
+              <button type="button" class="btn primary">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>Phone 390, settings as a bottom sheet.</b> It rises from the foot, covers 78% at most, and names what it returns to. The pane behind keeps its rect and its scroll.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="stage phone">
+        <div class="behind" aria-hidden="true">
+          <div class="bar"><b>pi-worker</b><span>sample-app</span></div>
+          <div class="well"><div class="y">π What should I do with the failing test?</div><div>  1) Run it again</div><div>  2) Read the log</div><div>  3) Explain the failure</div></div>
+          <div class="foot">TUI › sample-app</div>
+        </div>
+        <div class="scrim" aria-hidden="true"></div>
+        <div class="layer palette">
+          <div class="palette-panel" role="dialog" aria-modal="true" aria-label="Switch pane">
+            <div class="search">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="color:var(--ux-muted)"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <input aria-label="Switch pane" placeholder="Switch pane">
+              <kbd>esc</kbd>
+            </div>
+            <ul class="list" role="listbox" aria-label="Panes">
+              <li role="option" aria-selected="true">pi-worker <span class="meta">waiting</span></li>
+              <li role="option" aria-selected="false">vite dev <span class="meta">working</span></li>
+              <li role="option" aria-selected="false">sh <span class="meta">idle</span></li>
+              <li role="option" aria-selected="false">pi - source <span class="meta">working</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>Phone 390, the pane picker.</b> One list over the pane, the search field focused, 32 px rows. Picking one closes the sheet and focuses that pane; it is the whole navigation on a phone.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="stage">
+        <div class="behind" aria-hidden="true">
+          <div class="bar"><b>main</b><span>sample-app, tab 1</span><span>3 waiting</span></div>
+          <div class="well"><div><span class="a">❯</span> npm test</div><div class="a">running 318 tests</div><div>ok 1 - envelope round-trips</div><div>ok 2 - the pump flushes at once</div><div>ok 3 - a pane is a terminal</div><div class="a">❯</div></div>
+          <div class="foot">TUI › sample-app › main</div>
+        </div>
+        <div class="scrim" aria-hidden="true"></div>
+        <div class="layer dialog">
+          <div class="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+            <div class="head">
+              <h2 id="dlg-title">Command palette</h2>
+              <span class="where">over main</span>
+              <button type="button" class="close" aria-label="Close the palette">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="search" style="border-bottom:1px solid var(--ux-rule)">
+              <input aria-label="Search panes and commands" placeholder="Search panes and commands">
+              <kbd>⌘K</kbd>
+            </div>
+            <ul class="list" role="listbox" aria-label="Results">
+              <li role="option" aria-selected="true">pi-worker <span class="meta">wR:p9</span></li>
+              <li role="option" aria-selected="false">Split side-by-side <span class="meta">⌘D</span></li>
+              <li role="option" aria-selected="false">Hide explorer <span class="meta">⌘B</span></li>
+              <li role="option" aria-selected="false">Diagnostics <span class="meta">…</span></li>
+            </ul>
+            <div class="foot"><span class="note">Enter opens, Escape closes, the list keeps the focus.</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>Desktop, the palette.</b> One centred panel, 520 wide, the input focused on open. It never reflows the shell: the shell is measured before and after and must be identical.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="stage">
+        <div class="behind" aria-hidden="true">
+          <div class="bar"><b>main</b><span>sample-app, tab 1</span></div>
+          <div class="well"><div><span class="a">❯</span> npm test</div><div class="a">running 318 tests</div><div>ok 1 - envelope round-trips</div><div>ok 2 - the pump flushes at once</div><div class="a">❯</div></div>
+          <div class="foot">TUI › sample-app › main</div>
+        </div>
+        <div class="peek" role="tooltip" aria-describedby="peek-note">
+          <div class="head">pi-worker <span class="id">wR:p9</span></div>
+          <pre>π What should I do with the failing test?
+<span style="color:var(--ux-signal)">Agent waiting, pick an answer</span>
+  1) Run it again
+  2) Read the log</pre>
+          <div class="cap" id="peek-note">Read-only peek. It never takes the pointer.</div>
+        </div>
+      </div>
+      <figcaption><b>The peek.</b> No scrim, no focus trap, no dialog role: a tooltip beside the row, gone on leave, on Escape, on scroll and on any press. This is why the explorer can keep a fixed width.</figcaption>
+    </figure>
+  </div>
+
+  <section class="ladder">
+    <h2>The ladder, and who may sit on each rung</h2>
+    <table>
+      <caption class="visually-hidden" style="position:absolute;left:-9999px">Overlay layers, their z index, and their close rules</caption>
+      <thead><tr><th scope="col">Layer</th><th scope="col">z</th><th scope="col">What sits there</th><th scope="col">Closes on</th></tr></thead>
+      <tbody>
+        <tr><td><code>--z-dropdown</code></td><td>100</td><td>menus, the ⋮ list, the key-bar editor</td><td>Escape, a pick, an outside press</td></tr>
+        <tr><td><code>--z-sticky</code></td><td>200</td><td>the frame and the tab strip when the page scrolls</td><td>never: it is chrome</td></tr>
+        <tr><td><code>--z-modal</code></td><td>400</td><td>settings, the palette, new terminal, diagnostics, the pane picker</td><td>Escape, the ×, a backdrop press; focus returns</td></tr>
+        <tr><td><code>--z-toast</code></td><td>500</td><td>failures and the one effect the pane cannot show</td><td>its own timer, or a dismiss</td></tr>
+        <tr><td><code>--z-tooltip</code></td><td>600</td><td>the peek, tooltips, the hover details</td><td>leave, Escape, any press; it never traps</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:var(--space-sm);color:var(--ux-muted);font-size:var(--text-label)">
+      One rule above all: a rung is not a taste. A dialog never sits under a tooltip, and the peek never takes a click. <button type="button" class="btn" onclick="document.documentElement.dataset.mode = document.documentElement.dataset.mode === 'light' ? 'dark' : 'light'">Toggle light mode</button>
+    </p>
+  </section>
+</main>
+</body>
+</html>

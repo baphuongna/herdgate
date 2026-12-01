@@ -1,0 +1,2477 @@
+{
+ "note": "Measured with test/ui/firefox.mjs (WebDriver BiDi) against the a998a110 build. /tmp/hv-ux-design/probe.mjs wrote before.json; measure-mock.mjs wrote the mockup sets. No image was viewed in this session: every figure below is a DOM measurement.",
+ "build": "a998a110, vite build to /tmp/hv-ux-design/build",
+ "views": "1440x900 primary desktop, 390x740 primary phone; light theme and vi at 1440x900",
+ "before": {
+  "shell:desktop:chrome": {
+   "viewport": {
+    "w": 1440,
+    "h": 900
+   },
+   "header": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 50
+   },
+   "tabs": {
+    "x": 346,
+    "y": 50,
+    "w": 1094,
+    "h": 40
+   },
+   "paneHeader": null,
+   "footer": {
+    "x": 0,
+    "y": 857,
+    "w": 1440,
+    "h": 43
+   },
+   "status": {
+    "x": 241,
+    "y": 866,
+    "w": 443,
+    "h": 27
+   },
+   "composer": null,
+   "keys": null,
+   "dock": {
+    "x": 346,
+    "y": 587,
+    "w": 1094,
+    "h": 270
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   },
+   "rows": [
+    [
+     "header",
+     50
+    ],
+    [
+     "tabs",
+     40
+    ],
+    [
+     "status",
+     27
+    ],
+    [
+     "dock",
+     270
+    ]
+   ],
+   "chromePx": 387,
+   "chromePct": 43,
+   "terminalPct": 83.1
+  },
+  "shell:desktop:header-text": [
+   "Herdview",
+   "Workbench",
+   "Agents",
+   "Catalog",
+   "online",
+   "Interactive",
+   "tui",
+   "hc",
+   "Needs you · 3",
+   "Command",
+   "Ctrl",
+   "K",
+   "Control K"
+  ],
+  "shell:desktop:viewport": {
+   "w": 1440,
+   "h": 900,
+   "dpr": 1
+  },
+  "shell:desktop:overflow": {
+   "docW": 1440,
+   "winW": 1440,
+   "hx": "visible",
+   "bx": "visible",
+   "scrollsSideways": false
+  },
+  "type:desktop:scale": {
+   "11": 36,
+   "12": 24,
+   "13": 63,
+   "14": 1,
+   "10.5": 2,
+   "11.5": 11
+  },
+  "type:desktop:fonts": {
+   "declared": {
+    "Inter": true,
+    "JetBrains Mono": true,
+    "SF Mono": true,
+    "Menlo": true,
+    "System UI": true
+   },
+   "loadedCount": 0,
+   "loaded": [],
+   "cellWidth": {
+    "jetbrains": 78,
+    "menlo": 122,
+    "generic": 78.33
+   },
+   "rowsComputed": "\"JetBrains Mono\", ui-monospace, monospace"
+  },
+  "z:desktop:stack": [
+   {
+    "z": -5,
+    "sel": "textarea.xterm-helper-textarea"
+   },
+   {
+    "z": 0,
+    "sel": "span.ui-segc__pill"
+   },
+   {
+    "z": 0,
+    "sel": "span.ui-segc__pill"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "div.ui-sac__bar"
+   },
+   {
+    "z": 1,
+    "sel": "div.ui-rszc__handle"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-rszc__grip"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "div.composition-view"
+   },
+   {
+    "z": 1,
+    "sel": "div.xterm-selection"
+   },
+   {
+    "z": 5,
+    "sel": "div.xterm-helpers"
+   },
+   {
+    "z": 10,
+    "sel": "div.pointer-events-none"
+   },
+   {
+    "z": 30,
+    "sel": "div.hv-s5-divider"
+   }
+  ],
+  "contrast:desktop": {
+   "checked": 137,
+   "failures": [],
+   "failCount": 0,
+   "min": 6.09
+  },
+  "layout:desktop:bands": [
+   {
+    "y": 0,
+    "h": 50,
+    "what": [
+     "header"
+    ]
+   },
+   {
+    "y": 50,
+    "h": 40,
+    "what": [
+     "explorer",
+     "tabstrip"
+    ]
+   },
+   {
+    "y": 90,
+    "h": 8,
+    "what": [
+     "explorer",
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 102,
+    "h": 14,
+    "what": [
+     "explorer",
+     "svg",
+     "ol",
+     "div"
+    ]
+   },
+   {
+    "y": 118,
+    "h": 10,
+    "what": [
+     "explorer",
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 128,
+    "h": 8,
+    "what": [
+     "explorer",
+     "div"
+    ]
+   },
+   {
+    "y": 136,
+    "h": 20,
+    "what": [
+     "explorer",
+     "button",
+     "div"
+    ]
+   },
+   {
+    "y": 156,
+    "h": 12,
+    "what": [
+     "explorer",
+     "div"
+    ]
+   },
+   {
+    "y": 168,
+    "h": 408,
+    "what": [
+     "explorer",
+     "terminal",
+     "div"
+    ]
+   },
+   {
+    "y": 580,
+    "h": 8,
+    "what": [
+     "explorer",
+     "span",
+     "terminal",
+     "div"
+    ]
+   },
+   {
+    "y": 588,
+    "h": 270,
+    "what": [
+     "explorer",
+     "chat dock"
+    ]
+   },
+   {
+    "y": 858,
+    "h": 8,
+    "what": [
+     "footer"
+    ]
+   },
+   {
+    "y": 866,
+    "h": 28,
+    "what": [
+     "footer",
+     "statusbar"
+    ]
+   },
+   {
+    "y": 894,
+    "h": 6,
+    "what": [
+     "footer"
+    ]
+   }
+  ],
+  "layout:desktop:boxes": {
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 420,
+    "y": 168
+   },
+   "composer": null,
+   "keys": null,
+   "dock": {
+    "rawH": 270,
+    "paintedH": 270,
+    "y": 587
+   },
+   "tabstrip": {
+    "rawH": 40,
+    "paintedH": 40,
+    "y": 50
+   },
+   "pane": {
+    "rawH": 807,
+    "paintedH": 807,
+    "y": 50
+   },
+   "explorer": {
+    "rawH": 807,
+    "paintedH": 807,
+    "y": 50
+   },
+   "docH": 900,
+   "winH": 900,
+   "pageScrolls": false
+  },
+  "focus:desktop": {
+   "stops": 61,
+   "noRing": [
+    "Filter terminals",
+    "pane 1idle",
+    "Resize explorer sidebar",
+    "Move tab 1 left",
+    "Move tab pi right",
+    "New tab in this workspace",
+    "Attach a file to this terminal",
+    "Attach"
+   ],
+   "noRingCount": 8,
+   "under44": 59,
+   "under44Sample": [
+    "Workbench=99x20",
+    "Agents=74x20",
+    "Catalog=78x20",
+    "Needs you · 3=94x30",
+    "Open command palette=127x24",
+    "Open settings=28x30",
+    "Herdview menu=31x30",
+    "Expand all=24x24",
+    "Collapse all=24x24",
+    "Follow the Herdr TUI focus=24x24",
+    "Show branch lines=24x24",
+    "Refresh backends=24x24"
+   ]
+  },
+  "shift:desktop:before": {
+   "tree": {
+    "x": 6,
+    "y": 201,
+    "w": 333,
+    "h": 616
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   }
+  },
+  "shift:desktop:settings": {
+   "layer": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900
+   },
+   "dialog": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900
+   },
+   "tree": {
+    "x": 6,
+    "y": 201,
+    "w": 333,
+    "h": 616
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   },
+   "words": 672
+  },
+  "settings:desktop:dump": [
+   "Settings",
+   "Back",
+   "Per-device preferences, stored in this browser only",
+   "Search settings",
+   "All settings",
+   "Appearance",
+   "Theme, density and interface size",
+   "Terminal",
+   "Text size and line height for panes",
+   "Alerts",
+   "How waiting panes get your attention",
+   "Key bar",
+   "The quick-keys row above the keyboard",
+   "Machines",
+   "Hosts this browser has connected to",
+   "Paired devices",
+   "Device credentials saved by this browser",
+   "Language",
+   "Interface language",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "Data",
+   "Export, import or reset preferences",
+   "About",
+   "Build, links and diagnostics",
+   "All settings",
+   "10 settings",
+   "Appearance",
+   "Theme, density and interface size",
+   "Terminal",
+   "Text size and line height for panes",
+   "Alerts",
+   "How waiting panes get your attention",
+   "Key bar",
+   "The quick-keys row above the keyboard",
+   "Machines",
+   "Hosts this browser has connected to",
+   "Paired devices",
+   "Device credentials saved by this browser",
+   "Language",
+   "Interface language",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "Data",
+   "Export, import or reset preferences",
+   "About",
+   "Build, links and diagnostics"
+  ],
+  "shift:desktop:after": {
+   "tree": {
+    "x": 6,
+    "y": 201,
+    "w": 333,
+    "h": 616
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   }
+  },
+  "shift:desktop:palette": {
+   "panel": {
+    "x": 440,
+    "y": 150,
+    "w": 560,
+    "h": 600
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   },
+   "input": {
+    "x": 492,
+    "y": 203,
+    "w": 478,
+    "h": 32
+   },
+   "words": 842
+  },
+  "palette:desktop:rows": 33,
+  "workbench:desktop:tabstrip": {
+   "x": 346,
+   "y": 50,
+   "w": 1094,
+   "h": 40
+  },
+  "workbench:desktop:tabCount": 2,
+  "workbench:desktop:dividers": {
+   "x": 346,
+   "y": 127,
+   "w": 1082,
+   "h": 461
+  },
+  "workbench:desktop:statusbar": {
+   "x": 241,
+   "y": 866,
+   "w": 443,
+   "h": 27
+  },
+  "workbench:desktop:statusText": "Herdr session › sample-app › tab 1 › pane 1\n·\ninteractive\n·\ncurrent\n·\n3 waiting",
+  "workbench:desktop:paneHeader": {
+   "x": 0,
+   "y": 50,
+   "w": 345,
+   "h": 145
+  },
+  "explorer:desktop:tree": {
+   "x": 6,
+   "y": 201,
+   "w": 333,
+   "h": 616
+  },
+  "explorer:desktop:rows": 22,
+  "explorer:desktop:rowH": {
+   "x": 6,
+   "y": 201,
+   "w": 333,
+   "h": 196
+  },
+  "explorer:desktop:hoveredRow": "tui:w2:p8",
+  "explorer:desktop:treeAfterPeek": {
+   "x": 6,
+   "y": 201,
+   "w": 333,
+   "h": 616
+  },
+  "explorer:desktop:peek": {
+   "x": 0,
+   "y": 608,
+   "w": 345,
+   "h": 249
+  },
+  "explorer:desktop:peekShift": {
+   "dw": 0,
+   "dh": 0,
+   "dy": 0
+  },
+  "explorer:desktop:peekText": "pane 8\n$ git status\r\nrunning 318 tests\r\nok  1 - envelope round-trips\r\nok  2 - the pump flushes at once\r\nok  3 - a pane is a terminal\r\nok  4 - scope stays read\r\nok  5 - attach budget\r\nok  6 - roster tr",
+  "explorer:desktop:treeDump": [
+   "sandbox",
+   "2",
+   "1",
+   "2",
+   "pane 8",
+   "pane 9",
+   "needs you",
+   "2",
+   "2",
+   "pane 10",
+   "working",
+   "pane 11",
+   "idle",
+   "source",
+   "2",
+   "1",
+   "2",
+   "pane 5",
+   "working",
+   "pane 6",
+   "idle",
+   "2",
+   "1",
+   "pane 7",
+   "sample-app",
+   "2",
+   "1",
+   "2",
+   "pane 1",
+   "idle",
+   "pane 2",
+   "working",
+   "pi",
+   "2",
+   "pi-worker",
+   "needs you",
+   "pane 4",
+   "working",
+   "herdr-core",
+   "1"
+  ],
+  "terminal:desktop:composer": null,
+  "terminal:desktop:keys": null,
+  "terminal:desktop:keyCount": 0,
+  "terminal:desktop:keyH": [],
+  "terminal:desktop:xtermFont": {
+   "size": "13px",
+   "family": "\"JetBrains Mono\", ui-monospace, monospac",
+   "lh": "normal"
+  },
+  "terminal:desktop:reading": {
+   "x": 1176,
+   "y": 133,
+   "w": 24,
+   "h": 24
+  },
+  "terminal:desktop:dock": {
+   "x": 346,
+   "y": 587,
+   "w": 1094,
+   "h": 270
+  },
+  "terminal:desktop:dockText": "OUTCOME\nReady\nready 9s\nFrom the pane's reported status.\nPeek terminal\nAgent manifests\nQUICK REPLIES\nyes\nno\ncontinue\nstop\nexplain\nshow me the diff\nEdit replies\nDefaults\n\nA chip fills the draft; it never sends.\n\npane reports Ready\nAttach\nAtta",
+  "agents:desktop:dump": [
+   "List",
+   "Inbox",
+   "• classic",
+   "● dots",
+   "◐ symbols",
+   "Chime on new alerts",
+   "Alerts",
+   "Waiting",
+   "Finished",
+   "Pane ended",
+   "From confirmed snapshots only, newest first. Filter the kinds above; mute stays in the workbench.",
+   "Waiting",
+   "pi-worker is waiting",
+   "Waiting",
+   "pane 9 is waiting",
+   "Waiting",
+   "hc target is waiting",
+   "Needs you",
+   "3",
+   "Some sources are not current. Only confirmed waiting panes are shown here.",
+   "Build · Local · local-a",
+   "hc target",
+   "?Waiting",
+   "0s",
+   "Build · hc · hc-target",
+   "The backend reports this pane is waiting. Open it to inspect the request.",
+   "Open pane",
+   "Seen",
+   "Unread",
+   "Herdr session · Backend · physical host not reported",
+   "pi-worker",
+   "?Waiting",
+   "0s",
+   "sample-app · pi · tui · wR:p3",
+   "The backend reports this pane is waiting. Open it to inspect the request.",
+   "Open pane",
+   "pane 9",
+   "?Waiting",
+   "0s",
+   "sandbox · pi · tui · w2:p9",
+   "The backend reports this pane is waiting. Open it to inspect the request.",
+   "Open pane",
+   "Machines",
+   "Read-only inventory from the connected host, not a network scan.",
+   "Build"
+  ],
+  "agents:desktop:rowH": [
+   25,
+   25,
+   25,
+   104,
+   86,
+   86,
+   66,
+   66,
+   66,
+   86,
+   86,
+   104,
+   66,
+   66
+  ],
+  "agents:desktop:words": 786,
+  "agents:desktop:contrastFail": 0,
+  "words:desktop": 842,
+  "console:desktop": [],
+  "shell:mobile:chrome": {
+   "viewport": {
+    "w": 390,
+    "h": 740
+   },
+   "header": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 50
+   },
+   "tabs": {
+    "x": 0,
+    "y": 50,
+    "w": 390,
+    "h": 40
+   },
+   "paneHeader": null,
+   "footer": null,
+   "status": null,
+   "composer": {
+    "x": 0,
+    "y": 196,
+    "w": 378,
+    "h": 226
+   },
+   "keys": {
+    "x": 10,
+    "y": 237,
+    "w": 275,
+    "h": 40
+   },
+   "dock": {
+    "x": 0,
+    "y": 216,
+    "w": 390,
+    "h": 524
+   },
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   },
+   "rows": [
+    [
+     "header",
+     50
+    ],
+    [
+     "tabs",
+     40
+    ],
+    [
+     "composer",
+     226
+    ],
+    [
+     "keys",
+     40
+    ],
+    [
+     "dock",
+     524
+    ]
+   ],
+   "chromePx": 880,
+   "chromePct": 118.9,
+   "terminalPct": 101.1
+  },
+  "shell:mobile:header-text": [
+   "pane 1",
+   "sample-app",
+   "Needs you · 3"
+  ],
+  "shell:mobile:viewport": {
+   "w": 390,
+   "h": 740,
+   "dpr": 1
+  },
+  "shell:mobile:overflow": {
+   "docW": 390,
+   "winW": 390,
+   "hx": "visible",
+   "bx": "visible",
+   "scrollsSideways": false
+  },
+  "type:mobile:scale": {
+   "11": 23,
+   "12": 19,
+   "13": 46,
+   "10.5": 1,
+   "12.5": 8,
+   "11.5": 2
+  },
+  "type:mobile:fonts": {
+   "declared": {
+    "Inter": true,
+    "JetBrains Mono": true,
+    "SF Mono": true,
+    "Menlo": true,
+    "System UI": true
+   },
+   "loadedCount": 0,
+   "loaded": [],
+   "cellWidth": {
+    "jetbrains": 78,
+    "menlo": 122,
+    "generic": 78.33
+   },
+   "rowsComputed": "\"JetBrains Mono\", ui-monospace, monospace"
+  },
+  "z:mobile:stack": [
+   {
+    "z": -5,
+    "sel": "textarea.xterm-helper-textarea"
+   },
+   {
+    "z": 0,
+    "sel": "span.ui-segc__pill"
+   },
+   {
+    "z": 0,
+    "sel": "span.ui-segc__pill"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-tglc__label"
+   },
+   {
+    "z": 1,
+    "sel": "div.ui-sac__bar"
+   },
+   {
+    "z": 1,
+    "sel": "div.ui-rszc__handle"
+   },
+   {
+    "z": 1,
+    "sel": "span.ui-rszc__grip"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "div.composition-view"
+   },
+   {
+    "z": 1,
+    "sel": "div.xterm-selection"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 1,
+    "sel": "button.ui-segc__opt"
+   },
+   {
+    "z": 5,
+    "sel": "div.xterm-helpers"
+   },
+   {
+    "z": 10,
+    "sel": "div.pointer-events-none"
+   },
+   {
+    "z": 30,
+    "sel": "div.hv-s5-divider"
+   }
+  ],
+  "contrast:mobile": {
+   "checked": 99,
+   "failures": [],
+   "failCount": 0,
+   "min": 6.09
+  },
+  "layout:mobile:bands": [
+   {
+    "y": 0,
+    "h": 50,
+    "what": [
+     "header"
+    ]
+   },
+   {
+    "y": 50,
+    "h": 40,
+    "what": [
+     "tabstrip"
+    ]
+   },
+   {
+    "y": 90,
+    "h": 8,
+    "what": [
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 106,
+    "h": 6,
+    "what": [
+     "header",
+     "span",
+     "circle",
+     "div"
+    ]
+   },
+   {
+    "y": 118,
+    "h": 10,
+    "what": [
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 128,
+    "h": 6,
+    "what": [
+     "div"
+    ]
+   },
+   {
+    "y": 138,
+    "h": 16,
+    "what": [
+     "div",
+     "span"
+    ]
+   },
+   {
+    "y": 158,
+    "h": 8,
+    "what": [
+     "div"
+    ]
+   },
+   {
+    "y": 170,
+    "h": 14,
+    "what": [
+     "div",
+     "button"
+    ]
+   },
+   {
+    "y": 184,
+    "h": 6,
+    "what": [
+     "button",
+     "span",
+     "div"
+    ]
+   },
+   {
+    "y": 190,
+    "h": 6,
+    "what": [
+     "svg",
+     "span",
+     "div"
+    ]
+   },
+   {
+    "y": 196,
+    "h": 8,
+    "what": [
+     "svg",
+     "span",
+     "composer",
+     "div"
+    ]
+   },
+   {
+    "y": 208,
+    "h": 10,
+    "what": [
+     "composer",
+     "div"
+    ]
+   },
+   {
+    "y": 218,
+    "h": 522,
+    "what": [
+     "chat dock"
+    ]
+   }
+  ],
+  "layout:mobile:boxes": {
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 0,
+    "y": 200
+   },
+   "composer": {
+    "rawH": 226,
+    "paintedH": 20,
+    "y": 196
+   },
+   "keys": {
+    "rawH": 40,
+    "paintedH": 0,
+    "y": 237
+   },
+   "dock": {
+    "rawH": 524,
+    "paintedH": 524,
+    "y": 216
+   },
+   "tabstrip": {
+    "rawH": 40,
+    "paintedH": 40,
+    "y": 50
+   },
+   "pane": {
+    "rawH": 690,
+    "paintedH": 690,
+    "y": 50
+   },
+   "explorer": null,
+   "docH": 740,
+   "winH": 740,
+   "pageScrolls": false
+  },
+  "focus:mobile": {
+   "stops": 75,
+   "noRing": [
+    "Move tab 1 left",
+    "Move tab pi right",
+    "New tab in this workspace",
+    "Esc",
+    "Tab",
+    "Ctrl",
+    "Enter",
+    "←",
+    "↑",
+    "↓",
+    "→",
+    "PgUp",
+    "PgDn",
+    "Home",
+    "End",
+    "←",
+    "↑",
+    "↓",
+    "→",
+    "Quote selection",
+    "Prompt or command",
+    "Send",
+    "Attach a file to this terminal",
+    "Attach"
+   ],
+   "noRingCount": 24,
+   "under44": 69,
+   "under44Sample": [
+    "●12=148x31",
+    "Move tab 1 left=24x24",
+    "Move tab 1 right=24x24",
+    "Close tab 1=24x24",
+    "Move tab pi left=24x24",
+    "Move tab pi right=24x24",
+    "Close tab pi=24x24",
+    "New tab in this workspace=24x24",
+    "Show 1 more crumb=24x20",
+    "BUTTON=21x18",
+    "BUTTON=21x18",
+    "wR:p1=26x18"
+   ]
+  },
+  "shift:mobile:before": {
+   "tree": null,
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   }
+  },
+  "shift:mobile:settings": {
+   "layer": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740
+   },
+   "dialog": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740
+   },
+   "tree": null,
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   },
+   "words": 593
+  },
+  "settings:mobile:dump": [
+   "Settings",
+   "Back",
+   "Per-device preferences, stored in this browser only",
+   "Search settings",
+   "All settings",
+   "Appearance",
+   "Theme, density and interface size",
+   "Terminal",
+   "Text size and line height for panes",
+   "Alerts",
+   "How waiting panes get your attention",
+   "Key bar",
+   "The quick-keys row above the keyboard",
+   "Machines",
+   "Hosts this browser has connected to",
+   "Paired devices",
+   "Device credentials saved by this browser",
+   "Language",
+   "Interface language",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "Data",
+   "Export, import or reset preferences",
+   "About",
+   "Build, links and diagnostics",
+   "All settings",
+   "10 settings",
+   "Appearance",
+   "Theme, density and interface size",
+   "Terminal",
+   "Text size and line height for panes",
+   "Alerts",
+   "How waiting panes get your attention",
+   "Key bar",
+   "The quick-keys row above the keyboard",
+   "Machines",
+   "Hosts this browser has connected to",
+   "Paired devices",
+   "Device credentials saved by this browser",
+   "Language",
+   "Interface language",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "Data",
+   "Export, import or reset preferences",
+   "About",
+   "Build, links and diagnostics"
+  ],
+  "shift:mobile:after": {
+   "tree": null,
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   }
+  },
+  "shift:mobile:palette": {
+   "panel": {
+    "x": 0,
+    "y": 261,
+    "w": 390,
+    "h": 479
+   },
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   },
+   "input": {
+    "x": 52,
+    "y": 314,
+    "w": 308,
+    "h": 32
+   },
+   "words": 675
+  },
+  "palette:mobile:rows": 22,
+  "workbench:mobile:tabstrip": {
+   "x": 0,
+   "y": 50,
+   "w": 390,
+   "h": 40
+  },
+  "workbench:mobile:tabCount": 2,
+  "workbench:mobile:dividers": {
+   "x": 0,
+   "y": 127,
+   "w": 378,
+   "h": 89
+  },
+  "workbench:mobile:statusbar": null,
+  "workbench:mobile:statusText": "",
+  "workbench:mobile:paneHeader": {
+   "x": 0,
+   "y": 90,
+   "w": 378,
+   "h": 37
+  },
+  "explorer:mobile:pickerOpen": true,
+  "explorer:mobile:pickerPanel": null,
+  "explorer:mobile:pickerRows": 0,
+  "explorer:mobile:menu": [
+   "Agents",
+   "Catalog",
+   "Open workspace explorer…",
+   "New terminal or workspace…",
+   "Command palette…",
+   "Refresh backends",
+   "Diagnostics…",
+   "Host connection…"
+  ],
+  "explorer:mobile:menuItemH": [
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32,
+   32
+  ],
+  "terminal:mobile:composer": {
+   "x": 0,
+   "y": 196,
+   "w": 378,
+   "h": 226
+  },
+  "terminal:mobile:keys": {
+   "x": 10,
+   "y": 237,
+   "w": 275,
+   "h": 40
+  },
+  "terminal:mobile:keyCount": 7,
+  "terminal:mobile:keyH": [
+   36,
+   36,
+   36,
+   36,
+   36,
+   36,
+   36
+  ],
+  "terminal:mobile:xtermFont": {
+   "size": "13px",
+   "family": "\"JetBrains Mono\", ui-monospace, monospac",
+   "lh": "normal"
+  },
+  "terminal:mobile:reading": {
+   "x": 142,
+   "y": 165,
+   "w": 24,
+   "h": 24
+  },
+  "terminal:mobile:dock": {
+   "x": 0,
+   "y": 216,
+   "w": 390,
+   "h": 524
+  },
+  "terminal:mobile:dockText": "OUTCOME\nReady\nready 22s\nFrom the pane's reported status.\nPeek terminal\nAgent manifests\nQUICK REPLIES\nyes\nno\ncontinue\nstop\nexplain\nshow me the diff\nEdit replies\nDefaults\n\nA chip fills the draft; it never sends.\n\npane reports Ready\nAttach\nAtt",
+  "agents:mobile:dump": [
+   "●",
+   "1",
+   "2",
+   "pi",
+   "2",
+   "sample-app",
+   "/",
+   "/",
+   "pane 1",
+   "tui",
+   "Viewport",
+   "History (600)",
+   "Live",
+   "FOLD",
+   "Hide bar",
+   "❯ npm test",
+   "on branch main",
+   "$ git status",
+   "running 318 tests",
+   "ok  1 - envelope round-trips",
+   "ok  2 - the pump flushes at once",
+   "ok  3 - a pane is a terminal",
+   "ok  4 - scope stays read",
+   "ok  5 - attach budget",
+   "ok  6 - roster trust",
+   "ok  7 - the draft survives a view switch",
+   "# tests 318",
+   "# pass 318",
+   "# fail 0",
+   "❯",
+   "❯ npm test",
+   "on branch main",
+   "$ git status",
+   "running 318 tests",
+   "ok  1 - envelope round-trips",
+   "ok  2 - the pump flushes at once",
+   "ok  3 - a pane is a terminal",
+   "ok  4 - scope stays read",
+   "ok  5 - attach budget",
+   "ok  6 - roster trust",
+   "ok  7 - the draft survives a view switch",
+   "# tests 318",
+   "# pass 318",
+   "# fail 0",
+   "❯"
+  ],
+  "agents:mobile:rowH": [],
+  "agents:mobile:words": 648,
+  "agents:mobile:contrastFail": 0,
+  "mobile:composerFocused": {
+   "composer": {
+    "x": 0,
+    "y": 196,
+    "w": 378,
+    "h": 226
+   },
+   "xterm": {
+    "x": 6,
+    "y": 200,
+    "w": 366,
+    "h": 748
+   },
+   "vv": {
+    "h": 740,
+    "top": 0
+   },
+   "docH": 740,
+   "winH": 740
+  },
+  "words:mobile": 648,
+  "console:mobile": [],
+  "find:bar": {
+   "input": {
+    "x": 384,
+    "y": 168,
+    "w": 873,
+    "h": 28
+   },
+   "bar": {
+    "x": 346,
+    "y": 164,
+    "w": 1082,
+    "h": 37
+   },
+   "dump": [
+    "Explorer",
+    "04:08:06",
+    "All",
+    "Working"
+   ]
+  },
+  "find:bands": [
+   {
+    "y": 0,
+    "h": 50,
+    "what": [
+     "header"
+    ]
+   },
+   {
+    "y": 50,
+    "h": 40,
+    "what": [
+     "explorer",
+     "tabstrip"
+    ]
+   },
+   {
+    "y": 90,
+    "h": 8,
+    "what": [
+     "explorer",
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 102,
+    "h": 14,
+    "what": [
+     "explorer",
+     "svg",
+     "ol",
+     "div"
+    ]
+   },
+   {
+    "y": 118,
+    "h": 10,
+    "what": [
+     "explorer",
+     "header",
+     "div"
+    ]
+   },
+   {
+    "y": 128,
+    "h": 8,
+    "what": [
+     "explorer",
+     "div"
+    ]
+   },
+   {
+    "y": 136,
+    "h": 20,
+    "what": [
+     "explorer",
+     "button",
+     "div"
+    ]
+   },
+   {
+    "y": 156,
+    "h": 12,
+    "what": [
+     "explorer",
+     "div"
+    ]
+   },
+   {
+    "y": 168,
+    "h": 28,
+    "what": [
+     "explorer",
+     "div",
+     "input"
+    ]
+   },
+   {
+    "y": 196,
+    "h": 10,
+    "what": [
+     "explorer",
+     "div"
+    ]
+   },
+   {
+    "y": 206,
+    "h": 370,
+    "what": [
+     "explorer",
+     "terminal",
+     "div"
+    ]
+   }
+  ],
+  "reading:popover": {
+   "p": {
+    "x": 920,
+    "y": 163,
+    "w": 280,
+    "h": 324
+   },
+   "xterm": {
+    "x": 352,
+    "y": 205,
+    "w": 1058,
+    "h": 748
+   },
+   "rows": 6,
+   "dump": [
+    "Reading tools",
+    "Wrap",
+    "Original width",
+    "Fold",
+    "Font",
+    "A−",
+    "A+",
+    "13px",
+    "Family",
+    "JetBrains Mono",
+    "Line height",
+    "1.0"
+   ]
+  },
+  "composer:desktop:hidden": {
+   "c": null,
+   "toggle": true
+  },
+  "composer:desktop:open": {
+   "c": {
+    "x": 346,
+    "y": 428,
+    "w": 1094,
+    "h": 160
+   },
+   "k": {
+    "x": 543,
+    "y": 439,
+    "w": 271,
+    "h": 24
+   },
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 223,
+    "y": 205
+   },
+   "keys": 7,
+   "keyH": [
+    24,
+    24,
+    24,
+    24,
+    24,
+    24,
+    24
+   ],
+   "bands": [
+    {
+     "y": 588,
+     "h": 270,
+     "what": [
+      "explorer",
+      "chat dock"
+     ]
+    },
+    {
+     "y": 858,
+     "h": 8,
+     "what": [
+      "footer"
+     ]
+    },
+    {
+     "y": 866,
+     "h": 28,
+     "what": [
+      "footer",
+      "statusbar"
+     ]
+    },
+    {
+     "y": 894,
+     "h": 6,
+     "what": [
+      "footer"
+     ]
+    }
+   ]
+  },
+  "composer:desktop:wordsDelta": 36,
+  "composer:desktop:dump": [
+   "Agent (pi)",
+   "Shell Text",
+   "Enter",
+   "Esc",
+   "Tab",
+   "↑",
+   "↓",
+   "Ctrl+C",
+   "⋯",
+   "Ctrl",
+   "Enter",
+   "Control Enter",
+   "send",
+   "Esc",
+   "Tab",
+   "Ctrl",
+   "Enter",
+   "←",
+   "↑",
+   "↓",
+   "→",
+   "PgUp",
+   "PgDn",
+   "Home",
+   "End"
+  ],
+  "chat:commandTrigger": false,
+  "chat:menu": {
+   "items": 0,
+   "dump": [
+    "OUTCOME",
+    "Ready",
+    "ready 3s",
+    "From the pane's reported status.",
+    "Peek terminal",
+    "Agent manifests",
+    "QUICK REPLIES",
+    "yes",
+    "no",
+    "continue",
+    "stop",
+    "explain",
+    "show me the diff",
+    "Edit replies",
+    "Defaults",
+    "A chip fills the draft; it never sends.",
+    "pane reports Ready",
+    "Attach",
+    "Attaching is herdr-core's terminal.put; a Herdr TUI pane has no such method.",
+    "terminal.put ghi file cạnh terminal và trả về đường dẫn — nó không gõ gì (\"Types nothing: paste the path yourself\"). Herdview chèn đường dẫn vào draft, không tự gửi. terminal.put writes the file beside the terminal and answers its path; it types nothing, so the dock inserts the path and you still press Send.",
+    "Roles",
+    "Phiên mới",
+    "Session",
+    "@ FILE",
+    "Type @ and a path in the composer to read a file here.",
+    "Cho phép mọi đường dẫn",
+    "Herdr-core có `file.read` nhưng không có `file.list`, nên gợi ý chỉ là đường dẫn bạn gõ — mỗi gợi ý được kiểm bằng một lần đọc 1 dòng, không có cây thư mục.",
+    "herdr-core has `file.read` but no `file.list`: a suggestion is the path you typed, checked by one one-line read. There is no directory tree to browse."
+   ],
+   "k": null
+  },
+  "machines:dump": [
+   "Explorer",
+   "04:08:06",
+   "All",
+   "Working",
+   "Needs you",
+   "hc",
+   "tui",
+   "Current pane actions",
+   "sandbox",
+   "2",
+   "1",
+   "2",
+   "pane 8",
+   "pane 9",
+   "needs you",
+   "2",
+   "2",
+   "pane 10",
+   "working",
+   "pane 11",
+   "idle",
+   "source",
+   "2",
+   "1",
+   "2",
+   "pane 5",
+   "working",
+   "pane 6",
+   "idle",
+   "2",
+   "1",
+   "pane 7",
+   "sample-app",
+   "2",
+   "1",
+   "2",
+   "pane 1",
+   "idle",
+   "pane 2",
+   "working"
+  ],
+  "machines:rows": {
+   "rowH": [
+    196,
+    84,
+    28,
+    28,
+    84,
+    28,
+    28,
+    168,
+    84,
+    28,
+    28,
+    56
+   ],
+   "words": 565,
+   "overflow": {
+    "docW": 1440,
+    "winW": 1440,
+    "hx": "visible",
+    "bx": "visible",
+    "scrollsSideways": false
+   }
+  },
+  "machines:contrastFail": 0,
+  "agents:phone": {
+   "bands": [
+    {
+     "y": 0,
+     "h": 50,
+     "what": [
+      "header"
+     ]
+    },
+    {
+     "y": 50,
+     "h": 40,
+     "what": [
+      "tabstrip"
+     ]
+    },
+    {
+     "y": 90,
+     "h": 8,
+     "what": [
+      "header",
+      "div"
+     ]
+    },
+    {
+     "y": 106,
+     "h": 6,
+     "what": [
+      "header",
+      "span",
+      "circle",
+      "div"
+     ]
+    },
+    {
+     "y": 118,
+     "h": 10,
+     "what": [
+      "header",
+      "div"
+     ]
+    },
+    {
+     "y": 128,
+     "h": 6,
+     "what": [
+      "div"
+     ]
+    },
+    {
+     "y": 138,
+     "h": 16,
+     "what": [
+      "div",
+      "span"
+     ]
+    },
+    {
+     "y": 158,
+     "h": 8,
+     "what": [
+      "div"
+     ]
+    },
+    {
+     "y": 170,
+     "h": 14,
+     "what": [
+      "div",
+      "button"
+     ]
+    },
+    {
+     "y": 190,
+     "h": 10,
+     "what": [
+      "div"
+     ]
+    },
+    {
+     "y": 202,
+     "h": 16,
+     "what": [
+      "div",
+      "input",
+      "button"
+     ]
+    },
+    {
+     "y": 218,
+     "h": 522,
+     "what": [
+      "chat dock"
+     ]
+    }
+   ],
+   "words": 450,
+   "overflow": {
+    "docW": 390,
+    "winW": 390,
+    "hx": "visible",
+    "bx": "visible",
+    "scrollsSideways": false
+   },
+   "rowH": [
+    20,
+    20,
+    20,
+    20,
+    20
+   ],
+   "h1": null
+  },
+  "dialog:newTerminal": {
+   "panel": {
+    "x": 520,
+    "y": 153,
+    "w": 400,
+    "h": 594
+   },
+   "words": 583,
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 420,
+    "y": 168
+   },
+   "dump": [
+    "New terminal or workspace",
+    "Create a",
+    "Label",
+    "Optional",
+    "Machine",
+    "Working directory",
+    "Optional",
+    "Initial command",
+    "Optional",
+    "Recent folders",
+    "app-1",
+    "app-2",
+    "app-3",
+    "app-4",
+    "app-5",
+    "app-6",
+    "app-7",
+    "app-8",
+    "Only folders already open here or used before are listed: Herdr 0.9.5 and herdr-core expose no folder listing or creation method, so browsing is not offered.",
+    "Cancel",
+    "Agent…",
+    "Create"
+   ],
+   "focus": "SELECT"
+  },
+  "dialog:diagnostics": {
+   "panel": {
+    "x": 380,
+    "y": 253,
+    "w": 680,
+    "h": 394
+   },
+   "words": 575,
+   "dump": [
+    "Protocol & Event Diagnostics",
+    "hv v1 · frame ≤ 256 KB · 60 msg/s (burst 120)",
+    "Live Events",
+    "0",
+    "Adapter Log",
+    "0",
+    "No events recorded yet",
+    "Backend lifecycle events from herdr-core and the Herdr TUI server appear here in real time.",
+    "Clear feed",
+    "Refresh snapshot",
+    "Done"
+   ],
+   "focus": "BUTTON"
+  },
+  "dialog:shift": {
+   "tree": {
+    "x": 6,
+    "y": 201,
+    "w": 333,
+    "h": 616
+   },
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 420,
+    "y": 168
+   }
+  },
+  "dialog:before": {
+   "tree": {
+    "x": 6,
+    "y": 201,
+    "w": 333,
+    "h": 616
+   },
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 420,
+    "y": 168
+   }
+  },
+  "guide:present": {
+   "guide": {
+    "x": 244,
+    "y": 76,
+    "w": 1196,
+    "h": 358
+   },
+   "clicked": true,
+   "layer": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900
+   },
+   "xterm": {
+    "rawH": 748,
+    "paintedH": 420,
+    "y": 168
+   },
+   "words": 704,
+   "sections": 10
+  },
+  "guide:dump": [
+   "Settings",
+   "Back",
+   "Per-device preferences, stored in this browser only",
+   "Search settings",
+   "All settings",
+   "Appearance",
+   "Theme, density and interface size",
+   "Terminal",
+   "Text size and line height for panes",
+   "Alerts",
+   "How waiting panes get your attention",
+   "Key bar",
+   "The quick-keys row above the keyboard",
+   "Machines",
+   "Hosts this browser has connected to",
+   "Paired devices",
+   "Device credentials saved by this browser",
+   "Language",
+   "Interface language",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "Data",
+   "Export, import or reset preferences",
+   "About",
+   "Build, links and diagnostics",
+   "Setup guide",
+   "Step-by-step first-run check",
+   "4/4",
+   "Done",
+   "Connect to a host"
+  ],
+  "guide:sections": [
+   "AppearanceTheme, densi",
+   "TerminalText size and ",
+   "AlertsHow waiting pane",
+   "Key barThe quick-keys ",
+   "MachinesHosts this bro",
+   "Paired devicesDevice c",
+   "LanguageInterface lang",
+   "Setup guideStep-by-ste",
+   "DataExport, import or ",
+   "AboutBuild, links and "
+  ],
+  "console:desktop2": [],
+  "variant:light:chrome": {
+   "viewport": {
+    "w": 1440,
+    "h": 900
+   },
+   "header": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 50
+   },
+   "tabs": {
+    "x": 346,
+    "y": 50,
+    "w": 1094,
+    "h": 40
+   },
+   "paneHeader": null,
+   "footer": {
+    "x": 0,
+    "y": 857,
+    "w": 1440,
+    "h": 43
+   },
+   "status": {
+    "x": 241,
+    "y": 866,
+    "w": 443,
+    "h": 27
+   },
+   "composer": null,
+   "keys": null,
+   "dock": {
+    "x": 346,
+    "y": 587,
+    "w": 1094,
+    "h": 270
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   },
+   "rows": [
+    [
+     "header",
+     50
+    ],
+    [
+     "tabs",
+     40
+    ],
+    [
+     "status",
+     27
+    ],
+    [
+     "dock",
+     270
+    ]
+   ],
+   "chromePx": 387,
+   "chromePct": 43,
+   "terminalPct": 83.1
+  },
+  "variant:light:contrast": {
+   "checked": 137,
+   "failCount": 0,
+   "min": 5.25,
+   "failures": []
+  },
+  "variant:light:headerText": [
+   "Herdview",
+   "Workbench",
+   "Agents",
+   "Catalog",
+   "online",
+   "Interactive",
+   "tui",
+   "hc",
+   "Needs you · 3",
+   "Command",
+   "Ctrl",
+   "K",
+   "Control K"
+  ],
+  "variant:light:tokens": {
+   "--hv-page": "#f7f4ef",
+   "--hv-rail": "#efeae1",
+   "--aui-ink": "#241f19",
+   "--aui-muted": "#5c5347",
+   "--aui-primary": "#8a5600",
+   "--aui-border": "#ded5c6",
+   "--aui-focus": "#8a5600"
+  },
+  "variant:vi:chrome": {
+   "viewport": {
+    "w": 1440,
+    "h": 900
+   },
+   "header": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 50
+   },
+   "tabs": {
+    "x": 346,
+    "y": 50,
+    "w": 1094,
+    "h": 40
+   },
+   "paneHeader": null,
+   "footer": {
+    "x": 0,
+    "y": 857,
+    "w": 1440,
+    "h": 43
+   },
+   "status": {
+    "x": 241,
+    "y": 866,
+    "w": 443,
+    "h": 27
+   },
+   "composer": null,
+   "keys": null,
+   "dock": {
+    "x": 346,
+    "y": 587,
+    "w": 1094,
+    "h": 270
+   },
+   "xterm": {
+    "x": 352,
+    "y": 168,
+    "w": 1058,
+    "h": 748
+   },
+   "rows": [
+    [
+     "header",
+     50
+    ],
+    [
+     "tabs",
+     40
+    ],
+    [
+     "status",
+     27
+    ],
+    [
+     "dock",
+     270
+    ]
+   ],
+   "chromePx": 387,
+   "chromePct": 43,
+   "terminalPct": 83.1
+  },
+  "variant:vi:contrast": {
+   "checked": 137,
+   "failCount": 0,
+   "min": 5.25,
+   "failures": []
+  },
+  "variant:vi:headerText": [
+   "Herdview",
+   "Workbench",
+   "Agents",
+   "Catalog",
+   "online",
+   "Interactive",
+   "tui",
+   "hc",
+   "Needs you · 3",
+   "Command",
+   "Ctrl",
+   "K",
+   "Control K"
+  ],
+  "variant:vi:tokens": {
+   "--hv-page": "#f7f4ef",
+   "--hv-rail": "#efeae1",
+   "--aui-ink": "#241f19",
+   "--aui-muted": "#5c5347",
+   "--aui-primary": "#8a5600",
+   "--aui-border": "#ded5c6",
+   "--aui-focus": "#8a5600"
+  }
+ },
+ "mockup": {
+  "mock:desktop:shell": {
+   "shell": {
+    "x": 50,
+    "y": 132,
+    "w": 914,
+    "h": 700
+   },
+   "frame": {
+    "x": 51,
+    "y": 133,
+    "w": 912,
+    "h": 44
+   },
+   "tabs": {
+    "x": 299,
+    "y": 177,
+    "w": 664,
+    "h": 28
+   },
+   "status": {
+    "x": 299,
+    "y": 809,
+    "w": 664,
+    "h": 22
+   },
+   "rail": {
+    "x": 51,
+    "y": 177,
+    "w": 248,
+    "h": 654
+   },
+   "well": {
+    "x": 299,
+    "y": 231,
+    "w": 664,
+    "h": 546
+   },
+   "keybar": null,
+   "composer": {
+    "x": 299,
+    "y": 777,
+    "w": 664,
+    "h": 32
+   },
+   "wellPct": 78.2
+  },
+  "mock:desktop:contrast": {
+   "checked": 141,
+   "failCount": 0,
+   "min": 5.53,
+   "failures": []
+  },
+  "mock:desktop:focus": {
+   "stops": 44,
+   "noRing": 0,
+   "under44": 44,
+   "smallest": [
+    "Hide the status line=16x16",
+    "Draft for main=579x22",
+    "Draft for pi-worker=303x22",
+    "Workbench=78x24",
+    "Agents=54x24",
+    "Machines=68x24"
+   ]
+  },
+  "mock:desktop:overflow": {
+   "docW": 1428,
+   "winW": 1440,
+   "hx": "clip",
+   "scrolls": false
+  },
+  "mock:desktop:type": {
+   "10": 1,
+   "13": 15,
+   "15": 7,
+   "11.5": 65,
+   "12.5": 6,
+   "10.5": 47
+  },
+  "mock:desktop:errors": [],
+  "mock:desktop:contrastLight": {
+   "checked": 141,
+   "failCount": 0,
+   "min": 5.4,
+   "failures": []
+  },
+  "mock:mobile:shell": {
+   "shell": {
+    "x": 16,
+    "y": 960,
+    "w": 346,
+    "h": 620
+   },
+   "frame": {
+    "x": 17,
+    "y": 961,
+    "w": 344,
+    "h": 44
+   },
+   "tabs": {
+    "x": 17,
+    "y": 1005,
+    "w": 344,
+    "h": 28
+   },
+   "status": null,
+   "rail": null,
+   "well": {
+    "x": 17,
+    "y": 1033,
+    "w": 344,
+    "h": 470
+   },
+   "keybar": {
+    "x": 17,
+    "y": 1503,
+    "w": 344,
+    "h": 44
+   },
+   "composer": {
+    "x": 17,
+    "y": 1547,
+    "w": 344,
+    "h": 32
+   },
+   "wellPct": 76.1
+  },
+  "mock:mobile:contrast": {
+   "checked": 140,
+   "failCount": 0,
+   "min": 5.53,
+   "failures": []
+  },
+  "mock:mobile:focus": {
+   "stops": 44,
+   "noRing": 0,
+   "under44": 44,
+   "smallest": [
+    "Hide the status line=16x16",
+    "Draft for main=11x22",
+    "Draft for pi-worker=259x22",
+    "Workbench=78x24",
+    "Agents=54x24",
+    "Machines=68x24"
+   ]
+  },
+  "mock:mobile:overflow": {
+   "docW": 378,
+   "winW": 390,
+   "hx": "clip",
+   "scrolls": false
+  },
+  "mock:mobile:type": {
+   "10": 1,
+   "13": 14,
+   "15": 7,
+   "11.5": 65,
+   "12.5": 6,
+   "10.5": 47
+  },
+  "mock:mobile:errors": [],
+  "mock:mobile:contrastLight": {
+   "checked": 140,
+   "failCount": 0,
+   "min": 5.4,
+   "failures": []
+  }
+ },
+ "overlays": {
+  "mock:desktop:panels": {
+   "stage": {
+    "x": 50,
+    "y": 837,
+    "w": 652,
+    "h": 560
+   },
+   "sheet": null,
+   "dialog": {
+    "x": 96,
+    "y": 986,
+    "w": 560,
+    "h": 262
+   },
+   "palette": null,
+   "peek": null,
+   "head": {
+    "x": 96,
+    "y": 986,
+    "w": 560,
+    "h": 49
+   },
+   "body": null
+  },
+  "mock:desktop:contrast": {
+   "checked": 104,
+   "failCount": 0,
+   "min": 6.88,
+   "failures": []
+  },
+  "mock:desktop:focus": {
+   "stops": 11,
+   "noRing": 0,
+   "under44": 11,
+   "smallest": [
+    "Dark=50x26",
+    "Light=51x26",
+    "System=63x26",
+    "Switch pane=281x28",
+    "Search panes and commands=505x28",
+    "Close settings=32x32"
+   ]
+  },
+  "mock:desktop:overflow": {
+   "docW": 1428,
+   "winW": 1440,
+   "hx": "clip",
+   "scrolls": false
+  },
+  "mock:desktop:type": {
+   "13": 3,
+   "15": 1,
+   "11.5": 55,
+   "12.5": 18,
+   "10.5": 27
+  },
+  "mock:desktop:errors": [],
+  "mock:desktop:contrastLight": {
+   "checked": 104,
+   "failCount": 0,
+   "min": 5.41,
+   "failures": []
+  },
+  "mock:mobile:panels": {
+   "stage": {
+    "x": 16,
+    "y": 174,
+    "w": 346,
+    "h": 640
+   },
+   "sheet": {
+    "x": 29,
+    "y": 527,
+    "w": 320,
+    "h": 275
+   },
+   "dialog": null,
+   "palette": null,
+   "peek": null,
+   "head": {
+    "x": 29,
+    "y": 543,
+    "w": 320,
+    "h": 49
+   },
+   "body": {
+    "x": 29,
+    "y": 592,
+    "w": 320,
+    "h": 161
+   }
+  },
+  "mock:mobile:contrast": {
+   "checked": 104,
+   "failCount": 0,
+   "min": 6.88,
+   "failures": []
+  },
+  "mock:mobile:focus": {
+   "stops": 11,
+   "noRing": 0,
+   "under44": 11,
+   "smallest": [
+    "Dark=50x26",
+    "Light=51x26",
+    "System=63x26",
+    "Switch pane=237x28",
+    "Search panes and commands=265x28",
+    "Close settings=32x32"
+   ]
+  },
+  "mock:mobile:overflow": {
+   "docW": 378,
+   "winW": 390,
+   "hx": "clip",
+   "scrolls": false
+  },
+  "mock:mobile:type": {
+   "13": 3,
+   "15": 1,
+   "11.5": 55,
+   "12.5": 18,
+   "10.5": 27
+  },
+  "mock:mobile:errors": [],
+  "mock:mobile:contrastLight": {
+   "checked": 104,
+   "failCount": 0,
+   "min": 5.41,
+   "failures": []
+  }
+ }
+}
