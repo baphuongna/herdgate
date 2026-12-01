@@ -4,12 +4,17 @@
 .hv-s5-statusbar {
   display: flex;
   min-width: 0;
+  /* One 22 px line: icon-sized controls and 11 px text, so the bottom bar is chrome, not content. */
+  height: 22px;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   border-top: 1px solid var(--aui-border);
   background: var(--hv-rail);
-  padding: 0.25rem 0.75rem;
+  padding: 0 0.4rem;
   font-size: 11px;
+  line-height: 1;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--aui-muted);
 }
 
@@ -24,11 +29,91 @@
   opacity: 0.5;
 }
 
+.hv-s5-statusbar-waiting {
+  color: var(--aui-warning);
+}
+
 .hv-s5-statusbar-event {
   margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The fold button: one 18 px target at the end of the line (44 px is the row's own height budget
+   only on a coarse pointer, where the whole bar is optional anyway). */
+.hv-s5-statusbar-fold {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s5-statusbar-event + .hv-s5-statusbar-fold {
+  margin-left: 0.15rem;
+}
+
+.hv-s5-statusbar-fold:hover {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-s5-statusbar-fold:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .hv-s5-statusbar-fold {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* Folded: no row at all — the whole bar shrinks to a 20 px button in the corner, above the pane. */
+.hv-s5-statusbar-min {
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));
+  z-index: 35;
+  width: 20px;
+  height: 20px;
+}
+
+.hv-s5-statusbar-min .hv-s5-statusbar-fold {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--aui-border);
+  background: color-mix(in srgb, var(--hv-rail) 82%, transparent);
+  color: var(--aui-muted);
+  opacity: 0.55;
+}
+
+.hv-s5-statusbar-min .hv-s5-statusbar-fold:hover,
+.hv-s5-statusbar-min .hv-s5-statusbar-fold:focus-visible {
+  opacity: 1;
+  background: var(--hv-rail);
+  color: var(--aui-ink);
+}
+
+/* The bottom bar is one 22 px line (the status bar owns the footer); folded, it takes no row at all
+   and its 20 px button floats in the corner instead. */
+.hv-s5-footer {
+  display: flex;
+  min-width: 0;
+}
+
+.hv-s5-footer:has(> .hv-s5-statusbar-min) {
+  height: 0;
+  overflow: visible;
 }
 
 /* A tab strip that scrolls instead of shrinking its tabs (C12). */
@@ -142,9 +227,63 @@
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
 }
 
-/* Pane peek card (D03) reuses the hover-card surface; only the console-like body is styled here. */
+/* Pane peek card (D03): an overlay beside the hovered Explorer row. Fixed and portalled to <body>
+   so it never takes part in the sidebar's layout (the sidebar's height is identical with or without
+   it), above the rail but below the dialogs, and its body ignores the pointer so nothing flickers. */
+.hv-s5-peek {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: min(16rem, 60vh);
+  overflow: hidden;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  box-shadow: var(--aui-shadow-popover, 0 8px 24px rgb(0 0 0 / 0.32));
+  padding: 0.35rem 0.5rem 0.4rem;
+  pointer-events: none;
+}
+
+.hv-s5-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 11px;
+}
+
+.hv-s5-peek-title {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+  color: var(--aui-ink);
+}
+
+/* The one thing in the card that does take the pointer: an explicit close for a keyboard user. */
+.hv-s5-peek-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-muted);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hv-s5-peek-close:hover {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
 .hv-s5-peek-body {
-  max-height: 12rem;
+  max-height: 9.5rem;
   overflow: hidden;
   margin: 0;
   font-family: var(--aui-font-mono), ui-monospace, monospace;
@@ -155,8 +294,9 @@
 }
 
 .hv-s5-peek-note {
-  margin: 0.25rem 0 0;
-  font-size: 11px;
+  margin: 0.15rem 0 0;
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--aui-muted);
 }
 
