@@ -1,0 +1,89 @@
+{
+  "mobile:scrollTimeline": [
+    {
+      "at": 0,
+      "scrollTop": 0,
+      "focus": "BODY."
+    },
+    {
+      "at": 400,
+      "scrollTop": 0,
+      "focus": "BODY."
+    },
+    {
+      "at": 1200,
+      "scrollTop": 0,
+      "focus": "BODY."
+    },
+    {
+      "at": 2500,
+      "scrollTop": 0,
+      "focus": "BODY."
+    },
+    {
+      "at": 4000,
+      "scrollTop": 0,
+      "focus": "BODY."
+    },
+    {
+      "at": 5507,
+      "scrollTop": 0
+    }
+  ],
+  "mobile:whiteline2": [],
+  "mobile:menubg": {
+    "panelBg": "rgba(8, 6, 4, 0.65)",
+    "panelBgImage": "none",
+    "panelOpacity": "1",
+    "panelBoxShadow": "rgba(0, 0, 0, 0.62) 0px 18px 52px 0px, rgb(54, 48, 41) 0px 0",
+    "itemBg": "rgba(0, 0, 0, 0)",
+    "under": [
+      "span.ui-dmc__text",
+      "span.ui-dmc__label",
+      "div.ui-dmc__item",
+      "div.ui-dmc__list",
+      "div.ui-dmc__panel",
+      "div.xterm-screen",
+      "div.xterm-scrollable-element",
+      "div.xterm-viewport",
+      "div.terminal",
+      "div.hv-tui-terminal",
+      "div.hv-term-scroll",
+      "div.hv-term-body",
+      "div.flex",
+      "div.relative",
+      "div.flex",
+      "div.ui-rszc__panel",
+      "div.ui-rszc",
+      "section.flex",
+      "div.ui-rszc__panel",
+      "div.ui-rszc",
+      "main.flex",
+      "div.hv-workbench-shell",
+      "div.",
+      "body.",
+      "html."
+    ],
+    "topAtPoint": "SPAN.ui-dmc__text",
+    "panelRect": {
+      "x": 151,
+      "y": 50,
+      "w": 231,
+      "h": 271
+    }
+  },
+  "mobile:scrollbars": [
+    {
+      "cls": "hv-keybar__row",
+      "sw": 574,
+      "cw": 198,
+      "sbw": "thin",
+      "sbc": "auto",
+      "x": 10,
+      "y": 575,
+      "w": 198,
+      "h": 38
+    }
+  ],
+  "mobile:statuschip": null
+}

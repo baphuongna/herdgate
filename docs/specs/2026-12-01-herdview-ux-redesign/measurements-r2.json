@@ -1,0 +1,2481 @@
+{
+  "desktop:header": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 44
+  },
+  "desktop:headerText": "Herdview\nWorkbench\nAgents\nonline\nInteractive\ntui\nhc\nNeeds you · 3\nCommand\nCtrl\nK\nControl K",
+  "desktop:tabstrip": {
+    "x": 346,
+    "y": 44,
+    "w": 1094,
+    "h": 40
+  },
+  "desktop:toolbarBand": {
+    "x": 346,
+    "y": 121,
+    "w": 1094,
+    "h": 37
+  },
+  "desktop:toolbarText": "Viewport\nHistory (600)\nLive\n80×44\nPrompt bar",
+  "desktop:statusText": "Herdr session › sample-app › pane 1\n·\ninteractive\n·\ncurrent\n·\n3 waiting",
+  "desktop:statusChip": {
+    "x": 0,
+    "y": 878,
+    "w": 403,
+    "h": 22
+  },
+  "desktop:composer": {
+    "input": {
+      "x": 406,
+      "y": 765,
+      "w": 7,
+      "h": 14
+    },
+    "box": {
+      "x": 346,
+      "y": 44,
+      "w": 1094,
+      "h": 806
+    },
+    "boxClass": "flex min-h-0 flex-1 flex-col"
+  },
+  "desktop:composerAnatomy": [
+    {
+      "tag": "div",
+      "text": "",
+      "x": 353,
+      "y": 163,
+      "w": 533,
+      "h": 682
+    },
+    {
+      "tag": "textarea",
+      "text": "Terminal input",
+      "x": 406,
+      "y": 765,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": -109636,
+      "y": 163,
+      "w": 211,
+      "h": 15
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 353,
+      "y": 163,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 360,
+      "y": 163,
+      "w": 59,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 353,
+      "y": 177,
+      "w": 92,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 353,
+      "y": 191,
+      "w": 79,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 353,
+      "y": 205,
+      "w": 112,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 353,
+      "y": 219,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 353,
+      "y": 233,
+      "w": 211,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 353,
+      "y": 247,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 353,
+      "y": 261,
+      "w": 158,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 353,
+      "y": 275,
+      "w": 139,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 353,
+      "y": 289,
+      "w": 132,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 353,
+      "y": 303,
+      "w": 264,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 353,
+      "y": 317,
+      "w": 73,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 353,
+      "y": 331,
+      "w": 66,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 353,
+      "y": 345,
+      "w": 53,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 353,
+      "y": 359,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 360,
+      "y": 359,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 353,
+      "y": 373,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 360,
+      "y": 373,
+      "w": 59,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 353,
+      "y": 387,
+      "w": 92,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 353,
+      "y": 401,
+      "w": 79,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 353,
+      "y": 415,
+      "w": 112,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 353,
+      "y": 429,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 353,
+      "y": 443,
+      "w": 211,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 353,
+      "y": 457,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 353,
+      "y": 471,
+      "w": 158,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 353,
+      "y": 485,
+      "w": 139,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 353,
+      "y": 499,
+      "w": 132,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 353,
+      "y": 513,
+      "w": 264,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 353,
+      "y": 527,
+      "w": 73,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 353,
+      "y": 541,
+      "w": 66,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 353,
+      "y": 555,
+      "w": 53,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 353,
+      "y": 569,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 360,
+      "y": 569,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 353,
+      "y": 583,
+      "w": 7,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 360,
+      "y": 583,
+      "w": 59,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 353,
+      "y": 597,
+      "w": 92,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 353,
+      "y": 611,
+      "w": 79,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 353,
+      "y": 625,
+      "w": 112,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 353,
+      "y": 639,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 353,
+      "y": 653,
+      "w": 211,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 353,
+      "y": 667,
+      "w": 185,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 353,
+      "y": 681,
+      "w": 158,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 353,
+      "y": 695,
+      "w": 139,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 353,
+      "y": 709,
+      "w": 132,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 353,
+      "y": 723,
+      "w": 264,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 353,
+      "y": 737,
+      "w": 73,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 353,
+      "y": 751,
+      "w": 66,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 353,
+      "y": 765,
+      "w": 53,
+      "h": 14
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 406,
+      "y": 765,
+      "w": 7,
+      "h": 14
+    }
+  ],
+  "desktop:keybar": [],
+  "desktop:xterms": [
+    {
+      "x": 353,
+      "y": 163,
+      "w": 533,
+      "h": 682,
+      "font": "11px",
+      "rows": 44,
+      "screen": {
+        "x": 353,
+        "y": 163,
+        "w": 528,
+        "h": 616
+      }
+    },
+    {
+      "x": 900,
+      "y": 163,
+      "w": 533,
+      "h": 682,
+      "font": "11px",
+      "rows": 44,
+      "screen": {
+        "x": 900,
+        "y": 163,
+        "w": 528,
+        "h": 616
+      }
+    }
+  ],
+  "desktop:dock": {
+    "x": 346,
+    "y": 850,
+    "w": 1094,
+    "h": 28
+  },
+  "desktop:dockText": "Ready\nNothing is waiting on this pane.",
+  "desktop:smallText": {
+    "11": {
+      "n": 104,
+      "sample": [
+        "online",
+        "Interactive",
+        "tui",
+        "hc",
+        "Needs you · 3",
+        "Ctrl"
+      ]
+    },
+    "12": {
+      "n": 8,
+      "sample": [
+        "Workbench",
+        "Agents",
+        "Command",
+        "pi",
+        "wR:p1",
+        "Viewport"
+      ]
+    },
+    "13": {
+      "n": 19,
+      "sample": [
+        "sandbox",
+        "1 · pane 8",
+        "1 · pane 9",
+        "2 · pane 10",
+        "2 · pane 11",
+        "source"
+      ]
+    },
+    "14": {
+      "n": 1,
+      "sample": [
+        "Herdview"
+      ]
+    }
+  },
+  "desktop:dots": [
+    "Needs you · 3",
+    "·",
+    "1 · pane 8",
+    "1 · pane 9",
+    "2 · pane 10",
+    "2 · pane 11",
+    "1 · pane 5",
+    "1 · pane 6",
+    "·",
+    "2 · pane 7",
+    "1 · pane 1",
+    "1 · pane 2",
+    "pi · pi-worker",
+    "pi · pane 4",
+    "·",
+    "·",
+    "·"
+  ],
+  "desktop:middleDotCount": 17,
+  "desktop:tree": {
+    "x": 6,
+    "y": 86,
+    "w": 333,
+    "h": 448
+  },
+  "desktop:rowH": [
+    {
+      "lvl": "1",
+      "label": "◉\nsandbox\n·\n1 · pane 8\n◉\n1 · p",
+      "x": 6,
+      "y": 86,
+      "w": 333,
+      "h": 140
+    },
+    {
+      "lvl": "2",
+      "label": "·\n1 · pane 8",
+      "x": 6,
+      "y": 114,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "◉\n1 · pane 9",
+      "x": 6,
+      "y": 142,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "●\n2 · pane 10",
+      "x": 6,
+      "y": 170,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "○\n2 · pane 11",
+      "x": 6,
+      "y": 198,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "1",
+      "label": "●\nsource\n●\n1 · pane 5\n○\n1 · pa",
+      "x": 6,
+      "y": 226,
+      "w": 333,
+      "h": 112
+    },
+    {
+      "lvl": "2",
+      "label": "●\n1 · pane 5",
+      "x": 6,
+      "y": 254,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "○\n1 · pane 6",
+      "x": 6,
+      "y": 282,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "·\n2 · pane 7",
+      "x": 6,
+      "y": 310,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "1",
+      "label": "◉\nsample-app\n○\n1 · pane 1\n●\n1 ",
+      "x": 6,
+      "y": 338,
+      "w": 333,
+      "h": 140
+    },
+    {
+      "lvl": "2",
+      "label": "○\n1 · pane 1",
+      "x": 6,
+      "y": 366,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "●\n1 · pane 2",
+      "x": 6,
+      "y": 394,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "◉\npi · pi-worker",
+      "x": 6,
+      "y": 422,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "2",
+      "label": "●\npi · pane 4",
+      "x": 6,
+      "y": 450,
+      "w": 333,
+      "h": 28
+    },
+    {
+      "lvl": "1",
+      "label": "◉\nherdr-core\n◉\nhc target",
+      "x": 6,
+      "y": 478,
+      "w": 333,
+      "h": 56
+    },
+    {
+      "lvl": "2",
+      "label": "◉\nhc target",
+      "x": 6,
+      "y": 506,
+      "w": 333,
+      "h": 28
+    }
+  ],
+  "desktop:rowFonts": [
+    "13px"
+  ],
+  "desktop:peek": {
+    "x": 345,
+    "y": 114,
+    "w": 333,
+    "h": 206
+  },
+  "desktop:tabmenu": [],
+  "desktop:composerFocused": {
+    "x": 406,
+    "y": 765,
+    "w": 7,
+    "h": 14
+  },
+  "desktop:dockBlocked": "Waiting\nyes",
+  "desktop:sheet": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900,
+    "words": 150,
+    "rows": [
+      {
+        "t": "Reply to pi-worker",
+        "x": 377,
+        "y": 189,
+        "w": 119,
+        "h": 20
+      },
+      {
+        "t": "",
+        "x": 504,
+        "y": 183,
+        "w": 24,
+        "h": 32
+      },
+      {
+        "t": "What the pane reports",
+        "x": 373,
+        "y": 228,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Replies",
+        "x": 373,
+        "y": 323,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "yes",
+        "x": 373,
+        "y": 361,
+        "w": 37,
+        "h": 32
+      },
+      {
+        "t": "no",
+        "x": 416,
+        "y": 361,
+        "w": 34,
+        "h": 32
+      },
+      {
+        "t": "continue",
+        "x": 455,
+        "y": 361,
+        "w": 67,
+        "h": 32
+      },
+      {
+        "t": "stop",
+        "x": 528,
+        "y": 361,
+        "w": 43,
+        "h": 32
+      },
+      {
+        "t": "explain",
+        "x": 577,
+        "y": 361,
+        "w": 58,
+        "h": 32
+      },
+      {
+        "t": "show me the diff",
+        "x": 641,
+        "y": 361,
+        "w": 110,
+        "h": 32
+      },
+      {
+        "t": "Edit replies",
+        "x": 756,
+        "y": 361,
+        "w": 94,
+        "h": 32
+      },
+      {
+        "t": "Defaults",
+        "x": 856,
+        "y": 361,
+        "w": 79,
+        "h": 32
+      },
+      {
+        "t": "Attach a file",
+        "x": 373,
+        "y": 427,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Attach",
+        "x": 373,
+        "y": 466,
+        "w": 68,
+        "h": 32
+      },
+      {
+        "t": "terminal.put ghi file cạ",
+        "x": 373,
+        "y": 503,
+        "w": 896,
+        "h": 32
+      },
+      {
+        "t": "Herdr-core có `file.read",
+        "x": 373,
+        "y": 574,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Session",
+        "x": 373,
+        "y": 623,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Session",
+        "x": 373,
+        "y": 661,
+        "w": 75,
+        "h": 32
+      },
+      {
+        "t": "Phiên mới",
+        "x": 453,
+        "y": 661,
+        "w": 73,
+        "h": 32
+      },
+      {
+        "t": "Roles and commands",
+        "x": 373,
+        "y": 705,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Roles",
+        "x": 373,
+        "y": 743,
+        "w": 62,
+        "h": 32
+      },
+      {
+        "t": "Agent manifests",
+        "x": 441,
+        "y": 743,
+        "w": 108,
+        "h": 32
+      },
+      {
+        "t": "Terminal peek",
+        "x": 373,
+        "y": 787,
+        "w": 682,
+        "h": 32
+      },
+      {
+        "t": "Peek terminal",
+        "x": 373,
+        "y": 826,
+        "w": 94,
+        "h": 32
+      }
+    ],
+    "text": "Reply to pi-worker\nWhat the pane reports\nWaiting\nwaiting 0s\nFrom the pane's reported status.\npane reports Waiting\nReplies\nyes\nno\ncontinue\nstop\nexplain\nshow me the diff\nEdit replies\nDefaults\n\nA chip fills the draft; it never sends.\n\nAttach a file\nAttach\nAttaching is herdr-core's terminal.put; a Herdr TUI pane has no such method.\nterminal.put ghi file cạnh terminal và trả về đường dẫn — nó không gõ gì (\"Types nothing: paste the path yourself\"). Herdview chèn đường dẫn vào draft, không tự gửi.\nType"
+  },
+  "desktop:slashMenu": {
+    "items": [],
+    "active": "TEXTAREA"
+  },
+  "desktop:palette": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900,
+    "words": 309,
+    "rows": 31,
+    "head": [
+      "Command palette",
+      "Current pane",
+      "pi-worker",
+      "Local host · 127.0.0.1:41543 · sample-app · pi · wR:p3 · /home/demo/projects/app-3",
+      "Needs you",
+      "Needs you",
+      "pane 9",
+      "Local host · 127.0.0.1:41543 · sandbox · 1 · w2:p9 · /home/demo/projects/app-9",
+      "tui",
+      "hc target",
+      "Local host · 127.0.0.1:41543 · Build · hc-target",
+      "hc",
+      "Panes",
+      "pane 1"
+    ]
+  },
+  "desktop:settings": {
+    "layer": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900
+    },
+    "dialog": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900
+    },
+    "words": 145,
+    "sections": 10,
+    "head": [
+      "Settings",
+      "",
+      "Per-device preferences, stored in this browser only",
+      "",
+      "Search settings",
+      "All settings",
+      "Appearance",
+      "Theme, density and interface size",
+      "Terminal",
+      "Text size and line height for panes",
+      "Alerts",
+      "How waiting panes get your attention",
+      "Key bar",
+      "The quick-keys row above the keyboard",
+      "Machines",
+      "Hosts this browser has connected to"
+    ]
+  },
+  "desktop:agents": {
+    "words": 129,
+    "rows": [
+      {
+        "t": "◉\nsandbox\n·\n1 · pane 8\n◉\n1 · pane 9\n●\n2 ",
+        "x": 6,
+        "y": 86,
+        "w": 333,
+        "h": 140
+      },
+      {
+        "t": "·\n1 · pane 8",
+        "x": 6,
+        "y": 114,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\n1 · pane 9",
+        "x": 6,
+        "y": 142,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\n2 · pane 10",
+        "x": 6,
+        "y": 170,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "○\n2 · pane 11",
+        "x": 6,
+        "y": 198,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\nsource\n●\n1 · pane 5\n○\n1 · pane 6\n·\n2 ·",
+        "x": 6,
+        "y": 226,
+        "w": 333,
+        "h": 112
+      },
+      {
+        "t": "●\n1 · pane 5",
+        "x": 6,
+        "y": 254,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "○\n1 · pane 6",
+        "x": 6,
+        "y": 282,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "·\n2 · pane 7",
+        "x": 6,
+        "y": 310,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\nsample-app\n○\n1 · pane 1\n●\n1 · pane 2\n◉",
+        "x": 6,
+        "y": 338,
+        "w": 333,
+        "h": 140
+      },
+      {
+        "t": "○\n1 · pane 1",
+        "x": 6,
+        "y": 366,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\n1 · pane 2",
+        "x": 6,
+        "y": 394,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\npi · pi-worker",
+        "x": 6,
+        "y": 422,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\npi · pane 4",
+        "x": 6,
+        "y": 450,
+        "w": 333,
+        "h": 28
+      }
+    ],
+    "text": "spaces\n◉\nsandbox\n·\n1 · pane 8\n◉\n1 · pane 9\n●\n2 · pane 10\n○\n2 · pane 11\n●\nsource\n●\n1 · pane 5\n○\n1 · pane 6\n·\n2 · pane 7\n◉\nsample-app\n○\n1 · pane 1\n●\n1 · pane 2\n◉\npi · pi-worker\n●\npi · pane 4\n◉\nherdr-core\n◉\nhc target\n●\n1\n2\npi\n2\nsample-app\n/\nTab pi\n/\npi-worker\nwR:p3\ntui\nViewport\nHistory (600)\nLive\n120×40\nPrompt bar\nAgent waiting — reply in the pane, or use the prompt bar.\nReply…\nπ What should I do wit"
+  },
+  "desktop:machines": {
+    "words": 129,
+    "rows": [
+      {
+        "t": "◉\nsandbox\n·\n1 · pane 8\n◉\n1 · pane 9\n●\n2 ",
+        "x": 6,
+        "y": 86,
+        "w": 333,
+        "h": 140
+      },
+      {
+        "t": "·\n1 · pane 8",
+        "x": 6,
+        "y": 114,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\n1 · pane 9",
+        "x": 6,
+        "y": 142,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\n2 · pane 10",
+        "x": 6,
+        "y": 170,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "○\n2 · pane 11",
+        "x": 6,
+        "y": 198,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\nsource\n●\n1 · pane 5\n○\n1 · pane 6\n·\n2 ·",
+        "x": 6,
+        "y": 226,
+        "w": 333,
+        "h": 112
+      },
+      {
+        "t": "●\n1 · pane 5",
+        "x": 6,
+        "y": 254,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "○\n1 · pane 6",
+        "x": 6,
+        "y": 282,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "·\n2 · pane 7",
+        "x": 6,
+        "y": 310,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\nsample-app\n○\n1 · pane 1\n●\n1 · pane 2\n◉",
+        "x": 6,
+        "y": 338,
+        "w": 333,
+        "h": 140
+      },
+      {
+        "t": "○\n1 · pane 1",
+        "x": 6,
+        "y": 366,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\n1 · pane 2",
+        "x": 6,
+        "y": 394,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "◉\npi · pi-worker",
+        "x": 6,
+        "y": 422,
+        "w": 333,
+        "h": 28
+      },
+      {
+        "t": "●\npi · pane 4",
+        "x": 6,
+        "y": 450,
+        "w": 333,
+        "h": 28
+      }
+    ],
+    "text": "spaces\n◉\nsandbox\n·\n1 · pane 8\n◉\n1 · pane 9\n●\n2 · pane 10\n○\n2 · pane 11\n●\nsource\n●\n1 · pane 5\n○\n1 · pane 6\n·\n2 · pane 7\n◉\nsample-app\n○\n1 · pane 1\n●\n1 · pane 2\n◉\npi · pi-worker\n●\npi · pane 4\n◉\nherdr-core\n◉\nhc target\n●\n1\n2\npi\n2\nsample-app\n/\nTab pi\n/\npi-worker\nwR:p3\ntui\nViewport\nHistory (600)\nLive\n120×4"
+  },
+  "desktop:newterminal:error": "Error: No visible button New terminal or workspace…",
+  "mobile:header": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 44
+  },
+  "mobile:headerText": "pane 1\nsample-app\nNeeds you · 3",
+  "mobile:tabstrip": {
+    "x": 0,
+    "y": 44,
+    "w": 390,
+    "h": 40
+  },
+  "mobile:toolbarBand": null,
+  "mobile:statusChip": null,
+  "mobile:composer": {
+    "input": {
+      "x": 68,
+      "y": 925,
+      "w": 8,
+      "h": 17
+    },
+    "box": {
+      "x": 0,
+      "y": 44,
+      "w": 390,
+      "h": 668
+    },
+    "boxClass": "flex min-h-0 flex-1 flex-col"
+  },
+  "mobile:composerAnatomy": [
+    {
+      "tag": "div",
+      "text": "",
+      "x": 6,
+      "y": 194,
+      "w": 372,
+      "h": 748
+    },
+    {
+      "tag": "textarea",
+      "text": "Terminal input",
+      "x": 68,
+      "y": 925,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": -129981,
+      "y": 194,
+      "w": 250,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 6,
+      "y": 194,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 14,
+      "y": 194,
+      "w": 70,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 6,
+      "y": 211,
+      "w": 109,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 6,
+      "y": 228,
+      "w": 94,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 6,
+      "y": 245,
+      "w": 133,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 6,
+      "y": 262,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 6,
+      "y": 279,
+      "w": 250,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 6,
+      "y": 296,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 6,
+      "y": 313,
+      "w": 187,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 6,
+      "y": 330,
+      "w": 164,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 6,
+      "y": 347,
+      "w": 156,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 6,
+      "y": 364,
+      "w": 312,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 6,
+      "y": 381,
+      "w": 86,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 6,
+      "y": 398,
+      "w": 78,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 6,
+      "y": 415,
+      "w": 62,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 6,
+      "y": 432,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 14,
+      "y": 432,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 6,
+      "y": 449,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 14,
+      "y": 449,
+      "w": 70,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 6,
+      "y": 466,
+      "w": 109,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 6,
+      "y": 483,
+      "w": 94,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 6,
+      "y": 500,
+      "w": 133,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 6,
+      "y": 517,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 6,
+      "y": 534,
+      "w": 250,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 6,
+      "y": 551,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 6,
+      "y": 568,
+      "w": 187,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 6,
+      "y": 585,
+      "w": 164,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 6,
+      "y": 602,
+      "w": 156,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 6,
+      "y": 619,
+      "w": 312,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 6,
+      "y": 636,
+      "w": 86,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 6,
+      "y": 653,
+      "w": 78,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 6,
+      "y": 670,
+      "w": 62,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 6,
+      "y": 687,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 14,
+      "y": 687,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "❯",
+      "x": 6,
+      "y": 704,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "npm test",
+      "x": 14,
+      "y": 704,
+      "w": 70,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "on branch main",
+      "x": 6,
+      "y": 721,
+      "w": 109,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "$ git status",
+      "x": 6,
+      "y": 738,
+      "w": 94,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "running 318 tests",
+      "x": 6,
+      "y": 755,
+      "w": 133,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  1 - envelope round-trips",
+      "x": 6,
+      "y": 772,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  2 - the pump flushes at ",
+      "x": 6,
+      "y": 789,
+      "w": 250,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  3 - a pane is a terminal",
+      "x": 6,
+      "y": 806,
+      "w": 218,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  4 - scope stays read",
+      "x": 6,
+      "y": 823,
+      "w": 187,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  5 - attach budget",
+      "x": 6,
+      "y": 840,
+      "w": 164,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  6 - roster trust",
+      "x": 6,
+      "y": 857,
+      "w": 156,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "ok  7 - the draft survives a",
+      "x": 6,
+      "y": 874,
+      "w": 312,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# tests 318",
+      "x": 6,
+      "y": 891,
+      "w": 86,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# pass 318",
+      "x": 6,
+      "y": 908,
+      "w": 78,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "# fail 0",
+      "x": 6,
+      "y": 925,
+      "w": 62,
+      "h": 17
+    },
+    {
+      "tag": "span",
+      "text": "",
+      "x": 68,
+      "y": 925,
+      "w": 8,
+      "h": 17
+    },
+    {
+      "tag": "div",
+      "text": "",
+      "x": 364,
+      "y": 194,
+      "w": 14,
+      "h": 748
+    }
+  ],
+  "mobile:keybar": [
+    {
+      "t": "Enter",
+      "x": 12,
+      "y": 529,
+      "w": 46,
+      "h": 36
+    },
+    {
+      "t": "Esc",
+      "x": 62,
+      "y": 529,
+      "w": 34,
+      "h": 36
+    },
+    {
+      "t": "Tab",
+      "x": 100,
+      "y": 529,
+      "w": 36,
+      "h": 36
+    },
+    {
+      "t": "↑",
+      "x": 140,
+      "y": 529,
+      "w": 26,
+      "h": 36
+    },
+    {
+      "t": "↓",
+      "x": 170,
+      "y": 529,
+      "w": 26,
+      "h": 36
+    },
+    {
+      "t": "Esc",
+      "x": 10,
+      "y": 575,
+      "w": 37,
+      "h": 30
+    },
+    {
+      "t": "Tab",
+      "x": 51,
+      "y": 575,
+      "w": 39,
+      "h": 30
+    },
+    {
+      "t": "Ctrl",
+      "x": 94,
+      "y": 575,
+      "w": 39,
+      "h": 30
+    },
+    {
+      "t": "Enter",
+      "x": 136,
+      "y": 575,
+      "w": 49,
+      "h": 30
+    },
+    {
+      "t": "←",
+      "x": 190,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "↑",
+      "x": 230,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "↓",
+      "x": 270,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "→",
+      "x": 310,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "PgUp",
+      "x": 350,
+      "y": 575,
+      "w": 50,
+      "h": 30
+    },
+    {
+      "t": "PgDn",
+      "x": 404,
+      "y": 575,
+      "w": 50,
+      "h": 30
+    },
+    {
+      "t": "Home",
+      "x": 458,
+      "y": 575,
+      "w": 54,
+      "h": 30
+    },
+    {
+      "t": "End",
+      "x": 515,
+      "y": 575,
+      "w": 40,
+      "h": 30
+    },
+    {
+      "t": "←",
+      "x": 216,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "↑",
+      "x": 256,
+      "y": 575,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "↓",
+      "x": 216,
+      "y": 610,
+      "w": 36,
+      "h": 30
+    },
+    {
+      "t": "→",
+      "x": 256,
+      "y": 610,
+      "w": 36,
+      "h": 30
+    }
+  ],
+  "mobile:xterms": [
+    {
+      "x": 6,
+      "y": 194,
+      "w": 372,
+      "h": 748,
+      "font": "13px",
+      "rows": 44,
+      "screen": {
+        "x": 6,
+        "y": 194,
+        "w": 367,
+        "h": 748
+      }
+    }
+  ],
+  "mobile:dock": {
+    "x": 0,
+    "y": 712,
+    "w": 390,
+    "h": 28
+  },
+  "mobile:dockText": "Ready\nNothing is waiting on this pane.",
+  "mobile:smallText": {
+    "11": {
+      "n": 7,
+      "sample": [
+        "sample-app",
+        "Needs you · 3",
+        "tui",
+        "Live",
+        "Fold",
+        "Ready"
+      ]
+    },
+    "12": {
+      "n": 10,
+      "sample": [
+        "pi",
+        "Viewport",
+        "History (600)",
+        "Hide bar",
+        "Agent (pi)",
+        "Shell Text"
+      ]
+    },
+    "13": {
+      "n": 48,
+      "sample": [
+        "pane 1",
+        "sample-app",
+        "Tab 1",
+        "pane 1",
+        "",
+        "npm test"
+      ]
+    },
+    "12.5": {
+      "n": 8,
+      "sample": [
+        "Esc",
+        "Tab",
+        "Ctrl",
+        "Enter",
+        "PgUp",
+        "PgDn"
+      ]
+    }
+  },
+  "mobile:dots": [
+    "Needs you · 3",
+    "·",
+    "1 · pane 8",
+    "1 · pane 9",
+    "2 · pane 10",
+    "2 · pane 11",
+    "1 · pane 5",
+    "1 · pane 6",
+    "·",
+    "2 · pane 7",
+    "1 · pane 1",
+    "1 · pane 2",
+    "pi · pi-worker",
+    "pi · pane 4"
+  ],
+  "mobile:middleDotCount": 14,
+  "mobile:picker": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740,
+    "items": [
+      {
+        "t": "Close",
+        "x": 350,
+        "y": 274,
+        "w": 28,
+        "h": 28
+      },
+      {
+        "t": "pane 1\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 386,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pi-worker\nLocal host · 127.0.0",
+        "x": 20,
+        "y": 470,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 9\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 522,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "hc target\nLocal host · 127.0.0",
+        "x": 20,
+        "y": 574,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 2\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 658,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 4\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 710,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 5\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 762,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 6\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 814,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 7\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 866,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 8\nLocal host · 127.0.0.1:",
+        "x": 20,
+        "y": 918,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 10\nLocal host · 127.0.0.1",
+        "x": 20,
+        "y": 970,
+        "w": 338,
+        "h": 52
+      },
+      {
+        "t": "pane 11\nLocal host · 127.0.0.1",
+        "x": 20,
+        "y": 1022,
+        "w": 338,
+        "h": 52
+      }
+    ]
+  },
+  "mobile:menu": [
+    {
+      "t": "Agents",
+      "x": 155,
+      "y": 54,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Open workspace explorer…",
+      "x": 155,
+      "y": 87,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "New terminal or workspace…",
+      "x": 155,
+      "y": 120,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Command palette…",
+      "x": 155,
+      "y": 153,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Refresh backends",
+      "x": 155,
+      "y": 186,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Diagnostics…",
+      "x": 155,
+      "y": 219,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Reload / sign in again",
+      "x": 155,
+      "y": 252,
+      "w": 223,
+      "h": 32
+    },
+    {
+      "t": "Sign out",
+      "x": 155,
+      "y": 285,
+      "w": 223,
+      "h": 32
+    }
+  ],
+  "mobile:explorer:error": "Error: No visible button Open workspace explorer…",
+  "mobile:composer:error": "move target out of bounds: Move target (98, 933) is out of bounds of viewport dimensions (390, 740)",
+  "mobile:dockBlocked": "Waiting\nyes",
+  "mobile:sheet": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740,
+    "words": 150,
+    "rows": [
+      {
+        "t": "Reply to pi-worker",
+        "x": 16,
+        "y": 231,
+        "w": 119,
+        "h": 20
+      },
+      {
+        "t": "",
+        "x": 143,
+        "y": 221,
+        "w": 24,
+        "h": 40
+      },
+      {
+        "t": "What the pane reports",
+        "x": 12,
+        "y": 274,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Replies",
+        "x": 12,
+        "y": 377,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "yes",
+        "x": 12,
+        "y": 423,
+        "w": 37,
+        "h": 40
+      },
+      {
+        "t": "no",
+        "x": 54,
+        "y": 423,
+        "w": 33,
+        "h": 40
+      },
+      {
+        "t": "continue",
+        "x": 93,
+        "y": 423,
+        "w": 65,
+        "h": 40
+      },
+      {
+        "t": "stop",
+        "x": 163,
+        "y": 423,
+        "w": 42,
+        "h": 40
+      },
+      {
+        "t": "explain",
+        "x": 211,
+        "y": 423,
+        "w": 57,
+        "h": 40
+      },
+      {
+        "t": "show me the diff",
+        "x": 12,
+        "y": 469,
+        "w": 106,
+        "h": 40
+      },
+      {
+        "t": "Edit replies",
+        "x": 12,
+        "y": 515,
+        "w": 94,
+        "h": 40
+      },
+      {
+        "t": "Defaults",
+        "x": 112,
+        "y": 515,
+        "w": 79,
+        "h": 40
+      },
+      {
+        "t": "Attach a file",
+        "x": 12,
+        "y": 589,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Attach",
+        "x": 12,
+        "y": 635,
+        "w": 68,
+        "h": 40
+      },
+      {
+        "t": "terminal.put ghi file cạ",
+        "x": 12,
+        "y": 719,
+        "w": 896,
+        "h": 40
+      },
+      {
+        "t": "Herdr-core có `file.read",
+        "x": 12,
+        "y": 820,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Session",
+        "x": 12,
+        "y": 876,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Session",
+        "x": 12,
+        "y": 923,
+        "w": 75,
+        "h": 40
+      },
+      {
+        "t": "Phiên mới",
+        "x": 92,
+        "y": 923,
+        "w": 73,
+        "h": 40
+      },
+      {
+        "t": "Roles and commands",
+        "x": 12,
+        "y": 975,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Roles",
+        "x": 12,
+        "y": 1021,
+        "w": 62,
+        "h": 40
+      },
+      {
+        "t": "Agent manifests",
+        "x": 80,
+        "y": 1021,
+        "w": 108,
+        "h": 40
+      },
+      {
+        "t": "Terminal peek",
+        "x": 12,
+        "y": 1073,
+        "w": 354,
+        "h": 40
+      },
+      {
+        "t": "Peek terminal",
+        "x": 12,
+        "y": 1120,
+        "w": 94,
+        "h": 40
+      }
+    ],
+    "text": "Reply to pi-worker\nWhat the pane reports\nWaiting\nwaiting 0s\nFrom the pane's reported status.\npane reports Waiting\nReplies\nyes\nno\ncontinue\nstop\nexplain\nshow me the diff\nEdit replies\nDefaults\n\nA chip fills the draft; it never sends.\n\nAttach a file\nAttach\nAttaching is herdr-core's terminal.put; a Herdr TUI pane has no such method.\nterminal.put ghi file cạnh terminal và trả về đường dẫn — nó không gõ gì (\"Types nothing: paste the path yourself\"). Herdview chèn đường dẫn vào draft, không tự gửi.\nType"
+  },
+  "mobile:slashMenu": {
+    "items": [],
+    "active": "TEXTAREA"
+  },
+  "mobile:palette": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 740,
+    "words": 220,
+    "rows": 20,
+    "head": [
+      "Command palette",
+      "Current pane",
+      "pi-worker",
+      "Local host · 127.0.0.1:41543 · sample-app · pi · wR:p3 · /home/demo/projects/app-3",
+      "Needs you",
+      "Needs you",
+      "pane 9",
+      "Local host · 127.0.0.1:41543 · sandbox · 1 · w2:p9 · /home/demo/projects/app-9",
+      "tui",
+      "hc target",
+      "Local host · 127.0.0.1:41543 · Build · hc-target",
+      "hc",
+      "Panes",
+      "pane 1"
+    ]
+  },
+  "mobile:settings": {
+    "layer": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 740
+    },
+    "dialog": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 740
+    },
+    "words": 78,
+    "sections": 0,
+    "head": [
+      "Settings",
+      "",
+      "Per-device preferences, stored in this browser only",
+      "",
+      "Search settings",
+      "Settings",
+      "",
+      "All settings",
+      "",
+      "10 settings",
+      "",
+      "Appearance",
+      "Theme, density and interface size",
+      "Terminal",
+      "Text size and line height for panes",
+      "Alerts"
+    ]
+  },
+  "mobile:agents": {
+    "words": 91,
+    "rows": [
+      {
+        "t": "◉sandbox·1 · pane 8◉1 · pane 9●2 · pane ",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "·1 · pane 8",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉1 · pane 9",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●2 · pane 10",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○2 · pane 11",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●source●1 · pane 5○1 · pane 6·2 · pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●1 · pane 5",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○1 · pane 6",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "·2 · pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉sample-app○1 · pane 1●1 · pane 2◉pi · p",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○1 · pane 1",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●1 · pane 2",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉pi · pi-worker",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●pi · pane 4",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    ],
+    "text": "●\n1\n2\npi\n2\nsample-app\n/\nTab pi\n/\npi-worker\ntui\nViewport\nHistory (600)\nLive\nFold\nHide bar\nπ What should I do with the failing test?\nAgent waiting · pick an answer\n  1) Run it again\n  2) Read the log\n  3) Explain the failure\n❯  \nAgent waiting · choose Shell Text or a key to reply\nAgent (pi)\nShell Text\nEnter\nEsc\nTab\n↑\n↓\nCtrl+C\n⋯\nEsc\nTab\nCtrl\nEnter\n←\n↑\n↓\n→\nPgUp\nPgDn\nHome\nEnd\n←\n↑\n↓\n→\n⌨\n❝\n⌸\nSend\nWaiting"
+  },
+  "mobile:machines": {
+    "words": 91,
+    "rows": [
+      {
+        "t": "◉sandbox·1 · pane 8◉1 · pane 9●2 · pane ",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "·1 · pane 8",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉1 · pane 9",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●2 · pane 10",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○2 · pane 11",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●source●1 · pane 5○1 · pane 6·2 · pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●1 · pane 5",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○1 · pane 6",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "·2 · pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉sample-app○1 · pane 1●1 · pane 2◉pi · p",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "○1 · pane 1",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●1 · pane 2",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "◉pi · pi-worker",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "●pi · pane 4",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    ],
+    "text": "●\n1\n2\npi\n2\nsample-app\n/\nTab pi\n/\npi-worker\ntui\nViewport\nHistory (600)\nLive\nFold\nHide bar\nπ What should I do with the failing test?\nAgent waiting · pick an answer\n  1) Run it again\n  2) Read the log\n  3) Explain the failure\n❯  \nAgent waiting · choose Shell Text or a key to reply\nAgent (pi)\nShell Text"
+  },
+  "mobile:newterminal:error": "Error: No visible button New terminal or workspace…",
+  "light-desktop:headerText": "Herdview\nWorkbench\nAgents\nonline\nInteractive\ntui\nhc\nNeeds you · 3\nCommand\nCtrl\nK\nControl K",
+  "vi-mobile:headerText": "pane 1\nsample-app\nNeeds you · 3"
+}

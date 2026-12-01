@@ -1,0 +1,1028 @@
+{
+  "desktop:xtermFont": [
+    {
+      "x": 353,
+      "y": 163,
+      "w": 533,
+      "h": 682,
+      "font": "11px",
+      "cols": 2,
+      "screenW": 528
+    },
+    {
+      "x": 900,
+      "y": 163,
+      "w": 533,
+      "h": 682,
+      "font": "11px",
+      "cols": 2,
+      "screenW": 528
+    }
+  ],
+  "desktop:tabwalk": {
+    "stops": 40,
+    "noRingKb": [],
+    "under44": 40,
+    "order": [
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input"
+    ]
+  },
+  "desktop:esc": {
+    "settings": {
+      "focused": "Close",
+      "open": true,
+      "closedByEsc": true,
+      "focusAfter": "Open settings"
+    },
+    "palette": {
+      "focused": "Search commands and panes",
+      "open": true,
+      "closedByEsc": true,
+      "focusAfter": "Open settings"
+    },
+    "sheet": {
+      "focused": "Close the reply sheet",
+      "open": true,
+      "closedByEsc": true,
+      "focusAfter": "Working\nNothing is waiting on "
+    }
+  },
+  "desktop:promptbar": {
+    "label": {
+      "x": 1356,
+      "y": 131,
+      "w": 64,
+      "h": 16
+    },
+    "parent": {
+      "x": 1348,
+      "y": 127,
+      "w": 80,
+      "h": 24
+    },
+    "pane": {
+      "x": 346,
+      "y": 121,
+      "w": 1094,
+      "h": 729
+    },
+    "parentText": "Prompt bar",
+    "siblings": [
+      {
+        "tag": "SPAN",
+        "x": 1356,
+        "y": 131,
+        "w": 64,
+        "h": 16
+      }
+    ]
+  },
+  "desktop:view:Agents": {
+    "words": 137,
+    "rows": [
+      {
+        "t": "Waiting pi-worker is waiting",
+        "x": 220,
+        "y": 141,
+        "w": 189,
+        "h": 22
+      },
+      {
+        "t": "Waiting pane 9 is waiting",
+        "x": 413,
+        "y": 141,
+        "w": 174,
+        "h": 22
+      },
+      {
+        "t": "Waiting hc target is waiting",
+        "x": 591,
+        "y": 141,
+        "w": 186,
+        "h": 22
+      },
+      {
+        "t": "? hc target Build hc waiting 0s hc-target Op",
+        "x": 220,
+        "y": 242,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "? pi-worker sample-app tui waiting 0s wR:p3 ",
+        "x": 220,
+        "y": 301,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "? pane 9 sandbox tui waiting 0s w2:p9 Open",
+        "x": 220,
+        "y": 329,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 420,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 446,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 472,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 473,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 501,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 529,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 584,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 612,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 640,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 668,
+        "w": 1000,
+        "h": 28
+      }
+    ],
+    "text": "List\nInbox\n3\nOptions\nAlerts\nWaiting\nFinished\nPane ended\n\nFrom confirmed snapshots only, newest first. Filter the kinds above; mute stays in the workbench.\n\nWaiting\npi-worker is waiting\nWaiting\npane 9 is waiting\nWaiting\nhc target is waiting\nPanes waiting on you\n\nSome sources are not current. Only confirmed waiting panes are shown here.\n\nBuild\nLocal\nlocal-a\n?\nhc target\nBuild\nhc\nwaiting\n0s\nhc-target\nOpen\nHerdr session\nBackend\nphysical host not reported\n?\npi-worker\nsample-app\ntui\nwaiting\n0s\nwR:p3\nOp"
+  },
+  "desktop:view:Machines": {
+    "words": 137,
+    "rows": [
+      {
+        "t": "Waiting pi-worker is waiting",
+        "x": 220,
+        "y": 141,
+        "w": 189,
+        "h": 22
+      },
+      {
+        "t": "Waiting pane 9 is waiting",
+        "x": 413,
+        "y": 141,
+        "w": 174,
+        "h": 22
+      },
+      {
+        "t": "Waiting hc target is waiting",
+        "x": 591,
+        "y": 141,
+        "w": 186,
+        "h": 22
+      },
+      {
+        "t": "? hc target Build hc waiting 0s hc-target Op",
+        "x": 220,
+        "y": 242,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "? pi-worker sample-app tui waiting 0s wR:p3 ",
+        "x": 220,
+        "y": 301,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "? pane 9 sandbox tui waiting 0s w2:p9 Open",
+        "x": 220,
+        "y": 329,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 420,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 446,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 472,
+        "w": 1000,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 473,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 501,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 529,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 584,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 612,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 640,
+        "w": 1000,
+        "h": 28
+      },
+      {
+        "t": "",
+        "x": 220,
+        "y": 668,
+        "w": 1000,
+        "h": 28
+      }
+    ],
+    "text": "List\nInbox\n3\nOptions\nAlerts\nWaiting\nFinished\nPane ended\n\nFrom confirmed snapshots only, newest first. Filter the kinds above; mute stays in the workbench.\n\nWaiting\npi-worker is waiting\nWaiting\npane 9 is waiting\nWaiting\nhc target is waiting\nPanes waiting on you\n\nSome sources are not current. Only confirmed waiting panes are shown here.\n\nBuild\nLocal\nlocal-a\n?\nhc target\nBuild\nhc\nwaiting\n0s\nhc-target\nOpen\nHerdr session\nBackend\nphysical host not reported\n?\npi-worker\nsample-app\ntui\nwaiting\n0s\nwR:p3\nOp"
+  },
+  "mobile:xtermFont": [
+    {
+      "x": 6,
+      "y": 194,
+      "w": 372,
+      "h": 748,
+      "font": "13px",
+      "cols": 2,
+      "screenW": 367
+    }
+  ],
+  "mobile:tabwalk": {
+    "stops": 30,
+    "noRingKb": [],
+    "under44": 25,
+    "order": [
+      "pane 1 sample-app",
+      "Needs you · 3",
+      "Open settings",
+      "Herdview menu",
+      "● 1 2",
+      "Move tab 1 right",
+      "Close tab 1",
+      "Move tab pi left",
+      "Close tab pi",
+      "BUTTON",
+      "BUTTON",
+      "BUTTON",
+      "Terminal actions",
+      "Viewport",
+      "Reading tools",
+      "Find in pane",
+      "Copy visible output",
+      "Re-read pane",
+      "Keyboard",
+      "Hide bar",
+      "❯ npm test on branch main $ ",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input",
+      "Terminal input"
+    ]
+  },
+  "mobile:esc": {
+    "settings": {
+      "focused": "Close",
+      "open": true,
+      "closedByEsc": true,
+      "focusAfter": "Open settings"
+    },
+    "palette": {
+      "focused": "Open settings",
+      "open": false,
+      "closedByEsc": true,
+      "focusAfter": "Open settings"
+    },
+    "sheet": {
+      "focused": "Close the reply sheet",
+      "open": true,
+      "closedByEsc": true,
+      "focusAfter": "Ready\nNothing is waiting on th"
+    }
+  },
+  "mobile:promptbar": {
+    "label": null,
+    "parent": null,
+    "pane": null,
+    "siblings": []
+  },
+  "mobile:scroll": {
+    "cls": "hv-term-scroll h-full overflow-auto",
+    "scrollTop": 460,
+    "scrollHeight": 756,
+    "clientHeight": 296,
+    "box": {
+      "x": 0,
+      "y": 190,
+      "w": 390,
+      "h": 296
+    },
+    "lastRow": {
+      "x": 6,
+      "y": 465,
+      "w": 367,
+      "h": 17
+    },
+    "lastRowVisible": true
+  },
+  "mobile:scrollLater": {
+    "scrollTop": 460
+  },
+  "mobile:keybars": [
+    {
+      "count": 12,
+      "rect": {
+        "x": 10,
+        "y": 575,
+        "w": 198,
+        "h": 38
+      },
+      "chain": [
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.hv-keybar__row",
+        "div.hv-keybar",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0"
+      ]
+    },
+    {
+      "count": 4,
+      "rect": {
+        "x": 216,
+        "y": 575,
+        "w": 76,
+        "h": 65
+      },
+      "chain": [
+        "div.hv-keybar__pad",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.flex.h-full",
+        "div.hv-keybar__pad",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.flex.h-full",
+        "div.hv-keybar__pad",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.flex.h-full",
+        "div.hv-keybar__pad",
+        "div.flex.items-start",
+        "div.hv-terminal-composer.flex",
+        "div.flex.h-full",
+        "div.relative.min-h-0",
+        "div.flex.h-full"
+      ]
+    }
+  ],
+  "mobile:whiteline": [],
+  "mobile:menuz": {
+    "stack": [
+      "span.ui-dmc__text",
+      "span.ui-dmc__label",
+      "div.ui-dmc__item",
+      "div.ui-dmc__list",
+      "div.ui-dmc__panel",
+      "div.xterm-screen"
+    ],
+    "menuBg": "rgba(0, 0, 0, 0)",
+    "menuZ": "auto",
+    "menuPos": "relative",
+    "menuRect": {
+      "x": 155,
+      "y": 54,
+      "w": 223,
+      "h": 263
+    },
+    "chain": [
+      {
+        "tag": "div",
+        "cls": "ui-dmc__list",
+        "z": "auto",
+        "pos": "relative",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "div",
+        "cls": "ui-dmc__panel",
+        "z": "1000",
+        "pos": "fixed",
+        "tf": "matrix(1, 0, 0, 1, 0, 0)",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "span",
+        "cls": "ui-dmc",
+        "z": "auto",
+        "pos": "relative",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "div",
+        "cls": "ml-auto.flex",
+        "z": "auto",
+        "pos": "static",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "header",
+        "cls": "hv-workbench-header",
+        "z": "auto",
+        "pos": "static",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "div",
+        "cls": "hv-workbench-shell",
+        "z": "auto",
+        "pos": "static",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "div",
+        "cls": "contents",
+        "z": "auto",
+        "pos": "static",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      },
+      {
+        "tag": "div",
+        "cls": "",
+        "z": "auto",
+        "pos": "static",
+        "tf": "none",
+        "f": "none",
+        "op": "1",
+        "bs": "none"
+      }
+    ]
+  },
+  "mobile:explorer": {
+    "dialog": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 740
+    },
+    "surface": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "rows": [
+      {
+        "lvl": "1",
+        "t": "◉sandbox·1 · pane 8◉1 · pa",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "·1 · pane 8",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "◉1 · pane 9",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "●2 · pane 10",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "○2 · pane 11",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "1",
+        "t": "●source●1 · pane 5○1 · pan",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "●1 · pane 5",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "○1 · pane 6",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "·2 · pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "1",
+        "t": "◉sample-app○1 · pane 1●1 ·",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "○1 · pane 1",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "●1 · pane 2",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "◉pi · pi-worker",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "lvl": "2",
+        "t": "●pi · pane 4",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    ],
+    "buttons": [
+      {
+        "t": "Filter panes",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "New space",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Explorer options",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for sandbox",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 8",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 9",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 10",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 11",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for source",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 5",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 6",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 7",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for sample-app",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "t": "Actions for pane 1",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      }
+    ],
+    "head": [
+      "spaces◉sandbox·1 · pane 8◉1 · pane 9●2 · pane 10○2 · pane 11●source●1 · pane 5○1 · pane 6·2 · pane 7◉sample-app○1 · pane 1●1 · pane 2◉pi · pi-worker●pi · pane 4◉herdr-core◉hc target"
+    ]
+  },
+  "mobile:view:Agents": {
+    "words": 131,
+    "rows": [
+      {
+        "t": "Waiting pi-worker is waiting",
+        "x": 8,
+        "y": 166,
+        "w": 189,
+        "h": 22
+      },
+      {
+        "t": "Waiting pane 9 is waiting",
+        "x": 201,
+        "y": 166,
+        "w": 174,
+        "h": 22
+      },
+      {
+        "t": "Waiting hc target is waiting",
+        "x": 8,
+        "y": 192,
+        "w": 186,
+        "h": 22
+      },
+      {
+        "t": "? hc target Build waiting 0s Open",
+        "x": 8,
+        "y": 310,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "? pi-worker sample-app waiting 0s Open",
+        "x": 8,
+        "y": 386,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "? pane 9 sandbox waiting 0s Open",
+        "x": 8,
+        "y": 430,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 536,
+        "w": 374,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 562,
+        "w": 374,
+        "h": 26
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 589,
+        "w": 374,
+        "h": 46
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 590,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 634,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 678,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 749,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 793,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 837,
+        "w": 374,
+        "h": 44
+      },
+      {
+        "t": "",
+        "x": 8,
+        "y": 881,
+        "w": 374,
+        "h": 44
+      }
+    ],
+    "text": "List\nInbox\n3\nOptions\nAlerts\nWaiting\nFinished\nPane ended\n\nFrom confirmed snapshots only, newest first. Filter the kinds above; mute stays in the workbench.\n\nWaiting\npi-worker is waiting\nWaiting\npane 9 is waiting\nWaiting\nhc target is waiting\nPanes waiting on you\n\nSome sources are not current. Only confirmed waiting panes are shown here.\n\nBuild\nLocal\nlocal-a\n?\nhc target\nBuild\nwaiting\n0s\nOpen\nHerdr se"
+  },
+  "mobile:view:Machines": {
+    "words": 131,
+    "text": "List\nInbox\n3\nOptions\nAlerts\nWaiting\nFinished\nPane ended\n\nFrom confirmed snapshots only, newest first. Filter the kinds above; mute stays in the workbench.\n\nWaiting\npi-worker is waiting\nWaiting\npane 9 is waiting\nWaiting\nhc target is waiting\nPanes waiting on you\n\nSome sources are not current. Only con"
+  },
+  "mobile:statuschip:error": "TypeError: can't access property \"getBoundingClientRect\", b is null",
+  "mobile:slash:error": "no prompt textarea"
+}

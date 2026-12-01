@@ -21,3 +21,20 @@ Two limits worth stating:
 - `elementFromPoint` sampling cannot see inside a shadow root or past an inert layer, so the axis
   profile stops at the topmost modal. That is why the "painted band" rows in the spec always name the
   layer they were read on.
+
+## Round 2 (2026-12-01 20:30, build `4e01ae14`, operator variant)
+
+Same harness, same fixture (11 panes / 3 workspaces / 6 tabs), plus: **screenshots were viewed**
+this time (`shots/r2/`, 21 images quantised to 128 colours), so visual judgements in
+[`../2026-12-01-herdview-ux-analysis-r2.md`](../2026-12-01-herdview-ux-analysis-r2.md) cite a picture by name.
+
+| Script (in `probes/`) | What it wrote |
+|---|---|
+| `r1-probe.mjs` (unchanged, `HV_ROOT` pointed at the live repo) | `measurements-r2.json` — the round-1 keys on the current build, for the before/after table |
+| `r2-shots.mjs <operator-dist>` | screenshots of every screen at 1440×900 and 390×740; chrome boxes, composer anatomy, keybar sizes, small-text histogram, middle-dot strings, picker/menu/sheet/palette/settings/dialog rects and word counts |
+| `r2-probe.mjs <operator-dist> [wide]` | keyboard Tab walk with `:focus-visible`, Esc + focus return for settings/palette/sheet, "Prompt bar" rect, Agents view, phone scroll position, keybar groups, menu z-order, explorer sheet |
+| `r2-probe3.mjs <operator-dist> [wide]` | scroll timeline on the phone (0–5.5 s), keybar scrollbar metrics, menu panel background → `measurements-r2-probe3.json` |
+
+Run: `HV_ROOT=$PWD/herdview node probes/r2-shots.mjs /tmp/hv-ux-r2/build-operator` after
+`VITE_HERDVIEW_OPERATOR=1 npm run build -- --outDir /tmp/hv-ux-r2/build-operator`.
+Limits unchanged: synthetic fixture, headless Firefox, no native control in the fixture.
