@@ -64,6 +64,14 @@ const openTools = async (p) => {
   await p.textClick("Reading tools");
   await p.until(() => !!document.querySelector(".hv-s2-popover"), "the reading menu opens", 4000);
 };
+/** S1b: on a phone the band's view choice (and the grid chip) live in the pane's ⋯ menu; a submenu
+ * opens on click. The behaviour picked from there is unchanged. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const paneAction = async (p, ...path) => {
+  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
+  for (const label of path) await p.textClick(label, MENU_ROWS);
+};
 
 let browser;
 try {
@@ -108,9 +116,12 @@ try {
 
   // ---- A15: History 2000 asks for 2000 lines and renders them inside the budget ----
   await page.textClick("2000", ".hv-s2-popover button");
-  // A15: the History tab is named with the count in force, so the choice is visible in the toolbar.
-  await page.until(() => [...document.querySelectorAll("button")].some((b) => b.innerText?.trim() === "History (2000)"), "the History tab names the chosen count", 4000);
-  await page.textClick("History (2000)");
+  // A15: the History row is named with the count in force, so the choice is visible where it is picked.
+  // S1b: a phone keeps the view choice in the pane menu's "Reading and input" submenu.
+  await page.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await page.textClick("Reading and input", MENU_ROWS);
+  await page.until(() => [...document.querySelectorAll('[role="menuitemradio"]')].some((b) => b.innerText?.trim() === "History (2000)"), "the History tab names the chosen count", 4000);
+  await page.textClick("History (2000)", MENU_ROWS);
   await page.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent?.includes("history line 2000")), "2000 rows read", 12_000);
   const reads = tui.rpcCalls.filter(({ method, params }) => method === "pane.read" && params.source === "recent");
   const asked = reads.at(-1)?.params.lines;
@@ -118,8 +129,11 @@ try {
   // frame, so the read asks for as many as it carries and never for more than the choice.
   assert.ok(asked > 0 && asked <= 2000, `the read asks for a frame's worth of the chosen 2000 (saw ${asked})`);
   // The grid the view reads for is the one the toolbar names (the layout's cols×rows).
-  // The toolbar's grid chip is the layout's own cols×rows (hidden from small screens, still in the DOM).
-  const shownCols = Number(await page.eval(() => document.querySelector("main").textContent.match(/(\d+)×(\d+)/)?.[1] ?? 0));
+  // S1b: on a phone the toolbar's grid chip is the pane menu's header, in the DOM while the menu is open.
+  await page.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  const shownCols = await page.until(() => Number(document.querySelector(".hv-pane-menu-grid")?.textContent.match(/(\d+)×(\d+)/)?.[1] ?? 0), "the pane menu names the grid", 4000);
+  await page.key("\uE00C");
+  await page.until(() => !document.querySelector(".hv-pane-toolbar .hv-shell-menu"), "the pane menu closed");
   assert.ok(shownCols > 0, `the pane's grid width is known (saw ${shownCols})`);
   assert.equal(asked, historyLinesFor(2000, shownCols), "the count is the frame's budget at this pane's width");
   const renderMs = await page.eval(async () => {
@@ -130,7 +144,7 @@ try {
   });
   console.log(`A15: 2000 lines rendered in ${Math.round(renderMs)} ms at 390×740`);
   assert.ok(renderMs < 400, `2000 lines render under 400 ms (saw ${Math.round(renderMs)} ms)`);
-  await page.textClick("Viewport");
+  await paneAction(page, "Reading and input", "Viewport");
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("row 4"), "back to the viewport", 8000, ROWS);
 
   // ---- A23: the screen-reader tree carries the row text; nothing goes to the backend ----

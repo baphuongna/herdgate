@@ -88,8 +88,20 @@ const setDraft = async (p, value) => {
   await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "draft", 6000, value);
 };
 const composerOpen = async (p) => {
-  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) await p.textClick("Prompt bar");
+  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) {
+    // The hc live pane keeps a Prompt bar button on its own toolbar; a tui pane keeps it in the pane menu.
+    if (await p.eval(() => [...document.querySelectorAll('button')].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"))) await p.textClick("Prompt bar");
+    else await paneAction(p, "Reading and input", "Prompt bar");
+  }
   await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "composer open", 6000);
+};
+/** S1b: the pane's actions live in the band's ⋯ menu (Pane actions), grouped in submenus that open on
+ * click; the behaviour they trigger is unchanged. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const paneAction = async (p, ...path) => {
+  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
+  for (const label of path) await p.textClick(label, MENU_ROWS);
 };
 
 /** B21/B11: a phone's pointer, forced — `auto` then keeps the input line, and a released drag copies. */
@@ -194,7 +206,7 @@ try {
     // B05: both Keyboard buttons (the toolbar's and the composer's) put the focus on the draft, so
     // the key typed next lands in the draft — never in the stdin-disabled mirror.
     await composerOpen(p);
-    await p.textClick("Keyboard");
+    await paneAction(p, "Reading and input", "Keyboard");
     await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the toolbar's Keyboard focused the draft", 4000);
     await setDraft(p, "z");
     assert.equal(await draftValue(p), "z", "the key typed after the toolbar's Keyboard lands in the draft");
@@ -209,11 +221,13 @@ try {
   // 2. Act scope on a phone.
   await fixture(browser, "tui", "act", 390, async (p, { fake, keys, sends, hold, control }) => {
     await p.until((bar) => !!document.querySelector(bar), "key bar", 4000, BAR);
-    assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"],
-      "the default row is the brief's set, in scroll order");
+    // S1b: Enter is pinned after the scroll track (outside it); the rest keeps the brief's scroll order.
+    // The arrows are named (Left arrow…) for assistive tech instead of their glyphs.
+    assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "PgUp", "PgDn", "Home", "End", "Enter"],
+      "the default row is the brief's set, in scroll order, with Enter pinned after the track");
 
     // 2a. Each key sends its Herdr name, in the order pressed (B01).
-    for (const label of ["Esc", "Tab", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"]) await press(p, label);
+    for (const label of ["Esc", "Tab", "Enter", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "PgUp", "PgDn", "Home", "End"]) await press(p, label);
     await until(() => keys().length >= 11, 8000);
     assert.deepEqual(keys(), [["Escape"], ["Tab"], ["Enter"], ["Left"], ["Up"], ["Down"], ["Right"], ["PageUp"], ["PageDown"], ["Home"], ["End"]]);
     console.log("PASS key bar (390×740): Esc/Tab/Enter/arrows/PgUp/PgDn/Home/End send their Herdr names in order");
@@ -244,12 +258,13 @@ try {
     await p.until(() => !!document.querySelector('dialog[open] input[type="checkbox"]'), "the key bar editor", 4000);
     assert.equal(await p.eval(() => [...document.querySelectorAll("dialog[open] label")].map((l) => l.innerText.trim()).join("|")), "Esc|Tab|⇤|Ctrl|Alt|Enter|←|↑|↓|→|Home|End|PgUp|PgDn|⌫|Del", "the editor lists every key");
     await p.textClick("⌫", 'dialog[open] label');
-    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc Tab Ctrl Enter ← ↑ ↓ → PgUp PgDn Home End ⌫", "the preview follows", 4000);
+    // S1b: the preview mirrors the row — the scroll track's keys, then Enter pinned after it.
+    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc Tab Ctrl ← ↑ ↓ → PgUp PgDn Home End ⌫ Enter", "the preview follows", 4000);
     await p.eval(() => [...document.querySelectorAll("dialog[open] button")].find((b) => b.getAttribute("aria-label") === "Move Bksp left").click());
-    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent?.endsWith("Home ⌫ End"), "moved left", 4000);
+    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent?.endsWith("Home ⌫ End Enter"), "moved left", 4000);
     await p.textClick("Done");
     await p.until((bar) => [...document.querySelectorAll(`${bar} button`)].some((b) => b.getAttribute("aria-label") === "Backspace"), "the bar shows the new key", 4000, BAR);
-    assert.deepEqual((await barLabels(p)).slice(-3), ["Home", "Backspace", "End"], "the stored order is what the row renders");
+    assert.deepEqual((await barLabels(p)).slice(-4), ["Home", "Backspace", "End", "Enter"], "the stored order is what the row renders (Enter pinned last)");
     await press(p, "Backspace");
     await until(() => keys().at(-1)?.[0] === "Backspace", 6000);
     console.log("PASS key bar editor: a key is added, moved, previewed, stored and then sends Backspace");
@@ -259,7 +274,7 @@ try {
     before = sends().length;
     await press(p, "Enter");
     await until(() => sends().length >= before + 1, 6000);
-    for (const label of ["Tab", "←", "→"]) await press(p, label);
+    for (const label of ["Tab", "Left arrow", "Right arrow"]) await press(p, label);
     await p.until(() => /queued: [1-9]/.test(document.querySelector("main").textContent), "queued indicator while a send is held", 4000);
     release();
     // 11 from the row, 1 chord, 2 locked chords, 1 plain Tab, Backspace, then the 4 held presses.
@@ -379,7 +394,7 @@ try {
 
     // 2h. The keyboard button focuses an input surface and sends nothing (B05).
     before = sends().length;
-    await p.textClick("Keyboard");
+    await paneAction(p, "Reading and input", "Keyboard");
     await p.until(() => document.activeElement instanceof HTMLElement &&
       (document.activeElement.className === "xterm-helper-textarea" || document.activeElement.matches('textarea[aria-label="Prompt or command"]')),
       "the keyboard button focused an input surface", 4000);

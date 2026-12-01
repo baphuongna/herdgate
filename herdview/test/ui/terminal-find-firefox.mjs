@@ -38,6 +38,13 @@ const BAR = '[role="search"][aria-label="Find in pane"]';
 const INPUT = 'input[aria-label="Find in pane"]';
 const LABEL = `${BAR} span[aria-live]`;
 const PAGE_SCROLLER = '[aria-label="Herdr pane terminal"]';
+/** S1b: a phone keeps the view choice in the pane's ⋯ menu (Pane actions › Reading and input). */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const paneAction = async (p, ...path) => {
+  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
+  for (const label of path) await p.textClick(label, MENU_ROWS);
+};
 const keyOn = (p, selector, init) => p.eval((sel, init) => {
   document.querySelector(sel).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 }, selector, init);
@@ -95,7 +102,7 @@ try {
   await page.until((sel) => !document.querySelector(sel), "Escape closes the bar again", 4000, BAR);
 
   // History (600): three matches down a long grid the page scrolls; each step brings its row into view.
-  await page.textClick("History (600)");
+  await paneAction(page, "Reading and input", "History (600)");
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("line 120"), "history frame", 8000);
   await page.textClick("Find in pane");
   await page.until((sel) => !!document.querySelector(sel), "find bar opens from the toolbar", 4000, BAR);

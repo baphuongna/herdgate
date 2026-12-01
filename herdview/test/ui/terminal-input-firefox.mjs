@@ -92,7 +92,18 @@ async function compose(p, keyCode) {
   await key(p, "Enter", 13);
 }
 
-const view = (p, name) => p.textClick(name, '[role="radiogroup"][aria-label="Pane view"] [role="radio"]');
+/** S1b: the segmented is on the band at desktop widths; a narrow frame keeps the view choice in the
+ * pane's ⋯ menu (Pane actions › Reading and input), where a submenu opens on click. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const paneAction = async (p, ...path) => {
+  await p.click('.hv-pane-toolbar button[aria-label="Pane actions"]');
+  await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
+  for (const label of path) await p.textClick(label, MENU_ROWS);
+};
+const SEGMENTED = '[role="radiogroup"][aria-label="Pane view"]';
+const view = async (p, name) => (await p.eval((sel) => !!document.querySelector(sel), SEGMENTED))
+  ? p.textClick(name, `${SEGMENTED} [role="radio"]`)
+  : paneAction(p, "Reading and input", name);
 const text = (value) => ["pane.send_text", { pane_id: "p", text: value }];
 const keys = (...keys) => ["pane.send_keys", { pane_id: "p", keys }];
 const paste = (value, keys = []) => ["pane.send_input", { pane_id: "p", text: value, keys }];
@@ -139,6 +150,7 @@ try {
     await compose(p, 229);
     await until(() => fake.inputs.length >= 4);
     assert.deepEqual(fake.inputs.map(({ bytes }) => decoder.decode(bytes)), ["x", "\r", "x", "\r"]);
+    // The hc live pane keeps its own toolbar: Keyboard is still a button on it (XtermView).
     await p.textClick("Keyboard");
     assert.equal(await p.eval(terminalFocused), true);
     console.log("PASS hc IME: candidate Enter suppressed, then one text and one real Enter (13 and 229)");
@@ -149,7 +161,7 @@ try {
     assert.deepEqual(actions(), [text("x"), keys("enter"), text("x"), keys("enter")]);
     console.log("PASS TUI IME: candidate Enter suppressed, then one text and one real Enter (13 and 229)");
 
-    await p.textClick("Prompt bar");
+    await paneAction(p, "Reading and input", "Prompt bar");
     let start = actions().length;
     await typeAndClick(p, "abc", "Enter");
     await until(() => actions().length >= start + 2);
@@ -234,21 +246,23 @@ try {
     assert.equal(await p.eval(() => window.copies.length), copies);
     console.log("PASS TUI copy: current source markers, copy selection, and no fallback after redraw");
 
-    await p.eval(() => document.querySelector('[aria-label="Re-read pane"]').focus());
+    // S1b: Re-read pane lives in the pane menu; the band control that must keep focus across polls is
+    // the menu's trigger (Pane actions).
+    await p.eval(() => document.querySelector('[aria-label="Pane actions"]').focus());
     const before = polls();
     await until(() => polls() >= before + 3, 5000);
-    assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Re-read pane");
+    assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Pane actions");
     await view(p, "History (600)");
     await p.until(terminalFocused, "desktop History auto-focus");
     await view(p, "Viewport");
     await p.until(terminalFocused, "desktop Viewport auto-focus");
     await p.viewport({ width: 390, height: 640 });
     await p.until(() => document.querySelector(".hv-workbench-shell").hasAttribute("data-compact"), "compact layout");
-    await p.eval(() => document.querySelector('[aria-label="Re-read pane"]').focus());
+    await p.eval(() => document.querySelector('[aria-label="Pane actions"]').focus());
     await view(p, "History (600)");
     await view(p, "Viewport");
     assert.equal(await p.eval(terminalFocused), false);
-    await p.textClick("Keyboard");
+    await paneAction(p, "Reading and input", "Keyboard");
     assert.equal(await p.eval(terminalFocused), true);
     console.log("PASS TUI focus: 3+ polls keep toolbar focus, desktop view changes focus, compact requires Keyboard");
   });

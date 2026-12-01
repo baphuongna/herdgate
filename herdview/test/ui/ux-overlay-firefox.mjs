@@ -238,7 +238,7 @@ try {
     bar = await barNow();
   }
   assert.equal(bar.shown, true, "the status bar renders");
-  assert.ok(bar.height <= 24, `the bar is at most 24 px tall, got ${bar.height}`);
+  assert.ok(Math.abs(bar.height - 22) <= 1, `the status band is 22 ± 1 px tall, got ${bar.height}`);
   assert.equal(bar.fontSize, "11px", "11 px text");
   assert.match(bar.text, /Overlay fixture/, "the short line still names the workspace");
   assert.match(bar.title, /Inventory: hc/, "the secondary detail moved into the title");
@@ -442,7 +442,7 @@ try {
 
   assert.deepEqual(page.err(), []);
   assert.deepEqual(phone.err(), []);
-  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar ≤ 24 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone); FIX-U2 — the modal has one header, one × and Back only in a section, its surfaces are opaque at both frames, and the peek wrapper is transparent, card-sized and shadow-free (a hugging shadow on the card)`);
+  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar 22 ± 1 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone); FIX-U2 — the modal has one header, one × and Back only in a section, its surfaces are opaque at both frames, and the peek wrapper is transparent, card-sized and shadow-free (a hugging shadow on the card)`);
 } finally {
   await browser?.close();
   bridge.close();

@@ -1,24 +1,64 @@
-/* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes. */
-import { useSyncExternalStore } from "react";
-import { Check, Copy, Keyboard, RefreshCw, Search } from "lucide-react";
+/* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes.
+ * S1b: one 40 px row (36 in compact or short frames) — breadcrumb `space › tab › pane`, the
+ * Viewport/History segmented (Live names a native stream), the pane's grid, then Aa ⌕ ⧉ ⋯. The
+ * band never wraps: on a phone the segmented, the grid and ⧉ fold into the ⋯ menu, which carries
+ * the pane's actions (blueprint §9.3 copy: Copy pane ID, Copy path, Refresh, Rename…, Zoom, Mute
+ * this pane here, Lock | Split right, Split down | Close pane). */
+import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
+import { BellOff, Check, Columns2, Copy, Keyboard, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Search, SquarePen, Unlock } from "lucide-react";
+import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
+import "@confluence/components/breadcrumb/index.css";
 import { Button } from "@confluence/components/button/index";
+import "@confluence/components/button/index.css";
+import { Dialog } from "@confluence/components/dialog/index";
+import "@confluence/components/dialog/index.css";
+import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import "@confluence/components/dropdown-menu/index.css";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
 import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
+import { TextField } from "@confluence/components/text-field/index";
+import "@confluence/components/text-field/index.css";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { useSession } from "@/lib/client/session";
+import { session, useSession } from "@/lib/client/session";
+import { opAvailable } from "@/components/workbench/availability";
+import { PREFS, readList, toggleIn } from "@/components/workbench/s5Prefs";
 import { writeFold } from "@/lib/client/read-options";
+import { subscribePrefs } from "@/lib/client/prefs";
+import { displayTitle } from "@/lib/model";
+import { useT, type Translator } from "@/lib/i18n";
 import { ReadingTools, useReadingOptions } from "./ReadingTools";
 
 /**
  * A15: the History label names the count in force, so a phone that asked for 2000 lines reads
- * "History (2000)" — the count itself is chosen in the reading tools.
+ * "History (2000)" — the count itself is chosen in the reading tools. The English strings match
+ * the ones the reading tests click, so translation only adds the Vietnamese pair.
  */
-const viewOptions = (historyLines: number): SegmentOption<"viewport" | "history">[] => [
-  { value: "viewport", label: "Viewport" },
-  { value: "history", label: `History (${historyLines})` },
+const viewOptions = (t: Translator["t"], historyLines: number): { value: "viewport" | "history"; label: string }[] => [
+  { value: "viewport", label: t("pane.viewPort") },
+  { value: "history", label: `${t("pane.viewHistory")} (${historyLines})` },
 ];
+
+/** The band's segmented on a native (live) pane: the stream is the only view there is. */
+const liveOptionsOf = (t: Translator["t"]): SegmentOption<"viewport" | "history" | "live">[] => [
+  { value: "viewport", label: t("pane.viewPort"), disabled: true },
+  { value: "history", label: t("pane.viewHistory"), disabled: true },
+  { value: "live", label: t("pane.viewLive") },
+];
+
+/** Keep the toolbar's rendered controls in step with its CSS band. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = (): void => setMatches(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
 
 export type PaneToolbarState = {
   key: string;
@@ -106,21 +146,116 @@ export class PaneToolbarBand {
  */
 export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   const reading = useReadingOptions();
-  const { status, hello, syncStatus } = useSession();
+  const state = useSession();
+  const { status, hello, syncStatus, layouts } = state;
+  const { t } = useT();
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
-  const copyLabel = !s.native && s.selection === "none" ? "Copy visible output" : "Copy selection";
+  const narrow = useMediaQuery("(width < 768px), (height < 500px)");
+  const copyLabel = !s.native && s.selection === "none" ? t("pane.copyVisible") : t("pane.copySelection");
+
+  // Keep local marks in sync with the Explorer, including preference changes from another view.
+  const muted = useSyncExternalStore(subscribePrefs, () => readList(PREFS.muted).includes(s.key));
+  const locked = useSyncExternalStore(subscribePrefs, () => readList(PREFS.locked).includes(s.key));
+  const zoomed = s.terminal.backend === "tui" && layouts.find((l) => l.tabId === s.terminal.tabId)?.zoomed === true;
+  const [rename, setRename] = useState<{ terminal: Terminal; label: string; hello: typeof hello } | null>(null);
+  const [confirmClose, setConfirmClose] = useState<{ terminal: Terminal; title: string; hello: typeof hello } | null>(null);
+  const canWrite = (target: { terminal: Terminal; hello: typeof hello } | null) => !!target &&
+    target.hello === session.state.hello && session.canAct && !!session.terminal(target.terminal.key);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const cancelClose = useRef<HTMLButtonElement>(null);
+
+  const crumbs = useMemo((): BreadcrumbItem[] => {
+    if (s.terminal.backend === "tui") {
+      return [
+        { label: s.meta?.workspaceLabel ?? state.workspaces.find((space) => space.id === s.terminal.workspaceId)?.label ?? "Herdr" },
+        ...(s.meta?.tabLabel ? [{ label: t("pane.tabCrumb", { tab: s.meta.tabLabel }) }] : []),
+        { label: displayTitle(s.terminal, s.meta) },
+      ];
+    }
+    return [
+      { label: "herdr-core" },
+      { label: displayTitle(s.terminal, s.meta) },
+    ];
+  }, [s.terminal, s.meta, state.workspaces, t]);
+
+  const canSplit = s.terminal.backend === "tui" && s.canAct && opAvailable(state, "pane.split", session.canAct, "tui") === "ok";
+  const canZoom = s.terminal.backend === "tui" && opAvailable(state, "pane.zoom", session.canAct, "tui") === "ok";
+
+  const run = (write: () => Promise<unknown>): void => {
+    setActionError(null);
+    void write().catch((err: unknown) => setActionError(err instanceof Error ? err.message : String(err)));
+  };
+
+  // Seven top-level rows. Related actions share a submenu so all named actions are retained.
+  const path = s.meta?.foregroundCwd ?? s.terminal.cwd;
+  const canCopy = s.native ? s.selection === "selected" : !!s.at;
+  const canType = s.mounted && s.mode === "viewport" && s.canAct;
+  const title = displayTitle(s.terminal, s.meta);
+  const viewLabel = t("pane.view");
+  const readingMenu: DropdownMenuItem[] = [
+    ...(narrow ? (s.native ? [{ label: t("pane.viewLive"), checked: true }] : viewOptions(t, reading.historyLines).map(({ label, value }) => ({ label, checked: s.mode === value, onSelect: () => a.setMode(value) }))) : []),
+    ...(narrow && !s.native && s.mode === "viewport" ? [{ label: t("pane.fold"), type: "checkbox" as const, checked: s.folded, onSelect: () => writeFold(s.folded ? "off" : "on") }] : []),
+    { label: t("pane.keyboard"), icon: <Keyboard aria-hidden="true" />, disabled: !canType, onSelect: a.openKeyboard },
+    { label: t(s.showComposer ? "pane.hideBar" : "pane.promptBar"), icon: <SquarePen aria-hidden="true" />, onSelect: a.toggleComposer },
+  ];
+  const paneMenu: DropdownMenuItem[] = [
+    {
+      label: t("pane.copy"),
+      icon: <Copy aria-hidden="true" />,
+      submenu: [
+        { label: t("pane.copyId"), onSelect: () => run(() => navigator.clipboard.writeText(s.terminal.id)) },
+        { label: t("pane.copyPath"), disabled: !path, onSelect: () => { if (path) run(() => navigator.clipboard.writeText(path)); } },
+        ...(narrow ? [{ label: copyLabel, disabled: !canCopy, onSelect: () => void a.copyOutput() }] : []),
+      ],
+    },
+    { label: t("pane.refresh"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: s.native ? () => run(() => session.refresh()) : a.reread },
+    { label: t("pane.rename"), icon: <Pencil className="size-3.5" aria-hidden="true" />, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setRename({ terminal: s.terminal, label: title, hello }); } },
+    { label: t("pane.readingInput"), submenu: readingMenu },
+    {
+      label: t("pane.localOptions"),
+      submenu: [
+        { label: t(muted ? "pane.unmuteHere" : "pane.muteHere"), icon: <BellOff aria-hidden="true" />, onSelect: () => toggleIn(PREFS.muted, s.key) },
+        { label: t(locked ? "pane.unlock" : "pane.lock"), icon: locked ? <Unlock aria-hidden="true" /> : <Lock aria-hidden="true" />, onSelect: () => toggleIn(PREFS.locked, s.key) },
+      ],
+    },
+    {
+      label: t("pane.layout"),
+      divider: true,
+      icon: <Columns2 aria-hidden="true" />,
+      disabled: !canSplit && !canZoom,
+      submenu: [
+        { label: t(zoomed ? "pane.unzoom" : "pane.zoom"), icon: <Maximize2 aria-hidden="true" />, disabled: !canZoom, onSelect: () => run(() => session.zoomTuiPane(s.terminal.id, zoomed ? "off" : "on")) },
+        { label: t("pane.splitRight"), disabled: !canSplit, onSelect: () => run(() => session.splitTuiPane(s.terminal, "right")) },
+        { label: t("pane.splitDown"), disabled: !canSplit, onSelect: () => run(() => session.splitTuiPane(s.terminal, "down")) },
+      ],
+    },
+    { label: t("pane.close"), divider: true, danger: true, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setConfirmClose({ terminal: s.terminal, title, hello }); } },
+  ];
+
   return (
-    <div className="hv-pane-toolbar flex flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1.5 text-[12px] text-(--aui-muted)">
-      {!s.native && <SegmentedControl aria-label="Pane view" size="sm" options={viewOptions(reading.historyLines)} value={s.mode} onChange={a.setMode} />}
-      <span className="text-[11px]" title={s.at ? `Last update ${new Date(s.at).toLocaleTimeString()}` : undefined}>
-        {s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? "Live" : "opening…"}
-      </span>
-      {s.folded && s.mode === "viewport" && <span className="hv-s2-badge" title={`Wrapped to the screen (${s.grid.cols} columns folded)`}>Fold</span>}
-      {s.terminal.status?.state === "working" && (
-        <ThinkingLoader variant="plain" size="sm" phases={[s.terminal.status.msg ?? `${s.meta?.agentName ?? "Agent"} working…`]} />
+    <div className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
+      <div className="hv-pane-toolbar-crumb min-w-0 flex-1">
+        <Breadcrumb items={crumbs} />
+      </div>
+
+      {!narrow && (s.native ? (
+        <SegmentedControl aria-label={viewLabel} size="sm" options={liveOptionsOf(t)} value="live" />
+      ) : (
+        <SegmentedControl aria-label={viewLabel} size="sm" options={viewOptions(t, reading.historyLines)} value={s.mode} onChange={a.setMode} />
+      ))}
+
+      {!narrow && !s.native && (
+        <span className="hv-pane-toolbar-state text-[11px]" title={s.at ? t("pane.lastUpdate", { time: new Date(s.at).toLocaleTimeString() }) : undefined}>
+          {t(s.error ? "pane.readFailed" : !canRead ? "pane.readPaused" : s.mode === "history" ? (s.at ? "pane.onDemand" : "pane.reading") : s.at ? "pane.viewLive" : "pane.opening")}
+        </span>
       )}
-      <span className="ml-auto flex items-center gap-2">
-        <code className="hidden font-(--aui-font-mono) text-[11px] sm:inline">{s.grid.cols}×{s.grid.rows}</code>
+      {!narrow && s.folded && s.mode === "viewport" && <span className="hv-s2-badge" title={t("pane.foldedColumns", { cols: s.grid.cols })}>{t("pane.fold")}</span>}
+      {!narrow && s.terminal.status?.state === "working" && (
+        <ThinkingLoader variant="plain" size="sm" phases={[t("pane.agentWorking", { agent: s.meta?.agentName ?? t("pane.agent") })]} />
+      )}
+      {!narrow && <code className="hv-pane-toolbar-grid font-(--aui-font-mono)" title={t("pane.grid")}>{s.grid.cols}×{s.grid.rows}</code>}
+      <span className="hv-pane-toolbar-tools ml-auto flex items-center gap-1">
         <ReadingTools
           showHistory={!s.native}
           fold={s.native ? undefined : s.folded}
@@ -128,26 +263,77 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
           historyLines={reading.historyLines}
           onHistoryLines={a.historyLines}
         />
-        <Tooltip content="Find in pane (Mod+F)">
-          <IconButton size="sm" label="Find in pane" icon={<Search className="size-3.5" aria-hidden="true" />} disabled={!s.mounted} onClick={a.openFind} />
+        <Tooltip content={t("pane.find")}>
+          <IconButton size="sm" label={t("pane.find")} icon={<Search className="size-3.5" aria-hidden="true" />} disabled={!s.mounted} onClick={a.openFind} />
         </Tooltip>
-        <Tooltip content={copyLabel}>
+        {!narrow && <Tooltip content={copyLabel}>
           <IconButton
             size="sm"
             label={copyLabel}
             icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
             onClick={() => void a.copyOutput()}
-            disabled={s.native ? s.selection !== "selected" : !s.at}
+            disabled={!canCopy}
           />
-        </Tooltip>
-        {!s.native && <Tooltip content="Read the pane again now">
-          <IconButton size="sm" label="Re-read pane" icon={<RefreshCw className="size-3.5" aria-hidden="true" />} disabled={!canRead} onClick={a.reread} />
         </Tooltip>}
-        <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!s.mounted || s.mode !== "viewport" || !s.canAct} onClick={a.openKeyboard} />
-        <Button size="sm" variant="ghost" onClick={a.toggleComposer}>
-          {s.showComposer ? "Hide bar" : "Prompt bar"}
-        </Button>
+        <DropdownMenu
+          align="end"
+          aria-label={t("pane.menu")}
+          items={paneMenu}
+          menuClassName="hv-shell-menu"
+          header={narrow ? <code className="hv-pane-menu-grid">{s.grid.cols}×{s.grid.rows}</code> : undefined}
+          trigger={({ triggerProps, toggle }) => (
+            <IconButton
+              {...triggerProps}
+              ref={menuTrigger}
+              onClick={() => toggle()}
+              size="sm"
+              label={t("pane.menu")}
+              icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />}
+            />
+          )}
+        />
       </span>
+
+      <Dialog open={rename !== null} onOpenChange={(open) => { if (!open) setRename(null); }} title={t("pane.rename")} size="sm">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!rename?.label.trim() || !canWrite(rename)) return;
+              const { terminal, label } = rename;
+              setRename(null);
+              run(() => session.renameTerminal(terminal, label));
+            }}
+          >
+            <TextField label={t("pane.label")} value={rename?.label ?? ""} maxLength={120} onChange={(event) => setRename((value) => value && { ...value, label: event.target.value })} />
+            <Button type="submit" variant="primary" disabled={!canWrite(rename) || !rename?.label.trim()}>{t("shell.save")}</Button>
+          </form>
+      </Dialog>
+      {rename === null && actionError && <p role="alert" className="hv-pane-toolbar-error m-0 px-3 py-1 text-xs text-(--aui-danger)">{actionError}</p>}
+      <Dialog
+        role="alertdialog"
+        open={confirmClose !== null}
+        onOpenChange={(open) => { if (!open) setConfirmClose(null); }}
+        title={t("pane.close")}
+        description={t("pane.closeConfirm", { pane: confirmClose?.title ?? "" })}
+        size="sm"
+        initialFocus={cancelClose}
+        closeOnBackdrop={false}
+        closeButton={false}
+        footer={(
+          <>
+            <Button ref={cancelClose} variant="secondary" onClick={() => setConfirmClose(null)}>{t("shell.cancel")}</Button>
+            <Button variant="destructive" disabled={!canWrite(confirmClose)} onClick={() => {
+              if (!confirmClose || !canWrite(confirmClose)) return;
+              const { terminal } = confirmClose;
+              setConfirmClose(null);
+              run(() => session.closeTerminal(terminal));
+            }}>
+              {t("pane.close")}
+            </Button>
+          </>
+        )}
+      />
     </div>
   );
 }

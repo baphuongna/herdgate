@@ -18,22 +18,19 @@ import type { Drafts } from "./terminal/shared";
 import { XtermView } from "./terminal/XtermView";
 import { TuiTerminalView } from "./terminal/TuiTerminalView";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, BellOff, Columns2, Copy, Folder, Info, Lock, Maximize2, MoreHorizontal, RefreshCw, Pencil, Pin, Terminal as TerminalIcon, Unlock, X } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
+import { ArrowLeftRight, Columns2, Terminal as TerminalIcon, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
 import { Dialog } from "@confluence/components/dialog/index";
 import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import { EmptyState } from "@confluence/components/empty-state/index";
-import { HoverCard } from "@confluence/components/hover-card/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@confluence/components/resizable/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
-import { opAvailable } from "@/components/workbench/availability";
-import { PREFS, readList, rememberPane, rememberedPane, toggleIn, windowNameOf } from "@/components/workbench/s5Prefs";
+
 import { restoredPane } from "@/components/workbench/s5";
+import { rememberPane, rememberedPane, windowNameOf } from "@/components/workbench/s5Prefs";
 import { TabLayout } from "@/components/workbench-ops/TabLayout";
 import { TabStrip } from "@/components/workbench-ops/TabStrip";
 import "@/styles/s5.css";
@@ -127,11 +124,10 @@ function SingleTerminalFrame({
   const closeLabel = terminal.backend === "hc" ? "Kill terminal" : "Close pane";
   const [confirmClose, setConfirmClose] = useState(false);
   const [rename, setRename] = useState<string | null>(null);
-  // Device-local marks (C15/D02): no backend call, so they are read straight from the store.
-  const [marks, setMarks] = useState(0);
-  void marks;
-  const muted = readList(PREFS.muted).includes(terminal.key);
-  const locked = readList(PREFS.locked).includes(terminal.key);
+  // S1b: the old 37 px pane header (a second breadcrumb, a details chip, the backend badge and the
+  // "Terminal actions" menu) is gone; the band above the pane is `PaneToolbar`. What the header
+  // alone offered for a compared pane stays, as a strip that only exists while a split is open.
+  const [frameMenu, setFrameMenu] = useState(false);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -166,28 +162,8 @@ function SingleTerminalFrame({
   }, [tabLayout, terminal.id]);
   // A tab with several panes is drawn whole, at Herdr's rectangles – unless Herdr zoomed one pane,
   // the operator compares two panes side by side, or this is a phone (one pane per screen).
+
   const showTab = drawnTabOf(terminal, layouts, hasSplit, compact) !== null;
-
-  const crumbs = useMemo((): BreadcrumbItem[] => {
-    if (terminal.backend === "tui") {
-      return [
-        {
-          label: meta?.workspaceLabel ?? terminal.workspaceId ?? "Herdr",
-          icon: <Folder className="size-3.5" aria-hidden="true" />,
-        },
-        ...(meta?.tabLabel ? [{ label: `Tab ${meta.tabLabel}` }] : []),
-        { label: title },
-      ];
-    }
-    return [
-      {
-        label: terminal.machine ?? "herdr-core",
-        icon: <TerminalIcon className="size-3.5" aria-hidden="true" />,
-      },
-      { label: title },
-    ];
-  }, [terminal, meta, title]);
-
   const splitChoices: DropdownMenuItem[] = allTerminals
     .filter((t) => t.key !== terminal.key)
     .map((t) => ({
@@ -197,174 +173,51 @@ function SingleTerminalFrame({
       onSelect: () => session.setSplit(t.key),
     }));
 
-  const actionItems: DropdownMenuItem[] = [
-    {
-      label: "Copy terminal ID",
-      description: terminal.id,
-      icon: <Copy className="size-3.5" aria-hidden="true" />,
-      onSelect: () => void runAction(() => navigator.clipboard.writeText(terminal.id)),
-    },
-    ...(terminal.cwd
-      ? [
-          {
-            label: "Copy working directory",
-            description: terminal.cwd,
-            icon: <Folder className="size-3.5" aria-hidden="true" />,
-            onSelect: () => void runAction(() => navigator.clipboard.writeText(terminal.cwd!)),
-          },
-        ]
-      : []),
-    {
-      label: "Refresh snapshot",
-      divider: true,
-      icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
-      onSelect: () => void runAction(() => session.refresh()),
-    },
-    ...(canAct ? [{ label: "Rename terminal…", icon: <Pencil size={14} aria-hidden="true" />, onSelect: () => { setActionError(null); setRename(title); } }] : []),
-    // S5: S5 marks are this device's own; the Herdr calls appear only when the method is answerable.
-    ...(terminal.backend === "tui" && opAvailable(session.state, "pane.zoom", canAct, "tui") === "ok"
-      ? [{
-          label: tabLayout?.zoomed ? "Restore split sizes" : "Zoom this pane",
-          icon: <Maximize2 className="size-3.5" aria-hidden="true" />,
-          onSelect: () => void runAction(() => session.zoomTuiPane(terminal.id, tabLayout?.zoomed ? "off" : "on")),
-        }]
-      : []),
-    {
-      label: muted ? "Unmute alerts on this device" : "Mute alerts on this device",
-      icon: <BellOff className="size-3.5" aria-hidden="true" />,
-      onSelect: () => { toggleIn(PREFS.muted, terminal.key); setMarks((version) => version + 1); },
-    },
-    {
-      label: locked ? "Unlock this pane" : "Lock this pane",
-      icon: locked ? <Unlock className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />,
-      onSelect: () => { toggleIn(PREFS.locked, terminal.key); setMarks((version) => version + 1); },
-    },
-    ...(canAct && terminal.backend === "tui"
-      ? [
-          {
-            label: "Split Herdr pane right",
-            divider: true,
-            icon: <Columns2 className="size-3.5" aria-hidden="true" />,
-            onSelect: () => void runAction(() => session.splitTuiPane(terminal, "right")),
-          },
-          { label: "Split Herdr pane down", icon: <Columns2 size={14} aria-hidden="true" />, onSelect: () => void runAction(() => session.splitTuiPane(terminal, "down")) },
-        ]
-      : []),
-    ...(canAct
-      ? [
-          {
-            label: closeLabel,
-            divider: true,
-            danger: true,
-            icon: <X className="size-3.5" aria-hidden="true" />,
-            onSelect: () => { setCloseError(null); setConfirmClose(true); },
-          },
-        ]
-      : []),
-  ];
-
-  const detailsCard = (
-    <div className="flex flex-col gap-1.5 text-xs">
-      <div className="flex items-center justify-between gap-2 font-medium text-(--aui-ink)">
-        <span>{title}</span>
-        <code>{terminal.id}</code>
-      </div>
-      {meta?.terminalTitle && meta.terminalTitle !== title && (
-        <div className="text-(--aui-muted)">Title: {meta.terminalTitle}</div>
-      )}
-      {terminal.cwd && (
-        <div className="text-(--aui-muted)">
-          CWD: <code className="break-all text-(--aui-ink)">{meta?.foregroundCwd ?? terminal.cwd}</code>
-        </div>
-      )}
-      {terminal.machine && <div className="text-(--aui-muted)">Machine: {terminal.machine}</div>}
-      {meta?.agentName && (
-        <div className="text-(--aui-muted)">
-          Agent: <Badge size="sm" tone="info">{meta.agentName}</Badge> {meta.agentSessionSource ? `(${meta.agentSessionSource})` : ""}
-        </div>
-      )}
-      {meta?.cols && meta.rows && (
-        <div className="text-(--aui-muted)">Grid: {meta.cols} × {meta.rows}</div>
-      )}
-    </div>
-  );
-
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="hv-pane-header flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-[13px]">
-        <div className="min-w-0 flex-1">
-          <Breadcrumb items={crumbs} />
+      {slot === "split" && (
+        <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-2 py-1 text-[12px] text-(--aui-muted)">
+          <Tooltip content="Promote to primary pane">
+            <IconButton
+              size="sm"
+              label="Swap with primary pane"
+              icon={<ArrowLeftRight className="size-3.5" aria-hidden="true" />}
+              onClick={() => {
+                const prevPrimary = session.state.selected;
+                session.select(terminal.key);
+                if (prevPrimary) session.setSplit(prevPrimary);
+              }}
+            />
+          </Tooltip>
+          <Tooltip content="Close split view">
+            <IconButton
+              size="sm"
+              label="Close split view"
+              icon={<X className="size-3.5" aria-hidden="true" />}
+              onClick={() => session.setSplit(null)}
+            />
+          </Tooltip>
         </div>
-
-        {tabLayout && !showTab && <TabLayoutMinimap layout={tabLayout} activePaneId={terminal.id} />}
-
-        <HoverCard content={detailsCard} align="end" width={290}>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-(--aui-radius-sm) px-1.5 py-0.5 text-xs text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
-          >
-            <Info className="size-3.5" aria-hidden="true" />
-            <code className="hidden sm:inline">{terminal.id}</code>
-          </button>
-        </HoverCard>
-
-        <Badge tone={terminal.backend === "hc" ? "info" : "neutral"}>{terminal.backend}</Badge>
-
-        {!compact && slot === "primary" && !hasSplit && splitChoices.length > 0 && (
-          <DropdownMenu
-            align="end"
-            title="Compare side-by-side"
-            items={splitChoices}
-            trigger={({ triggerProps }) => (
-              <IconButton
-                {...triggerProps}
-                size="sm"
-                label="Open second terminal side-by-side"
-                icon={<Columns2 className="size-3.5" aria-hidden="true" />}
-              />
-            )}
-          />
-        )}
-
-        {slot === "split" && (
-          <>
-            <Tooltip content="Promote to primary pane">
-              <IconButton
-                size="sm"
-                label="Swap with primary pane"
-                icon={<ArrowLeftRight className="size-3.5" aria-hidden="true" />}
-                onClick={() => {
-                  const prevPrimary = session.state.selected;
-                  session.select(terminal.key);
-                  if (prevPrimary) session.setSplit(prevPrimary);
-                }}
-              />
-            </Tooltip>
-            <Tooltip content="Close split view">
-              <IconButton
-                size="sm"
-                label="Close split view"
-                icon={<X className="size-3.5" aria-hidden="true" />}
-                onClick={() => session.setSplit(null)}
-              />
-            </Tooltip>
-          </>
-        )}
-
+      )}
+      {slot === "primary" && !hasSplit && splitChoices.length > 0 && (
         <DropdownMenu
           align="end"
-          items={actionItems}
-          trigger={({ triggerProps }) => (
+          title="Compare side-by-side"
+          open={frameMenu}
+          onOpenChange={setFrameMenu}
+          items={splitChoices}
+          trigger={({ triggerProps, toggle }) => (
             <IconButton
               {...triggerProps}
               size="sm"
-              label="Terminal actions"
-              disabled={pending}
-              icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />}
+              className="sr-only"
+              label="Open second terminal side-by-side"
+              icon={<Columns2 className="size-3.5" aria-hidden="true" />}
+              onClick={() => toggle()}
             />
           )}
         />
-      </header>
+      )}
 
       <Dialog open={rename !== null} onOpenChange={(open) => { if (!open && !busy.current) setRename(null); }} title="Rename terminal" size="sm" closeOnBackdrop={!pending} closeButton={!pending}>
         <form className="flex flex-col gap-3" onSubmit={(event) => {

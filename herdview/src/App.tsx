@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, Bell, BookOpen, Bot, ChevronDown, FolderTree, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon } from "lucide-react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
+import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
@@ -29,6 +29,7 @@ import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref } from "@/lib/client/prefs";
+import { useT } from "./lib/i18n.ts";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
@@ -36,12 +37,6 @@ const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = "(width < 768px)";
-
-function transportTone(status: ReturnType<typeof useSession>["status"]): BadgeTone {
-  if (status === "online") return "success";
-  if (status === "connecting" || status === "reconnecting") return "info";
-  return "neutral";
-}
 
 export function App() {
   const state = useSession();
@@ -146,10 +141,11 @@ export function App() {
   }, [palette, toggleExplorer]);
 
   const { hello, status, terminals, selected, metaByKey } = state;
+  const { t } = useT();
   const primary = terminals.find((t) => t.key === selected) ?? terminals[0];
   const backendName = primary?.backend === "hc" ? "herdr-core" : "Herdr TUI";
-  const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : "Choose pane";
-  const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? primary.workspaceId ?? backendName);
+  const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : t("nav.choosePane");
+  const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? backendName);
   const { machines, inventory } = state;
   const roster = useMemo(() => buildRoster({ terminals, machines, inventory }), [terminals, machines, inventory]);
   const needsYou = roster.waitingKeys.size;
@@ -202,7 +198,7 @@ export function App() {
               type="button"
               className="hv-pane-picker"
               aria-haspopup="dialog"
-              aria-label={`Switch pane · ${primaryTitle}`}
+              aria-label={t("nav.switchPane", { pane: primaryTitle })}
               title={primaryTitle}
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });
@@ -237,24 +233,20 @@ export function App() {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {(!compact || status !== "online" || hello?.scope === "read") && (
-            <Badge size="sm" tone={transportTone(status)} dot={status !== "online" || !compact}>
-              {status === "online" && compact ? "Read only" : status}
-            </Badge>
-          )}
-          {!compact && hello && (
-            <span className="hidden items-center gap-1.5 lg:inline-flex">
-              <Badge size="sm" tone={hello.scope === "act" ? "success" : "neutral"}>{hello.scope === "read" ? "Read only" : "Interactive"}</Badge>
-              {hello.backends.map((backend) => (
-                <Badge key={backend.backend} size="sm" tone={backend.online ? "success" : "neutral"} dot>
-                  {backend.backend}{backend.online ? "" : " offline"}
-                </Badge>
-              ))}
-            </span>
-          )}
-          {status === "online" && needsYou > 0 && view !== "agents" && (
-            <button type="button" className="hv-header-action" onClick={() => { focusView.current = true; setView("agents"); }}>
-              <Badge tone="warning">Needs you · {needsYou}</Badge>
+          {needsYou > 0 && (
+            <button
+              type="button"
+              className="hv-header-pill"
+              aria-label={t("nav.needsYou", { n: needsYou })}
+              title={t("nav.needsYou", { n: needsYou })}
+              onClick={() => {
+                if (view === "agents") workbench.current?.focus({ preventScroll: true });
+                else { focusView.current = true; setView("agents"); }
+              }}
+            >
+              <span className="hv-header-pill__dot" aria-hidden="true" />
+              <span className="hv-header-pill__text">{t("nav.needsYouLabel")} </span>
+              <span className="hv-header-pill__count">{needsYou}</span>
             </button>
           )}
           {notices.length > 0 && (
