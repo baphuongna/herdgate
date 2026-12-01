@@ -1,44 +1,64 @@
 /* Slice S6c (hc machines, E06/E10). Scoped under .hv-s6c so nothing here restyles the roster,
- * the workbench or the vendored components. Tokens only: --aui-* / --hv-*. */
+ * the workbench or the vendored components. Tokens only: --aui-* / --hv-*.
+ *
+ * UX7 (SDD 2026-12-01 §2.7): the fleet is a dialog, not a card nested in the Machines view. The
+ * dialog card takes the theme's **opaque** surface (the vendor default follows `--aui-overlay`,
+ * which is the translucent scrim tint — the fix-u2 lesson from Settings). */
 
 .hv-s6c {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--aui-radius);
+  gap: var(--hv-space-2xs);
+}
+
+.hv-s6c-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-xs);
+  margin: 0;
+}
+
+.hv-s6c-dialog {
+  --ui-dlgc-surface: var(--aui-surface);
+}
+
+/* §2.7: a ~480 px dialog — wide enough for the identity facts, narrow enough to stay a dialog.
+ * Only the card's own width token is set: sizing the layer would eat its 16 px gutters on a phone. */
+.hv-s6c-dialog .ui-dlgc__panel {
+  --ui-dlgc-w: 480px;
+}
+
+.hv-s6c-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-2xs);
+  font-size: var(--hv-text-label);
 }
 
 .hv-s6c-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-}
-
-.hv-s6c-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  gap: var(--hv-space-2xs) var(--hv-space-xs);
 }
 
 .hv-s6c-note {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--hv-text-micro);
   color: var(--aui-muted);
+  overflow-wrap: anywhere;
 }
 
 .hv-s6c-empty {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--hv-text-label);
   color: var(--aui-muted);
 }
 
 .hv-s6c-rows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -48,23 +68,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 8px;
-  padding: 7px 9px;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--aui-radius-sm);
+  gap: var(--hv-space-3xs) var(--hv-space-xs);
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-bottom: 1px solid var(--aui-border);
 }
 
-.hv-s6c-row[data-state="connected"] { border-color: color-mix(in oklab, currentColor 12%, var(--aui-border)); }
-.hv-s6c-row[data-state="needs_login"],
-.hv-s6c-row[data-state="unreachable"] { border-color: var(--aui-border-strong); }
+.hv-s6c-row:first-child { border-top: 1px solid var(--aui-border); }
+
+/* hc's four states as a glyph and a word; the tint is the second signal, never the only one. */
+.hv-s6c-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--hv-space-3xs);
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+.hv-s6c-state[data-state="connected"] { color: var(--aui-success); }
+.hv-s6c-state[data-state="connecting"] { color: var(--aui-info); }
+.hv-s6c-state[data-state="needs_login"] { color: var(--aui-warning); }
+.hv-s6c-state[data-state="unreachable"] { color: var(--aui-danger); }
 
 .hv-s6c-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-s6c-field {
-  font-size: 12px;
+  font-size: var(--hv-text-micro);
   color: var(--aui-muted);
   overflow-wrap: anywhere;
 }
@@ -72,7 +104,7 @@
 .hv-s6c-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--hv-space-3xs);
   margin-left: auto;
 }
 
@@ -80,23 +112,23 @@
 .hv-s6c-identity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--hv-space-3xs);
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--hv-space-xs);
   border: 1px solid var(--aui-border-strong);
   border-radius: var(--aui-radius-sm);
-  font-size: 12.5px;
+  font-size: var(--hv-text-label);
 }
 
 .hv-s6c-identity-facts {
   margin: 0;
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-family: var(--aui-font-mono);
+  font-size: var(--hv-text-micro);
   overflow-wrap: anywhere;
 }
 
 .hv-s6c-identity-note {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--hv-text-micro);
   color: var(--aui-muted);
 }
