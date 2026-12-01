@@ -181,7 +181,7 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       if (access && !access.allow(payload)) {
         if (typeof payload === "object" && payload !== null && "kind" in payload && payload.kind === "rpc" && "id" in payload && typeof payload.id === "string") {
           const backend = "backend" in payload ? payload.backend : undefined;
-          send({ t: "frame", payload: { hv: 1, kind: "rpc.result", id: payload.id, ok: false, error: { ...(backend === "hc" || backend === "tui" ? { backend } : {}), code: "operator_method_denied", message: "This endpoint only allows terminal operations." } } });
+          send({ t: "frame", payload: { hv: 1, kind: "rpc.result", id: payload.id, ok: false, error: { ...(backend === "hc" || backend === "tui" ? { backend } : {}), code: "operator_method_denied", message: "This endpoint does not allow this method." } } });
           return;
         }
         return disconnect(1002, "invalid payload");

@@ -83,7 +83,7 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.deepEqual((await rpc(client, "send", "tui", "pane.send_input", params)).payload, { hv: 1, kind: "rpc.result", id: "send", ok: true, result: null });
   assert.deepEqual(tui.rpcCalls, [{ method: "pane.send_input", scope: "act", params }]);
   for (const [backend, method] of [["hc", "machine.exec"], ["tui", "layout.apply"]] as const) {
-    assert.deepEqual((await rpc(client, method, backend, method)).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
+    assert.deepEqual((await rpc(client, method, backend, method)).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint does not allow this method." } });
   }
   assert.equal(tui.rpcCalls.length, 1);
   // F27: the agent manifests are a read of Herdr's own catalog, so the operator endpoint answers them
@@ -92,7 +92,7 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
     { hv: 1, kind: "rpc.result", id: "manifests", ok: true, result: null });
   assert.deepEqual({ method: tui.rpcCalls.at(-1)?.method, scope: tui.rpcCalls.at(-1)?.scope }, { method: "server.agent_manifests", scope: "act" });
   assert.deepEqual((await rpc(client, "reload-manifests", "tui", "server.reload_agent_manifests")).payload,
-    { hv: 1, kind: "rpc.result", id: "reload-manifests", ok: false, error: { backend: "tui", code: "operator_method_denied", message: "This endpoint only allows terminal operations." } },
+    { hv: 1, kind: "rpc.result", id: "reload-manifests", ok: false, error: { backend: "tui", code: "operator_method_denied", message: "This endpoint does not allow this method." } },
     "the manifest reload is not in the operator's list");
   // Slice S5's layout operations are terminal operations, so the operator endpoint answers them.
   const allowed: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -113,11 +113,90 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   for (const method of ["worktree.create", "worktree.open", "worktree.remove", "machine.exec"] as const) {
     const backend = method === "machine.exec" ? "hc" : "tui";
     const before: number = tui.rpcCalls.length;
-    assert.deepEqual((await rpc(client, method, backend, method, {})).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
+    assert.deepEqual((await rpc(client, method, backend, method, {})).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint does not allow this method." } });
     assert.equal(tui.rpcCalls.length, before, `${method} never reached a backend`);
   }
   const closed = once(client, "close");
   assert.equal((await http("/__operator/logout", { origin, cookie }, "")).status, 303);
   assert.equal((await closed)[0], 4003);
   await rejected(ws({ origin, cookie }));
+});
+
+/*
+ * 01/12 operator decision: the five methods the composer needs are in the endpoint's hc list, and
+ * `machine.exec` is still not. The hc fake answers as herdr-core does (`PutResult`, `FileReadResult`,
+ * `TemplatesResult`), so the assertions are about the allow-list, not about a shape.
+ */
+test("the operator answers the five new herdr-core methods and still refuses machine.exec", { timeout: 6000 }, async (t) => {
+  const hc = new FakeBackend("hc");
+  const tui = new FakeBackend("tui");
+  hc.rpcResult = { path: "/tmp/hv-attachment/photo.png", bytes: 3 };
+  const dir = mkdtempSync(join(tmpdir(), "hv-operator-s7b-"));
+  writeFileSync(join(dir, "index.html"), "<title>Private fixture</title>");
+  const operator = createOperator({ core: new HerdviewCore({ backends: [hc, tui] }), dist: dir, origin, password, expiresAt: Date.now() + 60_000 });
+  const clients: WebSocket[] = [];
+  t.after(() => { for (const ws of clients) ws.terminate(); operator.close(); rmSync(dir, { recursive: true, force: true }); });
+  operator.server.listen(0, "127.0.0.1");
+  await once(operator.server, "listening");
+  const url = `127.0.0.1:${(operator.server.address() as AddressInfo).port}`;
+  const login = await new Promise<{ status: number; cookie?: string }>((resolve, reject) => {
+    const req = request(`http://${url}/__operator/login`, {
+      method: "POST",
+      headers: { ...forwarded, origin, "content-type": "application/x-www-form-urlencoded" },
+    }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0] }));
+    });
+    req.on("error", reject);
+    req.end(new URLSearchParams({ password }).toString());
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.cookie!.split(";", 1)[0];
+  const client = new WebSocket(`ws://${url}/ws`, { headers: { ...forwarded, origin, cookie } });
+  clients.push(client);
+  client.on("error", () => {});
+  await once(client, "open");
+  const send = async (fields: Record<string, unknown>) => {
+    const response = once(client, "message");
+    client.send(encode(fields));
+    const [data] = await response;
+    return decode(String(data))!;
+  };
+  const rpc = (id: string, backend: "hc" | "tui", method: string, params?: object) => send({ t: "frame", payload: { hv: 1, kind: "rpc", id, backend, method, params } });
+  await send({ t: "hello", scope: "read" });
+  const allowed: ReadonlyArray<readonly [string, Record<string, unknown> | undefined]> = [
+    ["templates.list", undefined],
+    ["file.read", { path: "src/App.tsx", limit: 1 }],
+    ["terminal.put", { terminal: "t7", name: "photo.png", data: "AAAA" }],
+    ["file.write", { path: "notes.txt", data: "aGkK" }],
+    ["file.edit", { path: "notes.txt", edits: [{ old: "hi", new: "hey" }] }],
+  ];
+  for (const [method, params] of allowed) {
+    const before = hc.rpcCalls.length;
+    assert.deepEqual((await rpc(method, "hc", method, params)).payload,
+      { hv: 1, kind: "rpc.result", id: method, ok: true, result: hc.rpcResult }, `${method} is allowed`);
+    assert.deepEqual({ method: hc.rpcCalls[before]?.method, params: hc.rpcCalls[before]?.params, scope: hc.rpcCalls[before]?.scope },
+      { method, params, scope: "act" }, `${method} reached herdr-core with its params unchanged`);
+  }
+  // The one method the decision keeps out, and machine management through the file methods' `on`.
+  for (const [method, params] of [
+    ["machine.exec", { line: "true" }],
+    ["file.read", { path: "x", on: "vps" }],
+    ["file.write", { path: "x", data: "", on: "vps" }],
+    ["file.edit", { path: "x", edits: [], on: "vps" }],
+    ["terminal.run", { line: "true", on: "vps" }],
+  ] as const) {
+    const before = hc.rpcCalls.length;
+    assert.deepEqual((await rpc(method, "hc", method, params)).payload,
+      { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend: "hc", code: "operator_method_denied", message: "This endpoint does not allow this method." } }, `${method} refused`);
+    assert.equal(hc.rpcCalls.length, before, `${method} never reached herdr-core`);
+  }
+  // The five are herdr-core's; a Herdr TUI pane has none of them, so the tui list does not name them.
+  for (const method of ["templates.list", "file.read", "terminal.put", "file.write", "file.edit"]) {
+    const denied = (await rpc(method, "tui", method)).payload as { ok: boolean; error?: { code?: string } };
+    assert.equal(denied.ok, false, `${method} is not a tui method here`);
+    assert.equal(denied.error?.code, "operator_method_denied");
+  }
+  assert.equal(tui.rpcCalls.length, 0);
+  client.terminate();
 });

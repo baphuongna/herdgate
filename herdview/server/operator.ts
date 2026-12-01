@@ -7,7 +7,14 @@ import { createBridge } from "./bridge.ts";
 
 const COOKIE = "__Host-herdview_operator";
 const METHODS = {
-  hc: new Set(["terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys"]),
+  // 01/12: the operator decision allows the five methods the composer needs (F16/F17/F26) —
+  // `templates.list`/`file.read` read and `terminal.put`/`file.write`/`file.edit` write on herdr-core.
+  // `machine.exec` stays out (it runs arbitrary programs; `terminal.run` already is the way to start
+  // one, and it keeps its own rule below). `file.read` reaches any path the host can read, which is why
+  // the browser's own path rule (`s7-files.ts`, `$HOME` unless `s7.anyPath`) is not the only gate: the
+  // endpoint is behind Cloudflare Access and a password, and the caller still names the path.
+  hc: new Set(["terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys",
+    "templates.list", "file.read", "terminal.put", "file.write", "file.edit"]),
   // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
   tui: new Set([
     "session.snapshot", "pane.read", "pane.layout", "layout.export",
@@ -129,6 +136,10 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
       if (payload.method === "doc.get") return payload.params?.name === "ovis-layout";
       // Operator shell creation is local to the connected hc. No direct machine management.
       if (payload.method === "terminal.run" && payload.params?.on !== undefined) return false;
+      // F16/F17: the file methods take the same `on` (another machine) as terminal.run. This endpoint
+      // reaches the connected hc only, so a call naming another machine is refused here for the same
+      // reason terminal.run's is — it is machine management, not a terminal on this host.
+      if ((payload.method === "file.read" || payload.method === "file.write" || payload.method === "file.edit") && payload.params?.on !== undefined) return false;
       return true;
     },
   } });

@@ -25,7 +25,15 @@ export type WorkbenchOp =
   | "workspace.close"
   | "layout.split_ratio"
   | "worktree.list"
-  | "worktree.create";
+  | "worktree.create"
+  // S7b: the composer's five herdr-core methods (operator decision 01/12). The two reads need only an
+  // online hc; the three writes also need `act` and a current inventory, like every other write here.
+  | "file.read"
+  | "templates.list"
+  | "terminal.put"
+  | "file.write"
+  | "file.edit"
+  | "agent.start";
 
 interface Gate {
   backend: Backend;
@@ -37,6 +45,7 @@ interface Gate {
 }
 
 const TUI_ONLY = "Herdr TUI only: herdr-core terminals have no tabs, workspace order or split tree here.";
+const HC_ONLY = "herdr-core only: Herdr 0.9.5's socket API has no file or template method.";
 export const WORKBENCH_OPS: Readonly<Record<WorkbenchOp, Gate>> = {
   "pane.rename": { backend: "tui", method: "pane.rename", write: true },
   "pane.close": { backend: "tui", method: "pane.close", write: true },
@@ -53,6 +62,12 @@ export const WORKBENCH_OPS: Readonly<Record<WorkbenchOp, Gate>> = {
   "layout.split_ratio": { backend: "tui", method: "layout.set_split_ratio", write: true },
   "worktree.list": { backend: "tui", method: "worktree.list", write: false },
   "worktree.create": { backend: "tui", method: "worktree.create", write: true },
+  "file.read": { backend: "hc", method: "file.read", write: false },
+  "templates.list": { backend: "hc", method: "templates.list", write: false },
+  "terminal.put": { backend: "hc", method: "terminal.put", write: true },
+  "file.write": { backend: "hc", method: "file.write", write: true },
+  "file.edit": { backend: "hc", method: "file.edit", write: true },
+  "agent.start": { backend: "tui", method: "agent.start", write: true },
 };
 
 export function backendOnline(host: Host, backend: Backend): boolean {
@@ -66,11 +81,11 @@ export function backendOnline(host: Host, backend: Backend): boolean {
  */
 export function opAvailable(host: Host, op: WorkbenchOp, canAct: boolean, runtime: Backend): "ok" | { reason: string } {
   const gate = WORKBENCH_OPS[op];
-  if (runtime !== gate.backend) return { reason: TUI_ONLY };
+  if (runtime !== gate.backend) return { reason: gate.backend === "hc" ? HC_ONLY : TUI_ONLY };
   if (host.status !== "online") return { reason: "Not connected to a host." };
-  if (!backendOnline(host, gate.backend)) return { reason: "The Herdr TUI session is not connected." };
+  if (!backendOnline(host, gate.backend)) return { reason: gate.backend === "hc" ? "herdr-core is not connected." : "The Herdr TUI session is not connected." };
   if (host.hello?.scope !== "act") return { reason: "This connection is read only." };
-  if (gate.write && !canAct) return { reason: "Unavailable until the Herdr TUI inventory is current." };
+  if (gate.write && !canAct) return { reason: `Unavailable until the ${gate.backend === "hc" ? "herdr-core" : "Herdr TUI"} inventory is current.` };
   return "ok";
 }
 

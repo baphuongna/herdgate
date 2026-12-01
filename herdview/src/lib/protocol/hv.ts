@@ -37,6 +37,12 @@ export const HC_READ_METHODS = [
   "terminal.get",
   "terminal.read",
   "machine.list",
+  // F16: herdr-core's own role/command templates (`{templates: TemplateInfo[]}`, `TemplateInfo{
+  // name, description, command, error?}`) and a text file read (`FileReadResult{text, first, last,
+  // lines}`). Both are reads on the backend; `file.read` touches the filesystem, so the adapter's
+  // scope rule alone does not bound it — the endpoint's own allow-list and the caller's path rule do.
+  "templates.list",
+  "file.read",
 ] as const;
 export const HC_WRITE_METHODS = [
   "doc.set",
@@ -47,6 +53,15 @@ export const HC_WRITE_METHODS = [
   "terminal.send",
   "terminal.keys",
   "machine.exec",
+  // F17: a file beside a live terminal (`terminal.put {terminal, name, data: base64}`, at most 8 MB
+  // raw, answers `PutResult{path, bytes}`), and F16's write side used only behind a confirming
+  // dialog: `file.write {path, data, cwd?, on?}` and `file.edit {path, edits: [{old, new}]}`. All three
+  // change something on the host, so all three are `write` and need scope `act` plus a current
+  // inventory. `terminal.put` is one frame per call: the caller splits anything over
+  // `session.ts` PUT_CHUNK_BYTES, and no append/offset exists to make it grow.
+  "terminal.put",
+  "file.write",
+  "file.edit",
 ] as const;
 export type HcMethod = (typeof HC_READ_METHODS)[number] | (typeof HC_WRITE_METHODS)[number];
 
