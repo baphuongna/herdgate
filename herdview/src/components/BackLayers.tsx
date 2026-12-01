@@ -4,8 +4,9 @@
  * One mount point in the header renders four things, so `App.tsx` only grows an import and this
  * element:
  *  1. the Settings nav button (it sits in the header's own control cluster);
- *  2. the Settings page as an overlay layer with one history entry — the browser's Back closes the
- *     page instead of leaving the app, and the in-page Back walks section → index → leave;
+ *  2. Settings as a *modal* (the confluence `Dialog`) with one history entry — the browser's Back
+ *     closes the modal instead of leaving the app, and the in-modal Back walks section → index →
+ *     leave; it never replaces the pane under it;
  *  3. the deep-link router: `#pane=<key>` selects that pane once its inventory is `current`, and
  *     `#settings/<section>` opens the page without a reload;
  *  4. the "Update ready" chip from the shell worker (I02).
@@ -15,6 +16,8 @@
 
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
+import { Dialog } from "@confluence/components/dialog/index";
+import "@confluence/components/dialog/index.css";
 import {
   EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
   parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
@@ -286,16 +289,23 @@ export function BackLayers() {
 
       {crash && <CrashProbe />}
 
-      {route.open && (
-        <div
-          className="hv-s8-layer"
-          data-testid="s8-settings-layer"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("settings.title")}
-          style={{ position: "fixed", inset: 0, zIndex: 60, background: "var(--hv-page)" }}
-        >
-          <Suspense fallback={null}>
+      {/*
+       * Settings is a **modal**, not a screen: the confluence `Dialog` (size `lg`, a close ×, Esc and
+       * a backdrop press all close it) sits over whatever pane was open, so closing it returns to that
+       * pane with its terminal, scroll and focus untouched. The contents are capped at 900×80vh.
+       */}
+      <Dialog
+        open={route.open}
+        onOpenChange={(open) => { if (!open) route.closeSettings(); }}
+        title={t("settings.title")}
+        description={t("settings.subtitle")}
+        size="lg"
+        className="hv-s8-settings-dialog"
+        closeOnBackdrop
+        data-testid="s8-settings-layer"
+      >
+        <Suspense fallback={null}>
+          {route.open && (
             <SettingsView
               open={route.open}
               onClose={route.closeSettings}
@@ -306,9 +316,9 @@ export function BackLayers() {
               compact={compact}
               onOpenWorkbench={route.closeSettings}
             />
-          </Suspense>
-        </div>
-      )}
+          )}
+        </Suspense>
+      </Dialog>
     </>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -59,7 +60,7 @@ import "@confluence/components/tree-view/index.css";
 import { displayTitle, type Status, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
 import { session, useSession } from "@/lib/client/session";
-import { paneReadsFor, paneText } from "@/lib/client/workbench-reads";
+import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
 import { PREFS, branchesOn, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
@@ -160,7 +161,11 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const [closeLevel, setCloseLevel] = useState<{ kind: "tab" | "workspace"; id: string; label: string; panes: number; tabs: number; agents: number } | null>(null);
   const [marksVersion, setMarksVersion] = useState(0);
   const [moveSource, setMoveSource] = useState<Terminal | null>(null);
-  const [peekKey, setPeekKey] = useState<string | null>(null);
+  // D03: a hover peek is an *overlay*, never a row of the Explorer: the row it describes and its
+  // rectangle travel together, so the card is positioned but the sidebar never changes size.
+  const [peek, setPeek] = useState<{ key: string; anchor: DOMRect } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<string | null>(null);
   const levelInput = useRef<HTMLInputElement>(null);
   const tuiOnline = backendOnline(state, "tui");
   const mark = (): void => setMarksVersion((version) => version + 1);
@@ -639,7 +644,52 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     ? terminals.filter((other) => other.backend === "tui" && other.tabId === moveSource.tabId && other.id !== moveSource.id)
     : [];
 
-  const peekTerminal = peekKey ? terminalByKey.get(peekKey) ?? null : null;
+  const peekTerminal = peek ? terminalByKey.get(peek.key) ?? null : null;
+
+  // D03: 400 ms of a mouse resting on a *Herdr* row that is neither the open pane nor on its way to
+  // being opened. Leaving the row, Escape, a scroll, a pointer that is not a mouse (touch, pen) or a
+  // click all drop it; the peek itself never takes pointer events, so it cannot cause the flicker a
+  // card under the pointer would.
+  const clearPeek = useCallback(() => {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = undefined;
+    pending.current = null;
+    setPeek(null);
+  }, []);
+  const hoverPeek = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType !== "mouse") return;
+    const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+    const id = row?.dataset.id;
+    if (!row || !id || !id.startsWith("tui:") || id === selected) return clearPeek();
+    // The same row under the same pointer: an open card stays, a pending timer keeps waiting.
+    if (pending.current === id) return;
+    clearTimeout(peekTimer.current);
+    pending.current = id;
+    // The row may move (a scroll, a re-render) during the delay, so the box is re-read when the card
+    // opens — from *this* tree: the compact Explorer mounts a second one inside its dialog, and a
+    // document-wide query would find whichever copy comes first, sometimes the hidden one.
+    const tree = row.closest<HTMLElement>('[data-testid="s5-tree"]');
+    peekTimer.current = setTimeout(() => {
+      const live = [...(tree?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])].find((item) => item.dataset.id === id);
+      const box = live?.getBoundingClientRect();
+      setPeek(box && box.height > 0 ? { key: id, anchor: box } : null);
+    }, PEEK_DELAY_MS);
+  }, [clearPeek, selected]);
+
+  useEffect(() => clearPeek, [clearPeek]);
+  useEffect(() => {
+    if (!peek) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") clearPeek(); };
+    const onScroll = () => clearPeek();
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [peek, clearPeek]);
 
   const filterItems: ToggleGroupItem<TreeFilter>[] = [
     { value: "all", label: "All" },
@@ -790,13 +840,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             />
           ) : (
             <ContextMenu items={buildContextMenu} aria-label="Workspace actions">
-              <div data-testid="s5-tree" onPointerOver={(event) => {
-                // D03: a hover card peeks at a Herdr pane through `pane.read` (read-only, no focus).
-                const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
-                const id = row?.dataset.id;
-                if (!id || !id.startsWith("tui:")) return;
-                setPeekKey((current) => (current === id ? current : id));
-              }} onPointerLeave={() => setPeekKey(null)} onKeyDownCapture={(event) => {
+              <div data-testid="s5-tree" onPointerOver={hoverPeek} onPointerLeave={clearPeek} onPointerDown={clearPeek} onKeyDownCapture={(event) => {
                 if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation();
               }}>
                 <TreeView
@@ -818,19 +862,13 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         </div>
       </ScrollArea>
 
-      {peekTerminal && (
-        <div className="hv-s5-peek border-t border-(--aui-border) px-2 py-1.5" data-testid="s5-peek">
-          <div className="flex items-center gap-1 text-[11px]">
-            <span className="mr-auto truncate font-medium">{displayTitle(peekTerminal, metaByKey[peekTerminal.key])}</span>
-            <IconButton
-              size="sm"
-              label="Close pane peek"
-              icon={<XIcon className="size-3" aria-hidden="true" />}
-              onClick={() => setPeekKey(null)}
-            />
-          </div>
-          <PanePeek terminal={peekTerminal} />
-        </div>
+      {peekTerminal && peek && (
+        <PeekPopover
+          terminal={peekTerminal}
+          title={displayTitle(peekTerminal, metaByKey[peekTerminal.key])}
+          anchor={peek.anchor}
+          onClose={clearPeek}
+        />
       )}
 
       <Dialog
@@ -992,36 +1030,78 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   );
 }
 
+/** How long a mouse must rest on a row before the read-only peek opens (D03). */
+const PEEK_DELAY_MS = 400;
+
 /**
- * D03: a read-only peek at a Herdr pane's recent output. It rides the existing `pane.read`
- * coordinator (`workbench-reads`), so it never opens a second read per pane and never writes:
- * the peek goes away with the pointer and leaves the terminal and the focus untouched.
+ * D03: a read-only peek at a Herdr pane's recent output, drawn as an overlay **beside** the hovered
+ * row — never a row of the Explorer, so the sidebar keeps its size and does not jump.
+ *
+ * One `pane.read` is issued when the card opens (`session.rpc`, once — not the `workbench-reads`
+ * watcher, whose loop belongs to the visible terminal); the card holds that answer while it is open.
+ * The body ignores pointer events: the card cannot be hovered, so moving toward it simply leaves the
+ * row and closes it, with no flicker.
  */
-function PanePeek({ terminal }: { terminal: Terminal }): ReactNode {
+function PeekPopover({ terminal, title, anchor, onClose }: {
+  terminal: Terminal;
+  title: string;
+  anchor: DOMRect;
+  onClose: () => void;
+}): ReactNode {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reads = paneReadsFor(session);
 
   useEffect(() => {
     if (terminal.backend !== "tui") return;
     setText(null);
     setError(null);
-    return reads.watch(terminal.id, {
-      source: "visible",
-      onRead: (result) => setText(paneText(result)),
-      onError: (reason) => setError(reason.message),
-    });
-  }, [terminal.id, terminal.backend, reads]);
+    // One `pane.read` when the card opens — no watcher, no poll: a hover must not start a read loop
+    // that races the visible terminal's own (the terminal slice owns that mirror).
+    let live = true;
+    void session.rpc("tui", "pane.read", { pane_id: terminal.id, source: "visible", lines: 200 }).then(
+      (result) => { if (live) setText(paneText(result)); },
+      (reason: unknown) => { if (live) setError(reason instanceof Error ? reason.message : String(reason)); },
+    );
+    return () => { live = false; };
+  }, [terminal.id, terminal.backend]);
 
-  if (terminal.backend !== "tui") {
-    return <p className="hv-s5-peek-note">herdr-core panes have a live stream: open the pane to read it.</p>;
-  }
+  // Beside the row, flipping to the row's left half when the card would cross the right edge.
+  const width = Math.min(340, Math.max(220, anchor.width));
+  const gap = 6;
+  const space = typeof window === "undefined" ? 1440 : window.innerWidth;
+  const left = anchor.right + gap + width <= space - 8 ? anchor.right + gap : Math.max(8, anchor.left - width - gap);
+  const top = typeof window === "undefined" ? anchor.top : Math.min(Math.max(8, anchor.top), Math.max(8, window.innerHeight - 200));
   const lines = (text ?? "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split("\n").slice(-12).join("\n");
-  return (
-    <>
-      {error ? <p role="status" className="hv-s5-peek-note">Peek unavailable: {error}</p> : null}
-      <pre className="hv-s5-peek-body" aria-label={`Recent output of ${terminal.id}`}>{lines || (error ? "" : "Reading the pane…")}</pre>
-      <p className="hv-s5-peek-note">Read-only peek: no input, resize or focus reaches the pane.</p>
-    </>
+  // A modal `<dialog>` lives in the browser's top layer, above every `z-index`: when the Explorer is
+  // itself inside a dialog (the compact picker), the card is portalled into that dialog instead of
+  // `<body>`, where it would be painted under the dialog's backdrop.
+  const host = typeof document === "undefined" ? null : document.querySelector<HTMLElement>("dialog[open]") ?? document.body;
+  if (!host) return null;
+
+  return createPortal(
+    <div
+      className="hv-s5-peek"
+      data-testid="s5-peek"
+      role="tooltip"
+      aria-label={`Peek at ${terminal.id}`}
+      style={{ left, top, width }}
+    >
+      <div className="hv-s5-peek-head">
+        <span className="hv-s5-peek-title">{title}</span>
+        <button type="button" className="hv-s5-peek-close" aria-label="Close pane peek" onClick={onClose}>
+          <XIcon className="size-3" aria-hidden="true" />
+        </button>
+      </div>
+      {terminal.backend !== "tui" ? (
+        <p className="hv-s5-peek-note">herdr-core panes have a live stream: open the pane to read it.</p>
+      ) : (
+        <>
+          {error ? <p role="status" className="hv-s5-peek-note">Peek unavailable: {error}</p> : null}
+          <pre className="hv-s5-peek-body" aria-label={`Recent output of ${terminal.id}`}>{lines || (error ? "" : "Reading the pane…")}</pre>
+          <p className="hv-s5-peek-note">Read-only peek: no input, resize or focus reaches the pane.</p>
+        </>
+      )}
+    </div>,
+    host,
   );
 }

@@ -84,9 +84,28 @@ async function open(browser, fixture, scope, search = "") {
   return { bridge, page };
 }
 
+/**
+ * The status line is checked at the frame the runner asked for (phone or desktop); the write paths
+ * below it are reached from the Explorer's toolbar and row menus, which a `compact` frame puts
+ * behind the picker's *modal* dialog. Widening to the desktop frame there keeps one honest run at
+ * either size — and the compact paths themselves are covered by `test/ui/ux-overlay-firefox.mjs`.
+ */
+const desktop = async (page) => {
+  if (await page.eval(() => window.innerWidth >= 768)) return;
+  await page.viewport({ width: 1280, height: 860 });
+  await page.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].some((tree) => tree.getClientRects().length > 0), "the inline Explorer", 6000);
+};
+
 /** The row whose own label is `label`: the deepest match, since a parent row contains its children's text. */
+/**
+ * A row's context menu. A `compact` frame keeps the Explorer behind the picker's modal dialog (the
+ * header is inert there), so this suite works on the desktop frame the row menus belong to; the
+ * phone-width half of FIX-U1 is `test/ui/ux-overlay-firefox.mjs`.
+ */
 const menu = (page, rowLabel) => page.eval((label) => {
-  const rows = [...document.querySelectorAll('[role="treeitem"]')].filter((item) => item.innerText.startsWith(label));
+  const trees = [...document.querySelectorAll('[data-testid="s5-tree"]')];
+  const tree = trees.find((node) => node.getClientRects().length > 0) ?? trees[0];
+  const rows = [...(tree?.querySelectorAll('[role="treeitem"]') ?? [])].filter((item) => item.innerText.startsWith(label));
   const row = rows.sort((a, b) => Number(b.getAttribute("aria-level") ?? 1) - Number(a.getAttribute("aria-level") ?? 1))[0];
   if (!row) throw new Error(`No tree row ${label}`);
   row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
@@ -105,7 +124,15 @@ try {
   const { bridge, page } = await open(browser, fixture, "act", "?w=tab-a");
   try {
     // D14: the status line names where the selected pane is, its branch and the host's reach.
-    await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "status bar");
+    // FIX-U1: the bar starts folded on a `compact` frame — the corner button's one press opens it,
+    // and the rest of this slice reads the same line it always did.
+    await page.until((sel) => !!document.querySelector(sel), "status bar",
+      6000, '[data-testid="s5-statusbar"], [data-testid="s5-statusbar-min"]');
+    if (!(await page.eval(() => !!document.querySelector('[data-testid="s5-statusbar"]')))) {
+      await page.click('[data-testid="s5-statusbar-min"] button');
+    }
+    await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "status bar shown");
+    await desktop(page);
     // D13 is opt-in: no `worktree.list` read (and no branch) until the operator asks for it.
     assert.equal(fixture.tui.rpcCalls.some(({ method }) => method === "worktree.list"), false, "no worktree read until asked");
     assert.doesNotMatch(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"]').innerText), /hv\/S5/);
@@ -215,7 +242,8 @@ try {
   const readFixture = herdrFixture("read");
   const read = await open(browser, readFixture, "read");
   try {
-    await read.page.eval(() => document.querySelectorAll('[role="treeitem"]').length > 0);
+    await desktop(read.page);
+    await read.page.eval(() => [...document.querySelectorAll('[role="treeitem"]')].some((row) => row.getClientRects().length > 0));
     const writesBefore = readFixture.writes.length;
     await menu(read.page, "Alpha workspace");
     const offered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.innerText.trim()));

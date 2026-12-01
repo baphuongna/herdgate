@@ -72,6 +72,21 @@ function fakeTui(focusedPaneId) {
 }
 
 const step = (name) => console.log(`step: ${name}`);
+
+/**
+ * The pane's prompt bar starts *open* on a `compact` frame (the composer is the phone's way in) and
+ * closed on a desktop one. This suite's flow is the desktop one: it presses "Prompt bar" to open it
+ * and expects a closed bar in the split half, so a narrow runner closes it first — the same single
+ * press an operator makes, at the frame the suite was written for.
+ */
+const startClosed = async (page) => {
+  if (await page.eval(() => window.innerWidth >= 768)) return;
+  await page.eval(() => {
+    const hide = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Hide bar" && el.getClientRects().length > 0);
+    hide?.click();
+  });
+  await new Promise((r) => setTimeout(r, 200));
+};
 const WRITE_RPC = /^(?:pane\.(?:send_|resize|focus|close|rename|split|move|swap|zoom)|agent\.prompt|agent\.start|terminal\.(?:send|keys|run|kill|label|rm)|doc\.set|workspace\.|tab\.|layout\.(?:apply|set_split_ratio)|worktree\.)/;
 
 /** One isolated bridge + page, on the scope and snapshot the caller asks for. */
@@ -107,6 +122,7 @@ try {
   {
     const { tui, hc, bridge, page } = await open(browser, "act", "start");
 
+    await startClosed(page);
     step("quick reply inserts into the draft, never sends");
     assert.equal(sends(tui), 0, "nothing was sent before the interaction");
     await page.textClick("Prompt bar");
@@ -220,6 +236,7 @@ try {
     assert.match(await page.eval((sel) => document.querySelector(sel)?.innerText ?? "", '[data-testid="s7-outcome-empty"]'), /No status yet/,
       "the dock says so instead of guessing");
 
+    await startClosed(page);
     step("a read connection still fills the draft, and Send stays blocked");
     await page.textClick("Prompt bar");
     await page.until(() => document.body.innerText.includes("Read-only session"), "the read-only notice", 6000);
@@ -251,6 +268,7 @@ try {
     // the caret it read decided where the text landed in B's draft, and the caret it set moved A's.
     const { tui, hc, bridge, page } = await open(browser, "act", "quiet");
 
+    await startClosed(page);
     step("split view: a chip fills the docked pane's draft, never the other pane's composer");
     await page.textClick("Open second terminal side-by-side");
     // The split menu's items carry a description line, so the row is matched on its label text.
