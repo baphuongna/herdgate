@@ -318,19 +318,7 @@ export function App() {
           }} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
         </Suspense>
       </main>
-      {!compact && (
-        <footer className="flex min-w-0 items-center gap-2.5 border-t border-(--aui-border) bg-(--hv-rail) px-3.5 py-1.5 text-[11.5px] text-(--aui-muted)">
-          {view === "workspaces" && (
-            <button type="button" className="hv-header-action" aria-controls="hv-explorer" aria-expanded={sidebarOpen} onClick={toggleExplorer}>
-              <FolderTree size={14} aria-hidden="true" /> Explorer
-            </button>
-          )}
-          <span>{terminals.length} panes · {state.workspaces.length} workspaces</span>
-          {state.lastEvent && <span className="truncate">· {state.lastEvent.backend}: {state.lastEvent.type}</span>}
-          <StatusBar waiting={roster.waitingKeys.size} />
-          <span className="ml-auto hidden xl:inline">frame ≤ 256 KB · 60 msg/s</span>
-        </footer>
-      )}
+      <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>
 
       <Dialog open={explorerOpen} onOpenChange={setExplorerOpen} title="Workspace Explorer" size="sm" className="hv-workbench-dialog">
         <div className="h-[min(61dvh,28rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
