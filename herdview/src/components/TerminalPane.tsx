@@ -40,6 +40,7 @@ import "@/styles/s5.css";
 import { TextField } from "@confluence/components/text-field/index";
 import type { Hello } from "@/lib/protocol";
 import { errorText } from "./terminal/shared";
+import { ChatDock } from "./chat/ChatDock";
 
 /** Proportional clickable mini-map when a Herdr TUI tab contains multiple split panes. */
 function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; activePaneId: string }) {
@@ -384,6 +385,8 @@ function SingleTerminalFrame({
         ) : (
           <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
         )}
+        {/* S7a: the chat-ready shell's dock, beside this slot's pane and inside the frame the peek overlays. */}
+        <ChatDock terminal={terminal} meta={meta} drafts={drafts} />
       </div>
     </div>
   );
