@@ -476,3 +476,141 @@ nằm trong đường đi của người vận hành (operator build **không c�
 (b) mọi thứ trong Catalog vẫn đọc token `--aui-*`, nên nó tự re-theme khi §2.8 đổi token (đó là hợp
 đồng của vendor). Nếu Catalog trông lệch sau redesign, sửa **token**, không sửa vendor. Không có tiêu
 chí nghiệm thu riêng; nó được phủ bởi `test/ui/catalog-firefox.mjs` (không đổi).
+
+---
+
+## §3 Câu trả lời xuyên module
+
+### §3.1 Cấu trúc thông tin mới
+
+Ba tầng, không hơn:
+
+```
+TẦNG 1 — PANE (mặc định). Chiếm phần lớn màn hình. Không có gì khác trên màn hình trừ frame 44 px.
+  └ tab strip 28 · breadcrumb 24 · terminal · [composer 32] · [keybar 44] · [status 22, thu được]
+TẦNG 2 — SHEET / POPOVER. Một việc, mở từ tầng 1, đóng bằng Esc. Không bao giờ đẩy tầng 1.
+  └ pane picker · settings · chat sheet · explorer sheet · palette · new terminal · diagnostics
+TẦNG 3 — VIEW. Đổi ngữ cảnh (Agents, Machines). Là một *nơi*, không phải overlay: có ⌘2/⌘3 riêng.
+```
+
+Điều đã bỏ: "Settings là một trang" (vào tầng 2), "Explorer hover chiếm sidebar" (tầng 2, portal),
+"bottom bar to" (tầng 1, 22 px và thu được), "chat dock là một cột" (tầng 2, sheet).
+Điều **không** thêm: không có sidebar thứ hai, không có rail trái, không tab lồng tab.
+
+### §3.2 Bảng phím tắt hợp nhất (một nguồn, không ba)
+
+Hiện tại ba nơi cùng định nghĩa phím: `App.tsx` (⌘K/⌘B/⌘1–3), `TuiTerminalView`/`XtermView`
+(⌘F), `key-bindings.ts` (hành động của pane). Bảng dưới là **hợp đồng duy nhất**; slice §4 dựng nó
+trong `key-bindings.ts` và mọi component đọc từ đó.
+
+| Hành động | Desktop | Phone | Ngữ cảnh | Ghi chú |
+|---|---|---|---|---|
+| Command palette | `⌘K` | nút ⌘ trong menu | mọi nơi trừ xterm | **không** lấy `Ctrl+K` của PTY |
+| Đổi pane | `⌘K` rồi `p` | picker ở frame | mọi nơi | palette mode `panes` (đã có) |
+| Explorer | `⌘B` | sheet explorer | desktop | compact: luôn là sheet |
+| Settings | `⌘,` | nút trong frame | mọi nơi | trước đây chỉ có nút |
+| Chat sheet | `⌘J` | collapsed row | mọi nơi | **mới** |
+| Find in pane | `⌘F` | trong menu pane | focus trong pane | giữ nguyên |
+| Gửi draft | `⌘↵` | nút gửi | composer focused | giữ |
+| Xuống dòng trong draft | `⇧↵` | ↵ (mềm) | composer focused | giữ |
+| Gửi Esc/Tab/Ctrl | KeyBar | KeyBar | pane | giữ |
+| Tab kế/trước | `⌘⇧]` / `⌘⇧[` | chạm tab | pane | **mới**; `⌘1..9` chọn tab n |
+| Split | `⌘D` | (không có) | desktop | giữ |
+| Đóng overlay | `Esc` | nút × / grabber | mọi nơi | thống nhất |
+| Đóng pane | `⌘W` | menu tab | pane | giữ, có confirm |
+| Refresh backend | `⌘⇧R` | menu ⋮ | mọi nơi | giữ |
+
+**Luật.** (1) Không chord nào của app được cướp khi focus đang ở `.xterm` (đã có guard `App.tsx:117`).
+(2) Mọi chord app sống trong `key-bindings.ts` với một `label` cho Settings → bảng phím tắt **tự sinh**,
+không viết tay lần hai. (3) Phím tắt phải hiện trong `title`/`aria-keyshortcuts` của control tương ứng.
+
+### §3.3 Hệ thống overlay (z-index, portal, đóng)
+
+- **Thang z** (một nơi, token §2.8): `base 1 · raised 10 · dropdown 100 · sticky 200 · modal 400 ·
+  toast 500 · tooltip 600`. Đo hiện tại: chỉ có `z=10` và `z=30` (divider) — tức là **không có thang**,
+  mỗi component tự đặt số. Đó là lý do Settings (z 60) đè được mọi thứ mà không ai kiểm soát.
+- **Portal.** Ba loại, ba luật: (a) **modal** = `<dialog>` native + `showModal()` (Confluence `Dialog`,
+  đã đúng) → top layer, inert, trap focus miễn phí; (b) **popover neo** (peek, CommandMenu, ReadingTools)
+  = `createPortal` vào `document.body` + `position: fixed` + toạ độ từ `getBoundingClientRect`, **flip**
+  khi sát mép (16 px), `pointer-events: none` cho peek; (c) **sheet** = `<dialog>` với
+  `place-items: end stretch`.
+- **Đóng.** Esc luôn đóng lớp trên cùng (một listener ở `BackLayers`, không mỗi component tự nghe);
+  backdrop click đóng trừ khi `busy`; grabber kéo xuống đóng sheet; focus **luôn** trả về control đã mở;
+  Back của trình duyệt đóng overlay (một history entry mỗi overlay, `BackLayers` đã giữ).
+- **Không bao giờ.** Hai overlay cùng `--z-modal` mở cùng lúc (Settings mở từ palette phải đóng palette
+  trước); một tooltip dưới một dialog; một overlay animate `width`/`height` (G10a).
+
+### §3.4 Mật độ (row height, font size, khoảng cách)
+
+| Bề mặt | Desktop 1440 | Phone 390 | Nguồn |
+|---|---|---|---|
+| Frame | 44 | 44 | `--hv-frame` |
+| Tab strip | 28 | 28 | `--hv-tabs` |
+| Breadcrumb pane | 24 | 24 | literal trong pane |
+| Hàng explorer | 26 | 40 | `--hv-row` / `--hv-row-touch` |
+| Hàng Agents | 28 | 44 | §2.7 |
+| Hàng palette / sheet | 32 | 40 | §2.6 |
+| Chip / reply | 22 | 40 | §2.5 |
+| KeyBar | 44 (ẩn được) | 44 | `--hv-keybar` |
+| Composer | 32 (rest) → 96 (3 dòng) | 32 → 96 | `--hv-composer` |
+| Status line | 22 (thu → 0) | 22 / 0 | `--hv-status` |
+| Font pane | 13 px | 12 px | `s2.fontSize` |
+| Font nhãn | 11.5 px | 11.5 px | `--hv-text-label` |
+| Font sàn | **11 px** | **11 px** | G75 |
+
+Khoảng cách chỉ dùng thang 2/4/8/12/16/24/40 (`--hv-space-*`). Không có 3/5/6/7 px (G24b) — sloplint
+đã bắt đúng loại lỗi này trong mockup của chính spec này (24b ×3) và tôi đã sửa.
+
+### §3.5 Tokens dark/light
+
+Giữ bộ `--aui-*` (đã 0 lỗi contrast ở cả hai theme và `vi`, đo `contrast:*` + `variant:*`). Thêm:
+
+| Token | Dark | Light | Vì sao |
+|---|---|---|---|
+| `--aui-signal-on` | `oklch(89% 0.13 82)` | `oklch(37% 0.125 70)` | chữ trên nền `*-soft`; đo được 4.22:1 ở mockup, cần ≥ 4.5 |
+| `--aui-scrim` | `oklch(10% 0.01 250 / 0.6)` | `oklch(45% 0.02 250 / 0.35)` | backdrop của modal (hiện `--aui-overlay` là 0.65 cố định) |
+| `--hv-*` kích thước | như §2.8 | như §2.8 | không phụ thuộc theme |
+
+Luật dark/light (theo `dark-mode.md`): không invert; terminal **luôn tối** (ANSI 16 màu); không shadow
+trên dark (dùng lightness step); mọi cặp contrast kiểm lại **số học** ở cả hai theme (harness làm được).
+
+### §3.6 Toast / feedback
+
+- **Không toast cho việc người dùng đang thấy** (G16): gửi draft thành công, đổi theme, thu status bar →
+  im lặng. Phản hồi là chính kết quả.
+- **Toast chỉ cho**: lỗi không nhìn thấy được (mất kết nối khi đang ở view khác), và hiệu ứng vô hình
+  (một RPC bị từ chối). Một góc, `--z-toast`, 4–6 s, pause on hover/focus, lỗi **không** tự biến mất và
+  có đúng **một** retry.
+- Hiện tại `session.notify` + badge `Needs you` đang làm đúng phần lớn; redesign **giữ** và chỉ thêm
+  luật "không toast khi kết quả đã hiện".
+
+### §3.7 Trạng thái kết nối (roster trust, hc/TUI online/offline)
+
+Đây là phần **đã đúng** và redesign chỉ được làm rõ hơn, không được nới:
+
+| Trạng thái | Hiển thị | Được phép suy ra |
+|---|---|---|
+| `online` + scope `act` | chip "Interactive" | gửi phím được |
+| `online` + scope `read` | chip "Read only" (luôn hiện trên phone) | chỉ đọc, composer disabled 3 kênh |
+| `connecting`/`reconnecting` | chip info, không spinner trong frame | chưa biết |
+| `offline` | chip danger "Host unreachable" + menu có Host connection | pane giữ màn hình cuối + "last drawn HH:mm" |
+| backend `hc` online | chip `hc` | inventory `current` mới mở pane |
+| backend TUI online | chip `tui` | pane mở được, không stream |
+| inventory `stale`/`revalidating` | nhãn "last reported" trong `title`, hàng vẫn đọc | **không** mở, **không** đếm waiting |
+| `unavailable` | không đóng góp hàng | không suy ra gì |
+
+Luật bất biến (từ `roster-sdd`): không suy ra máy từ tên hiển thị; `waiting` chỉ từ snapshot xác nhận;
+`openableKeys` kiểm lại tại thời điểm click.
+
+### §3.8 Loading / empty / error cho từng view
+
+| View | Loading | Empty | Error |
+|---|---|---|---|
+| Workbench | xterm để trống + 1 dòng "Connecting to {host}" (không skeleton giả) | "Choose a pane" + nút mở explorer/picker | banner trong pane: "The host refused the write. Read-only." + 1 action |
+| Explorer | skeleton 5 hàng 26 px | "No pane in this filter." + Clear filter | giữ hàng cuối + "last reported", header nói offline |
+| Agents | skeleton 5 hàng 28 px | "No pane is waiting." + Open Workbench | dòng danger + "Check again" |
+| Machines | skeleton 3 hàng 56 px | "No machine reported." + How to pair | dòng danger + Check again (giữ) |
+| Chat sheet | skeleton 3 hàng 32 px | "Nothing is waiting on this pane." | dòng danger + retry, không toast |
+| Settings | (đồng bộ, không cần) | "No setting matches “{q}”." | — |
+| Palette | (kết quả tức thì) | "No pane or command matches." | — |
+| Catalog | skeleton lưới | "No item in this catalog." | giữ nguyên (hạ nguồn) |
