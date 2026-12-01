@@ -10,6 +10,12 @@
 //     `s5.statusBar`, and defaults to hidden on `compact`;
 //  C. Settings is a `dialog` (modal, Esc/backdrop/Back close it) capped at ~900×80vh — never a page —
 //     and closing it returns to the same pane.
+// FIX-U2, the three follow-ups, measured the same way: (A) the modal carries exactly one header and
+// one close × — the page's own rail repeats neither, and its Back exists only inside a section; (B)
+// the modal's panel/body/rail/content are opaque at both frames (the surface token was the
+// translucent overlay tint, so the pane behind read through it); (C) the peek's portal wrapper is
+// transparent, exactly the card's size and shadow-free — the card alone paints, with a shadow that
+// hugs it instead of the 52 px popover blur that read as a ghost rectangle.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -130,6 +136,31 @@ try {
   });
   assert.equal(peek.position, "fixed", "the card is positioned as an overlay");
   assert.equal(peek.pointerEvents, "none", "the card's body ignores the pointer (no flicker)");
+  // FIX-U2 (C): the wrapper is transparent, exactly the card's size, and shadow-free; the card
+  // alone paints, with a blur that hugs it (52 px around a 90 px card read as a ghost rectangle).
+  const peekStructure = await page.eval(() => {
+    const wrap = document.querySelector('[data-testid="s5-peek"]');
+    const card = wrap?.querySelector(".hv-s5-peek-card");
+    if (!wrap || !card) return { missing: true };
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+    const shadow = getComputedStyle(card).boxShadow;
+    const blurs = [...shadow.matchAll(/rgba?\([^)]*\)\s+([-+\d.]+)px\s+([-+\d.]+)px\s+([-+\d.]+)px/g)].map((m) => Number(m[3]));
+    return {
+      wrap: rect(wrap), card: rect(card),
+      wrapBg: getComputedStyle(wrap).backgroundColor, wrapShadow: getComputedStyle(wrap).boxShadow,
+      wrapPointer: getComputedStyle(wrap).pointerEvents, maxBlur: blurs.length ? Math.max(...blurs) : 0,
+    };
+  });
+  assert.equal(peekStructure.missing, undefined, "the peek is a wrapper around one card");
+  for (const key of ["left", "top", "width", "height"]) {
+    assert.ok(Math.abs(peekStructure.wrap[key] - peekStructure.card[key]) <= 1,
+      `the wrapper is exactly the card (${key}: wrapper ${peekStructure.wrap[key]}, card ${peekStructure.card[key]})`);
+  }
+  assert.equal(peekStructure.wrapBg, "rgba(0, 0, 0, 0)", "the wrapper paints no background (alpha 0)");
+  assert.equal(peekStructure.wrapShadow, "none", "…and no shadow of its own");
+  assert.equal(peekStructure.wrapPointer, "none", "the wrapper's body still ignores the pointer");
+  assert.ok(peekStructure.maxBlur > 0 && peekStructure.maxBlur <= 20,
+    `the card's shadow hugs the card (max blur ${peekStructure.maxBlur} px, the complaint was 52)`);
   assert.match(peek.text, /Peek of p2/, "it reads the hovered pane");
   assert.match(peek.text, /Read-only peek/, "and says it writes nothing");
   // Inside a modal `<dialog>` (the top layer, above any z-index) the card rides in that dialog;
@@ -279,6 +310,38 @@ try {
   assert.equal(modal.paneBehind, true, "the pane under it is still mounted");
   assert.ok(modal.bodyScroll <= modal.viewport.h + 1, "the app behind it does not become a scrollable page");
 
+  // FIX-U2 (A): the dialog's header is the only header — one Close, no Back at the index, and no
+  // second title or × from the page's own rail. FIX-U2 (B): every surface of the modal is opaque.
+  const headerChrome = (browserPage) => browserPage.eval(() => {
+    const layer = document.querySelector('[data-testid="s8-settings-layer"]');
+    return {
+      close: [...layer.querySelectorAll("button")].filter((b) => b.getAttribute("aria-label") === "Close").length,
+      inContent: layer.querySelectorAll('[data-testid="s8-settings-close"]').length,
+      back: layer.querySelectorAll('[data-testid="s8-settings-back"]').length,
+      titles: [...layer.querySelectorAll("h2")].map((h) => h.textContent.trim()),
+    };
+  });
+  const surfaceAlpha = (browserPage) => browserPage.eval(() => {
+    const layer = document.querySelector('[data-testid="s8-settings-layer"]');
+    const alpha = (el) => {
+      const c = el ? getComputedStyle(el).backgroundColor : "transparent";
+      return c === "transparent" ? 0 : /rgba\(/.test(c) ? Number(/,\s*([\d.]+)\)$/.exec(c)?.[1] ?? 1) : 1;
+    };
+    return {
+      panel: alpha(layer.querySelector(".ui-dlgc__panel")),
+      body: alpha(layer.querySelector(".ui-dlgc__body")),
+      rail: alpha(layer.querySelector(".hv-s8-rail")),
+      main: alpha(layer.querySelector(".hv-s8-main")),
+    };
+  });
+  const indexChrome = await headerChrome(page);
+  assert.equal(indexChrome.close, 1, "exactly one close button at the index: the dialog's ×");
+  assert.equal(indexChrome.inContent, 0, "the rail's own × is gone inside the dialog");
+  assert.equal(indexChrome.back, 0, "no Back at the index: Esc, the × and the backdrop close it");
+  assert.deepEqual(indexChrome.titles, ["Settings", "All settings"], "the dialog's title and the index heading are the only two");
+  assert.deepEqual(await surfaceAlpha(page), { panel: 1, body: 1, rail: 1, main: 1 },
+    "panel, body, rail and content are all opaque on a wide frame");
+
   // The section list is a column of rows on a wide frame and a dropdown on a compact one.
   const pickSection = (id) => page.eval((section) => {
     const row = document.querySelector(`.hv-s8-rail [data-section="${section}"]`);
@@ -306,6 +369,10 @@ try {
   assert.equal(columns.grid, compact ? 1 : 2, compact ? "one column on a compact frame" : "a rail and a content column on desktop");
   assert.equal(columns.rail, true, "…the rail exists");
   assert.equal(columns.main, true, "…and the content column");
+  const sectionChrome = await headerChrome(page);
+  assert.equal(sectionChrome.back, 1, "inside a section there is exactly one Back");
+  assert.equal(sectionChrome.close, 1, "…and still exactly one close button");
+  assert.equal(sectionChrome.inContent, 0, "…and still no second ×");
 
   // Escape closes the modal and hands the same pane back. A modal `<dialog>` receives Escape as the
   // browser's own `cancel` event; the harness cannot press a real key, so that event is dispatched
@@ -349,9 +416,33 @@ try {
   assert.equal(phoneBar.stored, null, "the default is not written as a choice");
   assert.ok(phoneBar.main / phoneBar.viewport > 0.7, `the terminal keeps most of the phone, got ${phoneBar.main}/${phoneBar.viewport}`);
 
+  /* ---------- FIX-U2 (A+B) on the compact frame: one header, one close, opaque surfaces ---------- */
+
+  await phone.click('[data-testid="s8-settings-open"]');
+  await phone.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "phone settings opens (the lazy content mounts)");
+  const phoneIndex = await headerChrome(phone);
+  assert.equal(phoneIndex.close, 1, "390×740: exactly one close button at the index");
+  assert.equal(phoneIndex.inContent, 0, "…no second × from the rail");
+  assert.equal(phoneIndex.back, 0, "…and no Back at the index");
+  assert.deepEqual(await surfaceAlpha(phone), { panel: 1, body: 1, rail: 1, main: 1 },
+    "the sheet's panel, body, rail and content are opaque on a compact frame");
+  // A section on the compact dropdown still gets its one in-page Back.
+  await phone.eval(() => {
+    const select = document.querySelector('[data-testid="s8-settings-sections"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "appearance");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await phone.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "the phone enters a section");
+  const phoneSection = await headerChrome(phone);
+  assert.equal(phoneSection.back, 1, "390×740: one Back inside a section");
+  assert.equal(phoneSection.close, 1, "…still exactly one close button");
+  await phone.eval(() => document.querySelector('[data-testid="s8-settings"]').closest("dialog").dispatchEvent(new Event("cancel", { cancelable: true })));
+  await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "Escape closes the phone modal too");
+  await phone.until(() => !!document.querySelector(".xterm-rows"), "the pane under it is still mounted");
+
   assert.deepEqual(page.err(), []);
   assert.deepEqual(phone.err(), []);
-  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar ≤ 24 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone)`);
+  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar ≤ 24 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone); FIX-U2 — the modal has one header, one × and Back only in a section, its surfaces are opaque at both frames, and the peek wrapper is transparent, card-sized and shadow-free (a hugging shadow on the card)`);
 } finally {
   await browser?.close();
   bridge.close();
