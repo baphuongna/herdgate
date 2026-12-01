@@ -1,11 +1,12 @@
 /*
- * Checklist I03: Settings as its own page — a rail of sections, one page per section, a search that
- * spans every section, and Back that walks the in-page history (section → index → leave) before the
- * browser's own Back closes the page.
+ * Checklist I03, drawn as FIX-U1 requires: Settings is a **modal** (the shell mounts this inside the
+ * confluence `Dialog`), so it never replaces the pane behind it. Inside the modal: a rail of
+ * sections (a dropdown where the frame is compact), one section at a time, a search that spans every
+ * section, and Back that walks section → index → leave before the browser's own Back closes it.
  *
- * The page is built from plain elements plus the S8 stylesheet: the catalog components stay with
- * the workbench, while a settings page that must work under the operator CSP and inside the error
- * boundary stays dependency-free.
+ * The contents are plain elements plus the S8 stylesheet: the catalog components stay with the
+ * workbench, while settings that must work under the operator CSP and inside the error boundary stay
+ * dependency-free.
  *
  * It owns no protocol state. Every value comes from `prefs.ts` (`s8.*` here; `s2.*`/`s4.*` shared
  * with the terminal and alert slices) and every message from `i18n.ts`.
@@ -132,19 +133,25 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
 
   return (
     <div className="hv-s8-settings" data-compact={compact || undefined} data-testid="s8-settings" data-lang={lang}>
-      <nav className="hv-s8-rail hv-s8-safe" aria-label={t("settings.title")}>
+      <aside className="hv-s8-rail" aria-label={t("settings.title")}>
         <div className="hv-s8-row" data-spread>
-          <h1 className="hv-s8-title">{t("settings.title")}</h1>
+          <h2 className="hv-s8-title">{t("settings.title")}</h2>
           <div className="hv-s8-row">
-            <button type="button" className="hv-s8-button" onClick={back} aria-label={t("settings.back")} data-testid="s8-settings-back">
+            <button
+              type="button"
+              className="hv-s8-button"
+              onClick={() => (section === null ? close() : back())}
+              aria-label={t("settings.back")}
+              data-testid="s8-settings-back"
+            >
               <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
             </button>
+            {/* The modal's own × sits in the dialog header; this one is the in-content way out. */}
             <button type="button" className="hv-s8-button" onClick={close} aria-label={t("settings.close")} data-testid="s8-settings-close">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
         </div>
-        <p className="hv-s8-subtitle">{t("settings.subtitle")}</p>
         <label className="hv-s8-field">
           <span className="hv-s8-sr">{t("settings.search")}</span>
           <span className="relative flex items-center">
@@ -161,35 +168,55 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
             />
           </span>
         </label>
-        <ul className="hv-s8-list">
-          <li>
-            <button type="button" className="hv-s8-item" aria-current={section === null ? "page" : undefined} onClick={() => go(null)}>
-              <Activity size={15} aria-hidden="true" /> {t("settings.index")}
-            </button>
-          </li>
-          {SECTIONS.filter((item) => matches.includes(item.id)).map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className="hv-s8-item"
-                aria-current={section === item.id ? "page" : undefined}
-                onClick={() => go(item.id)}
-                data-section={item.id}
-              >
-                {SECTION_ICON[item.id]}
-                <span>
-                  {t(item.label)}
-                  <span className="hv-s8-item-desc">{t(item.desc)}</span>
-                </span>
-                <ChevronRight size={14} aria-hidden="true" className="ml-auto opacity-60" />
+        {/* Compact: the section list is a dropdown, so the modal's one column is all content. */}
+        {compact ? (
+          <label className="hv-s8-field">
+            <span className="hv-s8-sr">{t("settings.title")}</span>
+            <select
+              className="hv-s8-select"
+              value={section ?? ""}
+              aria-label={t("settings.title")}
+              data-testid="s8-settings-sections"
+              onChange={(event) => go((event.currentTarget.value || null) as SettingsSection | null)}
+            >
+              <option value="">{t("settings.index")}</option>
+              {SECTIONS.filter((item) => matches.includes(item.id)).map((item) => (
+                <option key={item.id} value={item.id}>{t(item.label)}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <ul className="hv-s8-list">
+            <li>
+              <button type="button" className="hv-s8-item" aria-current={section === null ? "page" : undefined} onClick={() => go(null)}>
+                <Activity size={15} aria-hidden="true" /> {t("settings.index")}
               </button>
             </li>
-          ))}
-        </ul>
+            {SECTIONS.filter((item) => matches.includes(item.id)).map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="hv-s8-item"
+                  aria-current={section === item.id ? "page" : undefined}
+                  onClick={() => go(item.id)}
+                  data-section={item.id}
+                >
+                  {SECTION_ICON[item.id]}
+                  <span>
+                    {t(item.label)}
+                    <span className="hv-s8-item-desc">{t(item.desc)}</span>
+                  </span>
+                  <ChevronRight size={14} aria-hidden="true" className="ml-auto opacity-60" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {matches.length === 0 && <p className="hv-s8-hint" data-testid="s8-settings-nomatch">{t("settings.noMatch", { q: query })}</p>}
-      </nav>
+        <p className="hv-s8-hint hv-s8-rail-foot">Esc {t("settings.close")}</p>
+      </aside>
 
-      <div className="hv-s8-main hv-s8-safe">
+      <div className="hv-s8-main">
         {/* One polite live region for the page: every control reports its outcome here. */}
         <p role="status" aria-live="polite" className={message ? "hv-s8-hint" : "hv-s8-sr"} data-testid="s8-settings-status" data-tone={message?.tone ?? "idle"}>
           {message?.text ?? ""}

@@ -20,15 +20,27 @@ html[data-density="cozy"] .hv-s8-item {
   padding-block: 10px;
 }
 
-/* ---------- Settings shell (I03) ---------- */
+/* ---------- Settings modal (I03, drawn inside the confluence `Dialog`) ---------- */
+
+/* The dialog card is capped at 900 px wide and 80 vh tall: a modal over the pane, never a screen. */
+.hv-s8-settings-dialog .ui-dlgc__panel {
+  width: min(900px, 100%);
+  max-height: min(80dvh, 100%);
+}
+
+.hv-s8-settings-dialog .ui-dlgc__body {
+  /* The two columns own their own scrolling; the body only bounds them. */
+  overflow: hidden;
+  padding: 0 0 4px;
+}
 
 .hv-s8-settings {
   display: grid;
-  grid-template-columns: minmax(0, 244px) minmax(0, 1fr);
-  min-height: 0;
-  height: 100%;
+  grid-template-columns: minmax(0, 216px) minmax(0, 1fr);
+  min-height: min(64dvh, 560px);
+  max-height: min(72dvh, 620px);
+  height: min(72dvh, 620px);
   overflow: hidden;
-  background: var(--hv-page);
   color: var(--aui-ink);
 }
 
@@ -36,11 +48,16 @@ html[data-density="cozy"] .hv-s8-item {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 10px;
-  padding: 14px 12px;
+  gap: 8px;
+  padding: 10px 10px 8px;
   border-right: 1px solid var(--aui-border);
   background: var(--hv-rail);
   overflow: auto;
+}
+
+.hv-s8-rail-foot {
+  margin-top: auto;
+  opacity: 0.7;
 }
 
 .hv-s8-main {
@@ -49,7 +66,7 @@ html[data-density="cozy"] .hv-s8-item {
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 18px clamp(14px, 3vw, 32px) 40px;
+  padding: 12px clamp(12px, 2.5vw, 22px) 24px;
 }
 
 .hv-s8-title {
@@ -234,21 +251,34 @@ html[data-density="cozy"] .hv-s8-item {
   }
 }
 
-/* ---------- Mobile: rail becomes a sheet, Back unwinds it (D08) ---------- */
+/* ---------- Compact: one column inside the modal's sheet (D08) ---------- */
 
 @media (max-width: 767px) {
+  .hv-s8-settings-dialog .ui-dlgc__panel {
+    width: 100%;
+  }
+
   .hv-s8-settings {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(66dvh, 100%);
+    min-height: 0;
   }
 
   .hv-s8-rail {
     border-right: none;
     border-bottom: 1px solid var(--aui-border);
-    max-height: 42dvh;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* The rail's own Back and its search stay on one line; the section list is the dropdown. */
+  .hv-s8-rail .hv-s8-rail-foot {
+    display: none;
   }
 
   .hv-s8-main {
-    padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
+    padding: 10px 12px calc(20px + env(safe-area-inset-bottom));
   }
 
   .hv-s8-sheet {
