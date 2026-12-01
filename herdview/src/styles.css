@@ -150,7 +150,31 @@ body {
 .xterm {
   height: 100%;
 }
-.xterm .xterm-viewport {
+/* A fitted mirror (a pane of a drawn tab layout) is exactly its grid: xterm draws one row beyond the
+ * viewport once the pane has scrollback, and in a box that is the grid that row would become a
+ * scrollbar. Clip it at the mirror; the pane's own scrollback is still xterm's viewport. */
+.hv-fit .xterm {
+  overflow: hidden;
+}
+
+/* The terminal header is one frame for a whole tab: moving the focus inside the tab renames the
+ * current crumb, which is not a navigation, so the breadcrumb's enter animation is not replayed
+ * there (the band and the mirrors do not come in again either). */
+.hv-pane-header .ui-bcrc__current {
+  animation: none;
+}
+
+/* "Jump to bottom" floats over the mirror's corner. The confluence button is `position: relative`
+ * by its own rule, which outranks the utility class, so the float is this rule: in flow the button
+ * sat under the mirror, overflowed a side-by-side panel and gave it a scrollbar. */
+.hv-term-body > .hv-jump-bottom {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+}
+
+.xterm .xterm-viewport,
+.hv-term-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--aui-border-strong) transparent;
 }

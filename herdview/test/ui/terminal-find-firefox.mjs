@@ -118,6 +118,7 @@ try {
   // Jump to bottom: scroll back to the top, then the button returns to the latest line.
   await page.eval((sel) => { const el = document.querySelector(sel).parentElement; el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); }, PAGE_SCROLLER);
   await page.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button after scrolling up");
+  assert.equal(await page.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the mirror's jump button floats over the mirror");
   await page.textClick("Jump to bottom");
   await page.until((sel) => { const el = document.querySelector(sel).parentElement; return el.scrollHeight - el.scrollTop - el.clientHeight <= 8; }, "scrolled to the bottom", 4000, PAGE_SCROLLER);
   await page.until(() => !document.querySelector('button[aria-label="Jump to bottom"]'), "jump button hides at the bottom", 4000);
@@ -150,6 +151,7 @@ try {
   const rowsText = () => document.querySelector(".xterm-rows")?.textContent ?? "";
   await desktop.until(() => document.querySelector(".xterm-rows")?.textContent.includes("needle line 10"), "live viewport scrolled back to the first match", 4000);
   await desktop.until(() => !!document.querySelector('button[aria-label="Jump to bottom"]'), "jump button on the live view");
+  assert.equal(await desktop.eval(() => getComputedStyle(document.querySelector('button[aria-label="Jump to bottom"]')).position), "absolute", "the jump button floats over the mirror, never in its flow");
   await desktop.textClick("Jump to bottom");
   // The stream ends with CRLF, so the live end is the row "filler line 199" plus the empty prompt line.
   await desktop.until(() => { const text = document.querySelector(".xterm-rows")?.textContent ?? ""; return text.includes("filler line 199") && !text.includes("needle line 10"); }, "live view back at the bottom", 4000);

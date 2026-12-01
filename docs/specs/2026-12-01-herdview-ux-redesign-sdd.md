@@ -220,6 +220,8 @@ Ba luật chung, không lặp lại ở từng module:
 
 ### §2.2 Explorer sidebar `WorkspaceTree` + peek
 
+Xem [đặc tả Explorer: Space → Tab → Pane](./2026-12-01-herdview-explorer-redesign.md) cho cây theo ID, menu theo cấp và quy tắc đóng nhóm.
+
 - **Mục đích.** Chọn pane trong 9–11 pane mà không phải mở 9 tab; và cho biết một pane nói gì mà
   không cần mở nó.
 - **Giải phẫu.** `rail 248 px` (desktop; hiện 345) · header rail 28 px (filter + expand) · hàng workspace

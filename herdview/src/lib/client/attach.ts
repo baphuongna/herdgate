@@ -153,8 +153,15 @@ function fittingFontSize(term: Xterm, container: HTMLElement, min: number, max: 
   if (!screen || box.width <= 0 || box.height <= 0) return current;
   const { width, height } = screen.getBoundingClientRect();
   if (width <= 0 || height <= 0) return current;
-  // Cells scale with the font; keep half a percent for rounding so nothing spills over.
-  const next = Math.min(current * (box.width / width), current * (box.height / height)) * 0.995;
+  // The grid has to fit the *content* box: the mirror's padding is not the pane's, and a screen that
+  // spills into it makes the scroller show a scrollbar, which shrinks the box again (a fit that
+  // oscillates). Cells scale with the font; keep half a percent for rounding so nothing spills over.
+  const style = getComputedStyle(container);
+  const inner = {
+    width: box.width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0),
+    height: box.height - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0),
+  };
+  const next = Math.min(current * (inner.width / width), current * (inner.height / height)) * 0.995;
   return Math.max(min, Math.min(max, Math.floor(next * 10) / 10));
 }
 
@@ -428,8 +435,8 @@ export function applyReading(
  * frame however often the finger reports, so a long flick moves steadily instead of lurching. The
  * page under the terminal is not scrolled by the same gesture (the drag belongs to the grid).
  */
-function dragScrollsGrid(element: HTMLElement, term: Xterm): () => void {
-  const pacer = createTouchWheelPacer((steps) => term.scrollLines(steps));
+function dragScrollsGrid(element: HTMLElement, term: Xterm, scroll = (steps: number) => term.scrollLines(steps)): () => void {
+  const pacer = createTouchWheelPacer(scroll);
   /** The grid's own row height in px (0 before the first layout: the drag then moves nothing). */
   const rowHeight = (): number => {
     const screen = element.querySelector(".xterm-screen");
@@ -437,9 +444,11 @@ function dragScrollsGrid(element: HTMLElement, term: Xterm): () => void {
     return height > 0 && term.rows > 0 ? height / term.rows : 0;
   };
   let lastY = 0;
+  let remainder = 0;
   let dragging = false;
   const onStart = (event: TouchEvent): void => {
     pacer.cancel();
+    remainder = 0;
     lastY = event.touches[0]?.clientY ?? 0;
     // Only a single finger drags; a second finger is a pinch (A18), which the view owns.
     dragging = event.touches.length === 1;
@@ -452,7 +461,15 @@ function dragScrollsGrid(element: HTMLElement, term: Xterm): () => void {
     if (dy === 0) return;
     // The browser would scroll the page under the grid, which is the wrong surface for this drag.
     if (event.cancelable) event.preventDefault();
-    pacer.push(dragSteps(dy, rowHeight(), wheelSpeed()));
+    const height = rowHeight();
+    const speed = wheelSpeed();
+    if (height <= 0) return;
+    // Slow touch reports are often smaller than one line. Carry the remainder instead of dropping
+    // each report; otherwise a slow drag can move a full screen without scrolling a single line.
+    remainder += dy;
+    const steps = dragSteps(remainder, height, speed);
+    remainder -= steps * height / speed;
+    pacer.push(steps);
   };
   const onEnd = (): void => { dragging = false; pacer.cancel(); };
   element.addEventListener("touchstart", onStart, { passive: true });
@@ -524,7 +541,7 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void } = {},
 ): {
   dispose(): void;
   focus(): void;
@@ -544,11 +561,12 @@ export function mountXterm(
   /** B11: the text currently selected in this pane, for the copy button (local, never sent). */
   getSelection(): string;
 } {
+  const native = terminal.backend === "tui";
   const reading = readingBase();
   // A24: the wheel scrolls by `scrollSensitivity` rows a notch; the policy is stored per device.
   const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
   const term = new Xterm({
-    ...BASE, ...reading, allowProposedApi: true, scrollback: 10_000,
+    ...BASE, ...reading, allowProposedApi: true, scrollback: native ? 0 : 10_000,
     fontSize: options.fontSize ?? readFontSize(), cursorBlink: false, cursorStyle: readCursor(),
     screenReaderMode: readScreenReader(), disableStdin: true, scrollSensitivity: wheelSpeed,
   });
@@ -560,7 +578,43 @@ export function mountXterm(
   const find = attachSearch(term);
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
-  const undrag = term.element ? dragScrollsGrid(term.element, term) : () => {};
+  const scroll = (steps: number, source: "wheel" | "page_key" = "wheel", event?: WheelEvent): void => {
+    if (steps === 0 || !active || !ready) return;
+    const r = container.querySelector(".xterm-screen")?.getBoundingClientRect();
+    const column = r?.width && event ? Math.max(0, Math.min(term.cols - 1, Math.floor((event.clientX - r.left) * term.cols / r.width))) : undefined;
+    const row = r?.height && event ? Math.max(0, Math.min(term.rows - 1, Math.floor((event.clientY - r.top) * term.rows / r.height))) : undefined;
+    // Crossterm KeyModifiers: Shift = 1, Control = 2, Alt = 4.
+    const modifiers = event ? (+event.shiftKey | (+event.ctrlKey << 1) | (+event.altKey << 2)) : undefined;
+    controller?.scroll?.({ direction: steps < 0 ? "up" : "down", lines: Math.min(128, Math.abs(steps)), source, column, row, modifiers });
+  };
+  let wheelDelta = 0;
+  const onWheel = (event: WheelEvent): void => {
+    if (!event.deltaY || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // A mouse notch or a burst of precision trackpad deltas, not one RPC for every fractional pixel.
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? container.clientHeight : 1);
+    if (Math.sign(wheelDelta) !== Math.sign(pixels)) wheelDelta = 0;
+    wheelDelta += pixels;
+    const steps = Math.trunc(wheelDelta / 32);
+    if (steps) {
+      wheelDelta -= steps * 32;
+      scroll(steps * storedRange(WHEEL_SPEED_PREF, 3), "wheel", event);
+    }
+  };
+  const onPageKey = (event: KeyboardEvent): void => {
+    if (!act || event.isComposing || event.target !== term.textarea ||
+        (event.key !== "PageUp" && event.key !== "PageDown") || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    scroll((event.key === "PageUp" ? -1 : 1) * Math.max(1, term.rows - 1), "page_key");
+  };
+  if (native) {
+    container.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    // Capture before xterm encodes the key as PTY input. Herdr decides whether to scroll or forward it.
+    container.addEventListener("keydown", onPageKey, true);
+  }
+  const undrag = term.element ? dragScrollsGrid(term.element, term, native ? scroll : undefined) : () => {};
   try {
     fit.fit();
   } catch {
@@ -574,6 +628,7 @@ export function mountXterm(
   let direct = options.interactive !== false;
   let disposed = false;
   let controller: AttachController | undefined;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
   // the toolbar's copy button uses, so a refused write is reported and never retried.
   const osc = term.parser.registerOscHandler(52, (data) => {
@@ -594,8 +649,10 @@ export function mountXterm(
     term.options.cursorBlink = act ? readCursorBlink() : false;
     if (act) {
       // The viewport may have resized while writes were disabled.
-      controller?.resize(term.cols, term.rows);
-      if (textarea && textarea.ownerDocument.activeElement === textarea) controller?.focus(true);
+      if (!native) {
+        controller?.resize(term.cols, term.rows);
+        if (textarea && textarea.ownerDocument.activeElement === textarea) controller?.focus(true);
+      }
     }
   };
   controller = session.attach(
@@ -604,6 +661,8 @@ export function mountXterm(
       onReady: () => queueMicrotask(() => {
         if (!active) return;
         ready = true;
+        if (native) controller?.resize(term.cols, term.rows);
+        options.onGrid?.(term.cols, term.rows);
         syncScope();
         if (act && (options.autoFocus ?? true) && !document.querySelector("dialog[open]") &&
           (!document.activeElement || document.activeElement === document.body || container.contains(document.activeElement))) term.focus();
@@ -630,9 +689,33 @@ export function mountXterm(
     const sent = controller?.input(text);
     options.onInputError?.(sent ? null : "Input was not sent. Check the connection or paste less than 64 KiB at a time.");
   });
-  const resize = term.onResize(({ cols, rows }) => { if (act) controller?.resize(cols, rows); });
-  const onFocus = (): void => { if (act) controller?.focus(true); };
-  const onBlur = (): void => { if (act) controller?.focus(false); };
+  const resize = term.onResize(({ cols, rows }) => {
+    options.onGrid?.(cols, rows);
+    if (!native) {
+      if (act) controller?.resize(cols, rows);
+      return;
+    }
+    if (!ready || !active) return;
+    // The boxes and local grids follow the pointer every frame. Send only the settled size so a
+    // splitter with several panes cannot fill the socket with resize messages or churn the PTYs.
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (active) controller?.resize(term.cols, term.rows); }, 90);
+  });
+  const onPaste = (event: ClipboardEvent): void => {
+    if (!act) return;
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
+    // The native stream renders frames, not the application's input modes. Let Herdr bracket
+    // paste using the real app's mode instead of xterm guessing from the rendered screen.
+    event.preventDefault();
+    event.stopPropagation();
+    void session.sendPaste(terminal, text).then(() => options.onInputError?.(null), (error) => {
+      if (active) options.onInputError?.(errorText(error));
+    });
+  };
+  if (native) container.addEventListener("paste", onPaste, true);
+  const onFocus = (): void => { options.onFocused?.(); if (act && !native) controller?.focus(true); };
+  const onBlur = (): void => { if (act && !native) controller?.focus(false); };
   textarea?.addEventListener("focus", onFocus);
   textarea?.addEventListener("blur", onBlur);
 
@@ -651,7 +734,7 @@ export function mountXterm(
       }
     });
   });
-  observer.observe(pane);
+  observer.observe(native ? container : pane);
 
   return {
     find,
@@ -704,10 +787,14 @@ export function mountXterm(
       active = false;
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
+      clearTimeout(resizeTimer);
       unsubscribe();
       observer.disconnect();
       untap();
       undrag();
+      container.removeEventListener("wheel", onWheel, true);
+      container.removeEventListener("keydown", onPageKey, true);
+      container.removeEventListener("paste", onPaste, true);
       osc.dispose();
       stopCopy();
       unfollowWheel();

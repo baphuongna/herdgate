@@ -29,6 +29,7 @@ const devicePayloads: HvPayload[] = [
   { hv: 1, kind: "attach.open", backend: "hc", terminal: "t1", cols: 80, rows: 24, history: 2000 },
   { hv: 1, kind: "attach.input", terminal: "t1", data: "aGk=" },
   { hv: 1, kind: "attach.resize", terminal: "t1", cols: 120, rows: 30 },
+  { hv: 1, kind: "attach.scroll", terminal: "tui:w1:p1", streamId: "a".repeat(32), direction: "up", lines: 3, source: "wheel", column: 12, row: 4 },
   { hv: 1, kind: "attach.focus", terminal: "t1", focused: true },
   { hv: 1, kind: "attach.ack", terminal: "t1", seq: 3 },
   { hv: 1, kind: "attach.close", terminal: "t1" },
@@ -88,6 +89,10 @@ test("isDevicePayload accepts only well-formed device payloads", () => {
   assert.equal(isDevicePayload({ hv: 1, kind: "rpc", backend: "local", id: "r", method: "hello" }), false); // no such backend
   assert.equal(isDevicePayload({ hv: 1, kind: "subscribe", backend: 5 }), false);
   assert.equal(isDevicePayload({ hv: 1, kind: "attach.open", backend: "hc" }), false); // no terminal
+  const scroll = { hv: 1, kind: "attach.scroll", terminal: "tui:w1:p1", direction: "up", lines: 3, source: "wheel" };
+  for (const invalid of [{ lines: 0 }, { lines: 129 }, { lines: 1.5 }, { source: "key" }, { column: -1 }, { modifiers: 8 }]) {
+    assert.equal(isDevicePayload({ ...scroll, ...invalid }), false);
+  }
   assert.equal(isDevicePayload({ hv: 1, kind: "attach.ack", terminal: 9, seq: 0 }), false); // terminal not a string
   assert.equal(isDevicePayload({ hv: 1, kind: "attach.ack", terminal: "t1", seq: 0, streamId: "a".repeat(31) }), false);
   assert.equal(isDevicePayload({ hv: 1, kind: "hello", scope: "read" }), false); // an adapter payload is not a device one

@@ -69,7 +69,9 @@ try {
   await p.viewport({ width: 1440, height: 900 });
   for (const next of ["idle", "blocked"]) {
     state = next;
-    await p.textClick("Refresh backends");
+    await p.click('button[aria-label="Explorer options"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh backends"), "the Explorer options menu", 4000);
+    await p.textClick("Refresh backends", '[role="menuitem"]');
     await p.until((blocked) => document.querySelector("main").textContent.includes("Agent waiting ·") === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");

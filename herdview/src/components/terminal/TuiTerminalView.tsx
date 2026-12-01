@@ -1,33 +1,22 @@
 /* tui: the pane's own screen on xterm.js as a mirror of Herdr (no live stream in 0.9.5), with find and jump to bottom. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, Bot, Check, Copy, Keyboard, RefreshCw, Search } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, Bot } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
-import { IconButton } from "@confluence/components/icon-button/index";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
-import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
-import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, isScrolledUp, type TerminalFinder } from "@/lib/client/find-keys";
-import { clampFontSize, historyLinesFor, shouldFold, writeFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
+import { clampFontSize, historyLinesFor, shouldFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
-import { ReadingTools, useReadingOptions } from "./ReadingTools";
+import { useReadingOptions } from "./ReadingTools";
+import { PaneToolbar, type PaneToolbarActions, type PaneToolbarBand, type PaneToolbarState } from "./PaneToolbar";
 import type { TuiTerminal } from "@/lib/client/attach";
 import { errorText } from "./shared";
 
-/**
- * A15: the History label names the count in force, so a phone that asked for 2000 lines reads
- * "History (2000)" — the count itself is chosen in the reading tools.
- */
-const viewOptions = (historyLines: number): SegmentOption<"viewport" | "history">[] => [
-  { value: "viewport", label: "Viewport" },
-  { value: "history", label: `History (${historyLines})` },
-];
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 /** A18: two fingers moving apart or together scale the terminal font (half-pixel steps, clamped). */
@@ -47,7 +36,7 @@ const spread = (touches: TouchList): number => {
  */
 type CopySelection = "none" | "selected" | "changed";
 
-export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop }: {
+export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop, band, onFocused, fit = false }: {
   terminal: Terminal;
   meta?: TerminalMeta;
   canAct: boolean;
@@ -57,6 +46,15 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   /** The pane's grid in cells, from the Herdr layout. */
   grid: { cols: number; rows: number };
   onDrop(message: string): void;
+  /** The band a drawn tab layout shares between its panes: given, this pane publishes its reading
+   * toolbar's state and actions there instead of drawing the toolbar itself (the band shows the
+   * focused pane's). Left out, the toolbar is drawn inline above the mirror. */
+  band?: PaneToolbarBand;
+  /** The mirror took the keyboard focus – in a tab layout that is the pane the header now describes. */
+  onFocused?(): void;
+  /** Scale the whole grid into the box instead of folding it: a pane of a drawn tab layout is narrow
+   * by design, and a folded pane there would not read as the TUI's pane. */
+  fit?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const term = useRef<TuiTerminal | null>(null);
@@ -71,6 +69,18 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   };
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [mode, setMode] = useState<"viewport" | "history">("viewport");
+  const [browsing, setBrowsing] = useState(false);
+  const historyOffset = useRef(0); // Pixels back from the live end on the first wheel/swipe.
+  const changeMode = (next: "viewport" | "history") => {
+    historyOffset.current = 0;
+    setBrowsing(false);
+    setMode(next);
+  };
+  const browseHistory = (offset: number) => {
+    historyOffset.current = Math.max(1, offset);
+    setBrowsing(true);
+    setMode("history");
+  };
   const [error, setError] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
@@ -88,11 +98,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const scroller = useRef<HTMLDivElement>(null);
   const interactiveRef = useRef(false);
-  const { status, hello, syncStatus } = useSession();
+  const { hello } = useSession();
   const paneId = terminal.id;
   const key = terminal.key;
   const reads = paneReadsFor(session);
-  const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
   interactiveRef.current = interactive;
@@ -153,7 +162,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
           } else if (copySelection.current !== "changed") updateSelection("none");
         },
         onSelectionInvalidated: () => updateSelection("changed"),
-        onFocus: (on) => { focusedRef.current = on; if (on) reads.invalidate(paneId); },
+        onFocus: (on) => { focusedRef.current = on; if (on) { reads.invalidate(paneId); onFocused?.(); } },
       });
       term.current = view;
       view.setInteractive(interactiveRef.current);
@@ -182,12 +191,12 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const sync = (): void => setFolded(shouldFold(applyReading.current.fold, el.getBoundingClientRect().width));
+    const sync = (): void => setFolded(!fit && shouldFold(applyReading.current.fold, el.getBoundingClientRect().width));
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     sync();
     return () => observer.disconnect();
-  }, [mounted, reading.fold]);
+  }, [mounted, reading.fold, fit]);
 
   // A05/A15/A19/A23/A27: every reading preference lands on the mounted mirror (and, at most, re-reads
   // the pane's history length); none of them reaches a backend. The History read depends on
@@ -208,11 +217,24 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     if (!el) return;
     let start = 0;
     let base = 0;
+    let swipe: { x: number; y: number } | null = null;
     const onStart = (event: TouchEvent): void => {
       start = event.touches.length === 2 ? spread(event.touches) : 0;
       base = applyReading.current.fontSize;
+      const box = scroller.current;
+      const finger = event.touches[0];
+      swipe = mode === "viewport" && event.touches.length === 1 && box && box.scrollHeight - box.clientHeight <= 8
+        ? { x: finger.clientX, y: finger.clientY } : null;
     };
     const onMove = (event: TouchEvent): void => {
+      if (swipe && event.touches.length === 1) {
+        const finger = event.touches[0];
+        const dy = finger.clientY - swipe.y;
+        if (dy > 24 && dy > Math.abs(finger.clientX - swipe.x)) {
+          swipe = null;
+          browseHistory(dy);
+        }
+      }
       if (event.touches.length !== 2 || start <= 0) return;
       const ratio = spread(event.touches) / start;
       if (!Number.isFinite(ratio) || ratio <= 0) return;
@@ -221,7 +243,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       // A pinch is a read gesture: it changes the drawing and never the pane's grid.
       writeFontSize(next);
     };
-    const onEnd = (): void => { start = 0; };
+    const onEnd = (): void => { start = 0; swipe = null; };
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: true });
     el.addEventListener("touchend", onEnd, { passive: true });
@@ -232,7 +254,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [mounted]);
+  }, [mounted, mode]);
 
   useLayoutEffect(() => {
     // A different source is a different copy target. A refresh of the same source is not.
@@ -264,6 +286,12 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         if (cancelled) return;
         lastPlain.current = ansi.replace(ANSI, "");
         setAt(Date.now());
+        if (mode === "history" && historyOffset.current > 0) requestAnimationFrame(() => {
+          if (cancelled || !scroller.current) return;
+          const box = scroller.current;
+          box.scrollTop = Math.max(0, box.scrollHeight - box.clientHeight - historyOffset.current);
+          historyOffset.current = 0;
+        });
       });
     };
     const onError = (err: unknown) => { if (!cancelled) setError(errorText(err)); };
@@ -316,7 +344,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     return () => observer.disconnect();
   }, [mounted]);
 
-  const copyLabel = selection === "none" ? "Copy visible output" : "Copy selection";
   const copyOutput = async (): Promise<void> => {
     const selected = term.current?.getSelection();
     if ((selection !== "none" || copySelection.current !== "none") && !selected) {
@@ -338,47 +365,31 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     }
   };
 
+  // The reading toolbar is this pane's state (mode, find, copy, composer) in one entry. Drawn
+  // inline above the mirror, it is a child of this view; in a drawn tab layout the entry is
+  // published to the tab's band, whose single toolbar serves whichever pane is focused.
+  const toolbarState = useMemo<PaneToolbarState>(() => ({
+    key, paneId, terminal, meta, grid: { cols: grid.cols, rows: grid.rows },
+    mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct,
+  }), [key, paneId, terminal, meta, grid.cols, grid.rows, mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct]);
+  // The actions are stable for the life of the view and always reach the latest render's closures.
+  const handlers = useRef({ changeMode, openFind, copyOutput, openKeyboard, reread: () => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1)) });
+  handlers.current = { changeMode, openFind, copyOutput, openKeyboard, reread: () => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1)) };
+  const toolbarActions = useMemo<PaneToolbarActions>(() => ({
+    setMode: (next) => handlers.current.changeMode(next),
+    openFind: () => handlers.current.openFind(),
+    copyOutput: () => handlers.current.copyOutput(),
+    toggleComposer: () => setShowComposer((v) => !v),
+    openKeyboard: () => handlers.current.openKeyboard(),
+    reread: () => handlers.current.reread(),
+    historyLines: (lines) => { writeHistoryLines(lines); setReload((n) => n + 1); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+  useLayoutEffect(() => { band?.publish({ s: toolbarState, a: toolbarActions }); }, [band, toolbarState, toolbarActions]);
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
-      <div className="flex flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1.5 text-[12px] text-(--aui-muted)">
-        <SegmentedControl aria-label="Pane view" size="sm" options={viewOptions(reading.historyLines)} value={mode} onChange={setMode} />
-        <span className="text-[11px]" title={at ? `Last update ${new Date(at).toLocaleTimeString()}` : undefined}>
-          {error ? "update failed" : !canRead ? "paused" : mode === "history" ? (at ? "on demand" : "reading…") : at ? "Live" : "opening…"}
-        </span>
-        {folded && mode === "viewport" && <span className="hv-s2-badge" title={`Wrapped to the screen (${grid.cols} columns folded)`}>Fold</span>}
-        {terminal.status?.state === "working" && (
-          <ThinkingLoader variant="plain" size="sm" phases={[terminal.status.msg ?? `${meta?.agentName ?? "Agent"} working…`]} />
-        )}
-        <span className="ml-auto flex items-center gap-2">
-          <code className="hidden font-(--aui-font-mono) text-[11px] sm:inline">{grid.cols}×{grid.rows}</code>
-          <ReadingTools
-            showHistory
-            fold={folded}
-            onFold={() => writeFold(folded ? "off" : "on")}
-            historyLines={reading.historyLines}
-            onHistoryLines={(lines) => { writeHistoryLines(lines); setReload((n) => n + 1); }}
-          />
-          <Tooltip content="Find in pane (Mod+F)">
-            <IconButton size="sm" label="Find in pane" icon={<Search className="size-3.5" aria-hidden="true" />} disabled={!mounted} onClick={openFind} />
-          </Tooltip>
-          <Tooltip content={copyLabel}>
-            <IconButton
-              size="sm"
-              label={copyLabel}
-              icon={copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-              onClick={() => void copyOutput()}
-              disabled={!at}
-            />
-          </Tooltip>
-          <Tooltip content="Read the pane again now">
-            <IconButton size="sm" label="Re-read pane" icon={<RefreshCw className="size-3.5" aria-hidden="true" />} disabled={!canRead} onClick={() => (mode === "viewport" ? reads.invalidate(paneId) : setReload((n) => n + 1))} />
-          </Tooltip>
-          <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!mounted || mode !== "viewport" || !canAct} onClick={openKeyboard} />
-          <Button size="sm" variant="ghost" onClick={() => setShowComposer((v) => !v)}>
-            {showComposer ? "Hide bar" : "Prompt bar"}
-          </Button>
-        </span>
-      </div>
+    <div className={fit && mode === "viewport" ? "hv-fit flex h-full min-h-0 flex-col bg-(--hv-terminal)" : "flex h-full min-h-0 flex-col bg-(--hv-terminal)"}>
+      {band === undefined && <PaneToolbar s={toolbarState} a={toolbarActions} />}
 
       {blocked && !showComposer && (
         <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--aui-warning-soft) px-3 py-1.5 text-xs text-(--aui-warning)">
@@ -396,13 +407,27 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         </p>
       )}
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); term.current?.focus(); }} />}
-      <div className="relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
-        <div ref={scroller} className="h-full overflow-auto" onScroll={(event) => setScrolledUp(isScrolledUp(event.currentTarget))}>
-          <div ref={ref} className={folded ? "hv-tui-terminal hv-s2-fold min-h-full px-1.5 py-1" : "hv-tui-terminal min-h-full px-1.5 py-1"} aria-label="Herdr pane terminal" />
+      <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+        <div ref={scroller} className="hv-term-scroll h-full overflow-auto" onScroll={(event) => setScrolledUp(isScrolledUp(event.currentTarget))}
+          onWheelCapture={(event) => {
+            if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+            // Let the browser scroll the mirror, not xterm's private (and replaced each poll) buffer.
+            event.stopPropagation();
+            const box = event.currentTarget;
+            if (mode === "viewport" && event.deltaY < 0 && box.scrollTop <= 1) {
+              const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1;
+              browseHistory(-event.deltaY * scale);
+            }
+          }}>
+          {/* Only the live view is fitted; History is allowed to grow into the native scroll box. */}
+          <div ref={ref} className={folded ? "hv-tui-terminal hv-s2-fold min-h-full px-1.5 py-1" : fit && mode === "viewport" ? "hv-tui-terminal h-full px-1.5 py-1" : "hv-tui-terminal min-h-full px-1.5 py-1"} aria-label="Herdr pane terminal" />
         </div>
-        {scrolledUp && (
-          <Button size="sm" variant="secondary" className="absolute bottom-3 right-3 shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" })}>
-            Jump to bottom
+        {(browsing || scrolledUp) && (
+          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label={browsing ? "Back to live" : "Jump to bottom"} onClick={() => {
+            if (browsing) changeMode("viewport");
+            else scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+          }}>
+            {browsing ? "Back to live" : "Jump to bottom"}
           </Button>
         )}
       </div>

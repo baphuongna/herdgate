@@ -1,6 +1,173 @@
 /* Slice S5 workbench styles: pinned/background rows, the tab strip, drop previews and the desktop
  * status line. Loaded only by the S5 components, so the base workbench sheet stays untouched. */
 
+.hv-explorer-create {
+  --ui-dlgc-surface: var(--aui-surface);
+}
+
+.hv-explorer-surface .hv-explorer-create-touch {
+  min-height: 44px;
+}
+
+/* Explorer header: one line – name, filter field, create, options. The state/backend filter and the
+ * tree switches are in the options menu; a filter in force is one chip. */
+.hv-x-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-height: 36px;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.hv-x-title {
+  margin-inline-end: var(--hv-space-2xs);
+  /* Herdr's section header: " spaces" – small, bold, quiet. */
+  font-size: var(--hv-text-micro);
+  font-weight: 600;
+  color: var(--aui-muted);
+}
+
+.hv-x-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hv-x-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  height: 24px;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  font-size: var(--hv-text-micro);
+  color: var(--aui-ink);
+}
+
+.hv-x-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hv-space-xs);
+  margin: 0;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-bottom: 1px solid var(--aui-border);
+  font-size: var(--hv-text-sm);
+  color: var(--aui-danger);
+}
+
+.hv-x-error button {
+  border-radius: var(--aui-radius-sm);
+  padding: 0 var(--hv-space-2xs);
+  color: var(--aui-ink);
+}
+
+/* Row meta: one state dot, the device's marks, a closed branch's pane count and the row's ⋯. */
+.hv-x-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+
+/* Herdr's state glyph leads every row: ◉ a wait, ● working or done, ○ idle, · a shell (herdr
+ * ui/status.rs); a working one breathes. The Space's glyph is the loudest state under it. */
+.hv-x-glyph {
+  display: block;
+  width: 16px;
+  font-size: 13px;
+  line-height: 1;
+  text-align: center;
+  color: var(--aui-placeholder);
+}
+
+.hv-x-glyph[data-tone="warning"] {
+  color: var(--aui-warning);
+}
+
+.hv-x-glyph[data-tone="info"] {
+  color: var(--aui-info);
+}
+
+.hv-x-glyph[data-tone="success"] {
+  color: var(--aui-success);
+}
+
+.hv-x-glyph[data-tone="neutral"],
+.hv-x-glyph[data-tone="muted"] {
+  color: var(--aui-muted);
+}
+
+.hv-x-glyph[data-state="working"] {
+  animation: hv-x-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes hv-x-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-x-glyph[data-state="working"] {
+    animation: none;
+  }
+}
+
+/* Herdr's branch marker: a Space opens and closes with one accent chevron. */
+.hv-explorer-surface .ui-tvc__row .ui-tvc__chev,
+.hv-explorer-surface .ui-tvc__row:hover .ui-tvc__chev {
+  color: var(--aui-primary);
+}
+
+.hv-x-count {
+  font-size: var(--hv-text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--aui-muted);
+}
+
+.hv-x-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-muted);
+}
+
+.hv-x-more:hover {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-x-more:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+
+/* A Space's name carries the weight; a tab is just the level under it (its indent and guide). */
+.hv-explorer-surface .ui-tvc__item[data-id^="ws:"] > .ui-tvc__row .ui-tvc__label {
+  font-weight: 500;
+  color: var(--aui-ink);
+}
+
+/* With a mouse the ⋯ shows on the row under it, on the focused row and on the open row; a touch
+ * screen (no hover) and a keyboard (⇧F10 / Menu key on the row) always have a way in. */
+@media (hover: hover) {
+  .hv-explorer-surface .ui-tvc__row .hv-x-more {
+    opacity: 0;
+  }
+
+  .hv-explorer-surface .ui-tvc__row:hover .hv-x-more,
+  .hv-explorer-surface .ui-tvc__row:focus-within .hv-x-more,
+  .hv-explorer-surface .ui-tvc__item[aria-selected="true"] > .ui-tvc__row .hv-x-more {
+    opacity: 1;
+  }
+}
+
 .hv-s5-statusbar {
   display: flex;
   min-width: 0;
@@ -173,6 +340,53 @@
 .hv-s5-dropzone[data-edge="down"] { inset: 50% 0 0 0; }
 .hv-s5-dropzone[data-edge="tab"] { inset: 0; }
 
+/* A tab drawn whole: every pane at Herdr's own rectangle. The hairline between panes is each pane's
+ * own 1 px border (box-sizing), and the split lines are the overlays below (.hv-s5-divider), so
+ * resizing never takes a row or a column from a pane. */
+.hv-tab-layout {
+  background: var(--hv-terminal);
+}
+
+.hv-tab-pane {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--aui-border);
+  background: var(--hv-terminal);
+}
+
+/* The focused pane wears an accent frame drawn inside its own box (no shift, no fade): the one the
+ * header names and the band above acts on. The other panes keep the hairline. */
+.hv-tab-pane[data-focused] {
+  border-color: var(--aui-primary);
+  box-shadow: inset 0 0 0 1px var(--aui-primary);
+}
+
+.hv-tab-pane-name {
+  position: absolute;
+  z-index: 5;
+  top: var(--hv-space-2xs);
+  left: var(--hv-space-xs);
+  max-width: calc(100% - 2 * var(--hv-space-xs));
+  overflow: hidden;
+  pointer-events: none;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: var(--hv-rail);
+  font-size: var(--hv-text-micro);
+  line-height: 18px;
+  color: var(--aui-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .hv-tab-pane:hover .hv-tab-pane-name {
+    opacity: 1;
+  }
+}
+
 .hv-s5-pane-dragging {
   outline: 1px dashed var(--aui-primary);
   outline-offset: -2px;
@@ -193,27 +407,110 @@
   border-left: 1px dashed var(--aui-border-strong);
 }
 
+/* A divider is a strip over the boundary between two panes – 14 px to grab, taking nothing from
+ * either pane – with a grip at rest so the boundary reads as draggable before the pointer is on it
+ * (touch keeps its drags: no scroll gesture starts here). */
 .hv-s5-divider {
   position: absolute;
   z-index: 30;
   background: transparent;
+  touch-action: none;
 }
 
 .hv-s5-divider[data-direction="right"] {
-  width: 9px;
+  width: 14px;
   cursor: col-resize;
   transform: translateX(-50%);
 }
 
 .hv-s5-divider[data-direction="down"] {
-  height: 9px;
+  height: 14px;
   cursor: row-resize;
   transform: translateY(-50%);
 }
 
-.hv-s5-divider:hover,
-.hv-s5-divider:focus-visible {
-  background: color-mix(in srgb, var(--aui-primary) 35%, transparent);
+/* The full line down the strip's middle is drawn on hover, keyboard focus or while a drag is in
+ * progress – over the panes, never between them. */
+.hv-s5-divider::before {
+  content: "";
+  position: absolute;
+  background: var(--aui-primary);
+  opacity: 0;
+}
+
+.hv-s5-divider[data-direction="right"]::before {
+  top: 0;
+  bottom: 0;
+  left: 6.5px;
+  width: 1px;
+}
+
+.hv-s5-divider[data-direction="down"]::before {
+  left: 0;
+  right: 0;
+  top: 6.5px;
+  height: 1px;
+}
+
+/* The grip: a short rounded bar centred on the boundary, muted at rest, accent on hover, focus or drag. */
+.hv-s5-divider::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--aui-muted);
+  opacity: 0.75;
+}
+
+.hv-s5-divider[data-direction="right"]::after {
+  width: 4px;
+  height: 36px;
+}
+
+.hv-s5-divider[data-direction="down"]::after {
+  width: 36px;
+  height: 4px;
+}
+
+.hv-s5-divider:hover::before,
+.hv-s5-divider:focus-visible::before,
+.hv-s5-divider[data-dragging]::before {
+  opacity: 1;
+}
+
+.hv-s5-divider:hover::after,
+.hv-s5-divider:focus-visible::after,
+.hv-s5-divider[data-dragging]::after {
+  background: var(--aui-primary);
+  opacity: 1;
+}
+
+/* The web side-by-side handle (confluence resizable) follows the tab dividers: the grip is muted at
+ * rest and accent under the pointer; the vendor's active line is dark-on-dark in this theme, so the
+ * accent stands in for it. The handle still takes no width from either terminal. */
+.ui-rszc > .hv-rsz-handle {
+  border-color: var(--aui-border);
+}
+
+.ui-rszc > .hv-rsz-handle:hover,
+.ui-rszc > .hv-rsz-handle[data-dragging],
+.ui-rszc > .hv-rsz-handle:focus-visible {
+  border-color: var(--aui-primary);
+}
+
+.ui-rszc > .hv-rsz-handle .ui-rszc__grip {
+  background: var(--aui-muted);
+  opacity: 0.75;
+  box-shadow: none;
+}
+
+.ui-rszc > .hv-rsz-handle:hover .ui-rszc__grip,
+.ui-rszc > .hv-rsz-handle[data-dragging] .ui-rszc__grip,
+.ui-rszc > .hv-rsz-handle:focus-visible .ui-rszc__grip {
+  background: var(--aui-primary);
+  opacity: 1;
 }
 
 .hv-s5-divider-hint {

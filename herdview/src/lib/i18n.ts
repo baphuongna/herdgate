@@ -184,6 +184,13 @@ const EN = {
   "dockOpen": "Open the reply sheet",
   "dockClose": "Close the reply sheet",
 
+  "explorer.newSpace": "New space",
+  "explorer.newTab": "New tab in this space…",
+  "explorer.tabIn": "New tab in {space}",
+  "explorer.spaceName": "Space name",
+  "explorer.spaceStartsShell": "The new space starts with one tab and one shell pane.",
+  "explorer.creationStale": "The Herdr space list must be current. If the host changed, reopen this dialog.",
+
   "install.title": "Install Herdview",
   "install.desc": "Installed, Herdview opens in its own window and keeps the shell for a cold start.",
   "install.button": "Install",
@@ -365,6 +372,13 @@ const VI: Messages = {
   "attach": "Đính kèm tệp",
   "dockOpen": "Mở bảng trả lời",
   "dockClose": "Đóng bảng trả lời",
+
+  "explorer.newSpace": "Tạo space",
+  "explorer.newTab": "Tạo tab trong space này…",
+  "explorer.tabIn": "Tạo tab trong {space}",
+  "explorer.spaceName": "Tên space",
+  "explorer.spaceStartsShell": "Space mới có sẵn một tab và một pane shell.",
+  "explorer.creationStale": "Danh sách space của Herdr phải được cập nhật. Nếu đã đổi host, hãy mở lại hộp thoại.",
 
   "install.title": "Cài Herdview",
   "install.desc": "Khi đã cài, Herdview mở trong cửa sổ riêng và giữ vỏ ứng dụng cho lần mở nguội.",

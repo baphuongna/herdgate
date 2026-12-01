@@ -100,47 +100,54 @@ export function fromTuiSnapshot(result: unknown): { terminals: Terminal[]; tree:
   const panes = Array.isArray(snapshot["panes"]) ? snapshot["panes"].filter(isRec) : [];
   const focusedPane = str(snapshot["focused_pane_id"]) ?? null;
 
-  const terminals: Terminal[] = panes.map((pane) => {
-    const id = str(pane["pane_id"]) ?? "";
+  const terminals: Terminal[] = [];
+  const paneNodes = new Map<string, TreeNode[]>();
+  // Match both relationships from the same snapshot. A reported pane can still be read by ID
+  // when its parent is missing, but it must not appear under a space the backend did not report.
+  const parentKey = (workspaceId: string, tabId: string) => JSON.stringify([workspaceId, tabId]);
+  for (const pane of panes) {
+    const id = str(pane["pane_id"]);
+    if (!id) continue;
     const agent = agents.get(id);
-    return {
-      key: `tui:${id}`,
-      backend: "tui",
-      id,
-      label: str(pane["label"]) || str(pane["title"]) || str(agent?.["agent"]) || id,
-      status: statusOf(agent ?? pane),
-      attachable: false,
-      workspaceId: str(pane["workspace_id"]),
-      tabId: str(pane["tab_id"]),
+    const workspaceId = str(pane["workspace_id"]);
+    const tabId = str(pane["tab_id"]);
+    const label = str(pane["label"]) || str(pane["title"]) || str(agent?.["agent"]) || id;
+    const status = statusOf(agent ?? pane);
+    const key = `tui:${id}`;
+    terminals.push({
+      key, backend: "tui", id, label, status, attachable: false, workspaceId, tabId,
       ...(str(pane["cwd"]) ? { cwd: str(pane["cwd"]) } : {}),
       ...(focusedPane === id ? { focused: true } : {}),
-    };
-  });
-
-  const paneNode = (pane: Rec): TreeNode | null => {
-    const id = str(pane["pane_id"]);
-    if (!id) return null;
-    const agent = agents.get(id);
-    const status = statusOf(agent ?? pane);
-    return { id: `tui:${id}`, label: str(pane["label"]) || str(pane["title"]) || str(agent?.["agent"]) || id, meta: status?.state ?? "unknown" };
-  };
-  const tree: TreeNode[] = workspaces.map((workspace) => {
-    const wid = str(workspace["workspace_id"]) ?? "";
-    const workspaceTabs = tabs.filter((tab) => str(tab["workspace_id"]) === wid);
-    return {
+    });
+    if (workspaceId && tabId) {
+      const parent = parentKey(workspaceId, tabId);
+      const children = paneNodes.get(parent) ?? [];
+      children.push({ id: key, label, meta: status?.state ?? "unknown" });
+      paneNodes.set(parent, children);
+    }
+  }
+  const tabNodes = new Map<string, TreeNode[]>();
+  for (const tab of tabs) {
+    const tid = str(tab["tab_id"]);
+    const wid = str(tab["workspace_id"]);
+    if (!tid || !wid) continue;
+    const children = tabNodes.get(wid) ?? [];
+    children.push({
+      id: `tab:${tid}`,
+      label: str(tab["label"]) || tid,
+      meta: str(tab["agent_status"]),
+      children: paneNodes.get(parentKey(wid, tid)) ?? [],
+    });
+    tabNodes.set(wid, children);
+  }
+  const tree: TreeNode[] = workspaces.flatMap((workspace) => {
+    const wid = str(workspace["workspace_id"]);
+    return wid ? [{
       id: `ws:${wid}`,
       label: str(workspace["label"]) || wid,
       meta: str(workspace["agent_status"]),
-      children: workspaceTabs.map((tab) => {
-        const tid = str(tab["tab_id"]) ?? "";
-        return {
-          id: `tab:${tid}`,
-          label: str(tab["label"]) || tid,
-          meta: str(tab["agent_status"]),
-          children: panes.filter((pane) => str(pane["tab_id"]) === tid).map(paneNode).filter((node): node is TreeNode => node !== null),
-        };
-      }),
-    };
+      children: tabNodes.get(wid) ?? [],
+    }] : [];
   });
   return { terminals, tree };
 }
@@ -283,6 +290,13 @@ export interface PaneRect {
   height: number;
 }
 
+export interface TabSplit {
+  path: boolean[];
+  direction: "right" | "down";
+  ratio: number;
+  area: { x: number; y: number; width: number; height: number };
+}
+
 export interface TabLayoutView {
   workspaceId: string;
   tabId: string;
@@ -291,6 +305,7 @@ export interface TabLayoutView {
   height: number;
   focusedPaneId?: string;
   panes: PaneRect[];
+  splits?: TabSplit[];
 }
 
 export interface TerminalMeta {
@@ -438,6 +453,19 @@ export function fromTuiSnapshotDetails(result: unknown): {
       const tabId = str(layout["tab_id"]);
       if (!workspaceId || !tabId) return null;
       const area = isRec(layout["area"]) ? layout["area"] : {};
+      const originX = num(area["x"]) ?? 0;
+      const originY = num(area["y"]) ?? 0;
+      const splits = Array.isArray(layout["splits"]) ? layout["splits"].flatMap((split): TabSplit[] => {
+        if (!isRec(split)) return [];
+        const path = /^split_\d+_(root|[01]+)$/.exec(str(split["id"]) ?? "")?.[1];
+        const direction = split["direction"];
+        const ratio = num(split["ratio"]);
+        const rect = split["rect"];
+        if (!path || (direction !== "right" && direction !== "down") || ratio === undefined || ratio <= 0 || ratio >= 1 || !isRec(rect)) return [];
+        const x = num(rect["x"]), y = num(rect["y"]), width = num(rect["width"]), height = num(rect["height"]);
+        if (x === undefined || y === undefined || width === undefined || height === undefined || width <= 0 || height <= 0) return [];
+        return [{ path: path === "root" ? [] : [...path].map((side) => side === "1"), direction, ratio, area: { x: x - originX, y: y - originY, width, height } }];
+      }) : [];
       const panes: PaneRect[] = (Array.isArray(layout["panes"]) ? layout["panes"].filter(isRec) : [])
         .map((p): PaneRect | null => {
           const paneId = str(p["pane_id"]);
@@ -446,8 +474,8 @@ export function fromTuiSnapshotDetails(result: unknown): {
           return {
             paneId,
             focused: p["focused"] === true,
-            x: num(rect["x"]) ?? 0,
-            y: num(rect["y"]) ?? 0,
+            x: (num(rect["x"]) ?? originX) - originX,
+            y: (num(rect["y"]) ?? originY) - originY,
             width: Math.max(1, num(rect["width"]) ?? 1),
             height: Math.max(1, num(rect["height"]) ?? 1),
           };
@@ -461,6 +489,7 @@ export function fromTuiSnapshotDetails(result: unknown): {
         height: Math.max(1, num(area["height"]) ?? 40),
         ...(str(layout["focused_pane_id"]) ? { focusedPaneId: str(layout["focused_pane_id"]) } : {}),
         panes,
+        ...(splits.length > 0 ? { splits } : {}),
       };
     })
     .filter((l): l is TabLayoutView => l !== null);

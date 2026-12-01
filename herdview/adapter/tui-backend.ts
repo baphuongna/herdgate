@@ -1,15 +1,19 @@
 /*
  * A Herdr TUI session server behind the adapter core: its socket API (herdr 0.9.5) over NDJSON
- * (./ndjson.ts). Its public API has no live attach, so a device reads `session.snapshot` and
- * `pane.read`, hears lifecycle events, and drives through `pane.send_*` / `agent.prompt` under
- * `act`. "Events invalidate cached state; they cannot be unconditionally replayed over a snapshot"
+ * (./ndjson.ts). The separate, opt-in native terminal client owns resize and scroll. The JSON
+ * API still reads `session.snapshot` and `pane.read`, and publishes lifecycle events. "Events invalidate cached state; they cannot be unconditionally replayed over a snapshot"
  * is the server's rule: on `events_lost` the device takes a fresh snapshot.
  */
 
+import { accessSync, constants, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { Buffer } from "node:buffer";
+import type { TerminalScroll } from "../src/lib/protocol/hv.ts";
+import { TuiTerminalControl } from "./tui-terminal.ts";
 import { tuiSocketPath } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
-import { AdapterError, type BackendHandler, type EventFields, type Notify } from "./types.ts";
+import { AdapterError, type BackendHandler, type EventFields, type Notify, type AttachParams, type AttachStream } from "./types.ts";
 
 /** Every lifecycle type the server lists (herdr 0.9.5, "Event subscriptions"). */
 export const TUI_EVENT_TYPES = [
@@ -43,6 +47,8 @@ export const TUI_EVENT_TYPES = [
 
 export interface TuiBackendOptions {
   socketPath?: string | null;
+  /** A trusted host binary supporting `terminal session control`; omitted means snapshot-only. */
+  terminalBin?: string;
   timeoutMs?: number;
   log?: (line: string) => void;
   /** E15: hears every RPC this backend sends herdr, and whether it was refused. */
@@ -98,12 +104,16 @@ export class TuiBackend implements BackendHandler {
   readonly #timeoutMs: number;
   readonly #log: (line: string) => void;
   readonly #observe: RpcObserver;
+  readonly #terminalBin?: string;
+  readonly #controls = new Map<string, Map<string, TuiTerminalControl>>();
+  readonly #children = new Set<TuiTerminalControl>();
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
     this.#timeoutMs = options.timeoutMs ?? 10_000;
     this.#log = options.log ?? (() => {});
     this.#observe = options.observe ?? rpcObserver("tui");
+    this.#terminalBin = options.terminalBin;
   }
 
   get socketPath(): string | null {
@@ -117,13 +127,24 @@ export class TuiBackend implements BackendHandler {
     return this.#client;
   }
 
-  async status(): Promise<{ online: boolean; detail?: string }> {
+  #hasNativeTerminal(): boolean {
+    if (!this.#socketPath || !this.#terminalBin) return false;
+    const client = join(dirname(this.#socketPath), `${basename(this.#socketPath, ".sock")}-client.sock`);
+    try {
+      accessSync(this.#terminalBin, constants.X_OK);
+      return statSync(this.#terminalBin).isFile() && statSync(client).isSocket();
+    } catch {
+      return false;
+    }
+  }
+
+  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }> {
     if (this.#socketPath === null) return { online: false, detail: "no socket found" };
     try {
       // The health probe is an RPC to the server like any other, so the tally counts it too.
       await this.#connect().request("ping", {}, 1500);
       this.#observe("ping");
-      return { online: true, detail: this.#socketPath };
+      return { online: true, detail: this.#socketPath, ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
     } catch (error) {
       this.#observe("ping", true);
       return { online: false, detail: error instanceof Error ? error.message : String(error) };
@@ -251,11 +272,54 @@ export class TuiBackend implements BackendHandler {
     this.#subs.delete(device);
   }
 
+  async openAttach(device: string, params: AttachParams, stream: AttachStream): Promise<void> {
+    const pane = /^tui:(w[0-9A-Za-z]+:p[0-9A-Za-z]+)$/.exec(params.terminal)?.[1];
+    if (!pane || params.observe || !this.#terminalBin || !this.#socketPath || !this.#hasNativeTerminal()) {
+      throw new AdapterError("native_pane_unavailable", "Herdr native terminal control is not available");
+    }
+    const active = this.#controls.get(device);
+    if ((active?.size ?? 0) >= 24 || this.#children.size >= 48) throw new AdapterError("stream_limit", "Too many open Herdr panes");
+    const controls = active ?? new Map();
+    const control = new TuiTerminalControl(this.#terminalBin, this.#socketPath, pane, params, stream, () => {
+      this.#children.delete(control);
+      if (controls.get(params.terminal) === control) controls.delete(params.terminal);
+      if (controls.size === 0 && this.#controls.get(device) === controls) this.#controls.delete(device);
+    });
+    this.#children.add(control);
+    this.#controls.set(device, controls);
+    controls.set(params.terminal, control);
+    await control.ready;
+  }
+
+  async closeAttach(device: string, terminal: string): Promise<void> {
+    await this.#controls.get(device)?.get(terminal)?.close();
+  }
+
+  resizeAttach(device: string, terminal: string, cols: number, rows: number): void {
+    this.#controls.get(device)?.get(terminal)?.resize(cols, rows);
+  }
+
+  inputAttach(device: string, terminal: string, bytes: Uint8Array): void {
+    this.#controls.get(device)?.get(terminal)?.send({ type: "terminal.input", bytes: Buffer.from(bytes).toString("base64") });
+  }
+
+  scrollAttach(device: string, terminal: string, { direction, lines, source, column, row, modifiers }: TerminalScroll): void {
+    this.#controls.get(device)?.get(terminal)?.send({ type: "terminal.scroll", direction, lines, source, column, row, modifiers });
+  }
+
+  creditAttach(device: string, terminal: string, bytes: number): void {
+    this.#controls.get(device)?.get(terminal)?.credit(bytes);
+  }
+
   dropDevice(device: string): void {
     this.unsubscribe(device);
+    const controls = this.#controls.get(device);
+    this.#controls.delete(device);
+    for (const control of controls?.values() ?? []) void control.close();
   }
 
   close(): void {
+    for (const device of this.#controls.keys()) this.dropDevice(device);
     for (const device of [...this.#subs.keys()]) this.unsubscribe(device);
     this.#client = null;
   }

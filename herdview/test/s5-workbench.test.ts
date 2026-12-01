@@ -12,6 +12,7 @@ import {
   moveKey,
   normalizeFolder,
   pinnedFirst,
+  previewSplitRect,
   pushRecent,
   restoredPane,
   windowName,
@@ -183,6 +184,24 @@ test("S5 layout dividers: a vertical root split is read as rows, and one pane ha
       { paneId: "p5", x: 0, y: 66, width: 60, height: 34 },
     ],
   }), [], "an ambiguous layout yields no divider rather than a wrong path");
+});
+
+test("S5 live resize uses Herdr paths for aligned nested splits and leaves the other subtree alone", () => {
+  const area = { x: 0, y: 0, width: 100, height: 40 };
+  const panes = [
+    { paneId: "a", x: 0, y: 0, width: 50, height: 20 },
+    { paneId: "b", x: 50, y: 0, width: 50, height: 20 },
+    { paneId: "c", x: 0, y: 20, width: 50, height: 20 },
+    { paneId: "d", x: 50, y: 20, width: 50, height: 20 },
+  ];
+  const dividers = layoutDividers({ ...area, panes, splits: [
+    { path: [], direction: "down", ratio: 0.5, area },
+    { path: [false], direction: "right", ratio: 0.5, area: { ...area, height: 20 } },
+    { path: [true], direction: "right", ratio: 0.5, area: { ...area, y: 20, height: 20 } },
+  ] });
+  assert.deepEqual(dividers.map(({ path, direction }) => [path, direction]), [[[], "down"], [[false], "right"], [[true], "right"]]);
+  const resized = panes.map((pane) => previewSplitRect(pane, { divider: dividers[1]!, ratio: 0.8 }));
+  assert.deepEqual(resized.map(({ x, width }) => [x, width]), [[0, 80], [80, 20], [0, 50], [50, 50]]);
 });
 
 test("S5 drag ratio: clamped to Herdr's 0.1–0.9 and rounded to two decimals", () => {

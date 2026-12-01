@@ -1,3 +1,5 @@
+import type { TabSplit } from "../../lib/model.ts";
+
 /*
  * Slice S5's pure workbench helpers: a per-device display order and pin set, the wording of a
  * close confirmation, the split tree that Herdr's `layout.set_split_ratio` addresses by `path`,
@@ -16,6 +18,7 @@ export interface LayoutLike {
   width: number;
   height: number;
   panes: readonly PaneRectLike[];
+  splits?: readonly TabSplit[];
 }
 
 /** `ids` with the saved order applied; ids the saved order does not name keep their place, last. */
@@ -156,6 +159,15 @@ function rootSplit(panes: readonly PaneRectLike[], area: Area): { direction: "ri
  * layout that does not read back that way yields fewer dividers rather than a guessed path.
  */
 export function layoutDividers(layout: LayoutLike): LayoutDivider[] {
+  // Herdr includes the real tree addresses. Rectangles alone cannot distinguish aligned nested
+  // splits or a row of three panes, so only reconstruct for hosts that omit the split metadata.
+  if (layout.splits?.length) return layout.splits.map((split) => {
+    const { x, y, width, height } = split.area;
+    return {
+      ...split,
+      boundary: split.direction === "right" ? x + Math.round(width * split.ratio) : y + Math.round(height * split.ratio),
+    };
+  });
   const out: LayoutDivider[] = [];
   const walk = (panes: readonly PaneRectLike[], area: Area, path: boolean[]): void => {
     if (panes.length < 2 || area.width <= 0 || area.height <= 0) return;
@@ -175,6 +187,27 @@ export function layoutDividers(layout: LayoutLike): LayoutDivider[] {
   };
   walk(layout.panes, { x: 0, y: 0, width: layout.width, height: layout.height }, []);
   return out;
+}
+
+export type SplitPreview = { divider: LayoutDivider; ratio: number };
+
+/** Stretch each subtree on its own side of the dragged divider. Leave unrelated panes alone. */
+export function previewSplitRect<T extends Area>(rect: T, { divider, ratio }: SplitPreview): T {
+  const { area, direction, boundary } = divider;
+  const xAxis = direction === "right";
+  const axis = xAxis ? "x" : "y";
+  const size = xAxis ? "width" : "height";
+  const start = rect[axis];
+  const end = start + rect[size];
+  if (rect.x < area.x || rect.y < area.y || rect.x + rect.width > area.x + area.width || rect.y + rect.height > area.y + area.height) return rect;
+  const lo = area[axis];
+  const hi = lo + area[size];
+  if (boundary <= lo || boundary >= hi || (start < boundary && end > boundary)) return rect;
+  const target = lo + area[size] * ratio;
+  const map = end <= boundary
+    ? (point: number) => lo + (point - lo) * (target - lo) / (boundary - lo)
+    : (point: number) => target + (point - boundary) * (hi - target) / (hi - boundary);
+  return { ...rect, [axis]: map(start), [size]: map(end) - map(start) };
 }
 
 /** The ratio a divider drag asks for: clamped to what Herdr accepts, rounded to 2 decimals. */

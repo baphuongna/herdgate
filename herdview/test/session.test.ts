@@ -354,8 +354,9 @@ test("read scope receives and acknowledges UTF-8 chunks but never sends resize/i
   controller.focus(true);
   await assert.rejects(session.rpc("tui", "pane.close"), { code: "act_required" });
   const end: string[] = [];
+  link.hello.backends.find((b) => b.backend === "tui")!.nativeTerminal = true;
   session.attach(session.terminal("tui:p0")!, { onChunk: assert.fail, onEnd: (reason) => end.push(reason) });
-  assert.match(end[0] ?? "", /only available for herdr-core/);
+  assert.match(end[0] ?? "", /not available for this terminal/);
   assert.deepEqual(link.wire.map((p) => p.kind), ["attach.open", "attach.ack", "attach.ack", "attach.ack"]);
 });
 

@@ -5,14 +5,11 @@ import {
   ArrowLeftRight,
   ArrowUp,
   BellOff,
-  Bot,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
-  Cpu,
   Edit3,
-  Folder,
-  FolderOpen,
+  Ellipsis,
   FolderTree,
   GitBranch,
   Layers,
@@ -29,7 +26,7 @@ import {
   Unlock,
   X as XIcon,
 } from "lucide-react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
+import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
@@ -37,7 +34,7 @@ import { ContextMenu, type ContextMenuItem } from "@confluence/components/contex
 import "@confluence/components/context-menu/index.css";
 import { AlertDialog, Dialog } from "@confluence/components/dialog/index";
 import "@confluence/components/dialog/index.css";
-import { DropdownMenu } from "@confluence/components/dropdown-menu/index";
+import { DropdownMenu, type DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import "@confluence/components/dropdown-menu/index.css";
 import { EmptyState } from "@confluence/components/empty-state/index";
 import "@confluence/components/empty-state/index.css";
@@ -45,21 +42,17 @@ import { IconButton } from "@confluence/components/icon-button/index";
 import "@confluence/components/icon-button/index.css";
 import { ScrollArea } from "@confluence/components/scroll-area/index";
 import "@confluence/components/scroll-area/index.css";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
-import "@confluence/components/segmented-control/index.css";
 import { Skeleton } from "@confluence/components/skeleton/index";
 import "@confluence/components/skeleton/index.css";
 import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
-import { ToggleGroup, type ToggleGroupItem } from "@confluence/components/toggle-group/index";
-import "@confluence/components/toggle-group/index.css";
-import { Tooltip } from "@confluence/components/tooltip/index";
-import "@confluence/components/tooltip/index.css";
 import { TreeView, type TreeNode as CatalogTreeNode } from "@confluence/components/tree-view/index";
 import "@confluence/components/tree-view/index.css";
-import { displayTitle, type Status, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
+import { displayTitle, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
-import { session, useSession } from "@/lib/client/session";
+import { useT } from "@/lib/i18n";
+import { NewTerminalDialog, type ExplorerCreation } from "@/components/NewTerminalDialog";
+import { session, useSession, type SessionState } from "@/lib/client/session";
 import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { applyOrder, branchOf, closePrompt, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
@@ -72,21 +65,79 @@ import "@/styles/s5.css";
 type TreeFilter = "all" | "working" | "blocked" | "hc" | "tui";
 type TreeMode = "sessions" | "layout";
 
-function statusBadge(status: Status | null | undefined, focused?: boolean): ReactNode {
-  if (!status || status.state === "unknown") {
-    return focused ? <Badge size="sm" tone="info" dot>active</Badge> : null;
+/**
+ * Herdr's own sidebar grammar (herdr `ui/status.rs`): the state leads the row as one glyph – ◉ a wait,
+ * ● working or done, ○ idle, · a shell – and the parent's glyph is the loudest state under it. The word
+ * is the glyph's name for assistive tech and its hover title.
+ */
+type PaneState = "blocked" | "stale" | "working" | "done" | "idle" | "unknown";
+const STATE_GLYPH: Record<PaneState, { glyph: string; tone: string }> = {
+  blocked: { glyph: "◉", tone: "warning" },
+  stale: { glyph: "○", tone: "muted" },
+  working: { glyph: "●", tone: "info" },
+  done: { glyph: "●", tone: "success" },
+  idle: { glyph: "○", tone: "neutral" },
+  unknown: { glyph: "·", tone: "faint" },
+};
+const STATE_RANK: Record<PaneState, number> = { blocked: 0, working: 1, done: 2, idle: 3, stale: 4, unknown: 5 };
+
+function paneState(terminal: Terminal, waiting: ReadonlySet<string>): PaneState {
+  const state = terminal.status?.state;
+  if (state === "blocked") return waiting.has(terminal.key) ? "blocked" : "stale";
+  if (state === "working" || state === "done" || state === "idle") return state;
+  return "unknown";
+}
+
+function stateText(state: PaneState, terminal?: Terminal, inventory?: SessionState["inventory"]): string {
+  if (state === "stale" && inventory && terminal) {
+    return inventory[terminal.backend] === "revalidating" ? "Re-checking" : inventory[terminal.backend] === "pending" ? "Syncing" : "Unavailable";
   }
-  const map: Record<Exclude<Status["state"], "unknown">, { tone: BadgeTone; text: string; live?: boolean }> = {
-    working: { tone: "info", text: "working", live: true },
-    blocked: { tone: "warning", text: "needs you" },
-    done: { tone: "success", text: "done" },
-    idle: { tone: "neutral", text: "idle" },
-  };
-  const cfg = map[status.state];
+  return state === "blocked" ? "needs you" : state === "unknown" ? "shell" : state;
+}
+
+function StateGlyph({ state, text }: { state: PaneState; text: string }) {
+  const { glyph, tone } = STATE_GLYPH[state];
   return (
-    <Badge size="sm" tone={cfg.tone} dot live={cfg.live}>
-      {cfg.text}
-    </Badge>
+    <span className="hv-x-glyph" data-state={state} data-tone={tone} role="img" aria-label={text} title={text}>
+      {glyph}
+    </span>
+  );
+}
+
+/** The loudest state under a branch (a Space or a backend): any wait beats any work beats the rest. */
+function aggregateOf(states: readonly PaneState[]): PaneState {
+  let best: PaneState = "unknown";
+  for (const state of states) if (STATE_RANK[state] < STATE_RANK[best]) best = state;
+  return best;
+}
+
+/** A row's ⋯: the same menu a right-click opens, for a pointer with no right button. */
+function RowMenu({ label, buildItems }: { label: string; buildItems: (opener: HTMLElement) => ContextMenuItem[] }) {
+  const [items, setItems] = useState<DropdownMenuItem[]>([]);
+  return (
+    <DropdownMenu
+      align="end"
+      aria-label={`Actions for ${label}`}
+      items={items}
+      trigger={({ triggerProps }) => (
+        <button
+          {...triggerProps}
+          type="button"
+          className="hv-x-more"
+          aria-label={`Actions for ${label}`}
+          // Keyboard users reach the same menu from the focused row with ⇧F10 / the Menu key, so the
+          // button is not a second stop per row.
+          tabIndex={-1}
+          onClick={(event) => {
+            event.stopPropagation();
+            setItems(buildItems(event.currentTarget) as DropdownMenuItem[]);
+            triggerProps.onClick(event);
+          }}
+        >
+          <Ellipsis className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+    />
   );
 }
 
@@ -131,11 +182,16 @@ function collectBranchIds(nodes: readonly CatalogTreeNode[]): string[] {
 }
 
 export function WorkspaceTree({ onPicked, compact = false, visible = true, waitingKeys }: { onPicked?: () => void; compact?: boolean; visible?: boolean; waitingKeys: ReadonlySet<string> }) {
+  const { t } = useT();
   const state = useSession();
-  const { tree, hcDocTree, selected, splitKey, status, snapshotAt, terminals, metaByKey, inventory, restoreErrors } = state;
+  const { tree, hcDocTree, selected, splitKey, status, terminals, metaByKey, inventory, restoreErrors } = state;
+  const [creation, setCreation] = useState<ExplorerCreation | null>(null);
   const canAct = session.canAct;
 
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (searchOpen) searchField.current?.focus(); }, [searchOpen]);
   const [filter, setFilter] = useState<TreeFilter>("all");
   const [mode, setMode] = useState<TreeMode>("sessions");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
@@ -147,7 +203,6 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const [dialogError, setDialogError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const surface = useRef<HTMLElement>(null);
-  const actionsButton = useRef<HTMLButtonElement>(null);
   const renameInput = useRef<HTMLInputElement>(null);
 
   // ---- S5: this device's own marks (order, pins, background, mutes) and Herdr's worktree rows ----
@@ -249,178 +304,8 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     return true;
   };
 
-  const richItems = useMemo((): CatalogTreeNode[] => {
-    if (mode === "layout") {
-      const decorateDoc = (nodes: readonly TreeNode[]): CatalogTreeNode[] =>
-        nodes.map((node) => ({
-          id: node.id,
-          label: node.label,
-          icon: <Layers className="size-3.5 text-(--aui-muted)" aria-hidden="true" />,
-          ...(node.meta ? { meta: <Badge size="sm">{node.meta}</Badge> } : {}),
-          ...(node.children ? { children: decorateDoc(node.children) } : {}),
-        }));
-      return decorateDoc(hcDocTree);
-    }
-
-    const needle = normalizeText(query.trim());
-    const decorate = (nodes: readonly TreeNode[]): CatalogTreeNode[] => {
-      const result: CatalogTreeNode[] = [];
-      for (const node of nodes) {
-        const term = terminalByKey.get(node.id);
-        if (term) {
-          const meta = metaByKey[term.key];
-          if (!matchesTerminal(term, meta, needle)) continue;
-          const hasAgent = Boolean(meta?.agentName || (term.status && term.status.state !== "unknown"));
-          const title = displayTitle(term, meta);
-          const isSplit = !compact && splitKey === term.key;
-          result.push({
-            id: term.key,
-            label: title,
-            icon: (
-              <span className="inline-flex items-center">
-                {hasAgent ? (
-                  <Bot
-                    className={
-                      term.status?.state === "working"
-                        ? "size-3.5 text-(--aui-info)"
-                        : term.status?.state === "blocked"
-                          ? waitingKeys.has(term.key) ? "size-3.5 text-(--aui-warning)" : "size-3.5 text-(--aui-muted)"
-                          : "size-3.5 text-(--aui-primary)"
-                    }
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <TerminalIcon className="size-3.5 text-(--aui-muted)" aria-hidden="true" />
-                )}
-              </span>
-            ),
-            meta: (
-              <span className="inline-flex items-center gap-1">
-                {isSplit && <Badge size="sm" tone="purple">split</Badge>}
-                {restoreErrors[term.id]
-                  ? notRestored(restoreErrors[term.id]!)
-                  : term.status?.state === "blocked" && !waitingKeys.has(term.key)
-                    ? <Badge size="sm">{inventory[term.backend] === "revalidating" ? "Re-checking" : inventory[term.backend] === "pending" ? "Syncing" : "Unavailable"}</Badge>
-                    : statusBadge(term.status, term.focused)}
-                {/* UX2 (G67): the uppercase words were the only pinned/locked/muted signal —
-                 * each mark is now a glyph already used in this tree, named for AT and hover. */}
-                {pinned.includes(term.key) && (
-                  <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
-                    <PinIcon className="size-3" aria-hidden="true" />
-                  </span>
-                )}
-                {locked.includes(term.key) && (
-                  <span className="hv-s5-row-badge" data-testid="s5-locked" role="img" aria-label="Locked on this device" title="Locked on this device">
-                    <Lock className="size-3" aria-hidden="true" />
-                  </span>
-                )}
-                {muted.includes(term.key) && (
-                  <span className="hv-s5-row-badge" data-testid="s5-muted" role="img" aria-label="Alerts muted on this device" title="Alerts muted on this device">
-                    <BellOff className="size-3" aria-hidden="true" />
-                  </span>
-                )}
-              </span>
-            ),
-          });
-          continue;
-        }
-
-        const kids = node.children ? decorate(node.children) : [];
-        if ((needle !== "" || filter !== "all") && kids.length === 0) continue;
-
-        const isHcRoot = node.id === "hc";
-        const isWorkspace = node.id.startsWith("ws:");
-        const isTab = node.id.startsWith("tab:");
-        const branch = isWorkspace ? branchOf(node.id.slice(3), worktrees) : null;
-        result.push({
-          id: node.id,
-          label: node.label,
-          icon: (
-            <span className="inline-flex items-center">
-              {isHcRoot ? (
-                <Cpu className="size-3.5 text-(--aui-info)" aria-hidden="true" />
-              ) : isWorkspace ? (
-                <Folder className="size-3.5 text-(--aui-primary)" aria-hidden="true" />
-              ) : (
-                <Layers className="size-3.5 text-(--aui-muted)" aria-hidden="true" />
-              )}
-            </span>
-          ),
-          ...(isWorkspace
-            ? {
-                openIcon: (
-                  <span className="inline-flex items-center">
-                    <FolderOpen className="size-3.5 text-(--aui-primary)" aria-hidden="true" />
-                  </span>
-                ),
-              }
-            : {}),
-          meta: (
-            <span className="inline-flex items-center gap-1 text-[11px] text-(--aui-muted)">
-              {pinned.includes(node.id) && (
-                <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
-                  <PinIcon className="size-3" aria-hidden="true" />
-                </span>
-              )}
-              {isTab && mutedPanes(kids, muted) > 0 && (
-                <span
-                  className="hv-s5-row-badge"
-                  role="img"
-                  aria-label={`Panes with alerts muted on this device: ${mutedPanes(kids, muted)}`}
-                  title="Panes with alerts muted on this device"
-                >
-                  <BellOff className="size-3" aria-hidden="true" /> {mutedPanes(kids, muted)}
-                </span>
-              )}
-              {branch && branchLine(branch)}
-              {kids.length > 0 ? kids.length : "0"}
-            </span>
-          ),
-          children: kids,
-        });
-      }
-      return result;
-    };
-
-    // C11 order (device-local), D02 pins first, D16 background workspaces split into their own branch.
-    const ordered = orderWithPins(decorate(tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
-    const orderedById = new Map<string, CatalogTreeNode>(ordered.map((node) => [node.id, node]));
-    const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
-      .map((id) => orderedById.get(id))
-      .filter((node): node is CatalogTreeNode => node !== undefined);
-    // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
-    const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
-    return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
-  }, [tree, hcDocTree, mode, query, filter, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors]);
-
-  const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
-  const expanded = useMemo(
-    () => allBranchIds.filter((id) => !collapsedIds.has(id)),
-    [allBranchIds, collapsedIds],
-  );
-
-  // Reset manual collapses if filter/search is active so matches are always visible
-  useEffect(() => {
-    if (query.trim() !== "" || filter !== "all") setCollapsedIds(new Set());
-  }, [query, filter]);
-
-  const onExpandedChange = (nextExpanded: string[]): void => {
-    const openSet = new Set(nextExpanded);
-    const nextCollapsed = new Set<string>();
-    for (const id of allBranchIds) {
-      if (!openSet.has(id)) nextCollapsed.add(id);
-    }
-    setCollapsedIds(nextCollapsed);
-  };
-
-  useEffect(() => {
-    if (!visible) return;
-    surface.current?.querySelector('[role="treeitem"][aria-selected="true"] > .ui-tvc__row')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selected, visible, mode]);
-
   const rememberOpener = (opener?: HTMLElement) => {
-    (opener ?? actionsButton.current)?.focus({ preventScroll: true });
+    (opener ?? surface.current?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]'))?.focus({ preventScroll: true });
     setDialogError(null);
   };
 
@@ -450,14 +335,12 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       });
       if (isWorkspace) {
         items.push({
-          label: "New tab in workspace",
+          label: t("explorer.newTab"),
           icon: <Plus className="size-3.5" aria-hidden="true" />,
-          disabled: busy,
+          disabled: busy || inventory.tui !== "current",
           onSelect: () => {
-            void mutate("create tab", () => {
-              if (!backendOnline(session.state, "tui") || !session.state.workspaces.some((ws) => ws.id === id)) throw new Error("This workspace is no longer available.");
-              return session.createTuiTab(id, "shell");
-            }).catch(() => {});
+            rememberOpener(opener);
+            setCreation({ kind: "tui-tab", workspaceId: id });
           },
         });
       }
@@ -519,12 +402,6 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         },
       );
     }
-    items.push({
-      label: "Refresh snapshot",
-      divider: true,
-      icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
-      onSelect: () => void session.refresh(),
-    });
     return items;
   };
 
@@ -556,6 +433,14 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     ];
 
     if (canAct && backendOnline(state, term.backend)) {
+      // The tab is folded into this row (Herdr's grammar), so its own rename/close live here too.
+      if (term.backend === "tui" && term.tabId) {
+        const tab = levelActions(`tab:${term.tabId}`, opener).filter((item) => /^(Rename…|Close tab…)/.test(item.label));
+        if (tab.length > 0) {
+          items.push({ ...tab[0]!, label: "Rename tab…", divider: true });
+          items.push(...tab.slice(1));
+        }
+      }
       items.push({
         label: "Rename…",
         divider: true,
@@ -661,6 +546,160 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     return mode === "sessions" && row?.dataset.id ? nodeActions(row.dataset.id, row) : [];
   };
 
+  const richItems = useMemo((): CatalogTreeNode[] => {
+    if (mode === "layout") {
+      const decorateDoc = (nodes: readonly TreeNode[]): CatalogTreeNode[] =>
+        nodes.map((node) => ({
+          id: node.id,
+          label: node.label,
+          icon: <Layers className="size-3.5 text-(--aui-muted)" aria-hidden="true" />,
+          ...(node.meta ? { meta: <Badge size="sm">{node.meta}</Badge> } : {}),
+          ...(node.children ? { children: decorateDoc(node.children) } : {}),
+        }));
+      return decorateDoc(hcDocTree);
+    }
+
+    const needle = normalizeText(query.trim());
+    // Herdr's rule for a tab (workspace/aggregate.rs): it is named in a pane's row only when its Space
+    // has more than one tab, or the tab was given a name of its own. Otherwise the tab is a level the
+    // reader does not need – the pane sits right under its Space.
+    const tabShown = (tabId: string): { label: string | null; count: number } => {
+      const tab = state.tabs.find((item) => item.id === tabId);
+      if (!tab) return { label: null, count: 0 };
+      const siblings = state.tabs.filter((item) => item.workspaceId === tab.workspaceId);
+      const named = tab.label !== String(tab.number ?? "");
+      return { label: siblings.length > 1 || named ? tab.label : null, count: siblings.length };
+    };
+    const stateByKey = new Map<string, PaneState>();
+    const paneNode = (term: Terminal): CatalogTreeNode | null => {
+      const meta = metaByKey[term.key];
+      if (!matchesTerminal(term, meta, needle)) return null;
+      const state = paneState(term, waitingKeys);
+      stateByKey.set(term.key, state);
+      const title = displayTitle(term, meta);
+      const hasAgent = Boolean(meta?.agentName || (term.status && term.status.state !== "unknown"));
+      const isSplit = !compact && splitKey === term.key;
+      const tab = term.backend === "tui" && term.tabId ? tabShown(term.tabId).label : null;
+      return {
+        id: term.key,
+        label: tab ? `${tab} · ${title}` : title,
+        icon: <StateGlyph state={state} text={state === "unknown" && hasAgent ? "agent" : stateText(state, term, inventory)} />,
+        meta: (
+          <span className="hv-x-meta">
+            {/* UX2 (G67): the marks are glyphs already used in this tree, named for AT and hover. */}
+            {isSplit && (
+              <span className="hv-s5-row-badge" data-testid="s5-split" role="img" aria-label="Open side-by-side" title="Open side-by-side">
+                <Columns2 className="size-3" aria-hidden="true" />
+              </span>
+            )}
+            {restoreErrors[term.id] ? notRestored(restoreErrors[term.id]!) : null}
+            {pinned.includes(term.key) && (
+              <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
+                <PinIcon className="size-3" aria-hidden="true" />
+              </span>
+            )}
+            {locked.includes(term.key) && (
+              <span className="hv-s5-row-badge" data-testid="s5-locked" role="img" aria-label="Locked on this device" title="Locked on this device">
+                <Lock className="size-3" aria-hidden="true" />
+              </span>
+            )}
+            {muted.includes(term.key) && (
+              <span className="hv-s5-row-badge" data-testid="s5-muted" role="img" aria-label="Alerts muted on this device" title="Alerts muted on this device">
+                <BellOff className="size-3" aria-hidden="true" />
+              </span>
+            )}
+            <RowMenu label={title} buildItems={(opener) => nodeActions(term.key, opener)} />
+          </span>
+        ),
+      };
+    };
+    const decorate = (nodes: readonly TreeNode[]): CatalogTreeNode[] => {
+      const result: CatalogTreeNode[] = [];
+      for (const node of nodes) {
+        const term = terminalByKey.get(node.id);
+        if (term) {
+          const pane = paneNode(term);
+          if (pane) result.push(pane);
+          continue;
+        }
+
+        const kids = node.children ? decorate(node.children) : [];
+        if ((needle !== "" || filter !== "all") && kids.length === 0) continue;
+        // A tab row is not drawn: its panes sit under the Space, named with the tab where that says
+        // something (tabShown). A backend with nothing to show is not a row either.
+        if (node.id.startsWith("tab:")) {
+          result.push(...kids);
+          continue;
+        }
+        const isHcRoot = node.id === "hc";
+        if (isHcRoot && kids.length === 0) continue;
+
+        const isWorkspace = node.id.startsWith("ws:");
+        const branch = isWorkspace ? branchOf(node.id.slice(3), worktrees) : null;
+        const states = kids.flatMap((kid) => (kid.children ? [] : stateByKey.get(kid.id) ?? []));
+        const state = aggregateOf(states);
+        const open = !collapsedIds.has(node.id);
+        result.push({
+          id: node.id,
+          label: node.label,
+          icon: <StateGlyph state={state} text={stateText(state)} />,
+          meta: (
+            <span className="hv-x-meta">
+              {branch && open && branchLine(branch)}
+              {pinned.includes(node.id) && (
+                <span className="hv-s5-row-badge" data-testid="s5-pinned" role="img" aria-label="Pinned on this device" title="Pinned on this device">
+                  <PinIcon className="size-3" aria-hidden="true" />
+                </span>
+              )}
+              {/* What a closed branch holds, Herdr's "·" join: its branch, else its panes. */}
+              {branch && !open ? branchLine(branch) : !open && kids.length > 0 ? <span className="hv-x-count" title={`${kids.length} panes`}>{kids.length}</span> : null}
+              {isWorkspace ? <RowMenu label={node.label} buildItems={(opener) => levelActions(node.id, opener)} /> : null}
+            </span>
+          ),
+          children: kids,
+        });
+      }
+      return result;
+    };
+
+    // C11 order (device-local), D02 pins first, D16 background workspaces split into their own branch.
+    const ordered = orderWithPins(decorate(tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
+    const orderedById = new Map<string, CatalogTreeNode>(ordered.map((node) => [node.id, node]));
+    const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
+      .map((id) => orderedById.get(id))
+      .filter((node): node is CatalogTreeNode => node !== undefined);
+    // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
+    const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
+    return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
+  }, [tree, hcDocTree, mode, query, filter, state.tabs, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds]);
+
+  const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
+  const expanded = useMemo(
+    () => allBranchIds.filter((id) => !collapsedIds.has(id)),
+    [allBranchIds, collapsedIds],
+  );
+
+  // Reset manual collapses if filter/search is active so matches are always visible
+  useEffect(() => {
+    if (query.trim() !== "" || filter !== "all") setCollapsedIds(new Set());
+  }, [query, filter]);
+
+  const onExpandedChange = (nextExpanded: string[]): void => {
+    const openSet = new Set(nextExpanded);
+    const nextCollapsed = new Set<string>();
+    for (const id of allBranchIds) {
+      if (!openSet.has(id)) nextCollapsed.add(id);
+    }
+    setCollapsedIds(nextCollapsed);
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+    surface.current?.querySelector('[role="treeitem"][aria-selected="true"] > .ui-tvc__row')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected, visible, mode]);
+
+
   const saveLevelRename = () => {
     if (!levelRename || !levelValue.trim() || inFlight.current) return;
     void mutate(`rename ${levelRename.kind}`, () => session.renameLevel(levelRename.kind === "workspace" ? { kind: "workspace", id: levelRename.id } : { kind: "tab", id: levelRename.id }, levelValue), true)
@@ -718,133 +757,109 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     };
   }, [peek, clearPeek]);
 
-  const filterItems: ToggleGroupItem<TreeFilter>[] = [
-    { value: "all", label: "All" },
-    { value: "working", label: "Working" },
-    { value: "blocked", label: "Needs you" },
-    { value: "hc", label: "hc" },
-    { value: "tui", label: "tui" },
-  ];
-
   const followOn = followFocusOn();
+  const filterLabel: Record<TreeFilter, string> = { all: "All", working: "Working", blocked: "Needs you", hc: "hc", tui: "tui" };
 
-  const modeOptions: SegmentOption<TreeMode>[] = [
-    { value: "sessions", label: "Sessions" },
-    { value: "layout", label: "Layout Doc" },
+  // Everything the header once laid out as rows of its own – the state/backend filter, the tree
+  // switches, expand/collapse and refresh – is one menu. A filter in force shows as one chip, so the
+  // header stays one line: name, filter field, create, options.
+  const options: DropdownMenuItem[] = [
+    ...(mode === "sessions"
+      ? (Object.keys(filterLabel) as TreeFilter[]).map((value): DropdownMenuItem => ({
+          label: filterLabel[value],
+          type: "radio",
+          checked: filter === value,
+          onSelect: () => setFilter(value),
+        }))
+      : []),
+    {
+      label: "Follow the Herdr TUI focus",
+      type: "checkbox",
+      checked: followOn,
+      disabled: !tuiOnline,
+      icon: <LocateFixed className="size-3.5" aria-hidden="true" />,
+      onSelect: () => { setPref(PREFS.followFocus, !followOn); mark(); },
+    },
+    {
+      label: "Branch lines",
+      type: "checkbox",
+      checked: branchLines,
+      disabled: !tuiOnline,
+      description: branchLines ? "Hide them; reads no worktree.list" : "Reads worktree.list",
+      icon: <GitBranch className="size-3.5" aria-hidden="true" />,
+      onSelect: () => { setPref(PREFS.branches, !branchLines); setBranchLines(!branchLines); },
+    },
+    { label: "Expand all", divider: true, icon: <ChevronsUpDown className="size-3.5" aria-hidden="true" />, onSelect: () => setCollapsedIds(new Set()) },
+    { label: "Collapse all", icon: <ChevronsDownUp className="size-3.5" aria-hidden="true" />, onSelect: () => setCollapsedIds(new Set(allBranchIds)) },
+    ...(hcDocTree.length > 0
+      ? [
+          { label: "Sessions", divider: true, type: "radio" as const, checked: mode === "sessions", onSelect: () => setMode("sessions") },
+          { label: "Layout Doc", type: "radio" as const, checked: mode === "layout", onSelect: () => setMode("layout") },
+        ]
+      : []),
+    { label: "Refresh backends", divider: true, disabled: status !== "online", icon: <RefreshCw className="size-3.5" aria-hidden="true" />, onSelect: () => void session.refresh() },
   ];
 
   return (
     <section ref={surface} data-compact={compact || undefined} className="hv-explorer-surface flex h-full min-h-0 flex-1 flex-col bg-(--hv-rail)" aria-label="Workspaces">
-      <header className="flex flex-col gap-2 border-b border-(--aui-border) p-2.5">
-        <div className="flex items-center gap-1.5">
-          <FolderTree className="size-4 text-(--aui-primary)" aria-hidden="true" />
-          <span className="mr-auto text-[13px] font-medium">{compact ? "Browse" : "Explorer"}</span>
-          {snapshotAt && !compact && (
-            <span className="font-(--aui-font-mono) text-[11px] text-(--aui-muted)">
-              {new Date(snapshotAt).toISOString().slice(11, 19)}
-            </span>
-          )}
-          <Tooltip content="Expand all">
-            <IconButton
-              size="sm"
-              label="Expand all"
-              icon={<ChevronsUpDown className="size-3.5" aria-hidden="true" />}
-              onClick={() => setCollapsedIds(new Set())}
-            />
-          </Tooltip>
-          <Tooltip content="Collapse all">
-            <IconButton
-              size="sm"
-              label="Collapse all"
-              icon={<ChevronsDownUp className="size-3.5" aria-hidden="true" />}
-              onClick={() => setCollapsedIds(new Set(allBranchIds))}
-            />
-          </Tooltip>
-          <Tooltip content={followOn ? "Stop following the Herdr TUI focus" : "Follow the Herdr TUI focus"}>
-            <IconButton
-              size="sm"
-              label={followOn ? "Stop following the Herdr TUI focus" : "Follow the Herdr TUI focus"}
-              aria-pressed={followOn}
-              icon={<LocateFixed className="size-3.5" aria-hidden="true" />}
-              onClick={() => { setPref(PREFS.followFocus, !followOn); mark(); }}
-              disabled={!tuiOnline}
-            />
-          </Tooltip>
-          <Tooltip content={branchLines ? "Hide the branch lines (no worktree.list read)" : "Show branch lines in the tree (reads worktree.list)"}>
-            <IconButton
-              size="sm"
-              label={branchLines ? "Hide branch lines" : "Show branch lines"}
-              aria-pressed={branchLines}
-              icon={<GitBranch className="size-3.5" aria-hidden="true" />}
-              onClick={() => { setPref(PREFS.branches, !branchLines); setBranchLines(!branchLines); }}
-              disabled={!tuiOnline}
-            />
-          </Tooltip>
-          <Tooltip content="Refresh backends">
-            <IconButton
-              size="sm"
-              label="Refresh backends"
-              icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
-              onClick={() => void session.refresh()}
-              disabled={status !== "online"}
-            />
-          </Tooltip>
-        </div>
-        {error && (
-          <div className="flex items-start gap-2">
-            <p role="alert" className="min-w-0 flex-1 wrap-anywhere text-xs text-(--aui-danger)">{error}</p>
-            <button type="button" onClick={() => setError(null)} className="rounded px-1 text-xs">Dismiss</button>
-          </div>
-        )}
-
-        {hcDocTree.length > 0 && (
-          <SegmentedControl
-            aria-label="Explorer tree source"
+      <header className="hv-x-bar">
+        {mode === "sessions" && searchOpen ? (
+          <TextField
+            ref={searchField}
             size="sm"
-            variant="tray"
-            fullWidth
-            options={modeOptions}
-            value={mode}
-            onChange={setMode}
+            className="hv-x-search"
+            aria-label="Filter terminals"
+            placeholder="Filter…"
+            clearable
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onClear={() => { setQuery(""); searchField.current?.focus(); }}
           />
+        ) : (
+          // Herdr's section header (" spaces") is the sidebar's whole title.
+          <span className="hv-x-title">{mode === "layout" ? "layout" : "spaces"}</span>
         )}
-
+        {filter !== "all" && (
+          <button type="button" className="hv-x-chip" title={`Filter: ${filterLabel[filter]} (clear)`} onClick={() => setFilter("all")}>
+            {filterLabel[filter]}
+            <XIcon className="size-3" aria-hidden="true" />
+          </button>
+        )}
+        {!(mode === "sessions" && searchOpen) && <span className="flex-1" />}
         {mode === "sessions" && (
-          <>
-            <TextField
-              size="sm"
-              aria-label="Filter terminals"
-              placeholder="Filter workspaces & panes…"
-              prefix={<Search className="size-3.5" aria-hidden="true" />}
-              clearable
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onClear={() => setQuery("")}
-            />
-            <ToggleGroup
-              type="single"
-              size="sm"
-              className="hv-explorer-filters"
-              aria-label="Filter by state or backend"
-              items={filterItems}
-              value={filter}
-              onChange={(val) => setFilter((val as TreeFilter | "") || "all")}
-            />
-          </>
-        )}
-        {mode === "sessions" && status === "online" && selected && terminalByKey.has(selected) && (
-          <DropdownMenu
-            align="end"
-            aria-label="Current pane actions"
-            items={nodeActions(selected).filter((item) => item.label !== "Open in primary pane")}
-            trigger={({ triggerProps }) => (
-              <Button {...triggerProps} ref={actionsButton} variant="ghost" size="sm" className="max-w-full justify-start" disabled={compact && !canAct}>
-                <span className="truncate">Current pane actions</span>
-              </Button>
-            )}
+          <IconButton
+            size="sm"
+            pressed={searchOpen}
+            label="Filter panes"
+            icon={<Search className="size-3.5" aria-hidden="true" />}
+            onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }}
           />
         )}
+        {mode === "sessions" && tuiOnline && (
+          <IconButton
+            size="sm"
+            className={compact ? "hv-explorer-create-touch" : undefined}
+            label={t("explorer.newSpace")}
+            icon={<Plus className="size-3.5" aria-hidden="true" />}
+            disabled={busy || !canAct || inventory.tui !== "current"}
+            onClick={() => setCreation({ kind: "tui-ws" })}
+          />
+        )}
+        <DropdownMenu
+          align="end"
+          aria-label="Explorer options"
+          items={options}
+          trigger={({ triggerProps }) => (
+            <IconButton size="sm" label="Explorer options" icon={<Ellipsis className="size-3.5" aria-hidden="true" />} {...triggerProps} />
+          )}
+        />
       </header>
+      {error && (
+        <p role="alert" className="hv-x-error">
+          <span className="min-w-0 flex-1 wrap-anywhere">{error}</span>
+          <button type="button" onClick={() => setError(null)}>Dismiss</button>
+        </p>
+      )}
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-1.5">
@@ -881,6 +896,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                       onPicked?.();
                     }
                   }}
+                  guides={false}
                   aria-label="Workspaces and terminals"
                 />
               </div>
@@ -896,6 +912,10 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           anchor={peek.anchor}
           onClose={clearPeek}
         />
+      )}
+
+      {creation && (
+        <NewTerminalDialog open parent={creation} onOpenChange={(open) => { if (!open) setCreation(null); }} onCreated={onPicked} />
       )}
 
       <Dialog

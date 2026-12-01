@@ -36,6 +36,7 @@ export interface AttachHandlers {
 export interface AttachController {
   ack(seq: number): void;
   resize(cols: number, rows: number): void;
+  scroll?(scroll: import("../protocol/hv.ts").TerminalScroll): void;
   input(text: string): boolean;
   focus(focused: boolean): void;
   close(): void;
@@ -716,13 +717,14 @@ export class Session {
   }
 
   attach(terminal: Terminal, handlers: AttachHandlers, initialSize: { cols: number; rows: number } = { cols: 80, rows: 24 }): AttachController {
-    const id = terminal.id;
+    const backend = terminal.backend;
+    const id = backend === "tui" ? terminal.key : terminal.id;
     const explicitReady = this.#state.hello?.attachReady === true;
     const stream: Stream = { handlers, nextSeq: 0, streamId: newStreamId(), ready: !explicitReady };
     const target = { hv: 1, terminal: id, streamId: stream.streamId } as const;
     const current = () => this.#controllers.get(id) === stream;
-    if (terminal.backend !== "hc" || !terminal.attachable) handlers.onEnd("Live attach is only available for herdr-core");
-    else if (this.#state.status !== "online" || this.#state.syncStatus !== "ready" || !this.#state.hello?.backends.some((b) => b.backend === "hc" && b.online)) {
+    if (backend === "hc" ? !terminal.attachable : this.#state.hello?.scope !== "act" || !this.#state.hello.backends.some((b) => b.backend === "tui" && b.nativeTerminal)) handlers.onEnd("Live attach is not available for this terminal");
+    else if (this.#state.status !== "online" || this.#state.syncStatus !== "ready" || !this.#state.hello?.backends.some((b) => b.backend === backend && b.online)) {
       handlers.onEnd("Adapter not ready");
     } else if (this.#state.hello.attachStreamIds !== true) {
       handlers.onEnd("Update the Herdview adapter to enable live streams");
@@ -739,7 +741,7 @@ export class Session {
       }, RPC_DEADLINE_MS);
       const cols = Math.max(20, Math.floor(initialSize.cols || 80));
       const rows = Math.max(5, Math.floor(initialSize.rows || 24));
-      if (current() && !this.#send({ ...target, kind: "attach.open", backend: "hc", cols, rows, ...(explicitReady ? { notifyReady: true as const } : {}) }) && current()) {
+      if (current() && !this.#send({ ...target, kind: "attach.open", backend, cols, rows, ...(explicitReady ? { notifyReady: true as const } : {}) }) && current()) {
         clearTimeout(stream.timer);
         this.#controllers.delete(id);
         handlers.onEnd("Disconnected");
@@ -751,6 +753,9 @@ export class Session {
       },
       resize: (cols, rows) => {
         if (this.canAct && current() && stream.ready) this.#send({ ...target, kind: "attach.resize", cols, rows });
+      },
+      scroll: (scroll) => {
+        if (backend === "tui" && this.canAct && current() && stream.ready) this.#send({ ...scroll, ...target, kind: "attach.scroll" });
       },
       input: (text) => {
         if (!this.canAct || !current() || !stream.ready) return false;
@@ -904,9 +909,11 @@ export class Session {
     await this.#showTuiResult(generation, resultId(result, "root_pane", "pane_id"));
   }
 
-  async createTuiWorkspace(): Promise<void> {
+  async createTuiWorkspace(options: { label?: string; cwd?: string } = {}): Promise<void> {
     const generation = this.#generation;
-    const result = await this.rpc("tui", "workspace.create", {});
+    const label = options.label?.trim();
+    const cwd = options.cwd?.trim();
+    const result = await this.rpc("tui", "workspace.create", { ...(label ? { label } : {}), ...(cwd ? { cwd } : {}) });
     await this.#showTuiResult(generation, resultId(result, "root_pane", "pane_id"));
   }
 

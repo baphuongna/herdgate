@@ -13,12 +13,13 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
-  per-open `streamId` support; the browser requires it for hc live attach only. A legacy client may
+  per-open `streamId` support; the browser requires it for all live attaches. A legacy client may
   still use an untagged stream, but its reopen ambiguity is not fixed. Attach chunks budget the UTF-8
   JSON size of the Local Bridge envelope and both Cloud envelopes. Use `.ts` relative imports and
   erasable TypeScript in server/adapter code (Node 22; no parameter properties or `enum`).
 - **The core enforces scope.** `read` observes hc without resize/focus/input and cannot write.
-  Browser writes also require synchronized inventory. TUI has snapshots, not public live attach.
+  Browser writes also require synchronized inventory. Native TUI control requires `act`; `read`
+  uses the snapshot mirror and never changes the PTY size or scroll position.
   For a blocked TUI agent, inspect output first, then explicitly pick Shell Text or use a specific
   pane key; don't default to `agent.prompt` or infer approval. Use fake backends for mutation tests.
 - **Two handshakes on Cloud.** Use the account token only to pair, then authenticate with a paired
@@ -34,8 +35,15 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   on a 40 ms tick only while a chunk is already in flight; an idle pump flushes immediately, so an
   interactive echo does not pay the tick (measured: hc attach p50 55 → 10 ms, ttyd 11 ms;
   `test/perf/terminal-perf.mjs` is the harness — run it before and after touching the path).
-- **A Herdr pane is a terminal, not a transcript.** Herdr 0.9.5 has no live stream for its panes, so
-  `mountTuiTerminal` mirrors the screen: xterm sized to the pane's real `cols`×`rows` (never resizes
+- **Native Herdr control is opt-in per host.** Set `HERDVIEW_HERDR_BIN` to the absolute path of a
+  trusted Herdr executable supporting `terminal session control` (verified on 0.9.5). The adapter
+  uses the paired client socket, never starts Herdr or asks for takeover, and releases control on
+  tab switch or disconnect. Xterm fits the pane to the browser; once its grid settles, Herdr resizes
+  the actual PTY. Wheel, touch and Page Up/Down go to Herdr, which owns scrollback and routes wheel
+  events to alternate-screen or mouse-reporting apps when appropriate. This is one controller per
+  pane, not an independently sized view of the same PTY for every device.
+- **The snapshot mirror supports older and read-only hosts.** `mountTuiTerminal` paints xterm at
+  the pane's real `cols`×`rows` (never resizes
   the pane), repainted from `pane.read format:"ansi"` (`source:"visible"`) in one write, polled
   120 ms focused / 700 ms unfocused on a visible page, re-read after sends and `pane.scroll_changed`.
   The mirror skips identical frames; coordinated subscribers share reads without replacing each other.
@@ -68,6 +76,7 @@ node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + 
 # Real backends, but only disposable ones (a private hc server + a named Herdr session under
 # /tmp/hv-real.*): start both yourself, then
 node test/ui/terminal-real-firefox.mjs "$out/operator" /tmp/hv-real.XXXXXX
+node test/ui/terminal-native-firefox.mjs "$out/build" /tmp/hv-real.XXXXXX "$HOME/.local/bin/herdr"
 ```
 
 For Catalog, run `./node_modules/.bin/vite preview --host 127.0.0.1 --outDir "$out/build"`, then

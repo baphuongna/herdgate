@@ -180,11 +180,11 @@ interface AttachTarget {
   streamId?: string;
 }
 
-/** hc only: stream a terminal. `observe` watches without taking the terminal's size or focus (what a `read` device gets). */
+/** Stream a terminal. TUI targets use the `tui:` namespace and require `act`. */
 export interface AttachOpen extends AttachTarget {
   hv: typeof HV;
   kind: "attach.open";
-  backend: "hc";
+  backend: Backend;
   cols: number;
   rows: number;
   history?: number;
@@ -197,7 +197,19 @@ export interface AttachResize extends AttachTarget {
   cols: number;
   rows: number;
 }
-/** hc only: raw bytes the user typed, base64. Needs scope `act`. */
+export interface TerminalScroll {
+  direction: "up" | "down";
+  lines: number;
+  source: "wheel" | "page_key";
+  column?: number;
+  row?: number;
+  modifiers?: number;
+}
+export interface AttachScroll extends AttachTarget, TerminalScroll {
+  hv: typeof HV;
+  kind: "attach.scroll";
+}
+/** Raw bytes the user typed, base64. Needs scope `act`. */
 export interface AttachInput extends AttachTarget {
   hv: typeof HV;
   kind: "attach.input";
@@ -226,6 +238,8 @@ export interface BackendStatus {
   online: boolean;
   /** what the backend says of itself: herdr-core's `version`, a Herdr server's `version`/`protocol`, or why it is offline */
   detail?: string;
+  /** Herdr's native control stream, including server-side scroll and PTY resize. */
+  nativeTerminal?: true;
 }
 export interface Hello {
   hv: typeof HV;
@@ -278,7 +292,7 @@ export interface HvError {
   id?: string;
 }
 
-export type DevicePayload = HelloAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachInput | AttachFocus | AttachAck | AttachClose;
+export type DevicePayload = HelloAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachClose;
 export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | Event | HvError;
 export type HvPayload = DevicePayload | AdapterPayload;
 
@@ -289,6 +303,7 @@ const DEVICE_KINDS: ReadonlySet<string> = new Set([
   "unsubscribe",
   "attach.open",
   "attach.resize",
+  "attach.scroll",
   "attach.input",
   "attach.focus",
   "attach.ack",
@@ -315,7 +330,16 @@ export function isDevicePayload(value: unknown): value is DevicePayload {
   if (value["kind"] === "hello.ask") return true;
   if (value["kind"] === "rpc") return isBackend(value["backend"]) && typeof value["method"] === "string" && typeof value["id"] === "string";
   if (value["kind"] === "subscribe" || value["kind"] === "unsubscribe") return isBackend(value["backend"]);
-  return validAttachTarget(value);
+  if (!validAttachTarget(value)) return false;
+  if (value["kind"] === "attach.open") return isBackend(value["backend"]);
+  if (value["kind"] === "attach.scroll") {
+    const bounded = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+    return (value["direction"] === "up" || value["direction"] === "down") && bounded(value["lines"], 1, 128)
+      && (value["source"] === "wheel" || value["source"] === "page_key")
+      && [value["column"], value["row"]].every((v) => v === undefined || bounded(v, 0, 1023))
+      && (value["modifiers"] === undefined || bounded(value["modifiers"], 0, 7));
+  }
+  return true;
 }
 /** A syntactically valid payload of this `hv` from an adapter. */
 export function isAdapterPayload(value: unknown): value is AdapterPayload {

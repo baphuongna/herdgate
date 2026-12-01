@@ -92,11 +92,6 @@ html, body { overflow-x: clip; }
   min-height: 42px;
 }
 
-.hv-explorer-surface .hv-explorer-filters {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
 .hv-terminal-keys {
   display: flex;
   flex-wrap: wrap;

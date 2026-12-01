@@ -48,6 +48,7 @@ function herdrFixture(scope) {
       ],
     }],
   };
+  const createdRoots = new Map();
   const rpc = tui.rpc.bind(tui);
   tui.rpc = async (method, params, callScope) => {
     if (/^(workspace|tab|pane|layout|worktree)\.(rename|move|close|swap|zoom|set_split_ratio|create|open)$/.test(method)) {
@@ -56,6 +57,17 @@ function herdrFixture(scope) {
       if (method === "workspace.rename") snapshot = { ...snapshot, workspaces: snapshot.workspaces.map((ws) => (ws.workspace_id === params.workspace_id ? { ...ws, label: params.label } : ws)) };
       if (method === "tab.rename") snapshot = { ...snapshot, tabs: snapshot.tabs.map((tab) => (tab.tab_id === params.tab_id ? { ...tab, label: params.label } : tab)) };
       if (method === "pane.rename") snapshot = { ...snapshot, panes: snapshot.panes.map((pane) => (pane.pane_id === params.pane_id ? { ...pane, label: params.label } : pane)) };
+      if (method === "workspace.create" || method === "tab.create") {
+        const n = createdRoots.size + 1;
+        const wid = method === "workspace.create" ? `created-space-${n}` : params.workspace_id;
+        const tab = { workspace_id: wid, tab_id: `created-tab-${n}`, label: method === "tab.create" ? params.label : "Shell tab" };
+        const pane = { workspace_id: wid, tab_id: tab.tab_id, pane_id: `created-pane-${n}`, label: `Shell pane ${n}` };
+        snapshot = {
+          ...snapshot, tabs: [...snapshot.tabs, tab], panes: [...snapshot.panes, pane],
+          workspaces: method === "workspace.create" ? [...snapshot.workspaces, { workspace_id: wid, label: params.label }] : snapshot.workspaces,
+        };
+        createdRoots.set(n, pane);
+      }
     }
     if (method === "session.snapshot") tui.rpcResult = { snapshot };
     else if (method === "worktree.list") tui.rpcResult = { worktrees: [
@@ -63,6 +75,7 @@ function herdrFixture(scope) {
       { path: "/work/beta", label: "beta", branch: "main", repo_key: "/work/beta", repo_name: "beta", is_linked_worktree: true, open_workspace_id: "w2" },
     ] };
     else if (method === "pane.read") tui.rpcResult = { text: `Peek of ${params.pane_id}\r\n$ ` };
+    else if (method === "workspace.create" || method === "tab.create") tui.rpcResult = { root_pane: createdRoots.get(createdRoots.size) };
     else tui.rpcResult = null;
     return rpc(method, params, callScope);
   };
@@ -100,19 +113,32 @@ const desktop = async (page) => {
 /**
  * A row's context menu. A `compact` frame keeps the Explorer behind the picker's modal dialog (the
  * header is inert there), so this suite works on the desktop frame the row menus belong to; the
- * phone-width half of FIX-U1 is `test/ui/ux-overlay-firefox.mjs`.
+ * phone-width half of FIX-U1 is `test/ui/ux-overlay-firefox.mjs`. A pane row is named "tab · pane"
+ * where the tab says something (Herdr's rule), so the row's own label is matched by its end.
  */
 const menu = (page, rowLabel) => page.eval((label) => {
   const trees = [...document.querySelectorAll('[data-testid="s5-tree"]')];
   const tree = trees.find((node) => node.getClientRects().length > 0) ?? trees[0];
-  const rows = [...(tree?.querySelectorAll('[role="treeitem"]') ?? [])].filter((item) => item.innerText.startsWith(label));
+  const rows = [...(tree?.querySelectorAll('[role="treeitem"]') ?? [])].filter((item) => (item.querySelector(".ui-tvc__label")?.textContent ?? "").trim().endsWith(label));
   const row = rows.sort((a, b) => Number(b.getAttribute("aria-level") ?? 1) - Number(a.getAttribute("aria-level") ?? 1))[0];
   if (!row) throw new Error(`No tree row ${label}`);
   row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
   return true;
 }, rowLabel);
 
-const item = (page, label) => page.textClick(label, '[role="menuitem"], [role="menuitemradio"]');
+/** A visible menu row whose first line is `label` (an item may carry a quiet second line). */
+const item = (page, label) => page.eval((text) => {
+  const el = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')]
+    .find((node) => node.getClientRects().length > 0 && (node.innerText ?? "").split("\n")[0].trim() === text);
+  if (!el) throw new Error(`No visible menu item ${text}`);
+  el.click();
+  return true;
+}, label);
+/** The Explorer's one header menu (filter, tree switches, expand/collapse, refresh). */
+const options = async (page) => {
+  await page.click('button[aria-label="Explorer options"]');
+  await page.until(() => [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].some((node) => node.getClientRects().length > 0), "the Explorer options menu", 4000);
+};
 /** A dialog's own button, which is not part of a menu. */
 const dialogButton = (page, label) => page.textClick(label, 'dialog button, [role="dialog"] button, [role="alertdialog"] button');
 
@@ -136,7 +162,8 @@ try {
     // D13 is opt-in: no `worktree.list` read (and no branch) until the operator asks for it.
     assert.equal(fixture.tui.rpcCalls.some(({ method }) => method === "worktree.list"), false, "no worktree read until asked");
     assert.doesNotMatch(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"]').innerText), /hv\/S5/);
-    await page.click('button[aria-label="Show branch lines"]');
+    await options(page);
+    await item(page, "Branch lines");
     await until(() => fixture.tui.rpcCalls.some(({ method }) => method === "worktree.list"), 8000);
     await page.until(() => /hv\/S5/.test(document.querySelector('[data-testid="s5-statusbar"]')?.innerText ?? ""), "the branch from worktree.list");
     const bar = await page.eval(() => document.querySelector('[data-testid="s5-statusbar"]').innerText.replace(/\s+/g, " "));
@@ -156,7 +183,7 @@ try {
     await dialogButton(page, "Save");
     await until(() => fixture.writes.some((write) => write.method === "workspace.rename" && write.params.label === "Alpha renamed"), 8000);
     // The renamed row appears once the snapshot the write triggered comes back.
-    await page.until(() => [...document.querySelectorAll('[role="treeitem"]')].some((row) => row.innerText.startsWith("Alpha renamed")), "the tree shows the new workspace label");
+    await page.until(() => [...document.querySelectorAll('[role="treeitem"]')].some((row) => row.querySelector(".ui-tvc__label")?.textContent === "Alpha renamed"), "the tree shows the new workspace label");
     assert.deepEqual(fixture.writes.find((write) => write.method === "workspace.rename").params, { workspace_id: "w1", label: "Alpha renamed" });
 
     await menu(page, "Alpha renamed");
@@ -182,6 +209,91 @@ try {
     const ratio = fixture.writes.find((write) => write.method === "layout.set_split_ratio").params;
     assert.deepEqual(ratio.path, [], "the root split is []");
     assert.equal(Math.round(ratio.ratio * 100) / 100, 0.55, "60% minus the 5% step");
+
+    // The divider is an overlay a hand can find: a 14 px strip over the boundary with a grip at rest;
+    // a pointer drag moves the actual pane and separator, and writes only on release.
+    const grab = await page.eval(() => {
+      const el = document.querySelector('[data-testid="s5-divider-root"]');
+      const grip = getComputedStyle(el, "::after");
+      return { strip: el.getBoundingClientRect().width, touch: getComputedStyle(el).touchAction, grip: [grip.width, grip.height], gripColor: grip.backgroundColor };
+    });
+    assert.ok(grab.strip >= 14, `the grab strip is at least 14 px: ${JSON.stringify(grab)}`);
+    assert.equal(grab.touch, "none", "a touch drag never turns into a scroll");
+    assert.deepEqual(grab.grip, ["4px", "36px"], `the grip is drawn at rest: ${JSON.stringify(grab)}`);
+    await page.until(() => !document.querySelector('[data-testid="s5-divider-root"]').hasAttribute('aria-disabled'), "keyboard resize settled");
+    const writesBeforeDrag = fixture.writes.length;
+    const drag = await page.eval(async () => {
+      const area = document.querySelector('[data-testid="s5-dividers"]').getBoundingClientRect();
+      const el = document.querySelector('[data-testid="s5-divider-root"]');
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const ev = (type, target, cx, cy, buttons) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: cx, clientY: cy }));
+      ev("pointerdown", el, x, y, 1);
+      ev("pointermove", window, x + area.width * 0.1, y, 1);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const pane = document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"]').getBoundingClientRect();
+      const mid = { edgeDelta: Math.round(pane.right - x), expected: Math.round(area.width * 0.1), hint: document.querySelector(".hv-s5-divider-hint")?.textContent ?? null };
+      ev("pointerup", window, x + area.width * 0.1, y, 0);
+      return mid;
+    });
+    assert.equal(drag.hint, "70%");
+    assert.equal(drag.edgeDelta, drag.expected, "the pane edge follows the held pointer");
+    await until(() => fixture.writes.length > writesBeforeDrag, 8000);
+    const dragged = fixture.writes.slice(writesBeforeDrag).find((write) => write.method === "layout.set_split_ratio");
+    assert.equal(Math.round(dragged.params.ratio * 100) / 100, 0.7, "the drag wrote the ratio under the pointer");
+    assert.deepEqual(dragged.params.path, []);
+    await page.until(() => !document.querySelector('.hv-s5-divider-hint'), "drag settled");
+
+    // The tab is drawn whole: both panes at Herdr's rectangles (60/40), uniform bare mirrors; one
+    // reading toolbar sits in a band above them and is the focused pane's (the header names it too);
+    // a pointer on the other pane moves the focus, the band and the header to it.
+    await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"] .xterm').length === 2, "the tab's two panes are drawn", 8000);
+    const boxes = await page.eval(() => Object.fromEntries([...document.querySelectorAll('[data-testid="s5-tab-pane"]')].map((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return [el.dataset.pane, { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) }];
+    })));
+    assert.ok(boxes.p1.width > boxes.p4.width * 1.3, JSON.stringify(boxes));
+    assert.ok(Math.abs(boxes.p1.top - boxes.p4.top) <= 1 && Math.abs(boxes.p1.height - boxes.p4.height) <= 1, JSON.stringify(boxes));
+    assert.ok(Math.abs(boxes.p1.left + boxes.p1.width - boxes.p4.left) <= 1, `panes touch: ${JSON.stringify(boxes)}`);
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"]').dataset.focused), "true", "the selected pane is the focused one");
+    assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "one reading toolbar, in the band above the panes");
+    assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-pane"] [aria-label="Pane view"]').length), 0, "no pane carries a toolbar of its own");
+    const band = await page.eval(() => { const r = document.querySelector('[data-testid="s5-tab-toolbar"]').getBoundingClientRect(); return { bottom: Math.round(r.bottom), height: Math.round(r.height) }; });
+    assert.ok(band.height >= 30 && band.height <= 40 && Math.abs(band.bottom - boxes.p1.top) <= 1, `the band is one row right above the panes: ${JSON.stringify({ band, boxes })}`);
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent), "60×40", "the band shows the focused pane's grid");
+    const dividerBox = await page.eval(() => { const r = document.querySelector('[data-testid="s5-divider-root"]').getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width) }; });
+    assert.ok(Math.abs(dividerBox.left + dividerBox.width / 2 - boxes.p4.left) <= 1, `the divider sits on the panes' boundary: ${JSON.stringify({ dividerBox, boxes })}`);
+    // Moving the focus inside the tab is not a reload: the frame, the band's toolbar and both mirrors
+    // stay the same nodes (only their text and props change), and the focused pane wears the accent frame.
+    await page.eval(() => {
+      window.__hvNodes = {
+        find: document.querySelector('[data-testid="s5-tab-toolbar"] [aria-label="Find in pane"]'),
+        p1: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"] .xterm'),
+        p4: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"] .xterm'),
+      };
+    });
+    await page.eval(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })));
+    await page.until(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]')?.dataset.focused === "true", "the pane under the pointer is focused");
+    await page.until(() => /Sibling pane/.test(document.querySelector('section[aria-label="Terminal"] header')?.innerText ?? ""), "the header names the focused pane");
+    assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "still one toolbar after the focus moved");
+    await page.until(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent === "40×40", "the band now shows the other pane's grid");
+    assert.deepEqual(await page.eval(() => ({
+      find: document.querySelector('[data-testid="s5-tab-toolbar"] [aria-label="Find in pane"]') === window.__hvNodes.find,
+      p1: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"] .xterm') === window.__hvNodes.p1,
+      p4: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"] .xterm') === window.__hvNodes.p4,
+    })), { find: true, p1: true, p4: true }, "the band's toolbar and both mirrors were not remounted");
+    assert.deepEqual(await page.eval(() => Object.fromEntries(["p1", "p4"].map((id) => {
+      const pane = document.querySelector(`[data-testid="s5-tab-pane"][data-pane="${id}"]`);
+      return [id, { focus: pane.dataset.focused === "true", frame: getComputedStyle(pane).boxShadow !== "none" }];
+    }))), { p1: { focus: false, frame: false }, p4: { focus: true, frame: true } }, "only the focused pane wears the accent frame");
+    await page.eval(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"]').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })));
+    await page.until(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"]')?.dataset.focused === "true", "back on the first pane");
+    // A phone keeps one pane per screen.
+    await page.viewport({ width: 390, height: 740 });
+    await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"]').length === 0, "no tab layout on a phone", 6000);
+    assert.equal(await page.eval(() => document.querySelectorAll('section[aria-label="Terminal"] .xterm').length), 1, "one pane on a phone");
+    await desktop(page);
+    await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"] .xterm').length === 2, "the tab layout is back on the desk", 8000);
 
     // C12/C21: the tab strip shows Herdr's own tab order and moves a tab with `tab.move`.
     await page.until(() => !!document.querySelector('[data-testid="s5-tabstrip"]'), "tab strip");
@@ -210,7 +322,8 @@ try {
     assert.deepEqual(await page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s5.workspaceOrder"))), ["ws:w2", "ws:w1"]);
 
     // D15: "follow its focus" opens the pane Herdr moved to, once the inventory says so.
-    await page.click('button[aria-label="Follow the Herdr TUI focus"]');
+    await options(page);
+    await item(page, "Follow the Herdr TUI focus");
     fixture.focusMoves("p2");
     await page.until(() => document.querySelector("main")?.innerText.includes("Second pane"), "followed focus");
     await page.until(() => /Second pane/.test(document.querySelector('[data-testid="s5-statusbar"]')?.innerText ?? ""), "the status line names the followed pane");
@@ -238,6 +351,62 @@ try {
     bridge.close();
   }
 
+  // Explorer E1: target the row's Space, not the backend's focused Space.
+  const creationFixture = herdrFixture("act");
+  const creation = await open(browser, creationFixture, "act");
+  const fillCreation = (page, name, cwd) => page.eval((name, cwd) => {
+    const fields = [...document.querySelectorAll('dialog[open]')].at(-1).querySelectorAll('input[type="text"]');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    for (const [i, value] of [name, cwd].entries()) {
+      set.call(fields[i], value);
+      fields[i].dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, name, cwd);
+  try {
+    const p = creation.page;
+    await desktop(p);
+    await p.textClick("New space", '.hv-explorer-surface button');
+    await p.until(() => document.querySelector('dialog[open]')?.innerText.includes('The new space starts'), "New space opened");
+    await fillCreation(p, "Explore labs", "/work/labs");
+    assert.equal(creationFixture.writes.length, 0, "typing creates nothing");
+    await dialogButton(p, "Create");
+    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab · Shell pane 1"), "new Space with its named tab and pane under it");
+    assert.deepEqual(creationFixture.writes, [{ method: "workspace.create", params: { label: "Explore labs", cwd: "/work/labs" } }]);
+
+    await p.until(() => [...document.querySelectorAll('.hv-explorer-surface button')].some(b => b.getAttribute('aria-label') === 'New space' && !b.disabled), "inventory current after create");
+    await menu(p, "Beta workspace");
+    await item(p, "New tab in this space…");
+    await p.until(() => document.querySelector('dialog[open]')?.innerText.includes("New tab in Beta workspace"), "tab form names the parent");
+    assert.equal(await p.eval(() => document.querySelectorAll('dialog[open] select').length), 0, "no fallback parent selector in contextual creation");
+    await fillCreation(p, "Useful logs", "/work/beta");
+    await dialogButton(p, "Create");
+    await p.until(() => !!document.querySelector('[data-id="ws:w2"] [data-id="tui:created-pane-2"]'), "new tab in the chosen Space");
+    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs · Shell pane 2$/);
+    assert.deepEqual(creationFixture.writes.at(-1), { method: "tab.create", params: { workspace_id: "w2", label: "Useful logs", cwd: "/work/beta" } });
+
+    await p.viewport({ width: 390, height: 740 });
+    await p.until(() => document.querySelector('.hv-workbench-shell')?.hasAttribute('data-compact'), "compact layout");
+    await p.click('button[aria-label="Herdview menu"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some(item => item.innerText.includes('Open workspace explorer')), "Explorer in the mobile menu");
+    await item(p, "Open workspace explorer…");
+    await p.until(() => !!document.querySelector('dialog[open] .hv-explorer-create-touch')?.getBoundingClientRect().height, "mobile Explorer opened");
+    assert.ok(await p.eval(() => document.querySelector('dialog[open] .hv-explorer-create-touch').getBoundingClientRect().height >= 44), "mobile create target is at least 44 px tall");
+    await p.textClick("New space", 'dialog[open] .hv-explorer-surface button');
+    await p.until(() => [...document.querySelectorAll('dialog[open]')].at(-1)?.innerText.includes('The new space starts'), "Space creation works inside the mobile Explorer");
+    await dialogButton(p, "Cancel");
+    await p.until(() => document.querySelectorAll('dialog[open]').length === 1, "only the creation dialog closes");
+    assert.equal(creationFixture.writes.length, 2, "Cancel sends nothing");
+    await p.textClick("New space", 'dialog[open] .hv-explorer-surface button');
+    await p.until(() => document.activeElement?.closest('dialog[open].hv-explorer-create') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
+    await fillCreation(p, "Phone space", "");
+    await dialogButton(p, "Create");
+    await p.until(() => document.querySelector('main')?.innerText.includes('Shell pane 3') && document.querySelectorAll('dialog[open]').length === 0, "created pane opens and Explorer closes on mobile");
+    assert.deepEqual(creationFixture.writes.at(-1), { method: "workspace.create", params: { label: "Phone space" } });
+  } finally {
+    await creation.page.close();
+    creation.bridge.close();
+  }
+
   // Read scope: every S5 operation is refused, and nothing reaches the backend.
   const readFixture = herdrFixture("read");
   const read = await open(browser, readFixture, "read");
@@ -245,6 +414,7 @@ try {
     await desktop(read.page);
     await read.page.eval(() => [...document.querySelectorAll('[role="treeitem"]')].some((row) => row.getClientRects().length > 0));
     const writesBefore = readFixture.writes.length;
+    assert.equal(await read.page.eval(() => [...document.querySelectorAll('.hv-explorer-surface button')].find((b) => b.getAttribute('aria-label') === 'New space')?.disabled), true, "read scope cannot create spaces");
     await menu(read.page, "Alpha workspace");
     const offered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.innerText.trim()));
     assert.equal(offered.some((label) => /^(Rename…|Close workspace…|New tab)/.test(label)), false, JSON.stringify(offered));
@@ -252,7 +422,7 @@ try {
     assert.equal(offered.includes("Move workspace up"), true, "the device's own order needs no act");
     // Reordering on this device still writes nothing to the session.
     await read.page.eval(() => {
-      const row = [...document.querySelectorAll('[role="treeitem"]')].find((item) => item.innerText.startsWith("Beta workspace"));
+      const row = [...document.querySelectorAll('[role="treeitem"]')].find((item) => item.querySelector(".ui-tvc__label")?.textContent === "Beta workspace");
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     });
     await item(read.page, "Move workspace up");

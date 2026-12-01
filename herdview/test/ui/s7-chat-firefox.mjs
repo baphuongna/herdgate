@@ -300,6 +300,10 @@ try {
       item?.click();
     });
     await page.until(() => document.querySelectorAll(".hv-tui-terminal").length === 2, "both panes drawn", 8000);
+    // A side-by-side panel never grows a scrollbar of its own: everything inside it (the mirror, the
+    // jump button) scrolls or floats in place.
+    await page.until(() => document.querySelectorAll('section[aria-label="Split Terminals"] .ui-rszc__panel').length === 2, "two side-by-side panels", 4000);
+    assert.deepEqual(await page.eval(() => [...document.querySelectorAll('section[aria-label="Split Terminals"] .ui-rszc__panel')].map((el) => [el.scrollHeight <= el.clientHeight, el.offsetWidth === el.clientWidth])), [[true, true], [true, true]], "no side-by-side panel overflows");
     // Open the split pane's (A's) composer — the one a document-wide query would reach first.
     await page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];

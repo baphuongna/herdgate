@@ -154,8 +154,30 @@ test("fromTuiSnapshot is nothing without a snapshot's arrays", () => {
       panes: [{ tab_id: "w1:t1", workspace_id: "w1", agent_status: "idle" }],
     },
   });
-  assert.equal(terminals.length, 1); // it is still a row (keyed "tui:")
+  assert.deepEqual(terminals, [], "a missing pane ID must not create a selectable tui: row");
   assert.deepEqual(plain(tree), [{ id: "ws:w1", label: "one", children: [{ id: "tab:w1:t1", label: "tab", children: [] }] }]);
+});
+
+test("a pane is only nested under a tab of its reported space", () => {
+  const snapshot = {
+    workspaces: [{ workspace_id: "left", label: "Same label" }, { workspace_id: "right", label: "Same label" }],
+    tabs: [
+      { tab_id: "left:t1", workspace_id: "left" },
+      { tab_id: "right:t1", workspace_id: "right" },
+      { workspace_id: "right", label: "Missing ID" },
+    ],
+    panes: [
+      { pane_id: "left:p1", tab_id: "left:t1", workspace_id: "left" },
+      { pane_id: "right:p1", tab_id: "left:t1", workspace_id: "right" },
+      { pane_id: "right:p2", tab_id: "right:t1", workspace_id: "right" },
+    ],
+  };
+  const { terminals, tree } = fromTuiSnapshot(snapshot);
+  assert.deepEqual(tree.map((space) => space.children?.map((tab) => [tab.id, tab.children?.map((pane) => pane.id)])), [
+    [["tab:left:t1", ["tui:left:p1"]]],
+    [["tab:right:t1", ["tui:right:p2"]]],
+  ]);
+  assert.ok(terminals.some((pane) => pane.id === "right:p1"), "a known pane remains addressable without inventing a tree parent");
 });
 
 // ---- herdr-core: doc.get ----

@@ -71,6 +71,35 @@ test("hello answers for a backend whose status never settles", async () => {
   });
 });
 
+test("native TUI attach requires act; resize, wheel and close stay with the owning backend", async (t) => {
+  const hc = new FakeBackend("hc");
+  const tui = new FakeBackend("tui");
+  const wheels: unknown[] = [];
+  const core = coreOf([hc, Object.assign(tui, { scrollAttach: (...args: unknown[]) => wheels.push(args) })]);
+  t.after(() => core.close());
+  const reader = new FakeDevice("reader", "read");
+  const writer = new FakeDevice("writer", "act");
+  const target = { hv: HV, terminal: "tui:w1:p1", streamId: "a".repeat(32) } as const;
+  const open = { ...target, kind: "attach.open", backend: "tui", cols: 80, rows: 24, notifyReady: true };
+  core.handle(reader.channel, open);
+  assert.deepEqual(reader.sent, [{ ...target, kind: "attach.end", reason: "native_pane_unavailable" }]);
+  assert.equal(tui.attachOpens.length, 0);
+  core.handle(writer.channel, open);
+  await until(() => writer.sent.some((p) => p.kind === "attach.ready"));
+  assert.equal(tui.attachOpens.length, 1);
+  assert.equal(hc.attachOpens.length, 0);
+  core.handle(writer.channel, { ...target, kind: "attach.resize", cols: 91, rows: 25 });
+  const wheel = { ...target, kind: "attach.scroll", direction: "up", lines: 3, source: "wheel" };
+  core.handle(writer.channel, { ...wheel, streamId: "b".repeat(32) });
+  core.handle(writer.channel, wheel);
+  assert.deepEqual(tui.resizes, [{ device: "writer", terminal: target.terminal, cols: 91, rows: 25 }]);
+  assert.deepEqual(wheels, [["writer", target.terminal, wheel]]);
+  assert.deepEqual(hc.resizes, []);
+  core.handle(writer.channel, { ...target, kind: "attach.close" });
+  await until(() => tui.attachCloses.length === 1);
+  assert.deepEqual(hc.attachCloses, []);
+});
+
 // ---- payloads the core refuses to route ----
 
 test("a payload that is not this hv is answered with error, never thrown", async () => {

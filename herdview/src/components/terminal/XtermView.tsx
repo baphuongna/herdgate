@@ -1,4 +1,4 @@
-/* hc: live stream on xterm.js (attach), with find (A13) and jump to bottom (A14). */
+/* Live hc byte stream or Herdr-rendered native pane stream. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { TerminalFindBar } from "@/components/TerminalFindBar";
 import type { Hello } from "@/lib/protocol";
 import { ReadingTools, useReadingOptions } from "./ReadingTools";
 import { errorText } from "./shared";
+import { PaneToolbar, type PaneToolbarBand, type PaneToolbarEntry } from "./PaneToolbar";
 
 /** A18: two fingers moving apart or together scale the terminal font (half-pixel steps, clamped). */
 const spread = (touches: TouchList): number => {
@@ -27,12 +28,14 @@ const spread = (touches: TouchList): number => {
   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 };
 
-/** hc: live stream on xterm.js. */
-export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: { terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts }) {
+export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, band, compact, onFocused }: {
+  terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts;
+  band?: PaneToolbarBand; compact?: boolean; onFocused?: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const focusTerminal = useRef<(() => void) | null>(null);
   const liveTerminal = useRef<{ scrollToBottom(): void } | null>(null);
-  const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; fontSize(): number } | null>(null);
+  const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; setDirect(on: boolean): void } | null>(null);
   // B11: what this pane has selected, and the copy that never leaves the page. The live pane has
   // no other copy affordance (its toolbar had Find and Keyboard only), so the selection is the button.
   const getSelection = useRef<(() => string) | null>(null);
@@ -45,17 +48,22 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
   latest.current = reading;
   const [ended, setEnded] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [grid, setGrid] = useState({ cols: 0, rows: 0 });
   const [inputError, setInputError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [showComposer, setShowComposer] = useState(false);
+  const [showComposer, setShowComposer] = useState(() => terminal.backend === "tui" && !!compact);
   const [findOpen, setFindOpen] = useState(false);
   const [findToken, setFindToken] = useState(0);
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const { backend, id, key } = terminal;
+  const native = backend === "tui";
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
   const direct = inputModeAllowsDirect(asInputMode(inputMode));
+  const directNow = useRef(direct);
+  directNow.current = direct;
+  useLayoutEffect(() => { readingView.current?.setDirect(direct); }, [direct]);
   // B05: the toolbar's Keyboard button opens the live grid in `direct`, the composer's draft when
   // the device types on the input line (unhiding the prompt bar with it).
   const composer = useRef<ComposerHandle | null>(null);
@@ -93,7 +101,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
     setLive(false);
     setEnded(null);
     setInputError(null);
-    if (!container || !hello?.attachStreamIds || !hello.backends.some((b) => b.backend === "hc" && b.online)) return;
+    if (!container || !hello?.attachStreamIds || !hello.backends.some((b) => b.backend === backend && b.online)) return;
     let dispose: (() => void) | undefined;
     let cancelled = false;
     let loading = false;
@@ -111,7 +119,12 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
             setLive(false);
             setEnded(reason);
           }
-        }, { autoFocus: focusOnMount.current, interactive: direct, onReady: () => { if (!cancelled) setLive(true); }, onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); } });
+        }, {
+          autoFocus: focusOnMount.current, interactive: directNow.current, onFocused,
+          onReady: () => { if (!cancelled) setLive(true); },
+          onGrid: native ? (cols, rows) => { if (!cancelled) setGrid({ cols, rows }); } : undefined,
+          onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); },
+        });
         const stopScroll = view.onScrollState(setScrolledUp);
         dispose = () => { stopScroll(); view.dispose(); };
         focusTerminal.current = view.focus;
@@ -181,13 +194,21 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
     };
   }, []);
 
+  const nativeToolbar: PaneToolbarEntry = {
+    s: { key, paneId: id, terminal, meta, grid, mode: "viewport", native: true, at: live ? 1 : null,
+      error: ended, folded: false, mounted: live, selection: selection ? "selected" : "none", copied, copyError, showComposer, canAct },
+    a: { setMode: () => {}, openFind, copyOutput: copySelection, toggleComposer: () => setShowComposer((v) => !v),
+      openKeyboard, reread: () => {}, historyLines: () => {} },
+  };
+  useLayoutEffect(() => { if (native) band?.publish(nativeToolbar); });
+
   if (hello && !hello.attachStreamIds) {
     return <EmptyState title="Live stream unavailable" text="Update the Herdview adapter on this host to enable live streams. Inventory and other actions are still available." />;
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
-      <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
+      {native ? !band && <PaneToolbar {...nativeToolbar} /> : <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
         <Badge size="sm" tone={live ? "success" : "neutral"} dot live={live}>
           {ended ? "ended" : live ? (canAct ? "Live · interactive" : "Live · input paused") : "Opening live stream…"}
         </Badge>
@@ -218,13 +239,13 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts }: 
             </Button>
           </span>
         )}
-      </div>
+      </div>}
 
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); focusTerminal.current?.(); }} />}
-      <div className="relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
-        <div ref={ref} className="h-full overflow-hidden px-1.5 py-1" />
+      <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+        <div ref={ref} data-testid={native ? "herdr-native-terminal" : undefined} className="h-full overflow-hidden px-1.5 py-1" />
         {scrolledUp && (
-          <Button size="sm" variant="secondary" className="absolute bottom-3 right-3 shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => liveTerminal.current?.scrollToBottom()}>
+          <Button size="sm" variant="secondary" className="hv-jump-bottom shadow" icon={<ArrowDown className="size-3.5" aria-hidden="true" />} aria-label="Jump to bottom" onClick={() => liveTerminal.current?.scrollToBottom()}>
             Jump to bottom
           </Button>
         )}

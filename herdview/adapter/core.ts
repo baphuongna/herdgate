@@ -50,6 +50,7 @@ type AttachTarget = Pick<AttachOpen, "terminal" | "streamId">;
 
 class Pump {
   backendStarted = false;
+  backend: BackendHandler | undefined;
   readonly target: AttachTarget;
   private seq = 0;
   private readonly outbox: Outbox;
@@ -264,7 +265,7 @@ export class HerdviewCore {
     const { terminal, streamId } = payload;
     const pump = state.pumps.get(terminal);
     if (pump?.target.streamId !== streamId) return;
-    if (state.scope === "read" && (payload.kind === "attach.input" || payload.kind === "attach.focus")) {
+    if (state.scope === "read" && (payload.kind === "attach.input" || payload.kind === "attach.focus" || payload.kind === "attach.scroll")) {
       // Keep the legacy error reply for untagged writes with no current stream.
       if (!this.#attachClose(state, terminal, "act_required")) state.send({ hv: HV, kind: "attach.end", terminal, reason: "act_required" });
       return;
@@ -280,10 +281,11 @@ export class HerdviewCore {
     }
     // The new pump can be visible before the backend releases the old terminal handle.
     if (state.scope !== "act" || !pump.backendStarted) return;
-    const hc = this.#backends.get("hc");
+    const backend = pump.backend;
     switch (payload.kind) {
-      case "attach.resize": hc?.resizeAttach?.(state.device, terminal, payload.cols, payload.rows); return;
-      case "attach.focus": hc?.focusAttach?.(state.device, terminal, payload.focused); return;
+      case "attach.resize": backend?.resizeAttach?.(state.device, terminal, payload.cols, payload.rows); return;
+      case "attach.scroll": backend?.scrollAttach?.(state.device, terminal, payload); return;
+      case "attach.focus": backend?.focusAttach?.(state.device, terminal, payload.focused); return;
       case "attach.input": {
         let bytes: Uint8Array;
         try {
@@ -293,7 +295,7 @@ export class HerdviewCore {
           state.send({ hv: HV, kind: "error", message: "invalid attach input" });
           return;
         }
-        hc?.inputAttach?.(state.device, terminal, bytes);
+        backend?.inputAttach?.(state.device, terminal, bytes);
       }
     }
   }
@@ -352,7 +354,7 @@ export class HerdviewCore {
     state.pumps.delete(terminal);
     pump.end(reason);
     this.#queueAttach(state, terminal, async () => {
-      await this.#backends.get("hc")?.closeAttach?.(state.device, terminal);
+      await pump.backend?.closeAttach?.(state.device, terminal);
     });
     return true;
   }
@@ -374,14 +376,19 @@ export class HerdviewCore {
   #attachOpen(state: DeviceState, payload: AttachOpen): void {
     const { terminal, streamId } = payload;
     const target: AttachTarget = streamId === undefined ? { terminal } : { terminal, streamId };
-    const hc = this.#backends.get("hc");
-    if (!hc?.openAttach) {
+    if (payload.backend === "tui" && (state.scope !== "act" || !streamId || !/^tui:w[0-9A-Za-z]+:p[0-9A-Za-z]+$/.test(terminal))) {
+      state.send({ hv: HV, kind: "attach.end", ...target, reason: "native_pane_unavailable" });
+      return;
+    }
+    const backend = this.#backends.get(payload.backend);
+    if (!backend?.openAttach) {
       state.send({ hv: HV, kind: "attach.end", ...target, reason: "backend_unavailable" });
       return;
     }
     const previous = state.pumps.get(terminal);
     if (streamId !== undefined && previous?.target.streamId === streamId) return; // duplicate open, not a replacement
-    const pump = new Pump(state.device, target, state.outbox, this.#windowBytes, this.#chunkBytes, this.#tickMs, (bytes) => hc.creditAttach?.(state.device, terminal, bytes));
+    const pump = new Pump(state.device, target, state.outbox, this.#windowBytes, this.#chunkBytes, this.#tickMs, (bytes) => backend.creditAttach?.(state.device, terminal, bytes));
+    pump.backend = backend;
     // An ID this large leaves no room for even one group of base64 bytes.
     if (!pump.canSend) {
       state.send({ hv: HV, kind: "error", message: "attach terminal identifier is too large" });
@@ -397,10 +404,10 @@ export class HerdviewCore {
     previous?.end("reopened");
     this.#queueAttach(state, terminal, async () => {
       try {
-        if (previous) await hc.closeAttach?.(state.device, terminal);
+        if (previous) await previous.backend?.closeAttach?.(state.device, terminal);
         if (!owns()) return; // close, drop or another open won while waiting
         // a `read` device watches: it never takes the terminal's size or focus
-        await hc.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: payload.history, observe: state.scope !== "act" }, { push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */ });
+        await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: payload.history, observe: state.scope !== "act" }, { push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */ });
         if (!owns()) return;
         pump.backendStarted = true;
         if (payload.notifyReady === true) state.outbox.push({ hv: HV, kind: "attach.ready", ...target });

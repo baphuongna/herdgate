@@ -69,6 +69,61 @@ try {
   }, "new split selected", 6500, paneId);
   panes = (await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id);
   assert.equal(panes.length, 2);
+  // On a desk the tab is drawn whole and its divider is a real drag: a real pointer drag on the
+  // grip moves the split in Herdr itself (the ratio under the pointer is written on release).
+  {
+    const d = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
+    await d.until(() => !!document.querySelector('[role="treeitem"]'), "desk explorer", 15000);
+    await d.until((label) => [...document.querySelectorAll('[role="treeitem"]')].some((el) => !el.querySelector('[role="treeitem"]') && el.textContent.includes("Fixture renamed") && el.textContent.includes(label)), "the split tab's row in the explorer", 15000, label);
+    await d.eval((label) => {
+      const leaf = [...document.querySelectorAll('[role="treeitem"]')].find((el) => !el.querySelector('[role="treeitem"]') && el.textContent.includes("Fixture renamed") && el.textContent.includes(label));
+      leaf.querySelector(".ui-tvc__row").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }, label);
+    await d.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"] .xterm-rows').length === 2, "the split tab drawn whole on the desk", 15000);
+    await d.until(() => !!document.querySelector('[data-testid="s5-divider-root"]'), "the split's divider", 8000);
+    const line = await d.eval(() => {
+      const r = document.querySelector('[data-testid="s5-divider-root"]').getBoundingClientRect();
+      const area = document.querySelector('[data-testid="s5-dividers"]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, rise: area.height * 0.25, grip: getComputedStyle(document.querySelector('[data-testid="s5-divider-root"]'), "::after").width };
+    });
+    assert.equal(line.grip, "36px", "the grip is drawn at rest");
+    const splitOf = async () => (await snapshot()).layouts.find((layout) => layout.tab_id === row.tab_id)?.splits?.[0]?.ratio;
+    const position = () => d.eval(() => {
+      const area = document.querySelector('[data-testid="s5-dividers"]').getBoundingClientRect();
+      const panes = [...document.querySelectorAll('[data-testid="s5-tab-pane"]')].map((el) => el.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      return { first: panes[0].bottom, second: panes[1].top, ratio: panes[0].height / area.height };
+    });
+    await d.drag({ x: line.x, y: line.y }, { x: line.x, y: line.y - line.rise }, { held: async () => {
+      const mid = await position();
+      assert.ok(Math.abs(mid.first - (line.y - line.rise)) < 2 && Math.abs(mid.first - mid.second) < 1, `both pane edges follow the pointer before release: ${JSON.stringify(mid)}`);
+      assert.equal(await splitOf(), 0.5, "drag preview is local until release");
+    } });
+    await d.until(() => !document.querySelector('.hv-s5-divider-hint') && document.querySelector('[data-testid="s5-divider-root"]')?.getAttribute("aria-label") === "Split ratio 25 percent", "the desk confirms the new ratio", 8000);
+    for (let i = 0; i < 40 && Math.abs((await splitOf()) - 0.25) > 0.02; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    const ratio = await splitOf();
+    assert.ok(Math.abs(ratio - 0.25) <= 0.02, `Herdr applied the dragged ratio: ${ratio}`);
+    assert.ok(Math.abs((await position()).ratio - 0.25) < 0.02, "the browser keeps the resized box after commit");
+    console.log(`Web resize: joined edges followed the held pointer; Herdr confirmed ${Math.round(ratio * 100)}% on release`);
+    // Generate scrollback only on the disposable fixture. Real wheel events must read older output
+    // in this pane, stay scrolled after polling would have run, and return to the live screen.
+    await tui.request("pane.send_input", { pane_id: paneId, text: "for i in $(seq 1 100); do echo HV_WHEEL_$i; done", keys: ["Enter"] });
+    const scroller = `[data-testid="s5-tab-pane"][data-pane="${paneId}"] .hv-term-scroll`;
+    await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_100"), "live output before wheel", 8000, scroller);
+    const point = await d.eval((sel) => {
+      const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect();
+      return { x: r.left + 24, y: r.top + 24 };
+    }, scroller);
+    await d.wheel(point, -180);
+    await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_30") && document.querySelector(sel)?.scrollTop > 0, "wheel opens real scrollback in the pane", 8000, scroller);
+    const top = () => d.eval((sel) => document.querySelector(sel).scrollTop, scroller);
+    const initial = await top();
+    await d.wheel(point, -120);
+    await d.until((sel, start) => document.querySelector(sel).scrollTop < start - 20, "second wheel scrolls the displayed history", 4000, scroller, initial);
+    await d.click(`${scroller.replace(" .hv-term-scroll", "")} [aria-label="Back to live"]`);
+    await d.until((sel) => !document.querySelector(sel)?.textContent.includes("HV_WHEEL_30") && document.querySelector(sel)?.textContent.includes("HV_WHEEL_100"), "return to live output", 8000, scroller);
+    console.log("Web scroll: real mouse wheel moved through Herdr scrollback; Back to live restored the current screen");
+    await d.close();
+  }
   await menu(p, "Terminal actions", "Close pane");
   await p.textClick("Cancel");
   assert.equal((await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id).length, 2);
@@ -145,5 +200,5 @@ try {
   await p.textClick("Jump to bottom");
   await p.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.trim() === "150") && !document.querySelector('button[aria-label="Jump to bottom"]'), "jump to bottom returned to the live end", 4000);
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, jump to bottom on 150 real scrollback lines`);
+  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, jump to bottom on 150 real scrollback lines`);
 } finally { await browser?.close(); bridge.close(); }

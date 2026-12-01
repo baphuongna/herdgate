@@ -322,7 +322,7 @@ export function App() {
       <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>
 
       <Dialog open={explorerOpen} onOpenChange={setExplorerOpen} title="Workspace Explorer" size="sm" className="hv-workbench-dialog">
-        <div className="h-[min(61dvh,28rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
+        <div className="h-[min(78dvh,34rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
           <WorkspaceTree compact waitingKeys={roster.waitingKeys} onPicked={() => setExplorerOpen(false)} />
         </div>
       </Dialog>

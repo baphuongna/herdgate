@@ -15,6 +15,8 @@ export interface BuildOptions extends Omit<CoreOptions, "backends"> {
   backends?: ("hc" | "tui")[];
   hcSocketPath?: string | null;
   tuiSocketPath?: string | null;
+  /** Opt into native Herdr control with a host-selected executable. */
+  tuiTerminalBin?: string;
 }
 
 /** The core over the real backends, each with the socket it finds on its own unless given one. */
@@ -22,7 +24,7 @@ export function buildCore(options: BuildOptions = {}): HerdviewCore {
   const wanted = options.backends ?? ["hc", "tui"];
   const backends = [
     ...(wanted.includes("hc") ? [new HcBackend({ socketPath: options.hcSocketPath, log: options.log })] : []),
-    ...(wanted.includes("tui") ? [new TuiBackend({ socketPath: options.tuiSocketPath, log: options.log })] : []),
+    ...(wanted.includes("tui") ? [new TuiBackend({ socketPath: options.tuiSocketPath, terminalBin: options.tuiTerminalBin ?? process.env.HERDVIEW_HERDR_BIN, log: options.log })] : []),
   ];
   return new HerdviewCore({ ...options, backends });
 }

@@ -105,7 +105,31 @@ export async function firefox() {
       }, text, selector);
       await viewport(size);
       await navigate(url);
-      return { eval: evalFn, until, click, textClick, navigate, viewport,
+      /** A real pointer drag of the mouse across the viewport, in viewport coordinates. */
+      const pointer = (actions, type = "mouse") => command("input.performActions", { context, actions: [{ type: "pointer", id: `hv-${type}`, parameters: { pointerType: type }, actions }] });
+      const point = (x, y, duration) => ({ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration });
+      const drag = async (from, to, { steps = 10, held, type = "mouse" } = {}) => {
+        await pointer([
+          point(from.x, from.y, 0),
+          { type: "pointerDown", button: 0 },
+          ...Array.from({ length: steps }, (_, i) => point(from.x + (to.x - from.x) * (i + 1) / steps, from.y + (to.y - from.y) * (i + 1) / steps, 30)),
+        ], type);
+        // `held` runs while the pointer is still down (a screenshot of the drag in progress).
+        if (held) await held();
+        await pointer([{ type: "pointerUp", button: 0 }], type);
+        await command("input.releaseActions", { context });
+      };
+      /** A real pointer hover at a viewport point. */
+      const hover = (at) => pointer([point(at.x, at.y, 0)]);
+      const wheel = ({ x, y }, deltaY) => command("input.performActions", {
+        context, actions: [{ type: "wheel", id: "hv-wheel", actions: [
+          { type: "scroll", origin: "viewport", x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, duration: 0 },
+        ] }],
+      });
+      const key = (value) => command("input.performActions", {
+        context, actions: [{ type: "key", id: "hv-key", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }],
+      });
+      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, wheel, key,
         /** A PNG of the viewport, as a Buffer. */
         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
         err: () => errors.filter((error) => error.source?.context === context).map((error) => error.text),

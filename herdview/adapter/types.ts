@@ -3,7 +3,7 @@
  * offer fakes. Everything here is per device, because the device's scope decides what is allowed.
  */
 
-import type { Backend, Event } from "../src/lib/protocol/hv.ts";
+import type { Backend, Event, TerminalScroll } from "../src/lib/protocol/hv.ts";
 import type { Scope } from "../src/lib/protocol/envelope.ts";
 
 /** An error the core turns into `rpc.result` with `ok: false`, or into `attach.end`. */
@@ -39,7 +39,7 @@ export type Notify = (event: EventFields) => void;
 
 export interface BackendHandler {
   readonly backend: Backend;
-  status(): Promise<{ online: boolean; detail?: string }>;
+  status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }>;
   /** A method of this backend; the core has already checked the allow-list and the scope. */
   rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown>;
   /** `events` names the types to hear; empty means every type the backend forwards. Resolves once heard. */
@@ -49,6 +49,7 @@ export interface BackendHandler {
   closeAttach?(device: string, terminal: string): Promise<void>;
   resizeAttach?(device: string, terminal: string, cols: number, rows: number): void;
   inputAttach?(device: string, terminal: string, bytes: Uint8Array): void;
+  scrollAttach?(device: string, terminal: string, scroll: TerminalScroll): void;
   focusAttach?(device: string, terminal: string, focused: boolean): void;
   /** The device took `bytes` of the attach's output: the backend may let herdr-core send that much more. */
   creditAttach?(device: string, terminal: string, bytes: number): void;

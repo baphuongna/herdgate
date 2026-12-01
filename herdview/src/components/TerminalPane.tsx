@@ -34,7 +34,7 @@ import { session, useSession } from "@/lib/client/session";
 import { opAvailable } from "@/components/workbench/availability";
 import { PREFS, readList, rememberPane, rememberedPane, toggleIn, windowNameOf } from "@/components/workbench/s5Prefs";
 import { restoredPane } from "@/components/workbench/s5";
-import { SplitDividers } from "@/components/workbench-ops/SplitDividers";
+import { TabLayout } from "@/components/workbench-ops/TabLayout";
 import { TabStrip } from "@/components/workbench-ops/TabStrip";
 import "@/styles/s5.css";
 import { TextField } from "@confluence/components/text-field/index";
@@ -75,6 +75,28 @@ function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; act
     </Tooltip>
   );
 }
+/**
+ * The tab a pane is shown as: a tab with several panes is drawn whole, at Herdr's rectangles – unless
+ * Herdr zoomed one pane, the operator compares two panes side by side, or this is a phone (one pane
+ * per screen). `null` means the pane is shown on its own.
+ */
+function drawnTabOf(terminal: Terminal, layouts: readonly TabLayoutView[], hasSplit: boolean, compact: boolean): TabLayoutView | null {
+  if (compact || hasSplit || terminal.backend !== "tui" || !terminal.tabId) return null;
+  const layout = layouts.find((l) => l.tabId === terminal.tabId);
+  return layout && layout.panes.length > 1 && !layout.zoomed ? layout : null;
+}
+
+/**
+ * The React key of a pane's frame. A tab drawn whole is one frame for all of its panes: moving the
+ * focus inside the tab re-renders that frame (header, band) and leaves every mirror mounted. Keyed
+ * by the pane instead, each focus change would remount the frame and rebuild all of the tab's
+ * mirrors from nothing – the whole tab blinking as if the page had been reloaded.
+ */
+function frameKeyOf(terminal: Terminal, layouts: readonly TabLayoutView[], hasSplit: boolean, compact: boolean): string {
+  const tab = drawnTabOf(terminal, layouts, hasSplit, compact);
+  return tab ? `tab:${tab.tabId}` : terminal.key;
+}
+
 function SingleTerminalFrame({
   terminal,
   slot,
@@ -142,6 +164,9 @@ function SingleTerminalFrame({
     const rect = tabLayout?.panes.find((p) => p.paneId === terminal.id);
     return rect && rect.width > 1 && rect.height > 1 ? { cols: rect.width, rows: rect.height } : { cols: 120, rows: 40 };
   }, [tabLayout, terminal.id]);
+  // A tab with several panes is drawn whole, at Herdr's rectangles – unless Herdr zoomed one pane,
+  // the operator compares two panes side by side, or this is a phone (one pane per screen).
+  const showTab = drawnTabOf(terminal, layouts, hasSplit, compact) !== null;
 
   const crumbs = useMemo((): BreadcrumbItem[] => {
     if (terminal.backend === "tui") {
@@ -266,12 +291,12 @@ function SingleTerminalFrame({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-[13px]">
+      <header className="hv-pane-header flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-[13px]">
         <div className="min-w-0 flex-1">
           <Breadcrumb items={crumbs} />
         </div>
 
-        {tabLayout && <TabLayoutMinimap layout={tabLayout} activePaneId={terminal.id} />}
+        {tabLayout && !showTab && <TabLayoutMinimap layout={tabLayout} activePaneId={terminal.id} />}
 
         <HoverCard content={detailsCard} align="end" width={290}>
           <button
@@ -376,11 +401,10 @@ function SingleTerminalFrame({
         {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
       </Dialog>
       <div className="relative min-h-0 flex-1" ref={body}>
-        {tabLayout && terminal.backend === "tui" && terminal.tabId && (
-          <SplitDividers tabId={terminal.tabId} paneId={terminal.id} grid={grid} holder={body} />
-        )}
-        {terminal.backend === "hc" && terminal.attachable ? (
-          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} />
+        {showTab && tabLayout ? (
+          <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
+        ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
+          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} />
         ) : (
           <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
         )}
@@ -389,7 +413,8 @@ function SingleTerminalFrame({
   );
 }
 
-export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
+export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {
+  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
   const primary = session.terminal(selected) ?? terminals[0] ?? null;
   const compared = compact ? null : session.terminal(splitKey);
   const secondary = compared?.key !== primary?.key ? compared : null;
@@ -437,10 +462,11 @@ export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew
       <RestorePane terminal={primary} />
       <TabStrip />
       <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel key={primary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
+        <ResizablePanel key={frameKeyOf(primary, layouts, !!secondary, compact)} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
           <SingleTerminalFrame terminal={primary} slot="primary" {...frameProps} />
         </ResizablePanel>
-        {secondary && <ResizableHandle key="separator" withHandle aria-label="Resize split terminals" />}
+        {/* A hairline with a grab strip and a grip over it: the handle takes no width from either terminal. */}
+        {secondary && <ResizableHandle key="separator" className="hv-rsz-handle" withHandle aria-label="Resize split terminals" />}
         {secondary && (
           <ResizablePanel key={secondary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
             <SingleTerminalFrame terminal={secondary} slot="split" {...frameProps} />
