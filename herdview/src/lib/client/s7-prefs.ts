@@ -180,6 +180,23 @@ export function compareScroll(before: ScrollMark, after: ScrollMark): { preserve
   };
 }
 
+/** A03: one peek session's reading-position baseline, keyed by the pane it was taken for. */
+export interface PeekBaseline {
+  key: string;
+  mark: ScrollMark;
+}
+
+/**
+ * Record the baseline once per peek session (per pane): the first record wins, so an offset the pane
+ * reports *while the peek is open* never rewrites it — "kept/moved" at close is always measured
+ * against where the reader was when the peek opened. A peek that closed and opened again starts a
+ * new session (`null`) and records fresh; a pane switch mid-session re-records for the new pane,
+ * because the old mark would compare two different panes' positions.
+ */
+export function peekBaseline(state: PeekBaseline | null, key: string, source: ScrollSource | null | undefined): PeekBaseline {
+  return state?.key === key ? state : { key, mark: scrollMark(source) };
+}
+
 /**
  * A03: the read the peek asks for. The Herdr TUI answers `pane.read` with ANSI for the visible screen;
  * herdr-core has no `pane.read`, so it answers `terminal.read` with text and a completeness note. Both

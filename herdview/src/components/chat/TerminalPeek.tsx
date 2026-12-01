@@ -18,7 +18,7 @@ import { Button } from "@confluence/components/button/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { fromHcRead, type Terminal, type TerminalMeta } from "@/lib/model.ts";
 import { session } from "@/lib/client/session.ts";
-import { compareScroll, peekReadParams, scrollMark, type ScrollMark } from "@/lib/client/s7-prefs.ts";
+import { compareScroll, peekBaseline, peekReadParams, scrollMark, type PeekBaseline } from "@/lib/client/s7-prefs.ts";
 import { paneText } from "@/lib/client/workbench-reads.ts";
 import { errorText } from "@/components/terminal/shared";
 import "@/styles/s7.css";
@@ -57,19 +57,21 @@ export function TerminalPeek({ terminal, meta, frame, onClose }: PeekProps) {
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
-  const before = useRef<ScrollMark>(scrollMark(null));
+  const baseline = useRef<PeekBaseline | null>(null);
   const body = useRef<HTMLPreElement>(null);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  // The position is recorded once, before the first read; the overlay never moves it.
+  // The position is recorded once, when the peek opens (a pane switch mid-peek re-records for the
+  // new pane): an offset the pane reports *while the peek is open* never rewrites the baseline, so
+  // "kept/moved" is always measured against where the reader was at open, never a moment between.
   useEffect(() => {
     const scroller = localScroller(frame ?? null, terminal.key);
-    before.current = scrollMark({
+    baseline.current = peekBaseline(baseline.current, terminal.key, {
       ...(meta?.scrollOffset !== undefined ? { herdrOffset: meta.scrollOffset } : {}),
       localOffset: scroller ? scroller.scrollTop : null,
     });
-  }, [terminal.key, meta?.scrollOffset, frame]);
+  }, [terminal.key, frame]);
 
   // One read now, then one per visible tick: `pane.read` is a snapshot the pane answers, not a stream.
   useEffect(() => {
@@ -120,17 +122,20 @@ export function TerminalPeek({ terminal, meta, frame, onClose }: PeekProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [onClose]);
 
+  /** The baseline this peek's comparisons use: the mark latched when it opened. */
+  const atOpen = baseline.current?.mark ?? scrollMark(null);
+
   const close = (): void => {
     const scroller = localScroller(frame ?? null, terminal.key);
     const after = scrollMark({
       ...(meta?.scrollOffset !== undefined ? { herdrOffset: meta.scrollOffset } : {}),
       localOffset: scroller ? scroller.scrollTop : null,
     });
-    setNote(compareScroll(before.current, after).text);
+    setNote(compareScroll(atOpen, after).text);
     onClose();
   };
 
-  const position = compareScroll(before.current, scrollMark({
+  const position = compareScroll(atOpen, scrollMark({
     ...(meta?.scrollOffset !== undefined ? { herdrOffset: meta.scrollOffset } : {}),
     localOffset: localScroller(frame ?? null, terminal.key)?.scrollTop ?? null,
   }));
