@@ -6,6 +6,10 @@
  * only `hc …` runs (argv, shell:false); a `read` device gets a filtered plain-mode
  * channel (mutating JSON-RPC methods refused here, framed downgraded, garbage cut off);
  * an `act` device approved on this host gets byte-transparent access.
+ *
+ * What a channel outputs leaves through one pacer for the whole host (see LEGACY_SSH_LIMITS):
+ * the gate budgets stream frames per agent socket and used to close a publisher that outran a
+ * message count with an image in flight.
  */
 
 import { spawn } from "node:child_process";
@@ -31,6 +35,42 @@ export const READ_METHODS = new Set([
 const FLUSH_MS = 20;
 const FLUSH_BYTES = 64 * 1024;
 const MAX_MALFORMED = 50;
+
+/**
+ * What one host may put on its agent socket as bridged stream frames (`ssh.data` / `ssh.closed`):
+ * per second and in one burst, by count and by bytes (of base64, the wire size). The gate enforces
+ * its own numbers and names them in the agent `hello` (`limits.ssh`; SSH_STREAM_LIMITS in
+ * src/protocol/envelope.ts). A gate that does not is the old one, which counted every frame as one
+ * message out of 60/s, 120 burst — the same budget as `view` replies and pings — and closed the
+ * whole publisher at 1008 `rate` when a remote Herdr session carried an image (2026-12-01: 10 MiB
+ * was ~160 "messages" in 300 ms; every bridged session on the host died with it). So the default
+ * stays inside that old contract with headroom, and `setLimits` lifts it once a gate that publishes
+ * a budget has said hello.
+ */
+export const LEGACY_SSH_LIMITS = Object.freeze({ msgPerS: 54, msgBurst: 96, bytesPerS: 54 * 90 * 1024, burstBytes: 96 * 90 * 1024 });
+/** A gate's numbers are applied at nine tenths: its clock and the host's are not the same millisecond. */
+const LIMITS_HEADROOM = 0.9;
+/** Above this much waiting (base64 chars) the host stops reading its children; it resumes at a quarter. */
+const QUEUE_PAUSE_CHARS = 16 * 1024 * 1024;
+/** A frame past this size puts its channel in the bulk lane: other channels' small frames go ahead of it. */
+const BULK_CHARS = 16 * 1024;
+
+/** A usable budget from the wire: four positive finite numbers, else null (the host keeps what it has). */
+export function sshStreamLimits(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  for (const field of ["msgPerS", "msgBurst", "bytesPerS", "burstBytes"]) {
+    const n = value[field];
+    if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) return null;
+    out[field] = n;
+  }
+  return out;
+}
+
+/** A budget a stream can still move under: two frames and one maximum frame per burst, one frame and 64 KiB per second. */
+function floorLimits(l) {
+  return { msgPerS: Math.max(1, l.msgPerS), msgBurst: Math.max(2, l.msgBurst), bytesPerS: Math.max(64 * 1024, l.bytesPerS), burstBytes: Math.max(256 * 1024, l.burstBytes) };
+}
 
 export function resolveHc(env = process.env) {
   const bin = (env.HERDGATE_HC_BIN ?? "").trim();
@@ -82,17 +122,119 @@ function translateMobileCore(cmd) {
 
 export { translateMobileCore };
 
-export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resolveHc, resolveHerdrBin = resolveHerdr, session = process.env.HERDGATE_HERDR_SESSION || process.env.HERDR_SESSION || "default", platform = process.platform, tuiOnly = false, mobileHcBin = null, mobileTuiAdapter = null, trustedReadCore = null, spawnImpl = spawn }) {
+export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resolveHc, resolveHerdrBin = resolveHerdr, session = process.env.HERDGATE_HERDR_SESSION || process.env.HERDR_SESSION || "default", platform = process.platform, tuiOnly = false, mobileHcBin = null, mobileTuiAdapter = null, trustedReadCore = null, spawnImpl = spawn, limits: initialLimits = null, queuePauseChars = QUEUE_PAUSE_CHARS }) {
   const channels = new Map();
   const key = (device, ch) => `${device}:${ch}`;
 
+  // ---- the pacer: one queue for the whole host, drained inside the gate's stream budget ----
+  // Every frame a channel produces — its data, then its `ssh.closed` — waits here in order. Two
+  // lanes keep each channel's order intact while another channel's small frames (a keystroke
+  // echo) go ahead of a channel that is carrying an image. Past `queuePauseChars` the host stops
+  // reading its children (their pipes fill, they block) and resumes at a quarter of it. A channel
+  // the gate holds (`ssh.flow`: its device stopped reading) waits here too, child unread, until
+  // the gate releases it.
+  let limits = floorLimits(sshStreamLimits(initialLimits) ?? LEGACY_SSH_LIMITS);
+  let pauseChars = queuePauseChars;
+  const small = [];
+  const bulk = [];
+  const bulkChannels = new Set();
+  let queuedChars = 0;
+  let msgDebt = 0; // frames, decaying at limits.msgPerS
+  let byteDebt = 0; // chars, decaying at limits.bytesPerS
+  let debtAt = Date.now();
+  let drainTimer = null;
+  let childrenPaused = false;
+
+  const setChildrenPaused = (paused) => {
+    if (childrenPaused === paused) return;
+    childrenPaused = paused;
+    for (const c of channels.values()) {
+      const out = c.proc?.stdout;
+      if (!out) continue;
+      if (paused) out.pause();
+      else if (!c.flowPaused) out.resume(); // a channel the gate holds stays held
+    }
+  };
+
+  // The first frame either lane may send: a channel the gate holds (`ssh.flow`) waits where it is.
+  const next = (lane) => {
+    for (let i = 0; i < lane.length; i++) if (!lane[i].c.flowPaused) return i;
+    return -1;
+  };
+
+  const drain = () => {
+    drainTimer = null;
+    const now = Date.now();
+    const idle = Math.max(0, now - debtAt) / 1000;
+    debtAt = now;
+    msgDebt = Math.max(0, msgDebt - idle * limits.msgPerS);
+    byteDebt = Math.max(0, byteDebt - idle * limits.bytesPerS);
+    for (;;) {
+      const lane = small.length && next(small) >= 0 ? small : bulk;
+      const idx = next(lane);
+      if (idx < 0) break;
+      const frame = lane[idx];
+      if (msgDebt + 1 > limits.msgBurst || byteDebt + frame.chars > limits.burstBytes) break;
+      lane.splice(idx, 1);
+      if (lane === bulk && --frame.c.bulkQueued === 0) bulkChannels.delete(frame.c);
+      msgDebt += 1;
+      byteDebt += frame.chars;
+      queuedChars -= frame.chars;
+      send(frame.c.device, frame.payload);
+    }
+    if (childrenPaused && queuedChars <= pauseChars / 4) setChildrenPaused(false);
+    const lane = small.length && next(small) >= 0 ? small : bulk;
+    const idx = next(lane);
+    if (idx < 0) return; // nothing to send: empty, or every frame belongs to a held channel
+    // When the head may go: both debts must decay far enough. One millisecond keeps us off the boundary.
+    const head = lane[idx];
+    const waitMs = Math.max(0, Math.max((msgDebt + 1 - limits.msgBurst) / limits.msgPerS, (byteDebt + head.chars - limits.burstBytes) / limits.bytesPerS) * 1000);
+    drainTimer = setTimeout(drain, Math.max(1, Math.ceil(waitMs) + 1));
+    drainTimer.unref?.();
+  };
+
+  const enqueue = (c, payload) => {
+    const frame = { c, payload, chars: String(payload.b64 ?? "").length + 96 };
+    const lane = bulkChannels.has(c) || frame.chars > BULK_CHARS ? bulk : small;
+    if (lane === bulk) {
+      bulkChannels.add(c);
+      c.bulkQueued = (c.bulkQueued ?? 0) + 1;
+    }
+    lane.push(frame);
+    queuedChars += frame.chars;
+    if (queuedChars >= pauseChars) setChildrenPaused(true);
+    if (drainTimer) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+    drain();
+  };
+
+  /** Forget the queued frames of channels `gone(c)` selects; nothing of them leaves afterwards. */
+  const dropQueued = (gone) => {
+    for (const lane of [small, bulk]) {
+      for (let i = lane.length - 1; i >= 0; i--) {
+        if (!gone(lane[i].c)) continue;
+        const [frame] = lane.splice(i, 1);
+        queuedChars -= frame.chars;
+        if (lane === bulk) frame.c.bulkQueued -= 1;
+      }
+    }
+    for (const c of bulkChannels) if ((c.bulkQueued ?? 0) <= 0) bulkChannels.delete(c);
+    if (!small.length && !bulk.length && drainTimer) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+    if (childrenPaused && queuedChars <= pauseChars / 4) setChildrenPaused(false);
+  };
+
   const sendOut = (c, final, code, reason) => {
     if (c.outBuf.length > 0) {
-      send(c.device, { op: "ssh.data", ch: c.ch, b64: c.outBuf.toString("base64") });
+      enqueue(c, { op: "ssh.data", ch: c.ch, b64: c.outBuf.toString("base64") });
       c.outBuf = Buffer.alloc(0);
     }
     if (final) {
-      send(c.device, { op: "ssh.closed", ch: c.ch, ...(code !== undefined ? { code } : {}), ...(reason ? { reason } : {}) });
+      enqueue(c, { op: "ssh.closed", ch: c.ch, ...(code !== undefined ? { code } : {}), ...(reason ? { reason } : {}) });
     }
   };
   const scheduleFlush = (c) => {
@@ -196,10 +338,11 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       else scheduleFlush(c);
     };
     proc.stdout?.on("data", onData);
+    if (childrenPaused) proc.stdout?.pause();
     if (tui || trusted) {
       if (tui) send(device, { op: "ssh.data", ch, b64: Buffer.from(MARKER).toString("base64") });
       proc.stderr?.on("data", (buf) => {
-        if (!c.closed) send(device, { op: "ssh.data", ch, stderr: true, b64: buf.toString("base64") });
+        if (!c.closed) enqueue(c, { op: "ssh.data", ch, stderr: true, b64: buf.toString("base64") });
       });
     } else {
       proc.stderr?.on("data", onData);
@@ -246,6 +389,28 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       const op = payload.op;
       if (typeof op !== "string" || !op.startsWith("ssh.")) return false;
       const ch = typeof payload.ch === "string" ? payload.ch : "";
+
+      if (op === "ssh.flow") {
+        // The gate holds a channel whose device stopped reading (its SSH window is shut) and releases
+        // it when the device catches up: stop reading the child meanwhile, keep its queued frames,
+        // let other channels pass. A publisher that predates this never sees the frame; one that
+        // ignores it costs the gate memory, bounded by the gate's own backlog cap.
+        const c = channels.get(key(device, ch));
+        const out = c?.proc?.stdout;
+        if (out) {
+          c.flowPaused = payload.paused === true;
+          if (c.flowPaused) out.pause();
+          else if (!childrenPaused) out.resume();
+          if (!c.flowPaused) {
+            if (drainTimer) {
+              clearTimeout(drainTimer);
+              drainTimer = null;
+            }
+            drain();
+          }
+        }
+        return true;
+      }
 
       if (op === "ssh.open") {
         const scope = scopeOf(device);
@@ -373,6 +538,7 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
           channels.delete(k);
         }
       }
+      dropQueued((c) => c.device === device);
     },
     closeAll() {
       for (const [, c] of [...channels]) {
@@ -382,6 +548,24 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
         c.proc?.kill("SIGTERM");
       }
       channels.clear();
+      dropQueued(() => true);
+    },
+    /** A gate that publishes a stream budget (agent `hello` → `limits.ssh`): pace inside it, at
+     * LIMITS_HEADROOM. Numbers that do not make a budget change nothing and answer false. */
+    setLimits(next) {
+      const parsed = sshStreamLimits(next);
+      if (!parsed) return false;
+      limits = floorLimits(Object.fromEntries(Object.entries(parsed).map(([field, n]) => [field, n * LIMITS_HEADROOM])));
+      if (drainTimer) {
+        clearTimeout(drainTimer);
+        drainTimer = null;
+      }
+      drain();
+      return true;
+    },
+    /** The budget in force (for logs and tests). */
+    get limits() {
+      return { ...limits };
     },
   };
 }

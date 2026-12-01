@@ -6,7 +6,7 @@
  * room: a second connection supersedes the first.
  */
 
-import type { Scope } from "./envelope.ts";
+import type { Scope, SshStreamLimits } from "./envelope.ts";
 
 export interface DeviceView {
   id: string;
@@ -55,6 +55,8 @@ export interface CloudHelloAgent {
   roomName: string;
   devices: DeviceView[];
   resumed: boolean;
+  /** The gate's budget for bridged stream frames (`SSH_STREAM_LIMITS`); absent on an older gate. */
+  limits?: { ssh?: SshStreamLimits };
 }
 export interface CloudFrameAgent {
   t: "frame";

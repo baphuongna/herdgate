@@ -707,6 +707,9 @@ async function publisherLoop() {
         devices = m.devices ?? [];
         lifecycle?.setConnected(true);
         log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms)`);
+        // A gate that names its stream budget is told no more than that; an older one keeps the
+        // default that fits its per-message ceiling (see LEGACY_SSH_LIMITS).
+        if (ssh.setLimits(m.limits?.ssh)) log(`ssh: stream budget ${ssh.limits.msgPerS}/s (${ssh.limits.msgBurst} burst, ${(ssh.limits.bytesPerS / 1048576).toFixed(1)} MiB/s, ${(ssh.limits.burstBytes / 1048576).toFixed(1)} MiB burst)`);
         if (process.env.HERDGATE_PI_RECEIPTS === "1" && !receiptWatch) {
           // Settles push to subscribed devices only. Parent wakes no longer ride
           // this watcher — the child-cooperative design (arm/marker/observer)
