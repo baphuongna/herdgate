@@ -165,7 +165,7 @@ try {
     if (compact) {
       await page.click('[aria-label="Herdview menu"]');
       await page.textClick("Agents", '[role="menuitem"]');
-      await page.until(() => document.querySelector("main")?.innerText.includes("Needs you"), "agents view");
+      await page.until(() => document.querySelector("main")?.innerText.includes("Panes waiting on you"), "agents view");
       await assertNoOverflow("the agents view");
       await page.click('[aria-label="Herdview menu"]');
       await page.textClick("Workbench", '[role="menuitem"]');
@@ -174,7 +174,7 @@ try {
       await page.textClick("Go to Machines · hosts and connection", '[role="option"]');
     } else {
       await page.textClick("Agents", ".ui-segc__opt");
-      await page.until(() => document.querySelector("main")?.innerText.includes("Needs you"), "agents view");
+      await page.until(() => document.querySelector("main")?.innerText.includes("Panes waiting on you"), "agents view");
       await assertNoOverflow("the agents view");
       await page.textClick("Workbench", ".ui-segc__opt");
       await page.click('[aria-label="Open command palette"]');
