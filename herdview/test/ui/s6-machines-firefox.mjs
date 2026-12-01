@@ -178,7 +178,6 @@ try {
   await p.navigate(url);
   await openMachines(p);
   await p.until((sel) => document.querySelectorAll(`${sel} li[data-kind="saved"]`).length >= 2, "two saved hosts", 8000, machines);
-  const before = (await rows(p)).map((row) => row.title);
   const spare = rowNamed(await rows(p), "Spare PC");
   assert.ok(spare, "the second saved host is listed without ever being connected");
   assert.notEqual(spare?.health, "online", "and it is not claimed online");
@@ -191,6 +190,13 @@ try {
   await p.textClick("Show all", `${machines} button`);
   await p.until((sel) => document.querySelectorAll(`${sel} li[data-kind="saved"]`).length === 2, "hidden host restored", 6000, machines);
   // Reorder: moving the first saved host down writes the order preference and redraws.
+  // The pre-move order is read here, after hide/show settles: Firefox's localStorage key
+  // enumeration is not stable across writes, so the roster order can differ from an earlier read
+  // (a new key like the hide preference can re-hash the device keys); comparing against the order
+  // drawn right before the move is what "the move changed the drawn order" honestly means. Once
+  // the preference is written the drawn order follows the preference, not the roster, so later
+  // re-hashes cannot un-do the move either.
+  const before = (await rows(p)).map((row) => row.title);
   // The first saved row's "Move down": a saved host can be reordered without being connected.
   await p.eval((sel) => {
     const row = document.querySelector(`${sel} li[data-kind="saved"]`);
@@ -198,7 +204,12 @@ try {
     if (!down || down.disabled) throw new Error("no enabled Move down on the first saved row");
     down.click();
   }, machines);
-  await p.until(() => JSON.parse(localStorage.getItem("herdview.pref.s6.machineOrder") ?? "[]").length === 2, "order remembered", 6000);
+  // Wait for the redraw itself, not the preference behind it: the drawn order is what the
+  // assertions below read, and localStorage settling before the redraw is what made this flake.
+  await p.until((sel, previous) => {
+    const titles = [...document.querySelectorAll(`${sel} li[data-kind]`)].map((row) => row.querySelector("h2")?.textContent ?? "");
+    return titles.length === previous.length && titles.join("\n") !== previous.join("\n");
+  }, "the drawn order changed", 6000, machines, before);
   stored = await prefs(p);
   assert.equal(stored["s6.machineOrder"].length, 2, "the order is a preference, bounded to the hosts drawn");
   const after = (await rows(p)).map((row) => row.title);

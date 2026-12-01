@@ -9,6 +9,8 @@
 //       checkable" sentence, one read per inventory plus the panel's own "Check again"
 //   (e) the outcome badge claims no result: a pane with no reported status shows no badge, and a
 //       pane that does report one shows only that state's word
+//   (f) fix-r2: in a split view a chip fills the docked pane's draft and never touches the other
+//       pane's composer — no caret read or move on it, and 0 send RPCs
 //
 // Nothing here writes to a real session: both backends are `test/helpers.ts` fakes behind
 // `adapter/core.ts`, the same shape every other Firefox check uses.
@@ -241,7 +243,77 @@ try {
     bridge.close();
   }
 
-  console.log(`Firefox ${browser.ver}: S7a chat shell — chips insert (0 sends), no mic without Web Speech, peek is a read, manifests from the fixture, no outcome without a status`);
+  // ================= (f): a split view's other composer is never the chip's target =================
+  {
+    // The dock follows the pane the session selected: "quiet" (B). Splitting with "Start pane" (A)
+    // draws B's panel first and A's after it, so with B's bar closed while A's composer is open and
+    // holds focus, a document-wide `.hv-terminal-composer textarea` query used to grab A's field:
+    // the caret it read decided where the text landed in B's draft, and the caret it set moved A's.
+    const { tui, hc, bridge, page } = await open(browser, "act", "quiet");
+
+    step("split view: a chip fills the docked pane's draft, never the other pane's composer");
+    await page.textClick("Open second terminal side-by-side");
+    // The split menu's items carry a description line, so the row is matched on its label text.
+    await page.until(() => [...document.querySelectorAll('div[role="menuitem"]')].some((el) => el.textContent?.includes("Start pane")),
+      "the split menu lists the other pane", 6000);
+    await page.eval(() => {
+      const item = [...document.querySelectorAll('div[role="menuitem"]')].find((el) => el.textContent?.includes("Start pane"));
+      item?.click();
+    });
+    await page.until(() => document.querySelectorAll(".hv-tui-terminal").length === 2, "both panes drawn", 8000);
+    // Open the split pane's (A's) composer — the one a document-wide query would reach first.
+    await page.eval(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      const bar = [...panes[1].querySelectorAll("button")].find((b) => b.textContent.trim() === "Prompt bar");
+      if (!bar) throw new Error("no Prompt bar on the split pane");
+      bar.click();
+    });
+    await page.until(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      return !!panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+    }, "the split pane's composer opens", 6000);
+    // A draft, focus and a caret inside A's field: the exact state the buggy query used to borrow.
+    await page.eval(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "abcdef");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.focus();
+      field.setSelectionRange(2, 2);
+    });
+    const splitField = () => page.eval(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+      return { value: field?.value ?? null, caret: field?.selectionStart ?? null, focused: document.activeElement === field };
+    });
+    assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
+      "the split pane's field holds focus with its own caret");
+
+    await page.textClick("continue", ".hv-s7-chip");
+    await page.textClick("explain", ".hv-s7-chip");
+    // The docked pane's own bar is still closed: its draft is read by opening it after the fact.
+    await page.textClick("Prompt bar");
+    await page.until(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      return !!panes[0].querySelector('textarea[aria-label="Prompt or command"]');
+    }, "the docked pane's composer opens", 6000);
+    const drafts = () => page.eval(() => {
+      const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
+      const field = (pane) => pane.querySelector('textarea[aria-label="Prompt or command"]');
+      return { docked: field(panes[0])?.value ?? null, split: field(panes[1])?.value ?? null };
+    });
+    assert.deepEqual(await drafts(), { docked: "continue explain", split: "abcdef" },
+      "the chips appended to the docked pane's draft; the split pane's draft never changed");
+    assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
+      "and the split pane's caret is where its reader left it, not moved by the chip");
+    assert.equal(sends(tui), 0, "no chip sent anything");
+    assert.deepEqual(writesTo([tui, hc]), [], "the split page wrote nothing to a backend");
+    assert.deepEqual(page.err(), []);
+    await page.close();
+    bridge.close();
+  }
+
+  console.log(`Firefox ${browser.ver}: S7a chat shell — chips insert (0 sends), no mic without Web Speech, peek is a read, manifests from the fixture, no outcome without a status, a split view's other composer is untouched`);
 } finally {
   await browser?.close();
 }

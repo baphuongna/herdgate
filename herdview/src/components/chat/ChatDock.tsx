@@ -17,7 +17,7 @@ import { Button } from "@confluence/components/button/index";
 import type { Drafts } from "@/components/terminal/shared";
 import type { Terminal, TerminalMeta } from "@/lib/model.ts";
 import { useSession } from "@/lib/client/session.ts";
-import { caretAfterInsert, insertIntoDraft, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
+import { caretAfterInsert, dockedComposerField, insertIntoDraft, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
 import { CommandOutcome } from "./CommandOutcome";
 import { QuickReplies } from "./QuickReplies";
 import { Dictation } from "./Dictation";
@@ -47,9 +47,12 @@ export function ChatDock({ terminal, meta, drafts }: {
   /**
    * Insert into the draft *at the caret* when the composer's field has it, and at the end otherwise.
    * The value is written back through the shared map, so the composer's own field re-renders with it.
+   * The field is the docked pane's own (`dockedComposerField`), so a split view never reads or moves
+   * the caret of the *other* pane's composer — the first one a document-wide query would find when
+   * this pane's bar is closed.
    */
   const insert = (text: string): void => {
-    const field = document.querySelector<HTMLTextAreaElement>(".hv-terminal-composer textarea");
+    const field = dockedComposerField(dock.current);
     const selection = field && document.activeElement === field && typeof field.selectionStart === "number"
       ? { start: field.selectionStart, end: field.selectionEnd ?? field.selectionStart }
       : undefined;
