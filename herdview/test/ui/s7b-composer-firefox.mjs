@@ -360,6 +360,26 @@ try {
     bridge.close();
   }
 
+  // ================= (d-reach): the wizard is reachable from the header's creation dialog =========
+  {
+    const { tui, hc, bridge, page } = await open(browser, "act", { hcDocked: true });
+    step("F26: the header's New terminal dialog opens the agent wizard, and it shows the hc command");
+    await page.textClick("Herdview menu");
+    await page.textClick("New terminal or workspace…", '[role="menuitem"]');
+    await page.until(() => !!document.querySelector("dialog[open]"), "the creation dialog opens", 6000);
+    await page.textClick("Agent…");
+    await page.until((sel) => !!document.querySelector(sel), "the wizard opens from the header", 8000, '[data-testid="s7b-new-session"]');
+    const shown = await page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", '[data-testid="s7b-new-session-command"]');
+    assert.match(shown, /terminal\.run/, shown);
+    assert.match(shown, /"cwd":"\/home\/fixture\/project"/, "the pane's own cwd is the default folder");
+    await page.textClick("Huỷ");
+    await page.textClick("Cancel");
+    assert.deepEqual(rpcWrites([hc, tui]), [], "opening the wizard and cancelling wrote nothing");
+    assert.deepEqual(page.err(), []);
+    await page.close();
+    bridge.close();
+  }
+
   console.log(`Firefox ${browser.ver}: S7b composer — one measured terminal.put per file (a >180 KiB file refused with its size and no append), @ reads one line after a $HOME check, templates from hc's own list, the wizard's argv shown and run, the agent_session pointer with no invented transcript, and a read connection that writes nothing`);
 } finally {
   await browser?.close();
