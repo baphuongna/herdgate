@@ -23,6 +23,7 @@ import { QuickReplies } from "./QuickReplies";
 import { Dictation } from "./Dictation";
 import { AgentManifestsButton } from "./AgentManifests";
 import { PeekButton } from "./TerminalPeek";
+import { AdvancedRow } from "./CommandMenu";
 import "@/styles/s7.css";
 
 export function ChatDock({ terminal, meta, drafts }: {
@@ -102,6 +103,8 @@ export function ChatDock({ terminal, meta, drafts }: {
           <Eye className="size-3" aria-hidden="true" /> pane reports {outcomeWordOf(terminal.status?.state)}
         </span>
       </div>
+
+      <AdvancedRow terminal={terminal} meta={meta} drafts={drafts} insert={insert} setDraft={setDraft} dock={dock} />
     </section>
   );
 }
