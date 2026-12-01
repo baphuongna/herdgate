@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Bot, Inbox, Terminal as TerminalIcon } from "lucide-react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
+import { ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
@@ -10,20 +10,19 @@ import type { buildRoster } from "@/lib/client/roster";
 import {
   advanceClock, clockTotals, emptyClock, groupByState, indicatorGlyph, indicatorStyleOf,
   INDICATOR_STYLES, sinceOf, stateWord,
-  type Clock, type ClockState, type IndicatorStyle,
+  type Clock, type IndicatorStyle,
 } from "@/lib/client/agent-clock";
 import { advanceAlerts, chime, dismissAlert, emptyAlerts, parseAlertKinds, shownAlerts, unlockSound, type AlertKind } from "@/lib/client/alerts";
 import { isUnread, markSeenCall, markUnreadCall, receiptFresh, type SeenTarget } from "@/lib/client/seen";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
-import { AlertChips, SeenControls, SessionStats, TimeBadge } from "@/components/agents/s4-bits";
+import { useT } from "@/lib/i18n";
+import { AlertChips, SessionStats, TimeBadge } from "@/components/agents/s4-bits";
 import "@/styles/s4.css";
 
-const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
-  blocked: { label: "Waiting", tone: "warning" },
-  working: { label: "Working", tone: "info" },
-  idle: { label: "Idle", tone: "neutral" },
-  done: { label: "Done", tone: "success" },
-};
+/** The row's word for its state; `waiting` is drawn as a glyph *and* a word (never colour alone). */
+const STATE_WORD: Record<string, string> = { blocked: "waiting", working: "working", idle: "idle", done: "done" };
+/** Marks for the herdr-core machine states; the word beside it always stays. */
+const MACHINE_GLYPH: Record<string, string> = { connected: "\u25CF", connecting: "\u25D0", needs_login: "\u26BF", unreachable: "\u00D7" };
 
 /** Per-device preferences this view owns. `s5.muted` is S5's write, read here so the slices share no file. */
 const PREF = { dismissed: "s4.dismissed", kinds: "s4.alertKinds", sound: "s4.sound", mode: "s4.mode", indicators: "s4.indicators" } as const;
@@ -62,7 +61,13 @@ function dismissalKey(terminal: Terminal): string {
   return `${terminal.key}|${terminal.status?.state ?? "none"}|${terminal.status?.msg ?? ""}`;
 }
 
-export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<typeof buildRoster>; onOpenTerminal: (key: string) => void }) {
+export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench }: {
+  roster: ReturnType<typeof buildRoster>;
+  onOpenTerminal: (key: string) => void;
+  /** The empty state's one action: the Workbench is where a pane is chosen. */
+  onOpenWorkbench: () => void;
+}) {
+  const { t } = useT();
   const state = useSession();
   const { terminals, metaByKey, status, inventory, snapshotAt, notices, hello } = state;
   const { groups, waitingKeys, openableKeys, recheckingKeys } = roster;
@@ -77,6 +82,7 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   const indicators = indicatorStyleOf(indicatorPref);
   const [busy, setBusy] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<Record<string, SeenReceipt>>({});
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const muted = usePref<string[]>("s5.muted", [])[0];
   const played = useRef<string | null>(null);
@@ -162,13 +168,31 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   }, [sound, confirmed, visibleAlerts]);
 
   const now = Date.now();
-  const rows = (panes: Terminal[], canOpen = true) => panes.map((terminal) => (
+  const row = (terminal: Terminal, canOpen: boolean, onHandled?: () => void) => (
     <PaneRow key={terminal.key} terminal={terminal} meta={metaByKey[terminal.key]}
       since={sinceOf(clock, terminal.key, now)} canAct={canAct} busy={busy === terminal.key}
       onOpen={canOpen ? () => onOpenTerminal(terminal.key) : undefined} rechecking={recheckingKeys.has(terminal.key)}
-      indicators={indicators}
+      indicators={indicators} onHandled={onHandled}
+      expanded={expanded === terminal.key} onExpand={() => setExpanded((prev) => (prev === terminal.key ? null : terminal.key))}
       receipt={receipts[terminal.key]} onMarkSeen={() => void markSeen(terminal)} onMarkUnread={() => void markUnread(terminal)} />
-  ));
+  );
+  const rows = (panes: Terminal[], canOpen = true) => panes.map((terminal) => row(terminal, canOpen));
+
+  /** ↑↓ walk the row buttons; Enter opens the focused pane (a click expands it instead). */
+  const onListKeys = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Enter") return;
+    const buttons = [...(event.currentTarget.querySelectorAll<HTMLButtonElement>(".hv-s4-row-open"))];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      buttons[index]?.click();
+      return;
+    }
+    event.preventDefault();
+    const next = event.key === "ArrowDown" ? Math.min(index + 1, buttons.length - 1) : Math.max(index - 1, 0);
+    buttons[next]?.focus();
+  };
 
   const markSeen = async (terminal: Terminal): Promise<void> => {
     const receipt = receipts[terminal.key];
@@ -201,13 +225,21 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   const rechecking = Object.values(inventory).includes("revalidating");
   const incomplete = Object.values(inventory).some((value) => value !== "current" && value !== "unavailable" && value !== "revalidating") ||
     groups.some((group) => group.reachability === "Offline");
-  const summary = status !== "online" ? "Connect to check which panes are waiting."
+  // §3.8: no confirmed snapshot yet is the loading state — five skeleton rows, never a claim that
+  // "nothing is waiting" before the host has said anything.
+  const loading = !confirmed;
+  // §3.8: a connection that is down — or re-dialling after a drop — is the error state. Nothing
+  // below is a current claim, and "Check again" is the one thing this view can offer.
+  const showError = status === "offline" || status === "reconnecting";
+  // The status line only says what the list cannot: a caveat about this snapshot. When the view is
+  // empty, loading or down, its own one line already says it (§3.8: one line, one action).
+  const summary = showError || loading || !confirmed ? null
     : incomplete ? "Some sources are not current. Only confirmed waiting panes are shown here."
     : !Object.values(inventory).includes("current") ? "No inventory is available from this connection."
     : rechecking && recheckingKeys.size > 0 ? "Re-checking the host's latest snapshot; these panes were waiting a moment ago."
     : rechecking && waitingKeys.size > 0 ? "Re-checking one source; the waiting panes below are confirmed by the other."
     : rechecking ? "Re-checking the host's latest snapshot."
-    : waitingKeys.size === 0 ? "No waiting panes in the latest snapshot."
+    : waitingKeys.size === 0 ? null
     : "Check the pane’s output before replying. Use pane text or keys, not a new agent prompt.";
 
   // F03: the inbox is the waiting rows, longest wait first, minus what this device already handled.
@@ -215,39 +247,49 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
   const inboxAll = [...waitingKeys].map((key) => terminals.find((terminal) => terminal.key === key)).filter((terminal): terminal is Terminal => terminal !== undefined);
   const inbox = inboxAll.filter((terminal) => !handled.has(dismissalKey(terminal)))
     .sort((a, b) => (clock.rows[a.key]?.since ?? now) - (clock.rows[b.key]?.since ?? now));
-  // A mark for a wait that has ended (or a row that is gone) is not kept: the list does not grow forever.
+  // A mark for a wait that has ended (or a row that is gone) is never kept: the list does not grow forever.
   useEffect(() => {
     const live = new Set(inboxAll.map(dismissalKey));
     const kept = dismissed.filter((key) => live.has(key));
     if (kept.length !== dismissed.length) setDismissed(kept);
   }, [dismissed, inboxAll, setDismissed]);
   const unstableAlerts = !confirmed && alerts.alerts.length === 0;
+  const stateGroups = groupByState(clock, now, current.map((terminal) => terminal.key));
 
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Agents">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-3 sm:p-5" data-tick={tick}>
-        <div className="flex flex-wrap items-center gap-2">
+    <section className="hv-s4" aria-label="Agents">
+      <div className="hv-s4-inner" data-tick={tick}>
+        <div className="hv-s4-bar">
           <div className="hv-s4-inbox-mode" role="group" aria-label="Agents view mode">
             <button type="button" aria-pressed={mode !== "inbox"} onClick={() => setMode("states")}>List</button>
             <button type="button" aria-pressed={mode === "inbox"} onClick={() => setMode("inbox")}>Inbox</button>
           </div>
-          {/* F01: herdr's two indicator sets, or the plain mark Ovis calls classic; the words stay. */}
-          <div className="hv-s4-indicators" role="group" aria-label="Status indicators">
-            {INDICATOR_STYLES.map((style) => (
-              <button key={style} type="button" aria-pressed={indicators === style}
-                aria-label={`Status indicators: ${style}`} onClick={() => setIndicatorPref(style)}>
-                <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph("working", style) || "•"}</span> {style}
-              </button>
-            ))}
-          </div>
-          <label className="flex items-center gap-1.5 text-xs text-(--aui-muted)">
-            <input type="checkbox" checked={sound} onChange={(event) => {
-              if (event.target.checked) void unlockSound();
-              setSound(event.target.checked);
-            }} />
-            Chime on new alerts
-          </label>
-          {sound && <span className="text-xs text-(--aui-muted)">{availableSound() ? "Plays while this tab is open." : "The browser will not play audio until you interact with the page."}</span>}
+          {!!waitingKeys.size && <Badge tone="warning">{waitingKeys.size}</Badge>}
+          {/* Everything that is not the waiting list itself stays behind one control: the list is the view. */}
+          <details className="hv-s4-settings">
+            <summary aria-label="Agents options">
+              <SlidersHorizontal size={13} aria-hidden="true" /> Options
+            </summary>
+            <div className="hv-s4-settings-body">
+              {/* F01: herdr's two indicator sets, or the plain mark Ovis calls classic; the words stay. */}
+              <div className="hv-s4-indicators" role="group" aria-label="Status indicators">
+                {INDICATOR_STYLES.map((style) => (
+                  <button key={style} type="button" aria-pressed={indicators === style}
+                    aria-label={`Status indicators: ${style}`} onClick={() => setIndicatorPref(style)}>
+                    <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph("working", style) || "\u2022"}</span> {style}
+                  </button>
+                ))}
+              </div>
+              <label className="hv-s4-check">
+                <input type="checkbox" checked={sound} onChange={(event) => {
+                  if (event.target.checked) void unlockSound();
+                  setSound(event.target.checked);
+                }} />
+                Chime on new alerts
+              </label>
+              {sound && <span className="hv-s4-note">{availableSound() ? "Plays while this tab is open." : "The browser will not play audio until you interact with the page."}</span>}
+            </div>
+          </details>
         </div>
 
         {!unstableAlerts && (
@@ -256,86 +298,113 @@ export function AgentsView({ roster, onOpenTerminal }: { roster: ReturnType<type
             onToggleKind={(kind: AlertKind) => setKinds(chosen.includes(kind) ? chosen.filter((item) => item !== kind) : parseAlertKinds([...chosen, kind]))} />
         )}
 
-        <section aria-labelledby="hv-needs-you">
-          <div className="flex items-center gap-2">
-            <h1 id="hv-needs-you" className="text-lg font-semibold">{mode === "inbox" ? "Inbox" : "Needs you"}</h1>
-            {!!waitingKeys.size && <Badge tone="warning">{waitingKeys.size}</Badge>}
-          </div>
-          <p role="status" className="mt-1 mb-3 text-sm text-(--aui-muted)">{summary}</p>
-          {mode === "inbox" ? (
+        <section aria-labelledby="hv-needs-you" className="hv-s4-block">
+          <h1 id="hv-needs-you" className="hv-s4-h1">{mode === "inbox" ? "Inbox" : t("agentsTitle")}</h1>
+          {summary && <p role="status" className="hv-s4-note">{summary}</p>}
+          {showError ? (
+            <p className="hv-s4-error" data-tone="danger">
+              {status === "reconnecting" ? "Reconnecting: nothing below is a current claim." : "The connection is down. Nothing below is a current claim."}
+              <button type="button" className="hv-s4-link" onClick={() => void session.refresh()}>{t("machines.checkAgain")}</button>
+            </p>
+          ) : loading ? <SkeletonRows /> : mode === "inbox" ? (
             <>
-              <p className="mb-2 text-xs text-(--aui-muted)">
-                Waiting panes only, the longest wait first. “Handled” hides a wait on this device until its status changes.
-              </p>
-              {inbox.length > 0 ? <ul className="space-y-2">{inbox.map((terminal) => (
-                <PaneRow key={terminal.key} terminal={terminal} meta={metaByKey[terminal.key]}
-                  since={sinceOf(clock, terminal.key, now)} canAct={canAct} busy={busy === terminal.key}
-                  onOpen={openableKeys.has(terminal.key) ? () => onOpenTerminal(terminal.key) : undefined}
-                  rechecking={recheckingKeys.has(terminal.key)}
-                  indicators={indicators}
-                  onHandled={() => setDismissed([...new Set([...dismissed, dismissalKey(terminal)])])}
-                  receipt={receipts[terminal.key]} onMarkSeen={() => void markSeen(terminal)} onMarkUnread={() => void markUnread(terminal)} />
-              ))}</ul> : (
-                <p className="text-sm text-(--aui-muted)">
-                  {waitingKeys.size === 0 ? "Nothing is waiting right now." : "Every waiting pane is marked handled on this device. They come back when their status changes."}
-                </p>
-              )}
+              <p className="hv-s4-note">Waiting panes only, the longest wait first. “Handled” hides a wait on this device until its status changes.</p>
+              {inbox.length > 0 ? <ul className="hv-s4-list" onKeyDown={onListKeys}>{inbox.map((terminal) => row(terminal, openableKeys.has(terminal.key), () => setDismissed([...new Set([...dismissed, dismissalKey(terminal)])])))}</ul>
+                : <EmptyLine text={waitingKeys.size === 0 ? t("agents.empty") : "Every waiting pane is marked handled on this device. They come back when their status changes."} onOpenWorkbench={onOpenWorkbench} />}
             </>
           ) : (
             <>
               {groups.map((group) => {
                 const waiting = group.terminals.filter((terminal) => waitingKeys.has(terminal.key));
                 return waiting.length > 0 && (
-                  <div key={group.key} className="mb-3" role="group" aria-label={`${group.label} · ${group.source}`}>
-                    <h2 className="mb-1 wrap-anywhere text-sm font-medium">{group.label} <span className="text-xs text-(--aui-muted)">· {group.source}</span></h2>
-                    <ul className="space-y-2">{rows(waiting)}</ul>
+                  <div key={group.key} className="hv-s4-source" role="group" aria-label={`${group.label}, ${group.source}`}>
+                    <h2 className="hv-s4-h2">{group.label} <Parts text={group.source} className="hv-s4-muted" /></h2>
+                    <ul className="hv-s4-list" onKeyDown={onListKeys}>{rows(waiting)}</ul>
                   </div>
                 );
               })}
               {groups.map((group) => {
                 const pending = group.terminals.filter((terminal) => recheckingKeys.has(terminal.key));
                 return pending.length > 0 && (
-                  <div key={`${group.key}:rechecking`} className="mb-3" role="group" aria-label={`Re-checking · ${group.label}`}>
-                    <h2 className="mb-1 wrap-anywhere text-sm font-medium">{group.label} <span className="text-xs text-(--aui-muted)">· {group.source} · re-checking</span></h2>
-                    <ul className="space-y-2">{rows(pending, false)}</ul>
+                  <div key={`${group.key}:rechecking`} className="hv-s4-source" role="group" aria-label={`Re-checking, ${group.label}`}>
+                    <h2 className="hv-s4-h2">{group.label} <Parts text={group.source} className="hv-s4-muted" /> <span className="hv-s4-muted">re-checking</span></h2>
+                    <ul className="hv-s4-list" onKeyDown={onListKeys}>{rows(pending, false)}</ul>
                   </div>
                 );
               })}
+              {/* One line and one action only when the list itself has nothing to draw. */}
+              {inbox.length === 0 && recheckingKeys.size === 0 && current.length === 0 && (
+                <EmptyLine text={t("agents.empty")} onOpenWorkbench={onOpenWorkbench} />
+              )}
             </>
           )}
         </section>
 
-        <section aria-labelledby="hv-machines">
-          <h2 id="hv-machines" className="text-base font-semibold">Machines</h2>
-          <p className="mt-1 mb-3 text-sm text-(--aui-muted)">Read-only inventory from the connected host, not a network scan.</p>
-          {groups.length > 0 ? <ul className="grid gap-2 sm:grid-cols-2">{groups.map((group) => {
+        {/* The inventory Agents reads is the Machines view's own subject (§2.7): here it is one
+            line that says how much there is and how much of it is confirmed, opened on demand. */}
+        <section aria-labelledby="hv-machines" className="hv-s4-block">
+          <h2 id="hv-machines" className="hv-s4-h2">{t("machinesTitle")}</h2>
+          <details className="hv-s4-machines-fold">
+            <summary aria-label="Machine inventory">
+              {groups.filter((group) => group.reachability === "Online").length} online
+              {groups.some((group) => group.reachability === "Unverified") ? `, ${groups.filter((group) => group.reachability === "Unverified").length} ${t("unverified").toLowerCase()}` : ""}
+            </summary>
+            <ul className="hv-s4-hosts">
+          {groups.map((group) => {
             const freshness = inventory[group.backend];
             // While re-checking, every row is simply the last reported one; nothing is "unavailable" yet.
             const cached = freshness === "revalidating" ? [] : group.terminals.filter((terminal) => !openableKeys.has(terminal.key));
             return (
-              <li key={group.key} className="min-w-0 rounded-(--aui-radius) border border-(--aui-border) bg-(--hv-rail) p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="wrap-anywhere text-sm font-semibold">{group.label}</h3>
-                  <Badge size="sm" tone={group.reachability === "Online" ? "success" : "neutral"}>{group.reachability}</Badge>
-                  {freshness === "stale" && <Badge size="sm" tone="warning">Not current</Badge>}
-                  {freshness === "pending" && <Badge size="sm">Syncing</Badge>}
-                  {freshness === "revalidating" && <Badge size="sm">Re-checking</Badge>}
-                </div>
-                <p className="mt-1 wrap-anywhere text-xs text-(--aui-muted)">{group.source} · {group.terminals.length} {freshness === "current" ? "reported" : freshness === "revalidating" ? "last reported" : "cached"} panes</p>
-                {cached.length > 0 && <details className="mt-2 text-sm"><summary className="cursor-pointer">Unavailable panes · {cached.length}</summary><ul className="mt-2 space-y-2">{rows(cached, false)}</ul></details>}
+              <li key={group.key} className="hv-s4-host" data-reachability={group.reachability}>
+                <span className="hv-s4-host-name">{group.label}</span>
+                {/* Trust is a word, and "Unverified" is what an unconfirmed inventory may claim. */}
+                <span className="hv-s4-host-state" data-reachability={group.reachability}>
+                  <span aria-hidden="true">{group.reachability === "Online" ? "\u25CF" : group.reachability === "Offline" ? "\u00D7" : "?"}</span>{" "}
+                  {group.reachability === "Unverified" ? t("unverified") : group.reachability}
+                </span>
+                <Parts text={group.source} className="hv-s4-muted" />
+                <span className="hv-s4-muted">{group.terminals.length} {freshness === "current" ? "reported" : freshness === "revalidating" ? "last reported" : "cached"} panes</span>
+                {freshness === "stale" && <Badge size="sm" tone="warning">{t("agents.notCurrent")}</Badge>}
+                {freshness === "pending" && <Badge size="sm">Syncing</Badge>}
+                {freshness === "revalidating" && <Badge size="sm">Re-checking</Badge>}
+                {cached.length > 0 && (
+                  <details className="hv-s4-host-more">
+                    <summary>{cached.length} unavailable</summary>
+                    <ul className="hv-s4-list" onKeyDown={onListKeys}>{rows(cached, false)}</ul>
+                  </details>
+                )}
               </li>
             );
-          })}</ul> : <p className="text-sm text-(--aui-muted)">No machine or session inventory yet.</p>}
+          })}
+            </ul>
+            {groups.length === 0 && <EmptyLine text="No machine or session inventory yet." onOpenWorkbench={onOpenWorkbench} />}
+          </details>
         </section>
 
-        {groupByState(clock, now, current.map((terminal) => terminal.key)).map((group) => (
-          <section key={group.state} aria-label={`${group.label} · ${group.keys.length}`} className="hv-s4-group">
-            <h2 className="mb-2 text-sm font-semibold text-(--aui-muted)">
-              <StateMark state={group.state} style={indicators} /> {group.label} · {group.keys.length}
-            </h2>
-            <ul className="space-y-2">{rows(group.keys.map((key) => current.find((terminal) => terminal.key === key)!))}</ul>
-          </section>
-        ))}
+        {/* The whole roster by state (F01) is the second question, not the first: it folds to one
+            line and expands into the same one-line rows. §2.7's one-line list is the waiting list. */}
+        {stateGroups.length > 0 && (
+          <details className="hv-s4-roster">
+            <summary>
+              All panes <span className="hv-s4-count">{current.length}</span>
+              <span className="hv-s4-roster-states">
+                {stateGroups.map((group) => (
+                  <span key={group.state} className="hv-s4-muted">
+                    <span aria-hidden="true">{indicatorGlyph(group.state, indicators)}</span> {group.label} {group.keys.length}
+                  </span>
+                ))}
+              </span>
+            </summary>
+            {stateGroups.map((group) => (
+              <section key={group.state} aria-label={`${group.label}, ${group.keys.length}`} className="hv-s4-group">
+                <h2 className="hv-s4-h2">
+                  <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph(group.state, indicators)}</span> {group.label} <span className="hv-s4-count">{group.keys.length}</span>
+                </h2>
+                <ul className="hv-s4-list" onKeyDown={onListKeys}>{rows(group.keys.map((key) => current.find((terminal) => terminal.key === key)!))}</ul>
+              </section>
+            ))}
+          </details>
+        )}
 
         {current.length > 0 && <SessionStats totals={clockTotals(clock)} rows={current.length} />}
       </div>
@@ -348,53 +417,110 @@ function availableSound(): boolean {
     || typeof (globalThis as { webkitAudioContext?: unknown }).webkitAudioContext !== "undefined";
 }
 
-/** The state's mark, so a group's rows read the same in every indicator set (F01: the word stays). */
-function StateMark({ state, style }: { state: ClockState; style: IndicatorStyle }) {
-  return <span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph(state, style)}</span>;
+/** A model string joined with ` · `, drawn with a hairline between its parts (G63: never the glyph). */
+function Parts({ text, className }: { text: string; className?: string }) {
+  return (
+    <span className={className ? `${className} hv-s4-parts` : "hv-s4-parts"}>
+      {text.split(" · ").filter(Boolean).map((part, index) => <span key={`${index}:${part}`}>{part}</span>)}
+    </span>
+  );
 }
 
-function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = false, onHandled, receipt, onMarkSeen, onMarkUnread, indicators = "classic" }: {
+/** §3.8: five 28 px rows while the first snapshot is on its way — never a made-up row. */
+function SkeletonRows() {
+  const { t } = useT();
+  return (
+    <ul className="hv-s4-list hv-s4-skeleton" aria-busy="true" aria-label={t("agents.loading")}>
+      {[0, 1, 2, 3, 4].map((index) => <li key={index} className="hv-s4-row" />)}
+    </ul>
+  );
+}
+
+/** §3.8: one line and one action, never a card of advice. */
+function EmptyLine({ text, onOpenWorkbench }: { text: string; onOpenWorkbench: () => void }) {
+  const { t } = useT();
+  return (
+    <p className="hv-s4-empty">
+      <span>{text}</span>
+      <button type="button" className="hv-s4-link" onClick={onOpenWorkbench}>{t("openWorkbench")}</button>
+    </p>
+  );
+}
+
+/**
+ * One pane, one line (§2.7): state glyph · name (bold) · workspace (muted) · backend (muted) · state
+ * word · key (mono, right) · Open. The row button is the whole line and expands the details; "Open" is
+ * the one write-side action and is offered only for a pane the latest snapshot still confirms.
+ */
+function PaneRow({ terminal, meta, since, canAct, busy, onOpen, rechecking = false, expanded, onExpand, onHandled, receipt, onMarkSeen, onMarkUnread, indicators = "classic" }: {
   terminal: Terminal; meta?: TerminalMeta; since: number | null; canAct: boolean; busy: boolean;
-  onOpen?: () => void; rechecking?: boolean; onHandled?: () => void;
+  onOpen?: () => void; rechecking?: boolean;
+  expanded: boolean; onExpand: () => void;
+  /** Inbox only: hide this wait on this device until its status changes. */
+  onHandled?: () => void;
   receipt?: SeenReceipt;
   onMarkSeen: () => void; onMarkUnread: () => void;
   indicators?: IndicatorStyle;
 }) {
+  const { t } = useT();
   const title = displayTitle(terminal, meta);
-  const state = onOpen || rechecking ? STATUS[terminal.status?.state ?? ""] : undefined;
-  const waiting = state?.label === "Waiting";
-  const agent = meta?.agentName ?? terminal.status?.app;
+  const state = onOpen || rechecking ? STATE_WORD[terminal.status?.state ?? ""] : undefined;
+  const waiting = terminal.status?.state === "blocked" && !!onOpen;
   const turn = receipt?.turn ?? null;
   const unread = isUnread(turn, receipt?.labels ?? {});
+  const workspace = meta?.workspaceLabel ?? terminal.workspaceId ?? terminal.machine;
+  const word = state ?? (rechecking ? "re-checking" : "");
   return (
-    <li className={`flex items-start gap-2.5 rounded-(--aui-radius) border p-2.5 sm:p-3 ${waiting ? "border-(--aui-warning)/35 bg-(--aui-warning-soft)" : "border-(--aui-border) bg-(--hv-rail)"}`}>
-      {state || agent ? <Bot size={16} className="mt-0.5 shrink-0 text-(--aui-primary)" aria-hidden="true" /> : <TerminalIcon size={16} className="mt-0.5 shrink-0 text-(--aui-muted)" aria-hidden="true" />}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="wrap-anywhere text-sm font-semibold">{title}</h3>
-          {state && <Badge size="sm" tone={state.tone}><span className="hv-s4-mark" aria-hidden="true">{indicatorGlyph(terminal.status?.state, indicators)}</span>{state.label}</Badge>}
-          {rechecking && <Badge size="sm">Re-checking</Badge>}
-          {terminal.status?.state && <TimeBadge since={since} label={stateWord(terminal.status.state)} />}
+    <li className="hv-s4-row" data-waiting={waiting || undefined} data-state={terminal.status?.state ?? "none"} data-expanded={expanded || undefined}>
+      <div className="hv-s4-row-line">
+        <button type="button" className="hv-s4-row-open" aria-expanded={expanded}
+          aria-label={t("agents.row", { pane: title, workspace: workspace ?? "no workspace", state: word || "unknown" })}
+          onClick={onExpand}>
+          <span className="hv-s4-glyph" aria-hidden="true">{indicatorGlyph(terminal.status?.state, indicators) || "\u2022"}</span>
+          {/* The word, not only the mark: a waiting row says "waiting" (§2.7, G40-adjacent). */}
+          <span className="hv-s4-name">{title}</span>
+          {workspace && <span className="hv-s4-ws">{workspace}</span>}
+          <span className="hv-s4-backend">{terminal.backend}</span>
+          {word && <span className="hv-s4-word" data-state={terminal.status?.state ?? undefined}>{word}</span>}
+          {rechecking && <span className="hv-s4-word" data-state="unknown">re-checking</span>}
+          <TimeBadge since={since} label={stateWord(terminal.status?.state)} />
           {unread && <span className="hv-s4-unread" role="img" aria-label="Unread turn" title="A turn ended after the last look" />}
+          <span className="hv-s4-key">{terminal.id}</span>
+          <ChevronRight size={13} className="hv-s4-chevron" aria-hidden="true" />
+        </button>
+        {onOpen
+          ? <Button variant={waiting ? "primary" : "secondary"} size="sm" className="hv-s4-open" aria-label={t("agents.open", { pane: title })} onClick={onOpen}>Open</Button>
+          : <span className="hv-s4-open" data-disabled="true" title="This pane is not confirmed by a current snapshot yet.">Open</span>}
+      </div>
+      {expanded && (
+        <div className="hv-s4-detail">
+          {terminal.status?.msg && <p className="hv-s4-note">{terminal.status.msg}</p>}
+          <dl className="hv-s4-facts">
+            <div><dt>Agent</dt><dd>{meta?.agentName ?? terminal.status?.app ?? "none reported"}</dd></div>
+            <div><dt>Workspace</dt><dd>{meta?.workspaceLabel ?? terminal.workspaceId ?? "not reported"}</dd></div>
+            <div><dt>Tab</dt><dd>{meta?.tabLabel ?? terminal.tabId ?? "not reported"}</dd></div>
+            <div><dt>Session</dt><dd>{meta?.agentSessionSource ?? "not reported"}</dd></div>
+            <div><dt>Path</dt><dd>{meta?.foregroundCwd ?? terminal.cwd ?? "not reported"}</dd></div>
+            <div><dt>Key</dt><dd>{terminal.key}</dd></div>
+            <div><dt>Turn</dt><dd>{turn === null ? "not read" : String(turn)}</dd></div>
+            {meta?.cols && meta?.rows ? <div><dt>Size</dt><dd>{meta.cols} × {meta.rows}</dd></div> : null}
+            {typeof meta?.scrollOffset === "number" ? <div><dt>Scroll</dt><dd>{meta.scrollOffset === 0 ? "at the bottom" : `${meta.scrollOffset} rows up`}</dd></div> : null}
+          </dl>
+          {onHandled && (
+            <span className="hv-s4-seen">
+              <Button variant="ghost" size="sm" className="hv-s4-seen-btn" aria-label={`Mark handled: ${title}`} onClick={onHandled}>Handled</Button>
+            </span>
+          )}
+          {terminal.backend === "hc" && canAct && (
+            <span className="hv-s4-seen">
+              <Button variant="ghost" size="sm" className="hv-s4-seen-btn" disabled={busy} onClick={onMarkSeen}
+                aria-label={turn === null ? "Mark seen" : `Mark seen at turn ${turn}`}>Seen</Button>
+              <Button variant="ghost" size="sm" className="hv-s4-seen-btn" disabled={busy} onClick={onMarkUnread}
+                aria-label="Mark unread">Unread</Button>
+            </span>
+          )}
         </div>
-        <p className="mt-0.5 wrap-anywhere text-xs text-(--aui-muted)">
-          {[meta?.workspaceLabel ?? terminal.workspaceId ?? terminal.machine, agent, terminal.backend, terminal.id].filter(Boolean).join(" · ")}
-        </p>
-        {onOpen && (terminal.status?.msg || waiting) && (
-          <p className="mt-1.5 wrap-anywhere text-xs text-(--aui-ink)">{terminal.status?.msg || "The backend reports this pane is waiting. Open it to inspect the request."}</p>
-        )}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {onOpen && <Button variant={waiting ? "primary" : "secondary"} size="sm" className="min-h-10 shrink-0" icon={<ArrowUpRight size={14} aria-hidden="true" />} aria-label={`Open pane: ${title}`} onClick={onOpen}>
-          Open pane
-        </Button>}
-        {onHandled && <Button variant="ghost" size="sm" className="min-h-8" icon={<Inbox size={13} aria-hidden="true" />} aria-label={`Mark handled: ${title}`} onClick={onHandled}>Handled</Button>}
-        {terminal.backend === "hc" && canAct && (
-          <SeenControls unread={unread} turn={turn} busy={busy}
-            onMarkSeen={onMarkSeen}
-            onMarkUnread={onMarkUnread} />
-        )}
-      </div>
+      )}
     </li>
   );
 }
