@@ -11,10 +11,15 @@ import type { AdapterPayload } from "../src/lib/protocol/hv.ts";
 import { decodeBase64 } from "../src/lib/protocol/hv.ts";
 import type { Scope } from "../src/lib/protocol/envelope.ts";
 
+/** A fixed window, for *negative* assertions ("nothing may arrive within N ms"); never to wait for a state. */
 export const wait = (ms: number): Promise<void> => sleep(ms);
 
-/** Polls `check` until it holds, failing the test after `ms`. */
-export async function until(check: () => boolean, ms = 500): Promise<void> {
+/**
+ * Polls `check` until it holds, failing the test after `ms`. The default is 6 s because most callers
+ * wait on a round-trip (click → bridge → fake backend → client → DOM) that can exceed half a second
+ * under load (`workbench-firefox.mjs` flaked 1/5 at 500 ms); a passing check still returns at once.
+ */
+export async function until(check: () => boolean, ms = 6000): Promise<void> {
   const end = Date.now() + ms;
   for (;;) {
     if (check()) return;
