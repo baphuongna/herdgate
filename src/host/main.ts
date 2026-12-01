@@ -85,6 +85,8 @@ const adapterWithSsh: AgentAdapter = {
     adapter.onDevices(devices);
   },
   onPairAsk: (ask: PairAsk) => adapter.onPairAsk(ask),
+  // A gate that names its stream budget: the bridge paces inside it (LEGACY_SSH_LIMITS until then).
+  onCloudHello: (hello) => { if (sshBridge.setLimits(hello.limits?.ssh)) log(`ssh: stream budget ${sshBridge.limits.msgPerS}/s (${sshBridge.limits.msgBurst} burst)`); },
 };
 
 const agent = new HerdGateAgent({

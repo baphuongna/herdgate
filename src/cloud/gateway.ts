@@ -25,10 +25,13 @@ import {
   encode,
   HELLO_TIMEOUT_MS,
   isScope,
+  isSshFrame,
   MAX_FRAME_BYTES,
   PAIR_ANSWER_MS,
   RATE_BURST,
   RATE_MSG_PER_S,
+  type SshStreamLimits,
+  SSH_STREAM_LIMITS,
   type DeviceView,
   type Envelope,
 } from "../protocol/index.ts";
@@ -110,6 +113,9 @@ export interface CloudConfig {
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
+  /** The budget for bridged stream frames on an agent socket (SSH_STREAM_LIMITS); a partial
+   *  override for small hosts and for tests, filled in field by field. */
+  sshStreamLimits?: Partial<SshStreamLimits>;
   /** The refusal log's budget: `lines` per `windowMs`, then one summary line for the rest.
    *  The counters in overview.gate.health are never cut. Default 60 lines per 10 s. */
   logBudget?: { lines: number; windowMs: number };
@@ -143,6 +149,7 @@ const EVENT_RING = 300;
 
 export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const events = new EventRing(EVENT_RING);
+  const streamLimits: SshStreamLimits = { ...SSH_STREAM_LIMITS, ...cfg.sshStreamLimits };
   const startedAt = Date.now();
   const log = (line: string): void => {
     cfg.log?.(line);
@@ -545,16 +552,17 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     ws.once("close", () => clearInterval(iv));
   };
 
-  /** Token bucket: returns false when over the rate (the caller closes 1008). */
+  /** Token bucket: returns false when over the rate (the caller closes 1008). `cost` is 1 for a
+   * message or the frame's bytes for a stream budget. */
   const bucket = (perSec = RATE_MSG_PER_S, burst = RATE_BURST) => {
     let tokens = burst;
     let last = Date.now();
-    return (): boolean => {
+    return (cost = 1): boolean => {
       const now = Date.now();
       tokens = Math.min(burst, tokens + ((now - last) / 1000) * perSec);
       last = now;
-      if (tokens < 1) return false;
-      tokens -= 1;
+      if (tokens < cost) return false;
+      tokens -= cost;
       return true;
     };
   };
@@ -582,6 +590,10 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     let done = false;
     let openedAt = 0;
     const take = bucket();
+    // Bridged stream frames (`ssh.*`) are budgeted by bytes and by a generous message count
+    // (SSH_STREAM_LIMITS), not one message each out of the small control budget above.
+    const takeStream = bucket(streamLimits.msgPerS, streamLimits.msgBurst);
+    const takeStreamBytes = bucket(streamLimits.bytesPerS, streamLimits.burstBytes);
     const helloTimer = setTimeout(() => {
       if (!done) {
         refuse("agent", ip, "hello timeout", "timeout");
@@ -594,13 +606,19 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
       if (isBinary) return ws.close(1003, "text only");
-      // Size is enforced by `maxPayload` on the server; decode still guards shape.
-      if (conn && !take()) {
-        refuse("agent", ip, "rate", "rate");
-        return ws.close(1008, "rate");
-      }
-      const m = decode(String(data));
+      // Size is enforced by `maxPayload` on the server; decode still guards shape. The budget is
+      // chosen per message (a stream frame is not a reply), so the envelope is read first: a bad
+      // one closes the socket on the spot, and an over-budget one costs one parse.
+      const text = String(data);
+      const m = decode(text);
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
+      if (conn) {
+        const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(Buffer.byteLength(text))) : !take();
+        if (over) {
+          refuse("agent", ip, "rate", "rate");
+          return ws.close(1008, "rate");
+        }
+      }
 
       if (!conn) {
         if (m.t !== "hello" || typeof m.roomToken !== "string") {
@@ -634,7 +652,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (parsed) state.setRoomHostInfo(room.id, parsed);
         }
         log(`agent ${room.id} (${room.name}) connected`);
-        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false });
+        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits } });
         pushPresence(room.id, true);
         return;
       }

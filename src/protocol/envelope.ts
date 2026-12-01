@@ -21,6 +21,45 @@ export const HELLO_TIMEOUT_MS = 10_000;
 export const RATE_MSG_PER_S = 60;
 export const RATE_BURST = 120;
 
+/**
+ * Bridged stream frames — a `frame` whose `payload.op` is `ssh.*`: the bytes of `herdr --remote`,
+ * herdr-core and the Mobile adapter riding one agent socket — are budgeted by what they cost, not
+ * one token each: a 64 KiB chunk of an image is not a `view` reply. Counted on the agent leg by
+ * bytes (sustained and burst) on top of a generous message ceiling, so a stream of tiny frames is
+ * still bounded. The gate names them in its agent `hello` (`limits.ssh`); a publisher paces itself
+ * inside them. Before this, one 10 MiB image was ~160 "messages" in a third of a second and the
+ * gate closed the whole publisher with 1008 `rate` (2026-12-01).
+ */
+export const RATE_SSH_MSG_PER_S = 600;
+export const RATE_SSH_BURST = 1200;
+export const RATE_SSH_BYTES_PER_S = 16 * 1024 * 1024;
+export const RATE_SSH_BURST_BYTES = 64 * 1024 * 1024;
+
+/** The four numbers of a stream budget, as the gate sends and a publisher applies them. */
+export interface SshStreamLimits {
+  msgPerS: number;
+  msgBurst: number;
+  bytesPerS: number;
+  burstBytes: number;
+}
+
+/** What the gate enforces on an agent socket, and tells the publisher in `hello`. */
+export const SSH_STREAM_LIMITS: Readonly<SshStreamLimits> = Object.freeze({
+  msgPerS: RATE_SSH_MSG_PER_S,
+  msgBurst: RATE_SSH_BURST,
+  bytesPerS: RATE_SSH_BYTES_PER_S,
+  burstBytes: RATE_SSH_BURST_BYTES,
+});
+
+/** A `frame` carrying a bridged stream op (`ssh.*`) — the frames `SSH_STREAM_LIMITS` is for. */
+export function isSshFrame(msg: Envelope): boolean {
+  if (msg.t !== "frame") return false;
+  const payload = msg.payload;
+  if (typeof payload !== "object" || payload === null) return false;
+  const op = (payload as { op?: unknown }).op;
+  return typeof op === "string" && op.startsWith("ssh.");
+}
+
 /** An agent pairing code lives this long (device-flow). */
 export const AGENT_CODE_TTL_MS = 10 * 60_000;
 
