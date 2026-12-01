@@ -12,6 +12,11 @@
  *   is a live socket and a cached frame would be a lie about session state.
  * - A replacement worker waits until the page says "reload" (`hv-skip-waiting`), so a deploy does
  *   not reload the tab under someone's fingers.
+ * - A fetch handler never rejects: a rejected `respondWith` is the page's "a ServiceWorker
+ *   intercepted the request and encountered an unexpected error", and a lazy chunk asked for at
+ *   boot can race install/activate. Every cache step is best-effort — no cache yet, a handle the
+ *   activate sweep has deleted, a full quota — and the network response is the answer whenever the
+ *   cache cannot help (FIX-SW1).
  *
  * Not registered in the remote-operator build: `server/operator.ts` serves the app under
  * `default-src 'none'; script-src 'self'` with `private, no-store`, and a shell cache there would
@@ -62,11 +67,15 @@ async function openShell() {
   return cache;
 }
 
-/** The cache to read: this worker's own, else the newest shell cache on disk, else a new one. */
+/** The cache to read: this worker's own, else the newest shell cache on disk, else none — never a
+ * new one. A fetch that arrives before install has opened anything must go straight to the network:
+ * opening the `unversioned` fallback here would plant a cache install's activate sweep then deletes
+ * under a handler that still holds the handle (FIX-SW1). */
 async function shell() {
   if (current) return current;
   const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX)).sort();
-  currentName = names[names.length - 1] ?? PREFIX + FALLBACK_VERSION;
+  if (names.length === 0) return null;
+  currentName = names[names.length - 1];
   current = await caches.open(currentName);
   return current;
 }
@@ -91,6 +100,9 @@ self.addEventListener("activate", (event) => {
     for (const name of await caches.keys()) {
       if (name.startsWith(PREFIX) && name !== currentName) await caches.delete(name);
     }
+    // The sweep (or a replacement worker's sweep) may have removed the cache `current` still points
+    // at: drop the dead handle so the next fetch re-resolves instead of failing on a deleted cache.
+    if (current && currentName && !(await caches.keys()).includes(currentName)) current = null;
     await self.clients.claim();
   })());
 });
@@ -103,14 +115,28 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(request.mode === "navigate" ? navigation(request) : asset(request, url));
 });
 
-/** Cache first — the names are content-hashed, so a hit is always the right bytes. */
+/** Cache first — the names are content-hashed, so a hit is always the right bytes. Every cache
+ * step is best-effort: with no cache, a handle the sweep has deleted, or a full quota, the network
+ * response is the answer, and a `put` failure never throws a response the network already
+ * delivered (FIX-SW1). */
 async function asset(request, url) {
-  const cache = await shell();
-  const hit = await cache.match(url.pathname);
-  if (hit) return hit;
+  let cache = null;
+  try {
+    cache = await shell();
+    const hit = cache ? await cache.match(url.pathname) : null;
+    if (hit) return hit;
+  } catch {
+    cache = null; // no usable cache: the network answers
+  }
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === "basic") await cache.put(url.pathname, response.clone());
+    if (cache && response.ok && response.type === "basic") {
+      try {
+        await cache.put(url.pathname, response.clone());
+      } catch {
+        /* a full quota or a swept handle: the response itself is still good */
+      }
+    }
     return response;
   } catch {
     return new Response("", { status: 504, statusText: "offline" });
@@ -118,13 +144,26 @@ async function asset(request, url) {
 }
 
 async function navigation(request) {
-  const cache = await shell();
+  let cache = null;
+  try {
+    cache = await shell();
+  } catch {
+    cache = null; // the network and the error page answer without a cache
+  }
+  const cached = async (url) => {
+    if (!cache) return null;
+    try {
+      return await cache.match(url);
+    } catch {
+      return null;
+    }
+  };
   try {
     const response = await fetch(request);
     if (response.ok) return response;
-    return (await cache.match("/index.html")) ?? (await cache.match(OFFLINE_URL)) ?? response;
+    return (await cached("/index.html")) ?? (await cached(OFFLINE_URL)) ?? response;
   } catch {
-    return (await cache.match("/index.html")) ?? (await cache.match(OFFLINE_URL)) ??
+    return (await cached("/index.html")) ?? (await cached(OFFLINE_URL)) ??
       new Response("<!doctype html><title>Offline</title>", { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
   }
 }

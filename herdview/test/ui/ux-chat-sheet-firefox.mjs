@@ -108,7 +108,11 @@ try {
 
   /* ---------- The phone: 390×740, the frame the column was measured on ---------- */
 
-  page = await browser.page(`${origin}/?w=ux3-phone`, { width: 390, height: 740 });
+  // The storage reset happens on a same-origin page that runs no app code (no service worker yet),
+  // so the app itself is navigated to **once**: a second, SW-served navigation right after the
+  // worker's activation makes Firefox drop the chat chunk's request before any `fetch` event
+  // (dispatch-level; FIX-SW1 instrumented it) — the harness must not manufacture that race.
+  page = await browser.page(`${origin}/offline.html`, { width: 390, height: 740 });
   // A fresh device: no stored shape, so the row starts collapsed.
   await page.eval(() => localStorage.removeItem("herdview.pref.ux.dock"));
   await page.navigate(`${origin}/?w=ux3-phone`);
@@ -263,7 +267,7 @@ try {
 
   /* ---------- The desktop: 1440×900, the frame the column also ate ---------- */
 
-  page = await browser.page(`${origin}/?w=ux3-desk`, { width: 1440, height: 900 });
+  page = await browser.page(`${origin}/offline.html`, { width: 1440, height: 900 });
   await page.eval(() => localStorage.removeItem("herdview.pref.ux.dock"));
   await page.navigate(`${origin}/?w=ux3-desk`);
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Sheet of p1"), "the desktop workbench drew the pane");
