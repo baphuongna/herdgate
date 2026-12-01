@@ -24,7 +24,7 @@ const fill = (p, selector, text) => p.eval((selector, text) => {
   Object.getOwnPropertyDescriptor(input.constructor.prototype, "value").set.call(input, text);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }, selector, text);
-const input = 'textarea[aria-label="Prompt or command"]';
+const input = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const menu = (p, trigger, label) => p.textClick(trigger).then(() => p.textClick(label, '[role="menuitem"]'));
 try {
   await once(bridge.server, "listening");

@@ -28,17 +28,18 @@ const { server } = bridge;
 server.listen(0, "127.0.0.1");
 let browser;
 const actions = () => tui.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt$/.test(method));
-const enter = (p, rest = {}) => p.eval((rest) => document.querySelector("main textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), rest);
-const draft = (p, text) => p.eval((text) => {
-  const input = document.querySelector('textarea[aria-label="Prompt or command"]');
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
+const enter = (p, rest = {}) => p.eval((field, rest) => document.querySelector(field).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), FIELD, rest);
+const draft = (p, text) => p.eval((field, text) => {
+  const input = document.querySelector(field);
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, text);
   input.dispatchEvent(new Event("input", { bubbles: true }));
-}, text);
+}, FIELD, text);
 const sendDisabled = (p) => p.eval(() => [...document.querySelectorAll("main button")].find((b) => b.textContent.trim() === "Send").disabled);
 try {
   await once(server, "listening");
   browser = await firefox();
-  const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 640 });
+  const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 740 });
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
   await p.textClick("Needs you 1");
   // UX7 (§2.7): the Agents heading and the row's Open label are the slice's own copy now.
@@ -52,6 +53,7 @@ try {
   await enter(p, { ctrlKey: true });
   await wait(100);
   assert.deepEqual(actions(), []);
+  await p.click(".hv-composer-controls summary");
   await p.textClick("Shell Text", '[role="radio"]');
   assert.equal(await sendDisabled(p), false);
   await enter(p, { isComposing: true, ctrlKey: true });
@@ -61,7 +63,7 @@ try {
   await until(() => actions().length === 1, 6000);
   assert.deepEqual(actions()[0].params, { pane_id: "p", text: "Trả lời thử", keys: ["Enter"] });
   assert.equal(actions()[0].method, "pane.send_input");
-  await p.until(() => document.querySelector("main textarea").value === "", "draft cleared after success");
+  await p.until((field) => document.querySelector(field)?.value === "", "draft cleared after success", 6000, FIELD);
   await p.textClick("Esc");
   await until(() => actions().length === 2, 6000);
   assert.equal(actions()[1].method, "pane.send_keys");
@@ -72,7 +74,7 @@ try {
     await p.click('button[aria-label="Explorer options"]');
     await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh backends"), "the Explorer options menu", 4000);
     await p.textClick("Refresh backends", '[role="menuitem"]');
-    await p.until((blocked) => document.querySelector("main").textContent.includes("Agent waiting ·") === blocked, next, 5000, next === "blocked");
+    await p.until((blocked) => !!document.querySelector('[data-testid="decision-card"]') === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");
   assert.equal(await sendDisabled(p), true, "reply mode resets when the agent becomes blocked again");

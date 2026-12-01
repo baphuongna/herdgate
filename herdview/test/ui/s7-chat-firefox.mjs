@@ -115,7 +115,7 @@ async function open(browser, scope, focusedPaneId) {
   const bridge = createBridge({ core: new HerdviewCore({ backends: [hc, tui] }), dist, vendor: dist, scope, loopback: true, token: null });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
-  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 900 });
+  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("output of"), "the pane's mirror", 10_000, ".hv-tui-terminal");
   await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the chat dock's collapsed row is mounted", 6000);
   return { tui, hc, bridge, page };
@@ -144,9 +144,11 @@ try {
     step("quick reply inserts into the draft, never sends");
     assert.equal(sends(tui), 0, "nothing was sent before the interaction");
     await page.textClick("Prompt bar");
-    await page.until(() => [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
+    await page.until(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
     await openDock(page);
-    const draft = () => page.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? null);
+    assert.equal(await page.eval(() => document.querySelectorAll('textarea[aria-label^="Write to "]').length), 1,
+      "the open sheet adds no composer");
+    const draft = () => page.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? null);
     assert.equal(await draft(), "");
     await page.textClick("continue", ".hv-s7-chip");
     assert.equal(await draft(), "continue", "the chip inserted its text into the composer's draft");
@@ -256,6 +258,7 @@ try {
     assert.match(await page.eval((sel) => document.querySelector(sel)?.innerText ?? "", '[data-testid="s7-outcome-empty"]'), /No status yet/,
       "the dock says so instead of guessing");
 
+    await closeDock(page);
     await startClosed(page);
     step("a read connection still fills the draft, and Send stays blocked");
     await page.textClick("Prompt bar");
@@ -265,8 +268,8 @@ try {
     await openDock(page);
     await page.textClick("continue", ".hv-s7-chip");
     // The dock wrote the draft: the composer now shows it, read-only, and Send is still refused.
-    await page.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the draft reaches the composer", 6000);
-    assert.equal(await page.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? null), "continue",
+    await page.until(() => !!document.querySelector('textarea[aria-label^="Write to "]'), "the draft reaches the composer", 6000);
+    assert.equal(await page.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? null), "continue",
       "the chip inserted into the same draft the composer shows, on a read connection");
     const sendState = await page.eval(() => {
       const send = [...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "Send");
@@ -313,12 +316,12 @@ try {
     });
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      return !!panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+      return !!panes[1].querySelector('textarea[aria-label^="Write to "]');
     }, "the split pane's composer opens", 6000);
     // A draft, focus and a caret inside A's field: the exact state the buggy query used to borrow.
     await page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+      const field = panes[1].querySelector('textarea[aria-label^="Write to "]');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "abcdef");
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.focus();
@@ -326,7 +329,7 @@ try {
     });
     const splitField = () => page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
+      const field = panes[1].querySelector('textarea[aria-label^="Write to "]');
       return { value: field?.value ?? null, caret: field?.selectionStart ?? null, focused: document.activeElement === field };
     });
     assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
@@ -344,11 +347,11 @@ try {
     await page.textClick("Prompt bar");
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      return !!panes[0].querySelector('textarea[aria-label="Prompt or command"]');
+      return !!panes[0].querySelector('textarea[aria-label^="Write to "]');
     }, "the docked pane's composer opens", 6000);
     const drafts = () => page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = (pane) => pane.querySelector('textarea[aria-label="Prompt or command"]');
+      const field = (pane) => pane.querySelector('textarea[aria-label^="Write to "]');
       return { docked: field(panes[0])?.value ?? null, split: field(panes[1])?.value ?? null };
     });
     assert.deepEqual(await drafts(), { docked: "continue explain", split: "abcdef" },

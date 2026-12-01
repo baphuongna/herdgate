@@ -2,7 +2,7 @@
  * UX3 (spec §2.5): the chat shell has two shapes, never a column under the pane.
  *
  * 1. A **collapsed row 28 px** at the bottom of the pane: a status chip (the pane's own reported
- *    state), the nearest quick-reply chip, a glyph and a ⌘J hint. That is the *whole* dock while it
+ *    state), an Open session action, a glyph and a ⌘J hint. That is the *whole* dock while it
  *    is closed, so the terminal keeps the space the old column ate (measured: the phone's scroll
  *    region was ~102 px with the dock open; it is the sheet that pays for the rest).
  * 2. A **sheet** the row opens: a native `<dialog>` + `showModal()` — the top layer, an inert page
@@ -15,7 +15,7 @@
  * The draft handoff is unchanged from S7a: a quick reply (F19) and a dictation result (F34) are
  * insertions into the draft the composer sends, never a send of their own; `read` still observes and
  * `act` is still what attach/run need. The dock sits beside its pane inside the terminal panel, and
- * `dockedComposerField(dock.current)` is still how a split view's other composer is left alone.
+ * the sheet only reads the textarea belonging to its pane.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronUp, X } from "lucide-react";
@@ -26,11 +26,12 @@ import { useT } from "@/lib/i18n";
 import { getPref, setPref } from "@/lib/client/prefs.ts";
 import { useSession } from "@/lib/client/session.ts";
 import { speechRecognitionConstructor } from "@/lib/client/speech.ts";
-import { caretAfterInsert, dockedComposerField, insertIntoDraft, knownState, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
+import { caretAfterInsert, insertIntoDraft, knownState, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
 import type { Drafts } from "@/components/terminal/shared";
 import type { Terminal, TerminalMeta } from "@/lib/model.ts";
 import { CommandOutcome } from "./CommandOutcome";
-import { useQuickReplies, QuickReplies } from "./QuickReplies";
+import { OPEN_SESSION_EVENT, type OpenPaneSession } from "./DecisionCard";
+import { QuickReplies } from "./QuickReplies";
 import { Dictation } from "./Dictation";
 import { AgentManifestsButton } from "./AgentManifests";
 import { PeekButton } from "./TerminalPeek";
@@ -51,6 +52,11 @@ export function readDockShape(): "collapsed" | "open" {
 /** How far the grabber must be pulled before the sheet takes it as a dismissal (px). */
 const GRAB_DISMISS_PX = 88;
 
+function paneField(dock: HTMLElement | null, key: string): HTMLTextAreaElement | null {
+  const composers = dock?.parentElement?.querySelectorAll<HTMLElement>("[data-composer-pane]");
+  return [...(composers ?? [])].find((el) => el.dataset.composerPane === key)?.querySelector("textarea") ?? null;
+}
+
 export function ChatDock({ terminal, meta, drafts }: {
   terminal: Terminal;
   meta?: TerminalMeta;
@@ -60,29 +66,41 @@ export function ChatDock({ terminal, meta, drafts }: {
   const { t } = useT();
   const scope = hello?.scope ?? null;
   const key = terminal.key;
-  const draft = drafts.values.get(key) ?? "";
   const [preview, setPreview] = useState("");
   const dock = useRef<HTMLElement>(null);
   const row = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const sheetId = useId();
   // A pane switch starts a clean preview; the draft itself belongs to the pane and stays.
   useEffect(() => setPreview(""), [key]);
   const [open, setOpen] = useState(readDockShape);
-  const replies = useQuickReplies()[0];
 
   const setDockOpen = (next: boolean): void => {
     setOpen(next ? "open" : "collapsed");
     setPref(DOCK_SHAPE_PREF, next ? "open" : "collapsed");
   };
-  /** Every close path ends here: the row is the control that opened it, so it takes the focus back. */
   const closeSheet = (): void => {
+    // The page is inert until the native dialog closes.
+    dock.current?.querySelector("dialog")?.close();
     setDockOpen(false);
-    row.current?.focus({ preventScroll: true });
+    const trigger = opener.current?.isConnected ? opener.current : row.current;
+    trigger?.focus({ preventScroll: true });
+    opener.current = null;
   };
-  const openSheet = (): void => {
-    row.current?.focus({ preventScroll: true });
+  const openSheet = (trigger = row.current): void => {
+    opener.current = trigger;
+    trigger?.focus({ preventScroll: true });
     setDockOpen(true);
   };
+  useEffect(() => {
+    const panel = dock.current?.parentElement;
+    const onOpen = (event: Event): void => {
+      const { key: pane, opener: trigger } = (event as CustomEvent<OpenPaneSession>).detail;
+      if (pane === key) openSheet(trigger);
+    };
+    panel?.addEventListener(OPEN_SESSION_EVENT, onOpen);
+    return () => panel?.removeEventListener(OPEN_SESSION_EVENT, onOpen);
+  }, [key]);
 
   /**
    * `⌘J`/`⌃J` toggles the sheet (spec §2.5): never stolen from the terminal's own keys, never fired
@@ -114,17 +132,18 @@ export function ChatDock({ terminal, meta, drafts }: {
   /**
    * Insert into the draft *at the caret* when the composer's field has it, and at the end otherwise.
    * The value is written back through the shared map, so the composer's own field re-renders with it.
-   * The field is the docked pane's own (`dockedComposerField`), so a split view never reads or moves
+   * The field is the docked pane's own, so a split view never reads or moves
    * the caret of the *other* pane's composer — the first one a document-wide query would find when
    * this pane's bar is closed.
    */
   const insert = (text: string): void => {
-    const field = dockedComposerField(dock.current);
+    const field = paneField(dock.current, key);
     const selection = field && document.activeElement === field && typeof field.selectionStart === "number"
       ? { start: field.selectionStart, end: field.selectionEnd ?? field.selectionStart }
       : undefined;
-    setDraft(insertIntoDraft(drafts.values.get(key) ?? "", text, selection));
-    const caret = caretAfterInsert(drafts.values.get(key) ?? "", text, selection);
+    const before = drafts.values.get(key) ?? "";
+    setDraft(insertIntoDraft(before, text, selection));
+    const caret = caretAfterInsert(before, text, selection);
     if (field && document.activeElement === field) {
       queueMicrotask(() => {
         try {
@@ -138,10 +157,6 @@ export function ChatDock({ terminal, meta, drafts }: {
 
   const state = knownState(terminal.status?.state ?? null);
   const paneName = meta?.name ?? terminal.label;
-  // The pane is worth a reply chip when it is waiting or a draft exists; otherwise the row says so
-  // in one quiet line (spec §2.5's `empty` state) instead of advertising a reply nothing needs.
-  const answerable = state === "blocked" || draft !== "";
-  const reply = answerable ? replies[0] : undefined;
 
   return (
     <section ref={dock} className="hv-s7-dock" data-testid="s7-dock" aria-label={t("dockTitle", { pane: paneName })}>
@@ -153,15 +168,12 @@ export function ChatDock({ terminal, meta, drafts }: {
         aria-controls={sheetId}
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+J Control+J"
-        title={`${t("dockOpen")} · ⌘J`}
-        onClick={openSheet}
+        title={t("session.open")}
+        onClick={() => openSheet()}
       >
         <span className="hv-s7-collapsed__status" data-state={state ?? "none"}>{outcomeWordOf(terminal.status?.state)}</span>
-        {reply !== undefined ? (
-          <span className="hv-s7-collapsed__reply" title={reply}>{reply}</span>
-        ) : (
-          <span className="hv-s7-collapsed__idle">{t("nothingWaiting")}</span>
-        )}
+        {state === null && <span className="hv-s7-collapsed__idle">{t("nothingWaiting")}</span>}
+        <span className="hv-s7-collapsed__action">{t("session.open")}</span>
         <span className="hv-s7-collapsed__glyph">
           <ChevronUp className="size-3.5" aria-hidden="true" />
         </span>
@@ -371,12 +383,12 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
 
   // The caret a mention is read from is the docked pane's own field, never another pane's: the
   // listener sits on the document because the composer's bar can open after this sheet mounts, and
-  // `dockedComposerField` keeps the read to this pane's field. The read no longer requires the field
+  // `paneField` keeps the read to this pane's field. The read no longer requires the field
   // to hold the focus — the sheet is modal, so the composer behind it is inert while it is open; the
   // field's own `selectionStart` is the caret the person left there, and it is what a mention needs.
   useEffect(() => {
     const read = (): void => {
-      const field = dockedComposerField(dock.current);
+      const field = paneField(dock.current, key);
       setCaret(field ? field.selectionStart : null);
     };
     read();
@@ -388,14 +400,14 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
       document.removeEventListener("click", read, true);
       document.removeEventListener("select", read, true);
     };
-  }, [dock]);
+  }, [dock, key]);
 
   const target: Insertion = {
     insert,
-    field: () => dockedComposerField(dock.current),
+    field: () => paneField(dock.current, key),
     replace: (value: string, next: number): void => {
       setDraft(value);
-      const field = dockedComposerField(dock.current);
+      const field = paneField(dock.current, key);
       queueMicrotask(() => { try { field?.setSelectionRange(next, next); } catch { /* the field is gone */ } });
     },
     draft: () => drafts.values.get(key) ?? "",
@@ -439,7 +451,7 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
         <h3 className="hv-s7-sheet__section-head" id={sessionHead}>Session</h3>
         <div className="hv-s7-row">
           <SessionRefButton terminal={terminal} meta={meta} />
-          <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setWizard(true)}>Phiên mới</Button>
+          <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setWizard(true)}>{t("session.new")}</Button>
         </div>
         <NewSessionDialog open={wizard} onOpenChange={setWizard} />
       </section>

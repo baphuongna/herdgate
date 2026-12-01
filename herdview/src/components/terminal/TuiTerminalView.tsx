@@ -2,7 +2,8 @@
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Bot } from "lucide-react";
+import { ArrowDown } from "lucide-react";
+import { useDecisionInput } from "@/components/chat/DecisionCard";
 import { Button } from "@confluence/components/button/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
@@ -107,7 +108,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   interactiveRef.current = interactive;
   const piLatest = useRef(false);
   piLatest.current = canAct && mode === "viewport" && meta?.agentName?.toLowerCase() === "pi";
-  const blocked = terminal.status?.state === "blocked";
   // B05: the toolbar's Keyboard button opens whatever takes the keys in this device's mode — the
   // mirror in `direct`, the composer's draft when the device types on the input line. Opening the
   // draft also unhides the prompt bar, and the token re-runs the focus once the bar has mounted.
@@ -375,6 +375,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   // The reading toolbar is this pane's state (mode, find, copy, composer) in one entry. Drawn
   // inline above the mirror, it is a child of this view; in a drawn tab layout the entry is
   // published to the tab's band, whose single toolbar serves whichever pane is focused.
+  useDecisionInput(key, mode, mounted, (text) =>
+    queue.current?.enqueue({ kind: "paste", text, submit: true }) ?? Promise.reject(new Error("Terminal input is closed")));
   const toolbarState = useMemo<PaneToolbarState>(() => ({
     key, paneId, terminal, meta, grid: { cols: grid.cols, rows: grid.rows },
     mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct,
@@ -398,13 +400,6 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     <div className={fit && mode === "viewport" ? "hv-fit flex h-full min-h-0 flex-col bg-(--hv-terminal)" : "flex h-full min-h-0 flex-col bg-(--hv-terminal)"}>
       {band === undefined && <PaneToolbar s={toolbarState} a={toolbarActions} />}
 
-      {blocked && !showComposer && (
-        <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--aui-warning-soft) px-3 py-1.5 text-xs text-(--aui-warning)">
-          <Bot className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">Agent waiting — reply in the pane, or use the prompt bar.</span>
-          <Button size="sm" variant="secondary" onClick={() => setShowComposer(true)}>Reply…</Button>
-        </div>
-      )}
       {copyError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{copyError}</p>}
       {error && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">Could not read pane: {error}</p>}
       {inputError && (

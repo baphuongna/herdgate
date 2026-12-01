@@ -17,6 +17,7 @@ import type { Drafts } from "./terminal/shared";
 
 import { XtermView } from "./terminal/XtermView";
 import { TuiTerminalView } from "./terminal/TuiTerminalView";
+import { DecisionInputContext, ViewportDecisionCard, type DecisionInput } from "./chat/DecisionCard";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Columns2, Terminal as TerminalIcon, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
@@ -164,6 +165,8 @@ function SingleTerminalFrame({
   // the operator compares two panes side by side, or this is a phone (one pane per screen).
 
   const showTab = drawnTabOf(terminal, layouts, hasSplit, compact) !== null;
+  const [decisionInput, setInput] = useState<DecisionInput | null>(null);
+  const decisionContext = useMemo(() => ({ pane: terminal.key, setInput }), [terminal.key]);
   const splitChoices: DropdownMenuItem[] = allTerminals
     .filter((t) => t.key !== terminal.key)
     .map((t) => ({
@@ -253,14 +256,20 @@ function SingleTerminalFrame({
         {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
         {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
       </Dialog>
+      {slot === "primary" && decisionInput?.key === terminal.key && decisionInput.mode === "viewport" && (
+        <ViewportDecisionCard terminal={terminal} meta={meta}
+          canAct={canAct && decisionInput.ready && !drafts.pending.has(terminal.key)} send={decisionInput.send} />
+      )}
       <div className="relative min-h-0 flex-1" ref={body}>
-        {showTab && tabLayout ? (
-          <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
-        ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
-          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} />
-        ) : (
-          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
-        )}
+        <DecisionInputContext.Provider value={slot === "primary" ? decisionContext : null}>
+          {showTab && tabLayout ? (
+            <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
+          ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
+            <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} />
+          ) : (
+            <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
+          )}
+        </DecisionInputContext.Provider>
       </div>
     </div>
   );

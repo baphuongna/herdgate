@@ -12,6 +12,7 @@ if (!process.argv[2]) throw new Error("Pass the production build directory.");
 const dist = resolve(process.argv[2]);
 const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
 const input = ".xterm-helper-textarea";
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const viewport = "VIEWPORT_MARKER";
 const history = "HISTORY_MARKER";
 const decoder = new TextDecoder();
@@ -119,12 +120,12 @@ async function typeAndClick(p, value, label) {
 }
 
 async function draft(p, value) {
-  await p.eval((value) => {
-    const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+  await p.eval((selector, value) => {
+    const field = document.querySelector(selector);
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
-  }, value);
-  await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "composer draft", 6000, value);
+  }, FIELD, value);
+  await p.until((field, value) => document.querySelector(field)?.value === value, "composer draft", 6000, FIELD, value);
 }
 
 async function clipboardPaste(p, kind) {
@@ -162,6 +163,7 @@ try {
     console.log("PASS TUI IME: candidate Enter suppressed, then one text and one real Enter (13 and 229)");
 
     await paneAction(p, "Reading and input", "Prompt bar");
+    await p.click(".hv-composer-controls summary");
     let start = actions().length;
     await typeAndClick(p, "abc", "Enter");
     await until(() => actions().length >= start + 2);
@@ -171,13 +173,13 @@ try {
     await typeAndClick(p, "def", "Send");
     await until(() => actions().length >= start + 2);
     assert.deepEqual(actions().slice(start), [text("def"), paste("composer send", ["Enter"])]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "sent draft cleared");
+    await p.until((field) => document.querySelector(field).value === "", "sent draft cleared", 6000, FIELD);
     await draft(p, "composer paste");
     start = actions().length;
     await typeAndClick(p, "ghi", "Paste without Enter");
     await until(() => actions().length >= start + 2);
     assert.deepEqual(actions().slice(start), [text("ghi"), paste("composer paste")]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "pasted draft cleared");
+    await p.until((field) => document.querySelector(field).value === "", "pasted draft cleared", 6000, FIELD);
     const fail = holdText();
     start = actions().length;
     await typeAndClick(p, "bad", "Enter");
@@ -192,8 +194,8 @@ try {
     await typeAndClick(p, "bad", "Send");
     await until(() => actions().length >= start + 1);
     failBeforeDraft();
-    await p.until(() => document.querySelector('.hv-terminal-composer [role="alert"]')?.textContent.includes("dropped 1 queued item"), "composer drop reported");
-    assert.equal(await p.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]').value), "preserve this draft");
+    await p.until(() => [...document.querySelectorAll('.hv-composer-stack [role="alert"]')].some((el) => el.textContent.includes("dropped 1 queued item")), "composer drop reported");
+    assert.equal(await p.eval((field) => document.querySelector(field).value, FIELD), "preserve this draft");
     assert.deepEqual(actions().slice(start), [text("bad")]);
     console.log("PASS TUI queue: quick key, Send and Paste without Enter follow typed text; failure drops Enter and preserves unsent draft");
 
@@ -256,7 +258,7 @@ try {
     await p.until(terminalFocused, "desktop History auto-focus");
     await view(p, "Viewport");
     await p.until(terminalFocused, "desktop Viewport auto-focus");
-    await p.viewport({ width: 390, height: 640 });
+    await p.viewport({ width: 390, height: 740 });
     await p.until(() => document.querySelector(".hv-workbench-shell").hasAttribute("data-compact"), "compact layout");
     await p.eval(() => document.querySelector('[aria-label="Pane actions"]').focus());
     await view(p, "History (600)");
