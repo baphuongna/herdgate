@@ -334,7 +334,9 @@ try {
 
     step("F16: an empty templates.list is stated, not filled with invented roles");
     await page.textClick("Roles");
-    await page.until((sel) => !!document.querySelector(sel), "the empty note is there", 10_000, '[data-testid="s7b-templates-empty"]');
+    // The note is there while the read is in flight ("Reading…"), so wait for the answer itself.
+    await page.until((sel) => (document.querySelector(sel)?.textContent ?? "").includes("không có template nào"),
+      "the empty answer is stated", 10_000, '[data-testid="s7b-templates-empty"]');
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-templates-empty"]'), /không có template nào/);
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s7b-templates"] li').length), 0, "no role rows were invented");
     await page.textClick("Close");
