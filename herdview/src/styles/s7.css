@@ -247,6 +247,7 @@
   }
 
   .hv-s7-row__label {
-    font-size: 10px;
+    /* G75 floor: was 10px (UX1 measured 8 sub-11 leaves on the 390 phone, all these labels) */
+    font-size: var(--hv-text-micro);
   }
 }
