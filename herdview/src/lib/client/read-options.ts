@@ -9,6 +9,7 @@
  */
 
 import { getPref, setPref } from "./prefs.ts";
+import { MAX_FRAME_BYTES } from "../protocol/envelope.ts";
 
 /** A05: a folded grid below this many columns is unreadable; a break there would not help. */
 export const FOLD_MIN_COLS = 20;
@@ -27,16 +28,40 @@ export const HISTORY_MAX_LINES = 5000;
  * (`src/protocol/envelope.ts` MAX_FRAME_BYTES). A history read is bounded below that with room for
  * the envelope and the JSON escaping, so a wide pane's 5000-line answer is asked for in fewer lines
  * rather than dropped by the socket.
+ *
+ * The reserved bytes cover every wrapper the reply travels in (`{"v":1,"t":"frame","payload":…}`
+ * on the local bridge, `…,"device":"device-…"` host→Gate, `…,"seq":…` Gate→browser), the
+ * `{"hv":1,"kind":"rpc.result","id":"rNN","ok":true,"result":{"text":…}}` keys and their JSON
+ * quoting. It is reserved rather than measured because an answer may carry more of its own fields
+ * than `text`; the adapter is the backstop and refuses a reply that would still not fit
+ * (`frame_too_large`), so an unexpected shape is one refused read, never a dropped socket.
  */
-export const HISTORY_FRAME_BUDGET = 200 * 1024;
+export const HISTORY_ENVELOPE_OVERHEAD = 512;
+export const HISTORY_FRAME_BUDGET = MAX_FRAME_BYTES - HISTORY_ENVELOPE_OVERHEAD;
+
+/**
+ * A15: the JSON bytes one row of a `cols`-wide pane can add to the frame's `text`. The budget has
+ * to hold for the row a real pane paints, not just for plain ASCII, so the two terms are the two
+ * worst shapes a row takes and the larger of them is the one counted:
+ *  - a dense repaint: every cell a two-byte character (an accented letter is 2 bytes in one cell, a
+ *    CJK glyph 3 over two, an astral glyph 4 over two) plus its share of a colour change every 16
+ *    cells (one SGR is `ESC` + "[38;5;250m", 16 JSON bytes once `ESC` becomes the six bytes of
+ *    `\u001b`), and the 4 JSON bytes of the `\r\n` separator — `3·cols + 4`;
+ *  - a narrow row, where the repaint's own SGR pair around the text dominates: every second cell a
+ *    CJK glyph plus four SGR sequences and the separator — `1.5·cols + 68`.
+ */
+export function historyPerLineBytes(cols: number): number {
+  const cells = Math.floor(cols) > 0 ? Math.floor(cols) : 0;
+  return Math.max(3 * cells + 4, Math.ceil(1.5 * cells) + 68);
+}
 
 /**
  * A15: the line count to actually ask for: the chosen count, or as many of its lines as a frame can
- * carry at this pane's width (`cols` cells plus the row's line break each).
+ * carry at this pane's width (`historyPerLineBytes` is the worst a row of that width costs in the
+ * frame's JSON, so no offered combination asks for a frame the socket would close on).
  */
 export function historyLinesFor(lines: number, cols: number): number {
-  const perLine = Math.max(8, Math.floor(cols) || 0) + 2;
-  return Math.max(1, Math.min(historyLines(lines), Math.floor(HISTORY_FRAME_BUDGET / perLine)));
+  return Math.max(1, Math.min(historyLines(lines), Math.floor(HISTORY_FRAME_BUDGET / historyPerLineBytes(cols))));
 }
 /** A05: a container narrower than this folds by itself (`auto`); 700 px is a phone held upright. */
 export const FOLD_BELOW_PX = 700;

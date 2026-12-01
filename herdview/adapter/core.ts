@@ -309,7 +309,21 @@ export class HerdviewCore {
     if (sort === "write" && state.scope !== "act") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} needs scope act`, backend: payload.backend } });
     try {
       const result = await backend.rpc(payload.method, payload.params, state.scope);
-      reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: true, result });
+      const ok: Extract<AdapterPayload, { kind: "rpc.result" }> = { hv: HV, kind: "rpc.result", id: payload.id, ok: true, result };
+      // Rule 8: measure the reply as the frame it travels in, on every leg, before any transport
+      // sees it — the gate closes a socket on an oversized frame and the local bridge would pass
+      // one oversized. The three wrappers are bridge→browser, host→Gate (`device`) and Gate→browser
+      // (`seq`, as many digits as a safe sequence number ever needs).
+      const bytes = Math.max(
+        Buffer.byteLength(frame(ok)),
+        Buffer.byteLength(encode({ t: "frame", device: state.device, payload: ok })),
+        Buffer.byteLength(encode({ t: "frame", payload: ok, seq: Number.MAX_SAFE_INTEGER })),
+      );
+      if (bytes > LIMITS.frameBytes) {
+        this.#log(`${state.device} rpc ${payload.backend} ${payload.method} refused: frame_too_large (${bytes} bytes)`);
+        return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "frame_too_large", message: `the ${payload.method} reply would be ${bytes} bytes, over the ${LIMITS.frameBytes}-byte frame limit; ask for less`, backend: payload.backend } });
+      }
+      reply(ok);
     } catch (error) {
       const code = error instanceof AdapterError ? error.code : "backend_error";
       reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code, message: error instanceof Error ? error.message : String(error), backend: payload.backend } });

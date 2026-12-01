@@ -18,9 +18,12 @@ import {
   foldAnsiLines,
   foldColsFor,
   HISTORY_LINES,
+  HISTORY_ENVELOPE_OVERHEAD,
+  HISTORY_FRAME_BUDGET,
   fontStack,
   historyLines,
   historyLinesFor,
+  historyPerLineBytes,
   nextFoldMode,
   oneOf,
   readCursor,
@@ -205,11 +208,35 @@ test("A18: a pinch's size stays on the half-pixel grid inside the offered range"
 });
 
 test("A15: the line count asked for stays inside one frame at the pane's width", () => {
+  // The budget is the frame limit minus the envelope (256 KiB − 512), and one row is counted at the
+  // worst JSON bytes it can cost (historyPerLineBytes), so these caps are what a real pane keeps.
+  const cap = (cols: number): number => Math.floor(HISTORY_FRAME_BUDGET / historyPerLineBytes(cols));
   assert.equal(historyLinesFor(600, 120), 600, "600 lines of a 120-column pane fit");
-  assert.equal(historyLinesFor(2000, 120), Math.floor(200 * 1024 / 122), "2000 lines of 120 columns do not (200 KiB budget)");
+  assert.equal(historyLinesFor(2000, 120), cap(120), "2000 lines of 120 columns do not");
   assert.equal(historyLinesFor(2000, 40), 2000, "the same count fits a narrow pane");
-  assert.equal(historyLinesFor(5000, 200), Math.floor(200 * 1024 / 202), "a wide pane's 5000-line read is capped, not dropped");
+  assert.equal(historyLinesFor(5000, 200), cap(200), "a wide pane's 5000-line read is capped, not dropped");
   assert.equal(historyLinesFor(600, 0), 600, "an unknown width still asks for the chosen count");
-  assert.equal(historyLinesFor(4000, 200), Math.floor(200 * 1024 / 202), "a stale count snaps to 5000 first, then to what the frame carries");
+  assert.equal(historyLinesFor(4000, 200), cap(200), "a stale count snaps to 5000 first, then to what the frame carries");
   assert.ok(historyLinesFor(5000, 300) >= 1, "the cap never asks for zero lines");
+  // The envelope reservation is small against the frame but holds every wrapper of a reply.
+  assert.ok(HISTORY_ENVELOPE_OVERHEAD >= 256 && HISTORY_FRAME_BUDGET > 250 * 1024, "the budget leaves room for the envelope, not a smaller frame");
+});
+
+test("A15: one row is budgeted at the JSON bytes it really costs", () => {
+  const jsonBytes = (row: string): number => Buffer.byteLength(JSON.stringify(row)) - 2; // minus the JSON string's quotes
+  // A plain row, a row with the repaint's SGR pair, a row of multibyte glyphs and a row that is
+  // mostly escape sequences: each must sit inside the model at the width it is read at.
+  for (const cols of [0, 16, 30, 80, 120, 200, 300]) {
+    const rows = [
+      "x".repeat(cols),
+      `\u001b[38;5;250m\u001b[1m${"x".repeat(Math.max(0, cols - 16))}\u001b[0m\u001b[39m`,
+      "漢".repeat(Math.floor(cols / 2)) + (cols % 2 ? "é" : ""),
+    ];
+    for (const row of rows) {
+      assert.ok(jsonBytes(row + "\r\n") <= historyPerLineBytes(cols),
+        `cols=${cols}: ${jsonBytes(row + "\r\n")} JSON bytes > model ${historyPerLineBytes(cols)}`);
+    }
+  }
+  // The model is a bound, not a mirror: a plain row costs less than it is budgeted.
+  assert.ok(historyPerLineBytes(80) > jsonBytes("x".repeat(80) + "\r\n"), "plain rows keep headroom");
 });
