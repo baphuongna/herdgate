@@ -47,6 +47,13 @@ export const HC_WRITE_METHODS = [
   "terminal.send",
   "terminal.keys",
   "machine.exec",
+  // S6c: managing the hc core's own machines over ssh, per the operator decision of 01/12. Writes
+  // at the local bridge (scope `act`); the operator endpoint names them in its own `hc` set, while
+  // `machine.exec` — running programs on those machines — stays refused there (server/operator.ts).
+  "machine.add",
+  "machine.connect",
+  "machine.rename",
+  "machine.rm",
 ] as const;
 export type HcMethod = (typeof HC_READ_METHODS)[number] | (typeof HC_WRITE_METHODS)[number];
 

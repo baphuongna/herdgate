@@ -149,3 +149,14 @@ test("decodeBase64 refuses what is not base64", () => {
   assert.throws(() => decodeBase64("this is not base64!!"));
   assert.throws(() => decodeBase64("###"));
 });
+
+// S6c: managing the hc core's machines is a write at the bridge (scope `act`); `machine.exec`
+// stays a write too and is refused one layer up, at the operator endpoint.
+test("classify makes the machine-management methods hc writes and nothing else", () => {
+  for (const method of ["machine.add", "machine.connect", "machine.rename", "machine.rm"] as const) {
+    assert.equal(classify("hc", method), "write", `${method} changes the core's fleet`);
+    assert.equal(classify("tui", method), "unknown", `${method} does not exist on Herdr`);
+  }
+  assert.equal(classify("hc", "machine.exec"), "write");
+  assert.equal(classify("hc", "machine.list"), "read");
+});

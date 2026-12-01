@@ -121,3 +121,66 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.equal((await closed)[0], 4003);
   await rejected(ws({ origin, cookie }));
 });
+// S6c (operator decision 01/12): managing the core's machines — add, dial, rename, forget — is
+// allowed on the operator endpoint, and every write still rides the `act` hello after a fresh
+// login. The browser asks again before a removal (MachineDialog's second step); `machine.exec`
+// (running programs on those machines) stays refused here, as does `terminal.run --on`.
+test("the operator endpoint answers machine management but never machine.exec", { timeout: 6000 }, async (t) => {
+  const hc = new FakeBackend("hc");
+  const tui = new FakeBackend("tui");
+  const dir = mkdtempSync(join(tmpdir(), "hv-operator-"));
+  mkdirSync(join(dir, "assets"));
+  writeFileSync(join(dir, "index.html"), "<title>Private fixture</title>");
+  writeFileSync(join(dir, "assets/index-abcdefgh.js"), "console.log('fixture');");
+  const operator = createOperator({ core: new HerdviewCore({ backends: [hc, tui] }), dist: dir, origin, password, expiresAt: Date.now() + 60_000 });
+  const clients: WebSocket[] = [];
+  t.after(() => { for (const ws of clients) ws.terminate(); operator.close(); rmSync(dir, { recursive: true, force: true }); });
+  operator.server.listen(0, "127.0.0.1");
+  await once(operator.server, "listening");
+  const url = `127.0.0.1:${(operator.server.address() as AddressInfo).port}`;
+  // The operator only answers its exact origin: the Host header stays the fixture's origin, and
+  // the form POST carries that origin too, the way the first operator test drives it.
+  const headers = { ...forwarded, origin };
+  const http = (path: string, body?: string) => new Promise<{ status: number; cookie?: string }>((resolve, reject) => {
+    const req = request(`http://${url}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...headers, ...(body === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }) } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0] }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+  const login = await http("/__operator/login", new URLSearchParams({ password }).toString());
+  assert.equal(login.status, 303);
+  const cookie = login.cookie!.split(";", 1)[0];
+  const client = new WebSocket(`ws://${url}/ws`, { headers: { ...headers, cookie } });
+  clients.push(client);
+  client.on("error", () => {});
+  await once(client, "open");
+  const send = async (fields: Record<string, unknown>) => {
+    const response = once(client, "message");
+    client.send(encode(fields));
+    const [data] = await response;
+    return decode(String(data))!;
+  };
+  const rpc = (id: string, method: string, params?: object) => send({ t: "frame", payload: { hv: 1, kind: "rpc", id, backend: "hc", method, params } });
+  assert.equal((await send({ t: "hello", scope: "read" })).scope, "act");
+  const seen = (method: string) => hc.rpcCalls.find((call) => call.method === method);
+  assert.deepEqual(await rpc("add", "machine.add", { target: "can@10.0.0.7:2222", name: "vault" }),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "add", ok: true, result: null } }, "machine.add is allowed");
+  assert.deepEqual(seen("machine.add"), { method: "machine.add", scope: "act", params: { target: "can@10.0.0.7:2222", name: "vault" } });
+  for (const [id, method, params] of [
+    ["connect", "machine.connect", { machine: "vault" }],
+    ["rename", "machine.rename", { machine: "vault", new_name: "rohan" }],
+    ["rm", "machine.rm", { machine: "vault" }],
+  ] as const) {
+    assert.deepEqual((await rpc(id, method, params)).payload, { hv: 1, kind: "rpc.result", id, ok: true, result: null }, `${method} is allowed`);
+    assert.deepEqual({ method: hc.rpcCalls.at(-1)?.method, scope: hc.rpcCalls.at(-1)?.scope, params: hc.rpcCalls.at(-1)?.params }, { method, scope: "act", params });
+  }
+  // Running programs on a machine is a different power: it stays refused, before the backend.
+  assert.deepEqual((await rpc("exec", "machine.exec", { argv: ["ls"] })).payload,
+    { hv: 1, kind: "rpc.result", id: "exec", ok: false, error: { backend: "hc", code: "operator_method_denied", message: "This endpoint only allows terminal operations." } });
+  assert.equal(seen("machine.exec"), undefined);
+  assert.deepEqual((await rpc("on", "terminal.run", { line: "ls", on: "vault" })).payload,
+    { hv: 1, kind: "rpc.result", id: "on", ok: false, error: { backend: "hc", code: "operator_method_denied", message: "This endpoint only allows terminal operations." } },
+    "a terminal on a machine is still not the endpoint's business");
+});

@@ -25,7 +25,11 @@ export type WorkbenchOp =
   | "workspace.close"
   | "layout.split_ratio"
   | "worktree.list"
-  | "worktree.create";
+  | "worktree.create"
+  | "machine.add"
+  | "machine.connect"
+  | "machine.rename"
+  | "machine.rm";
 
 interface Gate {
   backend: Backend;
@@ -53,6 +57,12 @@ export const WORKBENCH_OPS: Readonly<Record<WorkbenchOp, Gate>> = {
   "layout.split_ratio": { backend: "tui", method: "layout.set_split_ratio", write: true },
   "worktree.list": { backend: "tui", method: "worktree.list", write: false },
   "worktree.create": { backend: "tui", method: "worktree.create", write: true },
+  // S6c: the hc core's own machine management, on the hc backend only. `machine.exec` is not
+  // offered at all (the operator endpoint refuses it; a shell is a terminal, not a fleet edit).
+  "machine.add": { backend: "hc", method: "machine.add", write: true },
+  "machine.connect": { backend: "hc", method: "machine.connect", write: true },
+  "machine.rename": { backend: "hc", method: "machine.rename", write: true },
+  "machine.rm": { backend: "hc", method: "machine.rm", write: true },
 };
 
 export function backendOnline(host: Host, backend: Backend): boolean {

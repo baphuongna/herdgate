@@ -7,7 +7,13 @@ import { createBridge } from "./bridge.ts";
 
 const COOKIE = "__Host-herdview_operator";
 const METHODS = {
-  hc: new Set(["terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys"]),
+  hc: new Set([
+    "terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys",
+    // S6c (operator decision 01/12): managing the core's machines — add over ssh, dial, rename,
+    // forget. The browser asks again before a removal; `machine.exec` (running programs there)
+    // and `terminal.run --on` stay refused, here and below.
+    "machine.add", "machine.connect", "machine.rename", "machine.rm",
+  ]),
   // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
   tui: new Set([
     "session.snapshot", "pane.read", "pane.layout", "layout.export",

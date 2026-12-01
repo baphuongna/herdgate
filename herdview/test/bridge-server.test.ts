@@ -236,3 +236,43 @@ test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral 
   child.kill("SIGTERM");
   assert.deepEqual(await exited, [0, null]);
 });
+
+// S6c: the machine-management methods are hc writes at the local bridge — an act device's calls
+// reach the backend with their params intact, a read device's are refused before it, and the
+// operator-style method gate has no say here (the local bridge is the host's own `act` surface).
+test("the local bridge routes machine management to herdr-core on an act connection", async (t) => {
+  const hc = new FakeBackend("hc");
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [hc] }), scope: "act" });
+  const ws = connect();
+  await once(ws, "open");
+  assert.deepEqual(await message(ws, { t: "hello" }), { ...hello, backends: [{ backend: "hc", online: true }] });
+  const call = (id: string, method: string, params: Record<string, unknown>) =>
+    message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "hc", id, method, params } });
+  assert.deepEqual(await call("m1", "machine.add", { target: "can@10.0.0.7:2222", temporary: true }),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m1", ok: true, result: null } });
+  assert.deepEqual(hc.rpcCalls.at(-1), { method: "machine.add", scope: "act", params: { target: "can@10.0.0.7:2222", temporary: true } });
+  assert.deepEqual(await call("m2", "machine.rm", { machine: "10.0.0.7" }),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m2", ok: true, result: null } });
+  assert.deepEqual(hc.rpcCalls.at(-1), { method: "machine.rm", scope: "act", params: { machine: "10.0.0.7" } });
+  assert.equal(hc.rpcCalls.some(({ method }) => method === "machine.exec"), false, "nothing here implies machine.exec");
+});
+
+test("on a read connection the bridge refuses machine writes before the core and still lists", async (t) => {
+  const hc = new FakeBackend("hc");
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [hc] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  const readHello = { ...hello, scope: "read", backends: [{ backend: "hc", online: true }] } as typeof hello;
+  assert.deepEqual(await message(ws, { t: "hello" }), readHello);
+  const call = (id: string, method: string, params: Record<string, unknown>) =>
+    message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "hc", id, method, params } });
+  const seen = hc.rpcCalls.length;
+  assert.deepEqual(await call("m1", "machine.add", { target: "vps" }),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m1", ok: false, error: { backend: "hc", code: "act_required", message: "machine.add needs scope act" } } });
+  assert.deepEqual(await call("m2", "machine.rm", { machine: "vps" }),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m2", ok: false, error: { backend: "hc", code: "act_required", message: "machine.rm needs scope act" } } });
+  assert.equal(hc.rpcCalls.length, seen, "a read device's machine writes never reach the core");
+  assert.deepEqual(await call("m3", "machine.list", {}),
+    { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m3", ok: true, result: null } }, "the read still answers");
+  assert.deepEqual(hc.rpcCalls.at(-1), { method: "machine.list", scope: "read", params: {} });
+});

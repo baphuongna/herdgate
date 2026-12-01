@@ -24,6 +24,7 @@ import {
   type WorkspaceSummary,
 } from "../model.ts";
 import { openTransport, type Transport, type TransportHandlers, type TransportStatus } from "./transport.ts";
+import { addMachineParams, machineParams, renameMachineParams } from "./s6-machines-rpc.ts";
 import { paneReadsFor } from "./workbench-reads.ts";
 
 export interface AttachHandlers {
@@ -916,6 +917,44 @@ export class Session {
       await this.rpc("hc", "terminal.kill", { terminal: terminal.id });
     }
     if (generation === this.#generation) await this.#refreshBackend(terminal.backend);
+  }
+
+  // ---- S6c: herdr-core machine management (E06). Each call is a write: it needs scope `act` (the
+  // rpc also re-checks it), never retries, and ends in a refresh so the fleet the view draws is
+  // what hc itself answered — never a local guess. ----
+
+  async addMachine(options: { name?: string; session?: string; target?: string; temporary?: boolean; via?: string } = {}): Promise<unknown> {
+    if (!this.canAct) throw new Error("Adding a machine needs an interactive host connection (act scope).");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "machine.add", addMachineParams(options));
+    if (generation === this.#generation) await this.refresh();
+    return result;
+  }
+
+  /** Dial a machine now instead of at its next retry; the answer carries its line and identity. */
+  async connectMachine(machine: string): Promise<unknown> {
+    if (!this.canAct) throw new Error("Connecting a machine needs an interactive host connection (act scope).");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "machine.connect", machineParams(machine));
+    if (generation === this.#generation) await this.refresh();
+    return result;
+  }
+
+  async renameMachine(machine: string, newName: string): Promise<unknown> {
+    if (!this.canAct) throw new Error("Renaming a machine needs an interactive host connection (act scope).");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "machine.rename", renameMachineParams(machine, newName));
+    if (generation === this.#generation) await this.refresh();
+    return result;
+  }
+
+  /** Forget a machine after the UI asked again; its terminals keep running there. */
+  async removeMachine(machine: string): Promise<unknown> {
+    if (!this.canAct) throw new Error("Removing a machine needs an interactive host connection (act scope).");
+    const generation = this.#generation;
+    const result = await this.rpc("hc", "machine.rm", machineParams(machine));
+    if (generation === this.#generation) await this.refresh();
+    return result;
   }
 
   // ---- S5: workspace, tab and pane arrangement (Herdr TUI only; herdr-core has no such layout) ----
