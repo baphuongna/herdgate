@@ -96,6 +96,23 @@ export function caretAfterInsert(draft: string, text: string, selection?: { star
   return start + lead + insert.length;
 }
 
+// ---- F19/F34: whose composer field a dock's insertion may touch ----
+
+/**
+ * The composer field of the pane a dock belongs to, or null when that pane's bar is closed. The dock
+ * is mounted beside its pane inside the terminal panel, and that pane is the panel's *first* pane
+ * (`TerminalPane` draws the docked pane before any split), so the search stops there instead of
+ * taking the document's first `.hv-terminal-composer`: with two panes drawn, the other pane's
+ * composer — the one a document-wide query finds when the docked pane's bar is closed — must never
+ * be the field a chip reads a caret from or sets one on. `dock` is any node inside that panel (the
+ * dock's own element), the same anchor `TerminalPeek.localScroller` uses for the pane's scroller.
+ */
+export function dockedComposerField(dock: { parentElement: ParentNode | null } | null): HTMLTextAreaElement | null {
+  const panel = dock?.parentElement ?? null;
+  const pane = panel?.querySelector<HTMLElement>("[data-rszc-panel]") ?? null;
+  return pane?.querySelector<HTMLTextAreaElement>(".hv-terminal-composer textarea") ?? null;
+}
+
 /** A stored language tag, or `""` (the browser's own default) when it is not shaped like one. */
 export function readDictationLang(): string {
   const value = getPref<string>(DICTATION_LANG_PREF, "");
