@@ -51,17 +51,12 @@ test/           57 files / 275 tests: relay e2e, plugin ops over the device chan
                 wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
 ```
 
-## Herdgate Web
+## Web clients
 
-`herdgate frontend` serves Herdgate Web, built from the pinned Ovis fork. It
-uses the Herdgate name and icon in the browser and when installed as a PWA.
-The sidebar shows the current host, its workspace tree, and all SSH machines
-saved by the service user's Herdr. Saved machines are listed without connecting
-to them. Gate's paired machines are still managed separately. See
-[DEPLOY.md](DEPLOY.md#the-local-ovis-frontend-herdgates-fork) for configuration.
-Usage vendor access is **off by default**
-(`HERDGATE_FRONTEND_USAGE_VENDORS`): locked, the Usage feature reads no subscription
-sign-in and calls no usage provider, and those routes answer `403 usage_vendors_locked`.
+Gate serves its paired-device PWA from `src/web/`. Herdview (`herdview/`) is a
+separate web client for herdr-core and Herdr TUI; see the
+[Herdview specification](docs/specs/2026-11-30-herdview-frontend.md) for its setup
+and limits. This checkout no longer ships the Ovis fork or `herdgate frontend`.
 
 ## Self-hosted release
 

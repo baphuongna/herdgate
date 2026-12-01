@@ -1,6 +1,6 @@
 # Herdview
 
-A standalone web client in `herdview/`, beside (not built on) `frontend/ovis/`. The same
+A standalone web client in `herdview/`, independent of the retired Ovis fork. The same
 `HerdviewCore` serves herdr-core (`hc`) and Herdr TUI (`tui`) through the local `/ws` bridge or a
 Herdgate Cloud host (`HERDGATE_HOST_ADAPTER=herdview`; `herdr` stays the default).
 See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verification limits.
@@ -8,7 +8,7 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ## Boundaries
 
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
-  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. The 75 Free
+  or `--aui-*` tokens in `src/styles.css`; historical Ovis references are not dependencies. The 75 Free
   Confluence items are searchable and live; extra catalogs are source-only. The 193 Pro entries carry
   no license: their sources were removed from this branch's history on 2026-12-01 and are ignored by
   `.gitignore` (a local-only copy may exist on disk for the dev catalog — never commit or import it;
