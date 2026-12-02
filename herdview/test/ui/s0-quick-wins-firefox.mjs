@@ -348,6 +348,7 @@ try {
           localStorage.setItem("herdview.pref.s8.theme", JSON.stringify(theme));
           localStorage.setItem("herdview.pref.s8.lang", JSON.stringify(lang));
           localStorage.setItem("herdview.pref.s2.fold", JSON.stringify("on")); // force overflow at both widths
+          localStorage.setItem("herdview.pref.s8.guideDone", JSON.stringify(true)); // S3e: the first-run guide must not sit over these measurements
         }, theme, lang);
         await p.navigate(`${origin}/?theme=${theme}&lang=${lang}`);
         await p.until((theme, lang) => document.documentElement.dataset.theme === theme && document.documentElement.lang === lang,

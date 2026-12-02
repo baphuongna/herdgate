@@ -31,6 +31,8 @@ export const PALETTE_KEY = "s8.palette";
 export const EXPLORER_WIDTH_KEY = "s8.explorerWidth";
 /** Written by the Settings page; other pages read it to keep their "first run" hints quiet. */
 export const GUIDE_KEY = "s8.guideDone";
+/** S3e: only stops the Tips panel from opening itself again; closing it anywhere marks it seen. */
+export const TIPS_KEY = "s8.tipsDone";
 
 export const THEME_PREFS: readonly ThemePref[] = ["system", "light", "dark"];
 export const DENSITIES: readonly Density[] = ["compact", "cozy"];

@@ -1,0 +1,251 @@
+// node test/ui/guide-firefox.mjs /absolute/path/to/private-operator-build
+//
+// S3e (§8.10) — the first-run guide, the Tips panel and the Diagnostics report, measured in
+// Firefox against a fake backend on the operator build at 1440×900 and 390×740:
+//  A. the guide opens itself exactly once after the session's first hello (empty pref): the kit
+//     Stepper carries aria-current="step", the two work groups hold the four detected steps, each
+//     step row shows a ✓/○ glyph and its label; Skip and Done both write `s8.guideDone`, so a
+//     reload with the pref stays quiet; closing any other way (Escape) does not write it and the
+//     guide returns on the next load;
+//  B. the header ⋯ offers "Setup guide" and "Tips" (before Diagnostics…); a step's action leaves
+//     the guide and lands somewhere real (Open Settings → the settings layer);
+//  C. Done hands over to the Tips panel once: six tips, each exactly one button; closing the panel
+//     anywhere writes `s8.tipsDone`, which only ever stops that hand-over;
+//  D. Diagnostics' "Copy report" puts a Markdown blob on the clipboard (faked) with version,
+//     backend and expiry, without password/cookie/secret, and toasts "Copied report";
+//  E. on a 390 px frame all three surfaces are the Sheet recipe: the panel is 70dvh ± 2.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { HerdviewCore } from "../../adapter/core.ts";
+import { createBridge } from "../../server/bridge.ts";
+import { FakeBackend } from "../helpers.ts";
+import { firefox } from "./firefox.mjs";
+
+if (!process.argv[2]) throw new Error("Pass a build directory");
+const dist = resolve(process.argv[2]);
+const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
+mkdirSync("/tmp/S3e-guide/shots", { recursive: true });
+const shot = (name) => join("/tmp/S3e-guide/shots", name);
+
+const GUIDE = '[data-testid="s3e-guide"]';
+const TIPS = '[data-testid="s3e-tips"]';
+const DIAG = '[data-testid="s3e-diagnostics"]';
+
+/** Zero panes on purpose: the guide's steps are detected from live state, so an empty app leaves
+ * the "Open a pane" step pending — the Stepper's active step (aria-current="step") exists. */
+const snapshot = () => ({
+  focused_pane_id: null,
+  panes: [],
+  workspaces: [{ workspace_id: "w", label: "S3e fixture" }],
+  tabs: [{ workspace_id: "w", tab_id: "t", label: "Tab one" }],
+  layouts: [{ workspace_id: "w", tab_id: "t", area: { x: 0, y: 0, width: 100, height: 40 }, panes: [] }],
+});
+const tui = new FakeBackend("tui");
+const rpc = tui.rpc.bind(tui);
+tui.rpc = (method, params, scope) => {
+  tui.rpcResult = method === "session.snapshot" ? { snapshot: snapshot() } : {};
+  return rpc(method, params, scope);
+};
+const bridge = createBridge({ core: new HerdviewCore({ backends: [tui] }), dist, vendor, scope: "act", loopback: true, token: null });
+
+/** Opens the header ⋯ menu and returns its visible item labels. */
+const openMenu = async (page) => {
+  await page.click('button[aria-label="Herdview menu"]');
+  await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0), "the ⋯ menu", 4000);
+  return page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].filter((node) => node.getClientRects().length > 0).map((node) => node.textContent.trim()));
+};
+
+/** The session's hello has arrived once "Refresh backends" is enabled again. */
+const helloArrived = async (page) => {
+  await page.click('button[aria-label="Herdview menu"]');
+  await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.textContent.includes("Refresh backends") && node.getAttribute("aria-disabled") !== "true"), "hello", 6000);
+  await page.key("\uE00C");
+  await page.until(() => !document.querySelector('[role="menu"]'), "the menu closed", 4000);
+};
+
+const guideStructure = (page) => page.eval((guide) => {
+  const dialog = document.querySelector(guide);
+  return {
+    openDialogs: document.querySelectorAll("dialog[open]").length,
+    activeStep: !!dialog.querySelector('[aria-current="step"]'),
+    progress: dialog.querySelector('[data-testid="s3e-guide-progress"]')?.textContent,
+    groups: [...dialog.querySelectorAll('[data-testid="s3e-guide-group"]')].map((group) => group.querySelector(".hv-sechead__text")?.textContent),
+    steps: [...dialog.querySelectorAll('[data-testid="s3e-guide-step"]')].map((row) => ({
+      state: row.dataset.state,
+      label: row.textContent.trim().split("\n")[0],
+      glyph: row.querySelector("svg")?.getAttribute("class") ?? null,
+      action: row.querySelector('[data-testid="s3e-guide-action"]')?.textContent.trim() ?? null,
+    })),
+  };
+}, GUIDE);
+
+/** The sheet recipe's panel height, against 70dvh of the frame. */
+const panelHeight = (page, selector) => page.eval((sel) => {
+  const panel = document.querySelector(`${sel} .ui-dlgc__panel`);
+  return Math.round(panel.getBoundingClientRect().height);
+}, selector);
+
+let browser;
+try {
+  await once(bridge.server.listen(0, "127.0.0.1"), "listening");
+  const origin = `http://127.0.0.1:${bridge.server.address().port}`;
+  browser = await firefox();
+
+  /* ---------- Desktop 1440×900: the guide opens itself once after the first hello ---------- */
+
+  const page = await browser.page(`${origin}/?w=s3e-a`, { width: 1440, height: 900 });
+  await page.until((sel) => !!document.querySelector(sel), "the guide opens itself after hello", 8000, GUIDE);
+  const structure = await guideStructure(page);
+  assert.equal(structure.openDialogs, 1, "the auto-opened guide is the one dialog");
+  assert.equal(structure.activeStep, true, "the Stepper's active step says aria-current=step");
+  assert.equal(structure.progress, "3/4", `the detected progress is 3/4 (got ${structure.progress})`);
+  assert.deepEqual(structure.groups, ["Connect", "Work"], "the two work groups");
+  assert.equal(structure.steps.length, 4, "the four detected steps, two per group");
+  for (const step of structure.steps) {
+    assert.ok(step.glyph?.includes("lucide-"), `step ${step.label} carries a glyph`);
+    assert.ok(step.label.length > 0, `step ${step.label} carries its label`);
+  }
+  const byState = (state) => structure.steps.filter((step) => step.state === state);
+  assert.ok(byState("done").every((step) => step.glyph.includes("lucide-check")), "done steps show ✓");
+  assert.ok(byState("pending").every((step) => step.glyph.includes("lucide-circle-dashed")), "pending steps show ○");
+  assert.equal(byState("pending")[0]?.action, "Open Workbench", "a pending step offers one action");
+  assert.equal(byState("done").every((step) => step.action === null), true, "a done step offers no action");
+  await writeFileSync(shot("after-desktop-guide.png"), await page.screenshot());
+
+  // Skip writes the pref; the reload with it stays quiet.
+  await page.click('[data-testid="s3e-guide-skip"]');
+  await page.until((sel) => !document.querySelector(sel), "the guide closed on Skip", 4000, GUIDE);
+  assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s8.guideDone")), "true", "Skip wrote the pref");
+  await page.navigate(`${origin}/?w=s3e-a`);
+  await helloArrived(page);
+  await delay(800);
+  assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, GUIDE), 0, "no auto-open with the pref set");
+
+  // Without the pref the guide comes back (an Escaped guide is not a seen guide).
+  await page.eval(() => localStorage.removeItem("herdview.pref.s8.guideDone"));
+  await page.navigate(`${origin}/?w=s3e-a`);
+  await page.until((sel) => !!document.querySelector(sel), "the guide returns on the next load", 8000, GUIDE);
+  assert.equal((await guideStructure(page)).openDialogs, 1, "still exactly one dialog");
+  await page.key("\uE00C");
+  await page.until((sel) => !document.querySelector(sel), "Escape closes the guide", 4000, GUIDE);
+  assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s8.guideDone")), null, "Escape writes no pref");
+  await delay(1200);
+  assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, GUIDE), 0, "and it does not reopen on its own");
+
+  // A step's action leaves the guide and lands somewhere real (the Workbench view).
+  await page.textClick("Agents", '[aria-label="Primary view"] button');
+  await page.until(() => document.querySelector('[aria-label="Primary view"] [aria-checked="true"]')?.textContent === "Agents", "Agents selected", 4000);
+  await openMenu(page);
+  await page.textClick("Setup guide", '[role="menuitem"]');
+  await page.until((sel) => !!document.querySelector(sel), "the guide reopens from ⋯", 4000, GUIDE);
+  const labels = await page.eval(() => [...document.querySelectorAll('[data-testid="s3e-guide-action"]')].map((b) => b.textContent.trim()));
+  assert.deepEqual(labels, ["Open Workbench"], "the one pending step offers one action; done steps offer none (this operator build pairs no device)");
+  await page.textClick("Open Workbench", '[data-testid="s3e-guide-action"]');
+  await page.until((sel) => !document.querySelector(sel), "the action closed the guide", 4000, GUIDE);
+  assert.equal(await page.eval(() => document.querySelector('[aria-label="Primary view"] [aria-checked="true"]')?.textContent), "Workbench", "the pane step's action returned to the Workbench view");
+  await page.navigate(`${origin}/?w=s3e-a`);
+  await page.until((sel) => !!document.querySelector(sel), "the guide is back for the Done hand-over", 8000, GUIDE);
+
+  // Done writes the pref and hands over to the Tips panel once: six tips, one button each.
+  await page.click('[data-testid="s3e-guide-done"]');
+  await page.until((sel) => !!document.querySelector(sel), "Done opens the Tips panel", 5000, TIPS);
+  const tips = await page.eval((sel) => [...document.querySelectorAll(`${sel} [data-testid="s3e-tip"]`)].map((row) => ({
+    text: row.textContent.trim().split("\n")[0],
+    buttons: row.querySelectorAll("button").length,
+  })), TIPS);
+  assert.equal(tips.length, 6, "six tips");
+  assert.ok(tips.every((tip) => tip.buttons === 1), "each tip has exactly one button");
+  assert.ok(tips.every((tip) => tip.text.split(/\s+/).length <= 14), "each tip is one line of at most 14 words");
+  await writeFileSync(shot("after-desktop-tips.png"), await page.screenshot());
+  await page.click(`${TIPS} .ui-dlgc__close`);
+  await page.until((sel) => !document.querySelector(sel), "the Tips panel closed", 4000, TIPS);
+  assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s8.tipsDone")), "true", "closing the panel anywhere writes s8.tipsDone");
+
+  // Tips reopens from ⋯ — the pref only ever stopped the hand-over.
+  await openMenu(page);
+  await page.textClick("Tips", '[role="menuitem"]');
+  await page.until((sel) => !!document.querySelector(sel), "Tips reopens from ⋯", 4000, TIPS);
+  await page.key("\uE00C");
+  await page.until((sel) => !document.querySelector(sel), "Tips closed again", 4000, TIPS);
+
+  /* ---------- Diagnostics: "Copy report" (faked clipboard and operator session) ---------- */
+
+  await page.eval(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (url, init) => String(url).includes("/__operator/session")
+      ? Promise.resolve({ ok: true, json: async () => ({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }) })
+      : real(url, init);
+    const writes = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { writes.push(text); return Promise.resolve(); } } });
+    window.__reportWrites = writes;
+    return true;
+  });
+  const menu = await openMenu(page);
+  assert.ok(menu.indexOf("Setup guide") < menu.indexOf("Diagnostics…"), "Setup guide sits before Diagnostics…");
+  assert.ok(menu.indexOf("Tips") < menu.indexOf("Diagnostics…"), "Tips sits before Diagnostics…");
+  await page.textClick("Diagnostics…", '[role="menuitem"]');
+  await page.until((sel) => !!document.querySelector(sel), "the diagnostics dialog", 4000, DIAG);
+  await delay(300); // the version and expiry fetches answer while it opens
+  await page.textClick("Copy report", `${DIAG} button`);
+  await page.until(() => (window.__reportWrites ?? []).length === 1, "one clipboard write", 4000);
+  const report = await page.eval(() => window.__reportWrites[0]);
+  assert.match(report, /^- version: \S+$/m, "the report carries a version");
+  assert.match(report, /^- backend: online, scope: act/m, "the report carries the backend and scope");
+  assert.match(report, /^- expiresAt: 20\d\d-/m, "the report carries the operator expiry");
+  assert.match(report, /^- panes: 0$/m, "the report carries the pane count");
+  for (const word of ["password", "cookie", "secret", "token"]) {
+    assert.equal(report.toLowerCase().includes(word), false, `${word} never reaches the report`);
+  }
+  assert.ok(report.length > 120, `the report is a real blob (${report.length} bytes)`);
+  await page.until(() => document.querySelector('[data-testid="s3c-toaster"] .hv-toast')?.textContent.includes("Copied report"), "the copied toast", 4000);
+  await writeFileSync(shot("after-desktop-diagnostics.png"), await page.screenshot());
+  await page.key("\uE00C");
+  await page.until((sel) => !document.querySelector(sel), "diagnostics closed", 4000, DIAG);
+  assert.deepEqual(page.err(), [], "no desktop browser errors");
+  await page.close();
+
+  /* ---------- Phone 390×740: all three surfaces are the Sheet recipe at 70dvh ---------- */
+
+  const phone = await browser.page(`${origin}/?w=s3e-b`, { width: 390, height: 740 });
+  await phone.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("herdview.pref.")) localStorage.removeItem(key); });
+  await phone.navigate(`${origin}/?w=s3e-b`);
+  await phone.until((sel) => !!document.querySelector(sel), "the guide opens itself on the phone", 8000, GUIDE);
+  const guideSheet = await phone.eval((sel) => ({ sheet: document.querySelector(sel).classList.contains("hv-sheet") }), GUIDE);
+  assert.equal(guideSheet.sheet, true, "the guide is the Sheet recipe");
+  let height = await panelHeight(phone, GUIDE);
+  assert.ok(Math.abs(height - 518) <= 2, `the guide's panel is 70dvh ± 2 (got ${height}px)`);
+  await writeFileSync(shot("after-phone-guide.png"), await phone.screenshot());
+  const phoneStructure = await guideStructure(phone);
+  assert.deepEqual(phoneStructure.groups, ["Connect", "Work"], "the phone guide keeps the two groups");
+  assert.equal(phoneStructure.steps.length, 4, "the phone guide keeps the four steps");
+
+  await phone.click('[data-testid="s3e-guide-done"]');
+  await phone.until((sel) => !!document.querySelector(sel), "Done opens the Tips sheet", 5000, TIPS);
+  const phoneTips = await phone.eval((sel) => [...document.querySelectorAll(`${sel} [data-testid="s3e-tip"]`)].length, TIPS);
+  assert.equal(phoneTips, 6, "the phone Tips sheet keeps six tips");
+  height = await panelHeight(phone, TIPS);
+  assert.ok(Math.abs(height - 518) <= 2, `the Tips panel is 70dvh ± 2 (got ${height}px)`);
+  await writeFileSync(shot("after-phone-tips.png"), await phone.screenshot());
+  await phone.click(`${TIPS} .ui-dlgc__close`);
+  await phone.until((sel) => !document.querySelector(sel), "the Tips sheet closed", 4000, TIPS);
+
+  await openMenu(phone);
+  await phone.textClick("Diagnostics…", '[role="menuitem"]');
+  await phone.until((sel) => !!document.querySelector(sel), "the diagnostics sheet", 4000, DIAG);
+  const diagSheet = await phone.eval((sel) => document.querySelector(sel).classList.contains("hv-sheet"), DIAG);
+  assert.equal(diagSheet, true, "diagnostics is the Sheet recipe");
+  height = await panelHeight(phone, DIAG);
+  assert.ok(Math.abs(height - 518) <= 2, `the diagnostics panel is 70dvh ± 2 (got ${height}px)`);
+  await writeFileSync(shot("after-phone-diagnostics.png"), await phone.screenshot());
+  assert.deepEqual(phone.err(), [], "no phone browser errors");
+  await phone.close();
+
+  console.log(`Firefox ${browser.ver}: S3e — the guide opens itself once after hello (3/4 detected, aria-current, 2 groups × 2 steps, ✓/○ glyphs), Skip/Done write s8.guideDone and a pref'd reload stays quiet, Escape neither writes nor re-opens, ⋯ offers Setup guide + Tips before Diagnostics…, Done hands over to 6 one-button tips, Copy report puts ${report.length} bytes on the clipboard (version, backend, expiry, no password/cookie/secret) with a toast, and all three surfaces are 70dvh sheets at 390 px`);
+} finally {
+  await browser?.close();
+  bridge.close();
+}

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, FolderTree, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon, Server } from "lucide-react";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon, Server } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -19,7 +19,9 @@ import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
 import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
 import { MachinesView } from "@/components/MachinesView";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
+import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
+import { TipsPanel } from "@/components/TipsPanel";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { WorkspaceTree } from "@/components/WorkspaceTree";
 import { StatusBar } from "@/components/workbench-ops/StatusBar";
@@ -38,6 +40,7 @@ import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref } from "@/lib/client/prefs";
+import { TIPS_KEY } from "@/lib/client/back-layers";
 import { useT } from "./lib/i18n.ts";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
@@ -67,6 +70,10 @@ export function App() {
   const [newTermOpen, setNewTermOpen] = useState(false);
   const [newTermKind, setNewTermKind] = useState<NewKind | undefined>(undefined);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  // S3e (§8.10): the guide opens itself once per device after the first hello; ⋯ reopens it, and
+  // Done (not Skip) hands over to the Tips panel the first time too.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [palette, setPalette] = useState<PaletteMode | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -104,6 +111,16 @@ export function App() {
     if (state.status === "reconnecting") notifyError(null, { what: "notify.reconnecting" });
     else if (state.status === "offline") notifyError(null, { what: "notify.offline" });
   }, [state.status]);
+
+  // S3e (§8.10): the first hello on a device that has not seen the guide opens it — once per load,
+  // never again on a reconnect. Only Done/Skip write the pref, so closing it any other way brings
+  // it back on the next load (a closed guide is not a seen guide).
+  const helloSeen = useRef(false);
+  useEffect(() => {
+    if (state.hello === null || helloSeen.current) return;
+    helloSeen.current = true;
+    if (guidePending()) setGuideOpen(true);
+  }, [state.hello]);
 
   useEffect(() => {
     const el = root.current;
@@ -250,6 +267,8 @@ export function App() {
     ...(canCreate ? [{ label: "New terminal or workspace…", icon: <Plus size={15} />, onSelect: fromMenu(openNew) }] : []),
     ...(compact ? [{ label: "Command palette…", icon: <Search size={15} />, onSelect: fromMenu(() => setPalette("commands")) }] : []),
     { label: "Refresh backends", icon: <RefreshCw size={15} />, disabled: status !== "online", onSelect: () => void session.refresh() },
+    { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
+    { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
     { label: "Diagnostics…", icon: <Activity size={15} />, onSelect: fromMenu(() => setDiagnosticsOpen(true)) },
     ...(OPERATOR ? [
       { label: "Reload / sign in again", onSelect: () => location.reload() },
@@ -432,6 +451,20 @@ export function App() {
       {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
       <NewTerminalDialog open={newTermOpen} kind={newTermKind} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
       <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (guide Done, ⋯). */}
+      <SetupGuideDialog
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
+        onPairDevice={OPERATOR ? undefined : () => setConnectionOpen(true)}
+        onView={(next) => setView(next)}
+        onFinished={() => { if (!getPref(TIPS_KEY, false)) setTipsOpen(true); }}
+      />
+      <TipsPanel
+        open={tipsOpen}
+        onOpenChange={setTipsOpen}
+        onOpenPalette={(mode) => setPalette(mode)}
+        onView={(next) => setView(next)}
+      />
       {/* S3c: the away summary — one card on return, Escape/×/12 s all close it, "Open Agents" acts. */}
       {away.summary !== null && (
         <AwaySummary
