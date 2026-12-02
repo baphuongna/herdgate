@@ -2042,6 +2042,84 @@ test("annotateReport writes only the verdict and keeps everything else as record
   assert.throws(() => annotateReport(path, WORKER_ID, randomUUID(), { verdict }), /identity mismatch|No durable report/);
 });
 
+test("send on a closed worker reopens its saved conversation and sends the brief as a new request, in one command, under the restore checks and the new-request rule", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const first = activeRequest(worker).id;
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  writeOutcome(f, worker, [{ type: "text", text: "FINDINGS (answered)\nfirst turn" }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  parent.settle();
+  assert.equal(registry(f, t).get(worker.id).worker.profile.model, undefined, "the fixture's profile names no model");
+
+  // The result is queued for the parent conversation; the parent then moves to another one, and the worker is closed.
+  await parent.start("elsewhere");
+  assert.equal(delivery(f, worker.id).waiting, undefined, "already accepted: nothing is queued any more");
+  assert.equal((parent.agents(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal(registry(f, t).get(worker.id).worker.status, "closed");
+  const starts = () => f.calls().filter(c => c[0] === "agent" && c[1] === "start");
+  const prompts = () => f.calls().filter(c => c[0] === "agent" && c[1] === "prompt");
+  assert.equal(starts().length, 1);
+
+  // One command: reopen on the saved conversation, then the new brief. No model is chosen, nothing of the old turn is replayed.
+  const sent = parent.agents(["send", worker.id, "Next step: check the second file"]) as { ok: boolean; reopened: boolean; worker: Worker };
+  assert.deepEqual([sent.ok, sent.reopened], [true, true]);
+  assert.equal(starts().length, 2, "reopened once");
+  const reopen = starts()[1]!;
+  assert.ok(reopen.includes("--session") && reopen.includes(sessionFile(f, worker)), "the saved conversation is resumed");
+  assert.ok(!reopen.includes("--model"), "the model is the record's, never chosen for the parent");
+  assert.equal(prompts().length, 2);
+  assert.ok(String(prompts()[1]![3]).endsWith("Next step: check the second file"), "the new brief, nothing of the old one");
+  assert.notEqual(sent.worker.request!.id, first, "a new request");
+  assert.equal(sent.worker.status, "working");
+  assert.equal(sent.worker.request!.phase, "working");
+  const record = registry(f, t).get(worker.id).worker;
+  assert.deepEqual([record.log!.at(-1)!.kind, (record.log!.at(-1) as { then?: string }).then], ["restore", "send"]);
+  const story = text(["history", worker.id]);
+  assert.match(story.stdout, /\d\d-\d\d \d\d:\d\d:\d\d restore → send\n/);
+  const reopenedText = text(["send", worker.id, "and again"]);
+  assert.deepEqual([reopenedText.status, reopenedText.stderr], [1, "herdgate agents: Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first\n"], "a busy worker is refused by the ordinary rule; no reopen");
+  assert.equal(starts().length, 2, "an open worker is never reopened");
+
+  // A queued result for a parent conversation that is gone blocks a plain send; --replace is the explicit way past it.
+  await parent.start();
+  const { workers: [second] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, second, [{ type: "text", text: "FINDINGS (answered)\nsecond" }]);
+  parent.wakeEvent(second.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, second.id).outcome === "reply");
+  assert.equal(delivery(f, second.id).phase, "pending", "the callback turn is still queued while the parent Pi is busy");
+  await parent.start("elsewhere-2");
+  assert.equal(delivery(f, second.id).waiting, "parent_session", "queued for the conversation that requested it, which is no longer the parent's");
+  assert.equal((parent.agents(["close", second.id]) as { changed: boolean }).changed, true);
+  const before = starts().length;
+  const blocked = text(["send", second.id, "not without --replace"]);
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent\. Read the worker, then use send --replace \(dashboard: send-new\) for a new request/);
+  assert.equal(starts().length, before, "refused before anything was opened");
+  const replaced = parent.agents(["send", second.id, "--replace", "a new request, the old answer read"]) as { ok: boolean; reopened: boolean; worker: Worker };
+  assert.deepEqual([replaced.ok, replaced.reopened, starts().length], [true, true, before + 1]);
+  assert.equal(delivery(f, second.id).waiting, undefined, "the new request is routed to the parent's current conversation");
+  assert.equal(parent.callbacks.length, 1, "the superseded result is not delivered, and nothing else wakes the parent");
+
+  // A worker lost mid-turn leaves an unsettled request: no plain send reopens it; --replace is a decision, not a replay.
+  const { workers: [lost] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeFileSync(sessionFile(f, lost), JSON.stringify({ type: "session", version: 3, id: lost.id }) + "\n");
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== lost.paneId); s.agents = s.agents.filter(a => a.name !== lost.name); });
+  parent.wakeEvent(lost.paneId);
+  assert.equal(registry(f, t).get(lost.id).worker.request!.phase, "unverified");
+  const stale = starts().length;
+  const refused = text(["send", lost.id, "try again"]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Previous submission is not settled; inspect the pane before using send-new for a new prompt/);
+  assert.equal(starts().length, stale, "nothing opened for an unsettled turn");
+  assert.equal(text(["send", lost.id, "x", "--replace"]).status, 1, "the fixture has no room for a fourth pane");
+});
+
 // Age the moment Pi accepted each result, as if the quiet period had passed.
 function ageAcceptance(f: ReturnType<typeof fixture>, t: TestContext, workers: Worker[], minutes = 11) {
   const store = registry(f, t);

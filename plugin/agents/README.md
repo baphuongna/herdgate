@@ -82,7 +82,7 @@ herdgate agents advisor @/absolute/path/brief.md --worktree review/main --base m
 herdgate agents ls [-a]                 # worker của chính terminal này; -a gồm đã đóng
 herdgate agents status <id>
 herdgate agents read <id>
-herdgate agents send <id> "follow-up" [--replace]
+herdgate agents send <id> "follow-up" [--replace]   # worker đã đóng: mở lại đúng phiên cũ rồi gửi, một lệnh
 herdgate agents interrupt <id> | keys <id> <key>...
 herdgate agents close <id> [--yes]      # đóng pane worker; --yes cả khi đang bận hoặc Pi đã thoát
 herdgate agents restore <id>
@@ -150,11 +150,22 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
 
 ### Hết hạn model: đổi model, rồi resume
 
+**`send` trên worker đã đóng** (`closed`/`gone`/`exited`) là một lệnh: plugin kiểm tra
+quy tắc lượt mới *trước khi* mở gì (lượt trước phải đã kết thúc; kết quả còn xếp cho hội
+thoại cha không còn sống thì chỉ `--replace` mới qua), rồi mở lại đúng phiên Pi đã lưu với
+các kiểm tra của `restore` (terminal/cuộc trò chuyện cũ không còn sống, còn chỗ, Space của
+worker Space chỉ mở từ cha gốc), model và checkout giữ như bản ghi — không tự chọn model,
+không đổi chính sách checkout, không phát lại lượt cũ — rồi gửi brief mới. Kết quả có
+`reopened: true`; `history` ghi `restore → send`.
+
 Worker chết vì rate limit hoặc hạn 5 giờ thì giữ nguyên bản ghi và phiên Pi, nên
 không phải làm lại từ đầu:
 
 0. `herdgate agents close <id>` — Pi của worker đã idle sau lỗi nên đóng được không cần
-   `--yes`; một phiên Pi không thể mở hai lần nên phải đóng trước khi resume.
+   `--yes`; một phiên Pi không thể mở hai lần nên phải đóng trước khi resume. Đổi model
+   trên pane **đang mở** thì bị từ chối: Herdr 0.9.5 không báo composer có draft hay không,
+   và `/model` gõ sau một draft sẽ gửi draft lên provider; khi Herdr có trạng thái composer
+   (hoặc có extension phía phiên worker) mới mở khả năng này.
 1. `herdgate agents model <id> --model <model-kế-tiếp> [--thinking max]` — chỉ nhận
    worker đã dừng với `provider_error`/`response_limit` và đã đóng; worker còn mở hoặc đã
    trả lời thật thì từ chối (kết quả đã trả lời là bằng chứng, không đổi model cho nó).

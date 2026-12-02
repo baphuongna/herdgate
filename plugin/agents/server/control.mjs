@@ -411,22 +411,32 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
   }
 
-  async function dispatch(worker, save, agent, text, replace = false, parentSession) {
-    if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
-    if (worker.request && (PENDING.has(worker.request.phase) || worker.request.phase === "unverified") && !replace) {
-      throw new Error("Previous submission is not settled; inspect the pane before using send-new for a new prompt");
+  // The rule for any new request, checked before a pane is reopened for it
+  // and again at dispatch: the previous submission must be settled, and a
+  // result still queued for its parent may only be superseded explicitly.
+  function newRequestBlocked(worker, replace, parentSession) {
+    const request = worker.request;
+    if (request && (PENDING.has(request.phase) || request.phase === "unverified") && !replace) {
+      return "Previous submission is not settled; inspect the pane before using send-new for a new prompt";
     }
-    const delivery = worker.request?.delivery;
-    const inspectedUncertain = replace && worker.request?.phase === "unverified" && !delivery?.result;
+    const delivery = request?.delivery;
+    const inspectedUncertain = replace && request?.phase === "unverified" && !delivery?.result;
     if (delivery?.phase === "sending" || (delivery?.phase === "pending" && !inspectedUncertain)) {
       // A queued result can only enter the Pi conversation that requested it.
       // When Herdr no longer shows that conversation in the parent terminal,
       // no wait or read can deliver it; only an explicit replacement supersedes it.
       const orphaned = delivery.phase === "pending" && delivery.result
         && !(parentSession && sameConversation(delivery.session, parentSession));
-      if (delivery.phase === "sending" || !orphaned) throw new Error("Previous result is still queued for its parent session; no new prompt was sent");
-      if (!replace) throw new Error("Previous result is queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent. Read the worker, then use send --replace (dashboard: send-new) for a new request");
+      if (delivery.phase === "sending" || !orphaned) return "Previous result is still queued for its parent session; no new prompt was sent";
+      if (!replace) return "Previous result is queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent. Read the worker, then use send --replace (dashboard: send-new) for a new request";
     }
+    return null;
+  }
+
+  async function dispatch(worker, save, agent, text, replace = false, parentSession) {
+    if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
+    const blocked = newRequestBlocked(worker, replace, parentSession);
+    if (blocked) throw new Error(blocked);
     const id = randomUUID();
     const at = Date.now();
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
@@ -637,7 +647,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer }) {
+  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true }) {
     worker.status = "starting";
     for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -729,7 +739,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       worker.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
       save(worker);
       stage = "prompt";
-      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), true, parentSessionOf(snapshot, worker.parent));
+      // `resume` opens a new turn by decision; a `send` that reopened the worker keeps its own rule.
+      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), replace, parentSessionOf(snapshot, worker.parent));
       return true;
     } catch (error) {
       const code = error instanceof HerdrError ? error.apiCode : null;
@@ -1017,7 +1028,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       // keeps its record and conversation; the next call may only change the
       // model, so the parent signs off on what the replacement will be.
       if (command === "model") {
-        if (pane && !STOPPED.has(current.status)) throw new Error("The worker is still open; close it with close <id> first (it is idle after the error), then change the model and resume");
+        // Herdr 0.9.5 reports no composer state, so "no draft" cannot be proven for an
+        // open pane: a /model typed behind a draft would send the draft to the provider.
+        if (pane && !STOPPED.has(current.status)) throw new Error("The worker is still open and Herdr cannot show whether its composer holds a draft, so the model is not changed behind a possibly typed input; close <id> (it is idle after the error), change the model, then resume");
         const last = current.request?.result?.status;
         if (!pane && !MODEL_CHANGEABLE.has(last)) throw new Error(`Only a worker that ended on a provider error can change model; this one ended with ${last ?? "no result"}. Close it, or start a new worker`);
         current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
@@ -1062,7 +1075,36 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         save(current);
         return { ok: true, changed: true, worker: publicWorker(current, { parentSession }) };
       }
-      if (!agent || !pane) throw new Error("Owned agent is not live in its recorded terminal; no input sent");
+      if (!agent || !pane) {
+        // A closed worker continues on its saved conversation in one command:
+        // the same checks as `restore`, then the brief as a new request. The
+        // rule for a new request is checked before anything is opened; the
+        // previous turn is never replayed, the model and checkout stay as recorded.
+        if (command !== "send") throw new Error("Owned agent is not live in its recorded terminal; no input sent");
+        const blocked = newRequestBlocked(current, options.replace === true, parentSession);
+        if (blocked) throw new Error(blocked);
+        if (!STOPPED.has(current.status)) throw new Error(`The worker is ${current.status}, not closed; no prompt was sent`);
+        const ownParent = worker.parent?.terminalId;
+        const sendNow = async () => {
+          const latest = await herdr.snapshot();
+          if (latest.panes.some(p => p.terminal_id === worker.terminalId)
+            || latest.agents.some(a => a.name === worker.name || (a.agent_session && matchingSession(a, worker, dirs.state)))) {
+            throw new Error("An old terminal or this conversation is still live; close or inspect it first");
+          }
+          const session = savedSession(dirs.state, worker.id);
+          const target = workspace(latest, selection, worker.worktree?.repoCwd ?? worker.cwd);
+          checkCapacity(latest, ownParent, 1);
+          const restoreWorktree = worker.worktree ?? (worker.branch ? { path: target.cwd, branch: worker.branch } : undefined);
+          const originalParent = ownParent === target.terminal;
+          if (worker.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to continue this Agents Space worker");
+          current.log = noted(current, { at: Date.now(), kind: "restore", then: "send" });
+          return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
+            const ok = await launch(current, save, target, { brief: text, replace: options.replace === true, session, view, placement, restoreWorktree });
+            return { ok, reopened: true, worker: publicWorker(current, { parentSession }) };
+          }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
+        };
+        return store.placeForParent(ownParent, sendNow);
+      }
       if (command === "send") {
         const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), options.replace, parentSession);
         return { ok, worker: shown() };

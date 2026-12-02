@@ -1,6 +1,6 @@
 # Herdgate Agents CLI — vòng kiểm chứng của agent cha: vấn đề gặp phải và tính năng cần bổ sung
 
-- **Ngày**: 2026-12-02. **Trạng thái**: chưa triển khai; đã tái lập P1 bằng fixture offline, chờ điều kiện bắt đầu (§10).
+- **Ngày**: 2026-12-02. **Trạng thái**: P0 đã triển khai trên nhánh `hv/agents-cli` theo ba lát ở §10 (nhật ký §11): P1, P2, P3, P4, P6, P9, P11, P22 xong; P8 còn chặn vì Herdr 0.9.5 không báo trạng thái composer (§11).
 - **Thứ tự**: làm **sau khi** đợt spec đang mở (herdview UX blueprint r3/r4: đóng S4, push, deploy) xong.
 - **Phạm vi**: plugin `dev.herdgate.agents` 0.11.0, CLI `herdgate agents`, và công cụ kiểm chuẩn phía dự án (`herdview`). Phần phụ thuộc Herdr gom ở §9.
 - **Không đổi** nguyên tắc cố định của plugin: không tự commit/merge/publish, `uncertain` không thử lại, chỉ Pi cha gốc `retire`, nội dung worker là dữ liệu. Mục nào cần ngoại lệ sẽ nêu rõ.
@@ -166,3 +166,18 @@ Khi đủ điều kiện, triển khai theo lát có test độc lập:
 1. **P1/P2/P3:** đưa fixture trên vào test, rồi thêm ca 40 MiB, nhánh rẽ, prompt sai và dòng cuối ghi dở. Quét theo khối có trần byte/thời gian; bỏ payload ảnh khỏi phần phải giữ trong bộ nhớ, không bỏ qua kiểm tra lineage. Dòng dở không được biến một prefix thành reply đã xác minh. `results --verify` tách khớp định danh request khỏi xác minh reply; `reply` không gán một lượt sau cho request cũ và không phát lại callback.
 2. **P6/P9/P4/P22:** hiển thị lớp lỗi và model quan sát được, ghi phán quyết theo request của cha gốc, dựng `history` từ bằng chứng hiện có. Thiếu mốc reset/nguồn đổi model thì ghi chưa biết; không chuyển nguyên văn lỗi provider có thể chứa bí mật. `--jq` chỉ tra trường, không chạy shell.
 3. **P8/P11:** kiểm thử Herdr/Pi cô lập trước khi cho ghi vào pane mở. Chỉ đổi model khi xác minh cùng phiên, worker rảnh sau lỗi và không có draft; nếu không chứng minh được thì từ chối. `send` tự restore chỉ cho yêu cầu mới của cha trên worker đã đóng đủ điều kiện, không replay lượt `uncertain`, không đổi chính sách checkout hay tự chọn model.
+
+## 11. Nhật ký triển khai (02/12, nhánh `hv/agentscli` → `hv/agents-cli`)
+
+Mỗi lát một commit, test độc lập, không đụng Herdr; suite plugin + transcript 87/87, `npm-pack-boot` xanh lại (assertion help cũ đã sửa theo usage hiện tại).
+
+| Lát | Commit | Nội dung | Đo / bằng chứng |
+|---|---|---|---|
+| 1 — P1/P2/P3 | `563d38da` | Đọc ngược theo khối 1 MiB, trần 64 MiB / 2 s, ảnh base64 đọc qua không giữ; `unverified_reply` có `reason`; `results --verify` (`match` theo `workflowId/workerId/requestId`, đọc lại bằng chứng, `source: registry\|transcript`, `inconclusive` khi đọc lại không kết luận); `reply <id> [--request] [--full]` | transcript 3,1 MiB có ảnh và 40 MiB (14 ảnh) ra `reply` trong ~150 ms; reply > 2 MiB đọc trọn; dòng ghi dở không biến prefix thành reply; callback không phát lại, registry không bị đọc lại sửa |
+| 2 — P6/P9/P4/P22 | `64f17b97` | `error: { class, message, resetAt? }` (rate_limit, usage_limit, context_overflow, auth, billing, unknown) trong callback/status/report/history; `model` của đúng lượt; `sessionModel` đọc ngược (launch/cli/pane) + log hành động của cha trong registry; `verdict <id> "accept\|reject\|need evidence\|defer — ghi chú"`; `history <id> [--since]`; `--jq <path>` | Bảng phân lớp 12 ca (khóa `sk-live-…` không lọt vào message); `sessionModel` 25–31 ms và `transcriptEvents` 0,46 s trên phiên thật 55 MiB (đọc cấu trúc, không đọc nội dung); verdict ghi vào report, không gửi gì, không đánh thức ai; `--jq` từ chối đường dẫn tiêm |
+| 3 — P11 (+P8) | commit này | `send` trên worker đã đóng: kiểm tra quy tắc lượt mới trước khi mở gì, rồi `restore` (các kiểm tra như lệnh `restore`) và gửi brief mới, một lệnh, `reopened: true`, `history: restore → send`; không tự chọn model, không replay, không đổi chính sách checkout | Fixture: đóng → `send` mở lại đúng `--session`, `prompt` thứ hai là brief mới, không `--model`; kết quả còn xếp cho cha đã rời terminal → từ chối, `--replace` mới qua và không giao kết quả cũ; worker mất giữa lượt (`unverified`) → từ chối |
+
+**P8 (`model` trên pane đang mở) — chưa mở, có lý do:** Herdr 0.9.5 không có trường trạng thái composer/draft trong `herdr agent list|get`, và `agent prompt` chỉ ghi text rồi Enter (`enqueue_submission_write`, không kiểm tra composer). Gõ `/model …` sau một draft sẽ gửi draft lên provider, nên "không có draft" không chứng minh được → theo §10.3 từ chối, thông báo nêu lý do và cách làm (close → model → resume). Mở khi: Herdr có trạng thái composer, hoặc có extension phía phiên worker (câu hỏi mở §8).
+
+**Còn lại theo §5:** P1 lần (P7 chính sách retry, P12 cache ignore, P13 patch/diff/gc, P16/P17 manifest + runner + `agents verify`), P2 lần (P5 `--attach`, P10 `handoff --from`, P14 `hold`, P18–P21).
+

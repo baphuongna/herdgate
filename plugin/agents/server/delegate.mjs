@@ -10,7 +10,8 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
-  send <id> <brief | @file | -> [--replace]   A new request; --replace only after reading an uncertain one
+  send <id> <brief | @file | -> [--replace]   A new request; --replace only after reading an uncertain one.
+                              A closed worker is reopened on its saved conversation first (one command)
   keys <id> <key>...          Send key presses (esc interrupts); interrupt <id> is the same as keys <id> esc
   close <id> [--yes]          Close the worker pane; --yes also ends a busy or replaced worker
   restore <id>                Reopen the saved Pi conversation; no prompt is sent
@@ -213,14 +214,14 @@ const text = (command, result, args) => {
           : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
           : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
           : e.kind === "close" ? `closed${e.forced ? " (--yes)" : ""}`
-          : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
         return `${clock(e.at)} ${what}`;
       });
       return [head, ...rows].join("\n");
     }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
-    default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
+    default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.reopened ? "\nReopened on its saved conversation; the brief went to it as a new request." : ""}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
   }
 };
 
