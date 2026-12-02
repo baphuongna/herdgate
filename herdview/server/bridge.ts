@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { HerdviewCore } from "../adapter/core.ts";
@@ -27,6 +27,43 @@ interface BridgeOptions {
 
 const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HTTP_ORIGIN = /^(https?):\/\/(\[[\da-f:]+\]|[a-z\d.-]+)(?::\d+)?$/i;
+/** Failed hellos one address may make in a window before its new sockets are refused. */
+const HELLO_FAILURE_LIMIT = 10;
+const HELLO_FAILURE_WINDOW_MS = 60_000;
+/** Bounds the throttle's memory: one entry per address, the oldest is dropped past this. */
+const MAX_THROTTLED_ADDRESSES = 1024;
+/** Close code for a peer throttled after too many failed hellos (application range). */
+const TOO_MANY_ATTEMPTS = 4029;
+const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
+
+type Hello = Awaited<ReturnType<HerdviewCore["hello"]>>;
+
+/** The probe is open to anyone who reaches the port: backend names and online flags only. */
+export function healthOf(hello: Hello): { ok: true; backends: Array<{ name: string; online: boolean }> } {
+  return { ok: true, backends: hello.backends.map(({ backend, online }) => ({ name: backend, online })) };
+}
+
+/** Failed hellos per address in a fixed window, so a throttled peer may retry after the window. */
+function helloThrottle() {
+  const windows = new Map<string, { failures: number; resetAt: number }>();
+  const prune = (now: number): void => {
+    if (windows.size < MAX_THROTTLED_ADDRESSES) return;
+    for (const [address, window] of windows) if (window.resetAt <= now) windows.delete(address);
+    if (windows.size >= MAX_THROTTLED_ADDRESSES) windows.delete(windows.keys().next().value!);
+  };
+  return {
+    blocked(address: string, now = Date.now()): boolean {
+      const window = windows.get(address);
+      return window !== undefined && window.resetAt > now && window.failures >= HELLO_FAILURE_LIMIT;
+    },
+    fail(address: string, now = Date.now()): void {
+      prune(now);
+      const window = windows.get(address);
+      if (window === undefined || window.resetAt <= now) windows.set(address, { failures: 1, resetAt: now + HELLO_FAILURE_WINDOW_MS });
+      else window.failures += 1;
+    },
+  };
+}
 
 function httpOrigin(value: string): URL | undefined {
   if (!HTTP_ORIGIN.test(value)) return undefined;
@@ -53,6 +90,11 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
   if (devOrigin !== undefined && allowedDevOrigin === undefined) throw new Error("HERDVIEW_DEV_ORIGIN must be a single HTTP(S) origin without a path");
 
   const serveStatic = staticFiles(dist, vendor);
+  const expectedToken = token === null ? null : digest(token);
+  // Compare digests, so the lengths match and the check does not leak the token's prefix by timing.
+  const tokenMatches = (presented: unknown): boolean =>
+    expectedToken === null || (typeof presented === "string" && timingSafeEqual(digest(presented), expectedToken));
+  const throttle = helloThrottle();
   // Share a status check while it is in progress, not a stale snapshot. This is independent
   // of the protocol's deadline for the peer to send hello.
   let pendingStatus: ReturnType<HerdviewCore["hello"]> | undefined;
@@ -75,7 +117,7 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
     if (pathname === "/herdview/health") {
       void status().then((hello) => {
         if (res.destroyed) return;
-        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ ok: true, ...hello }));
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(healthOf(hello)));
       });
       return;
     }
@@ -126,10 +168,15 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => openSocket(ws, lease ?? undefined));
+    const address = req.socket.remoteAddress ?? "unknown";
+    sockets.handleUpgrade(req, socket, head, (ws) => openSocket(ws, address, lease ?? undefined));
   });
 
-  function openSocket(ws: WebSocket, lease?: { valid(): boolean }): void {
+  function openSocket(ws: WebSocket, address: string, lease?: { valid(): boolean }): void {
+    if (throttle.blocked(address)) {
+      ws.close(TOO_MANY_ATTEMPTS, "too many attempts");
+      return;
+    }
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
     const device = randomUUID();
@@ -170,7 +217,8 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       if (envelope === null) return disconnect(1002, "invalid envelope");
       if (phase === "hello") {
         if (envelope.t !== "hello") return disconnect(1002, "hello first");
-        if (token !== null && envelope["token"] !== token) {
+        if (!tokenMatches(envelope["token"])) {
+          throttle.fail(address);
           send({ t: "error", code: "unauthorized", message: "wrong token" });
           return disconnect(4003, "unauthorized");
         }

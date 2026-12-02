@@ -459,11 +459,11 @@ test("S5 repository grouping: workspaces file under the repo worktree.list names
 
 test("S7b gate: file and template methods are herdr-core's, and the three writes still need act", () => {
   const live = host(true, true);
-  // Two reads: an online hc is enough, and neither needs `act`.
-  assert.equal(opAvailable(live, "file.read", false, "hc"), "ok", "reading a file is a read");
+  // One read: an online hc is enough.
   assert.equal(opAvailable(live, "templates.list", false, "hc"), "ok");
-  // Three writes: `act` and a current inventory, like every other write in this gate.
-  for (const op of ["terminal.put", "file.write", "file.edit"] as const) {
+  // `file.read` reaches any path on the host, so it is gated with the writes: `act` and a current
+  // inventory, like every other write in this gate.
+  for (const op of ["file.read", "terminal.put", "file.write", "file.edit"] as const) {
     assert.equal(WORKBENCH_OPS[op].write, true, `${op} changes something on the host`);
     assert.match((opAvailable(host(true, true, "read"), op, true, "hc") as { reason: string }).reason, /read only/);
     assert.match((opAvailable(live, op, false, "hc") as { reason: string }).reason, /inventory is current/);

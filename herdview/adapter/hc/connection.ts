@@ -345,7 +345,10 @@ export class HcConnection {
           helloDone(info);
           if (end + 1 < value.length) readFrame(value.subarray(end + 1));
         }
-      } catch {
+      } catch (error) {
+        // only a read error from the pipe itself reaches here: consumer callbacks are guarded in onFrame
+        fail("closed", `hc read failed: ${error instanceof Error ? error.message : String(error)}`);
+        return;
       }
       fail("closed", "hc connect ended");
     })();
@@ -374,13 +377,26 @@ export class HcConnection {
       // credit back what was taken: hc holds a stream at 256 KiB unacknowledged
       if (!open.closing) {
         if (open.handlers.credit !== "manual") line.transport.write(encodeFrame(frame.channel, FRAME_CREDIT, credit(frame.payload.length)));
-        open.handlers.onData(frame.payload);
+        try {
+          open.handlers.onData(frame.payload);
+        } catch (error) {
+          // a consumer's bug ends its own channel; the shared line and its other channels go on
+          this.dropChannel(line, frame.channel, open, error);
+        }
       }
     } else if (frame.kind === FRAME_CLOSE) {
       line.channels.delete(frame.channel);
       open.closing?.();
       open.handlers.onClose(parseReason(frame.payload));
     }
+  }
+
+  /** Ends one channel from this side after its consumer threw: hc hears CLOSE, and its answer is ignored. */
+  private dropChannel(line: Line, id: number, open: OpenChannel, error: unknown): void {
+    line.channels.delete(id);
+    line.abandoned.add(id);
+    line.transport.write(encodeFrame(id, FRAME_CLOSE, new Uint8Array(0)));
+    open.handlers.onClose({ reason: "consumer_error", message: error instanceof Error ? error.message : String(error) });
   }
 
   private onMessage(line: Line, payload: Uint8Array): void {

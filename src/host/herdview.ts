@@ -32,6 +32,8 @@ export interface HerdviewAdapterOptions {
   /** approve a device that asks for `act` (default: deny, like the Herdr adapter) */
   allowAct?: boolean;
   log?: (line: string) => void;
+  /** How the core is built; the default loads herdview/ on first use. A seam for tests. */
+  loadCore?: () => Promise<Core>;
 }
 
 type Core = import("../../herdview/adapter/index.ts").HerdviewCore;
@@ -40,8 +42,9 @@ export class HerdviewAdapter implements AgentAdapter {
   #link: HostLink | null = null;
   #core: Promise<Core> | null = null;
   #known = new Set<string>();
-  readonly #o: Required<HerdviewAdapterOptions>;
+  readonly #o: Required<Omit<HerdviewAdapterOptions, "loadCore">>;
   readonly #log: (line: string) => void;
+  readonly #load: () => Promise<Core>;
 
   constructor(options: HerdviewAdapterOptions = {}) {
     this.#o = {
@@ -50,6 +53,9 @@ export class HerdviewAdapter implements AgentAdapter {
       log: options.log ?? (() => {}),
     };
     this.#log = this.#o.log;
+    this.#load = options.loadCore ?? (() => import("../../herdview/adapter/index.ts").then(({ buildCore }) =>
+      buildCore({ backends: this.#o.backends, log: (line) => this.#log(line) }),
+    ));
   }
 
   info(): { name: string; version: string; capabilities?: string[] } {
@@ -66,7 +72,8 @@ export class HerdviewAdapter implements AgentAdapter {
 
   /** The Herdr adapter polls; this one holds sockets, which the core opens on first use. */
   start(): void {
-    void this.#ready();
+    // Loading here is an optimisation; a failure is logged and the next frame retries it.
+    this.#ready().catch((error: unknown) => this.#log(`herdview core load failed: ${error instanceof Error ? error.message : String(error)}`));
   }
 
   stop(): void {
@@ -104,9 +111,12 @@ export class HerdviewAdapter implements AgentAdapter {
 
   async #ready(): Promise<Core> {
     if (!this.#core) {
-      this.#core = import("../../herdview/adapter/index.ts").then(({ buildCore }) =>
-        buildCore({ backends: this.#o.backends, log: (line) => this.#log(line) }),
-      );
+      const core = this.#load();
+      this.#core = core;
+      // A failed load must not stay cached for the life of the host: the next frame tries again.
+      core.catch(() => {
+        if (this.#core === core) this.#core = null;
+      });
     }
     return this.#core;
   }

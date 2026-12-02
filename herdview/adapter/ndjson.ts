@@ -89,10 +89,20 @@ export class NdjsonClient {
     socket.setEncoding("utf8");
     let buffer = "";
     let acknowledged = false;
+    // A socket can end with an error and then a close, and a stop the caller asked for is no loss:
+    // whatever happens, the caller hears at most one loss, and none after its own stop.
+    let reported = false;
+    let stopped = false;
+    const lose = (error: RpcError): void => {
+      if (reported || stopped) return;
+      reported = true;
+      clearTimeout(timer);
+      onLost(error);
+    };
     const timer = setTimeout(() => {
       if (!acknowledged) {
         socket.destroy();
-        onLost(new RpcError("timeout", `events.subscribe: no answer in ${timeoutMs} ms`));
+        lose(new RpcError("timeout", `events.subscribe: no answer in ${timeoutMs} ms`));
       }
     }, timeoutMs);
     socket.once("connect", () => socket.write(`${JSON.stringify({ id, method: "events.subscribe", params: { subscriptions: entries } })}\n`));
@@ -110,16 +120,15 @@ export class NdjsonClient {
         if (typeof error === "object" && error !== null) {
           const { code, message: text } = error as { code?: string; message?: string };
           socket.end();
-          onLost(new RpcError(code ?? "error", text ?? "events.subscribe"));
+          lose(new RpcError(code ?? "error", text ?? "events.subscribe"));
         } else {
           onSubscribed();
         }
         return;
       }
       if (typeof error === "object" && error !== null && (error as { code?: string }).code === "events_lost") {
-        clearTimeout(timer);
         socket.end();
-        onLost(new RpcError("events_lost", (error as { message?: string }).message ?? "events_lost"));
+        lose(new RpcError("events_lost", (error as { message?: string }).message ?? "events_lost"));
         return;
       }
       if (acknowledged) onEvent(message);
@@ -132,11 +141,13 @@ export class NdjsonClient {
         if (line.trim() !== "") handle(line);
       }
     });
-    socket.once("error", (error) => {
-      clearTimeout(timer);
-      if (!acknowledged) onLost(new RpcError("socket", error.message));
-    });
+    // Before the ack and after it alike: a Herdr restart ends the line, and the caller must
+    // subscribe again rather than keep a dead subscription.
+    socket.on("error", (error) => lose(new RpcError("socket", error.message)));
+    socket.on("end", () => lose(new RpcError("closed", "events.subscribe: the server closed the line")));
+    socket.on("close", () => lose(new RpcError("closed", "events.subscribe: the server closed the line")));
     return () => {
+      stopped = true;
       clearTimeout(timer);
       socket.end();
     };

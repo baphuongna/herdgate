@@ -1084,8 +1084,8 @@ export class Session {
   // ---- S7b: the five methods the operator decision of 01/12 allows (F16/F17/F26 and the write dialogs) ----
 
   /**
-   * F16: one `file.read`. A read needs no scope, but the operator endpoint's own list and the caller's
-   * path rule decide what is asked; `cwd` is the pane's directory so a relative path means what it
+   * F16: one `file.read`. It needs scope `act` (it reaches any path on the host; see hv.ts), and the
+   * operator endpoint's own list and the caller's path rule still decide what is asked; `cwd` is the pane's directory so a relative path means what it
    * means in that pane. `limit` is normally 1 (a lookup) or the caller's head-of-file read.
    */
   async readFile(path: string, options: { cwd?: string | null; offset?: number; limit?: number } = {}): Promise<unknown> {

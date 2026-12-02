@@ -72,7 +72,8 @@ export const WORKBENCH_OPS: Readonly<Record<WorkbenchOp, Gate>> = {
   "machine.connect": { backend: "hc", method: "machine.connect", write: true },
   "machine.rename": { backend: "hc", method: "machine.rename", write: true },
   "machine.rm": { backend: "hc", method: "machine.rm", write: true },
-  "file.read": { backend: "hc", method: "file.read", write: false },
+  // Not a write, but gated as one: it reaches any path on the host (src/lib/protocol/hv.ts, F16).
+  "file.read": { backend: "hc", method: "file.read", write: true },
   "templates.list": { backend: "hc", method: "templates.list", write: false },
   "terminal.put": { backend: "hc", method: "terminal.put", write: true },
   "file.write": { backend: "hc", method: "file.write", write: true },

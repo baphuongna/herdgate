@@ -9,12 +9,14 @@ import { socketTransport } from "./transport.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { HcConnection, HcError, type HelloInfo } from "./hc/connection.ts";
 import type { HcMethod, HcMethods } from "./hc/hc-api.generated.ts";
-import { AdapterError, type AttachParams, type AttachStream, type BackendHandler, type Notify } from "./types.ts";
+import { AdapterError, type AttachParams, type AttachStream, type BackendHandler, type EventFields, type Notify } from "./types.ts";
 
 /** Credit kept with the core per attach: hc sends no more than this before the device acks. */
 export const ATTACH_CREDIT_BYTES = 256 * 1024;
 /** History lines hc replays first on an attach. */
 const HISTORY_LINES = 2000;
+/** Pause before the shared events stream is opened again after herdr-core ended it. */
+const REOPEN_DELAY_MS = 500;
 
 export interface HcBackendOptions {
   socketPath?: string | null;
@@ -56,6 +58,8 @@ export class HcBackend implements BackendHandler {
   #attaches = new Map<string, AttachRecord>();
   #listeners = new Map<string, { notify: Notify; events: string[] }>();
   #subscription: { close: () => Promise<void> } | null = null;
+  /** The open in flight, set synchronously so concurrent subscribers share it instead of opening a second stream. */
+  #opening: Promise<void> | null = null;
   readonly #socketPath: string | null;
   readonly #log: (line: string) => void;
   readonly #observe: RpcObserver;
@@ -115,7 +119,30 @@ export class HcBackend implements BackendHandler {
   async subscribe(device: string, events: string[], notify: Notify): Promise<void> {
     this.#listeners.set(device, { notify, events });
     if (this.#subscription) return;
-    await this.#openSubscription();
+    await this.#ensureSubscription();
+  }
+
+  /** One events stream at a time: every caller while an open is in flight waits on that same open. */
+  #ensureSubscription(): Promise<void> {
+    this.#opening ??= this.#openSubscription().finally(() => {
+      this.#opening = null;
+    });
+    return this.#opening;
+  }
+
+  /** The stream ended on its own: open it again; when that finally fails, every listener is told. */
+  #reopenSubscription(): void {
+    this.#ensureSubscription().catch((error: unknown) => this.#failListeners(error));
+  }
+
+  #failListeners(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.#log(`hc events stream could not be reopened: ${message}`);
+    // the next subscribe() opens the stream again; until then the devices know their events stopped
+    // devices get a fixed message: the raw error can name host paths (`connect ENOENT <path>`)
+    for (const [device, { notify }] of this.#listeners) {
+      this.#notify(device, notify, { type: "subscribe_failed", data: { message: "herdr-core events stream unavailable" } });
+    }
   }
 
   async #openSubscription(): Promise<void> {
@@ -124,6 +151,9 @@ export class HcBackend implements BackendHandler {
       try {
         const decoder = new TextDecoder("utf-8");
         let lineBuffer = "";
+        // a close only touches the shared subscription while this stream is still the one it names
+        const subscription: { close: () => Promise<void> } = { close: () => Promise.resolve() };
+        let ended = false;
         const { channel } = await this.#connect().open(
           "events.subscribe",
           {},
@@ -138,20 +168,34 @@ export class HcBackend implements BackendHandler {
               backend.#onEventText(complete);
             },
             onClose() {
+              ended = true;
               const tail = lineBuffer + decoder.decode();
               lineBuffer = "";
               if (tail.trim() !== "") backend.#onEventText(tail);
+              if (backend.#subscription !== subscription) return;
               backend.#subscription = null;
-              if (backend.#listeners.size > 0) setTimeout(() => void backend.#openSubscription(), 500);
+              if (backend.#listeners.size > 0) setTimeout(() => backend.#reopenSubscription(), REOPEN_DELAY_MS);
             },
           },
         );
-        this.#subscription = { close: () => channel.close() };
+        // the stream may have ended while its open reply was on the way: retry instead of keeping it
+        if (ended) throw new HcError("closed", "the events stream ended while opening");
+        subscription.close = () => channel.close();
+        this.#subscription = subscription;
         return;
       } catch (error) {
         if (attempt >= 5) throw error;
         await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
       }
+    }
+  }
+
+  /** One listener's failure stays with that listener: the others and the shared stream go on. */
+  #notify(device: string, notify: Notify, fields: EventFields): void {
+    try {
+      notify(fields);
+    } catch (error) {
+      this.#log(`hc event for ${device} not delivered: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -167,9 +211,9 @@ export class HcBackend implements BackendHandler {
       }
       const params = (typeof parsed["params"] === "object" && parsed["params"] !== null ? parsed["params"] : parsed) as Record<string, unknown>;
       const type = typeof params["type"] === "string" ? params["type"] : typeof parsed["method"] === "string" ? parsed["method"] : "event";
-      for (const { notify, events } of this.#listeners.values()) {
+      for (const [device, { notify, events }] of this.#listeners) {
         if (events.length === 0 || events.includes(type)) {
-          notify({
+          this.#notify(device, notify, {
             type,
             ...(typeof params["terminal"] === "string" ? { terminal: params["terminal"] } : {}),
             ...(typeof params["machine"] === "string" ? { machine: params["machine"] } : {}),
@@ -229,7 +273,8 @@ export class HcBackend implements BackendHandler {
       }
       channel.credit(ATTACH_CREDIT_BYTES);
     } catch (error) {
-      this.#attaches.delete(key);
+      // a stale failure must not unregister a newer attach that took this key meanwhile
+      if (this.#attaches.get(key) === record) this.#attaches.delete(key);
       record.ended = true;
       throw error instanceof HcError ? new AdapterError(error.kind, error.message) : error;
     }

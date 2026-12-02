@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Outbox, Pacer, type AdapterPayloadLike } from "../adapter/pacer.ts";
+import { MAX_QUEUED_EVENTS, Outbox, Pacer, type AdapterPayloadLike } from "../adapter/pacer.ts";
 
 const payload = (type: string): AdapterPayloadLike => ({ hv: 1, kind: "event", backend: "tui", type });
 
@@ -104,3 +104,39 @@ test("Outbox clear drops what is queued and stops the timer", (t) => {
   outbox.push(payload("fourth")); // a cleared outbox still works afterwards
   assert.deepEqual(sent.map((p) => p.type), ["first", "fourth"]);
 });
+
+test("Outbox caps queued events and tells the device once with events_lost", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const sent: AdapterPayloadLike[] = [];
+  const outbox = new Outbox((p) => { sent.push(p); }, new Pacer(1000, 1)); // one a millisecond
+  outbox.push(payload("e-first")); // goes out at once; the rest queue behind it
+  const flood = MAX_QUEUED_EVENTS + 50;
+  for (let i = 0; i < flood; i++) outbox.push(payload(`e${i}`));
+  assert.ok(outbox.pending <= MAX_QUEUED_EVENTS + 1, `queue is bounded, pending ${outbox.pending}`);
+  drain(t); // drain everything that is left
+  const types = sent.map((p) => p.type);
+  assert.equal(types[0], "e-first");
+  assert.ok(types.includes("events_lost"), "the device is told events were lost");
+  assert.equal(types.filter((type) => type === "events_lost").length, 1, "one marker per overflow, not one per drop");
+  assert.equal(types.at(-1), `e${flood - 1}`, "the newest event is kept");
+  assert.ok(!types.includes("e0"), "the oldest queued event is the one dropped");
+});
+
+test("Outbox overflow never drops rpc results or attach frames", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const sent: AdapterPayloadLike[] = [];
+  const outbox = new Outbox((p) => { sent.push(p); }, new Pacer(1000, 1));
+  outbox.push(payload("e-first"));
+  outbox.push({ hv: 1, kind: "attach.data", terminal: "t1", seq: 0, chunk: "" });
+  for (let i = 0; i < MAX_QUEUED_EVENTS + 50; i++) outbox.push(payload(`e${i}`));
+  outbox.push({ hv: 1, kind: "rpc.result", id: "r1", ok: true, result: null });
+  drain(t);
+  const kinds = sent.map((p) => p.kind);
+  assert.ok(kinds.includes("attach.data"), "attach data survives the overflow");
+  assert.ok(kinds.includes("rpc.result"), "rpc results survive the overflow");
+});
+
+/** Mock timers chain one flush per fake millisecond; a single large tick does not run the chain. */
+function drain(t: { mock: { timers: { tick(ms: number): void } } }): void {
+  for (let i = 0; i < MAX_QUEUED_EVENTS + 100; i++) t.mock.timers.tick(1);
+}

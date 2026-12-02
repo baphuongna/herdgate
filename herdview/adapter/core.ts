@@ -19,6 +19,15 @@ import { encode, type Scope } from "../src/lib/protocol/envelope.ts";
 import { Outbox, Pacer, type AdapterPayloadLike } from "./pacer.ts";
 import { AdapterError, type BackendHandler } from "./types.ts";
 
+/** Attaches one device may hold open: the TUI backend's own cap, enforced here first. */
+export const MAX_ATTACHES_PER_DEVICE = 24;
+/** rpcs one device may have waiting on backends; the next is answered `busy` at once. */
+export const MAX_RPC_IN_FLIGHT = 32;
+/** Scrollback lines an attach may ask a backend for; a device cannot ask for more. */
+export const MAX_HISTORY_LINES = 10_000;
+/** What a device is told of a failure it cannot act on; the detail stays in the local log. */
+const BACKEND_ERROR_MESSAGE = "the backend failed; the detail is in the herdview log";
+
 export interface CoreOptions {
   backends: readonly BackendHandler[];
   log?: (line: string) => void;
@@ -44,6 +53,7 @@ interface DeviceState extends DeviceChannel {
   outbox: Outbox;
   pumps: Map<string, Pump>;
   attachOps: Map<string, Promise<void>>;
+  rpcInFlight: number;
 }
 
 type AttachTarget = Pick<AttachOpen, "terminal" | "streamId">;
@@ -159,6 +169,27 @@ async function withTimeout<T>(run: Promise<T>, ms: number, fallback: T): Promise
 const positiveBytes = (value: number | undefined, fallback: number): number =>
   value !== undefined && Number.isSafeInteger(value) && value > 0 ? value : fallback;
 
+/** The hc methods whose answers carry each terminal's `argv`, which may hold secrets such as `--token=`. */
+const ARGV_METHODS: ReadonlySet<string> = new Set(["terminal.list", "terminal.get"]);
+
+/** A read device sees each terminal's program (argv[0]), never the arguments that may carry a secret. */
+function redactArgv(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactArgv);
+  if (typeof value !== "object" || value === null) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) {
+    out[key] = key === "argv" && Array.isArray(inner) ? inner.slice(0, 1) : redactArgv(inner);
+  }
+  return out;
+}
+
+/** An `on` naming another machine is a remote target: only an act device may point the core there. */
+const isRemoteTarget = (params: Record<string, unknown> | undefined): boolean => params?.["on"] !== undefined && params["on"] !== null;
+
+/** A usable history request, at most MAX_HISTORY_LINES; NaN, negatives and fractions mean "the backend's default". */
+const clampHistory = (history: number | undefined): number | undefined =>
+  typeof history === "number" && Number.isSafeInteger(history) && history >= 0 ? Math.min(history, MAX_HISTORY_LINES) : undefined;
+
 export class HerdviewCore {
   readonly #backends = new Map<Backend, BackendHandler>();
   readonly #devices = new Map<string, DeviceState>();
@@ -211,7 +242,12 @@ export class HerdviewCore {
         });
         return;
       case "rpc":
-        void this.#rpc(state, payload);
+        if (state.rpcInFlight >= MAX_RPC_IN_FLIGHT) {
+          state.send({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "busy", message: "too many requests in flight; retry", backend: payload.backend } });
+          return;
+        }
+        state.rpcInFlight += 1;
+        void this.#rpc(state, payload).finally(() => { state.rpcInFlight -= 1; });
         return;
       case "subscribe":
         void this.#subscribe(state, payload.backend, payload.events ?? []);
@@ -251,7 +287,7 @@ export class HerdviewCore {
   #state(channel: DeviceChannel): DeviceState {
     let state = this.#devices.get(channel.device);
     if (!state) {
-      state = { ...channel, outbox: new Outbox(channel.send as (payload: AdapterPayloadLike) => void, new Pacer(this.#msgPerS, this.#burst)), pumps: new Map(), attachOps: new Map() };
+      state = { ...channel, outbox: new Outbox(channel.send as (payload: AdapterPayloadLike) => void, new Pacer(this.#msgPerS, this.#burst)), pumps: new Map(), attachOps: new Map(), rpcInFlight: 0 };
       this.#devices.set(channel.device, state);
     } else {
       state.scope = channel.scope;
@@ -309,8 +345,10 @@ export class HerdviewCore {
     const sort = classify(payload.backend, payload.method);
     if (sort === "unknown") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "unknown_method", message: payload.method, backend: payload.backend } });
     if (sort === "write" && state.scope !== "act") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} needs scope act`, backend: payload.backend } });
+    if (state.scope === "read" && isRemoteTarget(payload.params)) return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} with a remote machine needs scope act`, backend: payload.backend } });
     try {
-      const result = await backend.rpc(payload.method, payload.params, state.scope);
+      const raw = await backend.rpc(payload.method, payload.params, state.scope);
+      const result = state.scope === "read" && payload.backend === "hc" && ARGV_METHODS.has(payload.method) ? redactArgv(raw) : raw;
       const ok: Extract<AdapterPayload, { kind: "rpc.result" }> = { hv: HV, kind: "rpc.result", id: payload.id, ok: true, result };
       // Rule 8: measure the reply as the frame it travels in, on every leg, before any transport
       // sees it — the gate closes a socket on an oversized frame and the local bridge would pass
@@ -327,8 +365,8 @@ export class HerdviewCore {
       }
       reply(ok);
     } catch (error) {
-      const code = error instanceof AdapterError ? error.code : "backend_error";
-      reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code, message: error instanceof Error ? error.message : String(error), backend: payload.backend } });
+      const { code, message } = this.#publicError(state.device, `${payload.backend} ${payload.method}`, error);
+      reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code, message, backend: payload.backend } });
     }
   }
 
@@ -341,11 +379,24 @@ export class HerdviewCore {
     try {
       if (!Array.isArray(events) || !events.every((event) => typeof event === "string")) throw new TypeError("invalid event list");
       await handler.subscribe(state.device, events, (fields) => {
-        if (this.#devices.get(state.device) === state) state.outbox.push({ hv: HV, kind: "event", backend, ...fields } as AdapterPayloadLike);
+        if (this.#devices.get(state.device) !== state) return;
+        const shown = state.scope === "read" && backend === "hc" ? (redactArgv(fields) as typeof fields) : fields;
+        state.outbox.push({ hv: HV, kind: "event", backend, ...shown } as AdapterPayloadLike);
       });
     } catch (error) {
-      if (this.#devices.get(state.device) === state) state.outbox.push({ hv: HV, kind: "event", backend, type: "subscribe_failed", data: { message: error instanceof Error ? error.message : String(error) } });
+      const { message } = this.#publicError(state.device, `${backend} subscribe`, error);
+      if (this.#devices.get(state.device) === state) state.outbox.push({ hv: HV, kind: "event", backend, type: "subscribe_failed", data: { message } });
     }
+  }
+
+  /**
+   * What a device may read of a failure: an adapter's own code and message, or a generic
+   * `backend_error`. The raw error (host paths, env names) goes to the local log only.
+   */
+  #publicError(device: string, context: string, error: unknown): { code: string; message: string } {
+    if (error instanceof AdapterError) return { code: error.code, message: error.message };
+    this.#log(`${device} ${context} failed: ${error instanceof Error ? error.message : String(error)}`);
+    return { code: "backend_error", message: BACKEND_ERROR_MESSAGE };
   }
 
   #attachClose(state: DeviceState, terminal: string, reason: string): boolean {
@@ -387,6 +438,11 @@ export class HerdviewCore {
     }
     const previous = state.pumps.get(terminal);
     if (streamId !== undefined && previous?.target.streamId === streamId) return; // duplicate open, not a replacement
+    // A replacement keeps the count; a new terminal past the cap is refused before any backend work.
+    if (!previous && state.pumps.size >= MAX_ATTACHES_PER_DEVICE) {
+      state.send({ hv: HV, kind: "attach.end", ...target, reason: "too_many_attaches" });
+      return;
+    }
     const pump = new Pump(state.device, target, state.outbox, this.#windowBytes, this.#chunkBytes, this.#tickMs, (bytes) => backend.creditAttach?.(state.device, terminal, bytes));
     pump.backend = backend;
     // An ID this large leaves no room for even one group of base64 bytes.
@@ -407,7 +463,7 @@ export class HerdviewCore {
         if (previous) await previous.backend?.closeAttach?.(state.device, terminal);
         if (!owns()) return; // close, drop or another open won while waiting
         // a `read` device watches: it never takes the terminal's size or focus
-        await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: payload.history, observe: state.scope !== "act" || payload.observe === true }, {
+        await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: clampHistory(payload.history), observe: state.scope !== "act" || payload.observe === true }, {
           push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */,
           // A Herdr TUI pane reports who owns its size; the device shows it and tells the user why a lease was refused.
           lease: (mode, reason) => { if (owns()) state.outbox.push({ hv: HV, kind: "attach.lease", ...target, state: mode, ...(reason ? { reason } : {}) }); },
@@ -416,7 +472,8 @@ export class HerdviewCore {
         pump.backendStarted = true;
         if (payload.notifyReady === true) state.outbox.push({ hv: HV, kind: "attach.ready", ...target });
       } catch (error) {
-        end(error instanceof AdapterError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : String(error));
+        const { code, message } = this.#publicError(state.device, `attach ${terminal}`, error);
+        end(error instanceof AdapterError ? `${code}: ${message}` : code);
       }
     });
   }
