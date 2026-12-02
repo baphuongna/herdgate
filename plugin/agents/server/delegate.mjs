@@ -28,6 +28,10 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   reply <id> [--request <request-id>] [--full]
                               The last answer of a request, whole (its file when --full); the current
                               request's transcript is read again when the registry holds no reply
+  verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"
+                              Record your judgement of a request in its report; written, never sent
+  history <id> [--since <time>]  Timeline of a worker: spawn, each request (model, thinking, outcome,
+                              error class, your verdict), model changes and who made them, restores
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
@@ -37,7 +41,7 @@ IDs: any unique prefix of a worker ID (4+ characters). All commands act only on 
 const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
-  verify: option, full: option, worker: { type: "string" } };
+  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -113,6 +117,19 @@ function recallOptions(mode, rest, page) {
 }
 
 const short = id => String(id ?? "").slice(0, 8);
+// Local time, to the second: the operator reads a timeline against their clock.
+const clock = at => { const d = new Date(at); const p = n => String(n).padStart(2, "0"); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+// `--jq a.b.0.c`: one field of the record by path, nothing evaluated.
+function pick(value, path) {
+  let at = value;
+  for (const key of String(path).split(".")) {
+    if (at === null || at === undefined) throw new Error(`--jq: no field ${key} (null on the way)`);
+    if (Array.isArray(at)) { if (!/^\d+$/.test(key)) throw new Error(`--jq: no field ${key} in an array`); at = at[Number(key)]; continue; }
+    if (typeof at !== "object" || !Object.hasOwn(at, key)) throw new Error(`--jq: no field ${key}`);
+    at = at[key];
+  }
+  return at;
+}
 const indent = (text, pad = "   ") => String(text ?? "").split("\n").map(l => l.trim() ? `${pad}${l}` : "").join("\n");
 const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.paneId].filter(Boolean).join("/")}${w.spaceId && w.spaceId !== w.parent?.workspaceId ? ` Space ${w.spaceId}` : ""}`;
 const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
@@ -121,10 +138,13 @@ const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.
 function line(w) {
   const request = w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
     ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
+  const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
+    : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
+  const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
   const error = w.error ? ` · ${w.errorStage ? `${w.errorStage}: ` : ""}${w.error}${w.cleanup ? ` / ${w.cleanup}` : ""}` : "";
   const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}`
     : w.worktree?.state === "removed" && w.worktree.ignored?.length ? ` · worktree removed (with ${w.worktree.ignored.join(", ")})` : "";
-  return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
+  return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${session}${failure}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
 }
 const group = result => result.workers.map(line).join("\n");
 const text = (command, result, args) => {
@@ -177,6 +197,28 @@ const text = (command, result, args) => {
     case "report": return `${w ? line(w) : short(args.ref)}\nrequest ${result.requestId}${result.phase ? ` · ${result.phase}` : ""}${result.result ? ` · ${result.result.status}${result.result.truncated ? " (truncated)" : ""}` : ""}`
       + `${result.retirement ? `\nretired by ${result.retirement.by}` : ""}\nreport ${result.reportPath}${result.transcriptPath ? `\ntranscript ${result.transcriptPath}` : ""}${result.result?.replyPath ? `\nfull reply ${result.result.replyPath}` : ""}`
       + `${result.result?.reply ? `\n\n${result.result.reply}` : result.progress ? `\n\nNo final reply; saved progress: ${result.progress.toolResults ?? 0} tool result(s)${result.progress.lastAssistantText ? `\n${result.progress.lastAssistantText}` : ""}` : ""}`;
+    case "verdict": {
+      const v = result.verdict;
+      return `${line(result.worker)}\n   verdict ${v.decision}${v.note ? ` — ${v.note}` : ""} · request ${short(v.requestId)} · recorded ${clock(v.at)} (written to the report; nothing sent)`;
+    }
+    case "history": {
+      const head = `${line(result.worker)}\n   ${result.events.length} event${result.events.length === 1 ? "" : "s"}${result.since ? ` since ${result.since}` : ""}${result.truncated ? " · transcript read was cut short" : ""}`;
+      const rows = result.events.map(e => {
+        const what = e.kind === "spawn" ? `spawn ${e.mode} · ${e.role}${e.branch ? ` · branch ${e.branch}` : ""}${e.profile ? ` · profile ${e.profile}` : ""}`
+          : e.kind === "request" ? `request ${short(e.requestId)}${e.current ? " (current)" : ""} · ${e.phase}${e.endedAt ? ` · ended ${clock(e.endedAt)}` : ""}${e.outcome ? ` · ${e.outcome}` : ""}${e.reason ? ` (${e.reason})` : ""}`
+            + `${e.model ? ` · ${e.model}${e.thinking ? ` ${e.thinking}` : ""}` : " · model unknown"}${Number.isSafeInteger(e.compactions) ? ` · compactions ${e.compactions}` : ""}${e.error ? `\n${indent(e.error.message)}` : ""}`
+            + `${e.retired ? `\n   retired by ${e.retired.by}` : ""}${e.verdict ? `\n   verdict ${e.verdict}` : ""}`
+          : e.kind === "model" ? `model ${e.model ?? "unknown"}${e.source ? ` (${e.source})` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind === "thinking" ? `thinking ${e.thinking ?? "unknown"}${e.source ? ` (${e.source})` : ""}`
+          : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
+          : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
+          : e.kind === "close" ? `closed${e.forced ? " (--yes)" : ""}`
+          : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind;
+        return `${clock(e.at)} ${what}`;
+      });
+      return [head, ...rows].join("\n");
+    }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
     default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
   }
@@ -214,6 +256,10 @@ export async function delegate(command, args, env) {
   const [target, brief, ...rest] = parsed.positionals;
   const only = n => { if (parsed.positionals.length !== n) throw new Error(USAGE); };
   const show = (result, extra = {}) => {
+    if (values.jq) {
+      const chosen = pick(result, values.jq);
+      return { ok: result.ok ?? result.online, output: plain(typeof chosen === "object" ? JSON.stringify(chosen) : String(chosen)) };
+    }
     if (values.json) return result;
     return { ok: result.ok ?? result.online, output: plain(text(command, result, { ...extra, ref: target })) };
   };
@@ -249,6 +295,8 @@ export async function delegate(command, args, env) {
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
     if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
+    if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }
+    if (command === "history") { only(1); return show(await control.history(target, { since: values.since })); }
     if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }

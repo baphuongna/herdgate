@@ -22,7 +22,7 @@ const CREATE_TOOLS = new Set(["write", "write_file"]);
 
 // Large sessions exceed V8's string limit before parsing starts, so the file
 // is split into lines while it is read. A torn final line is kept.
-function forEachLine(path, onLine) {
+export function forEachLine(path, onLine) {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   const chunk = Buffer.allocUnsafe(CHUNK);
   let pending = [];

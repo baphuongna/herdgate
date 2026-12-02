@@ -64,7 +64,9 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     const agentsHelp = execFileSync(process.execPath, [join(pkg, "bin", "herdgate.mjs"), "agents", "--help"], { cwd: stage, env, encoding: "utf8", timeout: 5000 });
     assert.match(agentsHelp, /install \[--disabled\]/);
     assert.match(agentsHelp, /uninstall/);
-    assert.match(agentsHelp, /start <advisor\|committee\|handoff> --brief-file/);
+    assert.match(agentsHelp, /advisor\|committee\|handoff <brief \| @file \| ->/);
+    assert.match(agentsHelp, /verdict <id> .*accept\|reject\|need evidence\|defer/);
+    assert.match(agentsHelp, /history <id> \[--since <time>\]/);
     for (const page of ["admin.html", "admin.js", "admin.css", "admin-model.js", "sw.js", "push-decision.js", "e2e.js", "app.webmanifest"]) {
       assert.ok(shipped.has(`src/web/${page}`), `the tarball carries src/web/${page}`);
     }

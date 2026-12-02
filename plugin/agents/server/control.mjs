@@ -1,15 +1,15 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { freemem } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
-import { beforePrompt, matchingSession, outcome, savedSession, sessionDir } from "./transcript.mjs";
+import { beforePrompt, matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
 import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mjs";
-import { readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
+import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue } from "./lifecycle.mjs";
@@ -155,11 +155,39 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
 
 // `delivery.waiting` explains a verified result that cannot currently reach its
 // Pi conversation. An `uncertain` delivery keeps its bounded reply readable.
-function publicWorker(worker, { parentSession, live = true, autoRetire } = {}) {
-  if (!worker.request) return worker;
+const DECISIONS = ["accept", "reject", "need evidence", "defer"];
+// `accept — the fix is scoped as asked`; the note is the parent's own words.
+export function parseVerdict(text) {
+  const value = typeof text === "string" ? text.replace(/\r\n/g, "\n").trim() : "";
+  if (!value || value.length > 2_000 || /[\x00-\x08\x0B-\x1F\x7F]/.test(value)) throw new Error("Verdict must be nonempty text (max 2000 characters, no terminal control characters)");
+  const match = value.match(/^(accept|reject|need evidence|defer)\s*[—–\-:,.]?\s*([\s\S]*)$/i);
+  if (!match) throw new Error(`Start the verdict with ${DECISIONS.join(", ")}`);
+  return { decision: match[1].toLowerCase(), note: match[2].trim() };
+}
+
+// `--since`: an ISO time or date, a clock time today, or a span back from now.
+export function parseTime(text) {
+  const value = String(text ?? "").trim();
+  const now = Date.now();
+  const span = value.match(/^(\d+)\s*(s|secs?|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?)$/i);
+  if (span) return now - Number(span[1]) * ({ s: 1_000, sec: 1_000, secs: 1_000, second: 1_000, seconds: 1_000, m: 60_000, min: 60_000, minute: 60_000, minutes: 60_000, h: 3_600_000, hour: 3_600_000, hours: 3_600_000, d: 86_400_000, day: 86_400_000, days: 86_400_000, w: 604_800_000, week: 604_800_000, weeks: 604_800_000 })[span[2].toLowerCase()];
+  const clock = value.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (clock) { const d = new Date(); d.setHours(Number(clock[1]), Number(clock[2]), 0, 0); return d.getTime(); }
+  const ms = Date.parse(value);
+  if (Number.isFinite(ms)) return ms;
+  throw new Error("Give --since as an ISO time (2026-12-02T05:00:00Z), a date, a clock time (13:30) or a span back from now (90m, 6h, 2d, 30s)");
+}
+
+function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel } = {}) {
+  const shown = { ...worker, sessionModel: sessionModel ?? null };
+  if (!worker.request) return shown;
   const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, ...fields } = worker.request;
-  const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}) };
-  if (!delivery) return { ...worker, request };
+  const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
+    // A provider error is shown by its class, never by the provider's text; the
+    // model the answer ran on is a fact of the request, not of the profile.
+    ...(result?.error ? { error: result.error } : {}), ...(result?.model ? { model: result.model } : {}),
+    ...(result?.reason && !fields.reason ? { reason: result.reason } : {}) };
+  if (!delivery) return { ...shown, request };
   const queued = delivery.phase === "pending" && delivery.result;
   // No identified Pi in the parent terminal (or no terminal) is `parent_gone`;
   // a live Pi with another conversation is `parent_session`.
@@ -167,7 +195,15 @@ function publicWorker(worker, { parentSession, live = true, autoRetire } = {}) {
     : !parentSession ? "parent_gone" : sameConversation(delivery.session, parentSession) ? null : "parent_session";
   const kept = delivery.phase === "uncertain" && delivery.result?.reply
     ? { reply: delivery.result.reply, truncated: Boolean(delivery.result.truncated) } : {};
-  return { ...worker, request: { ...request, delivery: { phase: delivery.phase, outcome: delivery.outcome, ...(waiting ? { waiting } : {}), ...kept } } };
+  return { ...shown, request: { ...request, delivery: { phase: delivery.phase, outcome: delivery.outcome, ...(waiting ? { waiting } : {}), ...kept } } };
+}
+
+// A bounded log of what the parent did to a worker through this CLI, so
+// `history` can tell a change made by the parent from one made in the pane.
+const LOG_MAX = 60;
+function noted(worker, entry) {
+  const log = [...(worker.log ?? []), entry];
+  return log.length > LOG_MAX ? log.slice(log.length - LOG_MAX) : log;
 }
 
 // A linked checkout outlives its pane only while it still holds uncommitted
@@ -337,7 +373,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
     const workers = observed.map(({ worker, parentSession }) => {
       const warning = attention(worker, Date.now(), { parentGone: !terminals.has(worker.parent?.terminalId) });
-      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs) }), ...(warning ? { attention: warning } : {}) };
+      const sessionModel = readSessionModel(dirs.state, worker.id, { log: worker.log });
+      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel }), ...(warning ? { attention: warning } : {}) };
     });
     return { online: true, workers };
   }
@@ -772,7 +809,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       const id = randomUUID();
       return { id, workflowId, mode, role, name: `hg-${role}-${id.slice(0, 8)}`, cwd: target.cwd, createdAt: Date.now(),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(options.branch ? { branch: options.branch } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null };
+        ...(options.branch ? { branch: options.branch } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null, log: [] };
     });
     const run = async (view, plan) => {
       store.add(workers);
@@ -932,6 +969,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
               current.lastRequestId = current.request.id;
               current.request = null;
             }
+            current.log = noted(current, { at: Date.now(), kind: "restore" });
             const ok = await launch(current, save, target, { session, view, placement, restoreWorktree });
             return { ok, worker: publicWorker(current, { parentSession }) };
           }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
@@ -965,6 +1003,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           const originalParent = ownParent === target.terminal;
           if (worker.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to resume its Agents Space worker");
           current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+          current.log = noted(current, { at: Date.now(), kind: "resume", ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) });
           save(current);
           const text = briefText(value ?? `Continue the work you had before this worker stopped${last ? ` (${last})` : ""}. State where you stopped and what is still open, then continue; if nothing can continue, say what is needed instead.`);
           return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
@@ -982,6 +1021,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         const last = current.request?.result?.status;
         if (!pane && !MODEL_CHANGEABLE.has(last)) throw new Error(`Only a worker that ended on a provider error can change model; this one ended with ${last ?? "no result"}. Close it, or start a new worker`);
         current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+        current.log = noted(current, { at: Date.now(), kind: "model", ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) });
         save(current);
         return { ok: true, changed: true, worker: shown() };
       }
@@ -1011,6 +1051,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           }
         }
         checkpointProgress(current);
+        current.log = noted(current, { at: Date.now(), kind: "close", ...(options.yes ? { forced: true } : {}) });
         save(current);
         await herdr.json(["pane", "close", pane.pane_id]);
         current.status = "closed";
@@ -1034,6 +1075,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         await herdr.json(["agent", "send-keys", worker.name, ...keys]);
         if (command === "interrupt" && current.request && PENDING.has(current.request.phase)) {
           current.request.interruptRequested = true;
+          current.log = noted(current, { at: Date.now(), kind: "interrupt", requestId: current.request.id });
           save(current);
         }
       } else throw new Error("Unknown control command");
@@ -1205,5 +1247,69 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { ...base, ...queryOf(entries, options.text, options.page) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, reconcile };
+  // The parent's own judgement of a request, kept with the request's evidence.
+  // It is written, never sent: the worker neither sees nor needs it.
+  async function verdict(ref, value, { requestId } = {}) {
+    const row = resolve(ref);
+    const verdict = parseVerdict(value);
+    return store.control(row.id, async (worker, save) => {
+      const live = worker.request && (requestId === undefined || worker.request.id === requestId) ? worker.request : null;
+      const id = live?.id ?? requestId ?? worker.lastRequestId;
+      if (!id) throw new Error("This worker has no request to give a verdict on");
+      if (live && !live.result && !live.delivery?.result) throw new Error("The request has no result yet; a verdict follows the worker's answer");
+      const entry = { decision: verdict.decision, note: verdict.note, at: Date.now(), requestId: id, by: "parent" };
+      const next = { ...worker, log: noted(worker, { at: entry.at, kind: "verdict", requestId: id, decision: entry.decision }) };
+      if (live) next.request = { ...live, verdict: entry };
+      else annotateReport(reportFile(dirs.state, worker.id, id), worker.id, id, { verdict: entry });
+      save(next);
+      return { ok: true, worker: publicWorker(next), verdict: entry };
+    });
+  }
+
+  // One timeline per worker from what is on record: the registry's log of the
+  // parent's own actions, every request's report, and the model and thinking
+  // changes Pi saved. Missing facts (a reset time, who changed a model before
+  // this was recorded) stay unknown rather than inferred.
+  async function history(ref, { since } = {}) {
+    const row = resolve(ref);
+    const sinceAt = since === undefined ? null : parseTime(since);
+    await refresh([row]);
+    const { worker } = store.get(row.id);
+    const log = worker.log ?? [];
+    const events = [{ at: worker.createdAt, kind: "spawn", mode: worker.mode, role: worker.role, profile: worker.profile?.model ?? null,
+      ...(worker.branch ? { branch: worker.branch } : {}) }, ...log.map(({ at, ...entry }) => ({ at, ...entry }))];
+    const directory = join(dirs.state, "reports", worker.id);
+    let requests = [];
+    try {
+      requests = readdirSync(directory).filter(name => name.endsWith(".json")).sort()
+        .flatMap(name => { const id = basename(name, ".json"); try { return [{ report: readReport(join(directory, name), worker.id, id), current: false }]; } catch { return []; } });
+    } catch { /* no report written yet */ }
+    if (worker.request) {
+      requests = requests.filter(({ report }) => report.requestId !== worker.request.id);
+      requests.push({ report: reportRecord(dirs.state, worker), current: true });
+    }
+    const transcript = transcriptEvents(dirs.state, worker.id, { log });
+    const modelAt = at => {
+      let seen = null;
+      for (const change of transcript.events) if (Date.parse(change.at) <= at) seen = change;
+      return seen ? { model: seen.model, thinking: seen.thinking, compactions: seen.compactions } : null;
+    };
+    const FINAL = new Set([...FINAL_REQUEST, "unverified", "rejected"]);
+    for (const { report, current } of requests) {
+      const { startedAt, phaseAt, phase, result, verdict: judged, retirement } = report;
+      const ran = result?.model ?? modelAt(startedAt);
+      events.push({ at: startedAt, kind: "request", requestId: report.requestId, current,
+        endedAt: FINAL.has(phase) && phaseAt !== startedAt ? phaseAt : null, phase, outcome: result?.status ?? null,
+        ...(result?.error ? { error: result.error } : {}), ...(ran?.model ? { model: ran.model } : {}), ...(ran?.thinking ? { thinking: ran.thinking } : {}),
+        ...(Number.isSafeInteger(ran?.compactions) ? { compactions: ran.compactions } : {}), ...(result?.reason ? { reason: result.reason } : {}),
+        ...(judged ? { verdict: judged.decision } : {}), ...(retirement ? { retired: retirement } : {}) });
+    }
+    for (const { at, ...change } of transcript.events) events.push({ at: Date.parse(at), ...change });
+    events.sort((a, b) => a.at - b.at);
+    const shown = events.filter(event => sinceAt === null || event.at >= sinceAt);
+    return { worker: publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }) }), since: sinceAt === null ? null : new Date(sinceAt).toISOString(),
+      events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
+  }
+
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, reconcile };
 }

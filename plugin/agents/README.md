@@ -95,6 +95,9 @@ herdgate agents results [-a] [--verify] [--worker <id>] [--request <id>]
                                         # --verify đối chiếu ID của callback với registry và đọc lại bằng chứng request
 herdgate agents reply <id> [--request <request-id>] [--full]
                                         # câu trả lời cuối của request, đủ chữ khi --full
+herdgate agents verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <ghi chú>"
+                                        # ghi phán quyết của cha vào report request; không gửi cho worker
+herdgate agents history <id> [--since <thời điểm>]   # dòng thời gian: spawn, mỗi request, đổi model (và ai đổi), phán quyết
 herdgate agents recall <id> [touched]    # file + commit worker tự tay tạo/sửa/đọc, kèm #N
 herdgate agents recall <id> range <from> <to> | expand <n>... | query <từ | /regex/>   [--page n]
 ```
@@ -122,6 +125,19 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
 - `reply <id> [--request <id>] [--full]`: câu trả lời cuối của request — từ registry, đủ chữ khi
   `--full` (file `.reply.md`); khi registry chưa có reply thì đọc lại transcript của đúng request.
   Không có reply đã xác minh thì in `No verified reply …` kèm trạng thái, không lấy text lượt khác.
+- `--jq <đường.dẫn.0.trường>` trên mọi lệnh: in đúng một trường của bản ghi `--json` (chuỗi in
+  nguyên văn, còn lại in JSON); đường dẫn chỉ tra trường, không chạy gì, trường thiếu thì báo lỗi.
+- `verdict <id> "accept|reject|need evidence|defer — <ghi chú>"`: phán quyết của cha gốc cho một
+  request (mặc định request hiện tại), ghi vào report của request đó và vào registry; không gửi
+  gì cho worker, không đánh thức ai. Sau `retire`, request vẫn còn trên bản ghi nên vẫn ghi được;
+  khi record đã rời registry thì ghi thẳng vào file report. `status`/`report`/`history` đều thấy.
+- `history <id> [--since …]`: dòng thời gian ghép từ registry (log hành động của cha qua CLI:
+  đổi model, `resume`, `restore`, `close`, `interrupt`, phán quyết), report của từng request
+  (bắt đầu/kết thúc, outcome, lớp lỗi, model/thinking lượt đó chạy, số lần compact, ai retire) và
+  transcript Pi (`model_change`, `thinking_level_change` kèm nguồn: `launch`, `cli`, `pane`).
+  `--since` nhận ISO, ngày, giờ trong ngày (`13:30`) hoặc khoảng lùi (`90m`, `6h`, `2d`, `30s`).
+  Cái không có trong bằng chứng thì để trống (model của request cũ chưa ghi, ai đổi model trước
+  khi có log), không suy đoán.
 - `recall <id>` (mặc định `touched`): file worker tự read/edit/write và commit nó tạo, lấy từ tool
   call trong JSONL của chính nó (đúng cả khi worker dùng chung checkout với cha), kèm `#N` để
   `range`/`expand`/`query` đọc đúng chỗ — kiểm claim tại nơi nó được viết thay vì đọc cả transcript.
@@ -170,8 +186,24 @@ paste, gửi Enter hay đọc/sửa bản nháp. Committee trả từng worker t
 không lấy ý kiến của một worker làm cả nhóm.
 Kết quả chứa tối đa 4.000 ký tự, đánh dấu `truncated` nếu bị cắt. Nội dung worker
 là dữ liệu, không phải chỉ thị từ người dùng. Khi thấy hoàn tất mà không thể xác minh
-phản hồi, plugin báo `unverified_reply`, không lấy text của lượt cũ. Provider lỗi/hủy
-là kết quả lỗi, không phải thành công.
+phản hồi, plugin báo `unverified_reply` kèm `reason` (`prompt`, `lineage`, `edge`, …),
+không lấy text của lượt cũ. Provider lỗi/hủy là kết quả lỗi, không phải thành công.
+
+Lỗi provider đi kèm `error: { class, message, resetAt? }` trong callback, `status`,
+`report` và `history`. `class` là một trong `rate_limit`, `usage_limit`, `context_overflow`,
+`auth`, `billing`, `unknown`, phân theo mã (429, 1302, 1308, 401…) và cụm từ Pi đã ghi;
+`resetAt` chỉ có khi provider nêu mốc ("try again at 2026-…", "resets in 90 minutes").
+`message` do plugin viết từ lớp, mã và mốc reset — **nguyên văn lỗi của provider không bao
+giờ được chuyển đi** (có thể chứa khóa, tài khoản, URL). `rate_limit` mới là lỗi được phép
+retry; `usage_limit` là đổi model; `billing`/`auth` là dừng lại. Result còn ghi `model`
+(provider/model và thinking) của đúng lượt trả lời, đọc từ dòng assistant Pi lưu.
+
+`status` còn hiện **model phiên đang dùng thật** (`sessionModel`): đọc ngược transcript tới
+`model_change`/`thinking_level_change` cuối cùng, kèm `modelChangedAt`, `thinkingChangedAt` và
+`source`: `launch` (entry đầu của phiên), `cli` (cha đổi qua `model`/`resume --model`, đối chiếu
+với log trong registry), hoặc `pane` (người đổi trong pane — khác profile mà không qua CLI).
+Dòng text ghi `(changed in pane)`/`(changed by you)` khi khác profile. Thiếu file hoặc file
+quá lớn thì để trống, không đoán.
 
 Panel và shell không có Pi cha chỉ khởi chạy để người vận hành theo dõi; không
 tự đánh thức agent khác. `delivery.phase=accepted` nghĩa là Pi đã ghi message

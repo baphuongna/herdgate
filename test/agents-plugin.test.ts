@@ -4,12 +4,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
 import { renderStatus } from "../plugin/agents/server/panel.mjs";
 import inbox, { type InboxEventHandler } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
+import { annotateReport, writeReport } from "../plugin/agents/server/report.mjs";
 import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/transcript.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -18,6 +19,9 @@ const testController = join(root, "test", "fixtures", "agents-controller.mjs");
 const internalCommands = new Set(["start", "send", "focus", "interrupt", "keys", "close", "restore", "model", "resume"]);
 const cli = join(root, "bin", "herdgate.mjs");
 const skip = process.platform === "win32" && "CLI fixture uses a POSIX executable shim";
+const WORKER_ID = "0f6d3f4e-6b1e-4a7e-9d5e-2f1f6f8e9a1b";
+// The report file of a worker's current request, from the registry record.
+const reportFileFor = (f: ReturnType<typeof fixture>, w: Worker) => join(f.state, "sessions", createHash("sha256").update(f.env.HERDR_SOCKET_PATH!).digest("hex"), "reports", w.id, `${activeRequest(w).id}.json`);
 
 interface Rect { x: number; y: number; width: number; height: number }
 interface Pane { pane_id: string; terminal_id: string; workspace_id: string; tab_id: string; cwd: string; rect: Rect; focused?: boolean }
@@ -26,7 +30,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[] }
-interface Worker { id: string; workflowId: string; name: string; role: string; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string } } | null }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string } } | null }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -1908,6 +1912,134 @@ test("results --verify matches a callback's IDs and reads a request's proof agai
   parent.settle();
   const kept = registry(f, t).get(second.id).worker.request!;
   assert.deepEqual([kept.result!.status, kept.delivery!.outcome], ["unverified_reply", "unverified_reply"], "a read does not rewrite the registry's verdict or what the parent accepted");
+});
+
+test("a provider error is classed for the parent and never quoted; the session's model, who changed it, the parent's verdict and --jq; history tells the whole story", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const sent = f.calls().find(c => c[1] === "prompt" && c[2] === worker.name)![3] as string;
+  const at = (ms: number) => new Date(ms).toISOString();
+  // The session was launched on the profile's model; the turn ended on a usage cap with a reset time.
+  writeFileSync(sessionFile(f, worker), jsonl([
+    { type: "session", version: 3, id: worker.id, timestamp: at(worker.createdAt + 100) },
+    { type: "model_change", id: "m1", parentId: null, timestamp: at(worker.createdAt + 900), provider: "openai-codex", modelId: "gpt-6.1-terra" },
+    { type: "thinking_level_change", id: "t1", parentId: "m1", timestamp: at(worker.createdAt + 1_000), thinkingLevel: "high" },
+    { type: "message", id: "u", parentId: "t1", message: { role: "user", content: sent } },
+    { type: "message", id: "a", parentId: "u", timestamp: at(Date.now() - 100), message: { role: "assistant", stopReason: "error", content: [], provider: "openai-codex", model: "gpt-6.1-terra", thinkingLevel: "high",
+      errorMessage: "HTTP 429: usage limit reached for this model, resets in 90 minutes. HIDDEN PROVIDER DETAILS" } },
+  ]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === worker.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const callback = parent.callbacks[0].content;
+  assert.match(callback, /"status":"provider_error"/);
+  assert.match(callback, /"error":\{"class":"usage_limit","message":"usage_limit \(429\): usage cap reached; lifts at 20[0-9-]+T[0-9:.]+Z"(,"resetAt":"[^"]+")?\}/);
+  assert.match(callback, /"model":\{"model":"openai-codex\/gpt-6.1-terra","thinking":"high"\}/);
+  assert.doesNotMatch(callback, /HIDDEN PROVIDER DETAILS|resets in 90 minutes/, "the provider's words are classed, not forwarded");
+
+  // status: the error by its class, the model the answer ran on, and the model the session runs on now.
+  type Shown = Worker & { sessionModel: { model: string; thinking: string; source: string; modelChangedAt: string }; request: Worker["request"] & { error: { class: string; message: string; resetAt?: string }; model: { model: string; thinking?: string }; verdict?: { decision: string; note: string } } };
+  const shown = () => (parent.agents(["status", worker.id]) as { workers: Shown[] }).workers[0]!;
+  assert.deepEqual([shown().request.error.class, shown().request.model.model, shown().request.model.thinking], ["usage_limit", "openai-codex/gpt-6.1-terra", "high"]);
+  const resetAt = shown().request.error.resetAt;
+  assert.ok(resetAt && Date.parse(resetAt) > Date.now() + 80 * 60_000, "the reset time the provider stated is kept");
+  assert.deepEqual([shown().sessionModel.model, shown().sessionModel.thinking, shown().sessionModel.source], ["openai-codex/gpt-6.1-terra", "high", "launch"]);
+
+  // A change made in the pane, after the turn: status names who did it.
+  appendFileSync(sessionFile(f, worker), jsonl([
+    { type: "model_change", id: "m2", parentId: "a", timestamp: at(Date.now()), provider: "zai", modelId: "glm-5.3-flash" },
+    { type: "thinking_level_change", id: "t2", parentId: "m2", timestamp: at(Date.now() + 1), thinkingLevel: "max" },
+  ]));
+  assert.deepEqual([shown().sessionModel.model, shown().sessionModel.thinking, shown().sessionModel.source], ["zai/glm-5.3-flash", "max", "pane"]);
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const line = text(["status", worker.id]);
+  assert.equal(line.status, 0, line.stderr);
+  assert.match(line.stdout, new RegExp(`${worker.id.slice(0, 8)} advisor +\\S+ +\\S+ .* · zai/glm-5.3-flash max \\(changed in pane\\) · usage_limit \\(429\\): usage cap reached; lifts at `));
+  assert.doesNotMatch(line.stdout, /HIDDEN PROVIDER DETAILS/);
+
+  // --jq prints one field by path and evaluates nothing.
+  const field = (path: string) => text(["status", worker.id, "--jq", path]);
+  assert.equal(field("workers.0.request.error.class").stdout, "usage_limit\n");
+  assert.equal(field("workers.0.sessionModel.source").stdout, "pane\n");
+  assert.equal(field("workers.0.request.error").stdout, JSON.stringify(shown().request.error) + "\n");
+  assert.equal(field("online").stdout, "true\n");
+  assert.deepEqual([field("workers.0.request.reply").status, field("workers.0.request.reply").stderr], [1, "herdgate agents: --jq: no field reply\n"]);
+  const injected = field("workers.0.request.error.class; touch /tmp/x");
+  assert.deepEqual([injected.status, injected.stderr], [1, "herdgate agents: --jq: no field class; touch /tmp/x\n"], "a path is looked up, never run");
+
+  // verdict: written to the request's report, never sent to the worker.
+  const promptsBefore = f.calls().filter(c => c[1] === "prompt" || c[1] === "send-keys").length;
+  const verdict = parent.agents(["verdict", worker.id, "reject — usage limit, not a rate limit: no retry, change the model"]) as { ok: boolean; verdict: { decision: string; note: string; requestId: string }; worker: Shown };
+  assert.deepEqual([verdict.ok, verdict.verdict.decision, verdict.verdict.note, verdict.verdict.requestId], [true, "reject", "usage limit, not a rate limit: no retry, change the model", activeRequest(worker).id]);
+  assert.equal(verdict.worker.request.verdict!.decision, "reject");
+  assert.equal(JSON.parse(readFileSync(activeRequest(verdict.worker).reportPath!, "utf8")).verdict.decision, "reject", "the report on disk carries it");
+  assert.equal(shown().request.verdict!.decision, "reject");
+  assert.match(text(["verdict", worker.id, "accept"]).stdout, /verdict accept · request [0-9a-f]{8} · recorded \d\d-\d\d \d\d:\d\d:\d\d \(written to the report; nothing sent\)\n$/);
+  assert.match(text(["verdict", worker.id, "maybe later"]).stderr, /Start the verdict with accept, reject, need evidence, defer/);
+  assert.equal(f.calls().filter(c => c[1] === "prompt" || c[1] === "send-keys").length, promptsBefore, "a verdict sends nothing to the worker");
+  assert.equal(parent.callbacks.length, 1, "a verdict is not a result and wakes nobody");
+
+  // history: spawn, the model it launched on, the request with its outcome, error class and model, the pane change, the verdict.
+  const history = parent.agents(["history", worker.id]) as { events: Record<string, unknown>[]; since: string | null; worker: Shown };
+  assert.equal(history.since, null);
+  // The dispatch begins before Pi writes its first entry, so the request leads the launch model here.
+  assert.deepEqual(history.events.map(e => e.kind), ["spawn", "request", "model", "thinking", "model", "thinking", "verdict", "verdict"]);
+  const [spawn, request, launchModel, , paneModel, , refused, judged] = history.events as [{ mode: string; profile: string }, Record<string, unknown>, { model: string; source: string }, unknown, { model: string; source: string; compactions: number; at: number }, unknown, { decision: string }, { decision: string; requestId: string }];
+  assert.deepEqual([spawn.mode, spawn.profile], ["advisor", null], "the fixture's profile names no model; the launch model comes from the transcript");
+  assert.deepEqual([launchModel.model, launchModel.source], ["openai-codex/gpt-6.1-terra", "launch"]);
+  assert.deepEqual([request.requestId, request.outcome, (request.error as { class: string }).class, request.model, request.thinking, request.verdict, request.current], [activeRequest(worker).id, "provider_error", "usage_limit", "openai-codex/gpt-6.1-terra", "high", "accept", true]);
+  assert.equal(typeof request.endedAt, "number");
+  assert.deepEqual([paneModel.model, paneModel.source, paneModel.compactions], ["zai/glm-5.3-flash", "pane", 0]);
+  assert.deepEqual([refused.decision, judged.decision, judged.requestId], ["reject", "accept", activeRequest(worker).id], "every verdict stays on the timeline; the request keeps the latest");
+  const story = text(["history", worker.id]);
+  assert.equal(story.status, 0, story.stderr);
+  const [head, count, spawnLine, requestLine, errorLine, verdictLine] = story.stdout.split("\n");
+  assert.match(head, new RegExp(`^${worker.id.slice(0, 8)} advisor +\\S+ +\\S+ .* · zai/glm-5.3-flash max \\(changed in pane\\)`));
+  assert.equal(count, "   8 events");
+  assert.match(spawnLine, /^\d\d-\d\d \d\d:\d\d:\d\d spawn advisor · advisor$/);
+  assert.match(requestLine, /^\d\d-\d\d \d\d:\d\d:\d\d request [0-9a-f]{8} \(current\) · settled · ended \d\d-\d\d \d\d:\d\d:\d\d · provider_error · openai-codex\/gpt-6.1-terra high$/);
+  assert.match(errorLine, /^   usage_limit \(429\): usage cap reached; lifts at 20[0-9-]+T[0-9:.]+Z$/);
+  assert.equal(verdictLine, "   verdict accept");
+  assert.doesNotMatch(story.stdout, /HIDDEN PROVIDER DETAILS/);
+  // --since keeps only what happened from that moment.
+  const since = new Date((paneModel.at as number) + 1).toISOString();
+  const recent = parent.agents(["history", worker.id, "--since", since]) as { events: Record<string, unknown>[]; since: string };
+  assert.deepEqual([recent.since, recent.events.map(e => e.kind)], [since, ["thinking", "verdict", "verdict"]], "the thinking change written 1 ms after the model change is in; all before is out");
+  assert.deepEqual((parent.agents(["history", worker.id, "--since", "2999-01-01"]) as { events: unknown[] }).events, [], "a date in the future leaves nothing");
+  const span = parent.agents(["history", worker.id, "--since", "1s"]) as { since: string };
+  assert.ok(Date.now() - Date.parse(span.since) <= 1_500, "a span is counted back from now");
+  assert.match(text(["history", worker.id, "--since", "yesterday"]).stderr, /Give --since as/);
+  assert.equal(text(["history", worker.id, "--jq", "events.0.kind"]).stdout, "spawn\n");
+
+  // After retire the request stays on record with its verdict, and the report keeps it.
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  parent.settle();
+  assert.equal((parent.agents(["retire", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal((parent.agents(["verdict", worker.id, "defer — look again after the model change"]) as { verdict: { decision: string } }).verdict.decision, "defer");
+  const after = (parent.agents(["history", worker.id]) as { events: { kind: string; verdict?: string; retired?: { by: string } }[] }).events;
+  assert.deepEqual(after.filter(e => e.kind === "request").map(e => [e.verdict, e.retired?.by]), [["defer", "parent"]], "the latest verdict replaces the earlier one on the same request; retirement is on the timeline");
+  assert.equal(JSON.parse(readFileSync(reportFileFor(f, worker), "utf8")).verdict.decision, "defer");
+});
+
+// A verdict on a request whose record has left the registry goes to the report alone.
+test("annotateReport writes only the verdict and keeps everything else as recorded", { skip }, t => {
+  const f = fixture(t);
+  const requestId = randomUUID();
+  const path = join(f.state, "reports", WORKER_ID, `${requestId}.json`);
+  mkdirSync(dirname(path), { recursive: true });
+  writeReport(f.state, { id: WORKER_ID, workflowId: randomUUID(), role: "advisor", mode: "advisor", cwd: f.dir, status: "closed", request: { id: requestId, phase: "settled", at: 1, startedAt: 1, result: { status: "reply", reply: "ok" }, reportPath: path } } as never);
+  const before = readFileSync(path, "utf8");
+  const verdict = { decision: "accept", note: "fine", at: 5, requestId, by: "parent" } as const;
+  annotateReport(path, WORKER_ID, requestId, { verdict });
+  const after = JSON.parse(readFileSync(path, "utf8"));
+  assert.deepEqual(after.verdict, verdict);
+  assert.deepEqual({ ...after, verdict: undefined }, { ...JSON.parse(before), verdict: undefined });
+  assert.throws(() => annotateReport(path, WORKER_ID, requestId, { result: { status: "reply" } } as never), /Invalid report annotation/);
+  assert.throws(() => annotateReport(path, WORKER_ID, randomUUID(), { verdict }), /identity mismatch|No durable report/);
 });
 
 // Age the moment Pi accepted each result, as if the quiet period had passed.

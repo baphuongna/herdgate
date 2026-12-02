@@ -7,7 +7,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, truncateSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { beforePrompt, outcome, sessionDir, type Progress } from "../plugin/agents/server/transcript.mjs";
+import { beforePrompt, classifyError, outcome, resetAt, sessionDir, sessionModel, transcriptEvents, type Progress } from "../plugin/agents/server/transcript.mjs";
 
 const PROMPT = "Read only: do not modify files, run commands that mutate state, or delegate to another agent. Answer in this session.\n\nWhat is 2+2?";
 const MiB = 1024 * 1024;
@@ -146,7 +146,9 @@ test("progress comes from the last assistant text, bounded, and the outcome kind
   // stopReason kinds are mapped as before.
   const error = s.open();
   appendFileSync(error.file, jsonl(chain([user("u-p"), { type: "message", id: "a-e", message: { role: "assistant", stopReason: "error", errorMessage: "usage limit reached", content: [] } }])));
-  assert.deepEqual(outcome(s.state, error.id, error.proof), { kind: "provider_error" }, "the provider's words are not forwarded");
+  const failed = outcome(s.state, error.id, error.proof);
+  assert.equal(failed?.kind, "provider_error");
+  assert.doesNotMatch(JSON.stringify(failed), /usage limit reached/, "the provider's words are not forwarded");
 });
 
 test("a conversation rewritten under the proof (different inode, or a changed edge) is refused, and no proof means unverified", t => {
@@ -156,4 +158,114 @@ test("a conversation rewritten under the proof (different inode, or a changed ed
   assert.deepEqual(outcome(s.state, id, { ...proof, edge: "0".repeat(64) }), { kind: "unverified_reply", reason: "edge" });
   assert.deepEqual(outcome(s.state, id, null), { kind: "unverified_reply" });
   assert.deepEqual(outcome(s.state, id, { ...proof, file: "other.jsonl" }), { kind: "unverified_reply", reason: "file" });
+});
+
+// ---- provider errors: classed, never quoted ----
+
+test("a provider error is classed by code and phrase, with the reset time when the provider states one; its own words are never the message", () => {
+  const at = Date.parse("2026-12-02T08:15:46.000Z");
+  const cases: [string, string, string | undefined][] = [
+    ["Rate limit reached (429): too many requests, retry later", "rate_limit", undefined],
+    ["zai: {\"code\":\"1302\",\"message\":\"rate limit reached, please try later\"}", "rate_limit", undefined],
+    ["Your organization has reached its usage limit. Please try again at 2026-12-02 13:20:00.", "usage_limit", "2026-12-02T13:20:00.000Z"],
+    ["HTTP 429: usage limit reached for gpt-6.1-terra, resets in 90 minutes", "usage_limit", new Date(at + 90 * 60_000).toISOString()],
+    ["zai: {\"code\":\"1308\",\"message\":\"insufficient balance\"}", "billing", undefined],
+    ["insufficient_quota: You exceeded your current quota, please check your plan and billing details", "billing", undefined],
+    ["401 Incorrect API key provided: sk-live-SHOULD-NOT-LEAK-0123456789", "auth", undefined],
+    ["403 model not allowed for this key", "auth", undefined],
+    ["context length exceeded: 312000 tokens > 300000", "context_overflow", undefined],
+    ["Request too large (image_too_large)", "context_overflow", undefined],
+    ["upstream connect error 503", "unknown", undefined],
+  ];
+  for (const [text, name, resetAt] of cases) {
+    const error = classifyError(text, at);
+    assert.equal(error.class, name, text);
+    assert.equal(error.resetAt, resetAt, `${text} → resetAt`);
+    assert.ok(error.message.length <= 200);
+    assert.doesNotMatch(error.message, /SHOULD-NOT-LEAK|sk-live|gpt-6\.1|312000|image_too_large/, "the provider's words stay out of the message");
+    assert.match(error.message, new RegExp(`^${name}`));
+  }
+  assert.equal(classifyError("usage limit; try again in 2h30m", at).resetAt, new Date(at + 2.5 * 3_600_000).toISOString());
+  assert.equal(classifyError("rate limit", at).message, "rate_limit: rate limited");
+  assert.equal(resetAt("see https://example.invalid/reset for details", at), null);
+});
+
+test("an error outcome carries its class and the model the turn ran on, as Pi recorded them on the assistant row", t => {
+  const s = session(t);
+  const { id, file, proof } = s.open();
+  const failing = { type: "message", id: "a-x", parentId: "u-p", timestamp: "2026-12-02T08:15:46.000Z",
+    message: { role: "assistant", stopReason: "error", content: [], provider: "zai", model: "glm-5.4", thinkingLevel: "max", errorMessage: "zai: {\"code\":\"1302\",\"message\":\"rate limit reached\"}" } };
+  appendFileSync(file, jsonl(chain([user("u-p"), failing])));
+  const result = outcome(s.state, id, proof);
+  assert.deepEqual(result, { kind: "provider_error", model: { model: "zai/glm-5.4", thinking: "max" },
+    error: { class: "rate_limit", message: "rate_limit (1302): rate limited" } });
+  // A reply on the same rows names the model too, so a request's report can say what answered.
+  const next = beforePrompt(s.state, id, "again");
+  appendFileSync(file, jsonl([{ type: "message", id: "u-q", parentId: "a-x", timestamp: "2026-12-02T08:16:00.000Z", message: { role: "user", content: "again" } },
+    { type: "message", id: "a-q", parentId: "u-q", timestamp: "2026-12-02T08:16:05.000Z", message: { role: "assistant", stopReason: "stop", provider: "chiase", model: "deepseek-v4.1-flash", content: [{ type: "text", text: "ok" }] } }]));
+  assert.deepEqual(outcome(s.state, id, next), { kind: "reply", text: "ok", model: { model: "chiase/deepseek-v4.1-flash" } });
+});
+
+// ---- the model a session runs on now ----
+
+const modelChange = (id: string, parentId: string | null, at: string, provider: string, modelId: string) => ({ type: "model_change", id, parentId, timestamp: at, provider, modelId });
+const thinkingChange = (id: string, parentId: string | null, at: string, thinkingLevel: string) => ({ type: "thinking_level_change", id, parentId, timestamp: at, thinkingLevel });
+const ran = (id: string, parentId: string | null, at: string, provider: string, model: string, thinkingLevel: string) =>
+  ({ type: "message", id, parentId, timestamp: at, message: { role: "assistant", stopReason: "stop", provider, model, thinkingLevel, content: [{ type: "text", text: "done" }] } });
+
+test("the session's model is read backwards: launch, a change made by the parent's CLI, one made in the pane, or taken from the last assistant row", t => {
+  const s = session(t);
+  const { id, file } = s.open();
+  writeFileSync(file, jsonl([
+    { type: "session", version: 3, id, timestamp: "2026-12-02T08:15:00.000Z" },
+    modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-6.1-terra"),
+    thinkingChange("t1", "m1", "2026-12-02T08:15:01.000Z", "high"),
+  ]));
+  assert.deepEqual(sessionModel(s.state, id), { model: "openai-codex/gpt-6.1-terra", thinking: "high", modelChangedAt: "2026-12-02T08:15:00.900Z",
+    thinkingChangedAt: "2026-12-02T08:15:01.000Z", source: "launch" });
+  // A change in the pane the plugin did not make: a person typed /model. The
+  // last assistant row before it is 3 MiB of screenshot further up the file.
+  appendFileSync(file, jsonl([
+    { type: "message", id: "u", parentId: "t1", timestamp: "2026-12-02T08:15:02.000Z", message: { role: "user", content: PROMPT } },
+    ran("a1", "u", "2026-12-02T08:15:04.000Z", "openai-codex", "gpt-6.1-terra", "high"),
+    { type: "message", id: "t-big", parentId: "a1", timestamp: "2026-12-02T08:15:05.000Z", message: { role: "toolResult", toolCallId: "c1", content: [{ type: "image", mimeType: "image/png", data: image(3_100_000) }] } },
+    modelChange("m2", "t-big", "2026-12-02T08:15:46.000Z", "zai", "glm-5.3-flash"),
+    thinkingChange("t2", "m2", "2026-12-02T08:15:50.000Z", "max"),
+  ]));
+  assert.deepEqual(sessionModel(s.state, id), { model: "zai/glm-5.3-flash", thinking: "max", modelChangedAt: "2026-12-02T08:15:46.000Z",
+    thinkingChangedAt: "2026-12-02T08:15:50.000Z", source: "pane" });
+  // The same change, made by the parent through `model`/`resume --model` a few seconds before Pi wrote it.
+  assert.equal(sessionModel(s.state, id, { log: [{ at: Date.parse("2026-12-02T08:15:44.000Z"), kind: "model", model: "zai/glm-5.3-flash" }] })?.source, "cli");
+  assert.equal(sessionModel(s.state, id, { log: [{ at: Date.parse("2026-12-02T08:15:44.000Z"), kind: "model", model: "chiase/deepseek-v4.1-flash" }] })?.source, "pane", "a log entry for another model does not vouch for this change");
+  // A turn answered after the change carries the model on its row; an assistant row alone also counts.
+  appendFileSync(file, jsonl([ran("a2", "t2", "2026-12-02T08:16:04.000Z", "zai", "glm-5.3-flash", "max")]));
+  assert.equal(sessionModel(s.state, id)?.model, "zai/glm-5.3-flash");
+  assert.equal(sessionModel(s.state, id)?.modelChangedAt, "2026-12-02T08:15:46.000Z", "an assistant row does not move the change time");
+  // A torn last line is not read as a change.
+  appendFileSync(file, JSON.stringify(modelChange("m3", "a2", "2026-12-02T08:17:00.000Z", "x", "y")).slice(0, 40));
+  assert.equal(sessionModel(s.state, id)?.model, "zai/glm-5.3-flash");
+  assert.equal(sessionModel(s.state, randomUUID()), null, "no saved conversation, no model");
+});
+
+test("the whole conversation's model and thinking changes are listed oldest first with who made them and the compactions so far", t => {
+  const s = session(t);
+  const { id, file } = s.open();
+  writeFileSync(file, jsonl([
+    { type: "session", version: 3, id, timestamp: "2026-12-02T08:15:00.000Z" },
+    modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-6.1-terra"),
+    thinkingChange("t1", "m1", "2026-12-02T08:15:01.000Z", "high"),
+    { type: "compaction", id: "c1", parentId: "t1", timestamp: "2026-12-02T08:30:00.000Z", firstKeptEntryId: "t1", summary: "NOT THE ANSWER" },
+    { type: "message", id: "u", parentId: "c1", timestamp: "2026-12-02T08:31:00.000Z", message: { role: "user", content: "a user row quoting \"model_change\" and \"compaction\" in its text" } },
+    modelChange("m2", "u", "2026-12-02T08:40:00.000Z", "zai", "glm-5.4"),
+    thinkingChange("t2", "m2", "2026-12-02T08:40:01.000Z", "max"),
+    { type: "compaction", id: "c2", parentId: "t2", timestamp: "2026-12-02T09:00:00.000Z", firstKeptEntryId: "t2", summary: "NOT THE ANSWER" },
+    modelChange("m3", "c2", "2026-12-02T09:05:00.000Z", "chiase", "deepseek-v4.1-flash"),
+  ]));
+  assert.deepEqual(transcriptEvents(s.state, id, { log: [{ at: Date.parse("2026-12-02T09:04:58.000Z"), kind: "resume", model: "chiase/deepseek-v4.1-flash" }] }), { events: [
+    { kind: "model", at: "2026-12-02T08:15:00.900Z", model: "openai-codex/gpt-6.1-terra", thinking: null, source: "launch", compactions: 0 },
+    { kind: "thinking", at: "2026-12-02T08:15:01.000Z", model: "openai-codex/gpt-6.1-terra", thinking: "high", source: "launch", compactions: 0 },
+    { kind: "model", at: "2026-12-02T08:40:00.000Z", model: "zai/glm-5.4", thinking: "high", source: "pane", compactions: 1 },
+    { kind: "thinking", at: "2026-12-02T08:40:01.000Z", model: "zai/glm-5.4", thinking: "max", source: "pane", compactions: 1 },
+    { kind: "model", at: "2026-12-02T09:05:00.000Z", model: "chiase/deepseek-v4.1-flash", thinking: "max", source: "cli", compactions: 2 },
+  ] });
 });

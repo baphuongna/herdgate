@@ -52,7 +52,10 @@ export function recordReturn(request, result, settledSeq = null) {
   const reply = text.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, "");
   const truncated = text.length > reply.length;
   const replyPath = truncated && request.reportPath ? writeReplyFile(request.reportPath, request.id, text) : undefined;
-  const value = { status: result.kind, ...(text ? { reply, truncated } : {}), ...(replyPath ? { replyPath } : {}) };
+  // The error class and the model the answer ran on are facts about the
+  // request, kept beside its status for the callback, `status` and `history`.
+  const value = { status: result.kind, ...(text ? { reply, truncated } : {}), ...(replyPath ? { replyPath } : {}),
+    ...(result.error ? { error: result.error } : {}), ...(result.model ? { model: result.model } : {}), ...(result.reason ? { reason: result.reason } : {}) };
   return {
     ...request,
     ...(request.reportPath ? { result: value, ...(settledSeq === null ? {} : { settledSeq }) } : {}),
@@ -62,12 +65,13 @@ export function recordReturn(request, result, settledSeq = null) {
 
 export function resultMessage(worker, { state } = {}) {
   const { id: requestId, delivery, reportPath } = worker.request;
-  const { status, reply, truncated, replyPath } = delivery.result;
+  const { status, reply, truncated, replyPath, error, model } = delivery.result;
   // The evidence files are named in the payload, so the parent does not have
   // to look each of them up before it can check a claim.
   let transcript;
   if (state) { try { transcript = savedSession(state, worker.id); } catch { /* not every turn persists a JSONL */ } }
   const payload = { workflowId: worker.workflowId, workerId: worker.id, requestId, role: worker.role, status, reply, truncated,
+    ...(error ? { error } : {}), ...(model ? { model } : {}),
     ...(replyPath ? { replyPath } : {}), ...(reportPath ? { report: reportPath } : {}), ...(transcript ? { transcript } : {}) };
   return {
     customType: RESULT_TYPE,
