@@ -42,8 +42,9 @@ try {
   const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 740 });
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
   await p.textClick("Needs you 1");
-  // UX7 (§2.7): the Agents heading and the row's Open label are the slice's own copy now.
-  await p.until(() => document.querySelector("main h1")?.textContent === "Panes waiting on you", "waiting queue");
+  // UX7/S3b: the Agents view is its section now (the two-mode heading is gone); the row's
+  // Open label is the slice's own copy.
+  await p.until(() => !!document.querySelector('section[aria-label="Agents"]'), "waiting queue");
   await p.textClick("Open Waiting pane");
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "waiting pane");
   await draft(p, "Trả lời thử");

@@ -1,6 +1,8 @@
 // node test/ui/s4-agents-firefox.mjs <isolated build>
-// S4 Agents: time in state, state groups, the waiting inbox with "Handled", alert chips and filters,
-// and herdr.seen read state — on a read connection (nothing written) and an act one (only terminal.label).
+// S3b Agents = Agent Inbox (C5): four filter tabs (a real tablist), rows that open into the last
+// steps + wait time + Open, reply chips (exactly one pane.send_input + Enter), Handled, Retry,
+// the Options menu, alert chips, and herdr.seen — on a read connection (nothing written) and an
+// act one (terminal.label and the one chip send only).
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -12,8 +14,12 @@ import { firefox } from "./firefox.mjs";
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
 
-const panes = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same", label: "TUI target", agent_status: "idle" }]
-  .map((pane) => ({ ...pane, workspace_id: "w", tab_id: "t" }));
+// "hold" is the tui pane that waits for a decision: the reply chips send to it.
+const panes = [
+  { pane_id: "start", label: "Start pane" },
+  { pane_id: "same", label: "TUI target", agent_status: "idle" },
+  { pane_id: "hold", label: "Hold pane", agent_status: "blocked" },
+].map((pane) => ({ ...pane, workspace_id: "w", tab_id: "t" }));
 
 // Every terminal's turn and labels as `terminal.get` reports them: the seen flow reads this.
 const hcState = new Map([
@@ -23,7 +29,6 @@ const hcState = new Map([
   // A terminal whose program ended: it has a turn, but a receipt on it would say nothing to the next reader.
   ["expired", { turn: 7, labels: {}, status: "idle", state: "finished" }],
 ]);
-let hcBlocked = true;
 
 function fakeHc() {
   const hc = new FakeBackend("hc");
@@ -69,77 +74,176 @@ async function open(browser, scope, size = { width: 1000, height: 900 }) {
   await page.until(() => !!document.querySelector("button"), "app ready", 12_000);
   // UX7: the Agents view is a place with its own chord, not a chip in the header.
   await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
-  await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "agents rows", 8000, 'section[aria-labelledby="hv-needs-you"]');
+  await page.until(() => /hc same/.test(document.querySelector("section.hv-s4")?.innerText ?? ""), "agents rows", 8000);
   return { hc, tui, bridge, page };
 }
 
 const step = (name) => console.log(`step: ${name}`);
 const text = (page, selector) => page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", selector);
-const status = 'p[role="status"]';
+/** Clicks a filter tab by its leading word (the tab label carries its count). */
+const clickTab = (page, label) => page.eval((word) => {
+  const tab = [...document.querySelectorAll('[data-testid="s4-tabs"] [role="tab"]')]
+    .find((el) => el.innerText.trim().startsWith(word));
+  if (!tab) throw new Error(`No tab ${word}`);
+  tab.click();
+}, label);
+/** Expands (or collapses) the row whose accessible name mentions the pane. */
+const expandRow = (page, pane) => page.eval((name) => {
+  const row = [...document.querySelectorAll(".hv-s4-rows .hv-row__pick")]
+    .find((el) => (el.getAttribute("aria-label") ?? "").includes(name));
+  if (!row) throw new Error(`No row ${name}`);
+  row.click();
+}, pane);
 
 let browser;
 try {
   browser = await firefox();
 
-  // ---- read scope: the clock, the groups, the inbox, the chips; nothing is written ----
+  // ---- read scope: the tabs, the rows, the counts, zero explanations, nothing written ----
   {
     const { hc, tui, bridge, page } = await open(browser, "read");
-    const needs = 'section[aria-labelledby="hv-needs-you"]';
-    // §2.7: the row says "waiting" in words, not only in a colour.
-    await page.until((sel) => /waiting/.test(document.querySelector(sel)?.innerText ?? ""), "a waiting row", 6000, needs);
-    assert.match(await text(page, needs), /hc same/, "the blocked hc row leads Needs you");
-    // Time in state: a badge with a short duration, and the summary line for the session.
-    await page.until(() => /^\d+[smhd]$/.test(document.querySelector(".hv-s4-time")?.textContent ?? ""), "a time badge", 6000);
-    // The badge counts this page's clock, not the backend's: two minutes on, the same row reads "2m".
+    const view = "section.hv-s4";
+    step("tabs");
+    // The default is Needs you when a wait exists: two rows wait here (hc same + tui hold).
+    await page.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-item`).length === 2, "the needs rows", 8000, view);
+    const tabShape = await page.eval(() => ({
+      tablist: document.querySelectorAll('[data-testid="s4-tabs"] [role="tablist"]').length,
+      tabs: [...document.querySelectorAll('[data-testid="s4-tabs"] [role="tab"]')].map((el) => el.innerText.replace(/\s+/g, " ")),
+      selected: [...document.querySelectorAll('[data-testid="s4-tabs"] [role="tab"]')].find((el) => el.getAttribute("aria-selected") === "true")?.innerText.replace(/\s+/g, " ").trim(),
+    }));
+    assert.equal(tabShape.tablist, 1, "one tablist");
+    assert.deepEqual(tabShape.tabs, ["All 7", "Needs you 2", "Running 1", "Done"], JSON.stringify(tabShape.tabs));
+    assert.equal(tabShape.selected, "Needs you 2", "Needs you is the default when a wait exists");
+    // Arrow keys move the tab selection (the tablist is a tablist, not a set of links).
+    await page.eval(() => document.querySelector('[data-testid="s4-tabs"] [role="tab"]')?.focus());
+    // A real key event on the tablist: the right arrow moves (and selects) the next tab.
+    await page.eval(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+    assert.equal(await page.eval(() => [...document.querySelectorAll('[data-testid="s4-tabs"] [role="tab"]')].find((el) => el.getAttribute("aria-selected") === "true")?.innerText.replace(/\s+/g, " ").trim()), "Running 1", "ArrowRight moved the tab selection");
+    await clickTab(page, "Needs you");
+    await page.until(() => document.querySelectorAll(`section.hv-s4 li.hv-s4-item`).length === 2, "back on the needs rows", 4000);
+    // The pill in the status bar reads the same waitingKeys the tab counts.
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"] .hv-s5-statusbar-waiting')?.innerText.trim()), "Needs you 2", "the status bar pill agrees with the tab count");
+    // Each row has at least one action (§8.4: every row does something), 26 px on a fine pointer.
+    const rowShape = await page.eval((sel) => {
+      const rows = [...document.querySelectorAll(`${sel} li.hv-s4-item`)];
+      return {
+        withAction: rows.filter((row) => row.querySelector('[data-testid="s4-open"]') !== null).length,
+        heights: [...document.querySelectorAll(".hv-s4-rows .hv-row")].map((row) => Math.round(row.getBoundingClientRect().height)),
+        notes: document.querySelectorAll(`${sel} p.hv-s4-note`).length,
+        words: document.querySelectorAll(`${sel} .hv-s4-word`).length,
+      };
+    }, view);
+    assert.equal(rowShape.withAction, 2, "each waiting row has an action");
+    assert.deepEqual(rowShape.heights.filter((height) => Math.abs(height - 26) > 1), [], `fine rows are 26 px (the item's hairline is not the row): ${JSON.stringify(rowShape.heights)}`);
+    // The state is drawn as a glyph and a word, never colour alone: both rows say their word in
+    // their accessible names (the closed line) and the opened row repeats it in text.
+    const names = await page.eval((sel) => [...document.querySelectorAll(`${sel} .hv-s4-rows .hv-row__pick`)].map((el) => el.getAttribute("aria-label") ?? ""), view);
+    assert.ok(names.every((name) => /Needs you/.test(name)), `the row names carry the state word: ${JSON.stringify(names)}`);
+    assert.ok(names.every((name) => !/waiting|working|idle/.test(name)), `the words are localized through t(): ${JSON.stringify(names)}`);
+
+    step("open row");
+    await expandRow(page, "hc same");
+    await page.until(() => document.querySelectorAll(".hv-s4-detail").length === 1, "the row opened", 4000);
+    const detail = await page.eval(() => ({
+      steps: document.querySelector(".hv-s4-steps")?.innerText ?? "",
+      time: document.querySelector(".hv-s4-statusline .hv-s4-time")?.textContent ?? "",
+      word: document.querySelector(".hv-s4-statusline .hv-s4-word")?.innerText ?? "",
+      buttons: [...document.querySelectorAll(".hv-s4-rowactions button")].map((el) => el.getAttribute("aria-label") ?? el.innerText),
+      chips: document.querySelectorAll(".hv-s4-reply").length,
+    }));
+    assert.equal(detail.steps, "Open session to read", "no pane.read is made on open; the fallback says so");
+    assert.match(detail.time, /^\d+[smhd]$/, "the wait time is in the opened row");
+    assert.equal(detail.word, "Needs you", "the opened row repeats the state word");
+    assert.ok(detail.buttons.some((label) => label === "Open hc same"), `an Open action: ${JSON.stringify(detail.buttons)}`);
+    assert.ok(detail.buttons.some((label) => label === "Mark handled: hc same"), `a Handled action: ${JSON.stringify(detail.buttons)}`);
+    assert.equal(detail.chips, 0, "a read connection offers no reply chips");
+    // Opening a row reads nothing new: pane.read is the Workbench's call, not this view's.
+    assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.read").length, 0, "no pane.read from opening a row");
+    await expandRow(page, "hc same");
+
+    step("zero explanations");
+    // The chips that stand for the two waits this page watched are dismissed; with no alert, no
+    // explanation line stays, and the whole view is one short screen of words.
+    await page.eval(() => [...document.querySelectorAll(".hv-s4-chip > button")].forEach((button) => button.click()));
+    await page.until(() => document.querySelectorAll(".hv-s4-chip").length === 0, "the chips are dismissed", 4000);
+    assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} p.hv-s4-note`).length, view), 0, "no explanation note without an alert");
+    const words = await page.eval(() => {
+      const view = document.querySelector("section.hv-s4");
+      const strip = (value) => (value.match(/\S+/g) ?? []).length;
+      const actions = [...view.querySelectorAll("button.hv-s4-act, button.hv-s4-reply, .hv-row__action")];
+      return strip(view.innerText) - actions.reduce((sum, el) => sum + strip(el.innerText ?? ""), 0);
+    });
+    assert.ok(words <= 40, `the view is at most 40 words of copy without alerts, got ${words}`);
+    // The time badge counts this page's clock, not the backend's: two minutes on, the row reads "2m".
     await page.eval(() => {
       const holder = window;
       holder.__realNow = holder.__realNow ?? Date.now;
       const real = holder.__realNow;
       Date.now = () => real.call(Date) + 120_000;
     });
-    await page.textClick("Inbox");
-    await page.textClick("List");
-    await page.until(() => [...document.querySelectorAll(".hv-s4-time")].some((el) => el.textContent === "2m"),
+    await expandRow(page, "hc same");
+    await page.until(() => document.querySelector(".hv-s4-statusline .hv-s4-time")?.textContent === "2m",
       "the badge counts up on this page's clock", 6000);
     await page.eval(() => {
       const holder = window;
       if (holder.__realNow) Date.now = holder.__realNow;
     });
-    // UX7/G63: the heading is glyph + word + a count chip, never " · ".
-    // UX7 folds the by-state roster to one line ("All panes n"), so the groups are opened first.
-    await page.eval(() => document.querySelector("details.hv-s4-roster > summary")?.click());
-    await page.until(() => document.querySelectorAll(".hv-s4-group > h2").length > 0, "the by-state roster", 4000);
-    const groups = await page.eval(() => [...document.querySelectorAll(".hv-s4-group > h2")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(groups.slice(0, 3), ["? Waiting 1", "• Working 1", "Ready 3"],
-      `groups read waiting, working, ready in that order: ${JSON.stringify(groups)}`);
-    assert.ok(groups.at(-1)?.includes("No state"), `a row with no reported state comes last: ${JSON.stringify(groups.at(-1))}`);
-    assert.match(await text(page, 'section[aria-labelledby="hv-s4-stats"]'), /Working time: 0s[\s\S]*Turns finished: 0/, "the session totals start at zero");
-    // F01: the three indicator sets (Classic/Dots/Symbols) are a preference, and the word stays either way.
-    step("indicators");
-    // UX7: the indicator set and the chime are behind one "Options" disclosure, not a bar of controls.
-    await page.eval(() => document.querySelector(".hv-s4-settings > summary")?.click());
-    await page.until(() => !!document.querySelector(".hv-s4-settings[open] .hv-s4-indicators"), "options open", 4000);
-    assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-indicators > button[aria-pressed=\"true\"]").length), 1, "one indicator set is chosen");
-    assert.match(await text(page, ".hv-s4-indicators"), /classic/, "the plain set is the default");
-    await page.textClick("Status indicators: symbols");
-    await page.until(() => /\u25D0/.test(document.querySelector(".hv-s4-indicators")?.innerText ?? ""), "the symbols set is drawn", 4000);
-    const waitingGroup = await page.eval(() => document.querySelector(".hv-s4-group > h2")?.innerText.replace(/\s+/g, " ") ?? "");
-    assert.match(waitingGroup, /\u00D7 Waiting 1/, `the group mark follows the set and the word stays: ${JSON.stringify(waitingGroup)}`);
-    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.indicators")), '"symbols"', "the set is a per-device preference");
-    await page.textClick("Status indicators: classic");
-    await page.until(() => /\?/.test(document.querySelector(".hv-s4-group > h2")?.innerText ?? ""), "the plain set returns", 4000);
-    // The Inbox: waiting rows only, and "Handled" hides one until its status changes.
-    step("inbox");
-    await page.textClick("Inbox");
-    await page.until((sel) => document.querySelector(sel)?.innerText.includes("the longest wait first"), "inbox mode", 6000, needs);
-    const inboxRows = await page.eval((sel) => [...document.querySelectorAll(`${sel} li.hv-s4-row`)].map((el) => el.innerText.replace(/[\u25CF\u00D7?\u2022]/g, " ").replace(/\s+/g, " ").trim()), needs);
-    assert.equal(inboxRows.length, 1, JSON.stringify(inboxRows));
-    assert.match(inboxRows[0], /hc same/);
-    // "Handled" is in the row's expanded detail (UX7 moved every secondary action there).
-    await page.eval(() => document.querySelector(".hv-s4-row-open")?.click());
-    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark handled: hc same"), "the handled control", 4000);
+    await expandRow(page, "hc same");
+
+    step("tabs and empties");
+    await clickTab(page, "Running");
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 1, "the running rows", 4000);
+    assert.match(await text(page, ".hv-s4-rows"), /hc busy/, "the running tab holds the working row");
+    await clickTab(page, "Done");
+    await page.until(() => document.querySelectorAll('[data-testid="s4-empty"]').length === 1, "the done empty state", 4000);
+    const empty = await page.eval(() => {
+      const box = document.querySelector('[data-testid="s4-empty"]');
+      const message = [...box.querySelectorAll("h1,h2,h3,h4,p,div")].map((el) => el.childNodes.length && [...el.childNodes].every((n) => n.nodeType === 3) ? el.textContent : null).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      return { message, buttons: box.querySelectorAll("button").length };
+    });
+    assert.equal(empty.message, "No agent has finished yet", JSON.stringify(empty.message));
+    assert.equal(empty.buttons, 1, "the empty state is one sentence and one action");
+    await clickTab(page, "All");
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 7, "the all rows", 4000);
+    assert.match(await text(page, ".hv-s4-statsline"), /^7 panes, \d+[smhd]+ working, \d+ turns$/, "the All tab carries the one-line session stats");
+    assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-rows .hv-row__pick").length), 7, "every openable pane is one row");
+
+    step("options menu");
+    // The settings left the main line: kinds, chime and the indicator set are menu checkboxes.
+    await page.click('[data-testid="s4-options"]');
+    await page.until(() => document.activeElement?.matches(".ui-dmc__item"), "the menu focused its first item", 4000);
+    const menu = await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].map((el) => ({
+      label: el.textContent.trim(),
+      checked: el.getAttribute("aria-checked") === "true",
+    })));
+    assert.deepEqual(menu.map(({ label }) => label), ["Waiting", "Finished", "Pane ended", "Chime on new alerts", "classic", "dots", "symbols"],
+      `the options menu: ${JSON.stringify(menu)}`);
+    assert.deepEqual(menu.filter(({ checked }) => checked).map(({ label }) => label), ["Waiting", "Finished", "Pane ended", "classic"],
+      "the default kinds and the classic indicator set are checked");
+    // A kind toggle filters the chips; the preference stays per device.
+    hcState.get("busy").status = "blocked";
+    hc.notify(hc.subscribeCalls.at(-1).device, { type: "status", terminal: "busy", data: { status: { state: "blocked" } } });
+    await page.until(() => [...document.querySelectorAll(".hv-s4-chip")].some((el) => el.innerText.includes("hc busy")), "an alert chip for the new wait", 8000);
+    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Waiting")?.click());
+    await page.until(() => document.querySelectorAll(".hv-s4-chip").length === 0, "the Waiting filter hides its chips", 4000);
+    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.alertKinds")), JSON.stringify(["done", "ended"]), "the kinds are a per-device preference");
+    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Waiting")?.click());
+    await page.until(() => document.querySelectorAll(".hv-s4-chip").length >= 1, "the filter shows them again", 4000);
+    // The indicator set is the third group; the word stays either way.
+    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "symbols")?.click());
+    await page.until(() => window.localStorage.getItem("herdview.pref.s4.indicators") === '"symbols"', "the set is a per-device preference", 4000);
+    await page.key("\uE00C"); // W3C Escape
+    await page.until(() => !document.querySelector(".ui-dmc__panel"), "Escape closed the menu", 4000);
+    await expandRow(page, "hc busy");
+    await page.until(() => /\u00D7/.test(document.querySelector(".hv-s4-statusline")?.innerText ?? ""), "the symbols set is drawn", 4000);
+    await page.eval(() => window.localStorage.setItem("herdview.pref.s4.indicators", '"classic"'));
+
+    step("handled");
+    await clickTab(page, "Needs you");
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 3, "three waiting rows", 4000);
+    await expandRow(page, "hc same");
     await page.textClick("Mark handled: hc same");
-    await page.until((sel) => document.querySelector(sel)?.innerText.includes("Every waiting pane is marked handled"), "handled hides the row", 6000, needs);
+    await page.until(() => !/hc same/.test(document.querySelector(".hv-s4-rows")?.innerText ?? ""), "handled hides the row", 6000);
     assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.dismissed") !== null), true, "the dismissal is a per-device preference");
     // The status changes and comes back: the mark belonged to that wait only, so the row is back.
     const seenList = hc.rpcCalls.filter(({ method }) => method === "terminal.list").length;
@@ -147,27 +251,33 @@ try {
     hcState.get("same").status = "working";
     statusEvent("working");
     await until(() => hc.rpcCalls.filter(({ method }) => method === "terminal.list").length > seenList, 8000);
-    await page.until((sel) => !/hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a handled wait that ended leaves the inbox", 8000, needs);
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 2, "a handled wait that ended leaves the other waits", 8000);
     hcState.get("same").status = "blocked";
     statusEvent("blocked");
-    await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a new wait is shown again", 8000, needs);
+    await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a new wait is shown again", 8000, ".hv-s4-rows");
 
-    step("alerts");
-    // Alert chips: a chip may already stand for the wait that was reported by the first snapshot (the
-    // session raises a "Needs you" notice for it); a pane nobody has watched change yet has none.
-    const chipText = () => page.eval(() => [...document.querySelectorAll(".hv-s4-chip")].map((el) => el.innerText.replace(/\s+/g, " ")));
-    assert.equal((await chipText()).some((line) => line.includes("hc busy")), false, "no chip for a pane this page has not watched change");
-    hcState.get("busy").status = "blocked";
-    hc.notify(hc.subscribeCalls.at(-1).device, { type: "status", terminal: "busy", data: { status: { state: "blocked" } } });
-    await page.until(() => [...document.querySelectorAll(".hv-s4-chip")].some((el) => el.innerText.includes("hc busy")), "an alert chip for the new wait", 8000);
-    await page.textClick("Alerts: Waiting");
-    await page.until(() => document.querySelectorAll(".hv-s4-chip").length === 0, "the Waiting filter hides its chips", 4000);
-    await page.textClick("Alerts: Waiting");
-    await page.until(() => document.querySelectorAll(".hv-s4-chip").length >= 1, "the filter shows them again", 4000);
-    await page.textClick("Dismiss alert: hc busy");
-    await page.until(() => ![...document.querySelectorAll(".hv-s4-chip")].some((el) => el.innerText.includes("hc busy")), "a dismissed chip is gone", 4000);
-    // Read scope: no write RPC, no input, no resize, no focus, and no attach anywhere.
+    step("machines row");
+    // The machine inventory left this view: one row, one action, no host:port anywhere.
+    const isOperator = await page.eval(() => !!document.querySelector('form[action*="__operator"]'));
+    const machines = await page.eval(() => ({
+      text: document.querySelector('[data-testid="s4-machines"]')?.innerText.replace(/\s+/g, " ").trim() ?? "",
+      hosts: document.querySelectorAll("li.hv-s4-host").length,
+      action: document.querySelector('[data-testid="s4-open-machines"]')?.getAttribute("aria-label") ?? "",
+    }));
+    assert.match(machines.text, /Machines\s*2 online/, JSON.stringify(machines.text));
+    assert.equal(machines.hosts, 0, "the machine inventory is the Machines view's, not this one's");
+    if (machines.action !== "") {
+      assert.equal(machines.action, "Open Machines", "the row's action opens the Machines view");
+      await page.click('[data-testid="s4-open-machines"]');
+      await page.until(() => !!document.querySelector('section[aria-label="Machines"]'), "the Machines view opened", 6000);
+    } else {
+      // The operator build gates the app's ⌘3 chord (App.tsx:136) and App passes no switch prop
+      // yet; the palette stays the route there, so the row shows the count and no dead button.
+      assert.ok(isOperator, "the action only hides on an operator build without the switch prop");
+    }
+
     step("read-scope asserts");
+    // Read scope: no write RPC, no input, no resize, no focus, and no attach anywhere.
     const writes = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ scope }) => scope !== "read");
     assert.deepEqual(writes, [], "a read connection writes nothing");
     assert.deepEqual(hc.rpcCalls.filter(({ method }) => method === "terminal.label"), [], "no label write on read");
@@ -180,84 +290,123 @@ try {
     assert.deepEqual(page.err(), []);
     await page.close();
     bridge.close();
-    console.log("read: time badges, groups, inbox + Handled, alert chips + filter, nothing written");
+    console.log("read: tabs + counts + pill, rows open into time + Open, zero notes, menu, Handled, Machines row, nothing written");
   }
 
-  // ---- act scope: seen/unread through terminal.label only ----
+  // ---- act scope: seen/unread through terminal.label, one chip reply through send_input ----
   {
     const { hc, tui, bridge, page } = await open(browser, "act");
-    const needs = 'section[aria-labelledby="hv-needs-you"]';
-    // UX7: the seen controls live in the expanded row, so the row is opened first.
-    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc same/.test(el.getAttribute("aria-label") ?? ""))?.click());
+    step("seen");
+    await expandRow(page, "hc same");
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark seen at turn 4"), "a seen control with the row's turn", 8000);
     await page.textClick("Mark seen at turn 4");
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
       && params.terminal === "same" && JSON.stringify(params.labels) === JSON.stringify({ "herdr.seen": "4" })), 6000);
     assert.equal(hcState.get("same").labels["herdr.seen"], "4", "the label merged, leaving other labels alone");
-    await page.until(() => document.querySelectorAll(".hv-s4-unread").length === 0, "a read turn stops being unread", 6000);
+    await page.until(() => document.querySelectorAll(".hv-s4-rowline[data-unread]").length === 0, "a read turn stops being unread", 6000);
     // A row whose turn is past its receipt shows the unread dot; marking unread lowers the label again.
     hcState.get("same").turn = 5;
     await page.eval(() => window.localStorage.clear());
     await page.navigate(`http://127.0.0.1:${bridge.server.address().port}/`);
     await page.until(() => !!document.querySelector("button"), "app ready again", 12_000);
     await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
-    await page.until(() => !!document.querySelector(".hv-s4-row-open"), "agents rows again", 8000);
-    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc same/.test(el.getAttribute("aria-label") ?? ""))?.click());
+    await page.until(() => !!document.querySelector(".hv-s4-rows .hv-row__pick"), "agents rows again", 8000);
+    await expandRow(page, "hc same");
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark unread"), "an unread control", 8000);
-    await page.until(() => document.querySelectorAll(".hv-s4-unread").length >= 1, "the unread dot for a turn past the receipt", 8000);
+    await page.until(() => document.querySelectorAll(".hv-s4-rowline[data-unread]").length >= 1, "the unread dot for a turn past the receipt", 8000);
     await page.textClick("Mark unread");
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
       && params.terminal === "same" && JSON.stringify(params.labels) === JSON.stringify({ "herdr.seen": "4" })), 6000);
     // A finished terminal keeps its turn but takes no label write: the guard reads the terminal's own state.
-    await page.eval(() => [...document.querySelectorAll(".hv-s4-row-open")].find((el) => /hc expired/.test(el.getAttribute("aria-label") ?? ""))?.click());
+    await clickTab(page, "All");
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 7, "the all rows", 4000);
+    await expandRow(page, "hc expired");
     await page.until(() => [...document.querySelectorAll("button")].some((el) => el.getAttribute("aria-label") === "Mark seen at turn 7"), "the finished row's control", 6000);
     await page.textClick("Mark seen at turn 7");
     await new Promise((resolve) => setTimeout(resolve, 400));
     assert.deepEqual(hc.rpcCalls.filter(({ method, params }) => method === "terminal.label" && params.terminal === "expired"), [],
       "a terminal whose program ended takes no herdr.seen write");
-    // Act scope changes exactly one method beyond the reads: `terminal.label`, and never the TUI's.
-    const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label"]);
-    const unexpected = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ method }) => !permitted.has(method));
-    assert.deepEqual(unexpected.map(({ method }) => method), [], "only inventory reads and terminal.label reach a backend");
-    assert.deepEqual(tui.rpcCalls.filter(({ method }) => method === "terminal.label"), [], "the TUI has no seen label");
-    assert.deepEqual(hc.rpcCalls.filter(({ method }) => /^terminal\.(send|keys|run|kill)$/.test(method)), []);
+
+    step("reply chip");
+    // One chip press on the waiting tui pane is exactly one `pane.send_input` — the reply text and
+    // a distinct Enter — through the session this page already has. Nothing else is written.
+    await expandRow(page, "Hold pane");
+    await page.until(() => document.querySelectorAll(".hv-s4-reply").length === 3, "at most three reply chips", 4000);
+    assert.deepEqual(await page.eval(() => [...document.querySelectorAll(".hv-s4-reply")].map((el) => el.innerText)), ["yes", "no", "continue"]);
+    await page.textClick("yes");
+    await until(() => tui.rpcCalls.some(({ method }) => method === "pane.send_input"), 6000);
+    const sends = tui.rpcCalls.filter(({ method }) => method === "pane.send_input");
+    assert.equal(sends.length, 1, `exactly one send for one chip, got ${JSON.stringify(sends)}`);
+    assert.deepEqual(sends[0].params, { pane_id: "hold", text: "yes", keys: ["Enter"] }, "text, then a distinct Enter");
+    assert.deepEqual(hc.rpcCalls.filter(({ method }) => method === "terminal.send"), [], "the hc pane the row also waits on is left to its own Open");
     for (const backend of [hc, tui]) {
       assert.deepEqual(backend.inputs, []);
       assert.deepEqual(backend.resizes, []);
       assert.deepEqual(backend.focuses, []);
     }
+
+    step("retry");
+    // Retry is one action and no write: the finished hc pane opens in the Workbench, nothing is sent.
+    await clickTab(page, "All");
+    await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 7, "the all rows", 4000);
+    await expandRow(page, "hc expired");
+    await page.until(() => document.querySelectorAll('[data-testid="s4-retry"]').length === 1, "a Retry on the finished pane", 4000);
+    const sendsBefore = tui.rpcCalls.filter(({ method }) => method === "pane.send_input").length;
+    const hcSendsBefore = hc.rpcCalls.filter(({ method }) => method === "terminal.send").length;
+    await page.click('[data-testid="s4-retry"]');
+    await page.until(() => !document.querySelector("section.hv-s4") && !!document.querySelector(".hv-term-body"), "the Workbench opened the pane", 8000);
+    assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.send_input").length, sendsBefore, "Retry sends no pane input");
+    assert.equal(hc.rpcCalls.filter(({ method }) => method === "terminal.send").length, hcSendsBefore, "Retry sends no terminal text");
+    assert.deepEqual(tui.inputs, [], "Retry puts no keystrokes in any pane");
+
+    // Act scope changes exactly the methods a reply and a seen mark need, and never the TUI's labels.
+    const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label", "pane.send_input"]);
+    const unexpected = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ method }) => !permitted.has(method));
+    assert.deepEqual(unexpected.map(({ method }) => method), [], "only inventory reads, terminal.label and the one chip send reach a backend");
+    assert.deepEqual(tui.rpcCalls.filter(({ method, scope }) => method === "pane.send_input" && scope === "read"), [], "a chip never sends on a read scope");
+    assert.deepEqual(tui.rpcCalls.filter(({ method }) => method === "terminal.label"), [], "the TUI has no seen label");
+    assert.deepEqual(hc.rpcCalls.filter(({ method }) => /^terminal\.(keys|run|kill)$/.test(method)), []);
     assert.deepEqual(page.err(), []);
     await page.close();
     bridge.close();
-    console.log("act: Mark seen writes herdr.seen through terminal.label, Mark unread lowers it, unread dot, nothing else written");
+    console.log("act: seen/unread through terminal.label, one chip = one pane.send_input + Enter, Retry opens without writing");
   }
-  // ---- 390 × 740 (§2.7/§3.4): the same view, a 44 px row, and the row's one button still whole ----
+
+  // ---- 390 × 740: 26 px fine rows, 40 px + 44 px targets once the frame is a touch one ----
   {
     const { bridge, page } = await open(browser, "read", { width: 390, height: 740 });
-    const needs = 'section[aria-labelledby="hv-needs-you"]';
-    await page.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-row`).length >= 1, "phone rows", 8000, needs);
-    const phone = await page.eval((sel) => {
-      const rows = [...document.querySelectorAll(`${sel} li.hv-s4-row`)];
-      const buttons = rows.map((row) => row.querySelector("button.hv-s4-row-open"));
+    const fine = await page.eval(() => [...document.querySelectorAll(".hv-s4-rows .hv-row")].map((row) => Math.round(row.getBoundingClientRect().height)));
+    assert.deepEqual(fine.filter((height) => Math.abs(height - 26) > 1), [], `a narrow window with a fine pointer keeps 26 px rows: ${JSON.stringify(fine)}`);
+    await page.eval(() => { document.documentElement.dataset.touch = "1"; });
+    const touch = await page.eval(() => {
+      const rows = [...document.querySelectorAll(".hv-s4-rows li.hv-s4-item")];
+      const action = document.querySelector('[data-testid="s4-open"]');
+      const options = document.querySelector('[data-testid="s4-options"]');
+      const rect = action?.getBoundingClientRect();
+      const x = rect ? rect.x + rect.width / 2 : -1;
       return {
-        heights: rows.map((row) => Math.round(row.getBoundingClientRect().height)),
-        labels: buttons.map((button) => button?.getAttribute("aria-label") ?? ""),
+        heights: [...document.querySelectorAll(".hv-s4-rows .hv-row")].map((row) => Math.round(row.getBoundingClientRect().height)),
+        actionVisible: action ? getComputedStyle(action).opacity : "none",
+        actionWidth: rect ? Math.round(rect.width) : null,
+        actionHits: rect ? [rect.top - 1, rect.bottom + 1].map((y) => action.contains(document.elementFromPoint(x, y))) : null,
+        optionsHeight: options ? Math.round(options.getBoundingClientRect().height) : null,
         overflow: document.querySelector("main").scrollWidth - document.querySelector("main").clientWidth,
         dots: (document.querySelector("main").innerText.match(/·/g) ?? []).length,
       };
-    }, needs);
-    assert.deepEqual(phone.heights.filter((height) => Math.abs(height - 44) > 1), [],
-      `every phone row is 44 ± 1 px, got ${JSON.stringify(phone.heights)}`);
-    assert.ok(phone.labels.every((label) => /, .+, (waiting|working|idle|done|re-checking)$/.test(label)),
-      `each row still reads pane, workspace, state: ${JSON.stringify(phone.labels)}`);
-    assert.equal(phone.overflow, 0, "the phone list does not scroll sideways");
-    assert.equal(phone.dots, 0, "no middle-dot string on a phone either");
+    });
+    assert.deepEqual(touch.heights.filter((height) => Math.abs(height - 40) > 1), [], `coarse rows are 40 px: ${JSON.stringify(touch.heights)}`);
+    assert.equal(touch.actionVisible, "1", "the row's action stays visible on a coarse frame (no hover to reveal it)");
+    assert.equal(touch.actionWidth, 44, "the row's action is a 44 px target");
+    assert.deepEqual(touch.actionHits, [true, true], "its hit area covers the row's 44 px target without growing the row");
+    assert.equal(touch.optionsHeight, 44, "the options control reaches the 44 px target");
+    assert.equal(touch.overflow, 0, "the phone list does not scroll sideways");
+    assert.equal(touch.dots, 0, "no middle-dot string on a phone either");
     assert.deepEqual(page.err(), []);
     await page.close();
     bridge.close();
-    console.log("phone: 44 px rows, one whole-row button per pane, no sideways scroll, no middle dots");
+    console.log("phone: 26 px fine, 40 px coarse, 44 px targets, actions always visible, no sideways scroll");
   }
-  console.log(`Firefox ${browser.ver}: S4 Agents — clock, groups, inbox, alerts, seen`);
+  console.log(`Firefox ${browser.ver}: S3b Agent Inbox — tabs, rows with actions, chips send once, Handled, Retry, seen`);
 } finally {
   await browser?.close();
 }
