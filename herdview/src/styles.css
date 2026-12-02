@@ -288,19 +288,6 @@ body {
 .hv-fit .xterm {
   overflow: hidden;
 }
-/* A clamped mirror must be scrollable rather than clipping the larger screen. */
-.hv-fit [data-readable-overflow] .xterm { overflow: visible; }
-.hv-zoom-on-focus {
-  position: absolute;
-  z-index: var(--hv-z-raised);
-  inset-block-start: var(--hv-space-2xs);
-  inset-inline-end: var(--hv-space-2xs);
-  padding: var(--hv-space-3xs) var(--hv-space-2xs);
-  background: var(--aui-surface);
-  color: var(--aui-ink);
-  font-size: var(--hv-text-micro);
-  pointer-events: none;
-}
 
 /* The terminal header is one frame for a whole tab: moving the focus inside the tab renames the
  * current crumb, which is not a navigation, so the breadcrumb's enter animation is not replayed
