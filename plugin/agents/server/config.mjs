@@ -6,24 +6,31 @@ import { join } from "node:path";
 export const ROLES = ["advisor", "rca", "critic", "handoff"];
 // Quiet period after the parent Pi accepted the last result of a workflow
 // before an idle worker may be retired without being asked.
-export const DEFAULT_AUTO_RETIRE_MINUTES = 10;
+export const DEFAULT_AUTO_RETIRE_MINUTES = 3;
 export const MAX_AUTO_RETIRE_MINUTES = 24 * 60;
+// Worker panes that may be open in the whole Herdr, all parents together.
+// Each worker is a Pi process with its tools; the Herdr server itself was
+// once restarted by the OOM killer while six worker Spaces stayed open.
+export const DEFAULT_MAX_WORKER_PANES = 12;
+export const MAX_MAX_WORKER_PANES = 64;
 export const MODEL = /^[\w.-]+\/[\w./:-]{1,160}$/;
 const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const object = x => x && typeof x === "object" && !Array.isArray(x);
 
-/** `{ profiles, autoRetireMs }`; `autoRetireMs` is 0 when disabled. */
+/** `{ profiles, autoRetireMs, maxWorkerPanes }`; `autoRetireMs` is 0 when disabled. */
 export function loadConfig(config) {
   let value;
   try { value = JSON.parse(readFileSync(join(config, "agents.json"), "utf8").replace(/^\uFEFF/, "")); }
   catch (error) {
-    if (error.code === "ENOENT") return { profiles: {}, autoRetireMs: DEFAULT_AUTO_RETIRE_MINUTES * 60_000 };
+    if (error.code === "ENOENT") return { profiles: {}, autoRetireMs: DEFAULT_AUTO_RETIRE_MINUTES * 60_000, maxWorkerPanes: DEFAULT_MAX_WORKER_PANES };
     throw new Error("Invalid agents.json");
   }
   const minutes = object(value) ? value.autoRetireMinutes ?? DEFAULT_AUTO_RETIRE_MINUTES : NaN;
-  if (!object(value) || value.v !== 1 || !object(value.profiles) || Object.keys(value).some(key => !["v", "profiles", "autoRetireMinutes"].includes(key))
-    || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_AUTO_RETIRE_MINUTES) {
-    throw new Error("agents.json requires v:1, a profiles object and an integer autoRetireMinutes from 0 to 1440 (0 disables automatic retire)");
+  const panes = object(value) ? value.maxWorkerPanes ?? DEFAULT_MAX_WORKER_PANES : NaN;
+  if (!object(value) || value.v !== 1 || !object(value.profiles) || Object.keys(value).some(key => !["v", "profiles", "autoRetireMinutes", "maxWorkerPanes"].includes(key))
+    || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_AUTO_RETIRE_MINUTES
+    || !Number.isInteger(panes) || panes < 1 || panes > MAX_MAX_WORKER_PANES) {
+    throw new Error("agents.json requires v:1, a profiles object, an integer autoRetireMinutes from 0 to 1440 (0 disables automatic retire) and an integer maxWorkerPanes from 1 to 64");
   }
   for (const [role, profile] of Object.entries(value.profiles)) {
     if (!ROLES.includes(role) || !object(profile) || Object.keys(profile).some(key => !["model", "thinking"].includes(key))
@@ -32,5 +39,5 @@ export function loadConfig(config) {
       throw new Error("agents.json: invalid role, model, or thinking level");
     }
   }
-  return { profiles: value.profiles, autoRetireMs: minutes * 60_000 };
+  return { profiles: value.profiles, autoRetireMs: minutes * 60_000, maxWorkerPanes: panes };
 }

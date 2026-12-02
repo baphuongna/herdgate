@@ -35,6 +35,22 @@ export function writeReport(state, worker) {
   } finally { rmSync(temporary, { force: true }); }
 }
 
+// The registry and the callback carry the first part of a long answer; the
+// whole text is kept beside its report, so the parent reads the rest without
+// the worker's transcript. A failed write leaves the bounded reply as is.
+export function writeReplyFile(reportPath, requestId, text) {
+  const path = join(dirname(reportPath), `${requestId}.reply.md`);
+  try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const temporary = `${path}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(temporary, text, { flag: "wx", mode: 0o600, flush: true });
+      renameSync(temporary, path);
+    } finally { rmSync(temporary, { force: true }); }
+    return path;
+  } catch { return undefined; }
+}
+
 export function readReport(path, workerId, requestId) {
   let fd;
   try {

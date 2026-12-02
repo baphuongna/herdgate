@@ -1,20 +1,26 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { freemem } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
-import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planLayout, planWorkerLayout, usable } from "./layout.mjs";
+import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
 import { beforePrompt, matchingSession, outcome, savedSession, sessionDir } from "./transcript.mjs";
 import { piSession, recordReturn, sameConversation } from "./return.mjs";
 import { readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
+import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue } from "./lifecycle.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
 const MAX_WORKER_PANES = 6;
+// Below this, a new Pi worker is more likely to be killed, or to make the
+// kernel kill Herdr, than to finish. Linux reports the memory a process can
+// really get; other platforms have no such number and are not checked.
+const MIN_AVAILABLE_MEMORY = 512 * 1024 * 1024;
 const LONG_RUNNING_MS = 30 * 60_000;
 const BLOCKED_MS = 10 * 60_000;
 // Herdr's completion signal can precede Pi's final append. Hooks re-read the
@@ -33,16 +39,29 @@ const STOPPED = new Set(["gone", "exited", "closed"]);
 const LOST = new Set([...STOPPED, "different_agent", "launch_failed", "launch_uncertain"]);
 const FINAL_REQUEST = new Set(["settled", "response_observed"]);
 const RETIRABLE = new Set(["reply", "provider_error", "interrupted", "response_limit"]);
+// Once the parent accepted the result, every final outcome may be cleaned up
+// automatically while the same Pi conversation is idle; only a reply must
+// still be the latest verified state of its Pi.
+const AUTO_CLOSABLE = new Set([...RETIRABLE, "unverified_reply"]);
+// A worker that answered is evidence: it is closed, not re-targeted at another
+// model. Only a failure that produced no answer may continue with a new model.
+const MODEL_CHANGEABLE = new Set(["provider_error", "response_limit"]);
 
 export const workflows = {
   advisor: ["advisor"], committee: ["rca", "critic"], handoff: ["handoff"],
 };
 const instructions = {
   advisor: "Give an independent second opinion: findings, evidence, risks, and recommendation.",
-  rca: "Independently diagnose the root cause. Compare hypotheses and propose discriminating tests.",
-  critic: "Independently challenge the assumptions and evidence. Propose alternatives and risks.",
+  rca: "Diagnose the root cause on your own: rank the hypotheses, cite the evidence for each, and propose the test that would tell them apart.",
+  critic: "Challenge the brief on your own: which assumptions and evidence are weakest, what alternatives or risks are missed, what must be checked before acting.",
   handoff: "Continue the handoff within the scope and acceptance criteria in the brief.",
 };
+// One short reply contract: the parent reads the kind and the evidence level
+// before the body. Markers are convention, not authorization.
+const REPLY_CONTRACT = [
+  "Start your reply with one line: FINDINGS (answered), CANDIDATE (work to accept, with commit or snapshot), REOPEN_REQUEST (a premise failed), DEPENDENCY_REQUEST (an unowned prerequisite, name its owner), BLOCKED (no safe in-scope progress; name the one action that unblocks you) or QUESTION (you need a decision).",
+  "Then: the answer. Mark verified (file:line or command output) only the claims your conclusion depends on and mark the rest unverified; say what you did not check or do, and any residual risk.",
+].join(" ");
 
 export function briefText(text) {
   const brief = typeof text === "string" ? text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim() : "";
@@ -65,11 +84,12 @@ export function readBrief(path) {
 }
 
 function promptFor(role, brief, worktree) {
-  const scope = role === "handoff" ? "Do not commit, merge, publish or delegate unless the user explicitly asked."
+  const scope = role === "handoff"
+    ? "Do not commit, merge, publish or delegate unless the user explicitly asked. State the write scope you kept or relinquished, and list the files you created, changed or left untracked (git status --short), so the parent can decide what to keep."
     : "Read only: do not modify files, run commands that mutate state, or delegate to another agent.";
   const base = worktree?.commit ? `, started at ${worktree.commit}` : "";
   const checkout = worktree ? `Checkout: Git worktree ${JSON.stringify(plain(worktree.path))} on branch ${worktree.branch}${base}.\n` : "";
-  return `${instructions[role]} ${scope} Answer in this session.\n\n${checkout}${brief}`;
+  return `${instructions[role]} ${scope} ${REPLY_CONTRACT} Answer in this session.\n\n${checkout}${brief}`;
 }
 
 const sequence = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -150,16 +170,60 @@ function publicWorker(worker, { parentSession, live = true, autoRetire } = {}) {
   return { ...worker, request: { ...request, delivery: { phase: delivery.phase, outcome: delivery.outcome, ...(waiting ? { waiting } : {}), ...kept } } };
 }
 
+// A linked checkout outlives its pane only while it still holds uncommitted
+// work or another pane of its workflow: closing the last worker in the Space
+// also removes the checkout (the branch and its commits stay). `force` is the
+// parent's explicit decision, never the default.
+async function removeWorktree(worktree, { force = false } = {}) {
+  const { state: _state, reason: _reason, ignored: _ignored, ...base } = worktree;
+  if (!existsSync(worktree.path)) return { ...base, state: "removed" };
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  Object.assign(env, { GIT_OPTIONAL_LOCKS: "0" });
+  const git = args => exec("git", ["-C", worktree.path, ...args], { cwd: dirname(worktree.path), env, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+  try {
+    // Git deletes ignored files with a "clean" checkout; the record names what
+    // went (node_modules, dist, a copied .env), so the parent can say so.
+    let ignored;
+    try {
+      ignored = (await git(["status", "--short", "--ignored", "--", "."])).stdout.split("\n")
+        .filter(line => line.startsWith("!! ")).map(line => line.slice(3).replace(/\/$/, "")).slice(0, 20);
+    } catch { ignored = undefined; }
+    await git(["worktree", "remove", ...(force ? ["--force"] : []), "--", worktree.path]);
+    return { ...base, state: "removed", ...(ignored?.length ? { ignored } : {}) };
+  } catch (error) {
+    const text = `${error.stderr ?? ""}${error.stdout ?? ""}`;
+    if (!force && /modified or untracked files/.test(text)) return { ...base, state: "kept", reason: "dirty" };
+    return { ...base, state: "kept", reason: plain(text || error.message).replace(/\s+/g, " ").slice(-160) };
+  }
+}
+
 // The Pi conversation Herdr currently reports in the worker's parent terminal:
 // Herdr's session reference, or `null` when that terminal shows no Pi session.
 function parentSessionOf(snapshot, parent) {
-  const pane = parent?.terminalId && snapshot.panes.find(p => p.terminal_id === parent.terminalId && p.workspace_id === parent.workspaceId);
+  // The pane that carried the parent terminal, or the parent pane itself when
+  // the conversation was resumed there under a new terminal; identity is still
+  // verified by comparing sessions, never by location.
+  const pane = parent && (snapshot.panes.find(p => p.terminal_id === parent.terminalId && p.workspace_id === parent.workspaceId)
+    || snapshot.panes.find(p => p.pane_id === parent.paneId && p.workspace_id === parent.workspaceId));
   const agent = pane && snapshot.agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id);
   return agent ? piSession(agent) : null;
 }
 
+// The pane of a worker record. Herdr re-creates terminal IDs when its server
+// restarts while the pane and the worker's own Pi conversation survive: the
+// pane is then found again by its stable ID, and only the worker's own agent
+// redeems it; the record adopts the new terminal.
+function locatePane(worker, snapshot, state) {
+  if (!worker.terminalId) return undefined;
+  const recorded = snapshot.panes.find(p => p.terminal_id === worker.terminalId);
+  if (recorded || !worker.paneId || worker.status === "closed") return recorded;
+  const candidate = snapshot.panes.find(p => p.pane_id === worker.paneId && p.workspace_id === worker.workspaceId);
+  const occupant = candidate && snapshot.agents.find(a => a.pane_id === candidate.pane_id && a.terminal_id === candidate.terminal_id);
+  return occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? candidate : undefined;
+}
+
 function observe(worker, snapshot, state) {
-  const pane = worker.terminalId ? snapshot.panes.find(p => p.terminal_id === worker.terminalId) : null;
+  const pane = locatePane(worker, snapshot, state) || null;
   const occupant = pane && snapshot.agents.find(a => a.terminal_id === pane.terminal_id && a.pane_id === pane.pane_id);
   const agent = occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? occupant : null;
   let status = worker.status;
@@ -171,13 +235,15 @@ function observe(worker, snapshot, state) {
   const next = {
     ...worker, status,
     ...(pane ? { paneId: pane.pane_id, tabId: pane.tab_id, workspaceId: pane.workspace_id } : {}),
+    ...(pane && pane.terminal_id !== worker.terminalId ? { terminalId: pane.terminal_id } : {}),
     ...(status !== worker.status || !worker.statusSince ? { statusSince: Date.now() } : {}),
     request: observeRequest(worker, status, agent, state),
   };
   return { worker: next, pane, agent, parentSession };
 }
 
-function attention(worker, now = Date.now()) {
+function attention(worker, now = Date.now(), { parentGone = false } = {}) {
+  if (parentGone && worker.status !== "closed") return "parent_gone";
   if (!worker.request || !PENDING.has(worker.request.phase) || !Number.isFinite(worker.request.startedAt)) return null;
   if (worker.status === "blocked") return now - Math.max(worker.statusSince ?? now, worker.request.startedAt) >= BLOCKED_MS ? "blocked_too_long" : null;
   return ["working", "idle", "done", "unknown"].includes(worker.status) && now - worker.request.startedAt >= LONG_RUNNING_MS
@@ -241,14 +307,19 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   const dbRows = () => store.rows().sort((a, b) => b.worker.createdAt - a.worker.createdAt || a.worker.role.localeCompare(b.worker.role));
   let settings;
   const config = () => (settings ??= loadConfig(dirs.config));
+  // A worker belongs to its parent terminal, or to the Pi conversation that
+  // delegated to it: the same conversation resumed in a new terminal keeps
+  // control of the workers it started.
+  const ownedBy = worker => !scope || worker.parent?.terminalId === scope
+    || Boolean(selection.session && sameConversation(worker.request?.delivery?.session, selection.session));
   const resolve = ref => {
-    if (!/^[0-9a-f]{8}[0-9a-f-]{0,28}$/.test(ref ?? "")) throw new Error("Use a worker ID from status (at least its first eight characters)");
+    if (!/^[0-9a-f]{4}[0-9a-f-]{0,32}$/.test(ref ?? "")) throw new Error("Use a worker ID from ls/status (at least its first four characters)");
     const rows = dbRows().filter(row => row.id.startsWith(ref));
     if (rows.length !== 1) throw new Error(rows.length ? "Ambiguous worker ID; use the full ID" : "Unknown worker ID in this Herdr session");
-    if (scope && rows[0].worker.parent?.terminalId !== scope) throw new Error("Worker is not a subagent of this Herdr terminal");
+    if (!ownedBy(rows[0].worker)) throw new Error("Worker is not a subagent of this Herdr terminal");
     return rows[0];
   };
-  async function refresh(rows = dbRows().filter(row => !scope || row.worker.parent?.terminalId === scope)) {
+  async function refresh(rows = dbRows().filter(({ worker }) => ownedBy(worker))) {
     let snapshot;
     try { snapshot = await herdr.snapshot(); }
     catch (error) { return { online: false, reason: diagnostic(error), workers: rows.map(r => ({ ...publicWorker(r.worker, { live: false }), stale: true })) }; }
@@ -263,8 +334,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       return { worker, parentSession };
     });
     const siblings = dbRows().map(entry => entry.worker);
+    const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
     const workers = observed.map(({ worker, parentSession }) => {
-      const warning = attention(worker);
+      const warning = attention(worker, Date.now(), { parentGone: !terminals.has(worker.parent?.terminalId) });
       return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs) }), ...(warning ? { attention: warning } : {}) };
     });
     return { online: true, workers };
@@ -367,16 +439,14 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       throw new PlacementError("layout_changed", "The target Herdr tab layout is no longer available");
     }
     if (layout.zoomed && !allowZoom) {
-      const message = view.overflow ? "The Agents tab was zoomed during placement; its zoom was not changed"
-        : "Unzoom the calling Herdr tab before creating subagent splits; layout unchanged";
-      throw new PlacementError("tab_zoomed", message);
+      throw new PlacementError("tab_zoomed", "The target Agents tab is zoomed; its zoom was not changed");
     }
     return layout;
   }
 
   function workerAnchor(worker, snapshot, origin, view) {
     if (worker.parent?.terminalId !== origin.terminal || worker.terminalId === origin.terminal
-      || (view.space ? worker.spaceId !== view.id : view.overflow && worker.overflowTabId !== view.tab)) return null;
+      || (view.space ? worker.spaceId !== view.id : worker.overflowTabId !== view.tab)) return null;
     const pane = snapshot.panes.find(p => p.terminal_id === worker.terminalId && p.workspace_id === view.id && p.tab_id === view.tab);
     const agent = pane && snapshot.agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id);
     return agent && agent.name === worker.name && agent.agent === "pi" && !agent.launch_pending && matchingSession(agent, worker, dirs.state) ? pane : null;
@@ -391,9 +461,6 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
 
   const workerRects = (panes, anchors) => panes.flatMap(({ pane_id, rect }) => {
     const workerId = anchors.get(pane_id);
-    // Keep even a too-small owned pane in the candidate set. Otherwise an
-    // exhausted worker region would be mistaken for a first delegation and
-    // the planner would cut the caller again.
     return workerId && rect ? [{ rect, target: { workerId } }] : [];
   });
   const allOwned = (panes, anchors) => panes.length > 0 && panes.every(p => anchors.has(p.pane_id));
@@ -430,6 +497,14 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const args = restoreWorktree
       ? ["open", "--cwd", origin.cwd, "--path", restoreWorktree.path]
       : ["create", "--cwd", origin.cwd, "--branch", branch, "--base", commit];
+    if (restoreWorktree && !existsSync(restoreWorktree.path)) {
+      // A checkout removed at retire is re-added from its branch, commits intact.
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+      try {
+        await exec("git", ["-C", origin.cwd, "worktree", "add", "--", restoreWorktree.path, restoreWorktree.branch],
+          { cwd: origin.cwd, env, timeout: 30_000, maxBuffer: 16 * 1024, windowsHide: true });
+      } catch (error) { throw new PlacementError("worktree_restore_failed", `Could not re-add the worktree from branch ${restoreWorktree.branch}: ${diagnostic(error)}`); }
+    }
     const { workspace, tab, root_pane: root, worktree, already_open } = await herdr.json(["worktree", ...args, "--no-focus"], 30_000);
     const id = workspace?.workspace_id;
     const provenance = workspace?.worktree;
@@ -440,7 +515,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       || (restoreWorktree && (path !== restoreWorktree.path || (restoreWorktree.repoKey && restoreWorktree.repoKey !== provenance.repo_key)))) {
       throw new PlacementError("worktree_identity_changed", "Herdr did not confirm the requested linked checkout and branch; no prompt sent");
     }
-    const view = { checkout: path, worktree: { path, branch: worktree.branch, base: restoreWorktree?.base ?? base, commit, repoKey: provenance.repo_key } };
+    const view = { checkout: path, worktree: { path, branch: worktree.branch, base: restoreWorktree?.base ?? base, commit, repoKey: provenance.repo_key, repoCwd: origin.cwd } };
     if (restoreWorktree && already_open) {
       const latest = await herdr.snapshot();
       parentPane(latest, selection);
@@ -452,37 +527,27 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { ...view, id, root, fresh: "space" };
   }
 
-  async function placeWorkflow(snapshot, origin, count, labelId, run, { allowOverflow = true, space = false } = {}) {
-    const local = await layoutFor(origin, { allowZoom: space });
-    const parentRect = local.panes.find(p => p.pane_id === origin.pane)?.rect;
-    if (!parentRect) throw new PlacementError("layout_changed", "The calling pane is missing from its Herdr tab layout");
+  async function placeWorkflow(snapshot, origin, count, labelId, run, { space = false, allowReuse = true } = {}) {
+    // Workers never share the caller's tab: reuse an owned Agents tab or open
+    // a fresh one in the same workspace (unless a separate Space was requested).
+    const local = await layoutFor(origin, { allowZoom: true });
     const noRoom = () => new PlacementError("no_split_space", `No room for ${count} subagent pane(s) (${MIN_WIDTH}×${MIN_HEIGHT} minimum); enlarge Herdr or close an unused worker. Layout unchanged`);
     if (space) {
       // The TUI area is the same in every workspace: refuse before creating anything.
       const plan = planFreshTab(local.area, count);
       if (!plan) throw noRoom();
-      return run({ space: true, overflow: true, label: `Agents ${labelId.slice(0, 6)}` }, plan);
+      return run({ space: true, label: `Agents ${labelId.slice(0, 6)}` }, plan);
     }
-    const rows = dbRows();
-    const anchors = anchorsFor(rows, snapshot, origin, origin);
-    const reservedTerminals = new Set(rows.filter(({ worker }) => worker.parent?.terminalId === origin.terminal && worker.terminalId !== origin.terminal)
-      .map(({ worker }) => worker.terminalId).filter(Boolean));
-    // A retained shell or a different occupant is not safe to subdivide,
-    // but the old worker region still exists. Don't cut the caller again.
-    const reserved = snapshot.panes.some(p => p.tab_id === origin.tab && p.workspace_id === origin.id && reservedTerminals.has(p.terminal_id));
-    const plan = planLayout(parentRect, workerRects(local.panes, anchors), count, { reserved });
-    if (plan) return run(origin, plan);
-    if (!allowOverflow) throw noRoom();
-
     // Provenance comes from a successful tab.create, never a user-controlled
     // label, and every pane in a reusable tab must still be an owned worker.
-    const tabs = new Set(rows.filter(({ worker }) => worker.parent?.terminalId === origin.terminal && worker.overflowTabId)
-      .map(({ worker }) => worker.overflowTabId));
+    // Keep overflowTabId as the registry key for older Agents tabs.
+    const rows = allowReuse ? dbRows() : [];
+    const tabs = new Set(rows.flatMap(({ worker }) => worker.parent?.terminalId === origin.terminal
+      && worker.overflowTabId && worker.overflowTabId !== origin.tab ? [worker.overflowTabId] : []));
     for (const tab of tabs) {
-      if (tab === origin.tab) continue;
       const panes = snapshot.panes.filter(p => p.tab_id === tab && p.workspace_id === origin.id);
       if (!panes.length) continue;
-      const view = { id: origin.id, tab, pane: panes[0].pane_id, overflow: true };
+      const view = { id: origin.id, tab, pane: panes[0].pane_id };
       const anchors = anchorsFor(rows, snapshot, origin, view);
       if (!allOwned(panes, anchors)) continue;
       const layout = await layoutFor(view, { allowZoom: true });
@@ -496,7 +561,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const latest = await herdr.snapshot();
     parentPane(latest, selection);
     const opened = await newTab(latest, origin.id, origin.cwd, `Agents ${origin.pane} ${labelId.slice(0, 6)}`);
-    const view = { ...opened, tab: opened.root.tab_id, pane: opened.root.pane_id, overflow: true };
+    const view = { ...opened, tab: opened.root.tab_id, pane: opened.root.pane_id };
     try { return await store.placeInTab(view.tab, () => run(view, fresh)); }
     catch (error) {
       await cleanupEmptyPane(opened.root, { fresh: "tab" });
@@ -553,7 +618,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           : await openSpace(snapshot, origin, view.label);
         Object.assign(view, opened, { tab: opened.root.tab_id, pane: opened.root.pane_id });
       }
-      if (!view.tab) throw new PlacementError("layout_changed", "The workflow's initial tab was not confirmed; no split created");
+      if (!view.tab || view.tab === origin.tab) throw new PlacementError("layout_changed", "A separate Agents tab was not confirmed; no split created");
       const root = placement.target.root ? view.root : undefined;
       const cwd = view.checkout ?? origin.cwd;
       ownPane = root;
@@ -567,14 +632,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       let owned;
       if (!root) {
         const { direction, ratio, target } = placement;
-        if (view.overflow) {
-          owned = anchorsFor(dbRows(), snapshot, origin, view);
-          if (!allOwned(layout.panes, owned) || !allOwned(snapshot.panes.filter(p => p.tab_id === view.tab), owned)) {
-            throw new PlacementError("layout_changed", "The Agents tab no longer contains only owned workers; no split created");
-          }
+        owned = anchorsFor(dbRows(), snapshot, origin, view);
+        if (!allOwned(layout.panes, owned) || !allOwned(snapshot.panes.filter(p => p.tab_id === view.tab), owned)) {
+          throw new PlacementError("layout_changed", "The Agents tab no longer contains only owned workers; no split created");
         }
-        anchor = target.parent ? origin.pane : workerAnchor(store.get(target.workerId).worker, snapshot, origin, view)?.pane_id;
-        if ((!view.overflow && !usable(rect(layout.panes, origin.pane))) || !fits(rect(layout.panes, anchor), direction, ratio, peer)) {
+        anchor = workerAnchor(store.get(target.workerId).worker, snapshot, origin, view)?.pane_id;
+        if (!fits(rect(layout.panes, anchor), direction, ratio, peer)) {
           throw new PlacementError("layout_changed", "The planned Herdr split no longer fits or its worker pane moved");
         }
         stage = "pane_split";
@@ -585,14 +648,14 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       ownPane = pane;
       Object.assign(worker, { cwd, paneId: pane.pane_id, tabId: pane.tab_id, workspaceId: pane.workspace_id, terminalId: pane.terminal_id });
       if (view.worktree) worker.worktree = view.worktree;
-      if (view.overflow && !view.space) worker.overflowTabId = view.tab;
+      if (!view.space) worker.overflowTabId = view.tab;
       else delete worker.overflowTabId;
       if (view.space) worker.spaceId = view.id;
       else delete worker.spaceId;
       save(worker);
       stage = "layout_validate";
       const { panes } = root ? layout : await layoutFor(view);
-      const required = [pane.pane_id, ...(anchor ? [anchor] : []), ...(!view.overflow ? [origin.pane] : [])];
+      const required = [pane.pane_id, ...(anchor ? [anchor] : [])];
       if (!required.every(id => usable(rect(panes, id))) || (peer && !fits(rect(panes, pane.pane_id), peer.direction, peer.ratio))
         || (root && (panes.length !== 1 || !emptyPane(snapshot, root)))
         || (owned && !allOwned(panes.filter(p => p.pane_id !== pane.pane_id), owned))) {
@@ -649,6 +712,30 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
   }
 
+  // The pane budget belongs to one parent terminal, whoever may read the workers.
+  function availableMemory() {
+    const forced = Number(process.env.HG_TEST_MEM_AVAILABLE_KB);
+    if (Number.isFinite(forced) && forced > 0) return forced * 1024;
+    try {
+      const m = /^MemAvailable:\s+(\d+) kB$/m.exec(readFileSync("/proc/meminfo", "utf8"));
+      if (m) return Number(m[1]) * 1024;
+    } catch { /* no /proc: not checked */ }
+    return Infinity;
+  }
+
+  // The whole Herdr pays for every worker, whoever the parent is.
+  function checkHost(snapshot, limit, count) {
+    const live = new Set(snapshot.panes.map(p => p.terminal_id));
+    const open = new Set(dbRows().flatMap(({ worker }) => live.has(worker.terminalId) ? [worker.terminalId] : []));
+    if (open.size + count > limit) {
+      throw new PlacementError("host_worker_limit", `Worker pane limit for this Herdr: ${open.size}/${limit}, need ${count}. Wait for other parents' workers to retire, or close unused ones; no new pane was created`);
+    }
+    const free = availableMemory();
+    if (free < MIN_AVAILABLE_MEMORY) {
+      throw new PlacementError("low_memory", `Only ${Math.round(free / 2 ** 20)} MiB of memory is available; a new Pi worker could be killed or could bring Herdr down. Close unused workers or panes first; no new pane was created`);
+    }
+  }
+
   function checkCapacity(snapshot, parentTerminal, count) {
     const live = new Set(snapshot.panes.map(p => p.terminal_id));
     const tracked = new Set(dbRows().flatMap(({ worker }) => worker.parent?.terminalId === parentTerminal && live.has(worker.terminalId)
@@ -666,13 +753,18 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
     const cfg = config();
-    // Serialize capacity by terminal even if this parent changes tabs; still
-    // protect geometry from two different parents in the same tab.
-    return store.placeInTab(selection.tab, () => store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options)));
+    // Serialize capacity by terminal even if this parent changes tabs.
+    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options));
   }
 
   async function startWorkflow(mode, brief, cfg, options) {
+    // A worker's reply is evidence for its parent, not a reason to spend more:
+    // the parent, or the person, decides on the next workflow.
+    if (dbRows().some(({ worker }) => worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
+      throw new PlacementError("worker_caller", "This pane is a Herdgate Agents worker; a worker does not start workers. Answer in this session with what you have and what you could not do; the parent decides the next step");
+    }
     const snapshot = await herdr.snapshot();
+    checkHost(snapshot, cfg.maxWorkerPanes, workflows[mode].length);
     const target = workspace(snapshot, selection, options.cwd);
     checkCapacity(snapshot, target.terminal, workflows[mode].length);
     const workflowId = randomUUID();
@@ -708,10 +800,20 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (guard) guard(latest);
     const { worker: current, pane, agent, parentSession } = observe(worker, latest, dirs.state);
     if (!pane) return { gone: true, worker: current };
-    if (!sameConversation(request.delivery.session, parentSession)) return refuse(parentSession ? "parent_session" : "parent_gone", Boolean(parentSession), current);
+    // Nobody can read an orphaned worker: the automatic path may retire it,
+    // never the parent's own request, which needs its live conversation.
+    const orphaned = by === "auto" && !latest.panes.some(p => p.terminal_id === worker.parent.terminalId || p.pane_id === worker.parent.paneId);
+    if (!orphaned && !sameConversation(request?.delivery?.session, parentSession)) return refuse(parentSession ? "parent_session" : "parent_gone", Boolean(parentSession), current);
     if (pane.terminal_id === worker.parent.terminalId || pane.focused || pane.pane_id === latest.focused_pane_id) return refuse("pane_focused", false, current);
     if (!ready(agent) || !piSession(agent)) return refuse(agent ? "agent_busy" : "pi_exited", !agent, current);
-    if (sequence(agent.state_change_seq) !== request.settledSeq || outcome(dirs.state, worker.id, request.proof)?.kind !== request.result.status) {
+    // Verified against the request as observed now, so a lifecycle event Herdr
+    // did not deliver never keeps a provably idle pane open for good.
+    const finished = request.result?.status;
+    // A reply must still be the latest verified state of this Pi. Any other
+    // final outcome left nothing to protect once the same Pi conversation is
+    // idle, even if Herdr relaunched it.
+    if (outcome(dirs.state, worker.id, request.proof)?.kind !== finished
+      || (finished === "reply" ? sequence(agent.state_change_seq) !== current.request?.settledSeq : !AUTO_CLOSABLE.has(finished))) {
       return refuse("request_changed", true, current);
     }
     let closing = { ...current.request, retirement: { phase: "closing", by, at: Date.now() } };
@@ -727,14 +829,17 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     };
     try { await herdr.json(["pane", "close", pane.pane_id]); }
     catch (error) { return { ok: false, changed: false, worker: finish("uncertain", { errorStage: "retire", error: diagnostic(error) }) }; }
-    return { ok: true, changed: true, worker: finish("closed", { status: "closed" }) };
+    // A shared checkout (worktree Committee) goes with its last pane only.
+    const worktree = current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)
+      ? await removeWorktree(current.worktree) : undefined;
+    return { ok: true, changed: true, worker: finish("closed", { status: "closed", ...(worktree ? { worktree } : {}) }) };
   }
 
   async function retire(worker, save, requestId, parentSession) {
     const request = worker.request;
-    if (!request || request.id !== requestId) throw new Error("Request ID is not the worker's current request; no pane closed");
+    if (!request || (requestId !== undefined && request.id !== requestId)) throw new Error("Request ID is not the worker's current request; no pane closed");
     const { delivery, retirement, result } = request;
-    const allowedParent = live => worker.parent?.terminalId === scope && scope === selection.terminal
+    const allowedParent = live => ownedBy(worker) && scope === selection.terminal
       && sameConversation(delivery?.session, selection.session) && sameConversation(delivery?.session, live);
     if (!allowedParent(parentSession)) throw new Error("Retire needs the original parent Pi conversation; no pane closed");
     if (delivery.phase !== "accepted") throw new Error("The result has not been accepted by the parent Pi; no pane closed");
@@ -759,8 +864,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // parent terminal, an unfocused pane and a verified idle Pi. A refused check
   // keeps the pane: `skipped` is rechecked after a backoff, `stopped` is left
   // to a person. It is requested by the Pi inbox and every lifecycle pass.
-  async function autoRetire(worker, save) {
-    const info = groupDue(worker, dbRows().map(row => row.worker), config().autoRetireMs);
+  async function autoRetire(worker, save, { orphaned = false } = {}) {
+    const info = groupDue(worker, dbRows().map(row => row.worker), config().autoRetireMs, Date.now(), { orphaned });
     if (!dueNow(info, worker)) return { ok: false, changed: false };
     const hold = (reason, final, current = worker) => {
       const request = { ...current.request, autoRetire: { dueAt: info.dueAt, checkedAt: Date.now(), [final ? "stopped" : "skipped"]: reason } };
@@ -780,16 +885,23 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (!rows.length) return;
     const { autoRetireMs } = config();
     const workers = rows.map(row => row.worker);
+    // Herdr is asked only once some quiet period has passed by time alone
+    // (orphaned workers are the most permissive reading of the deadline).
+    const now = Date.now();
+    if (!rows.some((_, index) => { const info = groupDue(workers[index], workers, autoRetireMs, now, { orphaned: true }); return info?.dueAt && info.dueAt <= now; })) return;
+    let present;
+    try { present = new Set((await herdr.snapshot()).panes.flatMap(p => [p.terminal_id, p.pane_id])); }
+    catch { return; } // Without Herdr's live state nothing is closed; the next pass rechecks.
     for (const [index, row] of rows.entries()) {
-      if (row.token || !dueNow(groupDue(workers[index], workers, autoRetireMs), workers[index])) continue;
-      try { await store.control(row.id, autoRetire); }
+      const orphaned = !present.has(row.worker.parent?.terminalId) && !present.has(row.worker.parent?.paneId);
+      if (row.token || !dueNow(groupDue(workers[index], workers, autoRetireMs, Date.now(), { orphaned }), workers[index])) continue;
+      try { await store.control(row.id, (worker, save) => autoRetire(worker, save, { orphaned })); }
       catch { /* A dispatch or dashboard operation holds this worker; the next pass rechecks. */ }
     }
   }
 
   async function run(command, ref, value, options = {}) {
     const row = resolve(ref);
-    if (command === "close" && !options.yes) throw new Error("Closing terminates the owned pane and its process; use close <id> yes to confirm");
     const text = command === "send" ? briefText(value) : null;
     return store.control(row.id, async (worker, save) => {
       const snapshot = await herdr.snapshot();
@@ -806,7 +918,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
             || latest.agents.some(a => a.name === worker.name || (a.agent_session && matchingSession(a, worker, dirs.state)))) {
             throw new Error("An old terminal or this conversation is still live; close or inspect it first");
           }
-          const target = workspace(latest, selection, worker.cwd);
+          // A removed checkout is re-added from the parent repository; its path alone is not a cwd any more.
+          const target = workspace(latest, selection, worker.worktree?.repoCwd ?? worker.cwd);
           checkCapacity(latest, ownParent, 1);
           const session = savedSession(dirs.state, worker.id);
           const restoreWorktree = worker.worktree ?? (worker.branch ? { path: target.cwd, branch: worker.branch } : undefined);
@@ -821,9 +934,92 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
             }
             const ok = await launch(current, save, target, { session, view, placement, restoreWorktree });
             return { ok, worker: publicWorker(current, { parentSession }) };
-          }, { allowOverflow: originalParent, space: Boolean(worker.spaceId || restoreWorktree) });
+          }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
         };
-        return store.placeInTab(selection.tab, () => store.placeForParent(ownParent, restore));
+        return store.placeForParent(ownParent, restore);
+      }
+      // The same conversation keeps going on the same Pi session with another
+      // model: a rate limit or a 5-hour cap ends a saveable worker, not the work.
+      if (command === "resume") {
+        // Without --model/--thinking the record keeps its profile; a request that
+        // only repeats what is set is a send, not a resume.
+        const requested = ["model", "thinking"].filter(key => options[key] !== undefined);
+        if (requested.length && requested.every(key => worker.profile?.[key] === options[key])) {
+          throw new Error("That model and thinking level are already set for this worker; use send <id> to continue it");
+        }
+        const last = current.request?.result?.status;
+        // "Continue" only means something for work that stopped unfinished; an
+        // answered worker gets a brief of its own or nothing.
+        if (value === undefined && last === "reply") throw new Error("This worker already answered; give resume a brief for the next step, or start a new worker");
+        const ownParent = worker.parent?.terminalId;
+        const resumeNow = async () => {
+          const latest = await herdr.snapshot();
+          if (latest.panes.some(p => p.terminal_id === worker.terminalId)
+            || latest.agents.some(a => a.name === worker.name || (a.agent_session && matchingSession(a, worker, dirs.state)))) {
+            throw new Error("The worker's terminal or conversation is still live; close it with close <id> first");
+          }
+          const session = savedSession(dirs.state, worker.id);
+          const target = workspace(latest, selection, worker.worktree?.repoCwd ?? worker.cwd);
+          checkCapacity(latest, ownParent, 1);
+          const restoreWorktree = worker.worktree ?? (worker.branch ? { path: target.cwd, branch: worker.branch } : undefined);
+          const originalParent = ownParent === target.terminal;
+          if (worker.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to resume its Agents Space worker");
+          current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+          save(current);
+          const text = briefText(value ?? `Continue the work you had before this worker stopped${last ? ` (${last})` : ""}. State where you stopped and what is still open, then continue; if nothing can continue, say what is needed instead.`);
+          return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
+            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree });
+            return { ok, worker: publicWorker(current, { parentSession }) };
+          }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
+        };
+        return store.placeForParent(ownParent, resumeNow);
+      }
+      // A worker that ended on a provider error (a rate limit or a 5-hour cap)
+      // keeps its record and conversation; the next call may only change the
+      // model, so the parent signs off on what the replacement will be.
+      if (command === "model") {
+        if (pane && !STOPPED.has(current.status)) throw new Error("The worker is still open; close it with close <id> first (it is idle after the error), then change the model and resume");
+        const last = current.request?.result?.status;
+        if (!pane && !MODEL_CHANGEABLE.has(last)) throw new Error(`Only a worker that ended on a provider error can change model; this one ended with ${last ?? "no result"}. Close it, or start a new worker`);
+        current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+        save(current);
+        return { ok: true, changed: true, worker: shown() };
+      }
+      if (command === "close") {
+        // Herdr has no compare-and-close API. Only the recorded worker pane is
+        // closed, never the calling pane; without --yes only a verified idle Pi.
+        if (!pane) {
+          // The pane is gone; its checkout goes too when clean. A kept (dirty)
+          // checkout is removed only on an explicit --yes.
+          if (!current.worktree || current.worktree.state === "removed") return { ok: true, changed: false, worker: shown() };
+          const worktree = await removeWorktree(current.worktree, { force: Boolean(options.yes) && current.worktree.state === "kept" });
+          save({ ...current, worktree });
+          return { ok: true, changed: worktree.state === "removed", worker: publicWorker({ ...current, worktree }, { parentSession }) };
+        }
+        if (pane.terminal_id === selection.terminal || pane.pane_id === selection.pane) throw new Error("Refusing to close the calling pane");
+        if (current.status === "different_agent") throw new Error("Owned agent is not live in its recorded terminal; another agent runs there. Close it from Herdr directly");
+        const reason = agent ? "The worker is busy" : "The pane no longer runs the verified worker Pi";
+        if (!options.yes && !(agent && ready(agent))) throw new Error(`${reason}; use close <id> yes to confirm (--yes ends it anyway)`);
+        if (!agent) {
+          // A leftover pane is closed only while it is still the idle shell the
+          // plugin created, never a terminal somebody is typing in.
+          const { process_info: info } = await herdr.json(["pane", "process-info", "--pane", pane.pane_id]);
+          const pid = info?.shell_pid;
+          if (info?.pane_id !== pane.pane_id || !Number.isInteger(pid) || pid <= 0 || info.foreground_process_group_id !== pid
+            || info.foreground_processes?.length !== 1 || info.foreground_processes[0].pid !== pid) {
+            throw new Error("The pane is in use by another process; close it from Herdr directly");
+          }
+        }
+        checkpointProgress(current);
+        save(current);
+        await herdr.json(["pane", "close", pane.pane_id]);
+        current.status = "closed";
+        current.request = observeRequest(current, "closed", null, dirs.state);
+        if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
+          current.worktree = await removeWorktree(current.worktree);
+        }
+        save(current);
+        return { ok: true, changed: true, worker: publicWorker(current, { parentSession }) };
       }
       if (!agent || !pane) throw new Error("Owned agent is not live in its recorded terminal; no input sent");
       if (command === "send") {
@@ -840,15 +1036,6 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           current.request.interruptRequested = true;
           save(current);
         }
-      } else if (command === "close") {
-        // Herdr has no compare-and-close API. Only perform this explicit,
-        // confirmed operation after resolving the currently owned pane above.
-        checkpointProgress(current);
-        save(current);
-        await herdr.json(["pane", "close", pane.pane_id]);
-        current.status = "closed";
-        current.request = observeRequest(current, "closed", null, dirs.state);
-        save(current);
       } else throw new Error("Unknown control command");
       return { ok: true, worker: shown() };
     });
@@ -888,7 +1075,73 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     await settle(data ? rows.filter(({ worker }) => matchesPane(worker.paneId, worker.terminalId)) : rows);
     // Any pane's event may be the first after a quiet period ended.
     await sweep();
+    await sweepWorktrees();
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, reconcile };
+  // Checkouts of workers whose pane is long gone (closed before this cleanup
+  // existed, or lost with their Space) are removed when clean. A Space that
+  // still exists may be in use by a person and is left alone.
+  async function sweepWorktrees() {
+    const rows = dbRows().filter(row => !row.token && row.worker.worktree && !row.worker.worktree.state && ["closed", "gone"].includes(row.worker.status));
+    if (!rows.length) return;
+    let snapshot;
+    try { snapshot = await herdr.snapshot(); } catch { return; }
+    for (const row of rows) {
+      const { worktree, status, workspaceId } = row.worker;
+      if (snapshot.panes.some(p => p.workspace_id === workspaceId)) continue;
+      try {
+        await store.control(row.id, async (worker, save) => {
+          if (worker.worktree?.state) return;
+          const removed = await removeWorktree(worker.worktree);
+          save({ ...worker, worktree: removed });
+        });
+      } catch { /* held elsewhere; the next pass rechecks */ }
+    }
+  }
+
+  // Every answer still waiting for the parent, with its evidence paths, in one
+  // read: the registry holds the bounded reply; the report and the saved
+  // conversation are where a claim is checked. `-a` also lists retired workers
+  // and the last answer of an earlier request, so a compacted parent can
+  // recover what its workers said.
+  async function results({ all = false } = {}) {
+    const { online, workers } = await refresh();
+    const items = [];
+    for (const shown of workers) {
+      const { worker } = store.get(shown.id);
+      const current = worker.request?.result ? worker.request : null;
+      let answer = current && { result: current.result, requestId: current.id, reportPath: current.reportPath, progress: current.progress };
+      if (!answer && all && worker.lastRequestId) {
+        const reportPath = reportFile(dirs.state, worker.id, worker.lastRequestId);
+        try {
+          const saved = readReport(reportPath, worker.id, worker.lastRequestId);
+          if (saved.result) answer = { result: saved.result, requestId: saved.requestId, reportPath, progress: saved.progress };
+        } catch { /* no durable report for the earlier request */ }
+      }
+      if (!answer || (!all && current?.retirement)) continue;
+      let transcriptPath;
+      try { transcriptPath = savedSession(dirs.state, worker.id); } catch { /* not every turn persists a JSONL */ }
+      items.push({ ...shown, request: { ...shown.request, requestId: answer.requestId, result: answer.result, progress: answer.progress,
+        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}) } });
+    }
+    return { online, waiting: items.length, workers: items };
+  }
+
+  // A targeted read of the worker's saved conversation, by entry number.
+  async function recall(ref, options = {}) {
+    const row = resolve(ref);
+    const [worker] = (await refresh([row])).workers;
+    let path;
+    try { path = savedSession(dirs.state, row.id); }
+    catch { throw new Error("No saved Pi conversation for this worker yet; nothing to recall"); }
+    const entries = loadEntries(path);
+    const { mode = "touched" } = options;
+    const base = { worker, mode, entryCount: entries.length };
+    if (mode === "touched") return { ...base, ...touchedFiles(entries) };
+    if (mode === "range") return { ...base, ...rangeOf(entries, options.from, options.to, options.page) };
+    if (mode === "expand") return { ...base, ...expandOf(entries, options.ids) };
+    return { ...base, ...queryOf(entries, options.text, options.page) };
+  }
+
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, recall, reconcile };
 }

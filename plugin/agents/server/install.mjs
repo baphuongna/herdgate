@@ -9,7 +9,7 @@ import { herdrCli, ID } from "./herdr.mjs";
 
 const assets = [
   "README.md", "herdr-plugin.toml", "server/control.mjs", "server/herdr.mjs", "server/index.mjs",
-  "server/delegate.mjs", "server/install.mjs", "server/layout.mjs", "server/panel.mjs", "server/pi-inbox.mjs", "server/report.mjs", "server/return.mjs", "server/state.mjs", "server/transcript.mjs",
+  "server/delegate.mjs", "server/install.mjs", "server/layout.mjs", "server/panel.mjs", "server/pi-inbox.mjs", "server/recall.mjs", "server/report.mjs", "server/return.mjs", "server/state.mjs", "server/transcript.mjs",
   "server/config.mjs", "server/lifecycle.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));

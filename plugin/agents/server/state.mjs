@@ -120,18 +120,24 @@ export class Store {
     }
   }
 
-  inbox(terminal) {
+  // Results addressed to this terminal, or to this Pi conversation when it
+  // was resumed in another terminal (`session` is `{ id, path }` or absent).
+  inbox(terminal, session) {
     return this.db.prepare(`SELECT * FROM workers WHERE token IS NULL
-      AND json_extract(body, '$.parent.terminalId') = ?
+      AND (json_extract(body, '$.parent.terminalId') = ? OR json_extract(body, '$.request.delivery.session.id') = ?
+        OR json_extract(body, '$.request.delivery.session.path') = ?)
       AND json_extract(body, '$.request.delivery.phase') = 'pending'
-      AND json_type(body, '$.request.delivery.result') = 'object' ORDER BY rowid`).all(terminal).map(decode);
+      AND json_type(body, '$.request.delivery.result') = 'object' ORDER BY rowid`)
+      .all(terminal, session?.id ?? "", session?.path ?? "").map(decode);
   }
 
   // Open records of one parent, for the inbox to decide whether to request a
   // sweep. Whether a workflow is due is decided from this data alone.
-  retireCandidates(terminal) {
+  retireCandidates(terminal, session) {
     return this.db.prepare(`SELECT body FROM workers
-      WHERE json_extract(body, '$.parent.terminalId') = ? AND json_extract(body, '$.status') <> 'closed'`).all(terminal).map(row => JSON.parse(row.body));
+      WHERE (json_extract(body, '$.parent.terminalId') = ? OR json_extract(body, '$.request.delivery.session.id') = ?
+        OR json_extract(body, '$.request.delivery.session.path') = ?) AND json_extract(body, '$.status') <> 'closed'`)
+      .all(terminal, session?.id ?? "", session?.path ?? "").map(row => JSON.parse(row.body));
   }
 
   claimReturn(row) {

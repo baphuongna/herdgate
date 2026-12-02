@@ -69,7 +69,7 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
         binding.inFlight = undefined;
       }
       if (!ready()) return;
-      const row = store.inbox(terminal).find(({ worker }) => matchesSession(worker.request.delivery.session, session));
+      const row = store.inbox(terminal, session).find(({ worker }) => matchesSession(worker.request.delivery.session, session));
       if (!row) return;
       // A loaded extension may outlive an uninstall or a disabled plugin. A
       // failure to confirm the registration is a refusal, never a PTY fallback.
@@ -79,7 +79,7 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       binding.inFlight = { id: worker.id, requestId: worker.request.id, deadline: performance.now() + ACK_MS };
       // No await between the live session/idle check, the claim and this call.
       // Do not post a user message or expand slash commands, or touch the editor.
-      pi.sendMessage(resultMessage(worker), { triggerTurn: true, deliverAs: "followUp" });
+      pi.sendMessage(resultMessage(worker, { state: binding.state }), { triggerTurn: true, deliverAs: "followUp" });
       wake(binding, ACK_MS);
     } catch {
       // A transient SQLite busy/locked window is safe to recheck; 'sending'
@@ -99,7 +99,7 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
     if (binding !== current || binding.sweeping || !binding.autoRetireMs) return;
     let due;
     try {
-      const workers = binding.store.retireCandidates(binding.terminal);
+      const workers = binding.store.retireCandidates(binding.terminal, binding.session);
       due = workers.some(worker => dueNow(groupDue(worker, workers, binding.autoRetireMs), worker));
     } catch { return; } // A busy registry is rechecked by the next pulse.
     if (!due) return;
@@ -130,7 +130,7 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       const { autoRetireMs } = loadConfig(config);
       const file = databasePath(state);
       store = new Store(file, { busyTimeout: 30 });
-      const binding = { ctx, herdr, store, session, terminal: pane.terminal_id, autoRetireMs };
+      const binding = { ctx, herdr, store, session, terminal: pane.terminal_id, autoRetireMs, state };
       const name = basename(file);
       binding.watch = watchDirectory(state, { persistent: false }, (_event, filename) => {
         // Some platforms report no name. A spurious wake costs one query; a

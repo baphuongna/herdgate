@@ -39,14 +39,6 @@ export function planWorkerLayout(workers, count) {
   return planSplits(largestFirst, count, count === 2 ? [0.5, 1 / 3] : [0.5]);
 }
 
-/** Reserve one region for the whole workflow. Subsequent workflows may
- * subdivide a verified worker's region but never cut the caller again. */
-export function planLayout(parent, workers, count, { reserved = workers.length > 0 } = {}) {
-  if (!usable(parent)) return null;
-  return reserved ? planWorkerLayout(workers, count)
-    : planSplits([{ rect: parent, target: { parent: true } }], count, [0.6, 0.5, 0.4, 1 / 3]);
-}
-
 export function planFreshTab(area, count) {
   if (!usable(area)) return null;
   const root = { target: { root: true } };

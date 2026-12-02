@@ -8,32 +8,22 @@ import { controller, workflows } from "./control.mjs";
 const help = `Herdgate Agents — native Herdr TUI plugin
   install [--disabled] [--with-pi]  Register the plugin; --with-pi also installs the result inbox
   uninstall             Unregister it without deleting sessions
-From a parent agent inside Herdr (no popup or keybinding required):
-  start <advisor|committee|handoff> --brief-file <absolute-path> [--model provider/model-id]
-      [--space] [--worktree <branch> [--base <ref>]] [--keep]
-      --space uses the same checkout in a dedicated Herdr Space.
-      --worktree uses a separate checkout at the verified base (default HEAD) in its own Space.
-      --keep never retires this workflow automatically.
-  status [id] | read <id> | interrupt <id>
-  report <id> [--request <request-id>]  Read a local report without opening the worker pane
-  retire <id> --request <request-id>   Close an idle worker after handling this Pi callback
-      Without --keep, a workflow whose results Pi accepted is retired automatically
-      once idle and unfocused for autoRetireMinutes (default 10; 0 disables).
-  send <id> --brief-file <absolute-path> [--replace]
-      --replace starts a new request after reading the worker; it never replays a send.
-A Pi parent with Herdr integration and the Herdgate inbox gets the result in a new turn.
-The CLI returns submission JSON and only addresses workers of the calling terminal.
-The dev.herdgate.agents.open action is an optional dashboard for the human operator.`;
+The dev.herdgate.agents.open action is an optional dashboard for the human operator.
+From a parent agent inside Herdr (no popup or keybinding required):`;
 
 const argv = process.argv.slice(2);
 const command = argv[0];
 const args = argv.slice(1);
 const env = process.env;
 const events = new Set(["pane.agent_status_changed", "pane.agent_detected", "pane.moved", "pane.exited", "pane.closed"]);
-const agentCommands = new Set(["start", "status", "read", "send", "interrupt", "report", "retire"]);
+const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff", "status", "read", "send", "keys", "interrupt", "close", "restore", "model", "resume", "report", "results", "recall", "retire"]);
 
 async function main() {
-  if (!command || command === "--help" || command === "help") { console.log(help); return; }
+  if (!command || command === "--help" || command === "help") {
+    const { USAGE } = await import("./delegate.mjs");
+    console.log(`${help}\n${USAGE}`);
+    return;
+  }
   if (command === "install" || command === "uninstall") {
     const { installCommand } = await import("./install.mjs");
     console.log(JSON.stringify(await installCommand(command, args, env)));
@@ -43,13 +33,15 @@ async function main() {
   // Public agent commands dispatch to the enabled Herdr registration, not to
   // whichever copy of Herdgate happened to provide the command on PATH.
   if (agentCommands.has(command) && !plugin) {
-    if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_WORKSPACE_ID || !env.HERDR_TAB_ID) {
+    if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_WORKSPACE_ID) {
       throw new Error("Run this from inside the calling agent's Herdr pane");
     }
     const installed = await installedAgents(client(env));
     const { delegate } = await import(pathToFileURL(join(installed.plugin_root, "server", "delegate.mjs")));
     const result = await delegate(command, args, env);
-    console.log(JSON.stringify(result));
+    // One line per worker by default; --json keeps the full record.
+    if (typeof result?.output === "string") console.log(result.output);
+    else console.log(JSON.stringify(result));
     if (result.ok === false || result.online === false) process.exitCode = 1;
     return;
   }

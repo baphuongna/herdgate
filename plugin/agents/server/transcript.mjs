@@ -14,7 +14,9 @@ export const sessionDir = (state, id) => join(state, "pi", id);
 
 export function matchingSession(agent, worker, state) {
   const ref = agent.agent_session;
-  if (!ref) return true; // Native screen detection does not require a Pi extension.
+  // Without Herdr's Pi integration no session is reported; identity then rests
+  // on the managed agent name and the terminal Herdr started it in.
+  if (!ref) return true;
   if (ref.agent !== "pi") return false;
   if (ref.kind === "id") return ref.value === worker.id;
   const path = ref.value;

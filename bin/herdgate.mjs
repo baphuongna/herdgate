@@ -26,7 +26,7 @@ const help = `herdgate — every machine, one herd
   herdgate pi-skills                   Sync the bundled skills into your Pi profile.
   herdgate agents install [--disabled] [--with-pi] | uninstall
       Add or remove the optional Herdr TUI plugin without changing the publisher.
-  herdgate agents --help               Delegate from the calling Herdr pane; dashboard optional.
+  herdgate agents --help               Start and control your own subagents from the calling Herdr pane.
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).

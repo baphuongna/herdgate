@@ -15,10 +15,10 @@ const rootCli = process.env.TEST_HERDGATE_CLI ?? join(dir, "bin", "herdgate.mjs"
 const exec = promisify(execFile);
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
-type Worker = { id: string; name: string; role: string; mode: string; cwd: string; paneId: string; tabId: string; terminalId: string; status: string; spaceId?: string; worktree?: { path: string; commit: string }; parent: { paneId: string; tabId: string }; request: { id: string; phase: string; reportPath: string; delivery?: { phase: string } } };
-type ModelEvent = { event: string; hold?: boolean; newInput?: boolean; checkpointStored?: boolean; text?: string; cwd?: string; pane?: string };
+type Worker = { id: string; name: string; role: string; mode: string; cwd: string; paneId: string; tabId: string; terminalId: string; status: string; spaceId?: string; worktree?: { path: string; commit: string; state?: string; reason?: string }; parent: { paneId: string; tabId: string }; request: { id: string; phase: string; reportPath: string; delivery?: { phase: string } } };
+type ModelEvent = { event: string; hold?: boolean; newInput?: boolean; checkpointStored?: boolean; capped?: boolean; model?: string; text?: string; cwd?: string; pane?: string };
 type Rect = { x: number; y: number; width: number; height: number };
-type Layout = { area: Rect; zoomed: boolean; focused_pane_id: string; panes: { pane_id: string; rect: Rect }[] };
+type Layout = { tab_id: string; area: Rect; zoomed: boolean; focused_pane_id: string; panes: { pane_id: string; rect: Rect }[] };
 async function until<T>(label: string, read: () => Promise<T> | T, ms = 12_000): Promise<NonNullable<T>> {
   const deadline = performance.now() + ms;
   let error;
@@ -91,7 +91,7 @@ command = "dev.herdgate.agents.open"
     const create = JSON.parse((await h("workspace", "create", "--cwd", work, "--label", "fixture-parent", "--focus")).stdout).result;
     const parent = create.root_pane.pane_id as string;
     const ui = { HERDR_ENV: "1", HERDR_BIN_PATH: herdr, HERDR_WORKSPACE_ID: create.workspace.workspace_id, HERDR_PANE_ID: parent, HERDR_TAB_ID: create.root_pane.tab_id };
-    const a = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args], ui)).stdout);
+    const a = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args, ...args.includes("--json") ? [] : ["--json"]], ui)).stdout);
     const workers = async () => (await a("status")).workers as Worker[];
     diagnose = workers;
     await tmux("new-session", "-d", "-x", "144", "-y", "44", herdr);
@@ -103,7 +103,8 @@ command = "dev.herdgate.agents.open"
       await until("management panel opened from a Herdr keybinding", async () => (await screen()).includes("Herdgate Agents —"));
     };
     const snapshot = async () => JSON.parse((await h("api", "snapshot")).stdout).result.snapshot;
-    const geometry = async (): Promise<Layout> => JSON.parse((await h("pane", "layout", "--pane", parent)).stdout).result.layout;
+    const layoutOf = async (pane: string): Promise<Layout> => JSON.parse((await h("pane", "layout", "--pane", pane)).stdout).result.layout;
+    const geometry = () => layoutOf(parent);
     const rectFor = (layout: Layout, id: string) => layout.panes.find(pane => pane.pane_id === id)?.rect;
     const errors = join(root, "agent-call.err");
     const modelCalls = () => readFileSync(join(root, "events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as ModelEvent);
@@ -111,23 +112,28 @@ command = "dev.herdgate.agents.open"
     // identity; no synthetic pane environment, plugin key, or popup launch.
     const delegate = async (mode: string, ...args: string[]) => {
       const output = join(root, `${mode}-call.json`);
-      await h("pane", "run", parent, [process.execPath, rootCli, "agents", "start", mode, "--model", "hg-agents-fixture/test", "--brief-file", brief, ...args]
+      await h("pane", "run", parent, [process.execPath, rootCli, "agents", "start", mode, "--json", "--model", "hg-agents-fixture/test", "--brief-file", brief, ...args]
         .map(quote).join(" ") + ` >${quote(output)} 2>>${quote(errors)}`);
       const result = await until(`${mode} caller receives its managed workers`, () => JSON.parse(readFileSync(output, "utf8")), 30_000);
       assert.equal(result.ok, true, JSON.stringify(result));
       return result.workers as Worker[];
     };
+    const before = await geometry();
+    const callerTab = before.tab_id;
+    assert.equal(callerTab, create.root_pane.tab_id);
     const [first] = await delegate("advisor");
     await until("Pi is working (no report from child)", async () => (await workers()).find(w => w.id === first.id && w.status === "working" && w.request?.phase === "working"));
-    await until("the new split is visible beside the original pane, without any popup", async () => {
+    await until("the caller's own tab stays in view, without any popup", async () => {
       const text = await screen();
-      return text.includes(first.name) && !text.includes("Herdgate Agents");
+      return text.includes("fixture-parent") && !text.includes("Herdgate Agents");
     });
     assert.equal(first.parent.paneId, parent);
     const layout = await snapshot();
     assert.equal(layout.focused_pane_id, parent, "launch did not steal focus");
-    assert.equal(layout.panes.find((p: { pane_id: string }) => p.pane_id === first.paneId).tab_id,
-      layout.panes.find((p: { pane_id: string }) => p.pane_id === parent).tab_id);
+    const workerPane = layout.panes.find((p: { pane_id: string }) => p.pane_id === first.paneId);
+    assert.notEqual(workerPane.tab_id, callerTab, "the worker never shares the caller's tab");
+    assert.equal(workerPane.workspace_id, layout.panes.find((p: { pane_id: string }) => p.pane_id === parent).workspace_id, "same workspace as the caller");
+    assert.deepEqual(rectFor(await geometry(), parent), rectFor(before, parent), "the caller keeps its whole pane");
     writeFileSync(join(root, "release"), "fixture only");
     const settled = await until("Herdr observed settle without the popup", async () => (await workers()).find(w => w.request?.phase === "settled"));
     assert.equal(settled.id, first.id);
@@ -145,8 +151,9 @@ command = "dev.herdgate.agents.open"
     await enter(`close ${short} yes`);
     await until("worker closed", async () => (await workers())[0]?.status === "closed");
     await enter(`restore ${short}`);
-    const restored = await until("original conversation restored to a new ready split", async () => (await workers()).find(w => w.id === first.id && w.terminalId !== first.terminalId && ["idle", "done"].includes(w.status)));
+    const restored = await until("original conversation restored to a ready pane in an Agents tab", async () => (await workers()).find(w => w.id === first.id && w.terminalId !== first.terminalId && ["idle", "done"].includes(w.status)));
     assert.notEqual(restored.terminalId, first.terminalId);
+    assert.notEqual(restored.tabId, callerTab, "restore never splits the caller's tab either");
     assert.equal(restored.id, first.id);
     assert.equal(restored.request.id, next.request.id);
     assert.equal(readFileSync(join(root, "events.jsonl"), "utf8").split('"event":"call"').length - 1, 2, "restoring does not replay a prompt");
@@ -173,17 +180,12 @@ command = "dev.herdgate.agents.open"
     });
     assert.equal((await snapshot()).focused_pane_id, restored.paneId);
     const afterCommittee = await geometry();
-    assert.deepEqual(rectFor(afterCommittee, parent), rectFor(beforeCommittee, parent), "Committee reused the worker region without shrinking the caller");
-    assert.ok(afterCommittee.panes.every(({ rect }) => rect.width >= 40 && rect.height >= 10), JSON.stringify(afterCommittee.panes));
+    assert.deepEqual(afterCommittee, beforeCommittee, "Committee reused the Agents tab without changing the caller's layout");
+    assert.ok(committee.every(w => w.tabId === restored.tabId), "both Committee workers share the existing Agents tab");
+    const agentsLayout = await layoutOf(restored.paneId);
+    assert.ok(agentsLayout.panes.every(({ rect }) => rect.width >= 40 && rect.height >= 10), JSON.stringify(agentsLayout.panes));
 
-    await h("pane", "zoom", "--pane", restored.paneId, "--on");
-    const zoomed = await geometry();
-    assert.equal(zoomed.zoomed, true);
     const tryAnother = () => a("start", "committee", "--brief-file", brief);
-    await assert.rejects(tryAnother(), /Unzoom the calling Herdr tab/);
-    assert.deepEqual(await geometry(), zoomed, "a refused launch did not toggle zoom or create a split");
-    await h("pane", "zoom", "--pane", restored.paneId, "--off");
-
     await tmux("resize-window", "-x", "66", "-y", "20");
     const narrow = await until("even a full tab cannot fit two workers in the smaller viewport", async () => {
       const current = await geometry();
@@ -234,7 +236,8 @@ command = "dev.herdgate.agents.open"
     assert.ok(spaceRecord?.worktree, "Herdr groups the review Space with the repository workspace");
     assert.equal((await snapshot()).focused_pane_id, focusBefore, "a worktree Space never steals focus");
     assert.deepEqual(rectFor(await geometry(), parent), rectFor(beforeCommittee, parent));
-    // Herdr closes a Space with its last pane; the checkout itself stays until `herdr worktree remove`.
+    // Herdr closes a Space with its last pane; the plugin then removes a clean
+    // checkout and keeps a dirty one, reporting it, so no directory is left behind unnoticed.
     for (const w of [handed, ...analysts]) await h("pane", "close", w.paneId);
     await until("the closed worktree workers are reported gone", async () => {
       const current = await workers();
@@ -242,8 +245,27 @@ command = "dev.herdgate.agents.open"
     });
     const afterClose = await snapshot();
     assert.ok(!afterClose.workspaces.some((w: { workspace_id: string }) => w.workspace_id === reviewSpace));
-    assert.ok(existsSync(join(analysts[0].cwd, "README.md")), "the checkout outlives its Space");
     assert.equal(afterClose.focused_pane_id, focusBefore);
+    await until("the orphaned checkouts are swept", async () => {
+      const current = await workers();
+      return [handed, ...analysts].every(w => ["removed", "kept"].includes(current.find(x => x.id === w.id)?.worktree?.state ?? ""));
+    }, 20_000);
+    for (const w of [handed, ...analysts]) {
+      const state = (await workers()).find(x => x.id === w.id)?.worktree?.state;
+      assert.equal(existsSync(join(w.cwd, "README.md")), state === "kept", `${w.id.slice(0, 8)}: a clean checkout leaves with its Space, a dirty one is kept and reported`);
+    }
+
+    // A zoomed Agents tab is left alone: the next workflow opens another tab
+    // instead of unzooming it or splitting anything inside it.
+    await h("pane", "zoom", "--pane", restored.paneId, "--on");
+    const zoomed = await layoutOf(restored.paneId);
+    assert.equal(zoomed.zoomed, true);
+    const [elsewhere] = (await a("start", "advisor", "--brief-file", brief)).workers as Worker[];
+    assert.notEqual(elsewhere.tabId, restored.tabId, "a zoomed Agents tab is not reused");
+    assert.notEqual(elsewhere.tabId, callerTab);
+    assert.deepEqual(await layoutOf(restored.paneId), zoomed, "the zoomed tab was not unzoomed or re-split");
+    assert.deepEqual(rectFor(await geometry(), parent), rectFor(beforeCommittee, parent));
+    await h("pane", "zoom", "--pane", restored.paneId, "--off");
 
     assert.equal((await manage("uninstall")).installed, false);
     assert.deepEqual(JSON.parse((await h("plugin", "list", "--plugin", "dev.herdgate.agents", "--json")).stdout).result.plugins, []);
@@ -263,7 +285,6 @@ command = "dev.herdgate.agents.open"
     const parentTab: string = nextLayout.root_pane.tab_id;
     const ws: string = nextLayout.workspace.workspace_id;
     const { root_pane: other } = JSON.parse((await h("tab", "create", "--workspace", ws, "--cwd", work, "--label", "User-work", "--no-focus")).stdout).result;
-    const layoutOf = async (pane: string): Promise<Layout> => JSON.parse((await h("pane", "layout", "--pane", pane)).stdout).result.layout;
     const otherBefore = await layoutOf(other.pane_id);
     for (let i = 0; i < 2; i++) await h("pane", "split", "--pane", parentPane, "--direction", "right", "--no-focus");
     const cramped = await layoutOf(parentPane);
@@ -277,7 +298,7 @@ command = "dev.herdgate.agents.open"
     let parentCommands = 0;
     const fromPi = async (...args: string[]) => {
       const output = join(root, `parent-call-${++parentCommands}.json`);
-      const command = [process.execPath, rootCli, "agents", ...args].map(quote).join(" ");
+      const command = [process.execPath, rootCli, "agents", ...args, "--json"].map(quote).join(" ");
       writeFileSync(join(root, "parent-command"), `${command} >${quote(output)} 2>>${quote(errors)}`);
       await h("agent", "prompt", parentName, "HG_PARENT_DELEGATE");
       const result = await until("parent submitted through its own pane", () => JSON.parse(readFileSync(output, "utf8")), 30_000);
@@ -349,7 +370,7 @@ command = "dev.herdgate.agents.open"
     assert.equal((await layoutOf(spaced.paneId)).panes.length, 1, "the Space's own root pane hosts the worker");
     await assertReturns([...overflow, reused, spaced]);
     const retireOutput = join(root, "retired.json");
-    writeFileSync(join(root, "retire-command"), [process.execPath, rootCli, "agents", "retire", "WORKER_ID", "--request", "REQUEST_ID"]
+    writeFileSync(join(root, "retire-command"), [process.execPath, rootCli, "agents", "retire", "WORKER_ID", "--request", "REQUEST_ID", "--json"]
       .map(quote).join(" ") + ` >${quote(retireOutput)} 2>>${quote(errors)}`);
     const [isolated] = await startFromPi("handoff", "--worktree", "fixture-return", "--base", commit);
     assert.ok(isolated.spaceId && ![ws, spaced.spaceId].includes(isolated.spaceId));
@@ -361,7 +382,8 @@ command = "dev.herdgate.agents.open"
     const retired = await until("Pi retires the Handoff from inside the actual callback turn", () => JSON.parse(readFileSync(retireOutput, "utf8")));
     assert.equal(retired.changed, true, JSON.stringify(retired));
     assert.ok(!(await snapshot()).panes.some((p: { pane_id: string }) => p.pane_id === isolated.paneId));
-    assert.ok(existsSync(join(isolated.cwd, "README.md")), "retire keeps the checkout");
+    assert.ok(!existsSync(join(isolated.cwd, "README.md")), "retire removes the clean checkout with its pane; nothing is left behind");
+    assert.equal((await git("rev-parse", "--verify", "fixture-return")).stdout.trim(), commit, "the branch keeps the pinned base");
     const archived = JSON.parse(readFileSync(isolated.request.reportPath, "utf8"));
     assert.equal(archived.result.reply, "HG_NATIVE_REPLY");
     assert.equal(archived.retirement.phase, "closed");
@@ -402,7 +424,7 @@ command = "dev.herdgate.agents.open"
     await openPanel();
     await enter("space advisor Done from the dashboard.");
     // Status is scoped to the calling terminal: ask as the Pi parent's pane.
-    const parentStatus = async () => JSON.parse((await run(process.execPath, [rootCli, "agents", "status"],
+    const parentStatus = async () => JSON.parse((await run(process.execPath, [rootCli, "agents", "status", "--json"],
       { HERDR_ENV: "1", HERDR_BIN_PATH: herdr, HERDR_WORKSPACE_ID: ws, HERDR_PANE_ID: parentPane, HERDR_TAB_ID: parentTab })).stdout).workers as Worker[];
     diagnose = parentStatus;
     const dash = await until("dashboard Space worker settles in the tracked Space", async () => (await parentStatus()).find(w =>
@@ -432,6 +454,114 @@ command = "dev.herdgate.agents.open"
     throw error;
   } finally {
     await tmux("kill-server").catch(() => {});
+    await h("server", "stop").catch(() => {});
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = once(server, "exit");
+      server.kill();
+      await exited;
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a worker that hit a provider error continues on the same Pi conversation with the next model, and the answer returns to the parent", {
+  skip: (process.platform !== "linux" || !herdr || !pi) && "requires TEST_HERDR_BIN and TEST_PI_BIN on Linux",
+  timeout: 110_000,
+}, async t => {
+  assert.ok(herdr && pi);
+  const root = mkdtempSync(join(tmpdir(), "hg-agents-resume-"));
+  const socket = join(root, "herdr.sock");
+  const home = join(root, "home");
+  const work = join(root, "workspace");
+  const bin = join(root, "bin");
+  const piDir = join(home, "pi");
+  for (const p of [home, join(home, "run"), work, bin, piDir]) mkdirSync(p, { recursive: true });
+  writeFileSync(join(bin, "pi"), `#!/bin/sh\nexec ${quote(pi)} --offline --no-approve "$@"\n`, { mode: 0o700 });
+  writeFileSync(join(home, "config.toml"), "onboarding = false\n[remote]\nmanage_ssh_config = false\n");
+  writeFileSync(join(piDir, "settings.json"), JSON.stringify({ defaultProvider: "hg-agents-fixture", defaultModel: "test",
+    extensions: [join(dir, "test", "fixtures", "agents-plugin-provider.mjs")] }));
+  const brief = join(root, "brief.md");
+  const errors = join(root, "agent-call.err");
+  writeFileSync(brief, "A request the fixture provider refuses.\nFIXTURE_PROVIDER_ERROR\n");
+  const env = {
+    PATH: `${bin}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, SHELL: "/bin/sh", TERM: "xterm-256color", LANG: "C.UTF-8",
+    XDG_CONFIG_HOME: join(home, "config"), XDG_STATE_HOME: join(home, "state"), XDG_CACHE_HOME: join(home, "cache"),
+    XDG_DATA_HOME: join(home, "data"), XDG_RUNTIME_DIR: join(home, "run"), HERDR_CONFIG_PATH: join(home, "config.toml"),
+    HERDR_SOCKET_PATH: socket, PI_CODING_AGENT_DIR: piDir, PI_TELEMETRY: "0", HG_TEST_AGENTS_PROVIDER: root,
+  };
+  const run = (cmd: string, args: string[], extra = {}) => exec(cmd, args, { cwd: work, env: { ...env, ...extra }, timeout: 38_000 });
+  const h = (...args: string[]) => run(herdr, args);
+  const manage = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args], { HERDR_BIN_PATH: herdr })).stdout);
+  const server = spawn(herdr, ["server"], { cwd: work, env, stdio: ["ignore", "ignore", "pipe"] });
+  let log = "";
+  server.stderr.setEncoding("utf8").on("data", line => { log = (log + line).slice(-4000); });
+  try {
+    await manage("install");
+    await until("private Herdr socket", async () => {
+      const status = JSON.parse((await h("status", "server", "--json")).stdout);
+      return status.socket === socket && status.running === true;
+    });
+    await h("integration", "install", "pi");
+    assert.equal((await manage("install", "--with-pi")).installed !== false, true);
+    const create = JSON.parse((await h("workspace", "create", "--cwd", work, "--label", "resume-parent", "--focus")).stdout).result;
+    const parentPane: string = create.root_pane.pane_id;
+    const parentName = "fixture-resume-parent";
+    const { agent: main } = JSON.parse((await h("agent", "start", parentName, "--kind", "pi", "--pane", parentPane, "--timeout", "30000")).stdout).result;
+    assert.equal(main.agent_session?.kind, "path", "the parent Pi has a persisted conversation for results to return to");
+    const modelCalls = () => readFileSync(join(root, "events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as ModelEvent);
+    const callbacks = () => modelCalls().filter(row => row.event === "call" && row.newInput && row.text?.startsWith("[herdgate-agents-result]"));
+    let commands = 0;
+    // The parent Pi runs every command itself, from inside its own pane, the way an agent does.
+    const fromPi = async (...args: string[]) => {
+      const output = join(root, `parent-call-${++commands}.json`);
+      writeFileSync(join(root, "parent-command"), [process.execPath, rootCli, "agents", ...args, "--json"].map(quote).join(" ") + ` >${quote(output)} 2>>${quote(errors)}`);
+      await h("agent", "prompt", parentName, "HG_PARENT_DELEGATE");
+      const result = await until(`parent ran agents ${args[0]}`, () => JSON.parse(readFileSync(output, "utf8")), 30_000);
+      assert.notEqual(result.ok, false, JSON.stringify(result)); // reads (status, results) carry no ok
+      return result;
+    };
+
+    // The provider ends the turn with an error (a rate limit): the record and the conversation stay.
+    const [worker] = (await fromPi("start", "advisor", "--brief-file", brief, "--model", "hg-agents-fixture/test")).workers as Worker[];
+    const short = worker.id.slice(0, 8);
+    await until("the worker's provider error reached the parent as a failure, not a reply", () => callbacks().find(row =>
+      row.pane === parentPane && row.text?.includes(`"workerId":"${worker.id}"`) && row.text.includes('"status":"provider_error"') && !row.text.includes('"reply":')), 30_000);
+    const sessionBefore = JSON.parse((await h("agent", "get", worker.name)).stdout).result.agent.agent_session.value as string;
+    assert.equal((await fromPi("close", short)).changed, true, "the idle Pi after the error closes without --yes");
+
+    // The parent moves the same record to the next model and resumes: a new pane, the same conversation.
+    const changed = await fromPi("model", short, "--model", "hg-agents-fixture/test2");
+    assert.equal(changed.changed, true);
+    assert.equal(changed.worker.profile.model, "hg-agents-fixture/test2");
+    assert.ok(changed.worker.profile.profileChangedAt);
+    const resumed = await fromPi("resume", short);
+    assert.equal(resumed.ok, true, JSON.stringify(resumed));
+    assert.equal(resumed.worker.id, worker.id, "the same worker record continues");
+    assert.notEqual(resumed.worker.paneId, worker.paneId);
+    assert.notEqual(resumed.worker.tabId, create.root_pane.tab_id, "the replacement never splits the caller's tab");
+    assert.notEqual(resumed.worker.request.id, worker.request.id, "a new request on the old conversation");
+    await until("the resumed worker answered on the next model and the parent received it", () => {
+      const call = modelCalls().find(row => row.event === "call" && row.pane === resumed.worker.paneId && row.text?.includes("Continue the work you had before this worker stopped"));
+      return call?.model === "test2" && callbacks().find(row => row.pane === parentPane && row.text?.includes(`"workerId":"${worker.id}"`)
+        && row.text?.includes(`"requestId":"${resumed.worker.request.id}"`) && row.text.includes('"reply":"HG_NATIVE_REPLY"') && row.text.includes('"status":"reply"'));
+    }, 30_000);
+    const sessionAfter = JSON.parse((await h("agent", "get", worker.name)).stdout).result.agent.agent_session.value as string;
+    assert.equal(sessionAfter, sessionBefore, "resume continues the saved Pi conversation, it does not start over");
+    const panes = (JSON.parse((await h("api", "snapshot")).stdout).result.snapshot.panes as { pane_id: string }[]).map(pane => pane.pane_id);
+    assert.ok(!panes.includes(worker.paneId) && panes.includes(resumed.worker.paneId), "the old pane is gone and the replacement is there");
+    const results = await fromPi("results");
+    assert.equal(results.waiting, 1);
+    assert.equal(results.workers[0].request.result.reply, "HG_NATIVE_REPLY");
+    assert.ok(results.workers[0].request.reportPath && results.workers[0].request.transcriptPath, "the parent gets the evidence paths in one read");
+    t.diagnostic("provider_error callback → close → model → resume on the same Pi conversation → reply callback with results paths");
+    t.diagnostic(log);
+  } catch (error) {
+    t.diagnostic(log);
+    t.diagnostic(JSON.stringify((await h("api", "snapshot").catch(() => ({ stdout: "{}" })))).slice(0, 1500));
+    try { t.diagnostic(readFileSync(join(root, "events.jsonl"), "utf8").slice(-2500)); } catch { /* fixture did not get to the model */ }
+    try { t.diagnostic(readFileSync(errors, "utf8").slice(-1500)); } catch { /* parent did not run a command */ }
+    throw error;
+  } finally {
     await h("server", "stop").catch(() => {});
     if (server.exitCode === null && server.signalCode === null) {
       const exited = once(server, "exit");

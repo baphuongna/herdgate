@@ -1,29 +1,203 @@
 import { parseArgs } from "node:util";
-import { client, ID, paths } from "./herdr.mjs";
-import { controller, readBrief } from "./control.mjs";
+import { client, ID, paths, plain } from "./herdr.mjs";
+import { briefText, controller, readBrief, workflows } from "./control.mjs";
 import { Store, databasePath } from "./state.mjs";
-import { callerSession, piSession } from "./return.mjs";
+import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
+
+export const USAGE = `herdgate agents — control your own subagents from their parent pane
+  advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--space]
+      [--worktree <branch> [--base <ref>]] [--keep]   Start a workflow; brief: text, @file or - (stdin)
+  ls [-a]                     Your workers: open ones by default, -a includes closed ones
+  status <id>                 One worker
+  read <id>                   Visible terminal text of a worker
+  send <id> <brief | @file | -> [--replace]   A new request; --replace only after reading an uncertain one
+  keys <id> <key>...          Send key presses (esc interrupts); interrupt <id> is the same as keys <id> esc
+  close <id> [--yes]          Close the worker pane; --yes also ends a busy or replaced worker
+  restore <id>                Reopen the saved Pi conversation; no prompt is sent
+  model <id> [--model <provider/model-id>] [--thinking <level>]   Change the model of a worker
+      that ended on a provider error, before resume (never while it is open)
+  resume <id> [--model <provider/model-id>] [--thinking <level>] [brief | @file | -]
+                              Reopen the saved conversation and send one more request (default: continue)
+  report <id> [--request <request-id>]        Local evidence of a request
+  results [-a]                 Every answer waiting for you, with its report, transcript and full-reply
+                              paths, in one read; -a also retired workers and earlier requests
+  recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
+  recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
+  retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
+  --json                      Machine-readable output instead of one line per worker
+IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
+
+const option = { type: "boolean" };
+const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
+  replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" } };
+
+// The calling agent's pane, resolved through Herdr rather than trusted from the
+// environment: the same Pi process keeps its terminal while Herdr moves its tab.
+async function caller(herdr, env) {
+  const { panes, agents } = await herdr.snapshot();
+  const live = pane => pane?.terminal_id && panes.some(p => p.pane_id === pane.pane_id && p.terminal_id === pane.terminal_id) ? pane : null;
+  const sessionOf = pane => piSession(agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id));
+  // The inbox marker names the terminal of this Pi conversation. It is used
+  // only for the pane it was issued in, or when Herdr still shows that exact
+  // conversation in the terminal (a move); never for a stranger's pane.
+  let marker;
+  try { marker = JSON.parse(env[INBOX_ENV] || "null"); } catch { /* no inbox */ }
+  const own = marker?.v === 1 && marker.key === herdr.key && typeof marker.terminal === "string" ? marker : undefined;
+  if (own) {
+    const pane = live(panes.find(p => p.terminal_id === own.terminal));
+    const same = pane && (pane.pane_id === env.HERDR_PANE_ID
+      || matchesSession(sessionOf(pane), own.session));
+    if (same) return { pane, agent: agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id) };
+  }
+  if (env.HERDR_PANE_ID) {
+    try {
+      const pane = live((await herdr.json(["pane", "current", "--current"])).pane);
+      if (pane) {
+        const agent = agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id);
+        // A Herdr server restart re-creates terminal IDs under a surviving Pi
+        // process; the conversation is the identity, so the marker is re-issued
+        // for the terminal Herdr reports now.
+        const stale = Boolean(own?.session && matchesSession(piSession(agent), own.session));
+        return { pane, agent, ...(stale ? { marker: { ...own, terminal: pane.terminal_id } } : {}) };
+      }
+    } catch { /* reported below */ }
+  }
+  throw new Error("Calling Herdr pane moved or closed; run this again from the agent's own pane");
+}
+
+async function briefFrom(value) {
+  if (value === undefined || value === "-") {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of process.stdin) {
+      size += chunk.length;
+      if (size > 12 * 1024) throw new Error("Brief must be at most 12 KiB");
+      chunks.push(chunk);
+    }
+    return briefText(Buffer.concat(chunks).toString("utf8"));
+  }
+  return value.startsWith("@") ? readBrief(value.slice(1)) : briefText(value);
+}
+
+// `model` and `resume` change how the next turn runs; a bad value is refused
+// before the pane or the registry is touched. `resume` without either keeps
+// the profile the record already has, so the chain survives a lost turn.
+function profileOptions(values) {
+  if (!values.model && !values.thinking) return {};
+  if (values.model && !/^[\w.-]+\/[\w./:-]{1,160}$/.test(values.model)) throw new Error("Specify a model as provider/model-id");
+  if (values.thinking && !["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(values.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
+  return { model: values.model, thinking: values.thinking };
+}
+
+// `recall <id> touched | range <from> <to> | expand <n>... | query <text>`:
+// without a view it says what the worker touched.
+function recallOptions(mode, rest, page) {
+  const number = (value, name) => {
+    if (!/^\d+$/.test(String(value ?? ""))) throw new Error(`Entry numbers are whole numbers (${name})`);
+    return Number(value);
+  };
+  const view = { page: page === undefined ? 1 : number(page, "--page") };
+  if (mode === undefined || mode === "touched") return { mode: "touched" };
+  if (mode === "range") { if (rest.length !== 2) throw new Error("Use recall <id> range <from> <to>"); return { mode, from: number(rest[0], "from"), to: number(rest[1], "to"), ...view }; }
+  if (mode === "expand") { if (!rest.length || rest.length > 16) throw new Error("Use recall <id> expand <n>... (up to 16 entry numbers)"); return { mode, ids: rest.map((v, i) => number(v, `#${i + 1}`)) }; }
+  if (mode === "query") { if (!rest.length) throw new Error("Use recall <id> query <words or /pattern/>"); return { mode, text: rest.join(" "), ...view }; }
+  throw new Error(USAGE);
+}
+
+const short = id => String(id ?? "").slice(0, 8);
+const indent = (text, pad = "   ") => String(text ?? "").split("\n").map(l => l.trim() ? `${pad}${l}` : "").join("\n");
+const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.paneId].filter(Boolean).join("/")}${w.spaceId && w.spaceId !== w.parent?.workspaceId ? ` Space ${w.spaceId}` : ""}`;
+const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
+  + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
+  : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
+function line(w) {
+  const request = w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
+  const error = w.error ? ` · ${w.errorStage ? `${w.errorStage}: ` : ""}${w.error}${w.cleanup ? ` / ${w.cleanup}` : ""}` : "";
+  const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}`
+    : w.worktree?.state === "removed" && w.worktree.ignored?.length ? ` · worktree removed (with ${w.worktree.ignored.join(", ")})` : "";
+  return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
+}
+const group = result => result.workers.map(line).join("\n");
+const text = (command, result, args) => {
+  const w = result.worker ?? result.workers?.[0];
+  switch (command) {
+    case "ls": {
+      // A pane that outlived its Pi still holds the parent's slot, so it stays listed.
+      // A closed worker still shows while its checkout could not be removed.
+      const open = result.workers.filter(x => !["closed", "gone"].includes(x.status) || x.worktree?.state === "kept");
+      const shown = args.all ? result.workers : open;
+      return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
+    }
+    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}`).join("\n");
+    case "results": {
+      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : " waiting for you"}`;
+      const block = x => {
+        const r = x.request;
+        const paths = [r.reportPath ? `report     ${r.reportPath}` : "", r.transcriptPath ? `transcript ${r.transcriptPath}` : "",
+          r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : ""].filter(Boolean).map(p => `   ${p}`);
+        const body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; saved progress: ${r.progress.toolResults ?? 0} tool result(s)${r.progress.lastAssistantText ? `\n${indent(r.progress.lastAssistantText)}` : ""}` : ""}`;
+        return [line(x), ...paths, body].filter(Boolean).join("\n");
+      };
+      return [head, ...result.workers.map(block)].join("\n\n");
+    }
+    case "recall": {
+      const head = `${line(result.worker)}\n   ${result.entryCount} conversation entries; #N is the entry number that range, expand and query take`;
+      if (result.mode === "touched") {
+        const list = (name, { files, more }) => files.length || more ? `   ${name} (${files.length}${more ? ` shown, ${more} more` : ""}): ${files.map(f => `${f.path} (#${f.n})`).join(", ")}` : "";
+        const commits = result.commits.length ? `   Commits (${result.commits.length}): ${result.commits.map(c => `${c.hash ? `${c.hash}: ` : ""}${c.subject} (#${c.n})`).join("; ")}` : "";
+        const body = [list("Modified", result.modified), list("Created", result.created), list("Read", result.read), commits].filter(Boolean);
+        return [head, ...body].join("\n");
+      }
+      const rows = result.entries.map(e => result.mode === "expand" ? `   #${e.n} ${e.role}${e.truncated ? " (truncated)" : ""}\n${indent(e.text)}`
+        : `   #${String(e.n).padEnd(6)}${e.role.padEnd(11)}${e.score !== undefined ? `${String(e.score).padEnd(7)}` : ""}${e.terms ? `[${e.terms.join(" ")}] ` : ""}${e.summary.replace(/\n/g, " ⏎ ")}`);
+      const foot = [`   page ${result.page}/${result.pages} · ${result.total} entries${result.missing?.length ? ` · no entry ${result.missing.join(", ")}` : ""}`,
+        result.pages > 1 ? `   next page: --page ${result.page + 1}` : ""].filter(Boolean);
+      return [head, rows.join("\n"), foot.join("\n")].join("\n");
+    }
+    case "report": return `${w ? line(w) : short(args.ref)}\nrequest ${result.requestId}${result.phase ? ` · ${result.phase}` : ""}${result.result ? ` · ${result.result.status}${result.result.truncated ? " (truncated)" : ""}` : ""}`
+      + `${result.retirement ? `\nretired by ${result.retirement.by}` : ""}\nreport ${result.reportPath}${result.transcriptPath ? `\ntranscript ${result.transcriptPath}` : ""}${result.result?.replyPath ? `\nfull reply ${result.result.replyPath}` : ""}`
+      + `${result.result?.reply ? `\n\n${result.result.reply}` : result.progress ? `\n\nNo final reply; saved progress: ${result.progress.toolResults ?? 0} tool result(s)${result.progress.lastAssistantText ? `\n${result.progress.lastAssistantText}` : ""}` : ""}`;
+    case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
+    default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
+  }
+};
 
 /** Called by the CLI dispatcher from the enabled bundle registered with this
  *  Herdr server. Use the caller's pane, not the TUI's current focus. */
 export async function delegate(command, args, env) {
   const herdr = client(env);
-  const { panes, agents } = await herdr.snapshot();
-  const parent = panes.find(pane => pane.pane_id === env.HERDR_PANE_ID
-    && pane.workspace_id === env.HERDR_WORKSPACE_ID && pane.tab_id === env.HERDR_TAB_ID);
-  if (!parent?.terminal_id) throw new Error("Calling Herdr pane moved or closed; no subagent operation was performed");
-  const agent = agents.find(agent => agent.pane_id === parent.pane_id && agent.terminal_id === parent.terminal_id);
+  const { pane: parent, agent, marker: reissued } = await caller(herdr, env);
   let session;
-  if (command === "retire" || (["start", "send"].includes(command) && (agent || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true"))) {
+  // Every workflow form (start, advisor, committee, handoff) and send routes
+  // its results back to this Pi conversation. A Pi parent without a verified
+  // route is refused before any pane exists; a plain shell may still start
+  // workers for the human to watch, as the dashboard does.
+  const workflow = Object.hasOwn(workflows, command) || command === "start";
+  let marker;
+  try { marker = JSON.parse(env[INBOX_ENV] || "null"); } catch { /* no inbox */ }
+  const piCaller = Boolean(agent) || marker?.v === 1 || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true";
+  // The conversation also owns the workers it started, so listing and closing
+  // adopt them even from a resumed terminal; only sending needs it strictly.
+  if (piCaller) {
     const reported = piSession(agent);
-    if (!reported) throw new Error("Automatic results need an identified Pi session in the calling pane; enable the Herdr Pi integration");
-    session = callerSession(env, herdr.key, parent.terminal_id, reported);
-    if (session?.failed) throw new Error(`The Herdgate Agents inbox could not start in this Pi conversation (${session.failed}); no prompt was sent. Check the Herdr session, then /reload Pi`);
-    if (!session) throw new Error("No Herdgate Agents inbox in this Pi conversation; install agents --with-pi and /reload Pi. No prompt was sent");
+    session = reported ? callerSession(env, herdr.key, parent.terminal_id, reported, reissued) : undefined;
+    const strict = command === "retire" || command === "send" || command === "resume" || workflow;
+    if (strict && !reported) throw new Error("Automatic results need an identified Pi session in the calling pane; enable the Herdr Pi integration; no prompt was sent");
+    if (strict && session?.failed) throw new Error(`The Herdgate Agents inbox could not start in this Pi conversation (${session.failed}); no prompt was sent. Check the Herdr session, then /reload Pi`);
+    if (strict && !session) throw new Error("No Herdgate Agents inbox in this Pi conversation; install agents --with-pi and /reload Pi. No prompt was sent");
   }
   const selection = { pane: parent.pane_id, workspace: parent.workspace_id, tab: parent.tab_id, terminal: parent.terminal_id, session };
   const dirs = await paths(herdr, env);
   const store = new Store(databasePath(dirs.state));
+  const parsed = parseArgs({ args, allowPositionals: true, options: common });
+  const values = parsed.values;
+  const [target, brief, ...rest] = parsed.positionals;
+  const only = n => { if (parsed.positionals.length !== n) throw new Error(USAGE); };
+  const show = (result, extra = {}) => {
+    if (values.json) return result;
+    return { ok: result.ok ?? result.online, output: plain(text(command, result, { ...extra, ref: target })) };
+  };
   try {
     const control = controller(herdr, store, dirs, selection, { scope: selection.terminal });
     // Rescan once after dispatch releases the worker lease. A fast completion
@@ -35,28 +209,43 @@ export async function delegate(command, args, env) {
       }
       return result;
     }
-    if (command === "start") {
-      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
-        "brief-file": { type: "string" }, model: { type: "string" }, worktree: { type: "string" }, base: { type: "string" }, space: { type: "boolean" }, keep: { type: "boolean" },
-      } });
-      if (positionals.length !== 1 || !values["brief-file"]) throw new Error("Use start <advisor|committee|handoff> --brief-file <absolute-path> [--space] [--worktree <branch> [--base <ref>]] [--keep]");
+    if (command === "ls" || (command === "status" && !target)) return show(await control.status(), { all: values.all || values.a });
+    if (command === "status") { only(1); return show(await control.status(target)); }
+    if (Object.hasOwn(workflows, command) || command === "start") {
+      const mode = command === "start" ? target : command;
+      const body = command === "start" ? brief : target;
+      if (values["brief-file"] && body !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
+      const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
-      return await rescan(await control.start(positionals[0], readBrief(values["brief-file"]), { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true }));
+      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true }));
+      if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
+      return show(result);
     }
     if (command === "send") {
-      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { "brief-file": { type: "string" }, replace: { type: "boolean" } } });
-      if (positionals.length !== 1 || !values["brief-file"]) throw new Error("Use send <id> --brief-file <absolute-path> [--replace]");
-      return await rescan(await control.run(command, positionals[0], readBrief(values["brief-file"]), { replace: values.replace === true }));
+      if (!target || (brief === undefined && !values["brief-file"])) throw new Error(USAGE);
+      if (values["brief-file"] && brief !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
+      const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(brief);
+      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true })));
     }
-    if (command === "report" || command === "retire") {
-      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { request: { type: "string" } } });
-      if (positionals.length !== 1 || (command === "retire" && !values.request)) {
-        throw new Error(command === "report" ? "Use report <id> [--request <request-id>]" : "Use retire <id> --request <request-id>");
-      }
-      return command === "report" ? await control.report(positionals[0], values.request) : await control.run("retire", positionals[0], values.request);
+    if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
+    if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a }), { all: values.all || values.a }); }
+    if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
+    if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
+    if (command === "read") { only(1); return show(await control.run(command, target)); }
+    if (command === "interrupt") { only(1); return show(await control.run(command, target)); }
+    if (command === "keys") { if (!target || !rest.length || rest.length > 16) throw new Error("Use keys <id> <key>... (up to 16 Herdr key names)"); return show(await control.run(command, target, rest)); }
+    if (command === "close") { only(1); return show(await control.run(command, target, undefined, { yes: values.yes === true })); }
+    if (command === "restore") { only(1); return show(await control.run(command, target)); }
+    if (command === "model") {
+      only(1);
+      if (!values.model && !values.thinking) throw new Error("Give --model <provider/model-id> and/or --thinking <level>");
+      return show(await control.run(command, target, undefined, profileOptions(values)));
     }
-    if (command === "status" && args.length < 2) return await control.status(args[0]);
-    if (["read", "interrupt"].includes(command) && args.length === 1) return await control.run(command, args[0]);
-    throw new Error(`Invalid Herdgate Agents command or arguments: ${command}`);
+    if (command === "resume") {
+      only(1);
+      const content = values["brief-file"] ? readBrief(values["brief-file"]) : brief === undefined ? undefined : await briefFrom(brief);
+      return show(await rescan(await control.run(command, target, content, profileOptions(values))));
+    }
+    throw new Error(USAGE);
   } finally { store.close(); }
 }

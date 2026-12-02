@@ -15,7 +15,7 @@ import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/trans
 const root = join(import.meta.dirname, "..");
 const entry = join(root, "plugin", "agents", "server", "index.mjs");
 const testController = join(root, "test", "fixtures", "agents-controller.mjs");
-const internalCommands = new Set(["start", "send", "focus", "interrupt", "keys", "close", "restore"]);
+const internalCommands = new Set(["start", "send", "focus", "interrupt", "keys", "close", "restore", "model", "resume"]);
 const cli = join(root, "bin", "herdgate.mjs");
 const skip = process.platform === "win32" && "CLI fixture uses a POSIX executable shim";
 
@@ -25,8 +25,8 @@ interface Agent extends Pane { name: string; agent: string; agent_status: string
 interface Snapshot { workspaces: { workspace_id: string; label?: string; worktree?: { checkout_path: string; is_linked_worktree: boolean; repo_key: string } }[]; panes: Pane[]; agents: Agent[]; seq: number; area?: Rect; zoomed?: boolean; zoomedTab?: string; failLaunch?: "idle" | "busy"; holdLaunch?: boolean; failSnapshot?: boolean; failClose?: boolean; failPrompt?: "timeout" | "agent_blocked"; holdPrompt?: boolean }
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
-interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string }
-interface Worker { id: string; workflowId: string; name: string; role: string; paneId: string; tabId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire } | null }
+interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[] }
+interface Worker { id: string; workflowId: string; name: string; role: string; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string } } | null }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -87,6 +87,10 @@ if (group === 'api' && op === 'snapshot') {
     rect:s.area ?? {x:0,y:0,width:118,height:43}, agent_status:'unknown', focused:false };
   s.panes.push(pane); save();
   send({tab,root_pane:pane});
+} else if (group === 'pane' && op === 'current') {
+  const pane = s.panes.find(p => p.pane_id === process.env.HERDR_PANE_ID);
+  if (!pane) error('pane_not_found');
+  send({pane});
 } else if (group === 'pane' && op === 'layout') {
   const parent = s.panes.find(p => p.pane_id === option('--pane'));
   if (!parent) error('pane_not_found');
@@ -191,8 +195,10 @@ if (group === 'api' && op === 'snapshot') {
   const calls = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]) : [];
   const argv = (args: string[], extra: NodeJS.ProcessEnv = {}, file = internalCommands.has(args[0] ?? "") ? testController : entry) =>
     ({ cwd: dir, env: { ...env, ...extra } }) as const;
+  // The public CLI prints one line per worker; tests read its --json form unless they opt out.
   const invoke = (args: string[], extra: NodeJS.ProcessEnv = {}, file?: string) => {
-    const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", file ?? (internalCommands.has(args[0] ?? "") ? testController : entry), ...args], { ...argv(args, extra), encoding: "utf8", timeout: 12_000 });
+    const full = file === cli && !args.includes("--json") && extra.HG_TEST_TEXT !== "1" ? [...args, "--json"] : args;
+    const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", file ?? (internalCommands.has(args[0] ?? "") ? testController : entry), ...full], { ...argv(args, extra), encoding: "utf8", timeout: 12_000 });
     assert.ifError(r.error);
     return r;
   };
@@ -247,13 +253,18 @@ function registry(f: ReturnType<typeof fixture>, t: TestContext) {
   return store;
 }
 
-test("advisor starts one Pi beside the initiating pane and sees its native working state without a receipt", { skip }, t => {
+test("advisor starts one Pi in an Agents tab of the same workspace and sees its native working state without a receipt", { skip }, t => {
   const f = fixture(t);
   const workers = f.start("advisor");
   assert.equal(workers.length, 1);
   const [worker] = workers;
   assert.equal(worker.role, "advisor");
-  assert.ok(f.calls().some(args => args.slice(0, 6).join(" ") === "pane split --pane w1:p1 --direction right"));
+  assert.ok(!f.calls().some(args => args[0] === "pane" && args[1] === "split"), "one worker uses the new tab's root pane");
+  assert.notEqual(worker.tabId, "w1:t1", "never in the caller's tab");
+  assert.equal(worker.workspaceId, "w1", "same workspace as the caller");
+  assert.equal(f.snapshotNow().panes.filter(p => p.tab_id === worker.tabId).length, 1, "use the new tab's root, not an extra shell");
+  assert.deepEqual(f.snapshotNow().panes.filter(p => p.tab_id === "w1:t1").map(p => p.rect), [{ x: 0, y: 0, width: 118, height: 43 }], "the caller keeps its whole pane");
+  assert.deepEqual(f.calls().filter(c => c[0] === "tab" && c[1] === "create").map(c => c.slice(2)), [["--workspace", "w1", "--cwd", f.dir, "--label", `Agents w1:p1 ${worker.workflowId.slice(0, 6)}`, "--no-focus"]]);
   assert.equal(worker.status, "working");
   assert.equal(activeRequest(worker).phase, "working");
   assert.notEqual(worker.id, activeRequest(worker).id);
@@ -267,39 +278,42 @@ test("advisor starts one Pi beside the initiating pane and sees its native worki
   assert.ok(!f.calls().some(args => args[0] === "pane" && args[1] === "run"));
 });
 
-test("a new Committee divides the existing worker region without cutting the caller again", { skip }, t => {
+test("a new Committee divides the existing worker region in the Agents tab without touching the caller", { skip }, t => {
   const f = fixture(t);
-  const [first] = f.start("advisor");
   const before = f.snapshotNow().panes[0].rect;
+  const [first] = f.start("advisor");
   const group = f.start("committee");
   const after = f.snapshotNow();
   assert.deepEqual(after.panes[0].rect, before);
   assert.equal(group.length, 2);
+  assert.ok(group.every(worker => worker.tabId === first.tabId), "the whole workflow reuses the tracked Agents tab");
   assert.ok(after.panes.every(pane => pane.rect.width >= 40 && pane.rect.height >= 10));
   const splits = f.calls().filter(args => args[0] === "pane" && args[1] === "split");
-  assert.equal(splits[1][3], first.paneId, "subdivide the owned region");
-  assert.equal(splits[2][3], group.find(worker => worker.role === "rca")?.paneId, "keep Committee members together");
-  f.start("handoff");
+  assert.equal(splits[0][3], first.paneId, "subdivide the owned region");
+  assert.equal(splits[1][3], group.find(worker => worker.role === "rca")?.paneId, "keep Committee members together");
+  const [handoff] = f.start("handoff");
+  assert.equal(handoff.tabId, first.tabId);
   const full = f.snapshotNow().panes;
   assert.deepEqual(full[0].rect, before);
-  const [overflow] = f.start("advisor");
-  assert.notEqual(overflow.tabId, "w1:t1");
-  assert.deepEqual(f.snapshotNow().panes.filter(p => p.tab_id === "w1:t1"), full, "a full worker region must not fall back to the caller");
+  assert.equal(f.snapshotNow().panes.filter(p => p.tab_id === "w1:t1").length, 1, "only the caller in its own tab");
+  assert.equal(f.calls().filter(c => c[0] === "tab" && c[1] === "create").length, 1, "one Agents tab serves every workflow of this caller");
 });
 
-test("a cramped or zoomed tab rejects the whole workflow without a split or a worker record", { skip }, t => {
+test("a cramped viewport rejects the whole workflow without a pane or a worker record; a zoomed caller stays zoomed and untouched", { skip }, t => {
   const f = fixture(t);
   const args = ["start", "committee", "--brief-file", f.brief];
   f.update(s => { s.panes[0].rect = s.area = { x: 0, y: 0, width: 66, height: 19 }; });
   assert.match(f.invoke(args).stderr, /No room for 2 subagent pane/);
-  f.update(s => { s.panes[0].rect.width = 200; s.zoomed = true; });
-  assert.match(f.invoke(args).stderr, /Unzoom the calling Herdr tab/);
-  assert.equal(f.snapshotNow().zoomed, true);
   assert.deepEqual(f.status(), []);
   assert.ok(!f.calls().some(c => ["create", "split", "start", "prompt", "zoom", "close"].includes(c[1])));
+  f.update(s => { s.panes[0].rect = s.area = { x: 0, y: 0, width: 200, height: 19 }; s.zoomed = true; });
+  const [rca, critic] = f.start("committee");
+  assert.equal(f.snapshotNow().zoomed, true, "the plugin never unzooms the caller");
+  assert.ok([rca, critic].every(worker => worker.tabId !== "w1:t1"));
+  assert.ok(!f.calls().some(c => c[0] === "pane" && c[1] === "split" && c[3] === "w1:p1"));
 });
 
-test("a crowded caller uses one native overflow tab for a whole Committee, then reuses it without touching unrelated tabs", { skip }, t => {
+test("a crowded caller still gets one native Agents tab for a whole Committee, then reuses it without touching unrelated tabs", { skip }, t => {
   const f = fixture(t);
   f.update(s => {
     s.panes[0].rect.width = 30;
@@ -316,14 +330,14 @@ test("a crowded caller uses one native overflow tab for a whole Committee, then 
   assert.deepEqual([rca.parent, critic.parent].map(p => [p.paneId, p.tabId]), [["w1:p1", "w1:t1"], ["w1:p1", "w1:t1"]]);
   assert.equal(f.snapshotNow().panes.filter(p => p.tab_id === rca.tabId).length, 2, "use the new tab's root, not an extra shell");
   const [third] = start("advisor");
-  assert.equal(third.tabId, rca.tabId, "a later CLI process reuses the tracked overflow tab");
+  assert.equal(third.tabId, rca.tabId, "a later CLI process reuses the tracked Agents tab");
   assert.deepEqual(f.snapshotNow().panes.filter(p => untouched.some(base => base.pane_id === p.pane_id)), untouched);
   const creates = f.calls().filter(c => c[0] === "tab" && c[1] === "create");
   assert.equal(creates.length, 1);
   assert.ok(creates[0].includes("--workspace") && creates[0].includes("w1") && creates[0].includes("--no-focus"));
 });
 
-test("overflow protects the caller after a resize makes all its existing worker panes too small", { skip }, t => {
+test("a resize that makes the existing Agents tab too small leads to a fresh tab", { skip }, t => {
   const f = fixture(t);
   const [worker] = f.start("advisor");
   f.update(s => {
@@ -332,23 +346,24 @@ test("overflow protects the caller after a resize makes all its existing worker 
     const old = s.panes.find(p => p.pane_id === worker.paneId)!;
     Object.assign(old.rect, { x: 59, width: 39 });
   });
-  const origin = f.snapshotNow().panes;
+  const origin = f.snapshotNow().panes.filter(p => p.tab_id === worker.tabId);
   const [next] = f.start("advisor");
   assert.notEqual(next.tabId, worker.tabId);
+  assert.notEqual(next.tabId, "w1:t1", "never back into the caller's tab");
   assert.deepEqual(f.snapshotNow().panes.filter(p => p.tab_id === worker.tabId), origin);
 });
 
-test("an exited worker with a retained terminal reserves its region without another parent split", { skip }, t => {
+test("an exited worker with a retained terminal keeps its region and is not subdivided or put in the caller's tab", { skip }, t => {
   const f = fixture(t);
   const [first] = f.start("advisor");
   f.update(s => { s.agents = []; }); // Pi exited, but its terminal is still open as a shell.
-  const origin = f.snapshotNow().panes;
+  const origin = f.snapshotNow().panes.filter(p => p.tab_id === first.tabId);
   const [second] = f.start("advisor");
-  assert.notEqual(second.tabId, first.tabId);
+  assert.ok(![first.tabId, "w1:t1"].includes(second.tabId));
   assert.deepEqual(f.snapshotNow().panes.filter(p => p.tab_id === first.tabId), origin);
 });
 
-test("overflow skips zoomed or mixed-use tabs instead of taking them over", { skip }, t => {
+test("placement skips zoomed or mixed-use Agents tabs instead of taking them over", { skip }, t => {
   const f = fixture(t);
   f.update(s => { s.panes[0].rect.width = 30; });
   const [first] = f.start("advisor");
@@ -357,7 +372,7 @@ test("overflow skips zoomed or mixed-use tabs instead of taking them over", { sk
   assert.notEqual(second.tabId, first.tabId);
   f.update(s => {
     const pane = s.panes.find(p => p.pane_id === second.paneId)!;
-    s.panes.push({ ...pane, pane_id: "w1:pY", terminal_id: "unmanaged_in_overflow" });
+    s.panes.push({ ...pane, pane_id: "w1:pY", terminal_id: "unmanaged_in_agents_tab" });
   });
   const untouched = f.snapshotNow().panes;
   const [third] = f.start("advisor");
@@ -366,7 +381,7 @@ test("overflow skips zoomed or mixed-use tabs instead of taking them over", { sk
   assert.deepEqual(f.snapshotNow().panes.filter(p => p.tab_id !== third.tabId), untouched);
 });
 
-test("a failed overflow launch closes only its verified idle root and does not try another tab", { skip }, t => {
+test("a failed launch in a fresh Agents tab closes only its verified idle root and does not try another tab", { skip }, t => {
   const f = fixture(t);
   f.update(s => { s.panes[0].rect.width = 30; s.failLaunch = "idle"; });
   const baseline = f.snapshotNow().panes;
@@ -407,7 +422,7 @@ test("a failed agent startup cleans up its own idle shell, but leaves any busy t
   }
 });
 
-test("two controllers cannot reserve the same Herdr tab layout at once", { skip, timeout: 12_000 }, async t => {
+test("two controllers cannot place workers for the same parent concurrently", { skip, timeout: 12_000 }, async t => {
   const f = fixture(t);
   f.update(s => { s.holdLaunch = true; });
   const first = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", testController, "start", "advisor", "--brief-file", f.brief],
@@ -420,9 +435,10 @@ test("two controllers cannot reserve the same Herdr tab layout at once", { skip,
   assert.ok(launched());
   const second = f.invoke(["start", "advisor", "--brief-file", f.brief]);
   assert.equal(second.status, 1);
-  assert.match(second.stderr, /already being placed in this Herdr tab/);
+  assert.match(second.stderr, /worker capacity is being reserved by another operation/);
   assert.deepEqual(await exited, [0, null]);
-  assert.equal(f.calls().filter(c => c[0] === "pane" && c[1] === "split").length, 1);
+  assert.equal(f.calls().filter(c => c[0] === "tab" && c[1] === "create").length, 1, "the held placement opened exactly one Agents tab");
+  assert.ok(!f.calls().some(c => c[0] === "pane" && c[1] === "split"));
 });
 
 test("closed dashboard: a Herdr event reconciles and persists status; stale event text is not authoritative", { skip }, t => {
@@ -469,7 +485,7 @@ test("committee keeps two independent workers and gives an observed follow-up it
   assert.notEqual(a.terminalId, b.terminalId);
   const prompts = () => f.calls().filter(args => args[1] === "prompt");
   assert.match(prompts()[0].at(-1)!, /root cause/);
-  assert.match(prompts()[1].at(-1)!, /challenge the assumptions/);
+  assert.match(prompts()[1].at(-1)!, /Challenge the brief/);
   f.update(s => Object.assign(s.agents.find(x => x.name === a.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
   assert.equal(activeRequest(f.status(a.id)[0]).phase, "settled");
   assert.equal(activeRequest(f.status(b.id)[0]).phase, "working");
@@ -531,7 +547,7 @@ test("handoff can launch in a new Git worktree rather than the caller's checkout
   assert.equal(f.invoke(["start", "advisor", "--brief-file", f.brief, "--worktree", ".."]).status, 1);
   assert.equal(f.calls().filter(args => args[0] === "worktree").length, 1);
   assert.equal(worker.spaceId, worker.paneId.split(":")[0], "a worktree is its own Herdr Space");
-  assert.deepEqual(worker.worktree, { path: worker.cwd, branch: "handoff/topic", base: "main", commit, repoKey: join(f.dir, ".git") });
+  assert.deepEqual(worker.worktree, { path: worker.cwd, branch: "handoff/topic", base: "main", commit, repoKey: join(f.dir, ".git"), repoCwd: f.dir });
 });
 
 test("--space runs the workflow in a dedicated Herdr Space while the caller's tab keeps its layout", { skip }, t => {
@@ -611,6 +627,92 @@ test("per-parent capacity rejects a whole workflow or restore before creating pa
   assert.notEqual(worker.terminalId, old.terminalId);
 });
 
+test("a worker pane never starts workers, and Herdr-wide capacity and memory refuse before any pane", { skip, timeout: 15_000 }, t => {
+  const f = fixture(t);
+  const [worker] = f.start("advisor");
+  const fromWorker = f.invoke(["start", "committee", "--brief-file", f.brief], { HERDR_PANE_ID: worker.paneId });
+  assert.equal(fromWorker.status, 1);
+  assert.match(fromWorker.stderr, /worker does not start workers/i);
+  assert.equal(f.status().length, 1, "the refused call made no worker records");
+  assert.equal(f.snapshotNow().panes.filter((p: { pane_id: string }) => p.pane_id === worker.paneId).length, 1, "the worker pane is untouched");
+
+  const low = f.invoke(["start", "advisor", "--brief-file", f.brief], { HG_TEST_MEM_AVAILABLE_KB: "65536" });
+  assert.equal(low.status, 1);
+  assert.match(low.stderr, /64 MiB of memory is available.*no new pane was created/i);
+  assert.equal(f.status().length, 1);
+  assert.equal(f.json(["start", "advisor", "--brief-file", f.brief], { HG_TEST_MEM_AVAILABLE_KB: "2097152" }).workers.length, 1, "2 GiB available starts one more");
+
+  writeFileSync(join(f.config, "agents.json"), '{"v":1,"profiles":{},"autoRetireMinutes":0,"maxWorkerPanes":2}\n');
+  const capped = f.invoke(["start", "advisor", "--brief-file", f.brief]);
+  assert.equal(capped.status, 1);
+  assert.match(capped.stderr, /Worker pane limit for this Herdr: 2\/2, need 1/i);
+  assert.equal(f.status().length, 2, "the refused call made no worker records");
+  writeFileSync(join(f.config, "agents.json"), '{"v":1,"profiles":{},"maxWorkerPanes":0}\n');
+  assert.match(f.invoke(["start", "advisor", "--brief-file", f.brief]).stderr, /maxWorkerPanes from 1 to 64/);
+});
+
+test("model and resume move a worker that hit a rate limit to the next model on the same Pi conversation", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const [worker] = f.start("advisor");
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const call = (args: string[]) => f.invoke(["agents", ...args], ordinary, cli);
+  assert.equal(call(["model", worker.id, "--model", "nope"]).status, 1, "a bare model name is refused");
+  assert.match(call(["model", worker.id, "--model", "nope"]).stderr, /provider\/model-id/);
+  assert.match(call(["model", worker.id, "--model", "zai/glm-5.3", "--thinking", "turbo"]).stderr, /thinking level/);
+  assert.equal(registry(f, t).get(worker.id).worker.profile.model, undefined, "a refused call changes nothing");
+  assert.match(call(["model", worker.id, "--model", "zai/glm-5.3"]).stderr, /still open/, "an open worker is not re-targeted behind the parent's back");
+  assert.match(call(["resume", worker.id, "--model", "zai/glm-5.3"]).stderr, /still live/, "nothing to resume while it runs");
+
+  // The provider ends the request on a cap; the record and the transcript stay.
+  writeOutcome(f, worker, null);
+  f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: worker.paneId } }) });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== worker.paneId); s.agents = s.agents.filter(a => a.name !== worker.name); });
+  assert.equal(f.invoke(["status", worker.id]).status, 0);
+  assert.equal(registry(f, t).get(worker.id).worker.request.result.status, "provider_error");
+  // A worker that answered normally is not re-targeted: its result stands as
+  // evidence, and a cheaper model would answer a different question.
+  const [answered] = f.start("advisor");
+  writeOutcome(f, answered, [{ type: "text", text: "FINDINGS answered" }]);
+  f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: answered.paneId } }) });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== answered.paneId); s.agents = s.agents.filter(a => a.name !== answered.name); });
+  assert.match(call(["model", answered.id, "--model", "chiase/deepseek-v4.1-flash"]).stderr, /ended on a provider error/);
+  const again = call(["resume", answered.id]);
+  assert.match(again.stderr, /already answered/, `continue is for unfinished work; an answered worker needs a brief: ${again.stderr}`);
+  assert.equal(f.calls().filter(c => c[1] === "start").length, 2, "nothing opened for it");
+
+  // The model is recorded first, the replacement pane starts after, so a crash
+  // in between leaves the intent visible in the record.
+  const remodelled = call(["model", worker.id, "--model", "chiase/deepseek-v4.1-flash"]);
+  assert.equal(remodelled.status, 0, remodelled.stderr || remodelled.stdout);
+  const changed = registry(f, t).get(worker.id).worker;
+  assert.equal(changed.profile.model, "chiase/deepseek-v4.1-flash", "the recorded profile carries the next model in the chain");
+  assert.ok(changed.profile.profileChangedAt, "the change is dated, so the report says which model answered");
+
+  const resumed = call(["resume", worker.id]);
+  assert.equal(resumed.status, 0, resumed.stderr || resumed.stdout);
+  const started = f.calls().filter(c => c[1] === "start").at(-1)!;
+  assert.ok(started.includes("chiase/deepseek-v4.1-flash"), "the replacement pane runs the newly recorded model");
+  assert.ok(started.includes("--session") && started.includes("--session-dir"), "and the same saved Pi conversation");
+  assert.match(String(f.calls().filter(c => c[1] === "prompt").at(-1)![3]), /Continue the work you had before this worker stopped/, "a resume without a brief asks to continue, not to start over");
+  const after = registry(f, t).get(worker.id).worker;
+  assert.equal(after.id, worker.id, "the same worker record continues");
+  assert.equal(after.profile.model, "chiase/deepseek-v4.1-flash");
+
+  // The other order: one call changes the model and resumes.
+  const [capped] = f.start("advisor");
+  writeOutcome(f, capped, null);
+  f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: capped.paneId } }) });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== capped.paneId); s.agents = s.agents.filter(a => a.name !== capped.name); });
+  const direct = call(["resume", capped.id, "--model", "zai/glm-5.3-flash", "--thinking", "max"]);
+  assert.equal(direct.status, 0, direct.stderr || direct.stdout);
+  const directStart = f.calls().filter(c => c[1] === "start").at(-1)!;
+  assert.ok(directStart.includes("zai/glm-5.3-flash"), "resume takes the model it is given");
+  assert.ok(directStart.includes("--thinking") && directStart.includes("max"), "and the thinking level");
+  const directRecord = registry(f, t).get(capped.id).worker;
+  assert.equal(directRecord.profile.model, "zai/glm-5.3-flash");
+  assert.equal(directRecord.profile.thinking, "max");
+});
+
 test("--space does not reuse the caller's worktree Space", { skip }, t => {
   const f = fixture(t);
   f.repo();
@@ -672,7 +774,7 @@ test("a worktree Committee reviews one pinned checkout, without sharing the call
   assert.equal(readFileSync(join(checkout, "README.md"), "utf8"), "tracked", "the checkout shows the committed state, not the caller's edits");
   assert.ok(!existsSync(join(checkout, "node_modules")));
   assert.ok(!existsSync(join(checkout, ".env.local")));
-  const worktree = { path: checkout, branch: "review/main", base: "main", commit, repoKey: join(f.dir, ".git") };
+  const worktree = { path: checkout, branch: "review/main", base: "main", commit, repoKey: join(f.dir, ".git"), repoCwd: f.dir };
   assert.deepEqual(rca.worktree, worktree);
   assert.deepEqual(critic.worktree, worktree);
   const prompt = f.calls().find(args => args[1] === "prompt")!.at(-1)!;
@@ -750,7 +852,9 @@ test("restore reopens the exact worktree Space without replay and refuses a chan
   assert.equal(f.calls().filter(c => c[0] === "worktree" && c[1] === "create").length, 1);
   assert.ok(f.calls().some(c => c[0] === "worktree" && c[1] === "open" && c.includes(worker.cwd)));
   assert.equal(f.calls().filter(c => c[1] === "prompt").length, 1);
+  writeFileSync(join(worker.cwd, "uncommitted.txt"), "keeps the checkout on disk\n");
   f.json(["close", worker.id, "--yes"]);
+  assert.equal(f.json(["status", worker.id]).workers[0].worktree.state, "kept", "uncommitted work keeps the checkout; the close itself needed no --yes for the pane");
   f.git("-C", worker.cwd, "switch", "-qc", "task/other");
   const refused = f.invoke(["restore", worker.id]);
   assert.equal(refused.status, 1);
@@ -798,6 +902,8 @@ test("closing an owned worker requires confirmation and restoring it does not di
   assert.equal(restored.id, worker.id);
   assert.notEqual(restored.terminalId, worker.terminalId);
   assert.equal(activeRequest(restored).id, activeRequest(worker).id);
+  assert.notEqual(restored.tabId, "w1:t1", "restore never cuts the caller's tab");
+  assert.ok(!f.calls().some(c => c[0] === "pane" && c[1] === "split"));
   const restore = f.calls().filter(args => args[1] === "start").at(-1)!;
   assert.equal(restore[restore.indexOf("--session") + 1], file);
   assert.equal(f.calls().filter(args => args[1] === "prompt").length, 1);
@@ -845,7 +951,7 @@ test("an interrupted controller leaves an unverified request, with exactly one s
   assert.equal(sends(), 2);
 });
 
-test("an agent launches a managed split from its inherited Herdr pane without opening the dashboard", { skip }, t => {
+test("an agent launches a worker in an Agents tab from its inherited Herdr pane without opening the dashboard", { skip }, t => {
   const f = fixture(t);
   const ordinary = { HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined };
   const args = ["agents", "start", "advisor", "--model", "zai/glm-5.3-flash", "--brief-file", f.brief];
@@ -855,7 +961,8 @@ test("an agent launches a managed split from its inherited Herdr pane without op
   assert.equal(out.workers.length, 1);
   assert.equal(out.workers[0].parent.paneId, "w1:p1");
   assert.equal(out.workers[0].profile.model, "zai/glm-5.3-flash");
-  assert.ok(f.calls().some(args => args.slice(0, 4).join(" ") === "pane split --pane w1:p1"));
+  assert.ok(f.calls().some(args => args[0] === "tab" && args[1] === "create"), "the worker opens in an Agents tab, never by splitting the caller");
+  assert.notEqual(out.workers[0].tabId, "w1:t1");
   assert.ok(!f.calls().some(args => args[0] === "plugin" && args[1] === "pane"));
   assert.equal(f.calls().filter(args => args[0] === "agent" && args[1] === "prompt").length, 1);
   const spaced = f.json(["agents", "start", "advisor", "--space", "--brief-file", f.brief], ordinary, cli).workers as Worker[];
@@ -865,6 +972,283 @@ test("an agent launches a managed split from its inherited Herdr pane without op
   assert.equal(f.json(["agents", "status", out.workers[0].id], ordinary, cli).workers[0].id, out.workers[0].id);
   f.update(s => { s.panes[0].terminal_id = "term_replacement"; });
   assert.match(f.invoke(["agents", "interrupt", out.workers[0].id], ordinary, cli).stderr, /not a subagent of this Herdr terminal/);
+});
+
+test("the agent CLI is one short surface: inline or stdin briefs, one line per worker, its own worker list and short IDs", { skip }, t => {
+  const f = fixture(t);
+  const env = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined, HG_TEST_TEXT: "1" } as NodeJS.ProcessEnv;
+  const run = (args: string[], input?: string) => {
+    const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", cli, "agents", ...args], { cwd: f.dir, env, encoding: "utf8", input, timeout: 12_000 });
+    assert.ifError(r.error);
+    return r;
+  };
+  const out = run(["advisor", "Brief một dòng."]);
+  assert.equal(out.status, 0, out.stderr);
+  const [header, row] = out.stdout.trim().split("\n");
+  assert.match(header, /^workflow [0-9a-f]{8} ok$/);
+  assert.match(row, /^([0-9a-f]{8}) advisor\s+working\s+[\w:]+\/[\w:]+ · working$/);
+  assert.doesNotMatch(out.stdout, /["{}]/);
+  const id = row!.slice(0, 8);
+  const piped = run(["handoff", "-"], "Dòng một\nDòng hai.\n");
+  assert.equal(piped.status, 0, piped.stderr);
+  assert.match(piped.stdout, /^workflow [0-9a-f]{8} ok\n[0-9a-f]{8} handoff\s+working\s/);
+  assert.match(run(["ls"]).stdout, /^2 open workers\n/);
+  assert.equal(run(["ls"]).stdout.trim().split("\n").length, 3);
+  const detail = run(["status", id]).stdout;
+  assert.match(detail, new RegExp(`^${id} advisor\\s+working\\s+\\S+ · working\\n   workflow [0-9a-f-]{36} · request [0-9a-f-]{36}\\n   report \\S+/reports/[0-9a-f-]{36}/[0-9a-f-]{36}\\.json\\n?$`), `the detail prints the full IDs and the report for report --request: ${JSON.stringify(detail)}`);
+  assert.match(run(["read", id.slice(0, 4)]).stdout, /fixture terminal text/, "a unique four-character ID prefix addresses the worker");
+  assert.equal(run(["advisor", "--json", "Json brief."]).stdout.trim().startsWith("{"), true, "--json keeps the full record");
+  assert.match(run(["committee", "--bogus"]).stderr, /Unknown option/, "an unknown flag is refused before any pane is created");
+  assert.equal(f.status().length, 3);
+  { const d = run(["read", "ffffffff"]); assert.match(d.stderr, /Unknown worker ID/, JSON.stringify(d.stderr)); }
+  assert.equal(run(["read", "ff"]).stderr.includes("at least its first four characters"), true);
+});
+
+test("the agent closes its own worker: an idle one directly, a busy or replaced one only with --yes; a leftover shell frees its slot", { skip }, t => {
+  const f = fixture(t);
+  const env = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined, HG_TEST_TEXT: "1" } as NodeJS.ProcessEnv;
+  const run = (args: string[]) => {
+    const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", cli, "agents", ...args], { cwd: f.dir, env, encoding: "utf8", timeout: 12_000 });
+    assert.ifError(r.error);
+    return r;
+  };
+  const [worker] = f.start("advisor");
+  assert.match(run(["close", worker.id]).stderr, /The worker is busy; use close <id> yes to confirm/);
+  assert.ok(f.snapshotNow().panes.some(p => p.pane_id === worker.paneId), "a busy worker survives a plain close");
+  f.update(s => Object.assign(s.agents[0], { agent_status: "idle", completion_seq: s.agents[0].state_change_seq }));
+  assert.equal(run(["close", worker.id]).status, 0);
+  assert.match(run(["close", worker.id]).stdout, new RegExp(`^${worker.id.slice(0, 8)} advisor\\s+closed\\s`));
+  assert.equal(run(["close", worker.id]).status, 0, "closing an already closed worker is harmless");
+  const [leftover] = f.start("handoff");
+  f.update(s => { s.agents = []; }); // Pi exited; its shell still holds the pane and the parent's slot.
+  const listed = run(["ls", "-a"]);
+  assert.match(listed.stdout, new RegExp(`${leftover.id.slice(0, 8)} handoff\\s+exited\\s`), listed.stdout + listed.stderr);
+  assert.match(run(["close", leftover.id]).stderr, /no longer runs the verified worker Pi; use close <id> yes to confirm/);
+  assert.ok(f.snapshotNow().panes.some(p => p.pane_id === leftover.paneId));
+  f.update(s => { s.failLaunch = "busy"; }); // Something other than the shell is now the foreground process.
+  assert.match(run(["close", leftover.id, "--yes"]).stderr, /in use by another process; close it from Herdr directly/);
+  assert.ok(f.snapshotNow().panes.some(p => p.pane_id === leftover.paneId), "--yes never closes a terminal somebody is using");
+  f.update(s => { delete s.failLaunch; });
+  assert.equal(run(["close", leftover.id, "--yes"]).status, 0);
+  assert.ok(!f.snapshotNow().panes.some(p => p.pane_id === leftover.paneId), "--yes closes the recorded pane only");
+  assert.match(run(["ls"]).stdout, /^0 open workers\n$/, "ls hides closed workers");
+  assert.match(run(["ls", "-a"]).stdout, /2 records/, "-a keeps the history");
+  assert.deepEqual(f.snapshotNow().panes.map(p => p.pane_id), ["w1:p1"], "the calling pane is untouched");
+  const [again] = f.start("advisor");
+  assert.ok(again.id, "the freed slot is reusable");
+  assert.match(run(["close", "w1:p1", "--yes"]).stderr, /Use a worker ID/, "a pane ID is never a worker ID");
+  f.update(s => { s.panes[0].terminal_id = "term_replacement"; });
+  assert.match(run(["close", again.id, "--yes"]).stderr, /not a subagent of this Herdr terminal/, "another terminal's pane cannot close it");
+});
+
+test("every short workflow command routes its results back to the calling Pi conversation", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  for (const [mode, count] of [["advisor", 1], ["committee", 2], ["handoff", 1]] as const) {
+    const { workers } = parent.agents([mode, "Inline brief."]) as { workers: Worker[] };
+    assert.equal(workers.length, count);
+    for (const w of workers) assert.deepEqual(delivery(f, w.id), { phase: "pending" }, `${mode} binds its result to this conversation`);
+  }
+  assert.equal(parent.agents(["ls", "--json"]).workers.length, 4);
+  assert.equal((parent.agents(["ls", "--json"]).workers as Worker[]).every(w => w.request!.delivery?.phase === "pending"), true);
+});
+
+test("a Pi parent whose session Herdr does not report cannot start a worker without a result route", { skip }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  f.update(s => { s.agents = []; }); // Herdr no longer shows the Pi session in the calling pane.
+  for (const args of [["advisor", "Inline brief."], ["committee", "--brief-file", f.brief], ["handoff", "-"]]) {
+    const refused = f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+    assert.equal(refused.status, 1, args.join(" "));
+    assert.match(refused.stderr, /identified Pi session in the calling pane.*no prompt was sent/);
+  }
+  assert.ok(!f.calls().some(c => ["create", "split", "start", "prompt"].includes(c[1])), "refused before any pane existed");
+  assert.deepEqual(f.status(), []);
+});
+
+test("the same Pi conversation resumed in a new terminal keeps control of the workers it started", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  // The operator closes the old pane and resumes the same conversation elsewhere.
+  f.update(s => { s.panes[0].terminal_id = "term_new"; s.agents[0].terminal_id = "term_new"; });
+  await parent.start();
+  assert.deepEqual((parent.agents(["ls"]).workers as Worker[]).map(w => w.id), [worker.id], "the conversation, not the terminal, owns the worker");
+  writeOutcome(f, worker, [{ type: "text", text: "ADOPTED REPLY" }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  const retired = parent.agents(["retire", worker.id]) as { changed: boolean };
+  assert.equal(retired.changed, true);
+  // A different conversation in that terminal is a stranger to the worker.
+  await parent.start("someone-else");
+  assert.deepEqual(parent.agents(["ls"]).workers, []);
+  assert.match(f.invoke(["agents", "status", worker.id], parent.ordinary, cli).stderr, /not a subagent of this Herdr terminal/);
+});
+
+test("an idle worker whose parent terminal is gone is retired automatically after its quiet period, with or without a delivered result", { skip, timeout: 18_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [routed] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, routed, [{ type: "text", text: "ORPHAN REPLY" }]);
+  parent.wakeEvent(routed.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, routed.id).phase === "accepted");
+  await parent.start("replacement");
+  const [unrouted] = f.start("advisor"); // Started for a human to watch, like the dashboard does.
+  writeOutcome(f, unrouted, [{ type: "text", text: "UNROUTED REPLY" }]);
+  f.update(s => { const a = s.agents.find(a => a.name === unrouted.name)!; Object.assign(a, { agent_status: "idle", state_change_seq: a.state_change_seq + 1, completion_seq: a.state_change_seq + 1 }); });
+  const event = (pane: string) => f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: pane } }) });
+  assert.equal(event(unrouted.paneId).status, 0, "Herdr reports the idle transition");
+  assert.equal(registry(f, t).get(unrouted.id).worker.request.phase, "settled");
+  // The parent terminal disappears: nobody can read these workers any more.
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== "w1:p1"); s.agents = s.agents.filter(a => a.name !== "parent"); });
+  const sweep = () => event(routed.paneId);
+  assert.equal(sweep().status, 0);
+  assert.ok(f.snapshotNow().panes.some(p => p.pane_id === routed.paneId), "not before the quiet period");
+  ageAcceptance(f, t, [routed]);
+  const store = registry(f, t);
+  const row = store.get(unrouted.id);
+  store.observe(row, { ...row.worker, request: { ...row.worker.request!, at: Date.now() - 4 * 60_000 } });
+  assert.equal(sweep().status, 0);
+  assert.ok(!f.snapshotNow().panes.some(p => p.pane_id === routed.paneId), "the delivered orphan pane is closed");
+  assert.ok(!f.snapshotNow().panes.some(p => p.pane_id === unrouted.paneId), "the undelivered orphan pane is closed too");
+  for (const id of [routed.id, unrouted.id]) {
+    const { worker } = store.get(id);
+    assert.equal(worker.status, "closed");
+    assert.deepEqual(worker.request.retirement, { phase: "closed", by: "auto", at: worker.request.retirement.at });
+    assert.ok(existsSync(worker.request.reportPath), "evidence survives the orphan cleanup");
+  }
+  assert.equal(f.calls().filter(c => c[1] === "close").length, 2);
+});
+
+test("a Herdr server restart that re-creates terminal IDs neither loses the workers nor counts the parent as gone", { skip, timeout: 18_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [replied, interrupted] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, replied, [{ type: "text", text: "REPLY BEFORE RESTART" }]);
+  // The second member was aborted by the restart: its transcript ends on an aborted answer.
+  const launch = f.calls().find(c => c[1] === "start" && c.includes(interrupted.id))!;
+  const sent = f.calls().find(c => c[1] === "prompt" && c[2] === interrupted.name)!;
+  writeFileSync(join(launch[launch.indexOf("--session-dir") + 1], `fixture_${interrupted.id}.jsonl`), [
+    { type: "session", version: 3, id: interrupted.id },
+    { type: "message", id: "u", parentId: null, message: { role: "user", content: sent[3] } },
+    { type: "message", id: "a", parentId: "u", message: { role: "assistant", stopReason: "aborted", content: [] } },
+  ].map(row => JSON.stringify(row)).join("\n") + "\n");
+  f.update(s => Object.assign(s.agents.find(a => a.name === interrupted.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  await acceptAll(f, parent, [replied, interrupted]);
+  assert.equal(registry(f, t).get(interrupted.id).worker.request.result.status, "interrupted");
+  // Herdr restarts: every terminal ID is new while the panes and the Pi
+  // conversations are the same; a relaunched Pi counts its state from zero.
+  f.update(s => {
+    for (const p of s.panes) p.terminal_id = `term2_${p.terminal_id}`;
+    for (const a of s.agents) { a.terminal_id = `term2_${a.terminal_id}`; if (a.name !== "parent") a.state_change_seq = 2; }
+  });
+  const event = (pane: string) => f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: pane } }) });
+  assert.equal(event(replied.paneId).status, 0);
+  const seen = (parent.agents(["ls", "--json"]).workers as Worker[]);
+  assert.deepEqual(seen.map(w => [w.id, w.status]).sort(), [[replied.id, "idle"], [interrupted.id, "idle"]].sort(), "found again by pane ID and Pi conversation, not gone, still the parent's own");
+  assert.notEqual(registry(f, t).get(replied.id).worker.terminalId, replied.terminalId, "the record adopts the new terminal");
+  ageAcceptance(f, t, [replied, interrupted]);
+  assert.equal(event(replied.paneId).status, 0);
+  assert.ok(f.snapshotNow().panes.some(p => p.pane_id === replied.paneId), "a reply whose Pi was relaunched is left to a person");
+  assert.ok(!f.snapshotNow().panes.some(p => p.pane_id === interrupted.paneId), "an accepted interrupted worker is retired once its Pi is idle");
+  const store = registry(f, t);
+  assert.equal(store.get(replied.id).worker.request.autoRetire.stopped, "request_changed");
+  assert.equal(store.get(interrupted.id).worker.request.retirement.by, "auto");
+  assert.equal(store.get(interrupted.id).worker.request.retirement.phase, "closed");
+  assert.equal((parent.agents(["close", replied.id, "--json"]) as { changed: boolean }).changed, true, "the parent still closes its own worker after the restart");
+  assert.equal(f.calls().filter(c => c[1] === "close").length, 2);
+});
+
+test("closing a worker also removes its clean worktree; a dirty checkout is kept, stays listed, and goes only with close --yes", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const [clean] = f.start("handoff", "--worktree", "task/clean");
+  const [dirty] = f.start("handoff", "--worktree", "task/dirty");
+  const [legacy] = f.start("handoff", "--worktree", "task/legacy");
+  writeOutcome(f, clean, [{ type: "text", text: "CANDIDATE done in the worktree" }]); // also leaves a saved Pi conversation to restore
+  // Git treats ignored files as nothing: they go with a "clean" checkout, so the record must name them.
+  mkdirSync(join(clean.cwd, "node_modules", "pkg"), { recursive: true });
+  writeFileSync(join(clean.cwd, "node_modules", "pkg", "i.js"), "");
+  mkdirSync(join(f.dir, ".git", "info"), { recursive: true });
+  appendFileSync(join(f.dir, ".git", "info", "exclude"), "node_modules/\n");
+  for (const w of [clean, dirty, legacy]) {
+    assert.ok(existsSync(w.cwd), "the checkout exists while the worker runs");
+    f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  }
+  writeFileSync(join(dirty.cwd, "uncommitted.txt"), "work in progress\n");
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const lines = () => f.invoke(["agents", "ls"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.equal((f.json(["close", clean.id]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(clean.cwd), "the clean checkout leaves with its pane; the branch keeps the commits");
+  assert.equal(registry(f, t).get(clean.id).worker.worktree.state, "removed");
+  assert.deepEqual(registry(f, t).get(clean.id).worker.worktree.ignored, ["node_modules"], "the record names the ignored files git deleted with it");
+  assert.match(f.invoke(["agents", "ls", "-a"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout, new RegExp(`${clean.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(with node_modules\\)`));
+  assert.equal((f.json(["close", dirty.id]) as { changed: boolean }).changed, true);
+  assert.ok(existsSync(dirty.cwd), "uncommitted work is never deleted by a plain close");
+  assert.match(lines(), new RegExp(`${dirty.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) ${dirty.cwd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "the leftover stays visible");
+  assert.ok(!lines().includes(clean.id.slice(0, 8)), "a removed checkout leaves no line behind");
+  // A worker closed before this cleanup existed: its checkout is swept once no pane is left in its Space.
+  const store = registry(f, t);
+  const row = store.get(legacy.id);
+  store.observe(row, { ...row.worker, status: "closed" });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== legacy.paneId); });
+  const swept = f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: legacy.paneId } }) });
+  assert.equal(swept.status, 0, swept.stderr);
+  assert.ok(!existsSync(legacy.cwd), "the legacy checkout is removed by the sweep");
+  assert.equal(store.get(legacy.id).worker.worktree.state, "removed");
+  // Restore re-adds the removed checkout from its branch; an explicit --yes is what removes a dirty one.
+  const restored = f.invoke(["restore", clean.id]);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.ok(existsSync(clean.cwd), "restored from the branch");
+  assert.equal((f.json(["close", clean.id]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(clean.cwd), "and leaves again with its pane");
+  assert.equal((f.json(["close", dirty.id, "--yes"]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(dirty.cwd), "the parent confirmed the dirty checkout may go");
+  assert.equal(registry(f, t).get(dirty.id).worker.worktree.state, "removed");
+  assert.match(lines(), /^0 open workers/);
+});
+
+test("a worktree Committee's shared checkout goes with its last pane, never with the first member closed", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const [rca, critic] = f.start("committee", "--worktree", "review/shared");
+  assert.equal(rca.cwd, critic.cwd);
+  for (const w of [rca, critic]) f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  assert.equal((f.json(["close", rca.id]) as { changed: boolean }).changed, true);
+  assert.ok(existsSync(join(critic.cwd, "README.md")), "the checkout stays while the critic still runs in it");
+  assert.equal(registry(f, t).get(rca.id).worker.worktree.state, undefined, "nothing decided yet; the sweep decides once the Space is empty");
+  assert.equal((f.json(["close", critic.id]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(critic.cwd), "the last pane takes the clean checkout with it");
+  assert.equal(registry(f, t).get(critic.id).worker.worktree.state, "removed");
+});
+
+test("the parent keeps control after Herdr moves its tab, and retire addresses the current request by default", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const parent = await (async () => { const p = testParent(f, t); await p.start(); return p; })();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  f.update(s => { s.panes[0].tab_id = "w1:t9"; }); // Same terminal and Pi conversation, new tab.
+  assert.equal(parent.agents(["status", worker.id]).workers[0].id, worker.id, "the inbox marker's terminal, not the stale tab, identifies the caller");
+  writeOutcome(f, worker, [{ type: "text", text: "HANDLED" }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  const retired = parent.agents(["retire", worker.id]) as { changed: boolean; worker: Worker };
+  assert.equal(retired.changed, true, "no --request needed for the request just handled");
+  assert.equal(retired.worker.request!.retirement!.phase, "closed");
+  assert.deepEqual(f.calls().filter(c => c[1] === "close"), [["pane", "close", worker.paneId]]);
+  // Without the marker Herdr's own answer for the calling pane replaces the stale tab…
+  const plain = f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HERDGATE_AGENTS_INBOX: undefined, HERDR_TAB_ID: "w1:t1" }, cli);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(JSON.parse(plain.stdout).workers[0].id, worker.id);
+  // …but a close that needs the conversation identity still refuses without it.
+  assert.match(f.invoke(["agents", "retire", worker.id], { ...parent.ordinary, HERDGATE_AGENTS_INBOX: undefined, HERDR_TAB_ID: "w1:t1" }, cli).stderr, /No Herdgate Agents inbox in this Pi conversation/);
 });
 
 function testParent(f: ReturnType<typeof fixture>, t: TestContext, options: { watch?: typeof import("node:fs").watch } = {}) {
@@ -1106,6 +1490,28 @@ test("a definitive worker prompt refusal returns a failure without pinning a pee
   assert.ok(!f.calls().some(c => c[1] === "prompt" && c[2] === "w1:p1"));
 });
 
+test("a worker is asked to classify its answer first, separate verified from unverified, and committee roles get different questions", { skip }, t => {
+  const f = fixture(t);
+  const [rca, critic] = f.start("committee");
+  const prompt = (worker: Worker) => f.calls().filter(c => c[0] === "agent" && c[1] === "prompt" && c[2] === worker.name).at(-1)![3] as string;
+  const firstLine = (worker: Worker) => prompt(worker).split("\n")[0];
+  for (const worker of [rca, critic]) {
+    const text = prompt(worker);
+    assert.match(text, /Start your reply with one line: (FINDINGS|CANDIDATE|REOPEN_REQUEST|DEPENDENCY_REQUEST|BLOCKED|QUESTION)/, "the parent reads the kind before the body");
+    assert.match(text, /Mark verified .* only the claims your conclusion depends on .* unverified/, "claims carry their evidence level");
+    assert.match(text, /what you did not (check|do)/i, "the reply names its limits");
+    assert.ok(text.endsWith("Xem thiết kế\nDòng hai của brief."), "both roles receive the same brief");
+  }
+  assert.notEqual(firstLine(rca), firstLine(critic), "RCA and critic answer different questions");
+  assert.match(prompt(rca), /root cause|hypothes/i);
+  assert.match(prompt(critic), /assumptions?|evidence|alternatives/i);
+  assert.match(prompt(rca), /Read only: do not modify files/, "read-only roles stay fenced");
+  const [handoff] = f.start("handoff");
+  assert.match(prompt(handoff), /State the write scope you kept or relinquished, and list the files you created, changed or left untracked/, "a writer declares its scope and its leftovers");
+  assert.match(prompt(handoff), /Do not commit, merge, publish or delegate unless the user explicitly asked/);
+  assert.ok(prompt(handoff).length < 1200, "the contract stays short");
+});
+
 test("proof tolerates bookkeeping, extension and operator entries between the prompt and the reply", t => {
   const state = mkdtempSync(join(tmpdir(), "hg-agents-proof-"));
   t.after(() => rmSync(state, { recursive: true, force: true }));
@@ -1318,6 +1724,105 @@ test("a historical report survives a follow-up, and the old request cannot retir
   assert.ok(!f.calls().some(c => c[1] === "close"));
 });
 
+// A worker exchange with tool calls before a long answer: the saved
+// conversation `recall` reads, and a reply longer than the bounded copy.
+function writeWork(f: ReturnType<typeof fixture>, w: Worker, final: string) {
+  const launch = f.calls().find(c => c[1] === "start" && c.includes(w.id))!;
+  const sent = f.calls().find(c => c[1] === "prompt" && c[2] === w.name)!;
+  const file = join(launch[launch.indexOf("--session-dir") + 1], `fixture_${w.id}.jsonl`);
+  const tool = (id: string, parentId: string, callId: string, name: string, args: object) => ({ type: "message", id, parentId, message: { role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: callId, name, arguments: args }] } });
+  const result = (id: string, parentId: string, callId: string, toolName: string, text: string) => ({ type: "message", id, parentId, message: { role: "toolResult", toolCallId: callId, toolName, content: [{ type: "text", text }] } });
+  writeFileSync(file, [
+    { type: "session", version: 3, id: w.id },
+    { type: "message", id: "u", parentId: null, message: { role: "user", content: sent[3] } },
+    tool("a1", "u", "t1", "read", { path: "README.md" }), result("r1", "a1", "t1", "read", "# Readme"),
+    tool("a2", "r1", "t2", "edit", { path: "src/auth.ts" }), result("r2", "a2", "t2", "edit", "ok"),
+    tool("a3", "r2", "t3", "bash", { command: 'git commit -m "fix(auth): refresh token"' }),
+    result("r3", "a3", "t3", "bash", "[main abc1234] fix(auth): refresh token\n 1 file changed"),
+    { type: "message", id: "a4", parentId: "r3", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: final }] } },
+  ].map(row => JSON.stringify(row)).join("\n") + "\n");
+  f.update(s => { Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }); });
+}
+
+test("results gathers every waiting answer with its evidence paths; a long reply is kept whole; recall reads the worker's conversation by entry", { skip, timeout: 18_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [first, second] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  const long = `FINDINGS (answered)\n${"a line of evidence\n".repeat(320)}last line`;
+  writeWork(f, first, long);
+  writeOutcome(f, second, null);
+  await acceptAll(f, parent, [first, second]);
+
+  // The callback names the evidence files, so no lookup is needed before a claim is checked.
+  const [reply, error] = parent.callbacks;
+  assert.match(reply.content, /"truncated":true/);
+  assert.match(reply.content, /"replyPath":"/);
+  assert.match(reply.content, /"report":"\//);
+  assert.match(reply.content, /"transcript":"\//);
+  assert.equal((reply.content.match(/"replyPath"/g) ?? []).length, 1);
+  const payload = JSON.parse(reply.content.slice(reply.content.indexOf("{")));
+  assert.equal(readFileSync(payload.replyPath, "utf8"), long, "the whole answer is on disk beside its report");
+  assert.ok(payload.reply.length <= 4000 && payload.reply.startsWith("FINDINGS (answered)"));
+  assert.ok(existsSync(payload.report) && existsSync(payload.transcript));
+  assert.match(error.content, /"status":"provider_error"/);
+  assert.ok(error.content.includes('"report":"'), "an error result names its report too");
+
+  // One read for every answer still waiting.
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const all = text(["results"]);
+  assert.equal(all.status, 0, all.stderr);
+  assert.match(all.stdout, /^2 answers waiting/);
+  for (const worker of [first, second]) {
+    assert.ok(all.stdout.includes(worker.id.slice(0, 8)), "each worker is listed");
+    assert.ok(all.stdout.includes(`/reports/${worker.id}/`), "with its report path");
+    assert.ok(all.stdout.includes(`/pi/${worker.id}/`), "and its saved conversation");
+  }
+  assert.match(all.stdout, /full reply \S+\.reply\.md \(the text below is its first 4000 characters\)/);
+  assert.match(all.stdout, /   FINDINGS \(answered\)/);
+  assert.match(all.stdout, /provider_error: no reply/);
+  const gathered = parent.agents(["results"]) as { waiting: number; workers: Worker[] };
+  assert.equal(gathered.waiting, 2);
+  const mine = gathered.workers.find(w => w.id === first.id)!;
+  assert.equal(mine.request!.result!.truncated, true);
+  assert.equal(mine.request!.result!.replyPath, payload.replyPath);
+  assert.equal(mine.request!.reportPath, payload.report);
+  assert.equal(mine.request!.transcriptPath, payload.transcript);
+  assert.equal(mine.request!.result!.reply!.length, 4000);
+
+  // recall: what the worker touched, attributed by its own tool calls.
+  const touched = parent.agents(["recall", first.id]) as { mode: string; worker: { id: string }; modified: { files: { path: string; n: number }[] }; read: { files: { path: string; n: number }[] }; commits: { subject: string; hash?: string; n: number }[]; entryCount: number };
+  assert.equal(touched.mode, "touched");
+  assert.equal(touched.worker.id, first.id);
+  assert.deepEqual(touched.modified.files, [{ path: "src/auth.ts", n: 3 }]);
+  assert.deepEqual(touched.read.files, [{ path: "README.md", n: 1 }]);
+  assert.deepEqual(touched.commits, [{ subject: "fix(auth): refresh token", hash: "abc1234", n: 5 }]);
+  const shown = text(["recall", first.id]);
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /Modified \(1\): src\/auth\.ts \(#3\)/);
+  assert.match(shown.stdout, /Commits \(1\): abc1234: fix\(auth\): refresh token \(#5\)/);
+  const page = parent.agents(["recall", first.id, "range", "0", "3"]) as { entries: { n: number; role: string; summary: string }[]; pages: number };
+  assert.deepEqual(page.entries.map(e => [e.n, e.role]), [[0, "user"], [1, "assistant"], [2, "toolResult"], [3, "assistant"]]);
+  assert.match(page.entries[1]!.summary, /^read\(path=README\.md\)/);
+  const expanded = parent.agents(["recall", first.id, "expand", "5", "99"]) as { entries: { n: number; text: string }[]; missing: number[] };
+  assert.match(expanded.entries[0]!.text, /^bash \{"command":"git commit -m/);
+  assert.deepEqual(expanded.missing, [99]);
+  const found = parent.agents(["recall", first.id, "query", "abc1234"]) as { entries: { n: number; score: number }[] };
+  assert.deepEqual(found.entries.map(e => e.n), [6], "the search reads full text, not only the summary");
+  assert.deepEqual((parent.agents(["recall", first.id, "query", "/abc[0-9]+/"]) as { entries: { n: number }[] }).entries.map(e => e.n), [6]);
+  assert.match(text(["recall", first.id, "range", "1"]).stderr, /range <from> <to>/);
+  assert.match(text(["recall", first.id, "query"]).stderr, /query <words/);
+  assert.match(text(["recall", first.id, "bogus"]).stderr, /herdgate agents — control/);
+  assert.equal((text(["status", first.id]).stdout.match(/   report \//g) ?? []).length, 1, "status names the report too");
+
+  // Once handled and retired, an answer leaves the waiting list; -a keeps the record reachable.
+  for (const worker of [first, second]) assert.equal(parent.agents(["retire", worker.id]).changed, true);
+  assert.match(text(["results"]).stdout, /^0 answers waiting/);
+  const kept = text(["results", "-a"]);
+  assert.match(kept.stdout, /^2 answers \(retired workers included\)/);
+  assert.ok(kept.stdout.includes("FINDINGS (answered)"));
+});
+
 // Age the moment Pi accepted each result, as if the quiet period had passed.
 function ageAcceptance(f: ReturnType<typeof fixture>, t: TestContext, workers: Worker[], minutes = 11) {
   const store = registry(f, t);
@@ -1351,7 +1856,7 @@ test("an accepted, idle and unfocused workflow is retired automatically as a gro
   for (const worker of workers) {
     const { dueAt, waiting } = byId()[worker.id]!.request!.autoRetire!;
     assert.equal(waiting, undefined);
-    assert.ok(dueAt! - Date.now() > 9 * 60_000 && dueAt! - Date.now() <= 10 * 60_000, "status counts the quiet period from the last accepted result");
+    assert.ok(dueAt! - Date.now() > 2 * 60_000 && dueAt! - Date.now() <= 3 * 60_000, "status counts the quiet period from the last accepted result");
   }
   parent.wakeEvent(first.paneId);
   assert.ok(!f.calls().some(c => c[1] === "close"), "nothing closes before the quiet period");
@@ -1487,7 +1992,7 @@ test("a sibling's follow-up resets the whole group's quiet period even after a r
   assert.equal(activeRequest(next).autoRetire, undefined, "the new request starts without a schedule");
   const { dueAt, waiting, skipped, stopped } = byId()[first.id]!.request!.autoRetire!;
   assert.equal(waiting, undefined);
-  assert.ok(dueAt! - Date.now() > 9 * 60_000 && dueAt! - Date.now() <= 10 * 60_000, "the sibling's new result restarts the quiet period for the whole group");
+  assert.ok(dueAt! - Date.now() > 2 * 60_000 && dueAt! - Date.now() <= 3 * 60_000, "the sibling's new result restarts the quiet period for the whole group");
   assert.equal(skipped, undefined, "a refused attempt only counts while its deadline stands");
   assert.equal(stopped, undefined);
   // Past the retry backoff of the refused attempt, the old deadline still must not close the pane.
@@ -1515,7 +2020,7 @@ test("a lost sibling neither holds its workflow nor delays the members that rema
   assert.equal(byId()[second.id]!.request!.autoRetire, undefined, "nothing to decide for a lost worker");
   const { dueAt, waiting } = byId()[first.id]!.request!.autoRetire!;
   assert.equal(waiting, undefined, "a lost sibling does not hold the workflow");
-  assert.ok(dueAt! - Date.now() > 9 * 60_000 && dueAt! - Date.now() <= 10 * 60_000, "the remaining member is scheduled by its own result");
+  assert.ok(dueAt! - Date.now() > 2 * 60_000 && dueAt! - Date.now() <= 3 * 60_000, "the remaining member is scheduled by its own result");
   ageAcceptance(f, t, [first]);
   parent.wakeEvent(first.paneId);
   const after = byId();
