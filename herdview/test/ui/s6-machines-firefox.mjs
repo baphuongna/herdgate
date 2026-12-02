@@ -223,7 +223,9 @@ try {
     await openPalette(p);
     const steps = [">", "c", "o", enter];
     for (const key of steps.slice(0, -1)) await p.key(key);
-    assert.deepEqual(await paletteRows(p), ["Configure host connection…"], "action search finds the web connection dialog");
+    // S2c: fuzzy ranking also floats weak matches, and "> " now includes the Views group; the
+    // connection action (a word-start hit) still ranks first and Enter still opens it.
+    assert.equal((await paletteRows(p))[0], "Configure host connection…", "action search puts the web connection dialog first");
     assert.ok(steps.length <= 4, "open the connection dialog in at most four keys");
     await p.key(steps.at(-1));
     pairKeys = steps.length;

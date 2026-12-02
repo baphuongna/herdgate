@@ -8,6 +8,7 @@ export { Row, RowAction, isPathLike, truncateMiddle, type RowProps, type RowStat
 export { SectionHeader, type SectionHeaderProps } from "./SectionHeader.tsx";
 export { StatusPill, type StatusPillProps } from "./StatusPill.tsx";
 export { Segmented, type SegmentedProps, type SegmentOption } from "./Segmented.tsx";
+export { Picker, type PickerProps, type PickerItem, type PickerGroup, type PickerPrefix } from "./Picker.tsx";
 export { Menu, ContextMenu, type MenuProps, type ContextMenuProps } from "./Menu.tsx";
 export { orderMenuItems, type MenuItem, type MenuSeparator, type MenuEntry, type MenuGroup } from "./menu-items.ts";
 export { Dialog, DialogSurface, type DialogProps, type DialogSize } from "./Dialog.tsx";
