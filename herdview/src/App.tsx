@@ -178,7 +178,7 @@ export function App() {
     ...(OPERATOR ? [
       { label: "Reload / sign in again", onSelect: () => location.reload() },
       { label: "Sign out", onSelect: () => logout.current?.requestSubmit() },
-    ] : [{ label: status === "online" ? "Host connection…" : "Connect to host…", icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
+    ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
   ];
 
   const openPane = (key: string) => {

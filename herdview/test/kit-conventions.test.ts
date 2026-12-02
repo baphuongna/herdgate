@@ -83,3 +83,34 @@ test("report: primitive imports outside the kit (does not fail on legacy consume
   const detail = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id} ${n}`).join(", ");
   t.diagnostic(`kit-conventions: ${total} primitive imports outside src/components/kit/ (${detail || "none"})`);
 });
+
+test("every kit recipe's exports are re-exported by the kit barrel", () => {
+  const kitDir = join(srcRoot, "components", "kit");
+  const barrel = readFileSync(join(kitDir, "index.ts"), "utf8");
+  const files = readdirSync(kitDir).filter((name) => /\.(ts|tsx)$/.test(name) && name !== "index.ts");
+  assert.ok(files.length >= 12, `the kit holds its recipes (${files.length} files)`);
+  // A symbol another recipe imports from its sibling file is kit-internal, not a screen API.
+  const internal = new Set<string>();
+  for (const name of files) {
+    const source = readFileSync(join(kitDir, name), "utf8");
+    for (const match of source.matchAll(/import\s+{([^}]*)}\s+from\s+"\.\/[^"]+\.ts"?/g)) {
+      for (const binding of match[1]!.split(",")) {
+        const symbol = binding.trim().replace(/^type\s+/, "").split("\s+as\s+")[0]?.trim();
+        if (symbol) internal.add(symbol);
+      }
+    }
+  }
+  const missing: string[] = [];
+  for (const name of files) {
+    const source = readFileSync(join(kitDir, name), "utf8");
+    const exported = [
+      ...source.matchAll(/export\s+(?:async\s+)?(?:function|const|class)\s+([A-Za-z_$][\w$]*)/g),
+      ...source.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)/g),
+    ].map((match) => match[1]!);
+    for (const symbol of exported) {
+      if (internal.has(symbol)) continue;
+      if (!new RegExp(`\\b${symbol}\\b`).test(barrel)) missing.push(`${name}: ${symbol}`);
+    }
+  }
+  assert.deepEqual(missing, [], "a new recipe reaches screens only through the barrel");
+});

@@ -17,3 +17,5 @@ export { DecisionCard, type DecisionCardProps, type DecisionOption } from "./Dec
 export { Peek, type PeekSide, type PeekAlign } from "./Peek.tsx";
 export { Toaster, useToast, toast, dismissToast, type ToastTone, type Toast, type ToastOptions, type ToastAction } from "./Toaster.tsx";
 export { Empty, ErrorState, Loading, Spinner, type ErrorNext } from "./Feedback.tsx";
+export { StatCard, type StatCardProps, type StatCardAction } from "./StatCard.tsx";
+export { Stepper, type StepperProps, type StepperStep } from "./Stepper.tsx";
