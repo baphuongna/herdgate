@@ -8,6 +8,8 @@ import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mj
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--space]
       [--worktree <branch> [--base <ref>] [--setup "<cmd>"]] [--keep] [--on-error "<policy>"]
+      [--from <worker-id>]     handoff --from: a fresh worker takes over a CLOSED worker's work
+                              (its brief, transcript, report and branch are named in the new brief)
                               Start a workflow; brief: text, @file or - (stdin). --worktree <branch> runs in a
                               checkout of its own; --setup prepares that checkout once (e.g. "npm ci")
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
@@ -61,7 +63,7 @@ export const USAGE = `herdgate agents — control your own subagents from their 
 IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
 
 const option = { type: "boolean" };
-const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true },
+const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true }, from: { type: "string" },
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
@@ -162,7 +164,7 @@ function line(w) {
   const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
     ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
   const request = (w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
-    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "");
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "") + (w.takesOver ? ` · takes over ${short(w.takesOver.id)}` : w.handedOff ? ` · handed off to ${short(w.handedOff.to)}` : "");
   const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
   const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
@@ -243,6 +245,7 @@ const text = (command, result, args) => {
           : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
           : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
           : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
+          : e.kind === "handoff" ? `handed off to ${short(e.to)}`
           : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
           : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
@@ -327,7 +330,7 @@ export async function delegate(command, args, env) {
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
-        onError: values["on-error"], setup: values.setup }));
+        onError: values["on-error"], setup: values.setup, from: values.from }));
       if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }

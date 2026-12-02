@@ -117,6 +117,18 @@ plugin không bao giờ commit. File không đọc được, quá lớn, trùng 
 từ chối **trước khi** mở pane hay gửi gì; checkout không có trên máy này thì từ chối
 và cha mô tả trong brief.
 
+**Bàn giao khi phiên worker phình to:** Pi tự compact giữa chừng làm worker đọc lại
+brief và quên việc dở. Khi `status` cho thấy transcript đã lớn (hoặc worker bị
+compact), đừng `resume`: `retire` kết quả, `close <id> --yes` (hoặc để auto-retire),
+rồi `handoff --from <id> <brief mới>` mở một worker **mới** (phiên Pi mới, context
+sạch) trên việc của worker cũ: nhánh worktree cũ được mở lại đúng chỗ (cache và patch
+theo P12/P13), brief mới có thêm phần "You take over the work of worker …" nêu brief
+gốc, đường dẫn transcript (đọc phần cuối và bản tóm tắt compact, không đọc cả file),
+report, nhánh và patch chưa commit. Bản ghi mới có `takesOver`, bản ghi cũ có
+`handedOff` (`status`/`history` hiện). Từ chối trước khi mở gì nếu worker cũ còn mở,
+còn kết quả chưa `retire`, hoặc cha đưa nhánh khác nhánh cũ. `retire` trên worker đã
+đóng nhưng kết quả đã nhận chỉ ghi `retirement.closed` (không còn pane để đóng).
+
 Cha không polling: kết quả tự về qua inbox khi Pi cha rảnh. Mỗi callback mang `reply` (tối đa 4000 ký
 tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcript` (JSONL của worker), `replyPath`
 (file `.reply.md` đủ chữ khi bị cắt). Sau đó:

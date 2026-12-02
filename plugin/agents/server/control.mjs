@@ -136,6 +136,20 @@ function writeAttachments(cwd, id, files) {
   return `\n\nAttached files (copied into this checkout; open them by these paths relative to your cwd):\n${lines.join("\n")}`;
 }
 
+// The successor's brief: the parent's words, then what it takes over. Paths
+// are local to this machine, like every report the parent reads.
+function takeoverBrief(brief, from) {
+  const lines = [
+    `You take over the work of worker ${from.name} (${from.id}), whose own Pi conversation grew too large to continue in. Do not start its work from scratch.`,
+    `- Its original brief: ${from.brief ? `\n${from.brief}\n` : "not in the record; read the first user message of its transcript."}`,
+    `- Its conversation (read-only; large: read the last entries and any compaction summary, not the whole file): ${from.transcript ?? "no transcript was saved"}`,
+    `- Its report of what it did: ${from.report ?? "none was written"}`,
+    `- Its checkout: ${from.branch ? `branch ${from.branch}` : "the parent's checkout"}${from.patch || from.untracked ? `; uncommitted work it left: ${[from.patch ? `patch ${from.patch}` : "", from.untracked ? `untracked ${from.untracked}` : ""].filter(Boolean).join(", ")}` : "; no uncommitted work saved"}`,
+    "State what you take over and what is still open, then continue within your own scope and acceptance criteria.",
+  ];
+  return `${brief}\n\n${lines.join("\n")}`;
+}
+
 const sequence = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 // `null`: nothing conclusive on disk yet. `transient`: the read raced an append.
 const inconclusive = result => !result || result.transient === true;
@@ -950,6 +964,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       throw new Error("Give --setup as one shell command (max 1000 characters) to prepare the checkout once before the worker starts");
     }
     if (options.setup && !options.branch) throw new Error("--setup prepares a --worktree checkout; give --worktree <branch> too");
+    if (options.from !== undefined && (mode !== "handoff" || typeof options.from !== "string" || !/^[0-9a-f]{4}[0-9a-f-]{0,32}$/.test(options.from))) {
+      throw new Error("Use handoff --from <worker-id> to start a fresh worker on a closed worker's work");
+    }
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
     const cfg = config();
@@ -968,15 +985,27 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     checkHost(snapshot, cfg.maxWorkerPanes, workflows[mode].length);
     const target = workspace(snapshot, selection, options.cwd);
     checkCapacity(snapshot, target.terminal, workflows[mode].length);
+    // A takeover reads the closed worker's record and files only; its pane,
+    // checkout and conversation must be free, and its result already handled.
+    const from = options.from ? takeoverFrom(resolve(options.from).worker, snapshot) : null;
+    const branch = options.branch ?? from?.branch;
+    if (from?.branch && options.branch && options.branch !== from.branch) {
+      throw new Error(`The worker you take over worked on branch ${from.branch}; give that branch, or none to reuse it`);
+    }
     const workflowId = randomUUID();
     const workers = workflows[mode].map(role => {
       const id = randomUUID();
       return { id, workflowId, mode, role, name: `hg-${role}-${id.slice(0, 8)}`, cwd: target.cwd, createdAt: Date.now(),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(options.branch ? { branch: options.branch } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null, log: [] };
+        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null, log: [] };
     });
     const run = async (view, plan) => {
       store.add(workers);
+      const successor = workers[0].id;
+      if (from) {
+        // The predecessor's record names its successor; nothing of it is moved or deleted.
+        await store.control(from.id, (worker, save) => save({ ...worker, handedOff: { to: successor, at: Date.now() }, log: noted(worker, { at: Date.now(), kind: "handoff", to: successor }) }));
+      }
       // Choose one tab for the entire group; never fall back after any prompt.
       const started = [];
       for (const [index, { id }] of workers.entries()) {
@@ -984,11 +1013,30 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         if (placement.target.created !== undefined) placement = { ...placement, target: { workerId: workers[placement.target.created].id } };
         const next = plan[index + 1];
         const peer = next?.target.created === index ? next : undefined;
-        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer, policy, setup: setup && index === 0 ? setup : undefined })));
+        // A takeover reopens the predecessor's checkout where it was (its cached
+        // dependencies and saved work come back with it) instead of adding a second one.
+        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief: from ? takeoverBrief(brief, from) : brief, branch: from?.worktree ? undefined : branch, base: options.base ?? "HEAD", restoreWorktree: from?.worktree ?? undefined, view, placement, peer, policy, setup: setup && index === 0 ? setup : undefined })));
       }
       return { ok: started.every(Boolean), workflowId, ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
-    return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(options.branch || options.space) });
+    return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(branch || options.space) });
+  }
+
+  // What a successor needs from a closed worker to continue its work without
+  // rereading a conversation that grew too large: the original brief if the
+  // record still has it, the transcript and report paths, and the checkout.
+  function takeoverFrom(prior, snapshot) {
+    if (!STOPPED.has(prior.status) || snapshot.panes.some(p => p.terminal_id === prior.terminalId)) {
+      throw new Error(`Close ${prior.id.slice(0, 8)} first: its pane, checkout and conversation must be free before another worker takes over its work`);
+    }
+    if (prior.request && !prior.request.retirement) throw new Error(`Retire ${prior.id.slice(0, 8)}'s result first (retire <id>): a takeover does not carry an unhandled result`);
+    let transcript;
+    try { transcript = savedSession(dirs.state, prior.id); } catch { transcript = null; }
+    const requestId = prior.request?.id ?? prior.lastRequestId ?? null;
+    const report = requestId ? reportFile(dirs.state, prior.id, requestId) : null;
+    return { id: prior.id, name: prior.name, cwd: prior.cwd, branch: prior.worktree?.branch ?? prior.branch ?? null, worktree: prior.worktree ?? null,
+      brief: prior.request?.brief ?? null, transcript, report: report && existsSync(report) ? report : null,
+      patch: prior.worktree?.patch ?? null, untracked: prior.worktree?.untracked ?? null };
   }
 
   // Verified close of one accepted request. `refuse(reason, final, worker)`
@@ -1049,6 +1097,16 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (retirement) throw new Error("Retirement may already have been attempted; inspect the pane, do not retry");
     if (!request.reportPath || !RETIRABLE.has(result?.status) || !Number.isSafeInteger(request.settledSeq)) {
       throw new Error("No verified completion eligible for retire; inspect the report and use explicit dashboard close if appropriate");
+    }
+    // The pane is already gone (closed by the parent, or lost): nothing is left
+    // to protect, so an accepted result is retired on the parent's word alone.
+    const seen = await herdr.snapshot();
+    if (scope) parentPane(seen, selection);
+    if (!seen.panes.some(p => p.terminal_id === worker.terminalId)) {
+      const { worker: current, parentSession: live } = observe(worker, seen, dirs.state);
+      const value = { ...current, request: { ...current.request, retirement: { phase: "closed", by: "parent", reason: "pane_gone", at: Date.now() } } };
+      save(value, { requireReport: true });
+      return { ok: true, changed: false, worker: publicWorker(value, { parentSession: live }) };
     }
     // A deliberate release by the parent, never a reply to lifecycle state.
     const refuse = reason => {

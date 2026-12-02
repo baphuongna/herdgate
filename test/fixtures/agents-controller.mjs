@@ -17,11 +17,11 @@ try {
     });
     const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
       "brief-file": { type: "string" }, worktree: { type: "string" }, base: { type: "string" },
-      space: { type: "boolean" }, yes: { type: "boolean" }, replace: { type: "boolean" }, "on-error": { type: "string" }, setup: { type: "string" }, attach: { type: "string", multiple: true },
+      space: { type: "boolean" }, yes: { type: "boolean" }, replace: { type: "boolean" }, "on-error": { type: "string" }, setup: { type: "string" }, attach: { type: "string", multiple: true }, from: { type: "string" },
     } });
     const [target, ...keys] = positionals;
     const result = command === "start"
-      ? await control.start(target, readBrief(values["brief-file"]), { branch: values.worktree, base: values.base, space: values.space, onError: values["on-error"], setup: values.setup })
+      ? await control.start(target, readBrief(values["brief-file"]), { branch: values.worktree, base: values.base, space: values.space, onError: values["on-error"], setup: values.setup, from: values.from })
       : await control.run(command, target, command === "send" ? readBrief(values["brief-file"]) : keys, { ...values, args: keys });
     console.log(JSON.stringify(result));
     if (result.ok === false) process.exitCode = 1;

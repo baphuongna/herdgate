@@ -30,7 +30,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean } }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -2584,6 +2584,48 @@ test("send --attach copies local files into the worker's checkout under the requ
   const second = activeRequest(again.worker);
   assert.notEqual(second.id, request.id);
   assert.ok(existsSync(join(worker.cwd, ".agents", "attach", request.id, "notes.md")) && existsSync(join(worker.cwd, ".agents", "attach", second.id, "shot.png")));
+});
+
+test("handoff --from starts a fresh worker on a closed worker's work — its brief, transcript, report and branch are named in the new brief and the predecessor is marked handed off; an open worker or an unretired result refuses before anything opens", { skip, timeout: 20_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const parent = testParent(f, t);
+  await parent.start();
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  const refuse = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  const { workers: [old] } = parent.agents(["start", "handoff", "--worktree", "task/carry", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, old, [{ type: "text", text: "HALF DONE" }]);
+  await acceptAll(f, parent, [old]);
+  const next = join(f.dir, "carry-on.txt");
+  writeFileSync(next, "Carry on from here");
+  const opens = () => f.calls().filter(c => c[1] === "split" || c[1] === "prompt" || (c[0] === "worktree" && c[1] === "create")).length;
+  const before = opens();
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--brief-file", next]), new RegExp(`Close ${old.id.slice(0, 8)} first: its pane, checkout and conversation must be free`));
+  assert.match(refuse(["start", "advisor", "--from", old.id, "--brief-file", next]), /Use handoff --from <worker-id>/);
+  assert.match(refuse(["start", "handoff", "--from", "beef", "--brief-file", next]), /Unknown worker ID/);
+  parent.agents(["close", old.id, "--yes"]);
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--brief-file", next]), new RegExp(`Retire ${old.id.slice(0, 8)}'s result first`));
+  assert.equal(opens(), before, "every refusal came before any pane, prompt or checkout");
+  // The pane is already closed, so retire only records that the parent handled the result.
+  const retired = parent.agents(["retire", old.id]) as { ok: boolean; worker: Worker };
+  assert.equal(retired.ok, true);
+  assert.equal(activeRequest(retired.worker).retirement?.phase, "closed");
+  const { workers: [fresh] } = parent.agents(["start", "handoff", "--from", old.id, "--brief-file", next]) as { workers: Worker[] };
+  assert.equal(fresh.takesOver?.id, old.id);
+  assert.equal(fresh.branch, "task/carry", "the predecessor's branch is reused");
+  assert.equal(fresh.cwd, old.cwd, "the same checkout, reopened from its branch");
+  const request = registry(f, t).get(old.id).worker.request?.id ?? registry(f, t).get(old.id).worker.lastRequestId!;
+  assert.ok(request, "the retired request is still named by the record");
+  const prompt = f.calls().find(c => c[1] === "prompt" && c[2] === fresh.name)![3];
+  assert.match(prompt, new RegExp(`Carry on from here\n\nYou take over the work of worker ${old.name} \\(${old.id}\\), whose own Pi conversation grew too large to continue in\\. Do not start its work from scratch\\.\n- Its original brief: [\\s\\S]*`));
+  assert.match(prompt, new RegExp(`- Its conversation \\(read-only; large: read the last entries and any compaction summary, not the whole file\\): \\S+/fixture_${old.id}\\.jsonl\n- Its report of what it did: \\S+/reports/${old.id}/${request}\\.json\n- Its checkout: branch task/carry; no uncommitted work saved\nState what you take over and what is still open, then continue within your own scope and acceptance criteria\\.$`));
+  const prior = registry(f, t).get(old.id).worker;
+  assert.equal(prior.handedOff?.to, fresh.id);
+  assert.equal(fresh.takesOver?.name, old.name);
+  assert.match(text(["status", fresh.id]), new RegExp(` · takes over ${old.id.slice(0, 8)}`));
+  assert.match(text(["status", old.id]), new RegExp(` · handed off to ${fresh.id.slice(0, 8)}`));
+  assert.match(text(["history", old.id]), new RegExp(`handed off to ${fresh.id.slice(0, 8)}`));
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--worktree", "elsewhere", "--brief-file", next]), /worked on branch task\/carry; give that branch, or none to reuse it/);
 });
 
 test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: 18_000 }, async t => {
