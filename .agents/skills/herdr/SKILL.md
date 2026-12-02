@@ -50,6 +50,20 @@ ID là tiền tố duy nhất từ 4 ký tự. Không dõi worker bằng tay: ca
 - Khi được yêu cầu chạy **native không qua Agents**: xác minh cwd tuyệt đối trên máy đích, chọn bố trí bằng `pane layout`, `pane split --current --direction right --cwd <path> --no-focus` (local), lấy pane ID rồi `agent start <name> --kind pi --pane <id> --timeout 30000`. `--timeout` đó chỉ chờ sẵn sàng khi start. Kiểm `agent get <id>` xác nhận đúng Pi và rảnh rồi mới `agent prompt <id> <brief>` một lần, không `--wait`. `pane run` dành cho shell thường, không thay `agent start`/`agent prompt`. Không dùng `--continue`/`--resume` cho worker mới; chỉ khi được yêu cầu khôi phục, dùng `--session <id|path>` đã xác minh. Fallback native không có inbox của Agents; báo giới hạn, đừng đợi/poll.
 - Truyền argv riêng, không `eval`; PowerShell dùng `& $H`, với `$H` là binary đã xác minh. Với Git Bash và CLI native Windows, chỉ khi cần tránh đổi path, đặt `MSYS2_ARG_CONV_EXCL='*'` cho lời gọi đó và dùng path native; nếu shell không giữ nguyên brief nhiều dòng thì dừng. Không sửa cấu hình toàn cục.
 
-### Tài nguyên đi kèm cho Pi native
+### Một lệnh thay cho đọc/poll tay
 
-Nếu có Python 3.11+, [`herdr_pi.py`](herdr_pi.py) và [`profiles.example.toml`](profiles.example.toml) nằm cạnh skill. `profile list/show --file <catalog>` trả model/thinking, không mang credential; `new-request` + `observe … --expect-session <id>` chỉ để đối chiếu thủ công request có marker trong đúng session Pi. Không dùng các helper này với worker Agents. Spawn/receipt/wake thử nghiệm của checkout không phải API Agents và không thuộc bộ skill cài toàn cục.
+Đo trên 276 phiên Pi (từ 2026-11-20): phần lớn lệnh `herdr` tay là parse JSON (`pane list`/`tab list`/`api schema` qua python/jq), vòng `send-text → send-keys → read → sleep → read` để chạy một lệnh trên pane shell (máy khác), và `pane read` lặp lại kèm `sleep` để đợi agent. Không tự dựng lại những vòng đó; dùng một trong hai cách:
+
+- Herdr native: `agent wait <target> --timeout <ms> [--until …]` rồi `agent read <target> --source recent-unwrapped --lines N`; với pane shell dùng `pane run <pane> "<cmd>"` → `pane wait-output <pane> --regex … --timeout <ms>` → `pane read`. `pane wait-output` đã trả snapshot khớp nên không cần đọc lại.
+- Nếu có Python 3.11+, [`herdr_pi.py`](herdr_pi.py) làm trọn vòng trong một lệnh (text mặc định, `--json` cho bản ghi; `--machine <label>` cho máy SSH; exit `0` đạt, `1` lệnh trong pane thất bại, `2` từ chối/không xác minh, `3` hết hạn/pane đóng):
+
+  ```text
+  herdr_pi.py panes [--workspace W] [--agent pi] [--status idle] [--session <tiền tố>] [--cwd <path>]   # một dòng/pane: tab, agent, trạng thái, session-8, cwd, nhãn tab
+  herdr_pi.py schema <method> | schema --list [tiền tố]       # tham số của một method socket API, không parse cả schema
+  herdr_pi.py wait <agent|pane> [--until …] [--timeout 90] [--lines 40]   # đợi một lần có hạn, in trạng thái + dòng gần nhất
+  herdr_pi.py run <pane-shell> "<cmd>" [--shell sh|powershell] [--timeout 60] [--lines 80]   # chạy xong in output + `hg-run: exit=<mã>`
+  ```
+
+  `run` chỉ gõ vào pane **không có agent** (pane có agent bị từ chối — dùng `agent prompt`), bọc lệnh bằng marker để lấy đúng exit code; lệnh làm pane đóng (`exit`) trả `pane_closed`. `wait` không lặp lại: hết hạn thì in `reached=no` và trạng thái hiện tại để quyết định. Không dùng `sleep` + `read` để đợi.
+
+`profile list/show --file <catalog>` trả model/thinking, không mang credential; `new-request` + `observe … --expect-session <id>` chỉ để đối chiếu thủ công request có marker trong đúng session Pi. Không dùng `run`/`wait` với worker Agents (đã có callback, `results`, `read`). Spawn/receipt/wake thử nghiệm của checkout không phải API Agents và không thuộc bộ skill cài toàn cục.

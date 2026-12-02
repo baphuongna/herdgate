@@ -193,6 +193,22 @@ Quyết định (sau đào sâu):
 - **Không vendor/bundle** vào Herdgate: peer dep `typebox`, ghì Pi 0.85.1 trong lock, là vấn đề toàn
   cục của Pi chứ không phải của Agents; hook trước_compact viết lại là việc không nhẹ.
 
+## H. Hành vi của agent khi thao tác Herdr (đo trên phiên Pi thật, 2026-12-02)
+
+Nguồn: 276 file phiên Pi từ 2026-11-20 (cha + worker, 114.800 entry) → 1.383 lệnh bash có gọi `herdr`; script quét chỉ đọc `/tmp/hg-behavior/scan.mjs` (tách lệnh theo `&& ; |`, bỏ test runner, đếm chuỗi chuyển tiếp và bọc `python/jq/sleep/loop`). Con số là lượt gọi, không phải số phiên; nhiều lượt tập trung vào 2–3 phiên chạy máy Windows qua SSH.
+
+| Việc agent tự làm tay | Số đo | Hình thức | Thay bằng |
+|---|---|---|---|
+| Chạy một lệnh trên pane shell máy khác | ~200 chuyển tiếp `send-text → send-keys → read → read → send-text`, `sleep` trong ~150 lệnh, `sed` bỏ ANSI, `grep -i error` | 4–6 lệnh cho 1 lệnh từ xa, không có exit code | `herdr_pi.py run <pane> "<cmd>"` (bọc marker → `pane run` → `pane wait-output` → in output + exit); Herdr native tương đương: `pane run` + `pane wait-output` (đã trả snapshot khớp) |
+| Đợi agent xong | 35 lần `pane read` lặp lại trên cùng pane, có lệnh `sleep 275`; `agent wait` không `--timeout` treo tool 14 phút | poll bằng read | `herdr_pi.py wait <target> --timeout 90` (một lần có hạn, in trạng thái + dòng gần nhất); native `agent wait --timeout` |
+| Tra pane/tab/agent/session | `pane list`/`tab list` → `python3 -c` ~50 lần, `api schema --json` → python/jq ~32, `api snapshot` → python ~26 | parse JSON lồng mỗi lần | `herdr_pi.py panes` (một dòng/pane, lọc theo workspace/agent/status/session/cwd), `herdr_pi.py schema <method>` / `--list` |
+| Gọi API theo lô | 58 chuyển tiếp `--session default remote-api-bridge` (lệnh ẩn) | `printf json` \| `herdr` | để nguyên; đề xuất Herdr công khai `api call <method> <params>` |
+| Dõi worker Agents | `agents status → read` 9, `read → read` 16 | poll | đã thay bằng callback + `results`/`recall`; skill cấm poll |
+
+Đã làm: 4 lệnh helper trong skill `herdr` (`panes`, `schema`, `wait`, `run`) với test dùng binary `herdr` giả (7/7) và smoke trên Herdr 0.9.5 bằng tab tạm `--no-focus`; sửa `PANE` regex (ID Herdr dạng `wR:p1V` trước đây bị `observe --pane` từ chối); lỗi Herdr in ra **stderr** dạng JSON `{error:{code}}` → helper báo `herdr_<code>` (ví dụ `herdr_pane_not_found`).
+
+Đề xuất cho Herdr (Rust, repo my-herdr), chưa làm: (1) `pane list --format lines` hoặc `--columns` để không phải parse; (2) `pane run --wait <regex> --timeout --read-lines N` trả output + exit trong một lệnh; (3) `agent wait --then-read N` mặc định có hạn; (4) công khai `api call <method> <params-json>` và `api schema --method <m>` thay cho `remote-api-bridge` ẩn; (5) in lỗi ra stdout kèm stderr khi stdout là pipe (hoặc ghi rõ trong `--skill`).
+
 ## Đã áp dụng (ngày 2026-11-28)
 
 - `plugin/agents/server/control.mjs`: `REPLY_CONTRACT` (dòng đầu phân loại, claim `verified`/`unverified`, phần chưa kiểm); RCA và critic nhận câu hỏi riêng; handoff khai phạm vi ghi.
