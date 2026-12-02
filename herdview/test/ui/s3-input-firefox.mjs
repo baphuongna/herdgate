@@ -76,7 +76,9 @@ const press = (p, label) => p.eval((name, bar) => {
   if (button.disabled) throw new Error(`key ${name} is disabled`);
   button.click();
 }, label, BAR);
-const barLabels = (p) => p.eval((bar) => [...document.querySelectorAll(`${bar} button`)]
+// Only rendered keys count: S4 keeps a second, hidden copy of the row inside the short-frame overflow
+// panel (`<details>`), which is not part of the row until that frame opens it.
+const barLabels = (p) => p.eval((bar) => [...document.querySelectorAll(`${bar} button`)].filter((b) => b.getClientRects().length > 0)
   .map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()).filter((name) => name !== "Edit key bar"), BAR);
 const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const draftValue = (p) => p.eval((field) => document.querySelector(field)?.value ?? "", FIELD);

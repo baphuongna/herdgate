@@ -142,6 +142,9 @@ try {
     assert.ok(names.every((name) => !/waiting|working|idle/.test(name)), `the words are localized through t(): ${JSON.stringify(names)}`);
 
     step("open row");
+    // Counted from here: the Workbench's live mirror reads paced `pane.read` snapshots while a TUI
+    // pane is on screen, so a read that was due when this view opened can still land after it.
+    const readsBefore = tui.rpcCalls.filter(({ method }) => method === "pane.read").length;
     await expandRow(page, "hc same");
     await page.until(() => document.querySelectorAll(".hv-s4-detail").length === 1, "the row opened", 4000);
     const detail = await page.eval(() => ({
@@ -158,7 +161,7 @@ try {
     assert.ok(detail.buttons.some((label) => label === "Mark handled: hc same"), `a Handled action: ${JSON.stringify(detail.buttons)}`);
     assert.equal(detail.chips, 0, "a read connection offers no reply chips");
     // Opening a row reads nothing new: pane.read is the Workbench's call, not this view's.
-    assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.read").length, 0, "no pane.read from opening a row");
+    assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.read").length, readsBefore, "no pane.read from opening a row");
     await expandRow(page, "hc same");
 
     step("zero explanations");
@@ -307,6 +310,12 @@ try {
     // A row whose turn is past its receipt shows the unread dot; marking unread lowers the label again.
     hcState.get("same").turn = 5;
     await page.eval(() => window.localStorage.clear());
+    // Clearing storage also drops the settled-device prefs the harness seeds; without them the Setup
+    // guide opens after the next hello and its modal swallows the shortcut below.
+    await page.eval(() => {
+      localStorage.setItem("herdview.pref.s8.guideDone", "true");
+      localStorage.setItem("herdview.pref.s8.tipsDone", "true");
+    });
     await page.navigate(`http://127.0.0.1:${bridge.server.address().port}/`);
     await page.until(() => !!document.querySelector("button"), "app ready again", 12_000);
     await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
