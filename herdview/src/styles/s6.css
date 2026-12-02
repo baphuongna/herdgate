@@ -348,8 +348,24 @@
 }
 
 @media (max-width: 559.98px) {
+  /* One snap row, not a 380 px stack: the roster stays above the fold; the next card peeks in. */
   .hv-s6-cards {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(var(--hv-statcard-min, 10.5rem), 62%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-bottom: var(--hv-space-3xs);
+  }
+  .hv-s6-cards > * {
+    scroll-snap-align: start;
+  }
+  .hv-s6-cards .hv-statcard__action {
+    white-space: normal;
+    height: auto;
+    min-height: var(--hv-kit-touch);
+    text-align: left;
   }
   .hv-s6 .hv-s6-table {
     display: none;

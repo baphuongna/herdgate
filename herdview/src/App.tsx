@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, FolderTree, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon } from "lucide-react";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, FolderTree, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon, Server } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -155,6 +155,8 @@ export function App() {
   const viewItems = [
     { value: "workspaces", label: "Workbench", icon: <TerminalIcon size={14} aria-hidden="true" /> },
     { value: "agents", label: "Agents", icon: <Bot size={14} aria-hidden="true" /> },
+    // §5.3: Machines sits with the other views (key 3 already went there); on phones that puts it one ⋯ tap away.
+    { value: "machines", label: t("machinesTitle"), icon: <Server size={14} aria-hidden="true" /> },
     { value: "catalog", label: "Catalog", icon: <BookOpen size={14} aria-hidden="true" /> },
   ] satisfies { value: AppView; label: string; icon: ReactNode }[];
   const availableViews = OPERATOR ? viewItems.filter((item) => item.value !== "catalog") : viewItems;

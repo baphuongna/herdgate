@@ -65,7 +65,7 @@ test("C1: the Pro directories are ignored by the herdview/.gitignore that names 
   assert.deepEqual(pro.filter((line) => !line.startsWith("vendor/confluence/code/")), [], "no pattern is prefixed with herdview/");
   const sample = pro.filter((line) => line.endsWith("/")).map((line) => line + "index.tsx").slice(0, 5);
   const git = spawnSync("git", ["check-ignore", "--no-index", ...sample.map((path) => `herdview/${path}`)], { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8" });
-  if (git.error?.code === "ENOENT") return; // no git here: the text check above still ran
+  if (git.error && "code" in git.error && git.error.code === "ENOENT") return; // no git here: the text check above still ran
   const ignored = git.stdout.trim().split("\n").filter(Boolean);
   assert.equal(git.status, 0, `git check-ignore failed: ${git.stderr.trim()}`);
   assert.equal(ignored.length, sample.length, `git ignores ${ignored.length}/${sample.length} sample Pro paths`);
