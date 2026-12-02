@@ -97,7 +97,7 @@ try {
 
   /* ---------- Desktop 1440×900: the guide opens itself once after the first hello ---------- */
 
-  const page = await browser.page(`${origin}/?w=s3e-a`, { width: 1440, height: 900 });
+  const page = await browser.page(`${origin}/?w=s3e-a`, { width: 1440, height: 900 }, { firstRun: true });
   await page.until((sel) => !!document.querySelector(sel), "the guide opens itself after hello", 8000, GUIDE);
   const structure = await guideStructure(page);
   assert.equal(structure.openDialogs, 1, "the auto-opened guide is the one dialog");
@@ -210,7 +210,7 @@ try {
 
   /* ---------- Phone 390×740: all three surfaces are the Sheet recipe at 70dvh ---------- */
 
-  const phone = await browser.page(`${origin}/?w=s3e-b`, { width: 390, height: 740 });
+  const phone = await browser.page(`${origin}/?w=s3e-b`, { width: 390, height: 740 }, { firstRun: true });
   await phone.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("herdview.pref.")) localStorage.removeItem(key); });
   await phone.navigate(`${origin}/?w=s3e-b`);
   await phone.until((sel) => !!document.querySelector(sel), "the guide opens itself on the phone", 8000, GUIDE);

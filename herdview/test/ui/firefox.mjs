@@ -71,7 +71,18 @@ export async function firefox() {
     });
     const { capabilities } = await command("session.new", { capabilities: {} });
     await command("session.subscribe", { events: ["log.entryAdded"] });
-    const page = async (url, size = { width: 1440, height: 900 }) => {
+    // S3e: a new device opens the Setup guide itself after the first hello. Every suite but the
+    // first-run one measures a settled device, so the two prefs are seeded after a first load of
+    // the app origin and the page is loaded again (a BiDi preload script also runs in the bridge's
+    // sandboxed frames and surfaces as a page error). `firstRun: true` opts out — guide-firefox
+    // measures the hand-over itself.
+    const FIRST_RUN_PREFS = () => {
+      try {
+        localStorage.setItem("herdview.pref.s8.guideDone", "true");
+        localStorage.setItem("herdview.pref.s8.tipsDone", "true");
+      } catch {}
+    };
+    const page = async (url, size = { width: 1440, height: 900 }, { firstRun = false } = {}) => {
       const { context } = await command("browsingContext.create", { type: "tab" });
       const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: 1 });
       const navigate = (url) => command("browsingContext.navigate", { context, url, wait: "complete" });
@@ -105,7 +116,10 @@ export async function firefox() {
       }, text, selector);
       await viewport(size);
       await navigate(url);
-      /** A real pointer drag of the mouse across the viewport, in viewport coordinates. */
+      if (!firstRun) {
+        await evalFn(FIRST_RUN_PREFS);
+        await navigate(url);
+      }
       const pointer = (actions, type = "mouse") => command("input.performActions", { context, actions: [{ type: "pointer", id: `hv-${type}`, parameters: { pointerType: type }, actions }] });
       const point = (x, y, duration) => ({ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration });
       const drag = async (from, to, { steps = 10, held, type = "mouse" } = {}) => {
