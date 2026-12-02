@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, FolderTree, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon } from "lucide-react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon, Server } from "lucide-react";
+import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
@@ -19,16 +19,29 @@ import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
 import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
 import { MachinesView } from "@/components/MachinesView";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
+import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
+import { TipsPanel } from "@/components/TipsPanel";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { WorkspaceTree } from "@/components/WorkspaceTree";
 import { StatusBar } from "@/components/workbench-ops/StatusBar";
-import { backendOnline } from "@/components/workbench/availability";
+import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { toast, Toaster } from "@/components/kit";
+import { AwaySummary } from "@/components/feedback/AwaySummary";
+import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
+import { notifyError, setToastSink } from "./lib/client/notify.ts";
+import { useAwaySummary } from "./lib/client/use-away-summary.ts";
+import { expiryView, parseExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
+import "@/styles/kit.css";
+import "@/styles/s3c.css";
+import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref } from "@/lib/client/prefs";
+import { TIPS_KEY } from "@/lib/client/back-layers";
+import { useT } from "./lib/i18n.ts";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
@@ -36,12 +49,6 @@ const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = "(width < 768px)";
-
-function transportTone(status: ReturnType<typeof useSession>["status"]): BadgeTone {
-  if (status === "online") return "success";
-  if (status === "connecting" || status === "reconnecting") return "info";
-  return "neutral";
-}
 
 export function App() {
   const state = useSession();
@@ -61,7 +68,12 @@ export function App() {
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [newTermOpen, setNewTermOpen] = useState(false);
+  const [newTermKind, setNewTermKind] = useState<NewKind | undefined>(undefined);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  // S3e (§8.10): the guide opens itself once per device after the first hello; ⋯ reopens it, and
+  // Done (not Skip) hands over to the Tips panel the first time too.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [palette, setPalette] = useState<PaletteMode | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -82,6 +94,33 @@ export function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  // S3c: one toast sink for the whole app — every reporter pushes through notify.ts.
+  useEffect(() => {
+    setToastSink((next) => { toast(next); });
+    return () => setToastSink(null);
+  }, []);
+
+  // S3c: a drop or a re-dial is the one connection change every surface hears out loud; the
+  // 10 s dedupe in notify.ts keeps a flapping line from becoming a toast each way.
+  const lastStatus = useRef(state.status);
+  useEffect(() => {
+    const prev = lastStatus.current;
+    lastStatus.current = state.status;
+    if (state.status === prev) return;
+    if (state.status === "reconnecting") notifyError(null, { what: "notify.reconnecting" });
+    else if (state.status === "offline") notifyError(null, { what: "notify.offline" });
+  }, [state.status]);
+
+  // S3e (§8.10): the first hello on a device that has not seen the guide opens it — once per load,
+  // never again on a reconnect. Only Done/Skip write the pref, so closing it any other way brings
+  // it back on the next load (a closed guide is not a seen guide).
+  const helloSeen = useRef(false);
+  useEffect(() => {
+    if (state.hello === null || helloSeen.current) return;
+    helloSeen.current = true;
+    if (guidePending()) setGuideOpen(true);
+  }, [state.hello]);
 
   useEffect(() => {
     const el = root.current;
@@ -146,19 +185,58 @@ export function App() {
   }, [palette, toggleExplorer]);
 
   const { hello, status, terminals, selected, metaByKey } = state;
+  const { t } = useT();
   const primary = terminals.find((t) => t.key === selected) ?? terminals[0];
   const backendName = primary?.backend === "hc" ? "herdr-core" : "Herdr TUI";
-  const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : "Choose pane";
-  const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? primary.workspaceId ?? backendName);
+  const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : t("nav.choosePane");
+  const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? backendName);
   const { machines, inventory } = state;
   const roster = useMemo(() => buildRoster({ terminals, machines, inventory }), [terminals, machines, inventory]);
   const needsYou = roster.waitingKeys.size;
+
+  // S3c: the away summary — edges collected while the tab was hidden (use-away-summary.ts owns
+  // the wiring; the lines come from away-summary.ts). Shown only when returning after > 5 min.
+  const away = useAwaySummary({
+    snapshotAt: state.snapshotAt,
+    inventory: state.inventory,
+    terminals,
+    metaByKey,
+    notices: state.notices,
+  });
+
+  // S3c (operator): the cookie is HttpOnly, so the page asks the endpoint for the one number it
+  // needs — once after hello, every 60 s, and whenever the tab returns (a hidden page ages).
+  const [sessionPoll, setSessionPoll] = useState<{ at: number; expiresAt: number | null } | null>(null);
+  useEffect(() => {
+    if (!OPERATOR || hello === null || status !== "online") return;
+    let stopped = false;
+    const poll = () => {
+      fetch("/__operator/session")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload: unknown) => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: parseExpiry(payload) }); })
+        .catch(() => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: null }); });
+    };
+    poll();
+    const every = window.setInterval(poll, SESSION_POLL_MS);
+    const onVisibility = () => poll();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      window.clearInterval(every);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hello, status]);
+  const expiry = OPERATOR && sessionPoll !== null && status === "online"
+    ? expiryView(sessionPoll.at, sessionPoll.expiresAt)
+    : { phase: "off" as const, minutes: 0 };
   // Waiting panes are driven by the current snapshot in Agents, not retained as historical toasts.
   const notices = state.notices.filter((n) => !n.terminalKey);
   const canCreate = session.canAct && (backendOnline(state, "hc") || backendOnline(state, "tui"));
   const viewItems = [
     { value: "workspaces", label: "Workbench", icon: <TerminalIcon size={14} aria-hidden="true" /> },
     { value: "agents", label: "Agents", icon: <Bot size={14} aria-hidden="true" /> },
+    // §5.3: Machines sits with the other views (key 3 already went there); on phones that puts it one ⋯ tap away.
+    { value: "machines", label: t("machinesTitle"), icon: <Server size={14} aria-hidden="true" /> },
     { value: "catalog", label: "Catalog", icon: <BookOpen size={14} aria-hidden="true" /> },
   ] satisfies { value: AppView; label: string; icon: ReactNode }[];
   const availableViews = OPERATOR ? viewItems.filter((item) => item.value !== "catalog") : viewItems;
@@ -167,7 +245,18 @@ export function App() {
     more.current?.focus({ preventScroll: true });
     fn();
   };
-  const openNew = () => setNewTermOpen(true);
+  // S2e: every door opens the one "New…" dialog on the kind its context asks for (defaultKind).
+  const openNew = () => {
+    const focused = terminals.find((item) => item.key === selected && item.backend === "tui");
+    setNewTermKind(defaultKind({
+      view: view === "workspaces" ? "workbench" : view,
+      spaces: state.workspaces.length,
+      canSplit: !!focused && session.canAct && state.inventory.tui === "current"
+        && opAvailable(state, "pane.split", session.canAct, "tui") === "ok",
+      hcOnline: backendOnline(state, "hc"),
+    }));
+    setNewTermOpen(true);
+  };
   const menu: DropdownMenuItem[] = [
     ...(compact ? availableViews.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
     {
@@ -178,11 +267,13 @@ export function App() {
     ...(canCreate ? [{ label: "New terminal or workspace…", icon: <Plus size={15} />, onSelect: fromMenu(openNew) }] : []),
     ...(compact ? [{ label: "Command palette…", icon: <Search size={15} />, onSelect: fromMenu(() => setPalette("commands")) }] : []),
     { label: "Refresh backends", icon: <RefreshCw size={15} />, disabled: status !== "online", onSelect: () => void session.refresh() },
+    { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
+    { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
     { label: "Diagnostics…", icon: <Activity size={15} />, onSelect: fromMenu(() => setDiagnosticsOpen(true)) },
     ...(OPERATOR ? [
       { label: "Reload / sign in again", onSelect: () => location.reload() },
       { label: "Sign out", onSelect: () => logout.current?.requestSubmit() },
-    ] : [{ label: status === "online" ? "Host connection…" : "Connect to host…", icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
+    ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
   ];
 
   const openPane = (key: string) => {
@@ -202,7 +293,7 @@ export function App() {
               type="button"
               className="hv-pane-picker"
               aria-haspopup="dialog"
-              aria-label={`Switch pane · ${primaryTitle}`}
+              aria-label={t("nav.switchPane", { pane: primaryTitle })}
               title={primaryTitle}
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });
@@ -237,24 +328,20 @@ export function App() {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {(!compact || status !== "online" || hello?.scope === "read") && (
-            <Badge size="sm" tone={transportTone(status)} dot={status !== "online" || !compact}>
-              {status === "online" && compact ? "Read only" : status}
-            </Badge>
-          )}
-          {!compact && hello && (
-            <span className="hidden items-center gap-1.5 lg:inline-flex">
-              <Badge size="sm" tone={hello.scope === "act" ? "success" : "neutral"}>{hello.scope === "read" ? "Read only" : "Interactive"}</Badge>
-              {hello.backends.map((backend) => (
-                <Badge key={backend.backend} size="sm" tone={backend.online ? "success" : "neutral"} dot>
-                  {backend.backend}{backend.online ? "" : " offline"}
-                </Badge>
-              ))}
-            </span>
-          )}
-          {status === "online" && needsYou > 0 && view !== "agents" && (
-            <button type="button" className="hv-header-action" onClick={() => { focusView.current = true; setView("agents"); }}>
-              <Badge tone="warning">Needs you · {needsYou}</Badge>
+          {needsYou > 0 && (
+            <button
+              type="button"
+              className="hv-header-pill"
+              aria-label={t("nav.needsYou", { n: needsYou })}
+              title={t("nav.needsYou", { n: needsYou })}
+              onClick={() => {
+                if (view === "agents") workbench.current?.focus({ preventScroll: true });
+                else { focusView.current = true; setView("agents"); }
+              }}
+            >
+              <span className="hv-header-pill__dot" aria-hidden="true" />
+              <span className="hv-header-pill__text">{t("nav.needsYouLabel")} </span>
+              <span className="hv-header-pill__count">{needsYou}</span>
             </button>
           )}
           {notices.length > 0 && (
@@ -283,10 +370,14 @@ export function App() {
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
           ))}
           <BackLayers />
+          <span id="hv-landscape-pane-actions" />
+          <span id="hv-landscape-session" />
+          <span id="hv-landscape-status" />
           <DropdownMenu
             align="end"
             aria-label="Herdview menu"
             items={menu}
+            menuClassName="hv-menu"
             trigger={({ triggerProps }) => (
               <button {...triggerProps} ref={more} type="button" className="hv-header-action" aria-label="Herdview menu">
                 <MoreHorizontal size={19} aria-hidden="true" />
@@ -318,6 +409,14 @@ export function App() {
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
           }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
         </Suspense>
+        {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
+        {expiry.phase !== "off" && (
+          <ExpiryBanner
+            view={expiry}
+            onExtend={() => { location.assign("/__operator/login"); }}
+            onLogout={() => { logout.current?.requestSubmit(); }}
+          />
+        )}
       </main>
       <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>
 
@@ -354,8 +453,37 @@ export function App() {
         onToggleExplorer={toggleExplorer}
       />
       {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
-      <NewTerminalDialog open={newTermOpen} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
+      <NewTerminalDialog open={newTermOpen} kind={newTermKind} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
       <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (guide Done, ⋯). */}
+      <SetupGuideDialog
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
+        onPairDevice={OPERATOR ? undefined : () => setConnectionOpen(true)}
+        onView={(next) => setView(next)}
+        onFinished={() => { if (!getPref(TIPS_KEY, false)) setTipsOpen(true); }}
+      />
+      <TipsPanel
+        open={tipsOpen}
+        onOpenChange={setTipsOpen}
+        onOpenPalette={(mode) => setPalette(mode)}
+        onView={(next) => setView(next)}
+      />
+      {/* S3c: the away summary — one card on return, Escape/×/12 s all close it, "Open Agents" acts. */}
+      {away.summary !== null && (
+        <AwaySummary
+          summary={away.summary}
+          onClose={away.dismiss}
+          onHold={away.hold}
+          onOpenAgents={() => {
+            away.dismiss();
+            if (view === "agents") workbench.current?.focus({ preventScroll: true });
+            else { focusView.current = true; setView("agents"); }
+          }}
+        />
+      )}
+      {/* S3c: the one toast stack for the whole app (kit recipe 11, §8.8). */}
+      <Toaster testId="s3c-toaster" />
     </div>
   );
 }

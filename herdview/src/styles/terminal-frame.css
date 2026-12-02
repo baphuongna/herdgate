@@ -1,0 +1,112 @@
+/*
+ * The terminal frame keeps the build the user signed off (107a08fe plus the 02/12 focus lease): its pane
+ * header, reading toolbar, composer, key bars and split frames come from that tree unchanged, and the
+ * redesign (re-applied 02/12/2026 on hv/redesign-apply) is scoped everywhere else. Nothing here edits a
+ * terminal component; the scope is the workbench's terminal panel (`#hv-terminal`, the ResizablePanel id in
+ * App.tsx), whose id outranks the shell's class rules whatever the stylesheet order.
+ *
+ * Two kinds of rule:
+ *  - the frame's own values (12-01 sheet, or the utility the 12-01 markup carries on that element), re-stated
+ *    under the id so they beat the shell's later class rules of the same names (fixed 40/44 px bands, a
+ *    one-line composer, key bars drawn through ::before, a global `*` scrollbar policy);
+ *  - zero-specificity neutralisers of the shell's `*` policy inside the frame only (the shell's chat dock and
+ *    sheet, which live in the same panel, are excluded), which lose to every class rule in the bundle.
+ *
+ * Parity is measured, not assumed: `node test/ui/frame-diff-firefox.mjs <signed-off dist> <dist> [W H pointer]`
+ * diffs the computed style of every frame element between two builds (02/12/2026, against the signed-off
+ * dist: no frame property differs at 390×740 coarse/fine, 640×360, 844×390, 1440×900 fine, 768×1024 coarse or
+ * 1024×768 coarse/fine — the font-family string only differs in its quoting and the "Inter" token the frame
+ * does not use (see typography below), --aui-overlay and transform-origin are the shell's; at 1024×768 the xterm rows take a smaller fitted
+ * size because the shell's bottom band is taller there, which is the fit doing its job on less height, not a
+ * frame style).
+ */
+
+/* The frame's own rules, as they were: its one scrollbar rule (the shell replaced it with the global `*`
+   policy neutralised below) … */
+#hv-terminal .xterm .xterm-viewport,
+#hv-terminal .hv-term-scroll { scrollbar-width: thin; scrollbar-color: var(--aui-border-strong) transparent; }
+#hv-terminal .hv-keybar { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 auto; }
+#hv-terminal .hv-keybar__row {
+  display: flex; align-items: stretch; gap: 4px; min-width: auto; height: auto; position: static;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 2px;
+}
+#hv-terminal .hv-keybar__row > * { flex: 0 0 auto; }
+#hv-terminal .hv-key,
+#hv-terminal .hv-keybar__row .hv-key {
+  position: static; isolation: auto;
+  min-width: 2.25rem; height: 1.9rem; padding: 0 0.5rem;
+  border: 1px solid var(--aui-border); border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface); color: var(--aui-fg);
+  font: inherit; font-size: 0.78rem; line-height: 1; touch-action: none; user-select: none;
+}
+#hv-terminal .hv-keybar__row .hv-key::before { content: none; }
+#hv-terminal .hv-key:active { background: var(--aui-surface-2, var(--aui-surface)); }
+#hv-terminal .hv-key[data-latched] { border-color: var(--aui-accent); color: var(--aui-accent); font-weight: 600; }
+#hv-terminal .hv-key:disabled { opacity: 0.45; }
+#hv-terminal .hv-key:focus-visible { outline: 2px solid var(--aui-accent); outline-offset: 1px; }
+#hv-terminal .hv-keybar__pad { grid-template-columns: repeat(2, 2.25rem); grid-auto-rows: 1.9rem; }
+#hv-terminal .hv-keybar__pad .hv-key { min-width: 2.25rem; height: 1.9rem; }
+
+/* The pane's reading toolbar wraps as its content needs, in a frame and in a tab's band alike. */
+#hv-terminal .hv-pane-toolbar {
+  position: static; height: auto; flex: 0 1 auto; min-width: auto; white-space: normal;
+  gap: 0.5rem; padding: 0.375rem 0.75rem; border: 0 solid var(--aui-border); border-bottom-width: 1px;
+}
+@media (height < 500px) {
+  #hv-terminal .hv-pane-toolbar { height: auto !important; min-height: auto; padding: 0.375rem 0.75rem !important; }
+}
+#hv-terminal .hv-tab-band .hv-pane-toolbar { height: 100%; white-space: nowrap; overflow: hidden; border-bottom-width: 0; padding-inline: var(--hv-space-2xs); }
+
+/* The composer is a column again: modes, keys, the draft line, its buttons. */
+#hv-terminal .hv-terminal-composer {
+  display: flex; flex-direction: column; align-items: normal; gap: 0.5rem; flex: 0 1 auto;
+  height: auto; padding: 0.625rem; box-shadow: none;
+}
+#hv-terminal .hv-terminal-composer textarea { padding: 7px 10px; }
+
+/* --- Shell neutralisers (02/12/2026) -----------------------------------------------------------
+   The shell restyled the frame's class names for its own fixed bands (kit.css / s3.css) and added a global
+   `* { scrollbar-width: thin; scrollbar-color: … }`. Measured against the signed-off build with
+   test/ui/frame-diff-firefox.mjs:
+   1. zero-specificity rules cancel the `*` policy inside the frame only, so the frame's own class rules win
+      wherever they sit in the bundle (vendor component CSS is emitted after this file). scrollbar-color is
+      an inherited property: `inherit` keeps what the frame's own coloured scroll containers pass down (the TUI
+      view under .hv-term-scroll), while scrollbar-width is not inherited and goes back to auto;
+   2. id rules outrank the shell's class rules and re-state the vendor values the frame relied on.
+   The shell's own piece that lives in the terminal panel, the S7 chat dock and its sheet, keeps the shell's
+   policy: it is not the frame. The terminal's own dialogs (rename, key bar editor, input settings) are
+   native <dialog>s in place, inside the frame's containers, so they keep the frame's policy too. */
+:where(#hv-terminal :not(.hv-s7-dock, .hv-s7-dock *)) { scrollbar-width: auto; scrollbar-color: inherit; }
+#hv-terminal { scrollbar-color: auto; }
+/* The frame's tokens, as the signed-off build resolved them: no Inter face (it loaded none), "JetBrains Mono"
+   unclaimed. Rules inside the frame that read the tokens (the vendor dialog's font, a `code` read-out) get
+   these; the panel's other child, the shell's chat dock, keeps the shell's tokens. */
+#hv-terminal > :not(.hv-s7-dock) {
+  --aui-font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --aui-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+/* Typography: the shell loads an Inter webfont and a JetBrains Mono webfont under the name "JetBrains Mono Web"
+   (styles.css); the frame's mono token keeps the signed-off value, so its read-outs resolve "JetBrains Mono"
+   the way they did. The shell loads an Inter webfont; the signed-off frame rendered in the system sans (it loaded no
+   face, and "Inter" / "Pretendard" name faces that are not installed). Same stack minus Inter, so the frame's
+   text keeps its metrics; an element with its own font-family class keeps that (zero specificity here). */
+/* Typography: the frame inherits the signed-off stack (no Inter face) from the panel; the shell's own subtree
+   in it, the chat dock and its sheet, starts its own inheritance with the shell's stack again. xterm's own
+   elements are left alone by every rule here: their rows carry the mono face xterm sets inline on
+   .xterm-rows. */
+#hv-terminal { font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+:where(.hv-s7-dock) { font-family: var(--aui-font); }
+
+/* Buttons: the shell reset min-width/min-height to 0 (base and height < 500px) and var(--hv-keybar)
+   (coarse). The frame's vendors say auto — except the confluence Button (min-width 0) and the compact
+   quick keys (36px), which are re-stated below. Textareas: the shell capped them at one band. */
+#hv-terminal :not(.hv-s7-dock, .hv-s7-dock *):is(button, input) {
+  min-width: auto; min-height: auto; max-height: none;
+}
+#hv-terminal .hv-terminal-composer textarea { min-height: auto; max-height: none; }
+#hv-terminal .ui-buttonc { min-width: 0; }
+.hv-workbench-shell[data-compact] #hv-terminal .hv-terminal-keys > button { min-height: 36px; }
+
+/* Key bars: the shell drew the keys through ::before and masked / hid the row's scrollbar. */
+#hv-terminal .hv-keybar__row { mask-image: none; -webkit-mask-image: none; }
+#hv-terminal .hv-keybar__row::-webkit-scrollbar { display: initial; }

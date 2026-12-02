@@ -78,13 +78,14 @@ try {
     const select = document.querySelector('[data-testid="s8-settings-sections"]');
     return rail > 0 ? rail : select ? select.querySelectorAll("option").length - 1 : 0;
   });
-  // Eleven rows on a wide frame (the index plus ten sections); ten options on a compact one.
+  // Twelve rows on a wide frame (the index plus eleven sections, S2f added Key bindings);
+  // eleven options on a compact one.
   for (let i = 0; i < 80; i++) {
     const n = await sectionCount();
-    if (n === 11 || n === 10) break;
+    if (n === 12 || n === 11) break;
     await new Promise((r) => setTimeout(r, 50));
   }
-  assert.ok([10, 11].includes(await sectionCount()), "the section list holds every section");
+  assert.ok([11, 12].includes(await sectionCount()), "the section list holds every section");
   await page.click('[data-testid="s8-settings-search"]');
   await page.eval(() => {
     const input = document.querySelector('[data-testid="s8-settings-search"]');

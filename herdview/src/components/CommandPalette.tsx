@@ -1,36 +1,24 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Search, Server, Terminal as TerminalIcon } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
-import { TextField } from "@confluence/components/text-field/index";
-import "@confluence/components/text-field/index.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Terminal as PaneIcon } from "lucide-react";
+import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
 import { backendOnline } from "@/components/workbench/availability";
 import { displayTitle } from "@/lib/model";
-import { normalizeText } from "@/lib/text";
+import { useT } from "@/lib/i18n";
 import { session, useSession } from "@/lib/client/session";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import {
-  HOST_CACHE_KEY, RECENT_HOSTS_KEY, cachedSource, decodeCaches, hostRows, recentHosts, rememberHost,
-  rememberOpenedHost, resolveActive, searchPanes,
+  HOST_CACHE_KEY, RECENT_HOSTS_KEY, cachedSource, decodeCaches, hostRows, recentHosts,
+  rememberHost, rememberOpenedHost, resolveActive,
 } from "@/lib/client/machines";
+import { applyPrefix } from "@/lib/client/picker-search.ts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 
 export type AppView = "workspaces" | "agents" | "machines" | "catalog";
 export type PaletteMode = "commands" | "panes";
 
-interface PaletteItem {
-  id: string;
-  group: string;
-  label: string;
-  subtitle?: string;
-  icon: ReactNode;
-  badge?: ReactNode;
-  current?: boolean;
-  /** E03: the host a row belongs to, remembered on selection. */
+interface PaletteItem extends PickerItem {
   hostKey?: string;
   run: () => void;
   opensDialog?: boolean;
@@ -52,53 +40,93 @@ type Props = {
   onOpenHost?: (gate: string, deviceId: string) => void;
 };
 
+// Reserve space for three headings, the dialog title, expansion, and up to eight actions.
+const PREVIEW_PANES = 6;
+const PREVIEW_WAITING = 3;
+const PREVIEW_ACTIONS = 8;
+const PANE_NUMBER = /^(?:.+:)?p(\d+)$/;
+const HC_PLACEHOLDER = /^(?:hc )?target$/i;
+
+// Names from inventories can fall back to wire IDs, endpoints or working directories. Keep those
+// searchable, but never use them for a visible breadcrumb segment (or the option's name).
+function shortLabel(value: string | undefined, fallback = ""): string {
+  const label = value?.trim();
+  return !label || /\b[\w-]+:[pt]\d+\b|:\d+\b|[/\\]/i.test(label) ? fallback : label.replace(/\s*·\s*/g, " ");
+}
+
+/**
+ * The palette (blueprint §8.6): a thin layer over the kit Picker. It turns the session into
+ * groups — Needs you → Panes → Actions → Views → Hosts → Last reported — and decides what a
+ * selection does; the search, the fuzzy ranking and the keyboard live in the recipe. The view
+ * rows ride at the tail of the capped Actions preview while the query is empty (the opening
+ * budget of §8.6) and become their own Views group, after Actions, once anything is typed.
+ */
 export function CommandPalette(props: Props) {
   const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenConnection, showCatalog = true, onOpenNewTerminal, onOpenDiagnostics, onToggleExplorer, onOpenHost } = props;
+  const { t } = useT();
   const state = useSession();
-  const { terminals, metaByKey, status, selected, splitKey } = state;
+  const { terminals, metaByKey, status, selected, splitKey, focusedKey, url } = state;
   const [query, setQuery] = useState("");
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [choosingSplit, setChoosingSplit] = useState(false);
   const [lastMode, setLastMode] = useState<PaletteMode | null>(null);
-  const listId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const [recent, setRecent] = useState<{ url: typeof url; keys: string[] }>({ url, keys: [] });
+  // A selection that opens another dialog waits for this one to leave before it runs: the
+  // Picker's onExited fires after the exit animation, so the next dialog replaces, not stacks.
   const followUp = useRef<(() => void) | null>(null);
 
-  // Keep the leaving dialog stable until its native layer closes; start fresh on every open.
-  if (mode && mode !== lastMode) {
-    setLastMode(mode);
-  }
+  // Keep the leaving dialog stable through its animation; reset when opened again.
+  if (mode && mode !== lastMode) setLastMode(mode);
+  useEffect(() => {
+    if (!mode) return;
+    setQuery("");
+    setExpanded(false);
+    setChoosingSplit(false);
+  }, [mode]);
+  useEffect(() => {
+    setRecent((prev) => ({ url, keys: selected ? [selected, ...(prev.url === url ? prev.keys.filter((key) => key !== selected).slice(0, PREVIEW_PANES - 1) : [])] : [] }));
+  }, [url, selected]);
 
-  // E03/B18: the hosts this browser knows — the active one and every saved one, with the inventory
-  // each last reported — most recently used first. The palette searches them, and the roster order
-  // comes from the same functions (lib/client/machines.ts).
+  const paneMode = (mode ?? lastMode) === "panes";
+  const { prefix, text: needle } = applyPrefix(query);
+  const wantsPanes = prefix !== ">";
+  const wantsActions = prefix === ">" || (!prefix && !paneMode);
+  const wantsHosts = !!needle && !prefix && !paneMode;
+  const typed = query.trim() !== "";
+  const showViews = wantsActions && typed;
   const hosts = useMemo(() => {
     const saved = savedHosts(browserCredentialStorage());
-    const active = resolveActive(state, saved);
-    const rows = hostRows({ active, state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
+    const rows = hostRows({ active: resolveActive(state, saved), state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
     return recentHosts(rows, getPref<string[]>(RECENT_HOSTS_KEY, []));
   }, [state, mode]);
-  const activeLabel = hosts.find((row) => row.kind === "active")?.label ?? "";
-  const primary = terminals.find((t) => t.key === selected) ?? terminals[0];
-  const sorted = primary ? [primary, ...terminals.filter((t) => t.key !== primary.key && waitingKeys.has(t.key)), ...terminals.filter((t) => t.key !== primary.key && !waitingKeys.has(t.key))] : [];
-  const paneItems: PaletteItem[] = sorted.map((t) => {
-    const meta = metaByKey[t.key];
-    const current = t.key === primary?.key;
-    const waiting = waitingKeys.has(t.key);
-    return {
-      id: t.key,
-      group: current ? "Current pane" : waiting ? "Needs you" : "Panes",
-      label: displayTitle(t, meta),
-      subtitle: [activeLabel, meta?.workspaceLabel ?? t.workspaceId ?? t.machine, meta?.tabLabel, t.id, t.cwd].filter(Boolean).join(" · "),
-      icon: waiting ? <Bot size={16} className="text-(--aui-warning)" /> : <TerminalIcon size={16} className="text-(--aui-muted)" />,
-      badge: <Badge size="sm" tone={waiting ? "warning" : "neutral"}>{waiting && current ? "Needs you" : t.backend}</Badge>,
-      current,
-      run: () => onOpenPane(t.key),
-    };
-  });
+  const activeHost = hosts.find((row) => row.kind === "active");
+  const primaryKey = selected ?? terminals[0]?.key;
+  const openOrder = new Set([primaryKey, splitKey, focusedKey, ...(recent.url === url ? recent.keys : []), ...terminals.map((pane) => pane.key)]);
+  const byKey = new Map(terminals.map((pane, index) => [pane.key, { pane, index }]));
+  const orderedPanes = [...openOrder].flatMap((key) => key ? byKey.get(key)?.pane ?? [] : []);
+  const paneItems = new Map(orderedPanes.map((pane): [string, PaletteItem] => {
+    const meta = metaByKey[pane.key];
+    const number = PANE_NUMBER.exec(pane.id)?.[1] ?? (byKey.get(pane.key)!.index + 1);
+    const rawLabel = displayTitle(pane, meta);
+    const hasName = rawLabel !== pane.id && !(pane.backend === "hc" && HC_PLACEHOLDER.test(rawLabel));
+    const label = shortLabel(hasName ? rawLabel : undefined, t("palette.paneNumber", { number }));
+    const waiting = waitingKeys.has(pane.key);
+    const space = shortLabel(meta?.workspaceLabel);
+    const tab = shortLabel(meta?.tabLabel);
+    const context = [space, tab].filter(Boolean).join(" › ");
+    return [pane.key, {
+      id: pane.key, label, meta: context || undefined, title: meta?.foregroundCwd ?? pane.cwd,
+      icon: waiting ? <Bot size={16} className="hv-palette-waiting" /> : <PaneIcon size={16} />,
+      badge: t(pane.backend === "tui" ? "palette.herdr" : "palette.hc"),
+      keywords: [space, tab, meta?.agentName, pane.id, pane.backend].filter(Boolean).join(" "),
+      accessibleLabel: [context, label, waiting ? t("palette.needsYou") : ""].filter(Boolean).join(" › "),
+      current: pane.key === primaryKey,
+      hostKey: activeHost?.key,
+      run: () => onOpenPane(pane.key),
+    }];
+  }));
 
-  // E03: a header with no handler still opens the host: the saved device is read by exact Gate +
-  // device at click time, and the same opener the host dialog uses keeps the reconnection behaviour.
+  // A cached row is not a live pane; selecting it still reconnects to the saved device (E03).
   const openHost = (gate: string, deviceId: string) => {
     if (onOpenHost) return onOpenHost(gate, deviceId);
     const device = savedDevice(gate, deviceId, browserCredentialStorage());
@@ -108,185 +136,141 @@ export function CommandPalette(props: Props) {
     onSwitchView("machines");
   };
 
-  // One row per saved host (open it), plus its last-reported panes: E03's cross-host selection. The
-  // panes of each saved host are ranked by the same search the roster's model uses (host, workspace,
-  // tab, title, agent kind, id), so a query on any of those puts the best match first.
-  const hostItems: PaletteItem[] = useMemo(() => hosts.flatMap((row): PaletteItem[] => {
-    if (row.kind === "active") {
-      return [{
-        id: `host:${row.key}`,
-        group: "Hosts",
-        label: row.label,
-        subtitle: row.detail,
-        icon: <Server size={16} className="text-(--aui-primary)" />,
-        badge: <Badge size="sm" tone="success">Connected</Badge>,
-        hostKey: row.key,
-        run: () => onSwitchView("machines"),
-      }];
-    }
-    const cached = row.cache;
-    const ranked = cached ? searchPanes(query, [cachedSource(cached)]).map((hit) => hit.paneKey) : [];
-    const panes = cached ? [...cached.panes].sort((a, b) => ranked.indexOf(a.key) - ranked.indexOf(b.key)) : [];
-    return [
-      {
-        id: `host:${row.key}`,
-        group: "Saved hosts",
-        label: row.label,
-        subtitle: `${row.detail}${cached ? ` · last read ${new Date(cached.at).toLocaleString()}` : " · no inventory read yet"}`,
-        icon: <Globe size={16} className="text-(--aui-muted)" />,
-        badge: <Badge size="sm" tone={cached ? "neutral" : "warning"}>{cached ? "Cached" : "Not read"}</Badge>,
-        hostKey: row.key,
-        run: () => openHost(row.saved.gate, row.saved.deviceId),
-      },
-      ...(cached ? panes.map((pane): PaletteItem => ({
-        id: `hostpane:${row.key}:${pane.key}`,
-        group: `Last reported · ${row.label}`,
-        label: pane.label,
-        subtitle: [row.label, pane.workspace, pane.tab, pane.agent, pane.backend, pane.id].filter(Boolean).join(" · "),
-        icon: <TerminalIcon size={16} className="text-(--aui-muted)" />,
-        badge: <Badge size="sm" tone="neutral">Open host</Badge>,
-        hostKey: row.key,
-        run: () => openHost(row.saved.gate, row.saved.deviceId),
-      })) : []),
-    ];
-  }), [hosts, openHost, onSwitchView, query]);
+  const live = wantsPanes ? [...paneItems.values()] : [];
+  const waiting = live.filter((item) => waitingKeys.has(item.id)).slice(0, query.trim() || expanded ? undefined : PREVIEW_WAITING);
+  const waitingIds = new Set(waiting.map((item) => item.id));
+  const other = live.filter((item) => !waitingIds.has(item.id));
+  const previewPanes = PREVIEW_PANES - waiting.length;
+  const visiblePanes = (query.trim() || expanded) ? other : other.slice(0, previewPanes);
+  if (!query.trim() && !expanded && other.length > visiblePanes.length) {
+    visiblePanes.push({
+      id: "show:panes", label: t("palette.showAll", { count: live.length }), icon: <Plus size={16} />,
+      run: () => setExpanded(true),
+    });
+  }
 
-  const splitItems: PaletteItem[] = compact ? [] : [
-    ...(splitKey ? [{ id: "split:close", group: "Side by side", label: "Close side-by-side view", icon: <Columns2 size={16} />, run: () => session.setSplit(null) }] : []),
-    ...terminals.filter((t) => t.key !== primary?.key && t.key !== splitKey).map((t) => ({
-      id: `split:${t.key}`,
-      group: "Side by side",
-      label: `Split with ${displayTitle(t, metaByKey[t.key])}`,
-      subtitle: `${t.backend} · ${t.id}`,
-      icon: <Columns2 size={16} />,
-      run: () => {
-        if (!session.terminal(t.key)) return;
-        session.setSplit(t.key);
-        onSwitchView("workspaces");
-      },
-    })),
-  ];
+  const hostItems: PaletteItem[] = wantsHosts ? hosts.flatMap((row): PaletteItem[] => {
+    const label = shortLabel(row.label, t(row.kind === "active" ? "palette.connectedHost" : "palette.savedHost"));
+    const kind = t(row.kind === "active" ? "palette.connectedHost" : "palette.savedHost");
+    return [{ id: `host:${row.key}`, label, icon: row.kind === "active" ? <Server size={16} /> : <Globe size={16} />,
+      badge: label === kind ? undefined : kind, hostKey: row.key, keywords: `${row.label} ${row.detail}`,
+      run: () => row.kind === "active" ? onSwitchView("machines") : openHost(row.saved.gate, row.saved.deviceId),
+    }];
+  }) : [];
+  const cachedItems: PaletteItem[] = wantsPanes && needle && (wantsHosts || prefix === "#") ? hosts.flatMap((row) => {
+    if (row.kind !== "saved" || !row.cache) return [];
+    return cachedSource(row.cache).panes.map((pane, index): PaletteItem => {
+      const label = shortLabel(pane.label, t("palette.paneNumber", { number: index + 1 }));
+      const context = [shortLabel(pane.workspace), shortLabel(pane.tab)].filter(Boolean).join(" › ");
+      const host = shortLabel(row.label, t("palette.savedHost"));
+      return { id: `hostpane:${row.key}:${pane.key}`, label, meta: [host, context].filter(Boolean).join(" › ") || undefined,
+        icon: <PaneIcon size={16} />, badge: t("palette.openHost"), hostKey: row.key, keywords: `${pane.id} ${pane.agent ?? ""}`,
+        accessibleLabel: t("palette.cachedPane", { pane: [context, label].filter(Boolean).join(" › "), host }),
+        run: () => openHost(row.saved.gate, row.saved.deviceId),
+      };
+    });
+  }) : [];
 
+  const chooseSideBySide = (key: string | null) => {
+    if (key !== null && (!session.terminal(key) || session.state.selected === key)) return;
+    session.setSplit(key);
+    setChoosingSplit(false);
+    if (key !== null) onSwitchView("workspaces");
+    onClose();
+  };
+  const canSplit = !compact && orderedPanes.some((pane) => pane.key !== primaryKey && pane.key !== splitKey);
   const canCreate = session.canAct && (backendOnline(state, "hc") || backendOnline(state, "tui"));
-  const navItems: PaletteItem[] = [
-    { id: "view:workspaces", group: "Navigation", label: "Go to Workbench", icon: <TerminalIcon size={16} />, run: () => onSwitchView("workspaces") },
-    { id: "view:agents", group: "Navigation", label: "Go to Agents · Needs you", icon: <Bot size={16} />, run: () => onSwitchView("agents") },
-    { id: "view:machines", group: "Navigation", label: "Go to Machines · hosts and connection", icon: <Server size={16} />, run: () => onSwitchView("machines") },
-    ...(showCatalog ? [{ id: "view:catalog", group: "Navigation", label: "Go to Catalog", icon: <BookOpen size={16} />, run: () => onSwitchView("catalog") }] : []),
-    { id: "ui:explorer", group: "Navigation", label: compact ? "Open workspace explorer…" : "Toggle Explorer sidebar", icon: <FolderTree size={16} />, run: onToggleExplorer, opensDialog: compact },
-  ];
   const actions: PaletteItem[] = [
-    ...(canCreate ? [{ id: "act:new", group: "Actions", label: "New terminal or workspace…", icon: <Plus size={16} />, run: onOpenNewTerminal, opensDialog: true }] : []),
-    ...(status === "online" ? [{ id: "act:refresh", group: "Actions", label: "Refresh backends", icon: <RefreshCw size={16} />, run: () => void session.refresh() }] : []),
-    { id: "act:diag", group: "Actions", label: "Open diagnostics…", icon: <Activity size={16} />, run: onOpenDiagnostics, opensDialog: true },
-    ...(onOpenConnection ? [{ id: "act:conn", group: "Actions", label: "Configure host connection…", icon: <Plug size={16} />, run: onOpenConnection, opensDialog: true }] : []),
+    ...(canCreate ? [{ id: "act:new", label: t("palette.new"), icon: <Plus size={16} />, run: onOpenNewTerminal, opensDialog: true }] : []),
+    ...(status === "online" ? [{ id: "act:refresh", label: t("palette.refresh"), icon: <RefreshCw size={16} />, run: () => void session.refresh() }] : []),
+    { id: "act:diag", label: t("palette.diagnostics"), icon: <Activity size={16} />, run: onOpenDiagnostics, opensDialog: true },
+    { id: "ui:explorer", label: t(compact ? "palette.openExplorer" : "palette.toggleExplorer"), icon: <FolderTree size={16} />, run: onToggleExplorer, opensDialog: compact },
+    ...(canSplit ? [{ id: "act:split", label: t("palette.sideBySide"), icon: <Columns2 size={16} />, run: () => setChoosingSplit(true) }] : []),
+    ...(onOpenConnection ? [{ id: "act:conn", label: t("palette.connection"), icon: <Plug size={16} />, run: onOpenConnection, opensDialog: true }] : []),
   ];
-  const panesOnly = (mode ?? lastMode) === "panes";
-  const needle = normalizeText(query.trim());
-  const all = panesOnly ? paneItems : [...paneItems, ...hostItems, ...navItems, ...actions, ...splitItems];
-  const filtered = all.filter((item) =>
-    normalizeText(`${item.group} ${item.label} ${item.subtitle ?? ""}`).includes(needle),
-  );
-  const activeIndex = Math.max(0, filtered.findIndex((item) => item.id === activeId));
-  const active = filtered[activeIndex];
-  const rowId = (index: number) => `${listId}-option-${index}`;
+  const views: PaletteItem[] = [
+    { id: "view:workspaces", label: t("palette.goToView", { view: t("view.workbench") }), icon: <PaneIcon size={16} />, keywords: t("view.workbench"), run: () => onSwitchView("workspaces") },
+    { id: "view:agents", label: t("palette.goToView", { view: t("view.agents") }), icon: <Bot size={16} />, keywords: t("view.agents"), run: () => onSwitchView("agents") },
+    { id: "view:machines", label: t("palette.goToView", { view: t("view.machines") }), icon: <Server size={16} />, keywords: t("view.machines"), run: () => onSwitchView("machines") },
+    ...(showCatalog ? [{ id: "view:catalog", label: t("palette.goToView", { view: t("view.catalog") }), icon: <BookOpen size={16} />, keywords: t("view.catalog"), run: () => onSwitchView("catalog") }] : []),
+  ];
+  const groups: PickerGroup[] = [
+    { id: "waiting", label: t("palette.needsYou"), items: wantsPanes ? waiting : [] },
+    { id: "panes", label: t("palette.panes"), items: wantsPanes ? visiblePanes : [] },
+    // The opening preview keeps its ≤ 20-line budget by folding the view rows into the tail of
+    // the capped Actions group; once anything is typed they become their own Views group after
+    // Actions (blueprint §8.6), so "go" surfaces exactly the views.
+    { id: "actions", label: t("palette.actions"), items: wantsActions ? (needle ? actions : typed ? actions : [...actions, ...views].slice(0, PREVIEW_ACTIONS)) : [] },
+    { id: "views", label: t("palette.views"), items: showViews ? views : [] },
+    { id: "hosts", label: t("palette.hosts"), items: hostItems },
+    { id: "cached", label: t("palette.lastReported"), items: cachedItems },
+  ].filter((group) => group.items.length > 0);
 
-  useEffect(() => {
-    if (!mode) return;
-    setQuery("");
-    setActiveId(null);
-  }, [mode]);
+  const run = (item: PickerItem) => {
+    const chosen = item as PaletteItem;
+    if (chosen.id === "show:panes" || chosen.id === "act:split") return chosen.run();
+    if (chosen.hostKey) setPref<string[]>(RECENT_HOSTS_KEY, rememberHost(getPref<string[]>(RECENT_HOSTS_KEY, []), chosen.hostKey));
+    if (chosen.opensDialog) {
+      followUp.current = chosen.run;
+      onClose();
+      return;
+    }
+    onClose();
+    chosen.run();
+  };
 
-  useEffect(() => {
-    if (!mode) return;
-    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [active?.id, mode, query]);
-
-  const run = (item: PaletteItem) => {
-    if (!mode || followUp.current) return;
-    // E03: the palette remembers the host a pane came from, so the Machines roster and the next
-    // palette open both put it first. Preference only; it carries no credential.
-    if (item.hostKey) setPref<string[]>(RECENT_HOSTS_KEY, rememberHost(getPref<string[]>(RECENT_HOSTS_KEY, []), item.hostKey));
-    if (item.opensDialog) {
-      const layer = inputRef.current?.closest("dialog");
-      if (layer?.open) {
-        followUp.current = item.run;
-        layer.addEventListener("close", () => {
+  const title = t(paneMode ? "palette.switchPane" : "palette.commands");
+  const splitGroups: PickerGroup[] = [
+    { id: "split", label: t("palette.panes"), items: [
+      ...(splitKey ? [{ id: "split:single", label: t("palette.singlePane"), icon: <Columns2 size={16} /> }] : []),
+      ...orderedPanes.filter((pane) => pane.key !== primaryKey && pane.key !== splitKey).map((pane) => paneItems.get(pane.key)!),
+    ] },
+  ];
+  return (
+    <>
+      <Picker
+        open={mode !== null}
+        onOpenChange={(next) => { if (!next) onClose(); }}
+        title={title}
+        ariaLabel={title}
+        groups={groups}
+        onSelect={run}
+        prefix={{ ">": t("palette.prefixActions"), "#": t("palette.prefixPanes") }}
+        placeholder={t(paneMode ? "palette.findPane" : "palette.searchAll")}
+        query={query}
+        onQueryChange={(next) => { setQuery(next); setExpanded(false); }}
+        testId="command-palette"
+        compact={compact}
+        className="hv-workbench-dialog hv-palette"
+        fieldLabel={t(paneMode ? "palette.findPane" : "palette.search")}
+        listLabel={t(paneMode ? "palette.panes" : "palette.results")}
+        empty={t(!query.trim() && paneMode ? "palette.noPanes" : "palette.noMatches")}
+        closeLabel={t("palette.close")}
+        onExited={() => {
           const action = followUp.current;
           followUp.current = null;
           action?.();
-        }, { once: true });
-        onClose();
-        return;
-      }
-    }
-    onClose();
-    item.run();
-  };
-
-  const handleSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey || !active) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveId(filtered[(activeIndex + step + filtered.length) % filtered.length]?.id ?? null);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      if (!event.repeat) run(active);
-    }
-  };
-
-  return (
-    <Dialog
-      open={mode !== null}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      title={panesOnly ? "Switch pane" : "Command palette"}
-      width={560}
-      className="hv-workbench-dialog"
-      initialFocus={inputRef}
-    >
-      <TextField
-        ref={inputRef}
-        role="combobox"
-        aria-label={panesOnly ? "Find a pane or workspace" : "Search commands and panes"}
-        aria-expanded={mode !== null}
-        aria-autocomplete="list"
-        aria-controls={listId}
-        aria-activedescendant={active ? rowId(activeIndex) : undefined}
-        placeholder={panesOnly ? "Find a pane or workspace…" : "Jump to a pane or run a command…"}
-        prefix={<Search size={16} aria-hidden="true" />}
-        value={query}
-        onChange={(event) => { setQuery(event.target.value); setActiveId(null); }}
-        onKeyDown={handleSearchKey}
+        }}
       />
-      <div ref={listRef} id={listId} role="listbox" aria-label={panesOnly ? "Panes" : "Commands"} className="mt-2 max-h-[50dvh] overflow-y-auto overscroll-contain">
-        {filtered.map((item, index) => (
-          <div key={item.id} role="presentation">
-            {item.group !== filtered[index - 1]?.group && (
-              <div aria-hidden="true" className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-(--aui-muted)">{item.group}</div>
-            )}
-            <button
-              id={rowId(index)}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={index === activeIndex}
-              aria-current={item.current || undefined}
-              onClick={() => run(item)}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-(--aui-radius) px-2.5 py-1.5 text-left text-[13px] hover:bg-(--aui-subtle) aria-selected:bg-(--aui-subtle) aria-current:text-(--aui-primary)"
-            >
-              <span className="shrink-0" aria-hidden="true">{item.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{item.label}</span>
-                {item.subtitle && <span className="block truncate text-[11.5px] text-(--aui-muted)">{item.subtitle}</span>}
-              </span>
-              {item.badge}
-            </button>
-          </div>
-        ))}
-      </div>
-      {filtered.length === 0 && <p role="status" className="px-2.5 py-3 text-sm text-(--aui-muted)">{!query && panesOnly ? "No panes available yet." : "No matches."}</p>}
-      {!compact && <p className="mt-2 border-t border-(--aui-border) pt-2 text-[11px] text-(--aui-muted)">↑ ↓ navigate · Enter select · Esc close</p>}
-    </Dialog>
+      {/* Stacked over the palette while it stays open behind, so its query survives an Escape;
+          mounted only while choosing, so Escape closes and returns the focus at once. */}
+      {choosingSplit && canSplit && (
+        <Picker
+          open
+          onOpenChange={(next) => { if (!next) setChoosingSplit(false); }}
+          title={t("palette.chooseSplit")}
+          groups={splitGroups}
+          onSelect={(item) => chooseSideBySide(item.id === "split:single" ? null : item.id)}
+          placeholder={t("palette.findPane")}
+          initialQuery=""
+          testId="split-chooser"
+          className="hv-workbench-dialog hv-palette"
+          fieldLabel={t("palette.findPane")}
+          listLabel={t("palette.panes")}
+          empty={t("palette.noPanes")}
+          closeLabel={t("palette.close")}
+        />
+      )}
+    </>
   );
 }

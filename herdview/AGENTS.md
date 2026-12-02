@@ -1,6 +1,6 @@
 # Herdview
 
-A standalone web client in `herdview/`, beside (not built on) `frontend/ovis/`. The same
+A standalone web client in `herdview/`, independent of the retired Ovis fork. The same
 `HerdviewCore` serves herdr-core (`hc`) and Herdr TUI (`tui`) through the local `/ws` bridge or a
 Herdgate Cloud host (`HERDGATE_HOST_ADAPTER=herdview`; `herdr` stays the default).
 See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verification limits.
@@ -8,9 +8,27 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ## Boundaries
 
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
-  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. All 268
-  Confluence items are searchable; only documented demos/fixtures are live, and extra catalogs
-  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license.
+  or `--aui-*` tokens in `src/styles.css`; historical Ovis references are not dependencies. The 75 Free
+  Confluence items are searchable and live; extra catalogs are source-only. The 193 Pro entries carry
+  no license: their sources were removed from this branch's history on 2026-12-01 and are ignored by
+  `.gitignore` (a local-only copy may exist on disk for the dev catalog — never commit or import it;
+  see `vendor/confluence/UPSTREAM.md` and `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1).
+- **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
+  composer 32, one keybar row), the glossary and the slice order S0–S6 live in
+- **The terminal frame is the signed-off build.** Since the redesign was re-applied (02/12/2026,
+  `hv/redesign-apply`) the pane header, reading toolbar, composer, key bars and split frames are the
+  pre-redesign components, kept byte-identical: `TerminalPane.tsx`, `terminal/{KeyBar,PaneToolbar,
+  TerminalComposer,TuiTerminalView,XtermView}.tsx`, `lib/client/{attach,session}.ts`, the protocol and
+  adapter files, and their suites (`terminal-*`, `s2-reading`, `s3-input`). The shell's CSS that reaches
+  those class names is neutralised in `src/styles/terminal-frame.css`, scoped to `#hv-terminal` (the
+  shell's chat dock, sheet and dialogs inside that panel are excluded). Parity is measured with
+  `node test/ui/frame-diff-firefox.mjs <signed-off dist> <dist> [W H pointer]` (computed styles and text
+  metrics of every frame element; clean at 390×740 coarse/fine, 640×360, 844×390, 1440×900 fine, 768×1024
+  coarse, 1024×768 coarse/fine against the 02/12 signed-off dist). Shell suites that step into the
+  redesign's terminal (band 40/44, `pane-actions`, "Write to …", reply chips, the first-frame scroll)
+  stop at that step by design; `terminal-real-firefox.mjs` and `ux-chat-sheet-firefox.mjs` carry the
+  hybrid's selectors.
+  `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
   per-open `streamId` support; the browser requires it for all live attaches. A legacy client may

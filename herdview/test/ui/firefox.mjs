@@ -1,14 +1,25 @@
 // Firefox WebDriver BiDi over the existing ws dependency; no live browser profile is used.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 
-export async function firefox() {
+/** @param {{ pointer?: "coarse" | "fine" }} [options] */
+export async function firefox({ pointer } = {}) {
   const profile = await mkdtemp(join(tmpdir(), "herdview-firefox-"));
+  if (pointer) {
+    // Firefox uses bit 1 for coarse, 2 for fine and 4 for hover. Set the test profile
+    // so both matchMedia and CSS @media agree, unlike the kit's data-touch hook.
+    const capabilities = pointer === "coarse" ? 1 : 2 | 4;
+    await writeFile(join(profile, "user.js"), [
+      `user_pref("ui.primaryPointerCapabilities", ${capabilities});`,
+      `user_pref("ui.allPointerCapabilities", ${capabilities});`,
+      "",
+    ].join("\n"));
+  }
   const processHandle = spawn(process.env.FIREFOX_BIN ?? "firefox", [
     "--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0", "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
@@ -56,7 +67,7 @@ export async function firefox() {
         if (msg.type === "error") call.reject(new Error(`${msg.error}: ${msg.message}`));
         else call.resolve(msg.result);
       } else if (msg.method === "log.entryAdded" && msg.params.level === "error") {
-        errors.push(msg.params);
+        errors.push({ ...msg.params, at: Date.now() });
       }
     });
     const command = (method, params = {}) => new Promise((resolve, reject) => {
@@ -71,10 +82,33 @@ export async function firefox() {
     });
     const { capabilities } = await command("session.new", { capabilities: {} });
     await command("session.subscribe", { events: ["log.entryAdded"] });
-    const page = async (url, size = { width: 1440, height: 900 }) => {
+    // S3e: a new device opens the Setup guide itself after the first hello. Every suite but the
+    // first-run one measures a settled device, so the two prefs are seeded on the app origin before
+    // the app is loaded: the tab first visits the app's icon of the same origin (an image document:
+    // no app script, no request in flight), which is where storage is writable. Loading the app and then
+    // loading it again (the first approach) booted it twice and left the first load's requests to be
+    // aborted mid-flight. A BiDi preload script is no alternative: it also runs in the bridge's
+    // sandboxed frames and surfaces there as a page error. `firstRun: true` opts out —
+    // guide-firefox measures the hand-over itself.
+    const FIRST_RUN_PREFS = () => {
+      try {
+        localStorage.setItem("herdview.pref.s8.guideDone", "true");
+        localStorage.setItem("herdview.pref.s8.tipsDone", "true");
+      } catch {}
+    };
+    const page = async (url, size = { width: 1440, height: 900 }, { firstRun = false } = {}) => {
       const { context } = await command("browsingContext.create", { type: "tab" });
       const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: 1 });
-      const navigate = (url) => command("browsingContext.navigate", { context, url, wait: "complete" });
+      // The window of the latest navigation this harness started in the tab, for `err()` below.
+      let navigated = [0, 0];
+      const navigate = async (url) => {
+        const started = Date.now();
+        try {
+          return await command("browsingContext.navigate", { context, url, wait: "complete" });
+        } finally {
+          navigated = [started, Date.now()];
+        }
+      };
       const evalFn = async (fn, ...args) => {
         const value = await command("script.evaluate", {
           expression: `(async()=>JSON.stringify(await (${fn})(...${JSON.stringify(args)})))()`,
@@ -104,8 +138,27 @@ export async function firefox() {
         el.click();
       }, text, selector);
       await viewport(size);
+      if (!firstRun) {
+        // An image path, not a made-up one: a static server with an SPA fallback (vite preview) answers
+        // any unknown path with the app itself, which would then boot and connect.
+        await navigate(`${new URL(url).origin}/icon-192.png`).catch(() => {});
+        await evalFn(FIRST_RUN_PREFS);
+      }
       await navigate(url);
-      /** A real pointer drag of the mouse across the viewport, in viewport coordinates. */
+      // Let the load finish its lazily fetched pieces (the terminal bundle, fonts): a suite that
+      // navigates again at once would cancel them in flight, and Firefox reports a cancelled
+      // interception on a page controlled by the shell service worker as an error.
+      await evalFn(async () => {
+        try { await document.fonts?.ready; } catch {}
+        let last = -1, stable = 0;
+        for (let i = 0; i < 40 && stable < 5; i++) {
+          const count = performance.getEntriesByType("resource").length;
+          stable = count === last ? stable + 1 : 0;
+          last = count;
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        return true;
+      });
       const pointer = (actions, type = "mouse") => command("input.performActions", { context, actions: [{ type: "pointer", id: `hv-${type}`, parameters: { pointerType: type }, actions }] });
       const point = (x, y, duration) => ({ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration });
       const drag = async (from, to, { steps = 10, held, type = "mouse" } = {}) => {
@@ -140,7 +193,12 @@ export async function firefox() {
       return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key, away, back,
         /** A PNG of the viewport, as a Buffer. */
         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
-        err: () => errors.filter((error) => error.source?.context === context).map((error) => error.text),
+        err: () => errors.filter((error) => error.source?.context === context)
+          // A navigation cancels what the page was still fetching; a cancelled interception is
+          // reported with this text, which says nothing about the page under test.
+          .filter((error) => !(error.at >= navigated[0] && error.at <= navigated[1] + 300 &&
+            /A ServiceWorker intercepted the request and encountered an unexpected error\./.test(error.text)))
+          .map((error) => error.text),
         close: () => command("browsingContext.close", { context }),
       };
     };
