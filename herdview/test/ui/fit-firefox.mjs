@@ -195,6 +195,13 @@ const audit = () => {
   return {
     coarse: matchMedia('(pointer: coarse)').matches,
     font: [...document.querySelectorAll('[data-testid="s5-tab-pane"]')].map(el => ({ focused: el.hasAttribute('data-focused'), size: parseFloat(getComputedStyle(el.querySelector('.xterm-rows')).fontSize) })),
+    // A mirror draws the pane's whole grid: xterm's screen must sit inside the pane's scroll box.
+    gridFits: [...document.querySelectorAll('[data-testid="s5-tab-pane"]')].map(el => {
+      const box = el.querySelector('.hv-term-scroll'), screen = el.querySelector('.xterm-screen');
+      if (!box || !screen) return null;
+      const b = box.getBoundingClientRect(), r = screen.getBoundingClientRect();
+      return { x: Math.round(r.width - b.width), y: Math.round(r.height - b.height) };
+    }),
     terminalPct: terminals.length ? Math.round(terminals[0].clientHeight / innerHeight * 1000) / 10 : null,
     keybar: (() => { const e = document.querySelector('.hv-keybar__scroll'), row = document.querySelector('.hv-keybar__row'); if (!e || !row) return null; const enter = row.querySelector('[data-key="Enter"]'), r = enter?.getBoundingClientRect(), hit = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { scroll: e.scrollWidth, client: e.clientWidth, scrollbar: getComputedStyle(e).scrollbarWidth, height: row.getBoundingClientRect().height, enter: !!enter && !!hit && enter.contains(hit), overflow: !!row.querySelector('.hv-keybar__overflow summary') && visible(row.querySelector('.hv-keybar__overflow summary')) }; })(),
     composer: (() => { const e = document.querySelector('.hv-terminal-composer'); return e && visible(e) ? e.getBoundingClientRect().height : null; })(),
@@ -303,10 +310,11 @@ try {
             prefUnchanged: localStorage.getItem('herdview.pref.s2.fontSize') === window.s4Pref,
             notRemounted: document.querySelector('[data-testid="s5-tab-pane"]:not([data-focused]) .xterm') === window.s4Pane,
             frame: window.s4Frame,
-            hint: !!document.querySelector('[data-testid="s5-tab-pane"]:not([data-focused]) [title="Zoom on focus"]'),
           }));
           results.focusChange = changed;
-          if (!changed.prefUnchanged || !changed.notRemounted || !changed.hint || !changed.frame.find(f => f.focused && f.size >= 11) || changed.frame.some(f => !f.focused && f.size < 9)) failures.push(`${name}: focus transition within one frame`);
+          // Moving the focus names another pane; it never resizes, remounts or re-fonts a terminal.
+          const sizes = (list) => list.map(f => f.size).sort((a, b) => a - b).join();
+          if (!changed.prefUnchanged || !changed.notRemounted || sizes(changed.frame) !== sizes(rest.font) || sizes(changed.fonts) !== sizes(rest.font)) failures.push(`${name}: focus changes a pane's font`);
         }
         if (height < 500) {
           await toggleComposer('Hide prompt bar');
@@ -429,9 +437,9 @@ try {
           if (height < 500 && !(rest.terminalPct >= 60)) failures.push(`${name}: terminal ${rest.terminalPct}%`);
         }
         if (pointer === 'fine' && width === 1024 && rest.font.length >= 2) {
-          if (!rest.font.find(f => f.focused && f.size >= 11) || rest.font.some(f => !f.focused && f.size < 9)) failures.push(`${name}: font floor`);
+          if (rest.font.some(f => f.size < 7) || rest.gridFits.some(g => g && (g.x > 1 || g.y > 1))) failures.push(`${name}: the pane's grid does not fit`);
         }
-        console.log(name, JSON.stringify({ font: rest.font, terminalPct: rest.terminalPct, misses: rest.missed.length, budget: rest.budgetLimited.length, menuMisses: menu.missed.length, menuBudget: menu.budgetLimited.length, sheetMisses: sheet?.missed.length ?? null, smallText: rest.smallText.length }));
+        console.log(name, JSON.stringify({ font: rest.font, gridFits: rest.gridFits, terminalPct: rest.terminalPct, misses: rest.missed.length, budget: rest.budgetLimited.length, menuMisses: menu.missed.length, menuBudget: menu.budgetLimited.length, sheetMisses: sheet?.missed.length ?? null, smallText: rest.smallText.length }));
       } finally { await p.close(); }
     }
     await browser.close(); browser = undefined;

@@ -16,7 +16,6 @@ import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pace
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
 import { subscribePrefs } from "./prefs.ts";
 import { offerOsc52, parseOsc52 } from "./osc52.ts";
-import { floorFontSize } from "./fit-floor.ts";
 
 /** The one clipboard write the pane uses: a refusal is reported, never retried. */
 function writeClipboard(text: string): Promise<void> {
@@ -168,8 +167,6 @@ export interface TuiTerminal {
   columns(): number;
   /** A18: the pinch's ceiling for this mount (never the pane's grid size). */
   setFontRange(min: number, max: number): void;
-  /** Select the temporary fine-pointer floor for a pane in a multi-pane layout. */
-  setFitFocus(focused: boolean | null): void;
   /** A19/A23/A27: put a changed font, line height, screen reader or cursor on this mirror. */
   applyReading(): void;
   dispose(): void;
@@ -245,7 +242,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   onSelectionChange?(selected: boolean): void;
   onSelectionInvalidated?(): void;
   onFocus?(focused: boolean): void;
-  onZoomHint?(show: boolean): void;
 }): TuiTerminal {
   // allowProposedApi: search highlights use xterm's marker/decoration API (proposed, stable since 4.x).
   const reading = readingBase();
@@ -265,7 +261,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
   let minFont = MIN_FONT;
   let maxFont = MAX_FONT;
-  let fitFocus: boolean | null = null;
   let fold = false;
   /** The fold's column count, and the number of rows the last write needed at it. */
   let foldRows = options.rows;
@@ -274,30 +269,20 @@ export function mountTuiTerminal(container: HTMLElement, options: {
    * A05: the fold's column count for the container's width at the preferred font size (never the
    * fitted-down scale, and never below a readable minimum).
    */
-  const readableSize = (base: number): number => {
-    const box = container.getBoundingClientRect();
-    const fine = !globalThis.matchMedia?.("(pointer: coarse)").matches;
-    return fitFocus !== null && fine
-      ? floorFontSize({ boxW: box.width, boxH: box.height, cols: term.cols, rows: term.rows, focused: fitFocus, base })
-      : base;
-  };
   const foldCols = (): number => {
-    const size = readableSize(Math.max(minFont, Math.min(maxFont, readFontSize())));
+    const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
     return foldColsFor(contentWidth(container), measureCell(container, fontStack(readFontFamily()), size), resized);
   };
   const fit = (): void => {
     if (fold) {
       // Folded rows are read, not fitted: the chosen size stands and the column count follows the screen.
-      const size = readableSize(Math.max(minFont, Math.min(maxFont, readFontSize())));
-      container.removeAttribute("data-readable-overflow");
-      options.onZoomHint?.(false);
+      const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
       if (term.options.fontSize !== size) term.options.fontSize = size;
       return;
     }
-    const natural = fittingFontSize(term, container, minFont, maxFont);
-    const size = readableSize(natural);
-    container.toggleAttribute("data-readable-overflow", size > natural);
-    options.onZoomHint?.(fitFocus === false && !globalThis.matchMedia?.("(pointer: coarse)").matches && size < 11);
+    // The pane's whole grid stays in view: a floor here would push the right columns and the top
+    // rows out of the box, and a TUI with hidden borders is not readable at any size.
+    const size = fittingFontSize(term, container, minFont, maxFont);
     if (size !== (term.options.fontSize ?? maxFont)) term.options.fontSize = size;
   };
   fit();
@@ -392,10 +377,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       fold = on;
       // Back to the pane's own grid: this mirror's columns and rows follow the pane again.
       if (!on && (resized !== term.cols || foldRows !== term.rows)) term.resize(resized, foldRows);
-      fit();
-    },
-    setFitFocus(focused) {
-      fitFocus = focused;
       fit();
     },
     setFontRange(min, max) {
