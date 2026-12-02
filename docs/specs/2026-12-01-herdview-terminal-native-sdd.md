@@ -259,6 +259,32 @@ lý do phải mượn lease để cuộn. Hướng 1 giữ làm công cụ gỡ 
 3. Đo bằng `resize-hold-probe.mjs` + `terminal-native-firefox.mjs` (mở rộng phần TUI-trong-tmux):
    mở tab không đổi `stty size`; gõ → đổi theo lưới web; blur → TUI lấy lại trong < 1 s.
 
+### 5.5 Đã làm (02/12 2026 21:00 +07, nhánh `hv/focus-lease` = `519ac615`, deploy `index-DZfe0C9E.js`): pane chiếm resize theo focus thật
+
+Quy tắc: **pane nào được người dùng thật sự focus trên web thì pane đó chiếm size; các pane khác và
+khi không focus, Herdr TUI giữ size.**
+
+| Lúc | Chế độ Herdr | PTY | Ai gây ra |
+|---|---|---|---|
+| Mở tab / mở web | `observe` cho mọi pane (push, không poll, không khóa) | theo TUI | — |
+| Click / chạm / gõ / cuộn / dán vào một pane; hoặc focus event mà code của Herdview không tự tạo | `control` cho đúng pane đó, mở song song rồi đổi sau frame đầu | theo lưới trình duyệt | người dùng |
+| Autofocus khi mở tab, nút focus của pane (code gọi `term.focus()`) | vẫn `observe` | theo TUI | không tính là focus |
+| Blur, ẩn tab, rời trang, focus sang pane khác | nhả `control` → `observe` | TUI lấy lại (đo < 1 s) | — |
+| Thiết bị khác đang giữ pane (`--takeover` không dùng) | `attach.lease: denied` + lý do, vẫn `observe` | theo TUI | — |
+
+Đo thật (Firefox 152, Herdr 0.9.5, TUI thật trong tmux 126×42): mở tab `39×47 / 39×47` (đúng TUI);
+click pane trái → `40×68`; focus sang pane phải → trái `39×47`; kéo divider chỉ pane được focus
+theo (`47→51→42`), pane observed theo layout TUI; điện thoại: chạm → lease; ẩn tab → `39×59` (TUI);
+trở lại → `observe`, click → lease. Trên deploy công khai (probe cấu trúc, không đọc nội dung pane):
+mở → `observe,observe`, PTY `143×97`; click → `control`, PTY `68×40`; ẩn tab → `observe`, PTY `143×97`.
+
+Hệ quả cần biết: Herdr 0.9.5 chỉ cuộn được với controller, nên **cuộn/Page Up/Down trên pane chưa
+focus cũng tính là focus** (lease và focus pane đó). Pane observed được vẽ từ góc trên-trái của màn
+hình theo size TUI trong lưới trình duyệt: lưới trình duyệt **ngắn hơn** TUI (điện thoại) thì mất
+các dòng cuối cho tới khi người dùng chạm vào. Đo thử với xterm headless: client `58×37` của PTY
+`39` dòng chỉ thấy tới dòng 159/160. Patch Herdr (§5.4, observe cuộn host) vẫn đáng làm để cuộn
+không phải chiếm size.
+
 ## 6. Vận hành
 
 - **Bật native trên một host**: `Environment=HERDVIEW_HERDR_BIN=/home/bom/.local/bin/herdr` qua
