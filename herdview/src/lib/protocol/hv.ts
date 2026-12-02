@@ -190,6 +190,9 @@ export interface AttachOpen extends AttachTarget {
   history?: number;
   /** Opt into an explicit signal that the backend can accept input. */
   notifyReady?: true;
+  /** A Herdr TUI pane: open it observed (live frames, no PTY size, no Herdr resize lock) until the device's real
+   *  focus leases control with `attach.focus`. */
+  observe?: true;
 }
 export interface AttachResize extends AttachTarget {
   hv: typeof HV;
@@ -270,6 +273,14 @@ export interface AttachEnd extends AttachTarget {
   kind: "attach.end";
   reason: string;
 }
+/** Who owns a Herdr TUI pane's PTY size: `observe` (the Herdr TUI), `control` (this device, while it is focused), or
+ *  `denied` when the lease was refused or taken away, with the reason. */
+export interface AttachLease extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.lease";
+  state: "observe" | "control" | "denied";
+  reason?: string;
+}
 /** One backend notification. A Herdr TUI server that fell behind answers `events_lost`: the device refreshes. */
 export interface Event {
   hv: typeof HV;
@@ -293,7 +304,7 @@ export interface HvError {
 }
 
 export type DevicePayload = HelloAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachClose;
-export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | Event | HvError;
+export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | AttachLease | Event | HvError;
 export type HvPayload = DevicePayload | AdapterPayload;
 
 const DEVICE_KINDS: ReadonlySet<string> = new Set([
@@ -309,7 +320,7 @@ const DEVICE_KINDS: ReadonlySet<string> = new Set([
   "attach.ack",
   "attach.close",
 ]);
-const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "rpc.result", "attach.data", "attach.ready", "attach.end", "event", "error"]);
+const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "rpc.result", "attach.data", "attach.ready", "attach.lease", "attach.end", "event", "error"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

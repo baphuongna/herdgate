@@ -32,6 +32,8 @@ export interface AttachHandlers {
   onReady?(): void;
   onChunk(seq: number, bytes: Uint8Array): void;
   onEnd(reason: string): void;
+  /** A Herdr TUI pane: who owns its PTY size now, and why a lease was refused. */
+  onLease?(state: "observe" | "control" | "denied", reason?: string): void;
 }
 export interface AttachController {
   ack(seq: number): void;
@@ -388,6 +390,12 @@ export class Session {
         stream.handlers.onReady?.();
         return;
       }
+      case "attach.lease": {
+        const stream = this.#controllers.get(payload.terminal);
+        if (!stream || payload.streamId !== stream.streamId) return;
+        stream.handlers.onLease?.(payload.state, payload.reason);
+        return;
+      }
       case "attach.end": {
         const stream = this.#controllers.get(payload.terminal);
         if (!stream || payload.streamId !== stream.streamId) return;
@@ -716,7 +724,7 @@ export class Session {
     return this.#flushRefresh();
   }
 
-  attach(terminal: Terminal, handlers: AttachHandlers, initialSize: { cols: number; rows: number } = { cols: 80, rows: 24 }): AttachController {
+  attach(terminal: Terminal, handlers: AttachHandlers, initialSize: { cols: number; rows: number } = { cols: 80, rows: 24 }, options: { observe?: true } = {}): AttachController {
     const backend = terminal.backend;
     const id = backend === "tui" ? terminal.key : terminal.id;
     const explicitReady = this.#state.hello?.attachReady === true;
@@ -741,7 +749,8 @@ export class Session {
       }, RPC_DEADLINE_MS);
       const cols = Math.max(20, Math.floor(initialSize.cols || 80));
       const rows = Math.max(5, Math.floor(initialSize.rows || 24));
-      if (current() && !this.#send({ ...target, kind: "attach.open", backend, cols, rows, ...(explicitReady ? { notifyReady: true as const } : {}) }) && current()) {
+      const observe = backend === "tui" && options.observe === true ? { observe: true as const } : {};
+      if (current() && !this.#send({ ...target, kind: "attach.open", backend, cols, rows, ...observe, ...(explicitReady ? { notifyReady: true as const } : {}) }) && current()) {
         clearTimeout(stream.timer);
         this.#controllers.delete(id);
         handlers.onEnd("Disconnected");

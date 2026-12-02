@@ -100,6 +100,31 @@ test("native TUI attach requires act; resize, wheel and close stay with the owni
   assert.deepEqual(hc.attachCloses, []);
 });
 
+test("a Herdr TUI pane opens observed on request; the device's focus leases control and the backend's lease report reaches the device", async (t) => {
+  const hc = new FakeBackend("hc");
+  const tui = new FakeBackend("tui");
+  const core = coreOf([hc, tui]);
+  t.after(() => core.close());
+  const device = new FakeDevice("writer", "act");
+  const target = { hv: HV, terminal: "tui:w1:p1", streamId: "c".repeat(32) } as const;
+  core.handle(device.channel, { ...target, kind: "attach.open", backend: "tui", cols: 80, rows: 24, notifyReady: true, observe: true });
+  await until(() => device.sent.some((p) => p.kind === "attach.ready"));
+  assert.equal(tui.attachOpens[0]?.params.observe, true, "the device asked to observe first");
+  tui.streamOf("writer", target.terminal)?.lease?.("control");
+  tui.streamOf("writer", target.terminal)?.lease?.("denied", "Another device took control of this pane");
+  assert.deepEqual(device.sent.filter((p) => p.kind === "attach.lease"), [
+    { ...target, kind: "attach.lease", state: "control" },
+    { ...target, kind: "attach.lease", state: "denied", reason: "Another device took control of this pane" },
+  ]);
+  const other = { ...target, streamId: "e".repeat(32) } as const;
+  core.handle(device.channel, { ...other, kind: "attach.open", backend: "tui", cols: 80, rows: 24, notifyReady: true });
+  await until(() => device.sent.some((p) => p.kind === "attach.ready" && p.streamId === other.streamId));
+  assert.equal(tui.attachOpens[1]?.params.observe, false, "without the request an act device controls, as before");
+  core.handle(device.channel, { ...other, kind: "attach.focus", focused: true });
+  core.handle(device.channel, { ...other, kind: "attach.focus", focused: false, streamId: "d".repeat(32) }); // not this stream
+  assert.deepEqual(tui.focuses, [{ device: "writer", terminal: target.terminal, focused: true }]);
+});
+
 // ---- payloads the core refuses to route ----
 
 test("a payload that is not this hv is answered with error, never thrown", async () => {

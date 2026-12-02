@@ -581,7 +581,7 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean; onLease?: (state: "observe" | "control" | "denied", reason?: string) => void } = {},
 ): {
   dispose(): void;
   focus(): void;
@@ -616,8 +616,16 @@ export function mountXterm(
   const find = attachSearch(term);
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
+  let wantLease = false;
+  let leaseSent: boolean | undefined;
+  let programmaticAt = -1e9;
+  let lease: ((on: boolean) => void) | undefined;
   const scroll = (steps: number, source: "wheel" | "page_key" = "wheel", event?: WheelEvent): void => {
     if (steps === 0 || !active || !ready) return;
+    // A wheel or a page key over an observed pane is a user's hold on it: lease first (Herdr only scrolls a
+    // controller) and, when typing is allowed, focus it too, so the one leased pane is the one that is focused.
+    lease?.(true);
+    if (native && act && document.activeElement !== term.textarea) focusTerm();
     const r = container.querySelector(".xterm-screen")?.getBoundingClientRect();
     const column = r?.width && event ? Math.max(0, Math.min(term.cols - 1, Math.floor((event.clientX - r.left) * term.cols / r.width))) : undefined;
     const row = r?.height && event ? Math.max(0, Math.min(term.rows - 1, Math.floor((event.clientY - r.top) * term.rows / r.height))) : undefined;
@@ -693,6 +701,7 @@ export function mountXterm(
         if (textarea && textarea.ownerDocument.activeElement === textarea) controller?.focus(true);
       }
     }
+    syncLease(); // the lease needs `act` too: a focus that came before the scope allowed it is not lost
   };
   controller = session.attach(
     terminal,
@@ -704,9 +713,16 @@ export function mountXterm(
         options.onGrid?.(term.cols, term.rows);
         syncScope();
         if (act && (options.autoFocus ?? true) && !document.querySelector("dialog[open]") &&
-          (!document.activeElement || document.activeElement === document.body || container.contains(document.activeElement))) term.focus();
+          (!document.activeElement || document.activeElement === document.body || container.contains(document.activeElement))) focusTerm();
+        syncLease();
         options.onReady?.();
       }),
+      onLease: (state, reason) => {
+        if (!active) return;
+        container.dataset.nativeLease = state;
+        if (state === "denied") options.onInputError?.(reason ?? "This pane is controlled elsewhere");
+        options.onLease?.(state, reason);
+      },
       // Pass bytes directly: xterm keeps its UTF-8 decoder across chunk boundaries.
       onChunk: (seq, bytes) => {
         if (active) term.write(bytes, () => { if (active) controller?.ack(seq); });
@@ -719,12 +735,51 @@ export function mountXterm(
       },
     },
     { cols: term.cols, rows: term.rows },
+    native ? { observe: true } : {},
   );
   const unsubscribe = session.listen(syncScope);
+  // Herdr TUI pane: the pane is *observed* (live frames, the Herdr TUI keeps its size) until the user really
+  // focuses it here — a pointer, a key, a wheel or a paste in this pane, or a focus event our own code did not
+  // raise. That focus leases the PTY size; blur, a hidden page or leaving it hands the size back.
+  wantLease = false;
+  lease = (on: boolean): void => {
+    if (!native) return;
+    wantLease = on;
+    syncLease();
+  };
+  function syncLease(): void {
+    if (!native || !active) return;
+    const next = ready && session.canAct && wantLease;
+    if (leaseSent === next) return;
+    leaseSent = next;
+    // The pane's label waits for the adapter's report (`attach.lease`): the swap is real only once the controller's first frame arrived.
+    controller?.focus(next);
+  }
+  function focusTerm(): void { programmaticAt = performance.now(); term.focus(); }
+  const gesture = (): void => lease?.(true);
+  const onGestureKey = (event: KeyboardEvent): void => { if (!event.isComposing && event.key !== "Tab") gesture(); };
+  const release = (): void => lease?.(false);
+  const onPageHide = (): void => release();
+  const onVisible = (): void => {
+    if (document.visibilityState === "hidden") release();
+    else if (document.activeElement === term.textarea) gesture();
+  };
+  const onWindowFocus = (): void => { if (document.activeElement === term.textarea) gesture(); };
+  if (native) {
+    container.dataset.nativeLease = "observe"; // until the adapter says otherwise
+    container.addEventListener("pointerdown", gesture, true);
+    container.addEventListener("keydown", onGestureKey, true);
+    container.addEventListener("compositionstart", gesture, true);
+    window.addEventListener("blur", release);
+    window.addEventListener("focus", onWindowFocus);
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisible);
+  }
   // B11: the copy button follows what this pane has selected; the selection itself never leaves the page.
   const selection = term.onSelectionChange(() => options.onSelectionChange?.(term.hasSelection()));
   const data = term.onData((text) => {
     if (!act) return;
+    lease?.(true);
     const sent = controller?.input(text);
     options.onInputError?.(sent ? null : "Input was not sent. Check the connection or paste less than 64 KiB at a time.");
   });
@@ -744,6 +799,7 @@ export function mountXterm(
     if (!act) return;
     const text = event.clipboardData?.getData("text/plain");
     if (!text) return;
+    lease?.(true);
     // The native stream renders frames, not the application's input modes. Let Herdr bracket
     // paste using the real app's mode instead of xterm guessing from the rendered screen.
     event.preventDefault();
@@ -753,8 +809,13 @@ export function mountXterm(
     });
   };
   if (native) container.addEventListener("paste", onPaste, true);
-  const onFocus = (): void => { options.onFocused?.(); if (act && !native) controller?.focus(true); };
-  const onBlur = (): void => { if (act && !native) controller?.focus(false); };
+  const onFocus = (): void => {
+    options.onFocused?.();
+    // A focus our own code raised (autofocus on open, the pane's focus button) is not the user's.
+    if (native) { if (performance.now() - programmaticAt > 80) lease?.(true); return; }
+    if (act) controller?.focus(true);
+  };
+  const onBlur = (): void => { if (native) lease?.(false); else if (act) controller?.focus(false); };
   textarea?.addEventListener("focus", onFocus);
   textarea?.addEventListener("blur", onBlur);
 
@@ -781,7 +842,7 @@ export function mountXterm(
       direct = on;
       syncScope();
     },
-    focus: () => { if (act) term.focus(); },
+    focus: () => { if (act) focusTerm(); },
     applyReading() {
       // The mirror takes the blink preference; on the live grid a blinking cursor means "you may type",
       // so it follows the scope and only then the preference.
@@ -816,6 +877,13 @@ export function mountXterm(
       unguard();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
+      container.removeEventListener("pointerdown", gesture, true);
+      container.removeEventListener("keydown", onGestureKey, true);
+      container.removeEventListener("compositionstart", gesture, true);
+      window.removeEventListener("blur", release);
+      window.removeEventListener("focus", onWindowFocus);
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisible);
       data.dispose();
       selection.dispose();
       resize.dispose();

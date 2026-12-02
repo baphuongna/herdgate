@@ -130,7 +130,14 @@ export async function firefox() {
       const key = (value) => command("input.performActions", {
         context, actions: [{ type: "key", id: "hv-key", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }],
       });
-      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key,
+      /** Bring another tab to the front: this page hides and loses focus the way a user switching tabs does. */
+      const away = async () => {
+        const other = (await command("browsingContext.create", { type: "tab" })).context;
+        await command("browsingContext.activate", { context: other });
+        return other;
+      };
+      const back = (other) => command("browsingContext.close", { context: other }).then(() => command("browsingContext.activate", { context }));
+      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key, away, back,
         /** A PNG of the viewport, as a Buffer. */
         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
         err: () => errors.filter((error) => error.source?.context === context).map((error) => error.text),

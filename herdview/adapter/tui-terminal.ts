@@ -4,10 +4,23 @@ import type { AttachParams, AttachStream } from "./types.ts";
 
 const MAX_LINE = 4 * 1024 * 1024;
 const CREDIT = 256 * 1024;
+const MAX_QUEUED = 512;
 const terminalSize = (n: number, fallback: number) => Number.isInteger(n) ? Math.min(512, Math.max(2, n)) : fallback;
 
-/** Herdr's own client owns rendering, PTY size and wheel routing. No shell or takeover. */
-export class TuiTerminalControl {
+export type TerminalMode = "observe" | "control";
+
+/** Frames and the end of one `herdr terminal session` child, as the owning control routes them. */
+export interface SessionSink {
+  push(bytes: Uint8Array): void;
+  end(reason: string): void;
+}
+
+const WRITING = new Set(["terminal.input", "terminal.scroll", "terminal.mouse"]);
+const resizeCommand = (cols: number, rows: number) => JSON.stringify({ type: "terminal.resize", cols, rows });
+
+/** One `herdr terminal session <mode>` child. `control` owns the PTY size and Herdr's resize lock until it exits; `observe` only renders. */
+class SessionChild {
+  readonly mode: TerminalMode;
   readonly #child: ChildProcessWithoutNullStreams;
   readonly ready: Promise<void>;
   readonly #closed: Promise<void>;
@@ -15,13 +28,10 @@ export class TuiTerminalControl {
   #ended = false;
   #outstanding = 0;
   #buffer = Buffer.alloc(0);
-  #cols: number;
-  #rows: number;
 
-  constructor(bin: string, socket: string, pane: string, params: AttachParams, stream: AttachStream, onClose: () => void) {
-    this.#cols = terminalSize(params.cols, 80);
-    this.#rows = terminalSize(params.rows, 24);
-    this.#child = spawn(bin, ["terminal", "session", "control", pane, "--cols", String(this.#cols), "--rows", String(this.#rows)], {
+  constructor(bin: string, socket: string, mode: TerminalMode, pane: string, cols: number, rows: number, sink: SessionSink, onClose: () => void) {
+    this.mode = mode;
+    this.#child = spawn(bin, ["terminal", "session", mode, pane, "--cols", String(terminalSize(cols, 80)), "--rows", String(terminalSize(rows, 24))], {
       env: { HOME: process.env.HOME, PATH: process.env.PATH, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME, HERDR_SOCKET_PATH: socket },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -31,7 +41,7 @@ export class TuiTerminalControl {
     let started = false;
     const fail = this.#fail = (reason: string) => {
       if (this.#ended) return;
-      if (started) stream.end(reason);
+      if (started) sink.end(reason);
       else reject(new Error(reason));
       void this.close();
     };
@@ -54,35 +64,27 @@ export class TuiTerminalControl {
         this.#buffer = this.#buffer.subarray(end + 1);
         try {
           const msg = JSON.parse(line.toString("utf8"));
-          if (msg.type === "terminal.closed") return fail("Herdr pane closed or already controlled");
+          if (msg.type === "terminal.closed") return fail(closedReason(mode, msg.reason));
           if (msg.type !== "terminal.frame" || typeof msg.bytes !== "string") continue;
           const bytes = Buffer.from(msg.bytes, "base64");
           if (!started) { started = true; clearTimeout(timer); resolve(); }
           this.#outstanding += bytes.length;
-          stream.push(bytes);
+          sink.push(bytes);
         } catch { return fail("Invalid Herdr terminal frame"); }
       }
       if (this.#outstanding >= CREDIT) this.#child.stdout.pause();
     });
   }
 
-  send(command: Record<string, unknown>): void {
+  write(line: string): boolean {
     const input = this.#child.stdin;
-    if (this.#ended) return;
+    if (this.#ended) return false;
     if (!input.writable || input.writableLength >= CREDIT) {
       this.#fail("Herdr terminal stopped accepting input");
-      return;
+      return false;
     }
-    input.write(JSON.stringify(command) + "\n");
-  }
-
-  resize(cols: number, rows: number): void {
-    cols = terminalSize(cols, this.#cols);
-    rows = terminalSize(rows, this.#rows);
-    if (cols === this.#cols && rows === this.#rows) return;
-    this.#cols = cols;
-    this.#rows = rows;
-    this.send({ type: "terminal.resize", cols, rows });
+    input.write(line + "\n");
+    return true;
   }
 
   credit(bytes: number): void {
@@ -99,5 +101,177 @@ export class TuiTerminalControl {
       void this.#closed.then(() => clearTimeout(kill));
     }
     return this.#closed;
+  }
+}
+
+function closedReason(mode: TerminalMode, reason: unknown): string {
+  const text = typeof reason === "string" && reason ? reason : "";
+  if (/taken over/i.test(text)) return "Another device took control of this pane";
+  if (mode === "control" && /already/i.test(text)) return "Another device controls this pane";
+  return text ? `Herdr pane closed: ${text}` : "Herdr pane closed or already controlled";
+}
+
+interface Slot {
+  child: SessionChild;
+  mode: TerminalMode;
+  /** Frames the child pushed before it became current; the first is a full repaint. */
+  frames: Uint8Array[];
+}
+
+/**
+ * Herdr's own client owns rendering, PTY size and wheel routing. No shell or takeover.
+ *
+ * A pane opens *observed*: live frames at the device's grid, no PTY resize, no Herdr resize lock, so the
+ * Herdr TUI keeps the pane at its own size. The device's real focus *leases* `control` in parallel and
+ * swaps over on its first frame (no gap); blur releases it the same way. While a lease is pending, input
+ * and scroll wait in a queue; an observe never writes.
+ */
+export class TuiTerminalControl {
+  readonly ready: Promise<void>;
+  readonly #bin: string;
+  readonly #socket: string;
+  readonly #pane: string;
+  readonly #stream: AttachStream & { lease?: (state: TerminalMode | "denied", reason?: string) => void };
+  readonly #onClose: () => void;
+  #current: Slot;
+  #next: Slot | undefined;
+  #cols: number;
+  #rows: number;
+  #queue: string[] = [];
+  #pendingResize: string | undefined;
+  #closing: Promise<void> | undefined;
+
+  constructor(bin: string, socket: string, pane: string, params: AttachParams, stream: AttachStream, onClose: () => void) {
+    this.#bin = bin;
+    this.#socket = socket;
+    this.#pane = pane;
+    this.#stream = stream;
+    this.#onClose = onClose;
+    this.#cols = terminalSize(params.cols, 80);
+    this.#rows = terminalSize(params.rows, 24);
+    this.#current = this.#slot(params.observe ? "observe" : "control");
+    this.ready = this.#current.child.ready;
+  }
+
+  /** Who owns the pane's PTY size right now. */
+  mode(): TerminalMode {
+    return this.#current.mode;
+  }
+
+  /** `control` takes the PTY size; `observe` gives it back to the Herdr TUI. Resolves once the swap is over. */
+  async lease(on: boolean): Promise<void> {
+    const target: TerminalMode = on ? "control" : "observe";
+    if (this.#closing) return;
+    if (this.#current.mode === target && !this.#next) return;
+    if (this.#next) {
+      if (this.#next.mode === target) return this.#next.child.ready.then(() => undefined, () => undefined);
+      const stale = this.#next;
+      this.#next = undefined;
+      void stale.child.close();
+    }
+    const next = this.#slot(target);
+    this.#next = next;
+    try {
+      await next.child.ready;
+    } catch (error) {
+      if (this.#next === next) this.#next = undefined;
+      void next.child.close();
+      if (target === "control") {
+        // Another device holds the pane, or the pane is gone: the observer stays, the device hears why.
+        this.#queue = [];
+        this.#stream.lease?.("denied", error instanceof Error ? error.message : String(error));
+      }
+      throw error;
+    }
+    if (this.#next !== next) return; // a later lease() superseded this one while it was opening
+    this.#next = undefined;
+    const previous = this.#current;
+    this.#current = next;
+    for (const frame of next.frames) this.#stream.push(frame);
+    next.frames = [];
+    this.#stream.lease?.(target);
+    const queue = this.#queue;
+    const resize = this.#pendingResize;
+    this.#queue = [];
+    this.#pendingResize = undefined;
+    if (target === "control") for (const line of queue) next.child.write(line);
+    if (resize) next.child.write(resize);
+    void previous.child.close();
+  }
+
+  /** True when the command was handed to a controller or queued for the one being leased. */
+  send(command: Record<string, unknown>): boolean {
+    const writing = WRITING.has(String(command.type));
+    const line = JSON.stringify(command);
+    if (this.#closing) return false;
+    if (this.#next) {
+      if (this.#next.mode !== "control") return false;
+      if (this.#queue.length >= MAX_QUEUED) return false;
+      this.#queue.push(line);
+      return true;
+    }
+    if (writing && this.#current.mode !== "control") return false;
+    return this.#current.child.write(line);
+  }
+
+  resize(cols: number, rows: number): void {
+    cols = terminalSize(cols, this.#cols);
+    rows = terminalSize(rows, this.#rows);
+    if (cols === this.#cols && rows === this.#rows) return;
+    this.#cols = cols;
+    this.#rows = rows;
+    const line = resizeCommand(cols, rows);
+    if (this.#next) {
+      // The child being opened was given the old grid; it hears the new one once it is current.
+      this.#pendingResize = line;
+      if (this.#current.mode === "observe") this.#current.child.write(line);
+      return;
+    }
+    this.#current.child.write(line);
+  }
+
+  credit(bytes: number): void {
+    this.#current.child.credit(bytes);
+  }
+
+  close(): Promise<void> {
+    if (!this.#closing) {
+      const children = [this.#current.child, ...(this.#next ? [this.#next.child] : [])];
+      this.#next = undefined;
+      this.#queue = [];
+      this.#closing = Promise.all(children.map((child) => child.close())).then(() => { this.#onClose(); });
+    }
+    return this.#closing;
+  }
+
+  #slot(mode: TerminalMode): Slot {
+    const slot: Slot = { child: undefined as unknown as SessionChild, mode, frames: [] };
+    const sink: SessionSink = {
+      push: (bytes) => {
+        if (this.#current === slot) this.#stream.push(bytes);
+        else if (this.#next === slot) slot.frames.push(bytes);
+      },
+      end: (reason) => {
+        if (this.#next === slot) return; // a failed swap is reported by lease()
+        if (this.#current !== slot || this.#closing) return;
+        if (slot.mode === "control") void this.#fallBack(reason);
+        else this.#stream.end(reason);
+      },
+    };
+    slot.child = new SessionChild(this.#bin, this.#socket, mode, this.#pane, this.#cols, this.#rows, sink, () => {
+      if (!this.#closing && this.#current === slot && !this.#next) this.#onClose();
+    });
+    return slot;
+  }
+
+  /** The controller lost control (taken over, pane gone): keep the pane rendering, observed, and say why. */
+  async #fallBack(reason: string): Promise<void> {
+    this.#stream.lease?.("denied", reason);
+    try {
+      await this.lease(false);
+    } catch {
+      this.#stream.end(reason);
+      void this.close();
+    }
   }
 }

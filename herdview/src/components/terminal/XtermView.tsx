@@ -47,6 +47,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   latest.current = reading;
   const [ended, setEnded] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  // The pane's PTY size follows the user's real focus here (control) or stays with the Herdr TUI (observe).
+  const [lease, setLease] = useState<"observe" | "control" | "denied">("observe");
   const [grid, setGrid] = useState({ cols: 0, rows: 0 });
   const [inputError, setInputError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -122,6 +124,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
         }, {
           autoFocus: focusOnMount.current, interactive: directNow.current, onFocused, piLatest: () => piLatest.current,
           onReady: () => { if (!cancelled) setLive(true); },
+          onLease: (state) => { if (!cancelled) setLease(state); },
           onGrid: native ? (cols, rows) => { if (!cancelled) setGrid({ cols, rows }); } : undefined,
           onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); },
         });
@@ -192,7 +195,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   }, []);
 
   const nativeToolbar: PaneToolbarEntry = {
-    s: { key, paneId: id, terminal, meta, grid, mode: "viewport", native: true, at: live ? 1 : null,
+    s: { key, paneId: id, terminal, meta, grid, mode: "viewport", native: true, lease, at: live ? 1 : null,
       error: ended, folded: false, mounted: live, selection: selection ? "selected" : "none", copied, copyError, showComposer, canAct },
     a: { setMode: () => {}, openFind, copyOutput: copySelection, toggleComposer: () => setShowComposer((v) => !v),
       openKeyboard, reread: () => {}, historyLines: () => {} },

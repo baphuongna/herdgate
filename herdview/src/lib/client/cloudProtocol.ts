@@ -80,6 +80,8 @@ export function adapterPayload(value: unknown): AdapterPayload | null {
     case "attach.data": return nonempty(value.terminal) && sequence(value.seq) && typeof value.chunk === "string" ? value : null;
     case "attach.ready": return nonempty(value.terminal) && nonempty(value.streamId) ? value : null;
     case "attach.end": return nonempty(value.terminal) && typeof value.reason === "string" ? value : null;
+    case "attach.lease": return nonempty(value.terminal) && nonempty(value.streamId) && ["observe", "control", "denied"].includes(value.state as string) &&
+      (value.reason === undefined || typeof value.reason === "string") ? value : null;
     case "error": return typeof value.message === "string" && (value.id === undefined || typeof value.id === "string") ? value : null;
     case "event": return isBackend(value.backend) && nonempty(value.type) && [value.terminal, value.pane, value.machine].every(
       (target) => target === undefined || typeof target === "string") ? value : null;

@@ -28,6 +28,8 @@ export type PaneToolbarState = {
   grid: { cols: number; rows: number };
   mode: "viewport" | "history";
   native?: boolean;
+  /** A Herdr TUI pane: who owns its PTY size — `control` this device while it is focused, `observe` the Herdr TUI. */
+  lease?: "observe" | "control" | "denied";
   at: number | null;
   error: string | null;
   folded: boolean;
@@ -113,7 +115,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
     <div className="hv-pane-toolbar flex flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1.5 text-[12px] text-(--aui-muted)">
       {!s.native && <SegmentedControl aria-label="Pane view" size="sm" options={viewOptions(reading.historyLines)} value={s.mode} onChange={a.setMode} />}
       <span className="text-[11px]" title={s.at ? `Last update ${new Date(s.at).toLocaleTimeString()}` : undefined}>
-        {s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? "Live" : "opening…"}
+        {s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? (s.lease === "control" ? "Live · size from web" : s.lease === "observe" ? "Live · size from Herdr" : "Live") : "opening…"}
       </span>
       {s.folded && s.mode === "viewport" && <span className="hv-s2-badge" title={`Wrapped to the screen (${s.grid.cols} columns folded)`}>Fold</span>}
       {s.terminal.status?.state === "working" && (

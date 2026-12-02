@@ -407,7 +407,11 @@ export class HerdviewCore {
         if (previous) await previous.backend?.closeAttach?.(state.device, terminal);
         if (!owns()) return; // close, drop or another open won while waiting
         // a `read` device watches: it never takes the terminal's size or focus
-        await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: payload.history, observe: state.scope !== "act" }, { push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */ });
+        await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: payload.history, observe: state.scope !== "act" || payload.observe === true }, {
+          push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */,
+          // A Herdr TUI pane reports who owns its size; the device shows it and tells the user why a lease was refused.
+          lease: (mode, reason) => { if (owns()) state.outbox.push({ hv: HV, kind: "attach.lease", ...target, state: mode, ...(reason ? { reason } : {}) }); },
+        });
         if (!owns()) return;
         pump.backendStarted = true;
         if (payload.notifyReady === true) state.outbox.push({ hv: HV, kind: "attach.ready", ...target });

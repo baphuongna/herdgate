@@ -274,7 +274,7 @@ export class TuiBackend implements BackendHandler {
 
   async openAttach(device: string, params: AttachParams, stream: AttachStream): Promise<void> {
     const pane = /^tui:(w[0-9A-Za-z]+:p[0-9A-Za-z]+)$/.exec(params.terminal)?.[1];
-    if (!pane || params.observe || !this.#terminalBin || !this.#socketPath || !this.#hasNativeTerminal()) {
+    if (!pane || !this.#terminalBin || !this.#socketPath || !this.#hasNativeTerminal()) {
       throw new AdapterError("native_pane_unavailable", "Herdr native terminal control is not available");
     }
     const active = this.#controls.get(device);
@@ -297,6 +297,13 @@ export class TuiBackend implements BackendHandler {
 
   resizeAttach(device: string, terminal: string, cols: number, rows: number): void {
     this.#controls.get(device)?.get(terminal)?.resize(cols, rows);
+  }
+
+  /** The device's real focus takes the pane's size; blur gives it back to the Herdr TUI. */
+  focusAttach(device: string, terminal: string, focused: boolean): void {
+    const control = this.#controls.get(device)?.get(terminal);
+    if (!control || control.mode() === (focused ? "control" : "observe")) return;
+    void control.lease(focused).catch((error: Error) => this.#log(`tui lease ${focused ? "denied" : "released"}: ${error.message}`));
   }
 
   inputAttach(device: string, terminal: string, bytes: Uint8Array): void {

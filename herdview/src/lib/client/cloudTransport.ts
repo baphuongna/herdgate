@@ -159,7 +159,7 @@ export function cloudOpener(device: CloudDevice, options: {
           if (!payload.id?.startsWith(rpcPrefix)) return;
           return handlers.onPayload({ ...payload, id: payload.id.slice(rpcPrefix.length) });
         }
-        if (payload.kind === "attach.data" || payload.kind === "attach.ready" || payload.kind === "attach.end") {
+        if (payload.kind === "attach.data" || payload.kind === "attach.ready" || payload.kind === "attach.lease" || payload.kind === "attach.end") {
           if (!attaches.has(payload.terminal) || attaches.get(payload.terminal) !== payload.streamId) return;
           if (payload.kind === "attach.end") attaches.delete(payload.terminal);
         }

@@ -35,15 +35,23 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   on a 40 ms tick only while a chunk is already in flight; an idle pump flushes immediately, so an
   interactive echo does not pay the tick (measured: hc attach p50 55 → 10 ms, ttyd 11 ms;
   `test/perf/terminal-perf.mjs` is the harness — run it before and after touching the path).
-- **Native Herdr control is opt-in per host.** Set `HERDVIEW_HERDR_BIN` to the absolute path of a
-  trusted Herdr executable supporting `terminal session control` (verified on 0.9.5). The adapter
-  uses the paired client socket, never starts Herdr or asks for takeover, and releases control on
-  tab switch or disconnect. Xterm fits the pane to the browser; once its grid settles, Herdr resizes
-  the actual PTY. Wheel, touch and Page Up/Down go to Herdr, which owns scrollback and routes wheel
-  events to alternate-screen or mouse-reporting apps when appropriate. This is one controller per
-  pane, not an independently sized view of the same PTY for every device. Herdr 0.9.5 also locks the
-  PTY at the controller's size until it releases: while the web shows a tab (even unfocused), Herdr TUI
-  cannot resize that tab's panes; the release-on-blur design is parked in `/tmp/hv-sizing-draft.*`.
+- **Native Herdr streams are opt-in per host, and the pane's size follows the user's real focus.** Set
+  `HERDVIEW_HERDR_BIN` to the absolute path of a trusted Herdr executable supporting `terminal session
+  observe|control` (verified on 0.9.5). The adapter uses the paired client socket, never starts Herdr and
+  never asks for takeover. Opening a tab *observes* every pane (`attach.open observe`): live frames at the
+  browser's grid, no PTY resize, no Herdr resize lock, so the Herdr TUI keeps the pane at its own size.
+  Only a real focus in the browser leases `control` for that pane (`attach.focus`): a pointer, key, wheel or
+  paste inside the pane, or a focus event our own code did not raise — never the autofocus on open. The
+  controller is opened in parallel and swapped in on its first frame (input typed meanwhile waits in a
+  queue; the adapter reports `attach.lease` so the toolbar says "size from web" or "size from Herdr"). Blur,
+  a hidden page, leaving the tab or focus moving to another pane releases it the same way, and Herdr sizes
+  the pane for the TUI again. Herdr 0.9.5 scrolls controllers only, so a wheel or Page key over an observed
+  pane leases (and focuses) it; an observed pane shows the TUI-sized screen from its top-left corner, so a
+  shorter browser grid cuts the latest lines until the user focuses it. Wheel, touch and Page Up/Down go to
+  Herdr, which owns scrollback and routes wheel events to alternate-screen or mouse-reporting apps. This is
+  one controller per pane, not an independently sized view of the same PTY for every device;
+  `test/tui-lease.test.ts` drives the swaps against `test/fixtures/fake-herdr.mjs`, and
+  `terminal-native-firefox.mjs` measures `stty size` from a real Herdr TUI hosted in tmux.
   The fit addon subtracts only the `.xterm` element's own padding, so `XtermView` mounts xterm in a
   padding-free inner box inside the padded clip box; a Herdview "Jump to bottom" button no longer
   exists (wheel, touch and Page keys return to the live end, as in a real terminal). In a pane Herdr

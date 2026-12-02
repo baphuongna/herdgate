@@ -23,6 +23,8 @@ export interface AttachStream {
   /** The device wrote `bytes` of what was pushed: the backend may let the core send that much more. */
   acknowledge(bytes: number): void;
   end(reason: string): void;
+  /** Who owns the terminal's size now (Herdr TUI panes): `control` after the device's real focus, `observe` once it let go. */
+  lease?(state: "observe" | "control" | "denied", reason?: string): void;
 }
 
 export interface AttachParams {
@@ -30,7 +32,8 @@ export interface AttachParams {
   cols: number;
   rows: number;
   history?: number;
-  /** watch without taking the terminal's size or focus: what a `read` device always gets */
+  /** watch without taking the terminal's size or focus: what a `read` device always gets, and what an `act`
+   * device asks for a Herdr TUI pane it has not focused yet (`attach.open.observe`) */
   observe: boolean;
 }
 
