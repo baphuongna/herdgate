@@ -7,7 +7,9 @@ import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mj
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--space]
-      [--worktree <branch> [--base <ref>]] [--keep]   Start a workflow; brief: text, @file or - (stdin)
+      [--worktree <branch> [--base <ref>] [--setup "<cmd>"]] [--keep] [--on-error "<policy>"]
+                              Start a workflow; brief: text, @file or - (stdin). --worktree <branch> runs in a
+                              checkout of its own; --setup prepares that checkout once (e.g. "npm ci")
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
@@ -36,6 +38,10 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   history <id> [--since <time>]  Timeline of a worker: spawn, each request (model, thinking, outcome,
                               error class, your verdict), model changes and who made them, restores
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
+  diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
+  log <id> [n]                The branch's own commits since its base (last n; default 50)
+  gc [--dry-run | --yes]      Checkouts no pane uses: clean ones go with --yes (ignored directories
+                              cached for the next restore), dirty ones stay with their patch saved
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
   --on-error "<class>:<action>; …"   A retry policy for a request a provider error ends early;
@@ -51,7 +57,8 @@ IDs: any unique prefix of a worker ID (4+ characters). All commands act only on 
 const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
-  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" } };
+  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
+  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -154,8 +161,10 @@ function line(w) {
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
   const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
   const error = w.error ? ` · ${w.errorStage ? `${w.errorStage}: ` : ""}${w.error}${w.cleanup ? ` / ${w.cleanup}` : ""}` : "";
-  const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}`
-    : w.worktree?.state === "removed" && w.worktree.ignored?.length ? ` · worktree removed (with ${w.worktree.ignored.join(", ")})` : "";
+  const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}${w.worktree.patch ? ` · patch ${w.worktree.patch}` : w.worktree.untracked ? ` · untracked ${w.worktree.untracked}` : ""}`
+    : w.worktree?.state === "removed" ? ` · worktree removed${w.worktree.cached?.length || w.worktree.ignored?.length ? ` (cached: ${w.worktree.cached?.join(", ") ?? ""}${w.worktree.cached?.length && w.worktree.ignored?.length ? "; " : ""}${w.worktree.ignored?.length ? `deleted with it: ${w.worktree.ignored.join(", ")}` : ""})` : ""}` : ""
+      + (w.worktree?.state !== "kept" && w.worktree?.state !== "removed" && w.worktree && (w.worktree.linked?.length || w.worktree.setup) ? ` · checkout ${w.worktree.linked?.length ? `linked from cache: ${w.worktree.linked.join(", ")}` : "fresh"}${w.worktree.setup ? ` · setup ${w.worktree.setup.exitCode === 0 ? "ok" : `exit ${w.worktree.setup.exitCode}`} ${Math.round(w.worktree.setup.durationMs / 1000)}s` : ""}` : "")
+      + (w.worktree?.restored ? ` · uncommitted work restored${w.worktree.restored.reason ? ` (${w.worktree.restored.reason}; patch kept at ${w.worktree.patch})` : ""}` : "");
   return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${session}${failure}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
 }
 const group = result => result.workers.map(line).join("\n");
@@ -234,6 +243,18 @@ const text = (command, result, args) => {
       return [head, ...rows].join("\n");
     }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
+    case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
+    case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
+    case "gc": {
+      const head = `${result.dryRun ? "Dry run: nothing removed; " : ""}${result.workers.length} checkout${result.workers.length === 1 ? "" : "s"} of this session's workers`;
+      const rows = result.workers.map(x => {
+        const tail = x.state === "removed" ? `removed${x.reason ? ` (${x.reason})` : ""}${x.cached?.length ? ` · cached ${x.cached.join(", ")}` : ""}${x.note ? ` · ${x.note}` : ""}`
+          : x.state === "kept" ? `kept (${x.reason})${x.patch || x.untrackedArchive ? `\n   saved: ${[x.patch ? `patch ${x.patch}` : "", x.untrackedArchive ? `untracked ${x.untrackedArchive}` : ""].filter(Boolean).join(" · ")}` : ""}${x.modified?.length ? `\n   modified: ${x.modified.join(", ")}` : ""}${x.untracked?.length ? `\n   untracked: ${x.untracked.join(", ")}` : ""}`
+          : `${x.state}${x.note ? ` · ${x.note}` : ""}`;
+        return `${short(x.workerId)} ${String(x.role).padEnd(8)} ${String(x.status).padEnd(15)} ${x.path} · ${x.branch ? `${x.branch} · ` : ""}${tail}`;
+      });
+      return [head, ...rows].join("\n");
+    }
     default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.reopened ? "\nReopened on its saved conversation; the brief went to it as a new request." : ""}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
   }
 };
@@ -297,7 +318,7 @@ export async function delegate(command, args, env) {
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
-        onError: values["on-error"] }));
+        onError: values["on-error"], setup: values.setup }));
       if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }
@@ -312,6 +333,17 @@ export async function delegate(command, args, env) {
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }
     if (command === "history") { only(1); return show(await control.history(target, { since: values.since })); }
+    if (command === "diff") { only(1); return show(await control.view(command, target, { stat: values.stat === true, base: values.base })); }
+    if (command === "log") {
+      if (!target || parsed.positionals.length > 2) throw new Error("Use log <id> [n] — the number of commits to show");
+      const count = brief === undefined ? undefined : /^\d+$/.test(brief) ? Number(brief) : NaN;
+      if (count !== undefined && !Number.isInteger(count)) throw new Error("log takes the number of commits to show (1 to 500)");
+      return show(await control.view(command, target, { n: count, base: values.base }));
+    }
+    if (command === "gc") {
+      if (target || (values.yes && values["dry-run"])) throw new Error("Use gc [--dry-run | --yes]");
+      return show(await control.gc({ dryRun: values.yes !== true }));
+    }
     if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }

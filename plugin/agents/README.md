@@ -314,16 +314,37 @@ là tách thư mục checkout. Cả hai vẫn chạy cùng quyền user, không 
   dependency theo lockfile riêng trong worktree; có thể dùng kho cache gói của
   package manager. Worktree vẫn dùng chung refs và cấu hình Git; tự chọn cổng và
   cache build riêng nếu chạy nhiều service.
-- Đóng worker worktree (`retire`, `close`, tự đóng) gỡ luôn checkout bằng
-  `git worktree remove` không `--force`: nhánh và commit giữ nguyên, thư mục không
-  còn. Checkout còn thay đổi chưa commit thì **được giữ**, và `ls` hiện dòng
-  `… closed … worktree kept (dirty) <đường dẫn>` cho tới khi cha xử lý nốt: commit
-  những gì cần giữ, rồi `close <id> --yes` để gỡ hẳn. Checkout của worker đã đóng
-  từ trước (hoặc mất pane) cũng được quét gỡ khi sạch và Space của nó không còn pane.
-  `restore` mở lại checkout từ nhánh nếu đã bị gỡ. Plugin không bao giờ merge, reset
-  hay `--force` thay cha. Git coi file bị ignore (node_modules, dist, bản copy `.env`)
-  là "sạch" nên chúng đi theo checkout; bản ghi ghi tên chúng (`worktree.ignored`,
-  `ls -a` hiện `worktree removed (with …)`) để cha biết cái gì đã đi.
+- `--setup <lệnh>` (cần `--worktree`, tối đa 1000 ký tự) chạy một lần trong
+  checkout mới sau khi checkout được tạo và patch đã thêm lại; `status` ghi
+  `worktree.setup {command, ok, at}`. Lỗi setup không chặn brief, chỉ báo cha
+  (`worktree_setup_failed`, `status` hiện `setup failed`).
+- Đóng worker worktree (`retire`, `close`, tự đóng) gỡ checkout, nhưng không làm
+  mất việc chưa commit của worker: thay đổi tracked được lưu thành
+  `worktree.patch` (`git diff --binary HEAD`), file untracked thành
+  `worktree.untracked` (tarball) trong thư mục báo cáo của worker;
+  `ls -a` hiện `… worktree removed · patch … · untracked …`. Thư mục bị ignore
+  (`node_modules`, `dist`, bản copy `.env`) được cất vào kho cache của phiên
+  (`worktree.cache`, `ls -a` hiện `cached: node_modules`) và nối lại khi
+  checkout mở lại, nên lần sau không phải cài lại. Nhánh và commit giữ nguyên.
+  Plugin không bao giờ merge, reset hay `--force` thay cha.
+- Checkout còn thay đổi chưa commit mà `close` **không** có `--yes` thì **được
+  giữ**: `ls` hiện `… closed … worktree kept (dirty) <đường dẫn>` cho tới khi cha
+  xử lý nốt — commit những gì cần giữ rồi `close <id> --yes` để gỡ hẳn (lưu
+  patch), hoặc dùng `diff`/`log` để đọc. `--yes` trên worker đã đóng lưu patch và
+  gỡ luôn. Checkout sạch của worker đã đóng (hoặc mất pane) được quét gỡ khi
+  Space của nó không còn pane. `restore` mở lại checkout từ nhánh nếu đã bị gỡ,
+  thêm patch đã lưu bằng `git apply --3way`, giải nén file untracked, nối cache
+  và chạy `--setup` nếu chưa chạy: `restored {patch: true|false, untracked:
+  true|false, reason: "conflict"}` — xung đột thì checkout giữ bản của nhánh,
+  patch vẫn nằm trong báo cáo, plugin không tự giải.
+- `diff <id> [--stat] [--base <ref>]` và `log <id> [--base <ref>]` đọc checkout
+  của worker, kể cả worker đã đóng (từ patch đã lưu khi checkout không còn).
+  `log` mặc định so với `worktree.commit` (SHA lúc chốt việc) nên thấy đúng
+  commit của worker; `diff` mặc định so với HEAD. Ref có dấu `;`, `|`, `&`, `(`,
+  `)` hoặc khoảng trắng bị từ chối; `--base` là một ref, không phải lệnh.
+- `gc [--dry-run]` liệt kê checkout của worker đã đóng trong phiên: sạch thì gỡ
+  (mặc định chỉ báo; `gc --yes` mới gỡ), bẩn thì giữ và ghi đường dẫn patch/
+  untracked đã lưu. Không đụng checkout của worker còn mở hay của cha.
 
 `status` có `spaceId` là Space lúc bố trí; `workspaceId` là Space hiện tại của
 pane. `worktree` ghi `path`, `branch`, `base` yêu cầu và SHA `commit` đã chốt (nếu

@@ -14,6 +14,7 @@ import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, to
 import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue, RETRY_MS } from "./lifecycle.mjs";
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
+import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
@@ -237,24 +238,41 @@ function noted(worker, entry) {
 
 // A linked checkout outlives its pane only while it still holds uncommitted
 // work or another pane of its workflow: closing the last worker in the Space
-// also removes the checkout (the branch and its commits stay). `force` is the
+// also removes the checkout (the branch and its commits stay). Before a clean
+// checkout goes, its ignored build directories move into the branch's cache;
+// before a dirty one goes, or is left for the parent to look at, its
+// uncommitted work is saved as a patch beside the reports. `force` is the
 // parent's explicit decision, never the default.
-async function removeWorktree(worktree, { force = false } = {}) {
-  const { state: _state, reason: _reason, ignored: _ignored, ...base } = worktree;
+async function removeWorktree(worktree, { force = false, state, workerId } = {}) {
+  const { state: _state, reason: _reason, ignored: _ignored, cached: _cached, cache: _cache, ...base } = worktree;
   if (!existsSync(worktree.path)) return { ...base, state: "removed" };
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   Object.assign(env, { GIT_OPTIONAL_LOCKS: "0" });
   const git = args => exec("git", ["-C", worktree.path, ...args], { cwd: dirname(worktree.path), env, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   try {
-    // Git deletes ignored files with a "clean" checkout; the record names what
-    // went (node_modules, dist, a copied .env), so the parent can say so.
+    let status = null;
+    try { status = await statusOf(worktree.path); } catch { /* unknown: git decides below */ }
+    if (status?.dirty && state && workerId) {
+      const saved = await savePatch(state, workerId, worktree.path);
+      if (saved.patch) base.patch = saved.patch;
+      if (saved.untracked) base.untracked = saved.untracked;
+      if (saved.error) base.savedError = saved.error;
+    }
+    if (status?.dirty && !force) return { ...base, state: "kept", reason: "dirty" };
+    let cached;
+    if (status && !status.dirty && state && worktree.repoKey) {
+      cached = stashIgnored(worktree.path, cacheDir(state, worktree.repoKey, worktree.branch), status.ignored);
+    }
+    // Git deletes the other ignored files with a "clean" checkout (a copied
+    // .env, a lock file); the record names what went.
     let ignored;
     try {
       ignored = (await git(["status", "--short", "--ignored", "--", "."])).stdout.split("\n")
         .filter(line => line.startsWith("!! ")).map(line => line.slice(3).replace(/\/$/, "")).slice(0, 20);
     } catch { ignored = undefined; }
     await git(["worktree", "remove", ...(force ? ["--force"] : []), "--", worktree.path]);
-    return { ...base, state: "removed", ...(ignored?.length ? { ignored } : {}) };
+    return { ...base, state: "removed", ...(ignored?.length ? { ignored } : {}),
+      ...(cached?.length ? { cached, cache: cacheDir(state, worktree.repoKey, worktree.branch) } : {}) };
   } catch (error) {
     const text = `${error.stderr ?? ""}${error.stdout ?? ""}`;
     if (!force && /modified or untracked files/.test(text)) return { ...base, state: "kept", reason: "dirty" };
@@ -335,7 +353,7 @@ function ready(agent) {
 }
 
 class PlacementError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
 }
 
 function diagnostic(error) {
@@ -588,8 +606,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { id, root, fresh: "space" };
   }
 
-  async function openWorktree(origin, { branch, base, restoreWorktree, label }) {
+  async function openWorktree(origin, { branch, base, restoreWorktree, label, setup }) {
     const commit = restoreWorktree ? restoreWorktree.commit : await gitCommit(origin.cwd, base);
+    const reAdded = Boolean(restoreWorktree && !existsSync(restoreWorktree.path));
     const snapshot = await herdr.snapshot();
     parentPane(snapshot, placing());
     const args = restoreWorktree
@@ -614,6 +633,32 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       throw new PlacementError("worktree_identity_changed", "Herdr did not confirm the requested linked checkout and branch; no prompt sent");
     }
     const view = { checkout: path, worktree: { path, branch: worktree.branch, base: restoreWorktree?.base ?? base, commit, repoKey: provenance.repo_key, repoCwd: origin.cwd } };
+    // A checkout of this branch gets back what was saved for it: the ignored
+    // directories cached when a clean one went, the uncommitted work the parent
+    // removed on its word, and the setup it already asked for. Nothing is
+    // committed and nothing already in the checkout is replaced.
+    const record = view.worktree;
+    const cache = cacheDir(dirs.state, provenance.repo_key, worktree.branch);
+    const linked = linkCached(path, cache);
+    if (linked.length) record.linked = linked;
+    if (restoreWorktree?.cache) record.cache = restoreWorktree.cache;
+    if (reAdded && (restoreWorktree.patch || restoreWorktree.untracked)) {
+      const restored = await applyPatch(path, restoreWorktree);
+      record.restored = restored;
+      record.patch = restoreWorktree.patch ?? null;
+      record.untracked = restoreWorktree.untracked ?? null;
+    }
+    const setupCommand = restoreWorktree?.setupCommand ?? setup;
+    if (setupCommand) record.setupCommand = setupCommand;
+    if (restoreWorktree?.setup) record.setup = restoreWorktree.setup;
+    if (setupCommand && !linked.length && (reAdded || !restoreWorktree)) {
+      const result = await runSetup(path, setupCommand);
+      record.setup = result;
+      if (result.exitCode !== 0) {
+        throw new PlacementError("worktree_setup_failed", `The setup command ${result.timedOut ? "timed out" : `exited with ${result.exitCode}`} in the new checkout; no prompt sent`,
+          { setup: { command: setupCommand, ...result } });
+      }
+    }
     if (restoreWorktree && already_open) {
       const latest = await herdr.snapshot();
       parentPane(latest, placing());
@@ -698,7 +743,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession }) {
+  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup }) {
     worker.status = "starting";
     for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -712,7 +757,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         parentPane(snapshot, placing());
         stage = restoreWorktree ? "worktree_open" : branch ? "worktree_create" : "space_create";
         const opened = branch || restoreWorktree
-          ? await openWorktree(origin, { branch, base, restoreWorktree, label: view.label })
+          ? await openWorktree(origin, { branch, base, restoreWorktree, label: view.label, setup })
           : await openSpace(snapshot, origin, view.label);
         Object.assign(view, opened, { tab: opened.root.tab_id, pane: opened.root.pane_id });
       }
@@ -806,6 +851,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         const fresh = ownPane === view.root ? view.fresh : false;
         worker.cleanup = (canClose && await cleanupEmptyPane(ownPane, { fresh })) || "pane_retained";
       }
+      if (error.setup) worker.setupFailure = error.setup;
       save(worker);
       return false;
     }
@@ -849,15 +895,19 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if ((options.branch && !BRANCH.test(options.branch)) || (options.base && (!options.branch || !BRANCH.test(options.base)))) {
       throw new Error("Use --worktree <branch> [--base <ref>] with safe Git names (default base HEAD)");
     }
+    if (options.setup !== undefined && (typeof options.setup !== "string" || !options.setup.trim() || options.setup.length > 1_000 || /[\x00-\x08\x0B-\x1F\x7F]/.test(options.setup))) {
+      throw new Error("Give --setup as one shell command (max 1000 characters) to prepare the checkout once before the worker starts");
+    }
+    if (options.setup && !options.branch) throw new Error("--setup prepares a --worktree checkout; give --worktree <branch> too");
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
     const cfg = config();
     const policy = policyOf(options);
     // Serialize capacity by terminal even if this parent changes tabs.
-    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options, policy));
+    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options, policy, options.setup?.trim()));
   }
 
-  async function startWorkflow(mode, brief, cfg, options, policy) {
+  async function startWorkflow(mode, brief, cfg, options, policy, setup) {
     // A worker's reply is evidence for its parent, not a reason to spend more:
     // the parent, or the person, decides on the next workflow.
     if (dbRows().some(({ worker }) => worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
@@ -883,7 +933,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         if (placement.target.created !== undefined) placement = { ...placement, target: { workerId: workers[placement.target.created].id } };
         const next = plan[index + 1];
         const peer = next?.target.created === index ? next : undefined;
-        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer, policy })));
+        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer, policy, setup: setup && index === 0 ? setup : undefined })));
       }
       return { ok: started.every(Boolean), workflowId, ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
@@ -931,7 +981,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     catch (error) { return { ok: false, changed: false, worker: finish("uncertain", { errorStage: "retire", error: diagnostic(error) }) }; }
     // A shared checkout (worktree Committee) goes with its last pane only.
     const worktree = current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)
-      ? await removeWorktree(current.worktree) : undefined;
+      ? await removeWorktree(current.worktree, { state: dirs.state, workerId: current.id }) : undefined;
     return { ok: true, changed: true, worker: finish("closed", { status: "closed", ...(worktree ? { worktree } : {}) }) };
   }
 
@@ -1023,8 +1073,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     await herdr.json(["pane", "close", pane.pane_id]);
     current.status = "closed";
     current.request = observeRequest(current, "closed", null, dirs.state);
+    // The checkout goes with the last pane of its Space: a clean one (its ignored
+    // directories cached), or a dirty one on the parent's explicit --yes, its
+    // uncommitted work saved as a patch first.
     if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
-      current.worktree = await removeWorktree(current.worktree);
+      current.worktree = await removeWorktree(current.worktree, { force: forced, state: dirs.state, workerId: current.id });
     }
     save(current);
     return current;
@@ -1227,7 +1280,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           // The pane is gone; its checkout goes too when clean. A kept (dirty)
           // checkout is removed only on an explicit --yes.
           if (!current.worktree || current.worktree.state === "removed") return { ok: true, changed: false, worker: shown() };
-          const worktree = await removeWorktree(current.worktree, { force: Boolean(options.yes) && current.worktree.state === "kept" });
+          const worktree = await removeWorktree(current.worktree, { force: Boolean(options.yes) && current.worktree.state === "kept", state: dirs.state, workerId: current.id });
           save({ ...current, worktree });
           return { ok: true, changed: worktree.state === "removed", worker: publicWorker({ ...current, worktree }, { parentSession }) };
         }
@@ -1320,7 +1373,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       try {
         await store.control(row.id, async (worker, save) => {
           if (worker.worktree?.state) return;
-          const removed = await removeWorktree(worker.worktree);
+          const removed = await removeWorktree(worker.worktree, { state: dirs.state, workerId: worker.id });
           save({ ...worker, worktree: removed });
         });
       } catch { /* held elsewhere; the next pass rechecks */ }
@@ -1452,6 +1505,64 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     });
   }
 
+  // Read-only views of a worker's checkout, open or closed: what changed and
+  // what the branch holds. The parent's own directory is never shown as a
+  // worker's work.
+  async function view(command, ref, { stat = false, base, n } = {}) {
+    const row = resolve(ref);
+    const worktree = row.worker.worktree;
+    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to show");
+    if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
+    if (command === "diff") {
+      if (base !== undefined && !/^[A-Za-z0-9_./@^-]{1,120}$/.test(base)) throw new Error("Give --base as a Git ref (branch, tag or commit)");
+      const text = await diffView(worktree.path, { stat, base: base ?? "HEAD" });
+      return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: base ?? "HEAD", text };
+    }
+    const count = n === undefined ? 50 : n;
+    if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("log takes the number of commits to show (1 to 500)");
+    // The branch's own commits: since the commit the checkout started at.
+    const since = base ?? worktree.commit ?? null;
+    const text = await logView(worktree.path, { n: count, base: since });
+    return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: since, text };
+  }
+
+  // Checkouts of this session's workers that no pane uses any more. A clean
+  // one goes only with --yes (its ignored directories cached); a dirty one is
+  // kept, its uncommitted work saved as a patch; one still in use is named.
+  // Only checkouts in this registry are touched, never a worktree made by hand.
+  async function gc({ dryRun = true } = {}) {
+    await refresh();
+    const items = [];
+    for (const row of dbRows().filter(row => row.worker.worktree && row.worker.worktree.state !== "removed")) {
+      if (row.token) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: "another operation holds this worker" }); continue; }
+      try {
+        items.push(await store.control(row.id, async (worker, save) => {
+          const wt = worker.worktree;
+          const base = { workerId: worker.id, role: worker.role, status: worker.status, path: wt.path, branch: wt.branch, ...(wt.state ? { state: wt.state } : {}) };
+          if (!existsSync(wt.path)) {
+            if (wt.state !== "removed") save({ ...worker, worktree: { ...wt, state: "removed", reason: "gone" } });
+            return { ...base, state: "removed", note: "already gone" };
+          }
+          if (!["closed", "gone", "exited"].includes(worker.status)) return { ...base, state: wt.state ?? "in use", note: "the worker is still open" };
+          let status;
+          try { status = await statusOf(wt.path); }
+          catch (error) { return { ...base, state: "unknown", note: plain(error.message).slice(-160) }; }
+          if (status.dirty) {
+            const saved = await savePatch(dirs.state, worker.id, wt.path);
+            const next = { ...wt, state: "kept", reason: "dirty", ...(saved.patch ? { patch: saved.patch } : {}), ...(saved.untracked ? { untracked: saved.untracked } : {}) };
+            save({ ...worker, worktree: next });
+            return { ...base, state: "kept", reason: "dirty", modified: status.modified.slice(0, 50), untracked: status.untracked.slice(0, 50), patch: saved.patch ?? null, untrackedArchive: saved.untracked ?? null };
+          }
+          if (dryRun) return { ...base, state: wt.state ?? "clean", note: "clean; gc --yes removes it and caches its ignored directories" };
+          const removed = await removeWorktree(wt, { state: dirs.state, workerId: worker.id });
+          save({ ...worker, worktree: removed });
+          return { ...base, state: removed.state, ...(removed.reason ? { reason: removed.reason } : {}), cached: removed.cached ?? [], ignored: removed.ignored ?? [] };
+        }));
+      } catch (error) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: plain(error.message).slice(-160) }); }
+    }
+    return { dryRun, workers: items };
+  }
+
   // One timeline per worker from what is on record: the registry's log of the
   // parent's own actions, every request's report, and the model and thinking
   // changes Pi saved. Missing facts (a reset time, who changed a model before
@@ -1497,5 +1608,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, reconcile };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, view, gc, reconcile };
 }

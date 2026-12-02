@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -29,7 +29,7 @@ interface Agent extends Pane { name: string; agent: string; agent_status: string
 interface Snapshot { workspaces: { workspace_id: string; label?: string; worktree?: { checkout_path: string; is_linked_worktree: boolean; repo_key: string } }[]; panes: Pane[]; agents: Agent[]; seq: number; area?: Rect; zoomed?: boolean; zoomedTab?: string; failLaunch?: "idle" | "busy"; holdLaunch?: boolean; failSnapshot?: boolean; failClose?: boolean; failPrompt?: "timeout" | "agent_blocked"; holdPrompt?: boolean }
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
-interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[] }
+interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
 interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null }
 
 function activeRequest(worker: Worker) {
@@ -858,12 +858,25 @@ test("restore reopens the exact worktree Space without replay and refuses a chan
   assert.equal(f.calls().filter(c => c[1] === "prompt").length, 1);
   writeFileSync(join(worker.cwd, "uncommitted.txt"), "keeps the checkout on disk\n");
   f.json(["close", worker.id, "--yes"]);
-  assert.equal(f.json(["status", worker.id]).workers[0].worktree.state, "kept", "uncommitted work keeps the checkout; the close itself needed no --yes for the pane");
+  const saved = f.json(["status", worker.id]).workers[0].worktree as Worktree;
+  assert.equal(saved.state, "removed", "an explicit --yes removes the checkout once its uncommitted work is saved");
+  assert.ok(saved.untracked, "the untracked file is a tarball beside the reports, not a lost file");
+  f.json(["restore", worker.id]);
+  assert.equal(readFileSync(join(worker.cwd, "uncommitted.txt"), "utf8"), "keeps the checkout on disk\n", "the file comes back with the checkout");
+  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 3, "each restore relaunches the worker once, without a prompt");
+  // A kept checkout whose branch moved under the saved work is not reopened on a guess.
   f.git("-C", worker.cwd, "switch", "-qc", "task/other");
+  // (closed behind the plugin's back, as an auto-retire or an older version left it)
+  const store = registry(f, t);
+  const row = store.get(worker.id);
+  store.observe(row, { ...row.worker, status: "closed" });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== worker.paneId); s.agents = s.agents.filter(a => a.pane_id !== worker.paneId); });
+  assert.equal(f.json(["close", worker.id]).changed, true);
+  assert.equal(store.get(worker.id).worker.worktree.state, "kept", "a plain close never deletes uncommitted work");
   const refused = f.invoke(["restore", worker.id]);
   assert.equal(refused.status, 1);
   assert.equal(JSON.parse(refused.stdout).worker.error, "worktree_identity_changed");
-  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 2);
+  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 3, "the refused restore launched nothing");
 });
 
 test("control follows a moved terminal; it never closes another occupant or addresses the focused pane", { skip }, t => {
@@ -1192,8 +1205,8 @@ test("closing a worker also removes its clean worktree; a dirty checkout is kept
   assert.equal((f.json(["close", clean.id]) as { changed: boolean }).changed, true);
   assert.ok(!existsSync(clean.cwd), "the clean checkout leaves with its pane; the branch keeps the commits");
   assert.equal(registry(f, t).get(clean.id).worker.worktree.state, "removed");
-  assert.deepEqual(registry(f, t).get(clean.id).worker.worktree.ignored, ["node_modules"], "the record names the ignored files git deleted with it");
-  assert.match(f.invoke(["agents", "ls", "-a"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout, new RegExp(`${clean.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(with node_modules\\)`));
+  assert.deepEqual(registry(f, t).get(clean.id).worker.worktree.cached, ["node_modules"], "the record names the ignored directories kept in the branch cache");
+  assert.match(f.invoke(["agents", "ls", "-a"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout, new RegExp(`${clean.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(cached: node_modules\\)`));
   assert.equal((f.json(["close", dirty.id]) as { changed: boolean }).changed, true);
   assert.ok(existsSync(dirty.cwd), "uncommitted work is never deleted by a plain close");
   assert.match(lines(), new RegExp(`${dirty.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) ${dirty.cwd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "the leftover stays visible");
@@ -1219,6 +1232,143 @@ test("closing a worker also removes its clean worktree; a dirty checkout is kept
   assert.match(lines(), /^0 open workers/);
 });
 
+test("a clean checkout's ignored directories are cached when it goes and linked back when it is restored; --setup prepares a fresh checkout once", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  mkdirSync(join(f.dir, ".git", "info"), { recursive: true });
+  appendFileSync(join(f.dir, ".git", "info", "exclude"), "node_modules/\ndist/\n");
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  const setup = `node -e "const fs=require('fs'); fs.mkdirSync('node_modules/pkg',{recursive:true}); fs.writeFileSync('node_modules/pkg/i.js',''); fs.mkdirSync('dist'); fs.writeFileSync('dist/index.js','')"`;
+  const refused = f.invoke(["start", "handoff", "--brief-file", f.brief, "--setup", setup]);
+  assert.equal(refused.status, 1, "--setup without --worktree is refused before any pane");
+  assert.match(refused.stderr, /--setup prepares a --worktree checkout/);
+  assert.ok(!f.calls().some(c => ["create", "split", "start"].includes(c[1])));
+  let worker: Worker;
+  try { [worker] = f.start("handoff", "--worktree", "task/cache", "--setup", setup) as Worker[]; }
+  catch (error) { const r = f.invoke(["start", "handoff", "--brief-file", f.brief, "--worktree", "task/cache2", "--setup", setup]); console.log("DBG-SETUP", r.status, r.stderr.slice(0, 200), JSON.stringify(JSON.parse(r.stdout).workers.map((w: Worker) => ({ error: (w as unknown as { error?: string }).error, stage: (w as unknown as { errorStage?: string }).errorStage, failure: (w as unknown as { setupFailure?: unknown }).setupFailure })))); throw error; }
+  assert.ok(existsSync(join(worker.cwd, "node_modules", "pkg", "i.js")), "the setup prepared the checkout before Pi started");
+  assert.ok(f.calls().find(c => c[1] === "start")!, "the worker started after it");
+  const record = () => registry(f, t).get(worker.id).worker.worktree;
+  assert.equal(record().setupCommand, setup);
+  assert.equal(record().setup.exitCode, 0);
+  assert.ok(record().setup.durationMs >= 0);
+  assert.match(text(["status", worker.id]), /checkout fresh · setup ok \d+s/);
+  writeOutcome(f, worker, [{ type: "text", text: "CANDIDATE done" }]); // also leaves the saved conversation a restore resumes
+  assert.equal((f.json(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(worker.cwd), "the clean checkout goes");
+  assert.deepEqual(record().cached, ["dist", "node_modules"], "its ignored directories are named and cached");
+  const cache = record().cache!;
+  assert.ok(existsSync(join(cache, "node_modules", "pkg", "i.js")) && existsSync(join(cache, "dist", "index.js")), "the cache holds them");
+  assert.match(cache, new RegExp(`^${f.state}/sessions/[0-9a-f]{64}/wt-cache/[0-9a-f]{16}/[0-9a-f]{16}$`));
+  assert.match(text(["ls", "-a"]), new RegExp(`${worker.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(cached: dist, node_modules\\)`));
+  // Restore: the checkout is re-added from the branch and linked to the cache; the setup does not run again.
+  const setupAt = record().setup.at;
+  const restored = f.invoke(["restore", worker.id]);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.ok(existsSync(join(worker.cwd, "README.md")), "re-added from the branch");
+  assert.ok(lstatSync(join(worker.cwd, "node_modules", "pkg")).isSymbolicLink() && existsSync(join(worker.cwd, "node_modules", "pkg", "i.js")), "node_modules is a real directory whose packages link into the cache");
+  assert.equal(realpathSync(join(worker.cwd, "node_modules", "pkg", "i.js")), join(cache, "node_modules", "pkg", "i.js"));
+  assert.ok(existsSync(join(worker.cwd, "dist", "index.js")));
+  assert.deepEqual(record().linked, ["dist", "node_modules"]);
+  assert.equal(record().setup.at, setupAt, "the setup ran once");
+  assert.match(text(["status", worker.id]), /checkout linked from cache: dist, node_modules/);
+  // It goes again: the links are deleted with the checkout, the cache stays as it is.
+  f.update(s => Object.assign(s.agents.find(a => a.name === worker.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  assert.equal((f.json(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal(record().state, "removed");
+  assert.ok(existsSync(join(cache, "node_modules", "pkg", "i.js")), "the cache survives the checkout");
+  // A worker without a checkout of its own has no diff or log.
+  const [plain] = f.start("advisor");
+  assert.match(f.invoke(["agents", "diff", plain.id], ordinary, cli).stderr, /no checkout of its own/);
+  assert.match(f.invoke(["agents", "log", plain.id], ordinary, cli).stderr, /no checkout of its own/);
+});
+
+test("a dirty checkout removed on the parent's word leaves its work as a patch and a tarball; restore applies them again, or keeps the patch on a conflict; gc keeps a dirty checkout; diff and log read a closed checkout", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+  const text = (args: string[]) => call(args).stdout;
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd, env: f.env, encoding: "utf8" });
+  const [wip] = f.start("handoff", "--worktree", "task/wip");
+  const [kept] = f.start("handoff", "--worktree", "task/kept");
+  writeOutcome(f, wip, [{ type: "text", text: "CANDIDATE wip" }]);
+  writeOutcome(f, kept, [{ type: "text", text: "CANDIDATE kept" }]);
+  for (const w of [wip, kept]) f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  writeFileSync(join(wip.cwd, "README.md"), "tracked\n+ work in progress\n");
+  mkdirSync(join(wip.cwd, "notes"));
+  writeFileSync(join(wip.cwd, "notes", "new.md"), "untracked note\n");
+  writeFileSync(join(kept.cwd, "wip.txt"), "kept by hand\n");
+  // diff and log read the checkout while the worker is open.
+  assert.match(text(["diff", wip.id]), /\+\+ work in progress/);
+  assert.match(text(["diff", wip.id]), /\?\? notes\//);
+  assert.doesNotMatch(text(["diff", wip.id]), /untracked note/, "untracked files are named, not printed");
+  assert.match(text(["diff", wip.id, "--stat"]), /README\.md\s*\|\s*3 \+\+-\n 1 file changed, 2 insertions\(\+\), 1 deletion\(-\)/);
+  assert.match(call(["diff", wip.id, "--base", "HEAD;rm"]).stderr, /Give --base as a Git ref/);
+  assert.match(call(["diff", wip.id, "--base", "no-such-ref"]).stderr, /git diff failed in the checkout/, "a base that is not a commit in this repository fails in git, not in the plugin");
+  assert.match(text(["log", wip.id]), /\(no commits since then\)/);
+  assert.match(call(["log", wip.id, "abc"]).stderr, /number of commits to show/);
+  const committed = gitIn(wip.cwd, "commit", "-qam", "worker step");
+  assert.equal(committed.status, 0, `${committed.stderr} (the worker may commit; the plugin never does)`);
+  assert.match(readFileSync(join(wip.cwd, "README.md"), "utf8"), /work in progress/, "the commit holds the edit");
+  assert.match(text(["log", wip.id]), /worker step/);
+  assert.match(text(["log", wip.id, "5", "--base", "HEAD"]), /\(no commits since then\)/, "a base of HEAD shows nothing");
+  // Work left on top of that commit: a tracked edit and an untracked file.
+  writeFileSync(join(wip.cwd, "README.md"), "tracked\n+ more work after the commit\n");
+  writeFileSync(join(wip.cwd, "notes", "another.md"), "second note\n");
+  const before = gitIn(wip.cwd, "rev-parse", "HEAD").stdout.trim();
+  // The parent's explicit word removes the dirty checkout, after saving its work.
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(wip.cwd));
+  const gone = registry(f, t).get(wip.id).worker.worktree;
+  assert.ok(gone.patch && existsSync(gone.patch) && gone.untracked && existsSync(gone.untracked), JSON.stringify(gone));
+  assert.match(readFileSync(gone.patch!, "utf8"), /more work after the commit/);
+  const listed = spawnSync("tar", ["-tf", gone.untracked!], { encoding: "utf8" }).stdout;
+  assert.match(listed, /notes\/new\.md/);
+  assert.equal(gitIn(f.dir, "rev-parse", "task/wip").stdout.trim(), before, "no commit was made by the plugin");
+  assert.match(text(["status", wip.id]), /worktree removed/);
+  // Restore re-adds the branch and puts the work back.
+  assert.equal(f.invoke(["restore", wip.id]).status, 0);
+  assert.match(readFileSync(join(wip.cwd, "README.md"), "utf8"), /more work after the commit/);
+  assert.ok(existsSync(join(wip.cwd, "notes", "new.md")));
+  assert.deepEqual(registry(f, t).get(wip.id).worker.worktree.restored, { patch: true, untracked: true });
+  assert.match(text(["status", wip.id]), /uncommitted work restored/);
+  // The same work, on a branch that moved underneath: the patch no longer applies and is kept.
+  f.update(s => Object.assign(s.agents.find(a => a.name === wip.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true);
+  assert.ok(registry(f, t).get(wip.id).worker.worktree.patch, "saved again");
+  assert.equal(gitIn(f.dir, "worktree", "add", join(f.dir, "mover"), "task/wip").status, 0, "the branch moves under the saved work");
+  writeFileSync(join(f.dir, "mover", "README.md"), "tracked\n+ someone else's edit\n");
+  assert.equal(gitIn(join(f.dir, "mover"), "commit", "-qam", "moved").status, 0);
+  assert.equal(gitIn(f.dir, "worktree", "remove", "--force", join(f.dir, "mover")).status, 0);
+  assert.equal(f.invoke(["restore", wip.id]).status, 0);
+  const conflicted = registry(f, t).get(wip.id).worker.worktree;
+  assert.equal(conflicted.restored.reason, "conflict");
+  assert.equal(conflicted.restored.patch, false);
+  assert.ok(existsSync(conflicted.patch!), "the patch is kept for the parent");
+  assert.match(text(["status", wip.id]), /uncommitted work restored \(conflict; patch kept at /);
+  // gc: a dirty checkout is kept and its patch saved; a clean one goes only with --yes.
+  assert.equal((f.json(["close", kept.id]) as { changed: boolean }).changed, true);
+  assert.ok(existsSync(kept.cwd), "uncommitted work is never removed by a plain close");
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true); // the conflicted checkout goes on the parent's word
+  assert.equal(gitIn(f.dir, "worktree", "add", "--detach", join(f.dir, "handmade"), "main").status, 0);
+  const dry = text(["gc"]);
+  assert.match(dry, /^Dry run: nothing removed; 1 checkout of this session's workers/);
+  assert.match(dry, new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+\\S+ · task/kept · kept \\(dirty\\)\\n   saved: untracked \\S+\\n   untracked: wip\\.txt`));
+  assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")), "a dry run removes nothing; a worktree made by hand is not this registry's");
+  const yes = text(["gc", "--yes"]);
+  assert.match(yes, /^1 checkout of this session's workers/);
+  assert.match(yes, /kept \(dirty\)/, "a dirty checkout stays even with --yes");
+  assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")));
+  assert.ok(registry(f, t).get(kept.id).worker.worktree.untracked, "its uncommitted work is saved beside the reports");
+  assert.match(text(["gc"]), /saved: untracked/, "the dry run names where");
+  assert.match(text(["ls", "-a"]), new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) \\S+ · untracked \\S+`));
+  assert.match(call(["gc", "--yes", "--dry-run"]).stderr, /Use gc \[--dry-run \| --yes\]/);
+  // diff and log still read the kept checkout of a closed worker.
+  assert.match(text(["diff", kept.id]), /wip\.txt/);
+  assert.match(f.invoke(["agents", "diff", wip.id], ordinary, cli).stderr, /checkout is gone; restore/);
+});
 test("a worktree Committee's shared checkout goes with its last pane, never with the first member closed", { skip, timeout: 15_000 }, async t => {
   const f = fixture(t);
   f.repo();
