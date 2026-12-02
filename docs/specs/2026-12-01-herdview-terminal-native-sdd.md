@@ -152,6 +152,36 @@ vẽ pane đó trong ô của TUI nhưng PTY vẫn giữ kích thước **theo t
 resize lại, kể cả khi trình duyệt **không focus**. Người dùng xác nhận hiện tượng ("web mở tab của
 space nào thì nó hold size đó") và **tạm chấp nhận**, yêu cầu phân tích sau.
 
+**Xác minh lại 02/12 2026 20:08 +07 trên binary `herdr 0.9.5` đang cài** (nguồn tham chiếu local
+`my-herdr/source-refs/herdr` chỉ có 0.7.4; đã clone upstream `github.com/herdrdev/herdr` vào `~/source/herdr` (master
+`e8d7d97` ngày 20/11/2026, đủ lịch sử; về sau `git -C ~/source/herdr pull` trước khi đọc mã Herdr), Cargo `0.9.5`, tag preview mới nhất 14/10 — binary cài ngày 15/10 là bản
+mới nhất; khối khóa `terminal attach client connected…` **giống hệt** 0.7.4, không có cờ tắt khóa,
+`handle_terminal_attach_scroll` vẫn chỉ nhận `TerminalAttach`, observe không thể nâng cấp thành
+control tại chỗ — test `terminal_observe_rejects_later_attach_upgrade`): probe
+[`resize-hold-probe.mjs`](./2026-12-01-herdview-terminal-native/resize-hold-probe.mjs) mở một Herdr TUI
+thật trong tmux riêng trỏ vào fixture `/tmp/hv-real.*`, đọc `stty size` từ trong pane:
+
+| Bước | Trạng thái | PTY (rows×cols) | Kết luận |
+|---|---|---|---|
+| A | TUI 126×42 | 41×99 | TUI sở hữu |
+| B | TUI phóng 154×50 | 49×127 | không ai giữ → TUI resize được |
+| C | **control attach 100×30 mở** (đúng lệnh Herdview dùng) | 30×100 | PTY đổi ngay theo lưới trình duyệt, chưa cần tương tác |
+| D | TUI đổi 110×32 trong lúc control mở | **30×100** | **bị giữ** — TUI không resize được |
+| E | control đóng | 31×83 | TUI lấy lại đúng kích thước ô của nó |
+| F | observe attach 100×30 mở | 31×83 | observe **không** resize, vẫn nhận stream (5 kB) |
+| G | TUI đổi 126×42 trong lúc observe mở | 41×99 | TUI vẫn sở hữu |
+
+Chuỗi nguyên nhân (đã đọc mã): Herdview mở `herdr terminal session control <pane> --cols --rows`
+ngay khi tab được hiển thị và cho mọi pane của tab (`adapter/tui-terminal.ts:24`, `tui-backend.ts:277`
+từ chối `observe`; `attach.ts` chỉ `close()` khi unmount/đổi tab/ngắt kết nối — không nhả theo
+blur/visibility/idle); Herdr 0.9.5 với control thì `runtime.resize` theo client **và** thêm terminal vào
+`direct_attach_resize_locks` đến khi client ngắt (`server/headless.rs` nhánh TerminalAttach,
+`remove_client`; upstream mới nhất: `headless.rs:1832`/`:977`), nên `resize_tab_panes`
+(`ui/panes.rs:330, 354, 397, 435`) và popup (`ui/panes.rs:541`) bỏ qua pane đó.
+Đo trên phiên thật lúc 20:03 +07 (chỉ metadata): hai tiến trình `terminal session control wR:p1 /
+wR:p24 --cols 133 --rows 83` của operator, PTY hai pane 133×83 (cell px 0×0 — dấu hiệu do attach đặt)
+trong khi TUI 289×99 và các tab khác 289×99.
+
 ### 5.1 Những gì Herdr 0.9.5 đã có sẵn (đọc từ nguồn, chưa dùng ở Herdview)
 
 | Chế độ client | Lệnh | Frame | Input | Resize | Scroll |
@@ -198,6 +228,36 @@ Khuyến nghị khi làm tiếp: **2 trước, 3(a) sau**. Hướng 2 dùng đú
 đúng hành vi người dùng mong đợi ("web mở tab nào thì hold size đó" chỉ còn đúng khi đang gõ).
 3(a) là một `if` trong `handle_terminal_attach_scroll` để observe được cuộn scrollback, cắt nốt
 lý do phải mượn lease để cuộn. Hướng 1 giữ làm công cụ gỡ lỗi ("Resize in browser"), không mặc định.
+
+### 5.4 Đọc mã upstream mới nhất (`~/source/herdr` master `e8d7d97`, 20/11/2026) — cho thiết kế lease
+
+| Câu hỏi | Trả lời từ mã | Hàm ý cho Herdview |
+|---|---|---|
+| Control đặt size PTY và khóa ở đâu? | `server/headless.rs` `attach_terminal_client`: `terminal_attach_owners.insert(pane, client)` → `direct_attach_resize_locks.insert(terminal)` → `runtime.resize(rows, cols, cell_px)`. Khóa chỉ gỡ trong `remove_client` (`:977`), sau đó `remove_client_and_resize_if_needed` → `resize_tabs_for_only_shell_client` trả pane về size TUI | Mở control là chiếm ngay, không có "mở nhưng chưa chiếm" |
+| `terminal.release` có nhả khóa mà giữ stream không? | Không. `client/terminal_sessions.rs` map `terminal.release` → `ClientMessage::Detach` → `ServerEvent::ClientDetach` → `remove_client_and_resize_if_needed` (tháo hẳn client) | Lease phải **đóng control và mở lại observe** (socket local, rẻ) |
+| Observe và control cùng mở một pane được không? | Được: test `terminal_observe_can_coexist_with_terminal_control`; observe **không** nâng cấp tại chỗ (`terminal_observe_rejects_later_attach_upgrade`) | Nâng cấp không hở frame: mở control song song, đóng observe sau frame đầu của control |
+| Observe nhận `terminal.resize` thì sao? | Chỉ đổi `terminal_size`/`cell_size` ảo của client và `request_repaint` — không đụng PTY, không khóa | Lưới trình duyệt vẫn đúng size, TUI không bị ảnh hưởng |
+| Observe có cuộn được không? | Không: `handle_terminal_attach_scroll` chỉ match `TerminalAttach`. Nhưng frame của observe vẽ qua `render_terminal_virtual` → `runtime.render(frame, area, true)`, **đã theo trạng thái cuộn của runtime** (`ui::pane_is_scrolled_back`) | Cho observe gọi scroll là nối đúng chỗ: frame đã phản ánh viewport |
+| Cuộn từ web ảnh hưởng TUI? | Có, cả control lẫn TUI dùng chung một runtime: `apply_scroll` → `runtime.scroll_up/down` (host), hoặc gửi SGR chuột/`AlternateScroll` **cho app** khi app bật mouse mode | Observe chỉ được phép nhánh **host** (`wheel_routing() ∈ {None, HostScroll}`; `PageKey` chỉ khi `plain_page_keys_use_host_scrollback()`), không được gửi input |
+| Hai thiết bị cùng mở một pane? | `terminal_attach_owners`: controller thứ hai phải `--takeover`, kẻ trước nhận `ServerShutdown("terminal attach taken over")` | Giữ nguyên hành vi today; Herdview chưa truyền `--takeover` |
+| TUI vẽ pane bị khóa ra sao? | `ui/panes.rs resize_tab_panes` bỏ qua `rt.resize` với terminal trong tập khóa (`:330, 354, 397, 435`), popup `:541`; render dùng lưới PTY (theo web) trong ô của TUI → cắt phải / đệm trống | Đúng hiện tượng người dùng mô tả |
+
+**Thiết kế đề xuất (thay lựa chọn §5.3): lease tự động, hai lớp**
+
+1. **Herdr (patch nhỏ, ~15 dòng, có thể gửi upstream)** — `handle_terminal_attach_scroll` nhận cả
+   `TerminalObserve`: với observe, chỉ chạy khi `wheel_routing()` là `None|HostScroll` (nhánh
+   `runtime.scroll_up/down`), bỏ qua `MouseReport`/`AlternateScroll`; `PageKey` chỉ khi
+   `plain_page_keys_use_host_scrollback()`. Test mới cạnh
+   `terminal_observe_allows_multiple_clients_without_attach_ownership`. Nhờ đó **cuộn trên web không
+   cần lease**.
+2. **Herdview** — mở tab = `observe` cho mọi pane (push, không poll, không khóa); **control** chỉ cho
+   pane người dùng đang gõ/dán/click chuột: mở control song song (`terminal_observe_can_coexist…`),
+   đóng observe sau frame đầu; nhả control (đóng, mở lại observe) khi `blur`, `visibilitychange →
+   hidden`, `pagehide`, đổi tab, hoặc nhàn rỗi N giây. Trước khi có patch Herdr, cuộn wheel/Page cũng
+   phải mượn lease (như SDD cũ); sau patch thì không. Giữ nút "Resize in browser / Use Herdr size"
+   của bản mẫu làm công cụ gỡ lỗi, không mặc định.
+3. Đo bằng `resize-hold-probe.mjs` + `terminal-native-firefox.mjs` (mở rộng phần TUI-trong-tmux):
+   mở tab không đổi `stty size`; gõ → đổi theo lưới web; blur → TUI lấy lại trong < 1 s.
 
 ## 6. Vận hành
 
