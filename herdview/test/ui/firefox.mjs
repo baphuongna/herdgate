@@ -1,14 +1,25 @@
 // Firefox WebDriver BiDi over the existing ws dependency; no live browser profile is used.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 
-export async function firefox() {
+/** @param {{ pointer?: "coarse" | "fine" }} [options] */
+export async function firefox({ pointer } = {}) {
   const profile = await mkdtemp(join(tmpdir(), "herdview-firefox-"));
+  if (pointer) {
+    // Firefox uses bit 1 for coarse, 2 for fine and 4 for hover. Set the test profile
+    // so both matchMedia and CSS @media agree, unlike the kit's data-touch hook.
+    const capabilities = pointer === "coarse" ? 1 : 2 | 4;
+    await writeFile(join(profile, "user.js"), [
+      `user_pref("ui.primaryPointerCapabilities", ${capabilities});`,
+      `user_pref("ui.allPointerCapabilities", ${capabilities});`,
+      "",
+    ].join("\n"));
+  }
   const processHandle = spawn(process.env.FIREFOX_BIN ?? "firefox", [
     "--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0", "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
