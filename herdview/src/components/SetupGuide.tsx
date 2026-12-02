@@ -207,7 +207,7 @@ export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onF
       <div className="flex flex-col gap-3 text-sm">
         <span className="hv-s8-hint" data-testid="s3e-guide-progress">{done}/{steps.length}</span>
         <div className="hv-s6-pair">
-          <Stepper testId="s3e-guide-stepper" label={t("setup.progressLabel")} steps={stepperSteps} />
+          <Stepper testId="s3e-guide-stepper" label={t("setup.progressLabel")} steps={stepperSteps} progressBy="completion" />
         </div>
         {GROUPS.map((group) => (
           <section key={group.id} data-testid="s3e-guide-group">

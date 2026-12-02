@@ -1,17 +1,15 @@
-// S3e (§8.10): the pure half of Diagnostics' "Copy report" — the shape node:test can prove
-// without a browser: version and backend are always present, exactly the last 20 events ride
-// along, and no credential-shaped word (password, cookie, secret) can appear in the blob.
+// S3e (§8.10): the report includes build/connection facts and the last 20 event records, but
+// not backend-supplied text or identifiers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildReport, REPORT_EVENT_LIMIT, type ReportEvent, type ReportInput } from "../src/lib/client/diagnostics-report.ts";
 
-const events = (count: number, from = 0): ReportEvent[] =>
+const AT = Date.UTC(2026, 11, 1, 12, 0, 0);
+const events = (count: number): ReportEvent[] =>
   Array.from({ length: count }, (_, index) => ({
-    at: Date.UTC(2026, 11, 1, 12, 0, 0) + (from + index) * 1000,
+    at: AT + index * 1000,
     backend: "tui",
-    type: `event.${from + index}`,
-    target: `wR:p${(from + index) % 3}`,
-    summary: `summary ${from + index}`,
+    type: "pane.focused",
   }));
 
 const input = (over: Partial<ReportInput> = {}): ReportInput => ({
@@ -35,7 +33,7 @@ test("the report carries version, backend, scope, expiry, panes, viewport and th
   assert.match(report, /^- expiresAt: 2026-12-01T14:00:00\.000Z$/m);
   assert.match(report, /^- panes: 2$/m);
   assert.match(report, /^- viewport: 1440x900$/m);
-  assert.equal((report.match(/^- 12:00:0\d tui event\.\d+ wR:p\d summary \d+$/gm) ?? []).length, 3);
+  assert.equal((report.match(/^- 12:00:0\d tui pane\.focused$/gm) ?? []).length, 3);
   assert.equal(report.endsWith("\n"), true);
 });
 
@@ -53,18 +51,21 @@ test("a null version never invents one", () => {
 
 test("exactly the last 20 events ride along, oldest first", () => {
   const report = buildReport(input({ events: events(25) }));
-  const lines = report.match(/^- 12:00:\d\d tui event\.(\d+) /gm) ?? [];
+  const lines = report.match(/^- 12:00:\d\d tui pane\.focused$/gm) ?? [];
   assert.equal(lines.length, REPORT_EVENT_LIMIT);
-  assert.match(lines[0]!, / event\.5 /);
-  assert.match(lines.at(-1)!, / event\.24 /);
-  assert.doesNotMatch(report, / event\.0 /);
+  assert.equal(lines[0], "- 12:00:05 tui pane.focused");
+  assert.equal(lines.at(-1), "- 12:00:24 tui pane.focused");
 });
 
-test("no credential-shaped word appears: the builder has no field that could carry one", () => {
-  const report = buildReport(input({
-    events: [{ at: Date.UTC(2026, 11, 1, 12, 0, 0), backend: "tui", type: "pane.focus", target: "wR:p1", summary: "renamed pane" }],
-  }));
-  for (const word of ["password", "cookie", "secret", "token"]) {
-    assert.equal(report.toLowerCase().includes(word), false, `${word} leaked into the report`);
-  }
+test("event exports omit free text, target IDs and unknown type values", () => {
+  const recent = [{
+    at: AT, backend: "tui" as const, type: "subscribe_failed",
+    target: "private-machine-42", summary: "Authorization failed for pair-demo-not-real",
+  }, {
+    at: AT + 1000, backend: "hc" as const, type: "pair-demo-not-real",
+  }];
+  const report = buildReport(input({ events: recent }));
+  assert.doesNotMatch(report, /private-machine-42|Authorization|pair-demo-not-real/);
+  assert.match(report, /^- 12:00:00 tui subscribe_failed$/m);
+  assert.match(report, /^- 12:00:01 hc other$/m);
 });

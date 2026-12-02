@@ -1,4 +1,4 @@
-// node test/ui/guide-firefox.mjs /absolute/path/to/private-operator-build
+// node test/ui/guide-firefox.mjs /absolute/path/to/build [/absolute/path/to/shots]
 //
 // S3e (§8.10) — the first-run guide, the Tips panel and the Diagnostics report, measured in
 // Firefox against a fake backend on the operator build at 1440×900 and 390×740:
@@ -16,7 +16,7 @@
 //  E. on a 390 px frame all three surfaces are the Sheet recipe: the panel is 70dvh ± 2.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -27,9 +27,14 @@ import { firefox } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
+const operator = !existsSync(join(dist, "shell.json"));
 const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
-mkdirSync("/tmp/S3e-guide/shots", { recursive: true });
-const shot = (name) => join("/tmp/S3e-guide/shots", name);
+const shots = resolve(process.argv[3] ?? "/tmp/S3e-guide/shots");
+mkdirSync(shots, { recursive: true });
+const capture = async (page, name) => {
+  await delay(900); // capture settled text and surfaces rather than the opening crossfade
+  writeFileSync(join(shots, name), await page.screenshot());
+};
 
 const GUIDE = '[data-testid="s3e-guide"]';
 const TIPS = '[data-testid="s3e-tips"]';
@@ -73,6 +78,7 @@ const guideStructure = (page) => page.eval((guide) => {
     openDialogs: document.querySelectorAll("dialog[open]").length,
     activeStep: !!dialog.querySelector('[aria-current="step"]'),
     progress: dialog.querySelector('[data-testid="s3e-guide-progress"]')?.textContent,
+    progressPercent: Number(dialog.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")),
     groups: [...dialog.querySelectorAll('[data-testid="s3e-guide-group"]')].map((group) => group.querySelector(".hv-sechead__text")?.textContent),
     steps: [...dialog.querySelectorAll('[data-testid="s3e-guide-step"]')].map((row) => ({
       state: row.dataset.state,
@@ -103,6 +109,7 @@ try {
   assert.equal(structure.openDialogs, 1, "the auto-opened guide is the one dialog");
   assert.equal(structure.activeStep, true, "the Stepper's active step says aria-current=step");
   assert.equal(structure.progress, "3/4", `the detected progress is 3/4 (got ${structure.progress})`);
+  assert.equal(structure.progressPercent, 75, "the bar reflects completed checks, not the active step's position");
   assert.deepEqual(structure.groups, ["Connect", "Work"], "the two work groups");
   assert.equal(structure.steps.length, 4, "the four detected steps, two per group");
   for (const step of structure.steps) {
@@ -114,7 +121,7 @@ try {
   assert.ok(byState("pending").every((step) => step.glyph.includes("lucide-circle-dashed")), "pending steps show ○");
   assert.equal(byState("pending")[0]?.action, "Open Workbench", "a pending step offers one action");
   assert.equal(byState("done").every((step) => step.action === null), true, "a done step offers no action");
-  await writeFileSync(shot("after-desktop-guide.png"), await page.screenshot());
+  await capture(page, "after-desktop-guide.png");
 
   // Skip writes the pref; the reload with it stays quiet.
   await page.click('[data-testid="s3e-guide-skip"]');
@@ -160,7 +167,7 @@ try {
   assert.equal(tips.length, 6, "six tips");
   assert.ok(tips.every((tip) => tip.buttons === 1), "each tip has exactly one button");
   assert.ok(tips.every((tip) => tip.text.split(/\s+/).length <= 14), "each tip is one line of at most 14 words");
-  await writeFileSync(shot("after-desktop-tips.png"), await page.screenshot());
+  await capture(page, "after-desktop-tips.png");
   await page.click(`${TIPS} .ui-dlgc__close`);
   await page.until((sel) => !document.querySelector(sel), "the Tips panel closed", 4000, TIPS);
   assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s8.tipsDone")), "true", "closing the panel anywhere writes s8.tipsDone");
@@ -172,18 +179,35 @@ try {
   await page.key("\uE00C");
   await page.until((sel) => !document.querySelector(sel), "Tips closed again", 4000, TIPS);
 
-  /* ---------- Diagnostics: "Copy report" (faked clipboard and operator session) ---------- */
+  /* ---------- Diagnostics: report contents via clipboard and download sinks ---------- */
 
-  await page.eval(() => {
+  await page.eval((hasOperatorSession) => {
     const real = window.fetch.bind(window);
-    window.fetch = (url, init) => String(url).includes("/__operator/session")
-      ? Promise.resolve({ ok: true, json: async () => ({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }) })
-      : real(url, init);
+    if (hasOperatorSession) {
+      window.fetch = (url, init) => String(url).includes("/__operator/session")
+        ? Promise.resolve({ ok: true, json: async () => ({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }) })
+        : real(url, init);
+    }
     const writes = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { writes.push(text); return Promise.resolve(); } } });
     window.__reportWrites = writes;
+
+    const blobs = new Map();
+    const objectURL = URL.createObjectURL.bind(URL);
+    const clickLink = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = (blob) => {
+      const url = objectURL(blob);
+      if (blob.type === "text/markdown") blobs.set(url, blob);
+      return url;
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      const blob = blobs.get(this.href);
+      if (!blob || !this.download) return clickLink.call(this);
+      const filename = this.download;
+      void blob.text().then((text) => { window.__reportDownload = { filename, text }; });
+    };
     return true;
-  });
+  }, operator);
   const menu = await openMenu(page);
   assert.ok(menu.indexOf("Setup guide") < menu.indexOf("Diagnostics…"), "Setup guide sits before Diagnostics…");
   assert.ok(menu.indexOf("Tips") < menu.indexOf("Diagnostics…"), "Tips sits before Diagnostics…");
@@ -195,16 +219,25 @@ try {
   const report = await page.eval(() => window.__reportWrites[0]);
   assert.match(report, /^- version: \S+$/m, "the report carries a version");
   assert.match(report, /^- backend: online, scope: act/m, "the report carries the backend and scope");
-  assert.match(report, /^- expiresAt: 20\d\d-/m, "the report carries the operator expiry");
+  assert.match(report, operator ? /^- expiresAt: 20\d\d-/m : /^- expiresAt: n\/a$/m, "expiry is available only on the operator build");
   assert.match(report, /^- panes: 0$/m, "the report carries the pane count");
   for (const word of ["password", "cookie", "secret", "token"]) {
     assert.equal(report.toLowerCase().includes(word), false, `${word} never reaches the report`);
   }
   assert.ok(report.length > 120, `the report is a real blob (${report.length} bytes)`);
   await page.until(() => document.querySelector('[data-testid="s3c-toaster"] .hv-toast')?.textContent.includes("Copied report"), "the copied toast", 4000);
-  await writeFileSync(shot("after-desktop-diagnostics.png"), await page.screenshot());
+  await page.textClick("Download", `${DIAG} button`);
+  const download = await page.until(() => window.__reportDownload, "one Markdown download", 4000);
+  assert.deepEqual(download, { filename: "herdview-diagnostics.md", text: report }, "Copy and Download use the same report");
+  await capture(page, "after-desktop-diagnostics.png");
   await page.key("\uE00C");
   await page.until((sel) => !document.querySelector(sel), "diagnostics closed", 4000, DIAG);
+
+  // Resizing a mounted app must also change the Tips layout, not only a fresh phone load.
+  await page.viewport({ width: 390, height: 740 });
+  await openMenu(page);
+  await page.textClick("Tips", '[role="menuitem"]');
+  await page.until((sel) => document.querySelector(sel)?.classList.contains("hv-sheet"), "Tips uses the Sheet recipe after resizing", 4000, TIPS);
   assert.deepEqual(page.err(), [], "no desktop browser errors");
   await page.close();
 
@@ -218,7 +251,7 @@ try {
   assert.equal(guideSheet.sheet, true, "the guide is the Sheet recipe");
   let height = await panelHeight(phone, GUIDE);
   assert.ok(Math.abs(height - 518) <= 2, `the guide's panel is 70dvh ± 2 (got ${height}px)`);
-  await writeFileSync(shot("after-phone-guide.png"), await phone.screenshot());
+  await capture(phone, "after-phone-guide.png");
   const phoneStructure = await guideStructure(phone);
   assert.deepEqual(phoneStructure.groups, ["Connect", "Work"], "the phone guide keeps the two groups");
   assert.equal(phoneStructure.steps.length, 4, "the phone guide keeps the four steps");
@@ -229,7 +262,7 @@ try {
   assert.equal(phoneTips, 6, "the phone Tips sheet keeps six tips");
   height = await panelHeight(phone, TIPS);
   assert.ok(Math.abs(height - 518) <= 2, `the Tips panel is 70dvh ± 2 (got ${height}px)`);
-  await writeFileSync(shot("after-phone-tips.png"), await phone.screenshot());
+  await capture(phone, "after-phone-tips.png");
   await phone.click(`${TIPS} .ui-dlgc__close`);
   await phone.until((sel) => !document.querySelector(sel), "the Tips sheet closed", 4000, TIPS);
 
@@ -240,11 +273,11 @@ try {
   assert.equal(diagSheet, true, "diagnostics is the Sheet recipe");
   height = await panelHeight(phone, DIAG);
   assert.ok(Math.abs(height - 518) <= 2, `the diagnostics panel is 70dvh ± 2 (got ${height}px)`);
-  await writeFileSync(shot("after-phone-diagnostics.png"), await phone.screenshot());
+  await capture(phone, "after-phone-diagnostics.png");
   assert.deepEqual(phone.err(), [], "no phone browser errors");
   await phone.close();
 
-  console.log(`Firefox ${browser.ver}: S3e — the guide opens itself once after hello (3/4 detected, aria-current, 2 groups × 2 steps, ✓/○ glyphs), Skip/Done write s8.guideDone and a pref'd reload stays quiet, Escape neither writes nor re-opens, ⋯ offers Setup guide + Tips before Diagnostics…, Done hands over to 6 one-button tips, Copy report puts ${report.length} bytes on the clipboard (version, backend, expiry, no password/cookie/secret) with a toast, and all three surfaces are 70dvh sheets at 390 px`);
+  console.log(`Firefox ${browser.ver}: S3e — the guide opens itself once after hello (3/4 detected, aria-current, 2 groups × 2 steps, ✓/○ glyphs), Skip/Done write s8.guideDone and a pref'd reload stays quiet, Escape neither writes nor re-opens, ⋯ offers Setup guide + Tips before Diagnostics…, Done hands over to 6 one-button tips, Copy report puts ${report.length} bytes on the clipboard (version, backend, ${operator ? "operator expiry" : "expiry n/a"}, no password/cookie/secret) with a toast, Download uses the same Markdown, and all three surfaces are 70dvh sheets at 390 px`);
 } finally {
   await browser?.close();
   bridge.close();

@@ -8,7 +8,7 @@
  * (terminal/KeyBar.tsx), ⌘F is the pane find chord (lib/client/find-keys.ts), "Handled" dismisses
  * an Agents row (AgentsView.tsx), and Viewport/History is the reading mode (terminal/PaneToolbar.tsx).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DialogSurface } from "@/components/kit";
 import "@/styles/kit.css";
 import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
@@ -50,6 +50,13 @@ export interface TipsPanelProps {
 export function TipsPanel({ open, onOpenChange, onOpenPalette, onView }: TipsPanelProps) {
   const { t } = useT();
   const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
+
+  useEffect(() => {
+    const media = window.matchMedia(SHEET_QUERY);
+    const onChange = () => setSheet(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
 
   // Closing the panel anywhere marks it seen; the pref only ever stops the auto-open (§8.10 C).
   const change = (next: boolean) => {

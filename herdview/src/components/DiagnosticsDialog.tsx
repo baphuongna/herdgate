@@ -3,8 +3,8 @@
  * and adds the report: "Copy report" (primary) puts one Markdown blob on the clipboard — build id,
  * backend/scope, operator expiry, pane count, the last 20 events, user agent and viewport — and
  * "Download" saves the same blob as a file. The pure half is lib/client/diagnostics-report.ts;
- * nothing credential-shaped is gathered or written. The shell is the kit Dialog (560 rung), which
- * is the Sheet recipe on ≤ 560 px frames.
+ * backend messages and target IDs stay in the local feed. The shell is the kit Dialog (560 rung),
+ * which is the Sheet recipe on ≤ 560 px frames.
  */
 import { useEffect, useState } from "react";
 import { Activity, Copy, Download, RefreshCw, Trash2 } from "lucide-react";
@@ -59,7 +59,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
   const { t } = useT();
   const [tab, setTab] = useState<FeedTab>("events");
   const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
-  const [version, setVersion] = useState<string | null>(null);
+  const [version, setVersion] = useState(__HV_VERSION__);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
 
   useEffect(() => {

@@ -17,15 +17,19 @@ export type StepperProps = {
   steps: readonly StepperStep[];
   /** Accessible name of the whole flow, from t(); defaults to a kit word */
   label?: string;
+  /** Checklists count completed steps; sequential flows show the active step's position. */
+  progressBy?: "position" | "completion";
   testId?: string;
 };
 
-export function Stepper({ steps, label, testId }: StepperProps) {
+export function Stepper({ steps, label, progressBy = "position", testId }: StepperProps) {
   const { t } = useT();
   const activeIndex = steps.findIndex((step) => step.state === "active");
   // All done fills the bar; nothing started empties it; otherwise it fills to the active step.
   const reached = activeIndex >= 0 ? activeIndex : steps.some((step) => step.state === "done") ? steps.length - 1 : 0;
-  const now = steps.length <= 1 ? 100 : Math.round((reached / (steps.length - 1)) * 100);
+  const now = progressBy === "completion"
+    ? Math.round(100 * steps.filter((step) => step.state === "done").length / Math.max(1, steps.length))
+    : steps.length <= 1 ? 100 : Math.round((reached / (steps.length - 1)) * 100);
   return (
     <div className="hv-stepper" data-testid={testId}>
       <div
