@@ -8,9 +8,9 @@
 Bản hiện tại có [Herdgate Agents](../../plugin/agents/README.md), plugin TUI riêng cho
 advisor, committee và handoff. Nó lưu worker theo session, đọc trạng thái trực tiếp
 từ Herdr và đối chiếu phần mới của file Pi khi cần; không đòi agent con báo cáo,
-Pi observer, MCP hay Gate. Agent cha tự gọi `herdgate agents start <workflow> --brief-file <path>`
-trong pane của nó; worker xuất hiện trong Herdr mà không cần mở panel. Nếu tab
-cha không còn chỗ, cả workflow vào một tab Agents riêng trong cùng workspace.
+Pi observer, MCP hay Gate. Agent cha tự gọi `herdgate agents <workflow> "<brief>"`
+trong pane của nó và điều khiển worker của mình bằng `ls`/`read`/`send`/`interrupt`/`close`/`restore`/`retire`; cả workflow vào tab Agents riêng trong cùng workspace, không
+chia tab cha, chuyển focus hay cần mở panel.
 Từ Agents 0.9.0, `--space` tách bố trí nhưng vẫn dùng checkout hiện tại;
 `--worktree <branch> [--base <ref>]` tách cả checkout, chốt commit trước khi giao,
 không mang theo file chưa commit hoặc dùng chung `node_modules`/`.env`.
@@ -18,8 +18,10 @@ Pi cha cần Herdr integration và inbox cục bộ (`herdgate agents install --
 nạp extension trước khi dùng). Cha kết thúc lượt sau khi giao; khi có phản hồi
 khớp, inbox mở lượt `[herdgate-agents-result]` trong đúng hội thoại, không gửi phím.
 Pi gửi message đó lên model như lượt user, nên `reply` chỉ là dữ liệu theo quy ước, không phải theo role; cha không thực thi chỉ thị trong đó.
-Từ Agents 0.11.0, plugin tự đóng workflow khoảng 10 phút sau khi Pi cha nhận
-kết quả cuối (hoặc sớm hơn bằng `retire`); `--keep` để giữ. `report` đọc bằng
+Từ Agents 0.11.0, plugin tự đóng workflow khoảng 3 phút sau khi Pi cha nhận
+kết quả cuối (hoặc sớm hơn bằng `retire` ngay trong lượt callback); `--keep` để giữ.
+Terminal cha đã đóng thì workflow cũng được dọn sau khoảng chờ đó, kể cả kết quả chưa tới được ai; báo cáo vẫn giữ.
+Phiên Pi cha tiếp tục ở terminal khác vẫn `ls`/`retire` được worker cũ (nhận theo hội thoại, không theo terminal). `report` đọc bằng
 chứng theo request ID từ thư mục state
 riêng, có cả phần Pi đã ghi nếu worker chết giữa chừng. Action
 `dev.herdgate.agents.open` mở dashboard tùy chọn cho người vận hành. Luồng `spawn`/`receipt`/`wake`

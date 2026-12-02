@@ -134,10 +134,9 @@ Devices pair into the room and ask for `{op:"view"}`; the host answers with the 
 
 [`plugin/agents/`](plugin/agents/README.md) is an opt-in Herdr plugin
 (`dev.herdgate.agents`). A parent agent can delegate an Advisor, two-Pi Committee,
-or Handoff from its own Herdr pane. Workers use native splits in the parent's
-Herdr tab when the whole workflow fits. If not, they reuse or open a dedicated
-Agents tab in the same workspace without stealing focus or touching other work
-tabs. `--space` leaves the caller's layout alone while using the same checkout.
+or Handoff from its own Herdr pane. By default, workers reuse or open a dedicated
+Agents tab in the same workspace. The plugin never splits the caller's tab or
+switches focus. `--space` uses a separate workspace with the same checkout.
 `--worktree <branch> [--base <ref>]` starts the workflow in a separate Space and
 checkout at a verified Git commit, without copying the caller's uncommitted files.
 The optional TUI dashboard lets the operator observe and control workers; no one needs to open
@@ -154,10 +153,12 @@ herdgate agents install --with-pi       # opt in to the plugin and Pi result inb
 herdgate agents uninstall               # keeps Pi transcripts and plugin settings
 ```
 
-From the calling agent's Herdr pane, use `herdgate agents start advisor --brief-file /absolute/path/brief.md`.
-A workflow is retired automatically ten minutes after its last result is
-accepted, once idle and unfocused (`--keep` opts out); `retire <id> --request <request-id>`
-closes it sooner. `report <id>` reads local request evidence even after the worker
+From the calling agent's Herdr pane, `herdgate agents advisor "<brief>"` starts one;
+`ls`, `read`, `send`, `interrupt`, `close`, `restore`, `report` and `retire` control only
+that pane's own workers, each printing one line per worker (`--json` for the record).
+A workflow is retired automatically three minutes after its last result is
+accepted, once idle and unfocused (`--keep` opts out); `retire <id>` closes it sooner,
+and a worker whose parent terminal is gone is cleaned up on the same clock. `report <id>` reads local request evidence even after the worker
 exits. See the [setup guide](plugin/agents/README.md) for command syntax, report
 locations, and host ZIP instructions.
 
