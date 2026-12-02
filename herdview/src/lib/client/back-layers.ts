@@ -311,7 +311,7 @@ export function useBackLayer(open: boolean, onClose: () => void): void {
 
 /* ---------- Deep links (D12) ---------- */
 
-export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "keybar", "machines", "devices", "language", "setup", "data", "about"] as const;
+export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "keybar", "shortcuts", "machines", "devices", "language", "setup", "data", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /**
@@ -331,6 +331,7 @@ export const SECTION_META: readonly SectionMeta[] = [
   { id: "terminal", label: "section.terminal", desc: "section.terminal.desc", keywords: ["font", "size", "line height", "chữ", "phông", "dòng"] },
   { id: "alerts", label: "section.alerts", desc: "section.alerts.desc", keywords: ["alert", "notify", "sound", "waiting", "cảnh báo", "âm thanh"] },
   { id: "keybar", label: "section.keybar", desc: "section.keybar.desc", keywords: ["keys", "quick keys", "phím", "thanh phím"] },
+  { id: "shortcuts", label: "section.shortcuts", desc: "section.shortcuts.desc", keywords: ["shortcuts", "keys", "bindings", "hotkey", "phím tắt", "tổ hợp"] },
   { id: "machines", label: "section.machines", desc: "section.machines.desc", keywords: ["host", "pc", "connect", "gate", "máy", "kết nối"] },
   { id: "devices", label: "section.devices", desc: "section.devices.desc", keywords: ["paired", "device", "forget", "credential", "thiết bị", "ghép"] },
   { id: "language", label: "section.language", desc: "section.language.desc", keywords: ["language", "english", "vietnamese", "ngôn ngữ", "tiếng việt"] },

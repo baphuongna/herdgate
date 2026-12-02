@@ -262,7 +262,66 @@ html[data-density="cozy"] .hv-s8-item {
   }
 }
 
+/* ---------- Key bindings (S2f): one row per shortcut, chord chip first ---------- */
+
+.hv-s8-kb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--hv-space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+/* A row is a reading row, not a button: 26 px fine / 40 px coarse (§7.2), and the two
+ * .hv-s8-button actions inside keep their own 44 px coarse touch target. */
+.hv-s8-kb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-height: var(--hv-row);
+  padding: var(--hv-space-3xs) 0;
+}
+
+@media (pointer: coarse) {
+  .hv-s8-kb-row {
+    min-height: var(--hv-row-touch);
+  }
+}
+
+.hv-s8-kb-chord {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.hv-s8-kb-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--hv-text-sm);
+}
+
+.hv-s8-kb-unset {
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+
+.hv-s8-kb-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  margin-inline-start: auto;
+}
+
 /* ---------- Compact: one column inside the modal's sheet (D08) ---------- */
+
+/* S2f: the compact modal is the kit Sheet recipe, mounted inside this scope wrapper so the s8
+ * rules below keep applying. `display: contents` keeps the sheet's dialog body the direct
+ * parent of the page's grid, so the grid's percentage heights still resolve. */
+.hv-s8-settings-sheet {
+  display: contents;
+}
 
 @media (max-width: 767px) {
   .hv-s8-settings-dialog .ui-dlgc__panel {
@@ -272,7 +331,8 @@ html[data-density="cozy"] .hv-s8-item {
   .hv-s8-settings {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    height: min(66dvh, 100%);
+    /* The sheet's panel owns the height (70dvh); the page fills its body. */
+    height: 100%;
     min-height: 0;
   }
 
