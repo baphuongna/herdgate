@@ -1,7 +1,7 @@
 export type Outcome =
   | { kind: "reply"; text: string }
   | { kind: "provider_error" | "interrupted" | "response_limit" }
-  | { kind: "unverified_reply"; transient?: boolean };
+  | { kind: "unverified_reply"; reason?: "file" | "edge" | "lineage" | "entry_type" | "prompt" | "tool_result" | "structure" | "scan_limit" | "time_limit"; transient?: boolean };
 
 export interface Proof {
   prompt: string;
@@ -23,4 +23,6 @@ export interface Progress {
   lastAssistantText?: string;
 }
 
-export declare function outcome(state: string, id: string, proof: Proof | null | undefined, progress?: Partial<Progress>): Outcome | null;
+/** Scan caps of the proof: bytes read after the proof offset, and wall time. */
+export interface Limits { maxScan?: number; maxMs?: number }
+export declare function outcome(state: string, id: string, proof: Proof | null | undefined, progress?: Partial<Progress>, limits?: Limits): Outcome | null;

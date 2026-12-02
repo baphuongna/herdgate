@@ -5,7 +5,7 @@ import { savedSession } from "./transcript.mjs";
 
 export const RESULT_TYPE = "herdgate-agents-result";
 export const INBOX_ENV = "HERDGATE_AGENTS_INBOX";
-const MAX_TEXT = 4_000;
+export const MAX_TEXT = 4_000;
 
 export function piSession(agent) {
   const ref = agent?.agent_session;

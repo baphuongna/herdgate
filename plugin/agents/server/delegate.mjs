@@ -19,8 +19,15 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   resume <id> [--model <provider/model-id>] [--thinking <level>] [brief | @file | -]
                               Reopen the saved conversation and send one more request (default: continue)
   report <id> [--request <request-id>]        Local evidence of a request
-  results [-a]                 Every answer waiting for you, with its report, transcript and full-reply
-                              paths, in one read; -a also retired workers and earlier requests
+  results [-a] [--verify] [--worker <id>] [--request <request-id>]
+                              Every answer waiting for you, with its report, transcript and full-reply
+                              paths, in one read; -a also retired workers and earlier requests;
+                              --verify reads each current request's proof again and names where the
+                              reply stands (registry or transcript, verified or not), matching the IDs
+                              of a callback; --worker/--request narrow the read to those IDs
+  reply <id> [--request <request-id>] [--full]
+                              The last answer of a request, whole (its file when --full); the current
+                              request's transcript is read again when the registry holds no reply
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
@@ -29,7 +36,8 @@ IDs: any unique prefix of a worker ID (4+ characters). All commands act only on 
 
 const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
-  replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" } };
+  replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
+  verify: option, full: option, worker: { type: "string" } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -131,15 +139,26 @@ const text = (command, result, args) => {
     }
     case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}`).join("\n");
     case "results": {
-      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : " waiting for you"}`;
+      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
         const r = x.request;
         const paths = [r.reportPath ? `report     ${r.reportPath}` : "", r.transcriptPath ? `transcript ${r.transcriptPath}` : "",
           r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : ""].filter(Boolean).map(p => `   ${p}`);
-        const body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; saved progress: ${r.progress.toolResults ?? 0} tool result(s)${r.progress.lastAssistantText ? `\n${indent(r.progress.lastAssistantText)}` : ""}` : ""}`;
+        const progress = p => `saved progress: ${p.toolResults ?? 0} tool result(s)${p.lastAssistantText ? `\n${indent(p.lastAssistantText)}` : ""}`;
+        let body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; ${progress(r.progress)}` : ""}`;
+        if (r.verify) {
+          const v = r.verify;
+          const where = `verify     ${v.status} from ${v.source}${v.inconclusive ? " (transcript re-read inconclusive)" : ""}${v.reason ? ` (${v.reason})` : ""} · registry ${v.registry}`;
+          body = v.reply ? `   ${where}\n${indent(v.reply)}${v.unverified ? "\n   (unverified text, not an answer)" : ""}`
+            : `   ${where}\n   ${v.unverifiedText ? `unverified text, not an answer:\n${indent(v.unverifiedText)}` : "no reply text on record"}`;
+        }
         return [line(x), ...paths, body].filter(Boolean).join("\n");
       };
       return [head, ...result.workers.map(block)].join("\n\n");
+    }
+    case "reply": {
+      if (result.reply) return result.truncated ? `${result.reply}\n\n(the first ${result.reply.length} characters; --full prints the whole answer)` : result.reply;
+      return `No verified reply for request ${result.requestId}: ${result.status}${result.reason ? ` (${result.reason})` : ""}.${result.unverifiedText ? `\n\nUnverified text from the worker's last message, not an answer:\n${indent(result.unverifiedText)}` : ""}`;
     }
     case "recall": {
       const head = `${line(result.worker)}\n   ${result.entryCount} conversation entries; #N is the entry number that range, expand and query take`;
@@ -228,7 +247,8 @@ export async function delegate(command, args, env) {
       return show(await rescan(await control.run(command, target, content, { replace: values.replace === true })));
     }
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
-    if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a }), { all: values.all || values.a }); }
+    if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
+    if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }

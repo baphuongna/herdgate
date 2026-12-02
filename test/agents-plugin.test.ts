@@ -1445,8 +1445,9 @@ test("a final reply survives a missed lifecycle event, and unreadable proof has 
   });
   parent.wakeEvent(first.paneId);
   assert.deepEqual(delivery(f, first.id), { phase: "pending", outcome: "reply" });
-  // A structurally valid transcript bigger than the bounded suffix window.
-  writeOutcome(f, second, [{ type: "text", text: "x".repeat(2 * 1024 * 1024 + 1) }]);
+  // A transcript whose branch forks after the answer: not this request's proof, whatever it says.
+  writeOutcome(f, second, [{ type: "text", text: "NOT THIS REQUEST" }]);
+  appendFileSync(sessionFile(f, second), jsonl([{ ...replyRow("fork", "forked"), parentId: "not-on-branch" }]));
   parent.wakeEvent(second.paneId);
   assert.deepEqual(delivery(f, second.id), { phase: "pending", outcome: "unverified_reply" });
   parent.settle();
@@ -1537,7 +1538,8 @@ test("proof tolerates bookkeeping, extension and operator entries between the pr
     { type: "branch_summary", summary: "NOT THE ANSWER" },
     { type: "compaction", firstKeptEntryId: "u-p", summary: "NOT THE ANSWER" },
   ]) assert.deepEqual(prove([row]), { kind: "reply", text: "4" }, String((row as { type: string }).type));
-  assert.deepEqual(prove([], "x".repeat(2 * 1024 * 1024 + 1)), { kind: "unverified_reply" }, "a turn beyond the bounded proof window is still unverified");
+  // The proof window is a scan budget, not a cap on the answer: a 2 MiB reply is verified whole (agents-transcript.test.ts).
+  assert.deepEqual(prove([], "x".repeat(2 * 1024 * 1024 + 1)), { kind: "reply", text: "x".repeat(2 * 1024 * 1024 + 1) });
 });
 
 test("a completion signal before the final append is re-read in a grace window instead of ending as unverified", { skip, timeout: 20_000 }, async t => {
@@ -1821,6 +1823,91 @@ test("results gathers every waiting answer with its evidence paths; a long reply
   const kept = text(["results", "-a"]);
   assert.match(kept.stdout, /^2 answers \(retired workers included\)/);
   assert.ok(kept.stdout.includes("FINDINGS (answered)"));
+});
+
+test("results --verify matches a callback's IDs and reads a request's proof again; reply prints a request's last answer, whole with --full", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [first, second] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  const long = `FINDINGS (answered)\n${"evidence line\n".repeat(900)}last line`;
+  writeWork(f, first, long);
+  // The second worker's file holds the prompt and a message with a call still open when Herdr reports the turn complete.
+  const prompt = f.calls().find(c => c[1] === "prompt" && c[2] === second.name)![3] as string;
+  const open = [
+    { type: "message", id: "u", parentId: null, message: { role: "user", content: prompt } },
+    { type: "message", id: "a1", parentId: "u", message: { role: "assistant", stopReason: "stopUse", content: [{ type: "text", text: "CANDIDATE (work to accept): reading the diff" }, { type: "toolCall", id: "t1", name: "read", arguments: { path: "diff" } }] } },
+  ];
+  writeFileSync(sessionFile(f, second), jsonl([{ type: "session", version: 3, id: second.id }, ...open]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === second.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(first.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  parent.wakeEvent(second.paneId);
+  parent.settle();
+  for (const deadline = performance.now() + 9_000; delivery(f, second.id).outcome !== "unverified_reply" && performance.now() < deadline;) await delay(50);
+  assert.equal(delivery(f, second.id).outcome, "unverified_reply", "nothing conclusive inside the grace window ends as unverified");
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 2);
+  assert.match(parent.callbacks[1].content, /"status":"unverified_reply"/);
+
+  // --verify: the IDs of a callback against the registry, and where each reply stands.
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const verified = parent.agents(["results", "--verify"]) as { waiting: number; match: boolean; workers: (Worker & { request: { verify: Record<string, unknown> } })[] };
+  assert.equal(verified.match, true);
+  assert.equal(verified.waiting, 2);
+  const byWorker = (w: Worker) => verified.workers.find(x => x.id === w.id)!.request.verify;
+  assert.deepEqual([byWorker(first).status, byWorker(first).source, byWorker(first).unverified], ["reply", "registry", false]);
+  assert.equal((byWorker(first).reply as string).length, 4000, "the registry's reply stays bounded; --full and reply <id> --full give the rest");
+  assert.equal(byWorker(first).workflowId, first.workflowId);
+  assert.equal(byWorker(first).requestId, activeRequest(first).id);
+  // Nothing conclusive on disk: the registry's verdict stands and the read says so.
+  assert.deepEqual([byWorker(second).status, byWorker(second).source, byWorker(second).unverified, byWorker(second).inconclusive], ["unverified_reply", "registry", true, true]);
+  assert.equal(byWorker(second).registry, "unverified_reply");
+  assert.equal(byWorker(second).unverifiedText, "CANDIDATE (work to accept): reading the diff", "text that is not an answer is named as such");
+  assert.equal(byWorker(second).reply, undefined);
+  const shown = text(["results", "--verify"]);
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /verify {5}reply from registry · registry reply/);
+  assert.match(shown.stdout, /verify {5}unverified_reply from registry \(transcript re-read inconclusive\) · registry unverified_reply\n {3}unverified text, not an answer:\n {3}CANDIDATE \(work to accept\): reading the diff/);
+  const narrowed = parent.agents(["results", "--verify", "--worker", second.id.slice(0, 8)]) as { waiting: number; match: boolean };
+  assert.deepEqual([narrowed.waiting, narrowed.match], [1, true]);
+  const stray = parent.agents(["results", "--verify", "--request", "00000000-0000-4000-8000-000000000000"]) as { waiting: number; match: boolean };
+  assert.deepEqual([stray.waiting, stray.match], [0, false], "a request ID this pane never issued does not match");
+  assert.equal(text(["results", "--verify", "--request", "nope"]).status, 0, "a non-matching ID is an answer, not a failure");
+  assert.match(text(["results", "--verify", "--worker", "deadbeef"]).stderr, /Unknown worker ID/);
+
+  // reply: the registry's answer, whole on request.
+  const bounded = parent.agents(["reply", first.id]) as { status: string; source: string; reply: string; truncated: boolean };
+  assert.deepEqual([bounded.status, bounded.source, bounded.truncated], ["reply", "registry", true]);
+  assert.equal(bounded.reply.length, 4000);
+  const whole = parent.agents(["reply", first.id, "--full"]) as { reply: string; truncated: boolean };
+  assert.equal(whole.reply, long, "--full prints the whole answer from its file");
+  assert.equal(whole.truncated, false);
+  assert.equal(text(["reply", first.id, "--full"]).stdout, `${long}\n`, "text output is the answer itself");
+  const cut = text(["reply", first.id]).stdout;
+  assert.equal(cut.startsWith(`${long.slice(0, 4000)}\n\n(the first 4000 characters; --full prints the whole answer)\n`), true, "text output names the cut and the way to the whole answer");
+
+  // reply before the registry has one: the proof is read again, and what is not an answer is not printed as one.
+  const pending = parent.agents(["reply", second.id]) as { status: string; source: string; verified: boolean; reply: string | null; unverifiedText: string | null; inconclusive?: boolean };
+  assert.deepEqual([pending.status, pending.source, pending.inconclusive, pending.verified, pending.reply, pending.unverifiedText], ["unverified_reply", "registry", true, false, null, "CANDIDATE (work to accept): reading the diff"]);
+  assert.match(text(["reply", second.id]).stdout, /^No verified reply for request [0-9a-f-]+: unverified_reply\./);
+
+  // The turn completes on disk after the window: the same proof now reads the answer, without a new callback.
+  appendFileSync(sessionFile(f, second), jsonl([
+    { type: "message", id: "r1", parentId: "a1", message: { role: "toolResult", toolCallId: "t1", toolName: "read", content: [{ type: "text", text: "diff read" }], isError: false } },
+    { type: "message", id: "a2", parentId: "r1", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "CANDIDATE (work to accept): the diff is sound" }] } },
+  ]));
+  const late = parent.agents(["results", "--verify", "--worker", second.id]) as { workers: (Worker & { request: { verify: Record<string, unknown> } })[] };
+  assert.deepEqual([late.workers[0]!.request.verify.status, late.workers[0]!.request.verify.source, late.workers[0]!.request.verify.unverified, late.workers[0]!.request.verify.reply],
+    ["reply", "transcript", false, "CANDIDATE (work to accept): the diff is sound"]);
+  const answered = parent.agents(["reply", second.id]) as { status: string; source: string; verified: boolean; reply: string };
+  assert.deepEqual([answered.status, answered.source, answered.verified, answered.reply], ["reply", "transcript", true, "CANDIDATE (work to accept): the diff is sound"]);
+  assert.equal(text(["reply", second.id]).stdout, "CANDIDATE (work to accept): the diff is sound\n", "text output is the answer itself");
+  assert.equal(parent.callbacks.length, 2, "reading the proof again delivers nothing twice");
+  parent.settle();
+  const kept = registry(f, t).get(second.id).worker.request!;
+  assert.deepEqual([kept.result!.status, kept.delivery!.outcome], ["unverified_reply", "unverified_reply"], "a read does not rewrite the registry's verdict or what the parent accepted");
 });
 
 // Age the moment Pi accepted each result, as if the quiet period had passed.

@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
 import { beforePrompt, matchingSession, outcome, savedSession, sessionDir } from "./transcript.mjs";
-import { piSession, recordReturn, sameConversation } from "./return.mjs";
+import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mjs";
 import { readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
@@ -1103,12 +1103,42 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // read: the registry holds the bounded reply; the report and the saved
   // conversation are where a claim is checked. `-a` also lists retired workers
   // and the last answer of an earlier request, so a compacted parent can
-  // recover what its workers said.
-  async function results({ all = false } = {}) {
-    const { online, workers } = await refresh();
+  // recover what its workers said. `--verify` reads the current request's
+  // proof again: the registry keeps the verdict it reached inside its window,
+  // the transcript may hold a reply it could not read then (a turn that
+  // completed late, or one bigger than the reader of an earlier version).
+  // `--worker` / `--request` narrow the read to the IDs a callback named, so a
+  // parent matches a callback against its registry in one command.
+  function verification(row, answer) {
+    const current = row.worker.request;
+    const base = { workflowId: row.worker.workflowId, workerId: row.id, requestId: answer.requestId, registry: answer.result.status };
+    const registry = { ...base, status: answer.result.status, source: "registry", unverified: answer.result.status === "unverified_reply",
+      ...(answer.result.reply ? { reply: answer.result.reply, truncated: Boolean(answer.result.truncated) } : {}),
+      ...(answer.progress?.lastAssistantText ? { unverifiedText: answer.progress.lastAssistantText } : {}) };
+    if (answer.result.status !== "unverified_reply" || current?.id !== answer.requestId || !current.proof) return registry;
+    const read = reread(row.id, current, answer.result.status);
+    return { ...base, ...read };
+  }
+
+  // The current request's proof, read again now. A conclusive read replaces the
+  // registry's verdict (a reply the window missed, or the reason the branch is
+  // still refused); an inconclusive one leaves the registry's status standing.
+  function reread(id, request, fallback) {
+    const progress = {};
+    const result = outcome(dirs.state, id, request.proof, progress);
+    if (result?.kind === "reply") return { status: "reply", source: "transcript", unverified: false, reply: plain(result.text) };
+    if (!result) return { status: fallback, source: "registry", unverified: fallback === "unverified_reply", inconclusive: true,
+      ...(progress.lastAssistantText ? { unverifiedText: progress.lastAssistantText } : {}) };
+    return { status: result.kind, source: "transcript", unverified: result.kind === "unverified_reply",
+      ...(result.reason ? { reason: result.reason } : {}), ...(progress.lastAssistantText ? { unverifiedText: progress.lastAssistantText } : {}) };
+  }
+
+  async function results({ all = false, verify = false, worker: workerRef, request: requestId } = {}) {
+    const { online, workers } = await refresh(workerRef ? [resolve(workerRef)] : undefined);
     const items = [];
     for (const shown of workers) {
-      const { worker } = store.get(shown.id);
+      const row = store.get(shown.id);
+      const { worker } = row;
       const current = worker.request?.result ? worker.request : null;
       let answer = current && { result: current.result, requestId: current.id, reportPath: current.reportPath, progress: current.progress };
       if (!answer && all && worker.lastRequestId) {
@@ -1118,13 +1148,45 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           if (saved.result) answer = { result: saved.result, requestId: saved.requestId, reportPath, progress: saved.progress };
         } catch { /* no durable report for the earlier request */ }
       }
-      if (!answer || (!all && current?.retirement)) continue;
+      if (!answer || (!all && current?.retirement) || (requestId && answer.requestId !== requestId)) continue;
       let transcriptPath;
       try { transcriptPath = savedSession(dirs.state, worker.id); } catch { /* not every turn persists a JSONL */ }
       items.push({ ...shown, request: { ...shown.request, requestId: answer.requestId, result: answer.result, progress: answer.progress,
-        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}) } });
+        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}), ...(verify ? { match: true, verify: verification(row, answer) } : {}) } });
     }
-    return { online, waiting: items.length, workers: items };
+    const matched = !(workerRef || requestId) || items.length > 0;
+    return { online, waiting: items.length, workers: items, ...(verify ? { match: matched } : {}) };
+  }
+
+  // The last answer of one request, whole: the registry's bounded reply (its
+  // file when `full`), else the current request's proof read again. Text that
+  // is not a verified reply is named as such, never passed off as the answer.
+  async function reply(ref, requestId, { full = false } = {}) {
+    const row = resolve(ref);
+    await refresh([row]);
+    const current = store.get(row.id).worker;
+    const request = current.request;
+    const id = requestId ?? request?.id ?? current.lastRequestId;
+    const reportPath = reportFile(dirs.state, row.id, id);
+    const live = request?.id === id;
+    const record = live ? request : readReport(reportPath, row.id, id);
+    const base = { workerId: row.id, workflowId: current.workflowId, requestId: id, reportPath, phase: record.phase };
+    const text = record.result?.reply;
+    if (text) {
+      let reply = text;
+      if (full && record.result.truncated && record.result.replyPath) { try { reply = readFileSync(record.result.replyPath, "utf8"); } catch { /* the bounded reply stays */ } }
+      return { ...base, status: "reply", source: "registry", verified: true, reply, truncated: !full && Boolean(record.result.truncated) };
+    }
+    if (live && request.proof && record.result?.status !== "reply") {
+      const read = reread(row.id, request, record.result?.status ?? "pending");
+      if (read.reply) {
+        const whole = read.reply;
+        return { ...base, status: "reply", source: "transcript", verified: true, reply: full ? whole : whole.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, ""), truncated: !full && whole.length > MAX_TEXT };
+      }
+      const { unverified, ...rest } = read;
+      return { ...base, ...rest, verified: false, reply: null, unverifiedText: read.unverifiedText ?? null };
+    }
+    return { ...base, status: record.result?.status ?? record.phase, source: record.result ? "registry" : "report", verified: false, reply: null, unverifiedText: record.progress?.lastAssistantText ?? null };
   }
 
   // A targeted read of the worker's saved conversation, by entry number.
@@ -1143,5 +1205,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { ...base, ...queryOf(entries, options.text, options.page) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, recall, reconcile };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, reconcile };
 }

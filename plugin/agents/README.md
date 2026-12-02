@@ -90,7 +90,11 @@ herdgate agents model <id> [--model <provider/model-id>] [--thinking <level>]   
 herdgate agents resume <id> [--model ...] [--thinking ...] [brief|@file|-]      # mở lại phiên Pi cũ + một lượt nữa
 herdgate agents retire <id> [--request <request-id>]   # mặc định: request hiện tại
 herdgate agents report <id> [--request <request-id>]
-herdgate agents results [-a]             # mọi câu trả lời còn chờ + đường dẫn report/transcript/full reply
+herdgate agents results [-a] [--verify] [--worker <id>] [--request <id>]
+                                        # mọi câu trả lời còn chờ + đường dẫn report/transcript/full reply;
+                                        # --verify đối chiếu ID của callback với registry và đọc lại bằng chứng request
+herdgate agents reply <id> [--request <request-id>] [--full]
+                                        # câu trả lời cuối của request, đủ chữ khi --full
 herdgate agents recall <id> [touched]    # file + commit worker tự tay tạo/sửa/đọc, kèm #N
 herdgate agents recall <id> range <from> <to> | expand <n>... | query <từ | /regex/>   [--page n]
 ```
@@ -110,6 +114,14 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
 - `results`: một lần đọc gom mọi câu trả lời **còn chờ phán quyết** (chưa retire) kèm ba đường dẫn
   trên và nội dung reply; `results -a` gồm worker đã retire và request trước — dùng khi context
   của cha vừa bị compact và cần lấy lại gì worker đã nói.
+- `results --verify`: cùng bản đọc đó, thêm `request.verify` cho mỗi request hiện tại — `match`
+  khi `workflowId`/`workerId`/`requestId` khớp registry của cha — và `status`, `source`
+  (`registry` hay `transcript`), `reply`, `unverified: true` kèm `unverifiedText` khi chưa xác
+  minh. `--worker <id>`/`--request <id>` chỉ đọc lại đúng request của callback đang cầm. Đọc lại
+  không phát lại callback và không sửa phán quyết đã ghi trong registry.
+- `reply <id> [--request <id>] [--full]`: câu trả lời cuối của request — từ registry, đủ chữ khi
+  `--full` (file `.reply.md`); khi registry chưa có reply thì đọc lại transcript của đúng request.
+  Không có reply đã xác minh thì in `No verified reply …` kèm trạng thái, không lấy text lượt khác.
 - `recall <id>` (mặc định `touched`): file worker tự read/edit/write và commit nó tạo, lấy từ tool
   call trong JSONL của chính nó (đúng cả khi worker dùng chung checkout với cha), kèm `#N` để
   `range`/`expand`/`query` đọc đúng chỗ — kiểm claim tại nơi nó được viết thay vì đọc cả transcript.
@@ -442,9 +454,13 @@ phải OS sandbox; Pi và các extension đã cài vẫn chạy với quyền c�
   Nếu cha đổi hội thoại (`/new`, `/resume`) hoặc không còn Pi trong pane cha, `status`
   báo `delivery.waiting`: `parent_session` hoặc `parent_gone`. Kết quả đó không bao giờ
   vào hội thoại khác; `send` thường bị từ chối, `send --replace` bắt đầu request mới.
-- Chứng cứ đọc từ đúng file Pi của worker, tối đa 2 MiB sau prompt và 2 MiB cho một
-  entry trước đó. Lượt lớn hơn, entry kiểu lạ, hoặc prompt xuất hiện hai lần trên cùng
-  nhánh đều là `unverified_reply`; plugin không đoán text của lượt cũ.
+- Chứng cứ đọc từ đúng file Pi của worker, quét ngược theo khối 1 MiB từ cuối file về
+  prompt của request: tối đa 64 MiB hoặc 2 giây cho một lần đọc; ảnh base64 trong tool result
+  được đọc qua, không giữ trong bộ nhớ, không tính vào ngân sách. Lượt có ảnh hay lớn hơn 2 MiB
+  vẫn ra `reply`. Dòng cuối đang ghi dở được bỏ qua, không biến một prefix thành reply đã xác
+  minh. Entry kiểu lạ, nhánh rẽ (prompt không nằm trên nhánh của dòng cuối), prompt không khớp,
+  hoặc prompt xuất hiện hai lần trên cùng nhánh đều là `unverified_reply` kèm `reason`; plugin
+  không đoán text của lượt cũ.
 - Mất API thì trạng thái hiển thị là stale, không kết luận agent chết. Khi tiến
   trình điều khiển bị dừng giữa chừng, phiên tiếp theo khôi phục registry nhưng
   không chạy lại lệnh đã gửi. Không có daemon riêng chạy ngầm.

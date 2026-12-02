@@ -3,14 +3,21 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
+import { performance } from "node:perf_hooks";
 import { plain } from "./herdr.mjs";
 
-const MAX_SUFFIX = 2 * 1024 * 1024;
+// A turn is read in chunks, backwards from the proof: screenshots and other
+// base64 payloads make a single tool result several MiB, so the proof budget
+// is a cap on what is scanned (bytes and time), never on the answer's size.
+const MAX_SCAN = 64 * 1024 * 1024;
+const MAX_SCAN_MS = 2_000;
 const HEADER = 8192;
+const CHUNK = 1024 * 1024;
 const pathKey = path => process.platform === "win32" ? normalize(path).toLowerCase() : normalize(path);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const promptHash = text => hash(text.replace(/\r\n/g, "\n"));
 export const sessionDir = (state, id) => join(state, "pi", id);
+const LIMIT = Symbol("limit");
 
 export function matchingSession(agent, worker, state) {
   const ref = agent.agent_session;
@@ -78,24 +85,36 @@ function edge(fd, offset) {
   return segment(fd, offset - start, start);
 }
 
+// Start offset of the last complete line of a file that ends with a newline.
+// Entries grow with their payloads, so the line is looked for backwards in
+// growing windows rather than inside one fixed-size tail; the floor is the
+// first entry (or the header when it is the only line).
+function lastLineStart(fd, size, head) {
+  const floor = size > head ? head : 0;
+  let upper = size - 1;
+  let width = HEADER;
+  while (upper > floor) {
+    const from = Math.max(floor, upper - width);
+    const index = segment(fd, upper - from, from).lastIndexOf(10);
+    if (index >= 0) return from + index + 1;
+    if (size - 1 - from >= MAX_SCAN) throw LIMIT;
+    upper = from;
+    width = CHUNK;
+  }
+  return floor;
+}
+
 export function beforePrompt(state, id, text) {
   try {
     const prompt = promptHash(text);
     const path = locate(state, id);
     if (!path) return { prompt, offset: 0, leaf: null };
-    return withSnapshot(path, id, (fd, stat) => {
-      let tail = edge(fd, stat.size);
+    return withSnapshot(path, id, (fd, stat, head) => {
+      const tail = edge(fd, stat.size);
       if (tail.at(-1) !== 10) throw new Error("Pi session is not at a line boundary");
       const fingerprint = hash(tail);
-      let start = tail.lastIndexOf(10, tail.length - 2) + 1;
-      if (!start && stat.size > tail.length) {
-        // Reasoning and tool results routinely exceed the fingerprint window.
-        const length = Math.min(stat.size, MAX_SUFFIX);
-        tail = segment(fd, length, stat.size - length);
-        start = tail.lastIndexOf(10, tail.length - 2) + 1;
-        if (!start && stat.size > length) throw new Error("Pi session entry exceeds the proof limit");
-      }
-      const last = JSON.parse(tail.subarray(start, -1).toString("utf8"));
+      const start = lastLineStart(fd, stat.size, head);
+      const last = JSON.parse(segment(fd, stat.size - 1 - start, start).toString("utf8"));
       if (last.type !== "session" && typeof last.id !== "string") throw new Error("Missing Pi entry identity");
       return { prompt, file: basename(path), offset: stat.size, dev: stat.dev, ino: stat.ino, edge: fingerprint, leaf: last.type === "session" ? null : last.id };
     });
@@ -108,85 +127,115 @@ function textContent(content) {
   return null;
 }
 
+// Entries Pi 1.6.1 appends to the same branch that are not an answer or a new
+// user turn: bookkeeping, a compaction checkpoint, an extension message (for
+// example a nested delegation's result), an operator's context edit or branch
+// summary. Never forward their text.
+const BOOKKEEPING = new Set(["label", "custom", "custom_message", "model_change", "thinking_level_change", "session_info", "usage",
+  "compaction", "context_edit", "branch_summary"]);
+
+// One pass over the entries appended after the proof, a chunk at a time. Only
+// the fields the verdict needs are kept from each row; a base64 screenshot
+// is parsed and dropped, never accumulated.
+function scan(fd, stat, offset, proof, limits) {
+  const started = performance.now();
+  let saved;
+  const done = result => ({ result, saved });
+  const budget = { bytes: limits?.maxScan ?? MAX_SCAN, ms: limits?.maxMs ?? MAX_SCAN_MS };
+  let leaf = proof.leaf;
+  const ids = new Set(leaf ? [leaf] : []);
+  const calls = new Set();
+  let matched = false;
+  let answer = null;
+  let assistantEntries = 0, toolCalls = 0, toolResults = 0;
+  let carry = Buffer.alloc(0);
+  let read = 0;
+  const visit = line => {
+    let row;
+    try { row = JSON.parse(line.toString("utf8")); } catch { return "structure"; }
+    if (typeof row?.id !== "string" || ids.has(row.id) || row.parentId !== leaf) return "lineage";
+    leaf = row.id;
+    ids.add(leaf);
+    if (row.type !== "message") return BOOKKEEPING.has(row.type) ? null : "entry_type";
+    const msg = row.message;
+    if (msg?.role === "system") return null;
+    if (msg?.role === "user") {
+      const text = textContent(msg.content);
+      if (matched || text === null || promptHash(text) !== proof.prompt) return "prompt";
+      matched = true;
+      return null;
+    }
+    if (!matched) return "prompt";
+    if (msg?.role === "assistant") {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      const texts = [];
+      answer = { stopReason: msg.stopReason, array: Array.isArray(msg.content), call: false, text: "" };
+      for (const block of blocks) {
+        if (block?.type === "toolCall") { calls.add(block.id); answer.call = true; toolCalls++; }
+        else if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
+      }
+      answer.text = texts.join("\n").trim();
+      assistantEntries++;
+      return null;
+    }
+    if (msg?.role !== "toolResult" || !calls.delete(msg.toolCallId)) return "tool_result";
+    toolResults++;
+    return null;
+  };
+  for (let at = offset; at < stat.size;) {
+    const count = Math.min(CHUNK, stat.size - at);
+    if (read + count > budget.bytes) return done({ kind: "unverified_reply", reason: "scan_limit" });
+    if (performance.now() - started > budget.ms) return done({ kind: "unverified_reply", reason: "time_limit", transient: true });
+    const chunk = segment(fd, count, at);
+    read += count;
+    at += count;
+    let data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+    let from = 0;
+    for (let nl = data.indexOf(10); nl >= 0; nl = data.indexOf(10, from)) {
+      const verdict = visit(data.subarray(from, nl));
+      if (verdict) return done({ kind: "unverified_reply", reason: verdict });
+      from = nl + 1;
+    }
+    carry = from < data.length ? Buffer.from(data.subarray(from)) : Buffer.alloc(0);
+  }
+  // A line still being written is left out; the complete prefix may feed the
+  // progress view but is never an outcome. The progress is handed back rather
+  // than written, so the caller exposes it only once the snapshot proved still.
+  const complete = carry.length === 0;
+  if (matched) {
+    const lastAssistantText = plain(answer?.text ?? "").slice(0, 2_000).replace(/[\uD800-\uDBFF]$/, "");
+    saved = { promptRecorded: true, assistantEntries, toolCalls, toolResults, ...(lastAssistantText ? { lastAssistantText } : {}) };
+  }
+  if (!complete || !matched || !answer) return done(null);
+  if (answer.stopReason === "error") return done({ kind: "provider_error" });
+  if (answer.stopReason === "aborted") return done({ kind: "interrupted" });
+  if (answer.stopReason === "length") return done({ kind: "response_limit" });
+  if (calls.size || answer.stopReason !== "stop" || !answer.array || answer.call) return done(null);
+  return done(answer.text ? { kind: "reply", text: answer.text } : null);
+}
+
 /** Read only the terminal outcome of this exact prompt on an unambiguous
  * appended branch. Native completion is a signal to inspect, not evidence of
  * success. Never scrape the terminal or return model error strings.
  * `null` means nothing conclusive is on disk yet; `transient` marks a read
- * that raced a concurrent append. Both are re-read, never treated as final. */
-export function outcome(state, id, proof, progress) {
+ * that raced a concurrent append. Both are re-read, never treated as final.
+ * An `unverified_reply` carries the `reason` the branch was refused for. */
+export function outcome(state, id, proof, progress, limits) {
   const invalid = { kind: "unverified_reply" };
-  const racing = { kind: "unverified_reply", transient: true };
   if (!proof) return invalid;
   try {
     const path = locate(state, id);
     if (!path) return null;
-    if (proof.file && proof.file !== basename(path)) return invalid;
-    let saved;
-    const result = withSnapshot(path, id, (fd, stat, head) => {
-      if (proof.offset && (stat.dev !== proof.dev || stat.ino !== proof.ino || stat.size < proof.offset || hash(edge(fd, proof.offset)) !== proof.edge)) return invalid;
+    if (proof.file && proof.file !== basename(path)) return { ...invalid, reason: "file" };
+    const pass = withSnapshot(path, id, (fd, stat, head) => {
+      if (proof.offset && (stat.dev !== proof.dev || stat.ino !== proof.ino || stat.size < proof.offset || hash(edge(fd, proof.offset)) !== proof.edge)) return { result: { ...invalid, reason: "edge" } };
       const offset = proof.offset || head;
-      const bytes = stat.size - offset;
-      if (bytes <= 0) return null;
-      if (bytes > MAX_SUFFIX) return invalid;
-      const suffix = segment(fd, bytes, offset);
-      const complete = suffix.at(-1) === 10;
-      const end = suffix.lastIndexOf(10);
-      // A report can show a verified prefix after a torn final append. Never
-      // promote it to an outcome or deliver it as an answer.
-      if (end < 0 || (!complete && !progress)) return null;
-      let leaf = proof.leaf;
-      let matched = false;
-      let answer;
-      let assistantEntries = 0, toolCalls = 0, toolResults = 0;
-      const pending = new Set();
-      const ids = new Set(leaf ? [leaf] : []);
-      for (const line of suffix.subarray(0, end).toString("utf8").split("\n")) {
-        const row = JSON.parse(line);
-        if (typeof row?.id !== "string" || ids.has(row.id) || row.parentId !== leaf) return invalid;
-        leaf = row.id;
-        ids.add(leaf);
-        if (row.type !== "message") {
-          // Entries Pi 1.6.1 appends to the same branch that are not an answer or
-          // a new user turn: bookkeeping, a compaction checkpoint, an extension
-          // message (for example a nested delegation's result), an operator's
-          // context edit or branch summary. Never forward their text.
-          if (!["label", "custom", "custom_message", "model_change", "thinking_level_change", "session_info", "usage",
-            "compaction", "context_edit", "branch_summary"].includes(row.type)) return invalid;
-          continue;
-        }
-        const msg = row.message;
-        if (msg?.role === "system") continue;
-        if (msg?.role === "user") {
-          const text = textContent(msg.content);
-          if (matched || text === null || promptHash(text) !== proof.prompt) return invalid;
-          matched = true;
-        } else if (!matched) return invalid;
-        else if (msg?.role === "assistant") {
-          answer = msg;
-          assistantEntries++;
-          for (const block of Array.isArray(msg.content) ? msg.content : []) {
-            if (block?.type === "toolCall") { pending.add(block.id); toolCalls++; }
-          }
-        } else if (msg?.role !== "toolResult" || !pending.delete(msg.toolCallId)) return invalid;
-        else toolResults++;
-      }
-      if (matched && progress) {
-        const content = Array.isArray(answer?.content) ? answer.content : [];
-        const lastAssistantText = plain(content.filter(block => block?.type === "text" && typeof block.text === "string").map(block => block.text).join("\n"))
-          .trim().slice(0, 2_000).replace(/[\uD800-\uDBFF]$/, "");
-        saved = { promptRecorded: true, assistantEntries, toolCalls, toolResults, ...(lastAssistantText ? { lastAssistantText } : {}) };
-      }
-      if (!complete || !matched || !answer) return null;
-      if (answer.stopReason === "error") return { kind: "provider_error" };
-      if (answer.stopReason === "aborted") return { kind: "interrupted" };
-      if (answer.stopReason === "length") return { kind: "response_limit" };
-      if (pending.size || answer.stopReason !== "stop" || !Array.isArray(answer.content)
-        || answer.content.some(block => block?.type === "toolCall")) return null;
-      const text = answer.content.filter(block => block?.type === "text" && typeof block.text === "string").map(block => block.text).join("\n").trim();
-      return text ? { kind: "reply", text } : null;
+      if (stat.size <= offset) return { result: null };
+      try { return scan(fd, stat, offset, proof, limits); }
+      catch (error) { if (error === LIMIT) return { result: { ...invalid, reason: "scan_limit" } }; throw error; }
     });
     // Only expose progress after withSnapshot confirms the file stayed still.
-    if (saved && result?.kind !== "reply") Object.assign(progress, saved);
-    return result;
-  } catch (error) { return error?.transient === true ? racing : invalid; }
+    if (progress && pass.saved && pass.result?.kind !== "reply") Object.assign(progress, pass.saved);
+    return pass.result;
+  } catch (error) { return error?.transient === true ? { ...invalid, transient: true } : invalid; }
 }
