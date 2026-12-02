@@ -1,6 +1,6 @@
 /* The interactive composer for Herdr TUI panes (and the optional prompt bar for hc terminals). */
-import { type Drafts, type SendMode, QUICK_KEYS, EXTRA_KEYS, errorText } from "./shared";
-import { KeyBar, KeyPad } from "./KeyBar";
+import { type Drafts, type SendMode, errorText } from "./shared";
+import { KeyBar } from "./KeyBar";
 import { UnsentText, type UnsentItem } from "./UnsentText";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Bot, ClipboardPaste, Eye, EyeOff, Send, Settings2, Terminal as TerminalIcon } from "lucide-react";
@@ -14,7 +14,7 @@ import { Switch } from "@confluence/components/switch/index";
 import { TextArea } from "@confluence/components/text-area/index";
 import { TextField } from "@confluence/components/text-field/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
-import { chordFor, keyForLabel } from "@/lib/client/keys";
+import { chordFor, chordForTyped, keyForLabel } from "@/lib/client/keys";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import {
@@ -63,8 +63,12 @@ export interface ComposerHandle {
   focusDraft(): void;
 }
 
-export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFocusTerminal, getSelection, hasSelection, ref }: {
+export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFocusTerminal, getSelection, hasSelection, ref, keysOnly = false, touch = false }: {
   terminal: Terminal; meta?: TerminalMeta; canAct: boolean; drafts: Drafts;
+  /** Only the thin key row: the terminal takes the typing, the row adds the keys a soft keyboard lacks. */
+  keysOnly?: boolean;
+  /** A finger device: a physical keyboard has Esc, Tab and the arrows already, so only touch gets the key row. */
+  touch?: boolean;
   enqueue?: (item: QueuedInput) => Promise<void>;
   /** Focus the terminal's own input (B05, `direct` mode); the view passes this only where it can be focused. */
   onFocusTerminal?: () => void;
@@ -94,7 +98,6 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     else drafts.values.delete(key);
     drafts.changed();
   };
-  const [moreKeys, setMoreKeys] = useState(false);
   const pending = drafts.pending.get(key) ?? null;
   const [sendError, setSendError] = useState<string | null>(null);
   const composing = useRef(false);
@@ -122,6 +125,43 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     }
   };
   const releaseOneShot = (): void => setHeld([]);
+
+  // A latched Ctrl/Alt also reaches the next letter typed into this pane's terminal (the soft
+  // keyboard has no Ctrl): Ctrl on the row, then `c` on the keyboard, sends one ctrl+c. Captured on
+  // the window before the terminal sees it; keydown on a desk keyboard, beforeinput where a soft
+  // keyboard reports "Unidentified" keys.
+  const root = useRef<HTMLDivElement | null>(null);
+  const chordKeys = useRef<(keys: string[]) => void>(() => undefined);
+  useEffect(() => {
+    const ctrl = held.includes("Ctrl") || locked.includes("Ctrl");
+    const alt = held.includes("Alt") || locked.includes("Alt");
+    if (!ctrl && !alt) return;
+    const inPane = (target: EventTarget | null): boolean => {
+      const pane = root.current?.parentElement;
+      return target instanceof Node && !!pane && pane.contains(target) && !root.current?.contains(target);
+    };
+    const take = (char: string, event: Event): void => {
+      const chord = chordForTyped(char, ctrl, alt);
+      if (!chord) return;
+      event.preventDefault();
+      event.stopPropagation();
+      chordKeys.current(chord);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!inPane(event.target) || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+      take(event.key, event);
+    };
+    const onBeforeInput = (event: InputEvent): void => {
+      if (!inPane(event.target) || !event.data) return;
+      take(event.data.slice(-1), event);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("beforeinput", onBeforeInput, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("beforeinput", onBeforeInput, true);
+    };
+  }, [held, locked]);
 
   // B21: the input line or typing straight into the terminal, `auto` by device; also the sheet's
   // wheel speed (A24), wake lock (B19) and OSC 52 policy (B13), all per device.
@@ -215,6 +255,11 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   };
   const sendKeys = (keys: string[]) => void run("keys", () =>
     enqueue ? enqueue({ kind: "keys", keys }) : session.sendKeys(terminal, keys));
+  chordKeys.current = (keys: string[]): void => {
+    lastToggle.current = null;
+    void sendKeys(keys);
+    if (held.length) releaseOneShot();
+  };
   /** A key bar press: a latched modifier turns it into one chord, then releases the one-shot hold. */
   const keyPress = (labels: string[]): void => {
     const label = labels[0] ?? "";
@@ -304,8 +349,27 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   ];
   const osc52Value = (OSC52_POLICIES as readonly string[]).includes(osc52) ? (osc52 as Osc52Policy) : "ask";
 
+  // The queue orders presses behind whatever is in flight, so the row stays live: a tap during a
+  // send joins the line instead of being refused.
+  const keyRow = (
+    <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
+  );
+
+  if (keysOnly) {
+    // One thin row under the terminal: the soft keyboard types into the pane, these add Esc, Tab,
+    // Ctrl and the arrows it lacks, and ⌨ brings the keyboard up on the pane.
+    return (
+      <div ref={root} className="hv-keyrow flex items-center gap-1 border-t border-(--aui-border) bg-(--hv-rail) px-1.5 py-1" role="group" aria-label="Terminal keys">
+        <div className="min-w-0 flex-1">{keyRow}</div>
+        {onFocusTerminal && (
+          <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct} onClick={onFocusTerminal} />
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
+    <div ref={root} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
       {readOnly && (
         <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
           <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>
@@ -332,35 +396,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             disabled={!canAct || pending !== null}
           />
         )}
-        <div className="hv-terminal-keys" aria-label="Keys sent to the pane" role="group">
-          {QUICK_KEYS.map((k) => (
-            <Button
-              key={k.label}
-              size="sm"
-              variant="secondary"
-              disabled={!canAct || pending !== null}
-              onClick={() => sendKeys(k.keys)}
-            >
-              {k.label}
-            </Button>
-          ))}
-          <Button size="sm" variant="ghost" aria-label="More terminal keys" aria-expanded={moreKeys} onClick={() => setMoreKeys((value) => !value)}>⋯</Button>
-        </div>
-        <span className="ml-auto hidden items-center gap-1 text-[11px] text-(--aui-muted) sm:inline-flex">
-          <Kbd keys={["mod", "enter"]} /> send
-        </span>
-      </div>
-
-      {moreKeys && <div className="hv-terminal-keys" role="group" aria-label="Extra terminal keys">
-        {EXTRA_KEYS.map((k) => <Button key={k.label} size="sm" variant="secondary" disabled={!canAct || pending !== null} onClick={() => sendKeys(k.keys)}>{k.label}</Button>)}
-      </div>}
-
-      <div className="flex items-start gap-2">
-        {/* The queue orders presses behind whatever is in flight, so the row stays live: a tap
-            during a send joins the line instead of being refused. */}
-        <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
-        <KeyPad canAct={canAct} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
         <div className="ml-auto flex items-center gap-1">
+          <span className="hidden items-center gap-1 text-[11px] text-(--aui-muted) sm:inline-flex">
+            <Kbd keys={["mod", "enter"]} /> send
+          </span>
           {onFocusTerminal && (
             <Tooltip content="Open the phone keyboard on the terminal (B05)">
               <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct}
@@ -377,6 +416,9 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
           </Tooltip>
         </div>
       </div>
+
+      {/* The key row is for fingers only; a desk keyboard already has every key on it. */}
+      {touch && keyRow}
 
       {queued > 0 && <p role="status" className="m-0 text-[11px] text-(--aui-muted)">queued: {queued}</p>}
 
@@ -543,7 +585,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             />
           </label>
           <p className="m-0 text-xs text-(--aui-muted)">
-            Input mode applies to this device. `Auto` keeps typing on the input line when the screen is touched.
+            Input mode applies to this device. `Auto` types straight into the terminal; `Line` keeps an input line instead.
           </p>
         </div>
       </Dialog>

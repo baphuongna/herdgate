@@ -102,9 +102,38 @@ export function stepped(value: unknown, min: number, max: number, step: number, 
   return Math.min(max, Math.max(min, Math.round(snapped * 1000) / 1000));
 }
 
-/** A18: a pinch's size on the font's own grid (half a pixel), kept inside the offered range. */
-export function clampFontSize(size: number): number {
-  return stepped(size, FONT_MIN, FONT_MAX, FONT_STEP, DEFAULTS.fontSize);
+/**
+ * A18 (03/12/2026): the font size is kept per screen class. One shared size made a phone inherit a
+ * desk's 13 px (the grid spilled) or a desk inherit a phone's pinch (the grid shrank); now each class
+ * keeps its own size and floor, so moving between screens never carries a size that does not fit.
+ */
+export type ScreenClass = "phone" | "tablet" | "desktop";
+/** The widths where the class changes: the phone breakpoint of `use-phone.ts`, and a tablet held upright. */
+export const PHONE_MAX_PX = 560;
+export const TABLET_MAX_PX = 1024;
+/** The smallest readable size on each class: a phone is read at arm's length, a desk up close. */
+export const FONT_MIN_BY_SCREEN: Readonly<Record<ScreenClass, number>> = { phone: 9, tablet: 8, desktop: FONT_MIN };
+/** The size a class starts at before any pinch. */
+export const FONT_DEFAULT_BY_SCREEN: Readonly<Record<ScreenClass, number>> = { phone: 11, tablet: 12, desktop: DEFAULTS.fontSize };
+/** The desk keeps the original key, so a size chosen before the split is still the desk's size. */
+const FONT_KEY_BY_SCREEN: Readonly<Record<ScreenClass, string>> = { phone: "s2.fontSize.phone", tablet: "s2.fontSize.tablet", desktop: "s2.fontSize" };
+
+/** Every stored font size key (Settings' reset clears all of them). */
+export const FONT_KEYS: readonly string[] = Object.values(FONT_KEY_BY_SCREEN);
+
+/** The class of a viewport `width` px wide (the window's own width when none is given; a desk in Node). */
+export function screenClass(width: number = typeof window !== "undefined" ? window.innerWidth : Number.POSITIVE_INFINITY): ScreenClass {
+  if (!(width > 0)) return "desktop";
+  if (width <= PHONE_MAX_PX) return "phone";
+  return width <= TABLET_MAX_PX ? "tablet" : "desktop";
+}
+
+/** The readable floor for the current screen (or `screen`). */
+export const fontMinFor = (screen: ScreenClass = screenClass()): number => FONT_MIN_BY_SCREEN[screen];
+
+/** A18: a pinch's size on the font's own grid (half a pixel), kept inside this screen's range. */
+export function clampFontSize(size: number, screen: ScreenClass = screenClass()): number {
+  return stepped(size, FONT_MIN_BY_SCREEN[screen], FONT_MAX, FONT_STEP, FONT_DEFAULT_BY_SCREEN[screen]);
 }
 
 /** One of the offered line counts, or the closest offered count to a stale stored value. */
@@ -215,7 +244,8 @@ export function fontStack(family: string): string {
 
 export const readFold = (): FoldMode => oneOf(FOLD_MODES, getPref<string>("s2.fold", DEFAULTS.fold), DEFAULTS.fold);
 export const readHistoryLines = (): number => historyLines(getPref<number>("s2.historyLines", DEFAULTS.historyLines));
-export const readFontSize = (): number => stepped(getPref<number>("s2.fontSize", DEFAULTS.fontSize), FONT_MIN, FONT_MAX, FONT_STEP, DEFAULTS.fontSize);
+export const readFontSize = (screen: ScreenClass = screenClass()): number =>
+  clampFontSize(getPref<number>(FONT_KEY_BY_SCREEN[screen], FONT_DEFAULT_BY_SCREEN[screen]), screen);
 export const readFontFamily = (): string => oneOf(FONT_FAMILIES, getPref<string>("s2.fontFamily", DEFAULTS.fontFamily), DEFAULTS.fontFamily);
 export const readLineHeight = (): number => stepped(getPref<number>("s2.lineHeight", DEFAULTS.lineHeight), LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, 0.1, DEFAULTS.lineHeight);
 export const readCursor = (): CursorStyle => oneOf(CURSOR_STYLES, getPref<string>("s2.cursor", DEFAULTS.cursor), DEFAULTS.cursor);
@@ -239,6 +269,23 @@ export interface ReadingOptions {
  * render and a fresh object each time would re-render forever.
  */
 let cached: ReadingOptions | null = null;
+
+/**
+ * Preference changes plus the screen-class breakpoints: crossing one changes `fontSize` without any
+ * write, so a subscriber has to re-read then too.
+ */
+export function subscribeReading(listener: () => void, subscribe: (listener: () => void) => () => void): () => void {
+  const unsubscribe = subscribe(listener);
+  const queries = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? [`(max-width: ${PHONE_MAX_PX}px)`, `(max-width: ${TABLET_MAX_PX}px)`].map((query) => window.matchMedia(query))
+    : [];
+  for (const media of queries) media.addEventListener("change", listener);
+  return () => {
+    unsubscribe();
+    for (const media of queries) media.removeEventListener("change", listener);
+  };
+}
+
 export function readingOptions(): ReadingOptions {
   const next: ReadingOptions = {
     fold: readFold(),
@@ -258,7 +305,8 @@ export function readingOptions(): ReadingOptions {
 /** The writers keep the same clamps as the readers, so a stored value is always one a view can use. */
 export const writeFold = (mode: FoldMode): void => setPref("s2.fold", oneOf(FOLD_MODES, mode, DEFAULTS.fold));
 export const writeHistoryLines = (lines: number): void => setPref("s2.historyLines", historyLines(lines));
-export const writeFontSize = (size: number): void => setPref("s2.fontSize", stepped(size, FONT_MIN, FONT_MAX, FONT_STEP, DEFAULTS.fontSize));
+export const writeFontSize = (size: number, screen: ScreenClass = screenClass()): void =>
+  setPref(FONT_KEY_BY_SCREEN[screen], clampFontSize(size, screen));
 export const writeFontFamily = (family: string): void => setPref("s2.fontFamily", oneOf(FONT_FAMILIES, family, DEFAULTS.fontFamily));
 export const writeLineHeight = (height: number): void => setPref("s2.lineHeight", stepped(height, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, 0.1, DEFAULTS.lineHeight));
 export const writeCursor = (style: CursorStyle): void => setPref("s2.cursor", oneOf(CURSOR_STYLES, style, DEFAULTS.cursor));

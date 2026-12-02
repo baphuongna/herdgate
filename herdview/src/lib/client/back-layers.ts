@@ -486,8 +486,20 @@ export function faviconHref(label: string): string {
  * The tab title for a workspace list: "Herdview · <name>" for the first workspace, plain "Herdview"
  * when there is none. Pure, so the unit test pins the format without a document.
  */
-export function documentTitleFor(workspaces: readonly { label?: string }[]): string {
-  const name = workspaces[0]?.label?.trim();
+/**
+ * The workspace the window is about: the one holding the open pane, else the one Herdr has focused,
+ * else the first. Naming the first one regardless titled the tab "sandbox" while you read sample-app.
+ */
+export function currentWorkspace<T extends { id?: string; label?: string; focused?: boolean }>(
+  workspaces: readonly T[], openWorkspaceId?: string | null,
+): T | undefined {
+  return (openWorkspaceId ? workspaces.find((workspace) => workspace.id === openWorkspaceId) : undefined)
+    ?? workspaces.find((workspace) => workspace.focused)
+    ?? workspaces[0];
+}
+
+export function documentTitleFor(workspaces: readonly { id?: string; label?: string; focused?: boolean }[], openWorkspaceId?: string | null): string {
+  const name = currentWorkspace(workspaces, openWorkspaceId)?.label?.trim();
   return name ? `Herdview · ${name.slice(0, 60)}` : "Herdview";
 }
 

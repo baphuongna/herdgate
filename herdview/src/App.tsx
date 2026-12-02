@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Terminal as TerminalIcon, Server } from "lucide-react";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Settings as SettingsIcon, Terminal as TerminalIcon, Server } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -39,8 +39,8 @@ import "@/styles/kit.css";
 import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
-import { getPref } from "@/lib/client/prefs";
-import { TIPS_KEY } from "@/lib/client/back-layers";
+import { getPref, setPref } from "@/lib/client/prefs";
+import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
 import { useT } from "./lib/i18n.ts";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
@@ -49,6 +49,15 @@ const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = "(width < 768px)";
+
+/** Below this share of the keyboard-less height, a focused field means a soft keyboard is up. */
+const KEYBOARD_SHARE = 0.8;
+
+function isTextEntry(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement)) return false;
+  if (element.isContentEditable || element instanceof HTMLTextAreaElement) return true;
+  return element instanceof HTMLInputElement && !["button", "checkbox", "radio", "range", "submit", "reset", "file", "color"].includes(element.type);
+}
 
 export function App() {
   const state = useSession();
@@ -127,15 +136,31 @@ export function App() {
     const viewport = window.visualViewport;
     if (!compact || !el || !viewport) return;
     // A soft keyboard may shrink only the visual viewport. Don't relayout for pinch zoom.
+    // The tallest height seen at this width is the keyboard-less frame; a field holding the focus
+    // while the viewport is well below it means a keyboard is up, and the shell gives its own rows
+    // (app header, tab strip) back to the pane so the composer and its Send stay on screen.
+    let tallest = { width: viewport.width, height: viewport.height };
     const fit = () => {
+      if (viewport.width !== tallest.width) tallest = { width: viewport.width, height: viewport.height };
+      else if (viewport.height > tallest.height) tallest = { ...tallest, height: viewport.height };
       if (viewport.scale === 1) el.style.setProperty("--hv-usable-height", `${viewport.height}px`);
       else el.style.removeProperty("--hv-usable-height");
+      const keyboard = viewport.scale === 1 && isTextEntry(document.activeElement)
+        && viewport.height < tallest.height * KEYBOARD_SHARE;
+      if (keyboard) el.dataset.keyboard = "1";
+      else delete el.dataset.keyboard;
     };
     fit();
     viewport.addEventListener("resize", fit);
+    // Focus moving out of the field (keyboard dismissed by Done, or a tap elsewhere) restores the rows.
+    document.addEventListener("focusin", fit);
+    document.addEventListener("focusout", fit);
     return () => {
       viewport.removeEventListener("resize", fit);
+      document.removeEventListener("focusin", fit);
+      document.removeEventListener("focusout", fit);
       el.style.removeProperty("--hv-usable-height");
+      delete el.dataset.keyboard;
     };
   }, [compact]);
 
@@ -266,6 +291,8 @@ export function App() {
     },
     ...(canCreate ? [{ label: "New terminal or workspace…", icon: <Plus size={15} />, onSelect: fromMenu(openNew) }] : []),
     ...(compact ? [{ label: "Command palette…", icon: <Search size={15} />, onSelect: fromMenu(() => setPalette("commands")) }] : []),
+    // Phone: Settings lives here instead of its own header button (BackLayers follows the hash).
+    ...(compact ? [{ label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => { location.hash = settingsLink(null); } }] : []),
     { label: "Refresh backends", icon: <RefreshCw size={15} />, disabled: status !== "online", onSelect: () => void session.refresh() },
     { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
     { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
@@ -455,13 +482,18 @@ export function App() {
       {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
       <NewTerminalDialog open={newTermOpen} kind={newTermKind} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
       <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
-      {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (guide Done, ⋯). */}
+      {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (offered by a toast on guide Done, ⋯). */}
       <SetupGuideDialog
         open={guideOpen}
         onOpenChange={setGuideOpen}
         onPairDevice={OPERATOR ? undefined : () => setConnectionOpen(true)}
         onView={(next) => setView(next)}
-        onFinished={() => { if (!getPref(TIPS_KEY, false)) setTipsOpen(true); }}
+        onFinished={() => {
+          // One modal after another read as being stopped twice: the tips are offered, not pushed.
+          if (getPref(TIPS_KEY, false)) return;
+          setPref(TIPS_KEY, true);
+          toast({ tone: "info", message: t("tips.offer"), action: { label: t("tips.show"), onSelect: () => setTipsOpen(true) } });
+        }}
       />
       <TipsPanel
         open={tipsOpen}

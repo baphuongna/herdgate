@@ -290,7 +290,7 @@ function SingleTerminalFrame({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="hv-pane flex h-full min-h-0 flex-1 flex-col">
       <header className="hv-pane-header flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail) px-3 py-1.5 text-[13px]">
         <div className="min-w-0 flex-1">
           <Breadcrumb items={crumbs} />
@@ -404,9 +404,9 @@ function SingleTerminalFrame({
         {showTab && tabLayout ? (
           <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
         ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
-          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} />
+          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} paneActions={compact ? actionItems : undefined} />
         ) : (
-          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} />
+          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} paneActions={compact ? actionItems : undefined} />
         )}
       </div>
     </div>

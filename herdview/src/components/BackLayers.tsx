@@ -21,7 +21,7 @@ import "@confluence/components/dialog/index.css";
 import { Sheet } from "@/components/kit/Sheet";
 import "@/styles/kit.css";
 import {
-  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
+  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
   parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
@@ -226,8 +226,9 @@ export function BackLayers() {
   // come from the confirmed inventory (`state.workspaces`), never from terminal output.
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = documentTitleFor(state.workspaces);
-    const href = faviconHref(state.workspaces[0]?.label ?? "Herdview");
+    const openWorkspaceId = state.terminals.find((terminal) => terminal.key === state.selected)?.workspaceId ?? null;
+    document.title = documentTitleFor(state.workspaces, openWorkspaceId);
+    const href = faviconHref(currentWorkspace(state.workspaces, openWorkspaceId)?.label ?? "Herdview");
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) {
       link = document.createElement("link");
@@ -236,7 +237,7 @@ export function BackLayers() {
       document.head.append(link);
     }
     link.href = href;
-  }, [state.workspaces]);
+  }, [state.workspaces, state.terminals, state.selected]);
 
   // I01: Chrome/Edge announce installability with `beforeinstallprompt`. It never fires on iOS or
   // Firefox, and it may have fired before React mounted, so "not announced" is not "cannot be

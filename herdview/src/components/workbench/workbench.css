@@ -36,6 +36,19 @@ html, body { overflow-x: clip; }
   gap: 4px;
 }
 
+/* Phone with a soft keyboard up (App.tsx sets `data-keyboard`): the keyboard already took about
+ * half the screen, so the shell hands its own rows (app header 44, tab strip 28) to the pane and
+ * the composer with its Send stays above the keyboard. The bottom safe-area inset sits under the
+ * keyboard, so it is not reserved either. Focus leaving the field brings both rows back. */
+.hv-workbench-shell[data-compact][data-keyboard] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding-bottom: 0;
+}
+
+.hv-workbench-shell[data-compact][data-keyboard] :is(.hv-workbench-header, .hv-s5-tabstrip) {
+  display: none;
+}
+
 .hv-header-action,
 .hv-pane-picker {
   display: inline-flex;

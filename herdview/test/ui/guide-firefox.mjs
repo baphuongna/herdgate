@@ -157,9 +157,12 @@ try {
   await page.navigate(`${origin}/?w=s3e-a`);
   await page.until((sel) => !!document.querySelector(sel), "the guide is back for the Done hand-over", 8000, GUIDE);
 
-  // Done writes the pref and hands over to the Tips panel once: six tips, one button each.
+  // Done writes the pref and offers the Tips panel once, in a toast (no second modal): six tips, one button each.
   await page.click('[data-testid="s3e-guide-done"]');
-  await page.until((sel) => !!document.querySelector(sel), "Done opens the Tips panel", 5000, TIPS);
+  await page.until(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Show tips"), "Done offers the tips in a toast", 5000);
+  assert.equal(await page.eval((sel) => !!document.querySelector(sel), TIPS), false, "Done does not stack a second dialog");
+  await page.eval(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Show tips").click());
+  await page.until((sel) => !!document.querySelector(sel), "Show tips opens the Tips panel", 5000, TIPS);
   const tips = await page.eval((sel) => [...document.querySelectorAll(`${sel} [data-testid="s3e-tip"]`)].map((row) => ({
     text: row.textContent.trim().split("\n")[0],
     buttons: row.querySelectorAll("button").length,

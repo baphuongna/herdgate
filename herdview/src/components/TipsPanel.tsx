@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from "react";
 import { DialogSurface } from "@/components/kit";
+import { Kbd } from "@confluence/components/kbd/index";
 import "@/styles/kit.css";
 import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
@@ -26,14 +27,16 @@ type TipAction =
 
 interface Tip {
   text: MessageKey;
+  /** The chord a `{keys}` slot in the text names, drawn by the catalog's Kbd (Ctrl or ⌘ per platform). */
+  keys?: readonly string[];
   action: { label: MessageKey } & TipAction;
 }
 
 const TIPS: readonly Tip[] = [
-  { text: "tips.palette", action: { label: "tips.openPalette", kind: "palette", mode: "commands" } },
+  { text: "tips.palette", keys: ["mod", "k"], action: { label: "tips.openPalette", kind: "palette", mode: "commands" } },
   { text: "tips.picker", action: { label: "tips.openPicker", kind: "palette", mode: "panes" } },
   { text: "tips.repeat", action: { label: "tips.openKeybar", kind: "settings", section: "keybar" } },
-  { text: "tips.find", action: { label: "tips.openBindings", kind: "settings", section: "shortcuts" } },
+  { text: "tips.find", keys: ["mod", "f"], action: { label: "tips.openBindings", kind: "settings", section: "shortcuts" } },
   { text: "tips.handled", action: { label: "tips.openAgents", kind: "view", view: "agents" } },
   { text: "tips.reader", action: { label: "tips.openWorkbench", kind: "view", view: "workspaces" } },
 ];
@@ -85,7 +88,7 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView }: TipsPan
       <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="s3e-tips-list">
         {TIPS.map((tip) => (
           <li key={tip.text} className="hv-s8-item" data-testid="s3e-tip" style={{ cursor: "default" }}>
-            <span className="min-w-0 flex-1">{t(tip.text)}</span>
+            <span className="min-w-0 flex-1"><TipText text={t(tip.text)} keys={tip.keys} /></span>
             <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-tip-action" onClick={() => run(tip.action)}>
               {t(tip.action.label)}
             </button>
@@ -94,4 +97,11 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView }: TipsPan
       </ul>
     </DialogSurface>
   );
+}
+
+/** A tip's text with its `{keys}` slot drawn as a platform-correct chord, never a hard-coded ⌘. */
+function TipText({ text, keys }: { text: string; keys?: readonly string[] }) {
+  const [before, after] = text.split("{keys}");
+  if (!keys || after === undefined) return <>{text}</>;
+  return <>{before}<Kbd keys={[...keys]} />{after}</>;
 }

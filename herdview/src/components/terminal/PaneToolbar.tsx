@@ -1,6 +1,7 @@
 /* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes. */
-import { useSyncExternalStore } from "react";
-import { Check, Copy, Keyboard, RefreshCw, Search } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Check, Copy, History, Keyboard, Monitor, MoreHorizontal, PanelBottom, RefreshCw, Search } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
@@ -8,6 +9,9 @@ import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { useSession } from "@/lib/client/session";
+import { usePhone } from "@/lib/client/use-phone";
+import { Menu, type MenuItem } from "@/components/kit/Menu";
+import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import { writeFold } from "@/lib/client/read-options";
 import { ReadingTools, useReadingOptions } from "./ReadingTools";
 
@@ -106,17 +110,38 @@ export class PaneToolbarBand {
  * arrives as one entry, so the same component serves it inline above a pane on its own or in the
  * shared band of a drawn tab layout.
  */
-export function PaneToolbar({ s, a }: PaneToolbarEntry) {
+export function PaneToolbar({ s, a, paneActions }: PaneToolbarEntry & {
+  /** Phone: the pane header's own actions (rename, lock, mute …), shown in the same menu so the pane has one ⋯. */
+  paneActions?: readonly DropdownMenuItem[];
+}) {
   const reading = useReadingOptions();
   const { status, hello, syncStatus } = useSession();
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
   const copyLabel = !s.native && s.selection === "none" ? "Copy visible output" : "Copy selection";
+  const phone = usePhone();
+  const copyDisabled = s.native ? s.selection !== "selected" : !s.at;
+  const keyboardDisabled = !s.mounted || s.mode !== "viewport" || !s.canAct;
+  const statusText = s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? (s.lease === "control" ? "Live · size from web" : s.lease === "observe" ? "Live · size from Herdr" : "Live") : "opening…";
+  const updatedAt = s.at ? `Last update ${new Date(s.at).toLocaleTimeString()}` : undefined;
+  if (phone) {
+    return (
+      <PhoneToolbar
+        s={s}
+        a={a}
+        paneActions={paneActions}
+        canRead={canRead}
+        statusText={statusText}
+        updatedAt={updatedAt}
+        copyLabel={copyLabel}
+        copyDisabled={copyDisabled}
+        keyboardDisabled={keyboardDisabled}
+      />
+    );
+  }
   return (
     <div className="hv-pane-toolbar flex flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1.5 text-[12px] text-(--aui-muted)">
       {!s.native && <SegmentedControl aria-label="Pane view" size="sm" options={viewOptions(reading.historyLines)} value={s.mode} onChange={a.setMode} />}
-      <span className="text-[11px]" title={s.at ? `Last update ${new Date(s.at).toLocaleTimeString()}` : undefined}>
-        {s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? (s.lease === "control" ? "Live · size from web" : s.lease === "observe" ? "Live · size from Herdr" : "Live") : "opening…"}
-      </span>
+      <span className="text-[11px]" title={updatedAt}>{statusText}</span>
       {s.folded && s.mode === "viewport" && <span className="hv-s2-badge" title={`Wrapped to the screen (${s.grid.cols} columns folded)`}>Fold</span>}
       {s.terminal.status?.state === "working" && (
         <ThinkingLoader variant="plain" size="sm" phases={[s.terminal.status.msg ?? `${s.meta?.agentName ?? "Agent"} working…`]} />
@@ -139,19 +164,96 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
             label={copyLabel}
             icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
             onClick={() => void a.copyOutput()}
-            disabled={s.native ? s.selection !== "selected" : !s.at}
+            disabled={copyDisabled}
           />
         </Tooltip>
         {!s.native && <Tooltip content="Read the pane again now">
           <IconButton size="sm" label="Re-read pane" icon={<RefreshCw className="size-3.5" aria-hidden="true" />} disabled={!canRead} onClick={a.reread} />
         </Tooltip>}
-        <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={!s.mounted || s.mode !== "viewport" || !s.canAct} onClick={a.openKeyboard} />
+        <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} disabled={keyboardDisabled} onClick={a.openKeyboard} />
         <Button size="sm" variant="ghost" onClick={a.toggleComposer}>
           {s.showComposer ? "Hide bar" : "Prompt bar"}
         </Button>
       </span>
     </div>
   );
+}
+
+/** The header slot a phone's pane tools move into (App.tsx), found once it is in the document. */
+const PHONE_SLOT_ID = "hv-landscape-pane-actions";
+
+function usePhoneSlot(): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setSlot(document.getElementById(PHONE_SLOT_ID));
+  }, []);
+  return slot;
+}
+
+/**
+ * Phone (03/12/2026, owner's direction: "header has two rows, make it one"): the reading toolbar is
+ * not a row of its own. Its tools move into the app header's pane slot, beside the pane picker:
+ * a status dot (the words are its tooltip), the reading tools and one ⋯ holding the view switch,
+ * find, copy, re-read, keyboard, prompt bar and the pane header's actions. Where the header has no
+ * slot (a view without the workbench header) the same cluster draws as a thin row in place.
+ */
+function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled }: PaneToolbarEntry & {
+  paneActions?: readonly DropdownMenuItem[];
+  canRead: boolean;
+  statusText: string;
+  updatedAt?: string;
+  copyLabel: string;
+  copyDisabled: boolean;
+  keyboardDisabled: boolean;
+}) {
+  const reading = useReadingOptions();
+  const slot = usePhoneSlot();
+  const tone = s.error ? "error" : !canRead ? "paused" : s.terminal.status?.state === "working" ? "working" : s.at ? "live" : "opening";
+  const tools: ReactNode = (
+    <span className="hv-phone-tools" data-pane={s.key}>
+      <span className="hv-phone-status" data-tone={tone} role="status" aria-label={statusText} title={updatedAt ? `${statusText} · ${updatedAt}` : statusText} />
+      <ReadingTools
+        showHistory={!s.native}
+        fold={s.native ? undefined : s.folded}
+        onFold={s.native ? undefined : () => writeFold(s.folded ? "off" : "on")}
+        historyLines={reading.historyLines}
+        onHistoryLines={a.historyLines}
+      />
+      <Menu
+        label="Pane tools"
+        groups={[
+          ...(!s.native ? [{ entries: [
+            { label: "Viewport", icon: <Monitor className="size-3.5" aria-hidden="true" />, checked: s.mode === "viewport", onSelect: () => a.setMode("viewport") },
+            { label: `History (${reading.historyLines})`, icon: <History className="size-3.5" aria-hidden="true" />, checked: s.mode === "history", onSelect: () => a.setMode("history") },
+          ] }] : []),
+          { entries: [
+            { label: "Find in pane", icon: <Search className="size-3.5" aria-hidden="true" />, disabled: !s.mounted, onSelect: a.openFind },
+            { label: copyLabel, icon: <Copy className="size-3.5" aria-hidden="true" />, disabled: copyDisabled, onSelect: () => void a.copyOutput() },
+            !s.native && { label: "Re-read pane", icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: a.reread },
+          ] },
+          { entries: [
+            { label: "Keyboard", icon: <Keyboard className="size-3.5" aria-hidden="true" />, disabled: keyboardDisabled, onSelect: a.openKeyboard },
+            { label: s.showComposer ? "Hide prompt bar" : "Show prompt bar", icon: <PanelBottom className="size-3.5" aria-hidden="true" />, checked: s.showComposer, onSelect: a.toggleComposer },
+          ] },
+          ...(paneActions?.length ? [{ entries: paneActions.map(toMenuItem) }] : []),
+        ]}
+        trigger={({ triggerProps }) => (
+          <IconButton {...triggerProps} size="sm" label="Pane tools" icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <MoreHorizontal className="size-3.5" aria-hidden="true" />} />
+        )}
+      />
+    </span>
+  );
+  // The marker stays in the pane, so the pane's CSS still knows its header actions moved (phone-compact.css).
+  return (
+    <div className="hv-pane-toolbar" data-phone="" data-in-header={slot ? "" : undefined} data-pane-actions={paneActions ? "" : undefined}>
+      {slot ? createPortal(tools, slot) : tools}
+    </div>
+  );
+}
+
+/** A pane-header item as a kit menu entry (the kit menu draws its own dividers between groups). */
+function toMenuItem(item: DropdownMenuItem): MenuItem {
+  return { label: item.label, onSelect: item.onSelect, danger: item.danger, disabled: item.disabled, checked: item.checked, icon: item.icon };
 }
 
 /** The band of a drawn tab layout: the toolbar of whichever pane the layout serves. */

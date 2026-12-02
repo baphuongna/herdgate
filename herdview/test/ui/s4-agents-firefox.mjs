@@ -208,7 +208,7 @@ try {
     assert.equal(empty.buttons, 1, "the empty state is one sentence and one action");
     await clickTab(page, "All");
     await page.until(() => document.querySelectorAll(".hv-s4-rows li.hv-s4-item").length === 7, "the all rows", 4000);
-    assert.match(await text(page, ".hv-s4-statsline"), /^7 panes, \d+[smhd]+ working, \d+ turns$/, "the All tab carries the one-line session stats");
+    assert.match(await text(page, ".hv-s4-statsline"), /^7 panes, \d+ running, \d+ need you(; \d+[smhd]+ of agent time over \d+ turns)?$/, "the All tab carries the one-line session stats");
     assert.equal(await page.eval(() => document.querySelectorAll(".hv-s4-rows .hv-row__pick").length), 7, "every openable pane is one row");
 
     step("options menu");

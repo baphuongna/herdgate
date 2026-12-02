@@ -10,7 +10,7 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
-import { FONT_MAX, FONT_MIN, foldColsFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
+import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
@@ -175,11 +175,12 @@ export interface TuiTerminal {
 }
 
 const MAX_FONT = 13;
-const MIN_FONT = 7;
+/** The fitting floor is the screen class's own (a phone never fits a grid below 9 px; see `fontMinFor`). */
+const minFontNow = (): number => fontMinFor();
 /**
  * Scale the font so the pane's whole `cols`×`rows` grid fits the container, like a mirror of the
  * real pane: measured from xterm's own screen (its real cell size), never more than 13 px, at
- * least 7 px (below that the container scrolls). Returns the size to use.
+ * least the screen class's floor (`fontMinFor`; 7 px on a desk) (below that the container scrolls). Returns the size to use.
  */
 function fittingFontSize(term: Xterm, container: HTMLElement, min: number, max: number): number {
   const screen = container.querySelector(".xterm-screen");
@@ -259,7 +260,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
-  let minFont = MIN_FONT;
+  // A pinch's requested floor; the screen's own floor is added at use, so a rotation re-floors.
+  let minFont = 0;
   let maxFont = MAX_FONT;
   let fold = false;
   /** The fold's column count, and the number of rows the last write needed at it. */
@@ -269,19 +271,29 @@ export function mountTuiTerminal(container: HTMLElement, options: {
    * A05: the fold's column count for the container's width at the preferred font size (never the
    * fitted-down scale, and never below a readable minimum).
    */
+  /** The size range in force now: the pinch's range, never below this screen's readable floor. */
+  const fontRange = (): { lo: number; hi: number } => {
+    const lo = Math.max(minFontNow(), minFont);
+    return { lo, hi: Math.max(lo, maxFont) };
+  };
+  const preferredSize = (): number => {
+    const { lo, hi } = fontRange();
+    return Math.max(lo, Math.min(hi, readFontSize()));
+  };
   const foldCols = (): number => {
-    const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
+    const size = preferredSize();
     return foldColsFor(contentWidth(container), measureCell(container, fontStack(readFontFamily()), size), resized);
   };
   const fit = (): void => {
     if (fold) {
       // Folded rows are read, not fitted: the chosen size stands and the column count follows the screen.
-      const size = Math.max(minFont, Math.min(maxFont, readFontSize()));
+      const size = preferredSize();
       if (term.options.fontSize !== size) term.options.fontSize = size;
       return;
     }
-    const size = fittingFontSize(term, container, minFont, maxFont);
-    if (size !== (term.options.fontSize ?? maxFont)) term.options.fontSize = size;
+    const { lo, hi } = fontRange();
+    const size = fittingFontSize(term, container, lo, hi);
+    if (size !== (term.options.fontSize ?? hi)) term.options.fontSize = size;
   };
   fit();
   let interactive = options.interactive;
@@ -378,8 +390,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       fit();
     },
     setFontRange(min, max) {
-      minFont = Math.max(MIN_FONT, Math.min(min, FONT_MAX));
-      maxFont = Math.max(minFont, Math.min(max, FONT_MAX));
+      minFont = Math.min(min, FONT_MAX);
+      maxFont = Math.min(max, FONT_MAX);
       fit();
     },
     applyReading() {

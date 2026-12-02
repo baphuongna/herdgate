@@ -20,12 +20,13 @@ import { subscribePrefs } from "@/lib/client/prefs";
 import {
   FONT_FAMILIES,
   FONT_MAX,
-  FONT_MIN,
+  fontMinFor,
   FONT_STEP,
   HISTORY_LINES,
   LINE_HEIGHT_MAX,
   LINE_HEIGHT_MIN,
   readingOptions,
+  subscribeReading,
   writeCursor,
   writeCursorBlink,
   writeFontFamily,
@@ -39,8 +40,10 @@ import {
 import "@/styles/s2.css";
 
 /** The preferences, re-read whenever any preference changes (one store, no per-control state). */
+const subscribeToReading = (listener: () => void): (() => void) => subscribeReading(listener, subscribePrefs);
+
 export function useReadingOptions(): ReadingOptions {
-  return useSyncExternalStore(subscribePrefs, readingOptions, readingOptions);
+  return useSyncExternalStore(subscribeToReading, readingOptions, readingOptions);
 }
 
 const CURSORS: SegmentOption<CursorStyle>[] = [
@@ -58,7 +61,7 @@ const FOLD_CHOICES: SegmentOption<"original" | "fold">[] = [
 /** A19: the sizes offered by the font stepper; the pinch can land on any half pixel between them. */
 export function fontSizes(): number[] {
   const sizes: number[] = [];
-  for (let size = FONT_MIN; size <= FONT_MAX + 1e-9; size += FONT_STEP * 2) sizes.push(Math.round(size * 10) / 10);
+  for (let size = fontMinFor(); size <= FONT_MAX + 1e-9; size += FONT_STEP * 2) sizes.push(Math.round(size * 10) / 10);
   return sizes;
 }
 

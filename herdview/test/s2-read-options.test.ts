@@ -35,6 +35,9 @@ import {
   readLineHeight,
   readScreenReader,
   readingOptions,
+  screenClass,
+  FONT_MIN_BY_SCREEN,
+  FONT_DEFAULT_BY_SCREEN,
   shouldFold,
   visibleWidth,
   stepped,
@@ -239,4 +242,29 @@ test("A15: one row is budgeted at the JSON bytes it really costs", () => {
   }
   // The model is a bound, not a mirror: a plain row costs less than it is budgeted.
   assert.ok(historyPerLineBytes(80) > jsonBytes("x".repeat(80) + "\r\n"), "plain rows keep headroom");
+});
+
+test("each screen class keeps its own font size and floor, so switching screens never carries a size over", (t) => {
+  withStorage(t);
+  // Arrange: the class of a width.
+  assert.equal(screenClass(375), "phone");
+  assert.equal(screenClass(560), "phone");
+  assert.equal(screenClass(768), "tablet");
+  assert.equal(screenClass(1440), "desktop");
+  assert.equal(screenClass(0), "desktop", "an unmeasured window reads as a desk");
+  // Act + assert: each class starts at its own default.
+  assert.equal(readFontSize("phone"), FONT_DEFAULT_BY_SCREEN.phone);
+  assert.equal(readFontSize("tablet"), FONT_DEFAULT_BY_SCREEN.tablet);
+  assert.equal(readFontSize("desktop"), DEFAULTS.fontSize);
+  // A pinch on the phone stays on the phone.
+  writeFontSize(15, "phone");
+  assert.equal(readFontSize("phone"), 15);
+  assert.equal(readFontSize("desktop"), DEFAULTS.fontSize, "the desk keeps its own size");
+  // The phone's floor is higher than the desk's: a pinch-in stops where text is still readable.
+  writeFontSize(1, "phone");
+  assert.equal(readFontSize("phone"), FONT_MIN_BY_SCREEN.phone);
+  writeFontSize(1, "desktop");
+  assert.equal(readFontSize("desktop"), FONT_MIN);
+  assert.ok(FONT_MIN_BY_SCREEN.phone > FONT_MIN_BY_SCREEN.desktop);
+  assert.equal(clampFontSize(3, "tablet"), FONT_MIN_BY_SCREEN.tablet);
 });

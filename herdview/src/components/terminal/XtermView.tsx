@@ -1,5 +1,7 @@
 /* Live hc byte stream or Herdr-rendered native pane stream. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
+import { useTouchKeys } from "@/lib/client/use-phone";
+import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Copy, Keyboard, Search } from "lucide-react";
@@ -28,7 +30,9 @@ const spread = (touches: TouchList): number => {
   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 };
 
-export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, band, compact, onFocused }: {
+export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, band, compact, onFocused, paneActions }: {
+  /** Phone: the pane header's actions, folded into the toolbar's one menu. */
+  paneActions?: readonly DropdownMenuItem[];
   terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts;
   band?: PaneToolbarBand; compact?: boolean; onFocused?: () => void;
 }) {
@@ -52,7 +56,9 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   const [grid, setGrid] = useState({ cols: 0, rows: 0 });
   const [inputError, setInputError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [showComposer, setShowComposer] = useState(() => terminal.backend === "tui" && !!compact);
+  // As in the TUI view: typing goes to the terminal, the prompt bar opens on request.
+  const [showComposer, setShowComposer] = useState(false);
+  const touch = useTouchKeys();
   const [findOpen, setFindOpen] = useState(false);
   const [findToken, setFindToken] = useState(0);
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
@@ -208,7 +214,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
-      {native ? !band && <PaneToolbar {...nativeToolbar} /> : <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
+      {native ? !band && <PaneToolbar {...nativeToolbar} paneActions={paneActions} /> : <div className="hv-pane-subbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
         <Badge size="sm" tone={live ? "success" : "neutral"} dot live={live}>
           {ended ? "ended" : live ? (canAct ? "Live · interactive" : "Live · input paused") : "Opening live stream…"}
         </Badge>
@@ -263,7 +269,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
 
       {inputError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{inputError}</p>}
       {copyError && <p role="alert" className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{copyError}</p>}
-      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts} ref={composer}
+      {(showComposer || touch) && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && live} drafts={drafts} ref={composer}
+        keysOnly={!showComposer} touch={touch}
         onFocusTerminal={() => focusTerminal.current?.()}
         enqueue={undefined} />}
     </div>
