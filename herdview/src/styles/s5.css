@@ -240,11 +240,19 @@
 }
 
 @media (pointer: coarse) {
-  /* The open line is 22 px and cannot hold a 44 px target without taking terminal rows: the fold
-     control widens to 44 and keeps the line's height (the acceptance audit reports it as band-limited). */
+  /* B: the footer line is itself the 44 px band on a coarse pointer, and the fold button fills it.
+     The hairline moves into an inset shadow (the coarse tabstrip's trick) so the band's full 44 px
+     stays content: a centred 44 px fold would otherwise round to 0.5 px past the viewport edge.
+     Fine pointers keep the 22 px line. */
+  .hv-s5-statusbar {
+    height: var(--hv-frame);
+    border-top: 0;
+    box-shadow: inset 0 1px 0 var(--aui-border);
+  }
+
   .hv-s5-statusbar-fold {
-    width: var(--hv-keybar);
-    height: var(--hv-status);
+    width: var(--hv-frame);
+    height: var(--hv-frame);
   }
 }
 
@@ -297,6 +305,23 @@
     width: var(--hv-keybar);
     height: var(--hv-keybar);
     transform: translate(-50%, -50%);
+  }
+
+  /* Docked variant (coarse compact phone): the chip fills a slot of the dock row, so it sits
+     static in flow with a real 44 px box instead of floating over the keybar's corner zones. */
+  #hv-dock-status .hv-s5-statusbar-min {
+    position: static;
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+    right: auto;
+    bottom: auto;
+  }
+
+  #hv-dock-status .hv-s5-statusbar-fold {
+    position: relative;
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+    opacity: 1;
   }
 }
 
@@ -401,7 +426,7 @@
 .hv-s5-tabstrip-glyph {
   display: block;
   width: 12px;
-  font-size: 10px;
+  font-size: var(--hv-text-micro);
   line-height: 1;
   text-align: center;
   color: var(--aui-placeholder);
@@ -432,6 +457,41 @@
 
 .hv-s5-tabstrip-tab[data-dragging="true"] {
   opacity: 0.55;
+}
+
+/* In short frames the same pane-actions menu is portalled into the header. */
+@media (height < 500px) {
+  .hv-tab-band, .hv-pane-toolbar { height: 0 !important; min-height: 0; border: 0; padding: 0; }
+  .hv-pane-toolbar-crumb, .hv-pane-toolbar-tools { display: none; }
+  .hv-s5-tabstrip { height: var(--hv-tabs) !important; }
+  /* The strip keeps its 28 px budget in short frames: its buttons fit the band instead of
+     overlapping the header row above. They stay band-limited for the 44 px audit. */
+  .hv-s5-tabstrip .ui-icbc { height: var(--hv-tabs); }
+  #hv-terminal { overflow-x: hidden; }
+  #hv-landscape-pane-actions .ui-icbc { width: var(--hv-frame); height: var(--hv-frame); }
+  #hv-landscape-status .hv-s5-statusbar-min { position: static; width: var(--hv-frame); height: var(--hv-frame); }
+  #hv-landscape-status .hv-s5-statusbar-fold { width: var(--hv-frame); height: var(--hv-frame); opacity: 1; }
+}
+
+/* The hidden compare trigger is sr-only: on compact frames it leaves the flow so the pane
+   toolbar starts right under the tab strip instead of keeping a 24 px row of its own. */
+@media (width < 768px), (height < 500px) {
+  .hv-side-by-side-trigger { position: absolute; }
+}
+
+/* Square hit geometry within already-separated header controls; the visual face stays rounded. */
+@media (pointer: coarse) {
+  .hv-workbench-header :is(.hv-header-action, .hv-header-pill) { position: relative; }
+  .hv-workbench-header :is(.hv-header-action, .hv-header-pill)::before {
+    content: ""; position: absolute; inset: 0; border-radius: 0;
+  }
+  .hv-workbench-header .hv-header-pill {
+    isolation: isolate; border-color: transparent; border-radius: 0; background: transparent;
+  }
+  .hv-workbench-header .hv-header-pill::before {
+    z-index: -1; border: 1px solid var(--aui-border-strong); border-radius: 999px; background: var(--aui-subtle);
+  }
+  .hv-workbench-header .hv-header-pill:hover::before { background: var(--aui-surface-2, var(--aui-subtle)); }
 }
 
 /* One pane band: 40 px, or 36 px in compact/short frames. Overflow goes in the menu. */
@@ -848,4 +908,76 @@
 
 .hv-s5-tabstrip-error {
   word-break: break-word;
+}
+
+/* ---- S4-B: coarse hit geometry, done with real boxes ----
+ * The vendor icon button stretches a ::after hit area 4/6 px past its box on coarse pointers
+ * (vendor icon-button css). Once the shell sizes these buttons onto the 44 px grid for real,
+ * that extension covers the neighbouring control's corner zone: a tap on one button's drawn face
+ * can land in the neighbour's invisible extension and fire the wrong action. Inside these shell
+ * bands every icon button already owns a full-size box, so the extension collapses to the box.
+ * Vendor components outside these bands keep their extension. */
+@media (pointer: coarse) {
+  .hv-workbench-shell
+    :is(.hv-s5-tabstrip, .hv-pane-toolbar, .hv-composer-stack, .hv-workbench-header, .hv-explorer-surface, .hv-keybar)
+    .ui-icbc::after {
+    inset: 0;
+  }
+
+  /* Blueprint §7: coarse Explorer on the 44 px grid — the row is the touch target, the header
+     buttons fill the band, and the row's ⋯ is a full-height square at the row's end. */
+  .hv-explorer-surface .ui-tvc {
+    --ui-tvc-h: var(--hv-frame);
+  }
+
+  .hv-explorer-surface .hv-x-bar {
+    flex-wrap: wrap;
+    min-height: var(--hv-frame);
+    /* Three 44 px buttons plus the title just overflow the 202 px sidebar at its default size:
+       the band's own inline padding yields first. */
+    padding-inline: var(--hv-space-2xs);
+  }
+
+  .hv-explorer-surface .hv-x-bar .ui-icbc {
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+  }
+
+  .hv-explorer-surface .hv-x-more {
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+  }
+
+  /* Firefox hit-tests a rounded box by its rounded shape, so the audit's 44 px corners (0.5 px
+     inside the square) fall outside a 6 px arc. These two raw buttons own their whole tap face,
+     so they go square on coarse like the keybar keys already do. */
+  .hv-explorer-surface .hv-x-more,
+  .hv-s5-statusbar-fold {
+    border-radius: 0;
+  }
+
+  /* The view switcher reads as one segmented pill on fine pointers; on coarse its 44 px options
+     go square and the scroller drops its 2 px ring padding, so the option box sits exactly in
+     the 44 px header row instead of poking 0.5 px above the viewport edge. */
+  .hv-workbench-header .ui-segc__opt {
+    border-radius: 0;
+  }
+
+  .hv-workbench-header .ui-segc__scroller {
+    padding-block: 0;
+  }
+
+  /* The footer fold fills the band: stretch instead of an explicit height keeps its box inside
+     the 44 px footer (a centred 44 px box rounds to 0.5 px past the viewport edge). */
+  .hv-s5-statusbar-fold {
+    align-self: stretch;
+    height: auto;
+  }
+
+  /* The sidebar divider's drag zone (±6 px, vendor) reaches into the Explorer header buttons'
+     corner zones — a drag start on a button's corner would resize the sidebar instead. Narrow
+     it on coarse; the 1 px line stays the precise target for pointer users. */
+  .hv-workbench-shell .ui-rszc[data-direction] > .ui-rszc__handle::after {
+    inset-inline: -3px;
+  }
 }

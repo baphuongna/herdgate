@@ -17,6 +17,7 @@ import { useReadingOptions } from "./ReadingTools";
 import { PaneToolbar, type PaneToolbarActions, type PaneToolbarBand, type PaneToolbarState } from "./PaneToolbar";
 import type { TuiTerminal } from "@/lib/client/attach";
 import { errorText } from "./shared";
+import { useT } from "@/lib/i18n";
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
@@ -96,6 +97,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
   const [folded, setFolded] = useState(false);
   const reading = useReadingOptions();
+  const { t } = useT();
+  const [zoomOnFocus, setZoomOnFocus] = useState(false);
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const scroller = useRef<HTMLDivElement>(null);
   const interactiveRef = useRef(false);
@@ -158,6 +161,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         onPaste: (text) => take({ kind: "paste", text }),
         piLatest: () => session.canAct && piLatest.current,
         onInputError: setInputError,
+        onZoomHint: setZoomOnFocus,
         onSelectionChange: (selected) => {
           if (selected) {
             updateSelection("selected");
@@ -211,6 +215,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     term.current?.setFold(folded);
     term.current?.applyReading();
   }, [mounted, folded, reading.fontFamily, reading.lineHeight, reading.cursor, reading.cursorBlink, reading.screenReader, reading.fontSize]);
+
+  useLayoutEffect(() => {
+    if (mounted) term.current?.setFitFocus(mode === "viewport" ? (fit ? autoFocus : true) : null);
+  }, [mounted, fit, mode, autoFocus]);
 
   // A18: a pinch writes `s2.fontSize`, which lands on the mirror (as its ceiling) or on the live grid
   // (as a fit). A read-scope mirror never sends the resulting size anywhere.
@@ -410,6 +418,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       )}
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); term.current?.focus(); }} />}
       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>
+        {zoomOnFocus && <span className="hv-zoom-on-focus" title={t("pane.zoomOnFocus")}>{t("pane.zoomOnFocus")}</span>}
         <div ref={scroller} className="hv-term-scroll h-full overflow-auto"
           onWheelCapture={(event) => {
             if (event.ctrlKey || event.metaKey || !event.deltaY) return;

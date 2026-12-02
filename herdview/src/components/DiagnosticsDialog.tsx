@@ -1,86 +1,178 @@
-import { useState } from "react";
-import { Activity, RefreshCw, Trash2 } from "lucide-react";
+/*
+ * Diagnostics: the live hv frame feed (events, adapter log). S3e (blueprint §8.10) keeps the feed
+ * and adds the report: "Copy report" (primary) puts one Markdown blob on the clipboard — build id,
+ * backend/scope, operator expiry, pane count, the last 20 events, user agent and viewport — and
+ * "Download" saves the same blob as a file. The pure half is lib/client/diagnostics-report.ts;
+ * backend messages and target IDs stay in the local feed. The shell is the kit Dialog (560 rung),
+ * which is the Sheet recipe on ≤ 560 px frames.
+ */
+import { useEffect, useState } from "react";
+import { Activity, Copy, Download, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
-import { EmptyState } from "@confluence/components/empty-state/index";
-import "@confluence/components/empty-state/index.css";
-import { ScrollArea } from "@confluence/components/scroll-area/index";
-import "@confluence/components/scroll-area/index.css";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
-import "@confluence/components/segmented-control/index.css";
+import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/components/kit";
+import "@/styles/kit.css";
 import { session, useSession } from "@/lib/client/session";
+import { buildReport, type ReportInput } from "@/lib/client/diagnostics-report.ts";
+import { parseExpiry } from "@/lib/client/session-expiry.ts";
+import { useT } from "@/lib/i18n";
+
+declare const __HV_VERSION__: string;
 
 type FeedTab = "events" | "log";
 
+/** The frames the ladder turns into a Sheet (§5.4: every dialog ≤ 560 px). */
+const SHEET_QUERY = "(max-width: 560px)";
+
+/** `/shell.json`'s build id, fetched once per page load; the operator build ships none, so its
+ * report falls back to the build define. */
+let shellVersion: string | null | undefined;
+
+async function shellVersionOf(): Promise<string | null> {
+  if (shellVersion !== undefined) return shellVersion;
+  try {
+    const res = await fetch("/shell.json");
+    const body: { version?: unknown } | null = res.ok ? await res.json() as { version?: unknown } : null;
+    shellVersion = typeof body?.version === "string" ? body.version : null;
+  } catch {
+    shellVersion = null;
+  }
+  return shellVersion;
+}
+
+/** The operator session's end as an ISO line, or null when this build has no such session. */
+async function operatorExpiry(): Promise<string | null> {
+  try {
+    const res = await fetch("/__operator/session");
+    if (!res.ok) return null;
+    const at = parseExpiry(await res.json());
+    return at !== null ? new Date(at).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { events, log, hello } = useSession();
+  const { events, log, hello, status, terminals } = useSession();
+  const { t } = useT();
   const [tab, setTab] = useState<FeedTab>("events");
+  const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
+  const [version, setVersion] = useState(__HV_VERSION__);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia(SHEET_QUERY);
+    const onChange = () => setSheet(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  // The report's facts are gathered when the dialog opens (and cached), not on every render.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void shellVersionOf().then((value) => { if (live) setVersion(value ?? __HV_VERSION__); });
+    void operatorExpiry().then((value) => { if (live) setExpiresAt(value); });
+    return () => { live = false; };
+  }, [open]);
 
   const options: SegmentOption<FeedTab>[] = [
-    { value: "events", label: "Live Events", count: events.length },
-    { value: "log", label: "Adapter Log", count: log.length },
+    { value: "events", label: t("diagnostics.events"), count: events.length },
+    { value: "log", label: t("diagnostics.log"), count: log.length },
   ];
 
+  const reportInput = (): ReportInput => {
+    const live = session.state;
+    return {
+      version,
+      online: live.status === "online",
+      scope: live.hello?.scope ?? null,
+      backends: (live.hello?.backends ?? []).filter((backend) => backend.online).map((backend) => backend.backend),
+      expiresAt,
+      panes: live.terminals.length,
+      events: live.events,
+      userAgent: navigator.userAgent,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    };
+  };
+
+  const copyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(buildReport(reportInput()));
+      toast({ tone: "ok", message: t("diagnostics.copied") });
+    } catch {
+      toast({ tone: "danger", message: t("diagnostics.copyFailed") });
+    }
+  };
+
+  const downloadReport = () => {
+    const blob = new Blob([buildReport(reportInput())], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "herdview-diagnostics.md";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <Dialog
+    <DialogSurface
       open={open}
       onOpenChange={onOpenChange}
-      title="Protocol & Event Diagnostics"
+      title={t("diagnostics.title")}
       description={
         hello
-          ? `hv v${hello.hv} · frame ≤ ${Math.round(hello.limits.frameBytes / 1024)} KB · ${hello.limits.msgPerS} msg/s (burst ${hello.limits.burst})`
-          : "Live hv frame telemetry, backend notifications, and session errors."
+          ? t("diagnostics.helloLine", {
+            hv: hello.hv,
+            kb: Math.round(hello.limits.frameBytes / 1024),
+            mps: hello.limits.msgPerS,
+            burst: hello.limits.burst,
+          })
+          : t("diagnostics.desc")
       }
-      width={680}
-      footer={
-        <div className="flex w-full items-center justify-between gap-2">
+      size="md"
+      sheet={sheet}
+      testId="s3e-diagnostics"
+      closeOnBackdrop
+      footerSecondary={
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Trash2 className="size-3.5" aria-hidden="true" />}
+          onClick={() => session.clearLog()}
+          disabled={events.length === 0 && log.length === 0}
+        >
+          {t("diagnostics.clear")}
+        </Button>
+      }
+      footerPrimary={
+        <>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            icon={<Trash2 className="size-3.5" aria-hidden="true" />}
-            onClick={() => session.clearLog()}
-            disabled={events.length === 0 && log.length === 0}
+            icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+            onClick={() => void session.refresh()}
           >
-            Clear feed
+            {t("diagnostics.refresh")}
           </Button>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
-              onClick={() => void session.refresh()}
-            >
-              Refresh snapshot
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => onOpenChange(false)}>
-              Done
-            </Button>
-          </div>
-        </div>
+          <Button variant="secondary" size="sm" icon={<Download className="size-3.5" aria-hidden="true" />} onClick={downloadReport}>
+            {t("diagnostics.download")}
+          </Button>
+          <Button variant="primary" size="sm" icon={<Copy className="size-3.5" aria-hidden="true" />} onClick={() => void copyReport()}>
+            {t("diagnostics.copyReport")}
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-3">
-        <SegmentedControl
-          aria-label="Diagnostics feed"
-          size="sm"
-          variant="tray"
-          options={options}
-          value={tab}
-          onChange={setTab}
-        />
+        <Segmented<FeedTab> label={t("diagnostics.feed")} options={options} value={tab} onChange={setTab} testId="s3e-diagnostics-tabs" />
 
-        <ScrollArea maxHeight="52vh" className="rounded-(--aui-radius) border border-(--aui-border) bg-(--hv-page)">
+        <div className="max-h-[52vh] overflow-y-auto rounded-(--aui-radius) border border-(--aui-border) bg-(--hv-page)">
           {tab === "events" ? (
             events.length === 0 ? (
-              <EmptyState
-                icon={<Activity className="size-5" aria-hidden="true" />}
-                title="No events recorded yet"
-                text="Backend lifecycle events from herdr-core and the Herdr TUI server appear here in real time."
-              />
+              <Empty message={t("diagnostics.emptyEvents")} />
             ) : (
               <div className="divide-y divide-(--aui-border) text-xs">
                 {[...events].reverse().map((ev) => (
@@ -95,18 +187,14 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
               </div>
             )
           ) : log.length === 0 ? (
-            <EmptyState
-              icon={<Activity className="size-5" aria-hidden="true" />}
-              title="No adapter or RPC errors"
-              text="Errors from failed RPCs, unexpected attach closures, or protocol mismatches are logged here."
-            />
+            <Empty message={t("diagnostics.emptyLog")} />
           ) : (
             <pre className="m-0 p-3 font-(--aui-font-mono) text-xs leading-relaxed whitespace-pre-wrap text-(--aui-ink)">
               {[...log].reverse().join("\n")}
             </pre>
           )}
-        </ScrollArea>
+        </div>
       </div>
-    </Dialog>
+    </DialogSurface>
   );
 }

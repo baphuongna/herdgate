@@ -5,6 +5,7 @@
  * the pane's actions (blueprint §9.3 copy: Copy pane ID, Copy path, Refresh, Rename…, Zoom, Mute
  * this pane here, Lock | Split right, Split down | Close pane). */
 import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BellOff, Check, Columns2, Copy, Keyboard, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Search, SquarePen, Unlock } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
@@ -25,6 +26,7 @@ import "@confluence/components/text-field/index.css";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { notifyError, notifyOk } from "@/lib/client/notify";
 import { opAvailable } from "@/components/workbench/availability";
 import { PREFS, readList, toggleIn } from "@/components/workbench/s5Prefs";
 import { writeFold } from "@/lib/client/read-options";
@@ -147,6 +149,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   const { t } = useT();
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
   const narrow = useMediaQuery("(width < 768px), (height < 500px)");
+  const landscape = useMediaQuery("(height < 500px)");
   const copyLabel = !s.native && s.selection === "none" ? t("pane.copyVisible") : t("pane.copySelection");
 
   // Keep local marks in sync with the Explorer, including preference changes from another view.
@@ -206,9 +209,16 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   const canSplit = s.terminal.backend === "tui" && s.canAct && opAvailable(state, "pane.split", session.canAct, "tui") === "ok";
   const canZoom = s.terminal.backend === "tui" && opAvailable(state, "pane.zoom", session.canAct, "tui") === "ok";
 
-  const run = (write: () => Promise<unknown>): void => {
+  const run = (write: () => Promise<unknown>, ok?: string): void => {
     setActionError(null);
-    void write().catch((err: unknown) => setActionError(err instanceof Error ? err.message : String(err)));
+    // S3c: the inline line stays (the detail); the toast is the sentence + Retry (§8.8).
+    void write().then(
+      () => { if (ok !== undefined) notifyOk(ok); },
+      (err: unknown) => {
+        setActionError(err instanceof Error ? err.message : String(err));
+        notifyError(err, { action: { label: t("error.retry"), onSelect: () => run(write, ok) } });
+      },
+    );
   };
 
   // Seven top-level rows. Related actions share a submenu so all named actions are retained.
@@ -228,12 +238,12 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
       label: t("pane.copy"),
       icon: <Copy aria-hidden="true" />,
       submenu: [
-        { label: t("pane.copyId"), onSelect: () => run(() => navigator.clipboard.writeText(s.terminal.id)) },
-        { label: t("pane.copyPath"), disabled: !path, onSelect: () => { if (path) run(() => navigator.clipboard.writeText(path)); } },
+        { label: t("pane.copyId"), onSelect: () => run(() => navigator.clipboard.writeText(s.terminal.id), t("notify.copied")) },
+        { label: t("pane.copyPath"), disabled: !path, onSelect: () => { if (path) run(() => navigator.clipboard.writeText(path), t("notify.copied")); } },
         ...(narrow ? [{ label: copyLabel, disabled: !canCopy, onSelect: () => void a.copyOutput() }] : []),
       ],
     },
-    { label: t("pane.refresh"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: s.native ? () => run(() => session.refresh()) : a.reread },
+    { label: t("pane.refresh"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: s.native ? () => run(() => session.refresh(), t("notify.refreshed")) : a.reread },
     { label: t("pane.rename"), icon: <Pencil className="size-3.5" aria-hidden="true" />, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setRename({ terminal: s.terminal, label: title, hello }); } },
     { label: t("pane.readingInput"), submenu: readingMenu },
     {
@@ -256,6 +266,21 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
     },
     { label: t(s.terminal.backend === "hc" ? "pane.kill" : "pane.close"), divider: true, danger: true, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setConfirmClose({ terminal: s.terminal, title, hello }); } },
   ];
+
+  const paneActions = (
+    <DropdownMenu
+      align="end"
+      aria-label={t("pane.menu")}
+      items={paneMenu}
+      menuClassName="hv-shell-menu"
+      header={narrow ? <code className="hv-pane-menu-grid">{s.grid.cols}×{s.grid.rows}</code> : undefined}
+      trigger={({ triggerProps, toggle }) => (
+        <IconButton {...triggerProps} ref={menuTrigger} data-testid="pane-actions" onClick={() => toggle()}
+          size="sm" label={t("pane.menu")} icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />} />
+      )}
+    />
+  );
+  const headerTarget = landscape ? document.getElementById("hv-landscape-pane-actions") : null;
 
   return (
     <div data-pane-id={s.terminal.id} data-grid-cols={s.grid.cols} data-grid-rows={s.grid.rows} className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
@@ -302,24 +327,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
             disabled={!canCopy}
           />
         </Tooltip>}
-        <DropdownMenu
-          align="end"
-          aria-label={t("pane.menu")}
-          items={paneMenu}
-          menuClassName="hv-shell-menu"
-          header={narrow ? <code className="hv-pane-menu-grid">{s.grid.cols}×{s.grid.rows}</code> : undefined}
-          trigger={({ triggerProps, toggle }) => (
-            <IconButton
-              {...triggerProps}
-              ref={menuTrigger}
-              data-testid="pane-actions"
-              onClick={() => toggle()}
-              size="sm"
-              label={t("pane.menu")}
-              icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />}
-            />
-          )}
-        />
+        {landscape ? (headerTarget && state.selected === s.key ? createPortal(paneActions, headerTarget) : null) : paneActions}
       </span>
 
       <Dialog open={rename !== null} onOpenChange={(open) => { if (!open) setRename(null); }} title={t("pane.rename")} size="sm">

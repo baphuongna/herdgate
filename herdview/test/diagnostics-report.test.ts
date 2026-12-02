@@ -1,0 +1,71 @@
+// S3e (§8.10): the report includes build/connection facts and the last 20 event records, but
+// not backend-supplied text or identifiers.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildReport, REPORT_EVENT_LIMIT, type ReportEvent, type ReportInput } from "../src/lib/client/diagnostics-report.ts";
+
+const AT = Date.UTC(2026, 11, 1, 12, 0, 0);
+const events = (count: number): ReportEvent[] =>
+  Array.from({ length: count }, (_, index) => ({
+    at: AT + index * 1000,
+    backend: "tui",
+    type: "pane.focused",
+  }));
+
+const input = (over: Partial<ReportInput> = {}): ReportInput => ({
+  version: "0123456789ab",
+  online: true,
+  scope: "act",
+  backends: ["tui"],
+  expiresAt: "2026-12-01T14:00:00.000Z",
+  panes: 2,
+  events: events(3),
+  userAgent: "Mozilla/5.0 (X11; Linux x86_64) test agent",
+  viewport: { width: 1440, height: 900 },
+  ...over,
+});
+
+test("the report carries version, backend, scope, expiry, panes, viewport and the event lines", () => {
+  const report = buildReport(input());
+  assert.match(report, /^# Herdview diagnostics report$/m);
+  assert.match(report, /^- version: 0123456789ab$/m);
+  assert.match(report, /^- backend: online, scope: act, \(tui\)$/m);
+  assert.match(report, /^- expiresAt: 2026-12-01T14:00:00\.000Z$/m);
+  assert.match(report, /^- panes: 2$/m);
+  assert.match(report, /^- viewport: 1440x900$/m);
+  assert.equal((report.match(/^- 12:00:0\d tui pane\.focused$/gm) ?? []).length, 3);
+  assert.equal(report.endsWith("\n"), true);
+});
+
+test("offline without a scope, without an expiry and without events stays honest, not invented", () => {
+  const report = buildReport(input({ online: false, scope: null, backends: [], expiresAt: null, events: [] }));
+  assert.match(report, /^- backend: offline$/m);
+  assert.match(report, /^- expiresAt: n\/a$/m);
+  assert.match(report, /^\(none\)$/m);
+  assert.match(report, /^- version: 0123456789ab$/m);
+});
+
+test("a null version never invents one", () => {
+  assert.match(buildReport(input({ version: null })), /^- version: unknown$/m);
+});
+
+test("exactly the last 20 events ride along, oldest first", () => {
+  const report = buildReport(input({ events: events(25) }));
+  const lines = report.match(/^- 12:00:\d\d tui pane\.focused$/gm) ?? [];
+  assert.equal(lines.length, REPORT_EVENT_LIMIT);
+  assert.equal(lines[0], "- 12:00:05 tui pane.focused");
+  assert.equal(lines.at(-1), "- 12:00:24 tui pane.focused");
+});
+
+test("event exports omit free text, target IDs and unknown type values", () => {
+  const recent = [{
+    at: AT, backend: "tui" as const, type: "subscribe_failed",
+    target: "private-machine-42", summary: "Authorization failed for pair-demo-not-real",
+  }, {
+    at: AT + 1000, backend: "hc" as const, type: "pair-demo-not-real",
+  }];
+  const report = buildReport(input({ events: recent }));
+  assert.doesNotMatch(report, /private-machine-42|Authorization|pair-demo-not-real/);
+  assert.match(report, /^- 12:00:00 tui subscribe_failed$/m);
+  assert.match(report, /^- 12:00:01 hc other$/m);
+});

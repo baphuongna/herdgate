@@ -139,6 +139,48 @@ const connectSavedViaPalette = async (p) => {
   return steps.length;
 };
 
+// S2d (§8.5): the three StatCards. Numbers are the row counts they name, one button per card.
+const cards = (p) => p.eval((sel) => {
+  const read = (id) => {
+    const card = document.querySelector(`${sel} [data-testid="${id}"]`);
+    if (!card) return null;
+    const buttons = [...card.querySelectorAll("button")];
+    return { value: card.querySelector(".hv-statcard__value")?.textContent ?? "", buttons: buttons.length, action: buttons.map((b) => b.innerText.trim()).join("|") };
+  };
+  return { connected: read("s6-stat-connected"), saved: read("s6-stat-saved"), unreachable: read("s6-stat-unreachable") };
+}, machines);
+const cardCounts = (list) => ({
+  connected: String(list.filter((row) => row.kind === "active" && row.health === "online").length),
+  saved: String(list.filter((row) => row.kind === "saved").length),
+  unreachable: String(list.filter((row) => row.health === "offline" || row.health === "unknown").length),
+});
+// S2d: the pairing stepper inside the connection dialog, with its progress bar.
+const stepper = (p) => p.eval(() => {
+  const el = document.querySelector('dialog[open] [data-testid="s6-pair-stepper"]');
+  if (!el) return null;
+  const bar = el.querySelector(".hv-stepper__bar");
+  return {
+    steps: [...el.querySelectorAll(".hv-stepper__step")].map((li) => ({
+      label: li.querySelector(".hv-stepper__label")?.textContent ?? "",
+      state: li.dataset.state ?? "",
+      current: li.getAttribute("aria-current"),
+    })),
+    now: bar?.getAttribute("aria-valuenow") ?? "",
+    barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
+  };
+});
+const assertCards = async (p, label) => {
+  const drawn = await cards(p);
+  const expected = cardCounts(await rows(p));
+  assert.ok(drawn.connected && drawn.saved && drawn.unreachable, `${label}: the three StatCards are drawn`);
+  assert.deepEqual({ connected: drawn.connected.value, saved: drawn.saved.value, unreachable: drawn.unreachable.value }, expected,
+    `${label}: the card numbers are the row counts they name`);
+  for (const card of [drawn.connected, drawn.saved, drawn.unreachable]) {
+    assert.equal(card.buttons, 1, `${label}: each card carries exactly one action`);
+  }
+  return drawn;
+};
+
 try {
   await cloud.startHost(false);
   await once(bridge.server.listen(0, "127.0.0.1"), "listening");
@@ -154,25 +196,91 @@ try {
     await seedOperatorDevice(p);
     pairKeys = await connectSavedViaPalette(p);
   } else {
+    // --- S2d: an empty roster is one sentence and one action, not a how-to-pair notice ---
+    await openMachines(p);
+    const emptyState = await p.eval((sel) => {
+      const el = document.querySelector(`${sel} [data-testid="s6-empty"]`);
+      return el ? { text: el.querySelector(".ui-estc__title")?.textContent ?? "", buttons: [...el.querySelectorAll("button")].map((b) => b.innerText.trim()) } : null;
+    }, machines);
+    assert.ok(emptyState, "the empty roster uses the kit EmptyState");
+    assert.equal(emptyState.text, "No machine reported.", "the empty state is one sentence");
+    assert.deepEqual(emptyState.buttons, ["Pair a device"], "and exactly one action: pair a device");
+    assert.equal((await p.eval((sel) => document.querySelector(sel)?.innerText.includes("How to pair") ?? false, machines)), false,
+      "the how-to-pair sentence is gone");
+    await assertCards(p, "empty roster");
+    // The Saved card's action (count 0) opens the pairing stepper itself.
+    await p.eval(() => document.querySelector('[data-testid="s6-stat-saved"] button')?.click());
+    await p.until(() => !!document.querySelector('dialog[open] [data-testid="s6-pair-stepper"]'), "the Saved card opens the stepper", 6000);
+    const opened = await stepper(p);
+    assert.equal(opened.steps.length, 3, "the stepper has three steps");
+    assert.equal(opened.barHeight, 4, "the progress bar is 4 px");
+    assert.deepEqual(opened.steps.map((step) => [step.state, step.current]),
+      [["active", "step"], ["todo", null], ["todo", null]], "paste-code is the active first step");
+    assert.equal(opened.now, "0", "nothing has progressed yet");
+    await p.textClick("Close", "dialog[open] button");
+    await modalClosed(p);
+
     await openPalette(p);
     const steps = [">", "c", "o", enter];
     for (const key of steps.slice(0, -1)) await p.key(key);
-    assert.deepEqual(await paletteRows(p), ["Configure host connection…"], "action search finds the web connection dialog");
+    // S2c: fuzzy ranking also floats weak matches, and "> " now includes the Views group; the
+    // connection action (a word-start hit) still ranks first and Enter still opens it.
+    assert.equal((await paletteRows(p))[0], "Configure host connection…", "action search puts the web connection dialog first");
     assert.ok(steps.length <= 4, "open the connection dialog in at most four keys");
     await p.key(steps.at(-1));
     pairKeys = steps.length;
     await p.until(() => document.querySelector('dialog[open] h2')?.textContent === "Host Connection", "palette opened the connection dialog");
+    // S2d: the pairing form sits on the 560 rung of the dialog ladder (§5.4) — polled past the
+    // open animation, which briefly scales the card.
+    const dialogWidth = await p.until(() => {
+      const panel = document.querySelector("dialog[open] .ui-dlgc__panel");
+      if (!panel) return 0;
+      const width = Math.round(panel.getBoundingClientRect().width);
+      return width === 560 ? width : 0;
+    }, "the connection dialog settles at 560 px", 6000);
+    assert.equal(dialogWidth, 560, "the connection dialog is the 560 form rung");
+    // S2d: no host is connected, so the dialog opens on the Gate preset with the stepper up.
+    const openedFromPalette = await stepper(p);
+    assert.equal(openedFromPalette.steps.length, 3, "the pairing stepper is on the dialog from the start");
+    assert.deepEqual(openedFromPalette.steps.map((step) => step.state), ["active", "todo", "todo"], "step 1 is active before any code");
     await p.textClick("Cloud Gate", '[role="radio"]');
     await set(p, "Cloud Gate", cloud.endpoint);
+    // A rejected code fails inside the step it stopped at, and "Try again" keeps the input.
+    await set(p, "Gate account token", "not-the-owner-token");
+    await p.textClick("Load hosts to pair");
+    const failed = await p.until(() => {
+      const el = document.querySelector('dialog[open] [data-testid="s6-pair-error"]');
+      return el ? { alert: el.getAttribute("role"), lines: el.querySelectorAll("p").length,
+        next: el.querySelector("button")?.textContent ?? "", what: el.innerText.split("\n")[0] } : null;
+    }, "the pairing error state", 8000);
+    assert.equal(failed.alert, "alert", "the error is an alert");
+    assert.equal(failed.lines, 2, "three lines: what, why, and the next action");
+    assert.equal(failed.next, "Try again", "the next action is Try again");
+    assert.match(failed.what, /rejected the account token/, "the Gate's refusal is the first line");
+    const kept = await p.eval(() => document.querySelector('dialog[open] input[type=password]')?.value ?? "");
+    assert.equal(kept, "not-the-owner-token", "the code is still in the field after the failure");
+    const failedStep = await stepper(p);
+    assert.deepEqual(failedStep.steps.map((step) => step.state), ["active", "todo", "todo"], "the failure lands in the current step");
     let filled;
     cloud.loadOwner({ start(token) { filled = set(p, "Gate account token", token); } });
     await filled;
     await p.textClick("Load hosts to pair");
     await p.until(() => [...document.querySelectorAll("dialog[open] option")].some((e) => e.textContent.includes("Synthetic TUI")), "owner roster", 8000);
+    const choosing = await stepper(p);
+    assert.deepEqual(choosing.steps.map((step) => [step.state, step.current]),
+      [["done", null], ["active", "step"], ["todo", null]], "the rooms list is the approve step");
+    assert.equal(choosing.now, "50", "the bar is half way");
     await p.click('dialog[open] input[type=checkbox]');
     await p.textClick("Pair device");
     await p.until(() => document.querySelector("dialog[open]")?.textContent.includes("Adapter ready. Refreshing host state."), "adapter hello", 10_000);
-    await p.textClick("Close", "dialog[open] button");
+    const done = await stepper(p);
+    assert.deepEqual(done.steps.map((step) => [step.state, step.current]),
+      [["done", null], ["done", null], ["active", "step"]], "the done step is current");
+    assert.equal(done.now, "100", "the bar is full");
+    assert.equal(await p.eval(() => document.querySelector('dialog[open] [data-testid="s6-pair-device"]')?.textContent ?? ""),
+      `Paired as ${savedName}.`, "the done step names the device");
+    await p.textClick("Open Machines", "dialog[open] button");
+    await modalClosed(p);
   }
   assert.equal(await savedCount(p), 1, "pairing remembered exactly one device");
   assert.equal(cloud.ownerLeaked(await surfaces(p)), false, "no owner token on any surface");
@@ -293,6 +401,11 @@ try {
   const spare = rowNamed(await rows(p), "Spare PC");
   assert.ok(spare, "the second saved host is listed without ever being connected");
   assert.notEqual(spare?.health, "online", "and it is not claimed online");
+  // S2d: the card numbers still name the rows they count, and each card keeps one action.
+  const twoSaved = await assertCards(p, "two saved hosts");
+  assert.equal(twoSaved.saved.action, "Open first saved", "the Saved card opens the first saved host");
+  assert.equal(twoSaved.connected.action, "Open Workbench", "the Connected card opens the Workbench");
+  assert.equal(twoSaved.unreachable.action, "Check again", "the Unreachable card re-checks the host");
   await p.eval((sel) => [...document.querySelectorAll(`${sel} tr[data-kind="saved"] button`)]
     .find((b) => b.getAttribute("aria-label")?.startsWith("Hide "))?.click(), machines);
   await p.until(async (sel) => document.querySelectorAll(`${sel} tr[data-kind="saved"]`).length === 1, "one host hidden", 6000, machines);
@@ -330,11 +443,69 @@ try {
   assert.deepEqual([...after].sort(), [...before].sort(), "the same hosts, reordered");
 
   // --- surface check over the whole flow ---
-  // --- §2.7 at 390 × 740: the same three-column table, no sideways scroll, no middle dots ---
+  // --- §2.7 + S2d at 390 × 740: the table is CSS-hidden, the roster is kit Rows, no sideways scroll ---
   const phone = await browser.page(url, { width: 390, height: 740 });
+  // The harness forces the coarse density the way the app will on a touch device (kit README).
+  await phone.eval(() => { document.documentElement.dataset.touch = "1"; });
   await openMachines(phone);
   await phone.until((sel) => !!document.querySelector(`${sel} table`), "the phone table", 8000, machines);
   await assertSubtitle(phone);
+  // F4 (§8.5): from the Workbench to the Machines view, counted as taps on the header menu.
+  const f4 = await (async () => {
+    await phone.click('button[aria-label="Herdview menu"]');
+    await phone.textClick("Workbench", '[role="menuitem"]');
+    await phone.until((sel) => !document.querySelector(sel), "workbench view", 6000, machines);
+    let taps = 0;
+    await phone.click('button[aria-label="Herdview menu"]');
+    taps += 1;
+    const items = await phone.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim() ?? ""));
+    const direct = items.find((label) => label === "Go to Machines" || label === "Machines");
+    if (direct) {
+      await phone.textClick(direct, '[role="menuitem"]');
+      taps += 1;
+    } else {
+      await phone.textClick("Command palette…", '[role="menuitem"]');
+      taps += 1;
+      await phone.until(() => !!document.querySelector('dialog[open] [role="option"]'), "palette open", 6000);
+      await phone.textClick("Go to Machines", 'dialog[open] [role="option"]');
+      taps += 1;
+    }
+    await phone.until((sel) => !!document.querySelector(sel), "machines view", 8000, machines);
+    await phone.until(() => !document.querySelector("dialog[open]"), "palette closed", 6000);
+    return { taps, direct: direct ?? null };
+  })();
+  assert.ok(f4.taps >= 1 && f4.taps <= 3,
+    `F4 phone: Machines is reachable in ${f4.taps} taps (the shell offers no direct item: ${JSON.stringify(f4.direct)})`);
+  await assertCards(phone, "phone");
+  const phoneRows = await phone.eval((sel) => {
+    const root = document.querySelector(sel);
+    const tableRows = [...root.querySelectorAll("tr[data-kind]")];
+    const list = [...root.querySelectorAll(".hv-s6-rows .hv-row")];
+    const heights = list.map((row) => Math.round(row.getBoundingClientRect().height));
+    const tops = list.map((row) => Math.round(row.getBoundingClientRect().top));
+    const pitch = tops.slice(1).map((top, index) => top - tops[index]);
+    const actions = [...root.querySelectorAll(".hv-s6-rows .hv-row__action")].map((el) => Math.round(el.getBoundingClientRect().width));
+    return {
+      visibleTr: tableRows.filter((tr) => tr.getClientRects().length > 0).length,
+      tr: tableRows.length,
+      rowCount: list.filter((row) => row.getClientRects().length > 0).length,
+      heights,
+      pitch,
+      actions,
+      states: list.map((row) => ({ glyph: !!row.querySelector(".hv-row__glyph"), meta: row.querySelector(".hv-row__meta")?.textContent ?? "" })),
+    };
+  }, machines);
+  assert.equal(phoneRows.visibleTr, 0, "no table row is visible on a phone (CSS-hidden, not re-rendered)");
+  assert.equal(phoneRows.tr, phoneRows.rowCount + phoneRows.visibleTr, "the same roster data is rendered once");
+  assert.equal(phoneRows.rowCount, (await rows(phone)).length, "the phone draws one Row per roster row");
+  assert.ok(phoneRows.heights.length > 0 && phoneRows.heights.every((h) => h === 40),
+    `phone rows sit on the 40 px line: ${JSON.stringify(phoneRows.heights)}`);
+  assert.ok(phoneRows.pitch.length > 0 && phoneRows.pitch.every((value) => value >= 44),
+    `the 40 px rows keep a ≥ 44 px pitch: ${JSON.stringify(phoneRows.pitch)}`);
+  assert.ok(phoneRows.actions.length > 0 && phoneRows.actions.every((width) => width >= 44),
+    `row actions hit the 44 px target: ${JSON.stringify(phoneRows.actions)}`);
+  assert.ok(phoneRows.states.every((state) => state.glyph && state.meta.length > 0),
+    "each phone row carries the status glyph and its word");
   const phoneView = await phone.eval((sel) => {
     const main = document.querySelector("main");
     const root = document.querySelector(sel);
@@ -347,7 +518,29 @@ try {
   }, machines);
   assert.deepEqual(phoneView.heads, ["col:Name", "col:Status", "col:Panes"], "the phone table keeps its three scoped headers");
   assert.equal(phoneView.dots, 0, "no middle-dot string on a phone either");
-  assert.equal(phoneView.overflow, 0, "the phone table fits 390 px");
+  assert.equal(phoneView.overflow, 0, "the phone roster fits 390 px");
+  // S2d: at ≤ 560 px every state of the connection dialog is a Sheet (§5.4), stepper included.
+  if (!operator) {
+    await phone.click('button[aria-label="Herdview menu"]');
+    await phone.textClick("Pair a device", '[role="menuitem"]');
+    await phone.until(() => !!document.querySelector("dialog[open]"), "the pairing sheet opens", 6000);
+    const sheet = await phone.eval(() => {
+      const dlg = document.querySelector("dialog[open]");
+      const panel = dlg?.querySelector(".ui-dlgc__panel");
+      return {
+        sheet: dlg?.classList.contains("hv-sheet") ?? false,
+        height: panel ? Math.round(panel.getBoundingClientRect().height) : 0,
+        stepper: !!dlg?.querySelector('[data-testid="s6-pair-stepper"]'),
+        steps: dlg ? [...dlg.querySelectorAll(".hv-stepper__step")].length : 0,
+      };
+    });
+    assert.equal(sheet.sheet, true, "the connection dialog is a Sheet at 390 px");
+    assert.ok(Math.abs(sheet.height - Math.round(740 * 0.7)) <= 2, `the sheet is 70dvh high (got ${sheet.height}px)`);
+    assert.equal(sheet.stepper, true, "the pairing stepper rides the sheet");
+    assert.equal(sheet.steps, 3, "with all three steps");
+    await phone.textClick("Close", "dialog[open] button");
+    await phone.until(() => !document.querySelector("dialog[open]"), "the sheet closed", 6000);
+  }
   assert.deepEqual(phone.err(), []);
   await phone.close();
 
@@ -361,7 +554,7 @@ try {
   }), true, "no device secret is rendered");
   assert.equal(await savedCount(p), 2, "the saved devices are the only credentials stored");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver} (${operator ? "operator" : "web"}, 1440×900 + 390×740): Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard plus hide/reorder (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret rendered; ${pairKeys} keys from palette to ${operator ? "saved host connection" : "Host Connection dialog"}, ${reconnectKeys} keys to reconnect`);
+  console.log(`Firefox ${browser.ver} (${operator ? "operator" : "web"}, 1440×900 + 390×740): Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard plus hide/reorder (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret rendered; ${pairKeys} keys from palette to ${operator ? "saved host connection" : "Host Connection dialog"}, ${reconnectKeys} keys to reconnect; S2d: 3 StatCards with row-count numbers and one action each, phone roster is 40 px kit Rows (0 visible tr, ≥ 44 pitch and action targets), ${operator ? "no pairing UI (operator)" : "3-step pairing stepper with 4 px bar, error retry keeps the code, paired names the device, dialog is a 70dvh Sheet at 390 px"}, F4 phone ${f4.taps} taps${f4.direct ? " (direct menu item)" : " (no direct menu item; via palette)"}`);
 } finally {
   await browser?.close();
   bridge.close();

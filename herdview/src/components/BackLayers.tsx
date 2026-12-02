@@ -18,6 +18,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import { Dialog } from "@confluence/components/dialog/index";
 import "@confluence/components/dialog/index.css";
+import { Sheet } from "@/components/kit/Sheet";
+import "@/styles/kit.css";
 import {
   EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
   parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
@@ -293,33 +295,58 @@ export function BackLayers() {
        * Settings is a **modal**, not a screen: the confluence `Dialog` (size `lg`, a close ×, Esc and
        * a backdrop press all close it) sits over whatever pane was open, so closing it returns to that
        * pane with its terminal, scroll and focus untouched. The contents are capped at 900×80vh.
+       * S2f: a compact frame mounts the same modal as the kit Sheet recipe (bottom dock, 70dvh, grab
+       * handle, a 44 header with the ×) instead of the centered card. The wrapper carries the s8
+       * stylesheet's scope class on the sheet too (the kit Dialog owns its own class); it is
+       * `display: contents`, so the sheet's dialog body still parents the page's grid.
        */}
-      <Dialog
-        open={route.open}
-        onOpenChange={(open) => { if (!open) route.closeSettings(); }}
-        title={t("settings.title")}
-        description={t("settings.subtitle")}
-        size="lg"
-        className="hv-s8-settings-dialog"
-        closeOnBackdrop
-        data-testid="s8-settings-layer"
-      >
-        <Suspense fallback={null}>
-          {route.open && (
-            <SettingsView
+      {(() => {
+        const body = (
+          <Suspense fallback={null}>
+            {route.open && (
+              <SettingsView
+                open={route.open}
+                onClose={route.closeSettings}
+                section={route.section}
+                onSection={(next) => route.openSettings(next)}
+                onThrow={() => setCrash(true)}
+                install={{ ready: installable, prompt: promptRef.current }}
+                compact={compact}
+                inDialog
+                onOpenWorkbench={route.closeSettings}
+              />
+            )}
+          </Suspense>
+        );
+        return compact ? (
+          <div className="hv-s8-settings-dialog hv-s8-settings-sheet">
+            <Sheet
               open={route.open}
-              onClose={route.closeSettings}
-              section={route.section}
-              onSection={(next) => route.openSettings(next)}
-              onThrow={() => setCrash(true)}
-              install={{ ready: installable, prompt: promptRef.current }}
-              compact={compact}
-              inDialog
-              onOpenWorkbench={route.closeSettings}
-            />
-          )}
-        </Suspense>
-      </Dialog>
+              onOpenChange={(open) => { if (!open) route.closeSettings(); }}
+              title={t("settings.title")}
+              size="lg"
+              closeOnBackdrop
+              testId="s8-settings-layer"
+            >
+              {body}
+            </Sheet>
+          </div>
+        ) : (
+          <Dialog
+            open={route.open}
+            onOpenChange={(open) => { if (!open) route.closeSettings(); }}
+            title={t("settings.title")}
+            description={t("settings.subtitle")}
+            size="lg"
+            className="hv-s8-settings-dialog"
+            closeLabel={t("common.close")}
+            closeOnBackdrop
+            data-testid="s8-settings-layer"
+          >
+            {body}
+          </Dialog>
+        );
+      })()}
     </>
   );
 }

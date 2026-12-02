@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { PanelBottomClose, PanelBottomOpen } from "lucide-react";
 import { displayTitle } from "@/lib/model";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -65,6 +66,13 @@ export function StatusBar({
   const { status, hello, terminals, workspaces, selected, metaByKey, inventory, syncStatus, lastEvent, detail, snapshotAt } = useSession();
   const { t } = useT();
   const { shown, toggle } = useStatusBar();
+  const [short, setShort] = useState(() => typeof window !== "undefined" && window.matchMedia("(height < 500px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(height < 500px)");
+    const update = (): void => setShort(media.matches);
+    update(); media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path
   // guess — through the same cache and the same opt-in the Explorer uses.
   const listed = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
@@ -118,11 +126,20 @@ export function StatusBar({
   );
 
   if (!shown) {
-    return (
+    const chip = (
       <div className="hv-s5-statusbar-min" data-testid="s5-statusbar-min" role="status" aria-label={t("status.workbench")}>
         {fold}
       </div>
     );
+    // Folded: landscape folds the chip into the header slot; a coarse compact frame docks it in
+    // the chat row's own slot (the screen corner has no free 44 px box); anything else keeps the
+    // floating corner chip.
+    const compact = typeof window !== "undefined" && window.matchMedia(COMPACT_QUERY).matches;
+    const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    const slot = short
+      ? document.getElementById("hv-landscape-status")
+      : compact && coarse ? document.getElementById("hv-dock-status") : null;
+    return slot ? createPortal(chip, slot) : chip;
   }
 
   // Everything the columns don't say — the tab, the counts, the inventory detail and the last

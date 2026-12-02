@@ -14,6 +14,7 @@ import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
 import { Pin } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { Spinner } from "./Feedback";
 
 export type RowState = "waiting" | "running" | "idle" | "off";
 
@@ -47,6 +48,8 @@ export type RowProps = Omit<ComponentPropsWithRef<"div">, "children" | "onClick"
   meta?: string;
   /** Sibling actions for button rows, visible on hover/focus/selected. Listboxes use a context menu. */
   actions?: ReactNode;
+  /** S3c: a 12 px spinner at the row's start while it is running (the word stays in the name). */
+  activity?: "running";
   selected?: boolean;
   pinned?: boolean;
   /** "button" (default) or a listbox option row (the list owns the roving tabindex) */
@@ -56,19 +59,25 @@ export type RowProps = Omit<ComponentPropsWithRef<"div">, "children" | "onClick"
   testId?: string;
 };
 
-export function Row({ state, label, meta, actions, selected, pinned, as = "button", optionTabIndex, onPick, testId, className, ...anchorProps }: RowProps) {
+export function Row({ state, label, meta, actions, activity, selected, pinned, as = "button", optionTabIndex, onPick, testId, className, ...anchorProps }: RowProps) {
   const { t } = useT();
   const path = meta != null && isPathLike(meta);
+  const word = activity === "running" ? t("agents.runningAria") : state != null ? t(STATE_KEY[state]) : null;
   const name = [
     label,
     meta ?? null,
-    state != null ? t(STATE_KEY[state]) : null,
+    word,
     pinned ? t("kit.pinned") : null,
     selected ? t("kit.selected") : null,
   ].filter((part): part is string => typeof part === "string" && part !== "").join(", ");
   const body = (
     <>
-      {state != null && <span className="hv-row__glyph" data-state={state} title={t(STATE_KEY[state])} aria-hidden="true" />}
+      {/* The spinner takes the glyph's slot: a running row moves instead of carrying a dot. */}
+      {activity === "running" ? (
+        <span className="hv-row__activity">
+          <Spinner size={12} label={t("agents.runningAria")} />
+        </span>
+      ) : state != null && <span className="hv-row__glyph" data-state={state} title={t(STATE_KEY[state])} aria-hidden="true" />}
       <span className="hv-row__label">{label}</span>
       {pinned && <Pin className="hv-row__pin" size={10} aria-hidden="true" />}
       {meta != null && (

@@ -122,7 +122,7 @@ const chipCorners = (page) => page.eval(() => {
 const checkTerminal = (height, min, frame) => {
   if (height < min) console.warn(`S1b integration gate (needs S3a's composer): ${frame} terminal ${height}px < ${min}px`);
 };
-const openPaneMenu = (page) => page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+const openPaneMenu = (page) => page.click('[data-testid="pane-actions"]');
 const menuRows = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const pick = (page, text) => page.textClick(text, menuRows);
 const approx = (actual, expected, label) => assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} ≉ ${expected}`);
@@ -339,7 +339,7 @@ try {
     if (compact) {
       await page.click('[aria-label="Herdview menu"]');
       await page.textClick("Agents", '[role="menuitem"]');
-      await page.until(() => document.querySelector("main")?.innerText.includes("Panes waiting on you"), "agents view");
+      await page.until(() => !!document.querySelector('section[aria-label="Agents"]'), "agents view");
       await assertNoOverflow("the agents view");
       await page.click('[aria-label="Herdview menu"]');
       await page.textClick("Workbench", '[role="menuitem"]');
@@ -347,7 +347,7 @@ try {
       await page.textClick("Command palette…", '[role="menuitem"]');
     } else {
       await page.textClick("Agents", ".ui-segc__opt");
-      await page.until(() => document.querySelector("main")?.innerText.includes("Panes waiting on you"), "agents view");
+      await page.until(() => !!document.querySelector('section[aria-label="Agents"]'), "agents view");
       await assertNoOverflow("the agents view");
       await page.textClick("Workbench", ".ui-segc__opt");
       await page.click('[aria-label="Open command palette"]');
@@ -380,29 +380,34 @@ try {
   }
 
   agentStatus = 'blocked';
-  const landscape = await browser.page(`${origin}/`, { width: 844, height: 390 });
-  await landscape.until(() => document.querySelector('.xterm-rows')?.textContent.includes('fixture ready'), 'landscape pane drew');
-  const land = await landscape.eval(measureShell);
-  approx(land.tabs, land.coarse ? 44 : 28, 'landscape tabs');
-  approx(land.band, land.coarse ? 44 : 36, 'landscape pane band');
-  approx(land.chip, 20, 'landscape folded status chip');
-  assert.deepEqual(land.bandButtons, ['Reading tools', 'Find in pane', 'Pane actions']);
-  checkTerminal(land.terminal, 150, '844×390 with prompt bar closed');
-  console.log(`S1b 844×390: ${JSON.stringify(land)}`);
-  if (land.coarse) assert.deepEqual(await chipCorners(landscape), [true, true, true, true], 'coarse: the landscape folded chip is a 44×44 target');
-  await openPaneMenu(landscape);
-  await pick(landscape, 'Reading and input');
-  await pick(landscape, 'Prompt bar');
-  await landscape.until(() => !!document.querySelector('.hv-keybar__row'), 'landscape keybar opened via prompt bar');
-  const landKeys = await landscape.eval(measureShell);
-  approx(landKeys.keys, landKeys.coarse ? 44 : 36, 'landscape keybar band');
-  approx(landKeys.keyHeight, landKeys.coarse ? 44 : 28, 'landscape key height');
-  assert.equal(landKeys.rows, 1);
-  assert.equal(landKeys.scrollbar, 'none');
-  console.log(`S1b 844×390 with prompt bar: ${JSON.stringify(landKeys)}`);
-  checkTerminal(landKeys.terminal, 150, '844×390 with prompt bar open');
-  await auditTargets(landscape, '844×390 with prompt bar open');
-  await landscape.close();
+  for (const [width, height] of [[844, 390], [640, 360]]) {
+    const landscape = await browser.page(`${origin}/`, { width, height });
+    await landscape.until(() => document.querySelector('.xterm-rows')?.textContent.includes('fixture ready'), 'landscape pane drew');
+    if (await landscape.eval(() => !!document.querySelector('.hv-keybar__row'))) {
+      await openPaneMenu(landscape);
+      await pick(landscape, 'Reading and input');
+      await pick(landscape, 'Hide prompt bar');
+      await landscape.until(() => !document.querySelector('.hv-keybar__row'), 'landscape prompt bar closed');
+    }
+    const land = await landscape.eval(measureShell);
+    approx(land.tabs, 28, 'landscape tabs');
+    approx(land.band, 0, 'landscape pane band');
+    assert.equal(await landscape.eval(() => document.querySelectorAll('#hv-landscape-pane-actions [data-testid="pane-actions"]').length), 1, 'one selected pane action in header');
+    assert.ok(land.terminal >= height * 0.6, `${width}×${height}: closed terminal ${land.terminal}px`);
+    await openPaneMenu(landscape);
+    await pick(landscape, 'Reading and input');
+    await pick(landscape, 'Prompt bar');
+    await landscape.until(() => !!document.querySelector('.hv-keybar__row'), 'landscape keybar opened via prompt bar');
+    const landKeys = await landscape.eval(measureShell);
+    approx(landKeys.keys, 36, 'landscape keybar band');
+    assert.equal(landKeys.rows, 1);
+    assert.equal(landKeys.scrollbar, 'none');
+    assert.ok(landKeys.terminal >= height * 0.6, `${width}×${height}: open terminal ${landKeys.terminal}px`);
+    assert.ok(await landscape.eval(() => !!document.querySelector('.hv-keybar__overflow summary') && !!document.querySelector('.hv-keybar__row > [data-key="Enter"]')), 'overflow and Enter remain reachable');
+    console.log(`S4 ${width}×${height} closed/open: ${land.terminal}/${landKeys.terminal}px`);
+    await auditTargets(landscape, `${width}×${height} with prompt bar open`);
+    await landscape.close();
+  }
   for (const gap of layoutGaps) console.warn(`S1b open gate: ${gap}`);
   for (const note of bandLimited) console.warn(`S1b band-limited (22 px status line): ${note}`);
   if (process.env.S1B_ACCEPTANCE === '1') assert.deepEqual(layoutGaps, [], 'S1b layout acceptance');

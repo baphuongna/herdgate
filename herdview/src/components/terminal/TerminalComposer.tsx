@@ -318,8 +318,13 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         </div>
       )}
       {!canAct && !readOnly && <p className="m-0 text-xs text-(--aui-muted)">{syncStatus === "syncing" ? "Synchronizing… input paused" : "Input paused until the session is synchronized"}</p>}
-      <details className="hv-composer-controls">
-        <summary>{t("composer.controls")}</summary>
+      <details className="hv-composer-controls" onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
+        <summary aria-label={t("composer.controls")}><span className="hv-composer-controls__glyph" aria-hidden="true">☰</span><span className="hv-composer-controls__label">{t("composer.controls")}</span></summary>
         <div className="flex flex-col gap-1">
           {blocked && !mode && <p className="m-0">{t("composer.chooseReplyMode")}</p>}
           <div className="flex flex-wrap items-center gap-1.5">

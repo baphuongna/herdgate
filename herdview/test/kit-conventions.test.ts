@@ -65,7 +65,7 @@ test("C1: the Pro directories are ignored by the herdview/.gitignore that names 
   assert.deepEqual(pro.filter((line) => !line.startsWith("vendor/confluence/code/")), [], "no pattern is prefixed with herdview/");
   const sample = pro.filter((line) => line.endsWith("/")).map((line) => line + "index.tsx").slice(0, 5);
   const git = spawnSync("git", ["check-ignore", "--no-index", ...sample.map((path) => `herdview/${path}`)], { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8" });
-  if (git.error?.code === "ENOENT") return; // no git here: the text check above still ran
+  if (git.error && "code" in git.error && git.error.code === "ENOENT") return; // no git here: the text check above still ran
   const ignored = git.stdout.trim().split("\n").filter(Boolean);
   assert.equal(git.status, 0, `git check-ignore failed: ${git.stderr.trim()}`);
   assert.equal(ignored.length, sample.length, `git ignores ${ignored.length}/${sample.length} sample Pro paths`);
@@ -82,4 +82,35 @@ test("report: primitive imports outside the kit (does not fail on legacy consume
   }
   const detail = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id} ${n}`).join(", ");
   t.diagnostic(`kit-conventions: ${total} primitive imports outside src/components/kit/ (${detail || "none"})`);
+});
+
+test("every kit recipe's exports are re-exported by the kit barrel", () => {
+  const kitDir = join(srcRoot, "components", "kit");
+  const barrel = readFileSync(join(kitDir, "index.ts"), "utf8");
+  const files = readdirSync(kitDir).filter((name) => /\.(ts|tsx)$/.test(name) && name !== "index.ts");
+  assert.ok(files.length >= 12, `the kit holds its recipes (${files.length} files)`);
+  // A symbol another recipe imports from its sibling file is kit-internal, not a screen API.
+  const internal = new Set<string>();
+  for (const name of files) {
+    const source = readFileSync(join(kitDir, name), "utf8");
+    for (const match of source.matchAll(/import\s+{([^}]*)}\s+from\s+"\.\/[^"]+\.ts"?/g)) {
+      for (const binding of match[1]!.split(",")) {
+        const symbol = binding.trim().replace(/^type\s+/, "").split("\s+as\s+")[0]?.trim();
+        if (symbol) internal.add(symbol);
+      }
+    }
+  }
+  const missing: string[] = [];
+  for (const name of files) {
+    const source = readFileSync(join(kitDir, name), "utf8");
+    const exported = [
+      ...source.matchAll(/export\s+(?:async\s+)?(?:function|const|class)\s+([A-Za-z_$][\w$]*)/g),
+      ...source.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)/g),
+    ].map((match) => match[1]!);
+    for (const symbol of exported) {
+      if (internal.has(symbol)) continue;
+      if (!new RegExp(`\\b${symbol}\\b`).test(barrel)) missing.push(`${name}: ${symbol}`);
+    }
+  }
+  assert.deepEqual(missing, [], "a new recipe reaches screens only through the barrel");
 });

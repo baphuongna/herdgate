@@ -61,6 +61,11 @@ const activeIndex = (page) => page.eval((options, input) => {
 }, options, input);
 const groupsIn = (page) => page.eval(() => [...document.querySelectorAll('dialog[open] [role="group"]')].map((group) => group.getAttribute("aria-label")));
 const closed = (page) => page.until(() => !document.querySelector("dialog[open]"), "palette closes");
+const typeQuery = async (page, text) => {
+  const old = await page.eval((input) => document.querySelector(input).value, input);
+  for (const _ of old) await page.key(keys.backspace);
+  for (const key of text) await page.key(key);
+};
 const open = async (page, compact) => {
   if (compact) {
     await page.eval(() => document.querySelector('[aria-label="Herdview menu"]').focus());
@@ -136,8 +141,8 @@ try {
       await page.key(keys.pageUp);
       assert.equal(await activeIndex(page), 0);
       await page.key(">");
-      assert.deepEqual(await groupsIn(page), ["Actions"]);
-      // The web build adds two web-only actions (Catalog view, connect a host); the operator has neither.
+      assert.deepEqual(await groupsIn(page), ["Actions", "Views"], "> shows actions and views");
+      // The web build adds two web-only rows (Catalog view, connect a host); the operator has neither.
       const webOnly = await page.eval(() => !document.querySelector('form[action="/__operator/logout"]') ? 2 : 0);
       assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), (compact ? 7 : 8) + webOnly);
       await page.key(keys.backspace);
@@ -145,6 +150,17 @@ try {
       await page.key("#");
       assert.deepEqual(await groupsIn(page), ["Needs you", "Panes"]);
       assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), 11);
+      // Fuzzy word runs (S2c): "go" surfaces the Views group, "sap" floats a sample-app row,
+      // "p2" floats pane 2 — the top option row is the ranked first hit.
+      const topRow = async () => page.eval((options) => document.querySelector(options)?.innerText ?? "", options);
+      for (const _ of ["#"]) await page.key(keys.backspace);
+      await typeQuery(page, "go");
+      assert.ok((await groupsIn(page)).includes("Views"), "typing 'go' surfaces the Views group");
+      await typeQuery(page, "sap");
+      assert.match(await topRow(), /sample-app/, "fuzzy 'sap' puts a sample-app row on top");
+      await typeQuery(page, "p2");
+      assert.match(await topRow(), /pane 2/, "fuzzy 'p2' puts pane 2 on top");
+      await typeQuery(page, "");
       await page.key(keys.escape);
       await closed(page);
       assert.equal(await page.eval(() => document.activeElement?.getAttribute("aria-label")), compact ? "Herdview menu" : "Open command palette");
@@ -169,24 +185,28 @@ try {
         await closed(page);
         assert.match(await page.eval(() => document.activeElement?.getAttribute("aria-label")), /^Switch pane/);
       } else {
+        // S2c: "Side by side…" picks its pane through the same Picker engine (blueprint §8.6),
+        // stacked over the palette — one combobox + listbox, no second menu engine.
+        const chooser = 'dialog[data-testid="split-chooser"]';
         const choose = async () => {
           await open(page, false);
           for (const key of [">", "s", "i", "d", "e"]) await page.key(key);
           assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), 1);
           await page.key(keys.enter);
-          await page.until(() => document.activeElement?.matches('[role="menuitem"]'), "split chooser focuses a menu item");
+          await page.until(() => document.activeElement?.matches('dialog[data-testid="split-chooser"] input[role="combobox"]'), "split chooser is a picker that focuses its search");
         };
         await choose();
-        assert.equal(await page.eval(() => document.querySelectorAll('dialog[open] [role="menuitem"]').length), 10);
+        assert.equal(await page.eval((chooser) => document.querySelectorAll(`${chooser} [role="option"]`).length, chooser), 10, "the chooser lists every pane except the current one");
+        assert.equal(await page.eval(() => document.querySelectorAll('dialog[open] [role="menuitem"]').length), 0, "no separate menu engine for choosing a pane");
         await page.key(keys.escape);
         await page.until(() => document.activeElement?.matches('dialog[open] input[role="combobox"]'), "Escape from split chooser returns to search");
         await page.key(keys.enter);
-        await page.until(() => document.activeElement?.matches('[role="menuitem"]'), "split chooser reopens");
+        await page.until(() => document.activeElement?.matches('dialog[data-testid="split-chooser"] input[role="combobox"]'), "split chooser reopens");
         await page.key(keys.enter);
         await closed(page);
         await page.until(() => !!document.querySelector('[aria-label="Resize split terminals"]'), "side-by-side view opens");
         await choose();
-        assert.equal(await page.eval(() => document.activeElement?.textContent.trim()), "Show one pane");
+        assert.equal(await page.eval((chooser) => document.querySelector(`${chooser} [role="option"][aria-selected="true"]`)?.textContent.trim(), chooser), "Show one pane");
         await page.key(keys.enter);
         await closed(page);
         await page.until(() => !document.querySelector('[aria-label="Resize split terminals"]'), "side-by-side view closes");
@@ -194,18 +214,13 @@ try {
       await seedSavedHost(page);
       await open(page, compact);
       assert.deepEqual(await groupsIn(page), numbers.groups, "the saved inventory doesn't change the opening preview");
-      const typeQuery = async (text) => {
-        const old = await page.eval((input) => document.querySelector(input).value, input);
-        for (const _ of old) await page.key(keys.backspace);
-        for (const key of text) await page.key(key);
-      };
-      await typeQuery("local");
+      await typeQuery(page, "local");
       assert.ok((await groupsIn(page)).includes("Hosts"), "unprefixed search includes the connected host");
-      await typeQuery("backup");
+      await typeQuery(page, "backup");
       assert.deepEqual(await groupsIn(page), ["Hosts", "Last reported"]);
       assert.match((await measure(page)).text, /Archived pane Open host/);
       assert.doesNotMatch((await measure(page)).text, /127\.0\.0\.1|:\d{2,5}\b/);
-      await typeQuery("#arc");
+      await typeQuery(page, "#arc");
       assert.deepEqual(await groupsIn(page), ["Last reported"], "pane prefix also finds cached panes, not hosts");
       await page.key(keys.escape);
       await closed(page);

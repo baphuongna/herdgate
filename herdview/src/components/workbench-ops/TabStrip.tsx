@@ -15,6 +15,7 @@ import "@confluence/components/text-field/index.css";
 import { displayTitle, type Terminal } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
+import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { useT } from "@/lib/i18n";
 import "@/styles/s5.css";
 
@@ -55,6 +56,8 @@ export function TabStrip(): React.ReactNode {
     setMenuOpen(true);
   };
   const [renaming, setRenaming] = useState<{ id: string; label: string; hello: typeof state.hello } | null>(null);
+  // S2e: the strip's "+" opens the one New… dialog on Tab in this Space — it never creates blind.
+  const [creating, setCreating] = useState(false);
   const move = opAvailable(state, "tab.move", session.canAct, "tui");
   const close = opAvailable(state, "tab.close", session.canAct, "tui");
 
@@ -257,10 +260,7 @@ export function TabStrip(): React.ReactNode {
           label={t("explorer.newTab")}
           disabled={!session.canAct || !workspaceId || !backendOnline(state, "tui")}
           icon={<Plus className="size-3.5" aria-hidden="true" />}
-          onClick={() => {
-            if (!workspaceId) return;
-            void session.createTuiTab(workspaceId, "shell").catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-          }}
+          onClick={() => { if (workspaceId) setCreating(true); }}
         />
         <span className="hv-s5-tabstrip-spacer" aria-hidden="true" />
         <DropdownMenu
@@ -318,6 +318,7 @@ export function TabStrip(): React.ReactNode {
           <Button type="submit" variant="primary" disabled={!renaming?.label.trim() || renaming.hello !== state.hello || !session.canAct}>{t("shell.save")}</Button>
         </form>
       </Dialog>
+      <NewTerminalDialog open={creating} kind="tab" spaceId={workspaceId} onOpenChange={(open) => { if (!open) setCreating(false); }} />
     </div>
   );
 }

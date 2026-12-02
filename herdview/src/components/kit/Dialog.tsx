@@ -37,6 +37,8 @@ export type DialogProps = {
   footerPrimary?: ReactNode;
   closeOnBackdrop?: boolean;
   testId?: string;
+  /** Extra classes for the shell's own dialog hooks (keyboard room, opaque surfaces) */
+  className?: string;
 };
 
 export function Dialog(props: DialogProps) {
@@ -44,7 +46,7 @@ export function Dialog(props: DialogProps) {
 }
 
 /** Internal shared implementation; public Dialog and Sheet accept the exact same props. */
-export function DialogSurface({ open, onOpenChange, trigger, title, description, size = "md", children, footer, footerSecondary, footerPrimary, closeOnBackdrop, testId, sheet }: DialogProps & { sheet?: boolean }) {
+export function DialogSurface({ open, onOpenChange, trigger, title, description, size = "md", children, footer, footerSecondary, footerPrimary, closeOnBackdrop, testId, className, sheet }: DialogProps & { sheet?: boolean }) {
   const { t } = useT();
   const composed = footerSecondary != null || footerPrimary != null
     ? (
@@ -56,7 +58,7 @@ export function DialogSurface({ open, onOpenChange, trigger, title, description,
     : footer;
   return (
     <FreeDialog
-      className={sheet ? "hv-sheet" : "hv-dialog"}
+      className={[sheet ? "hv-sheet" : "hv-dialog", className].filter(Boolean).join(" ")}
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}

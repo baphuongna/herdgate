@@ -122,6 +122,21 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
             onClick={(event) => { event.currentTarget.focus(); setEditing(true); }}
           />
         </div>
+        <details className="hv-keybar__overflow" onKeyDown={(event) => {
+          if (event.key === "Escape" && event.currentTarget.open) {
+            event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+          <summary aria-label={t("keybar.available")} title={t("keybar.available")}>⋯</summary>
+          <div className="hv-keybar__overflow-panel" role="group" aria-label={t("keybar.available")}>
+            {scrollKeys.map((label) => <KeyButton key={label} label={label}
+              disabled={!canAct || (modifier(label) && !onToggleModifier)}
+              pressed={modifier(label) && (held.includes(label) || locked.includes(label))}
+              latched={modifier(label) && (held.includes(label) || locked.includes(label))}
+              onPress={() => { if (modifier(label)) onToggleModifier?.(label); else onKey([label]); }} />)}
+          </div>
+        </details>
         {hasEnter && <KeyButton label="Enter" disabled={!canAct} pressed={false} latched={false} onPress={() => onKey(["Enter"])} />}
       </div>
       {disabledNote && <span className="sr-only" id={noteId}>{disabledNote}</span>}

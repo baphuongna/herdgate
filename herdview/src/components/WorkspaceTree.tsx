@@ -51,7 +51,8 @@ import "@confluence/components/tree-view/index.css";
 import { displayTitle, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
-import { NewTerminalDialog, type ExplorerCreation } from "@/components/NewTerminalDialog";
+import { NewTerminalDialog } from "@/components/NewTerminalDialog";
+import type { NewKind } from "@/lib/client/new-defaults";
 import { session, useSession, type SessionState } from "@/lib/client/session";
 import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
@@ -131,6 +132,7 @@ function RowMenu({ label, buildItems }: { label: string; buildItems: (opener: HT
       align="end"
       aria-label={actionsFor}
       items={items}
+      menuClassName="hv-menu"
       trigger={({ triggerProps }) => (
         <button
           {...triggerProps}
@@ -197,7 +199,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const { t } = useT();
   const state = useSession();
   const { tree, hcDocTree, selected, splitKey, status, terminals, metaByKey, inventory, restoreErrors } = state;
-  const [creation, setCreation] = useState<ExplorerCreation | null>(null);
+  const [creation, setCreation] = useState<{ kind: NewKind; spaceId?: string } | null>(null);
   const canAct = session.canAct;
 
   const [query, setQuery] = useState("");
@@ -352,7 +354,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           disabled: busy || inventory.tui !== "current",
           onSelect: () => {
             rememberOpener(opener);
-            setCreation({ kind: "tui-tab", workspaceId: id });
+            setCreation({ kind: "tab", spaceId: id });
           },
         });
       }
@@ -856,13 +858,14 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             label={t("explorer.newSpace")}
             icon={<Plus className="size-3.5" aria-hidden="true" />}
             disabled={busy || !canAct || inventory.tui !== "current"}
-            onClick={() => setCreation({ kind: "tui-ws" })}
+            onClick={() => setCreation({ kind: "space" })}
           />
         )}
         <DropdownMenu
           align="end"
           aria-label={t("explorer.options")}
           items={options}
+          menuClassName="hv-menu"
           trigger={({ triggerProps }) => (
             <IconButton size="sm" label={t("explorer.options")} icon={<Ellipsis className="size-3.5" aria-hidden="true" />} {...triggerProps} />
           )}
@@ -891,7 +894,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
               text={terminals.length === 0 ? (tuiOnline ? t("explorer.emptyNothingBody") : undefined) : t("explorer.emptyNoMatchBody")}
               action={terminals.length === 0 && mode === "sessions" && tuiOnline && (
                 <Button size="sm" variant="secondary" disabled={busy || !canAct || inventory.tui !== "current"}
-                  onClick={() => setCreation({ kind: "tui-ws" })}>{t("explorer.newSpace")}</Button>
+                  onClick={() => setCreation({ kind: "space" })}>{t("explorer.newSpace")}</Button>
               )}
             />
           ) : (
@@ -929,7 +932,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       )}
 
       {creation && (
-        <NewTerminalDialog open parent={creation} onOpenChange={(open) => { if (!open) setCreation(null); }} onCreated={onPicked} />
+        <NewTerminalDialog open kind={creation.kind} spaceId={creation.spaceId} onOpenChange={(open) => { if (!open) setCreation(null); }} onCreated={onPicked} />
       )}
 
       <Dialog

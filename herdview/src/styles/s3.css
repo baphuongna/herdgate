@@ -1,5 +1,24 @@
 /* Slice S3: the phone key row, the input settings sheet, unsent text, and the clipboard chip. */
 
+.hv-keybar__overflow { display: none; }
+@media (height < 500px) {
+  .hv-keybar { --hv-key-band: calc(var(--hv-keybar) - var(--hv-space-xs)); --hv-key-height: var(--hv-tabs); }
+  .hv-keybar__row { position: relative; }
+  .hv-keybar__overflow { display: block; flex: none; }
+  .hv-keybar__overflow summary {
+    display: grid; place-items: center; cursor: pointer;
+    width: var(--hv-frame); height: var(--hv-key-band); list-style: none;
+  }
+  .hv-keybar__overflow-panel {
+    position: absolute; inset-block-end: 100%; inset-inline-end: 0;
+    display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs);
+    max-height: calc(100dvh - 2 * var(--hv-frame)); overflow: auto;
+    padding: var(--hv-space-xs); background: var(--aui-surface); z-index: var(--hv-z-raised);
+  }
+  .hv-keybar__overflow:not([open]) .hv-keybar__overflow-panel { display: none; }
+  .hv-keybar__pad { grid-template-columns: repeat(4, var(--hv-keybar)); grid-auto-rows: var(--hv-keybar); }
+}
+
 /* The scroll track fades out before Enter, which lives outside it at the end of the same row. */
 .hv-keybar {
   --hv-key-height: calc(var(--hv-keybar) - var(--hv-space-xs));
@@ -290,4 +309,22 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+@media (height < 500px) {
+  .hv-keybar { --hv-key-band: calc(var(--hv-keybar) - var(--hv-space-xs)); --hv-key-height: var(--hv-tabs); }
+  .hv-keybar__pad { grid-template-columns: repeat(4, var(--hv-keybar)); grid-auto-rows: var(--hv-keybar); }
+}
+
+/* Coarse full-height keys keep their rounded face inside a square, non-overlapping hit box. */
+@media (pointer: coarse) and (height >= 500px) {
+  .hv-keybar__row .hv-key {
+    position: relative; isolation: isolate; border-color: transparent; border-radius: 0; background: transparent;
+  }
+  .hv-keybar__row .hv-key::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    border: 1px solid var(--aui-border); border-radius: var(--aui-radius-sm); background: var(--aui-surface);
+  }
+  .hv-keybar__row .hv-key[data-latched]::before { border-color: var(--aui-primary); }
+  .hv-keybar__row .hv-key:active::before { background: var(--aui-surface-2, var(--aui-surface)); }
 }

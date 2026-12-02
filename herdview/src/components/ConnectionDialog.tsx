@@ -6,18 +6,19 @@ import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
 import { Card, CardContent } from "@confluence/components/card/index";
 import "@confluence/components/card/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
-import "@confluence/components/segmented-control/index.css";
 import { TextField } from "@confluence/components/text-field/index";
 import "@confluence/components/text-field/index.css";
+import { Dialog, ErrorState, Segmented, Sheet, Stepper, type SegmentOption, type StepperStep } from "@/components/kit";
+import "@/styles/kit.css";
+import "@/styles/s6.css";
 import { session, useSession } from "@/lib/client/session";
 import { CloudDevice, browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { createCloudPairing, type PairState } from "@/lib/client/cloudPairing";
 import { gateEndpoint } from "@/lib/client/cloudProtocol";
 import { cloudOpener } from "@/lib/client/cloudTransport";
+import { useT } from "@/lib/i18n";
 import type { Scope } from "@/lib/protocol";
+import { notifyError, notifyOk } from "@/lib/client/notify";
 
 export function defaultUrl(): string {
   if (typeof location !== "undefined" && location.protocol.startsWith("http")) {
@@ -27,19 +28,42 @@ export function defaultUrl(): string {
 }
 
 type Preset = "bridge" | "gate";
-const PRESETS: SegmentOption<Preset>[] = [
-  { value: "bridge", label: "Local Bridge", icon: <Laptop className="size-3.5" aria-hidden="true" /> },
-  { value: "gate", label: "Cloud Gate", icon: <Globe className="size-3.5" aria-hidden="true" /> },
-];
 
-export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** Every state of this dialog is a Sheet on a ≤ 560 px frame (blueprint §5.4, §7.3). */
+function useSheetFrame(): boolean {
+  const [sheet, setSheet] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 560px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 560px)");
+    const onChange = (): void => setSheet(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return sheet;
+}
+
+export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Where the "Open Machines" button of the paired step lands; without it the dialog just closes. */
+  onOpenMachines?: () => void;
+  /** Open straight into the pairing flow (the Machines view's "Pair a device" entry). */
+  pairFirst?: boolean;
+}) {
   const { status, detail, url: activeUrl, hello } = useSession();
+  const { t } = useT();
   const [preset, setPreset] = useState<Preset>("bridge");
   const [bridge, setBridge] = useState(() => activeUrl ?? defaultUrl());
   const [gate, setGate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pairState, setPairState] = useState<PairState | null>(null);
+  /** How far the pairing stepper is: the code step, the approval step, or done. */
+  const [pairStage, setPairStage] = useState<"code" | "approve" | "done" | null>(null);
+  /** The paired device's name, for the done step. Not a credential. */
+  const [pairedName, setPairedName] = useState<string | null>(null);
+  /** The stepper appears as soon as the pairing code field is engaged (§8.5 step 1). */
+  const [codeTouched, setCodeTouched] = useState(false);
   const [roomId, setRoomId] = useState("");
   const [scope, setScope] = useState<Scope>("read");
   const [name, setName] = useState("Herdview browser");
@@ -50,6 +74,7 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
   const pairing = useRef<ReturnType<typeof createCloudPairing> | null>(null);
   const activeDevice = useRef<CloudDevice | null>(null);
   const persistGrant = useRef(false);
+  const sheet = useSheetFrame();
 
   // Clear inputs and close an owner socket even if the parent closes/unmounts the dialog.
   useEffect(() => {
@@ -64,7 +89,17 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
     };
   }, [open]);
   useEffect(() => {
-    if (!open) setPairState(null);
+    if (!open) {
+      setPairState(null);
+      setPairStage(null);
+      setPairedName(null);
+      setCodeTouched(false);
+      return;
+    }
+    // The pairing entries — the "Pair a device" menu item while no host is connected, and the
+    // Machines view's own button — open the Gate preset so the stepper is the first thing shown.
+    // The preset is chosen once per open, not on every status change while the dialog is up.
+    if (pairFirst || status === "idle") setPreset("gate");
   }, [open]);
   useEffect(() => {
     if (status === "idle" || (activeDevice.current && activeUrl !== activeDevice.current.gate)) {
@@ -74,6 +109,10 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
   }, [status, activeUrl]);
 
   const storage = browserCredentialStorage();
+  const PRESET_OPTIONS: SegmentOption<Preset>[] = [
+    { value: "bridge", label: t("machines.presetBridge"), icon: <Laptop className="size-3.5" aria-hidden="true" /> },
+    { value: "gate", label: t("machines.presetGate"), icon: <Globe className="size-3.5" aria-hidden="true" /> },
+  ];
   let endpoint: string | null = null;
   if (gate.trim()) {
     try { endpoint = gateEndpoint(gate); } catch { /* validate on submission */ }
@@ -90,6 +129,15 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
   const pairingBusy = pairState?.stage === "connecting" || pairState?.stage === "waiting" || pairState?.stage === "choose";
   const waiting = pairState?.stage === "waiting";
   const cloudDevice = activeUrl === activeDevice.current?.gate ? activeDevice.current : null;
+  // The stepper is part of the Gate preset's pairing flow: it appears once the code is engaged
+  // (typed, in progress, or the entry that opened the dialog asked for pairing).
+  const pairingShown = preset === "gate" && (pairStage != null || pairedName != null || codeTouched || (open && (pairFirst === true || status === "idle")));
+  const stage: "code" | "approve" | "done" = pairedName != null ? "done" : pairStage === "approve" ? "approve" : "code";
+  const pairSteps: StepperStep[] = [
+    { label: t("machines.pair.step1"), state: stage === "code" ? "active" : "done" },
+    { label: t("machines.pair.step2"), state: stage === "code" ? "todo" : stage === "approve" ? "active" : "done" },
+    { label: t("machines.pair.step3"), state: stage === "done" ? "active" : "todo" },
+  ];
 
   const cancelPair = () => {
     const flow = pairing.current;
@@ -97,6 +145,7 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
     flow?.close();
     if (ownerInput.current) ownerInput.current.value = "";
     setPairState(null);
+    setPairStage(null);
     setRemember(false);
     persistGrant.current = false;
   };
@@ -108,11 +157,14 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
     cancelPair();
     if (bridgeInput.current) bridgeInput.current.value = "";
     setPreset(next);
+    setCodeTouched(false);
     setError(null);
     setNotice(null);
   };
   const disconnect = () => {
     cancelPair();
+    // A disconnect ends the adapter session: the pairing's done step is stale, the form returns.
+    setPairedName(null);
     session.disconnect();
     activeDevice.current?.discard();
     activeDevice.current = null;
@@ -133,6 +185,7 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
   const startPair = () => {
     setNotice(null);
     setError(null);
+    setPairedName(null);
     setScope("read");
     setRoomId("");
     setRemember(false);
@@ -149,7 +202,10 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
         // Persistence is handled when the user confirms Pair below, not from the owner hello.
         pairing.current = null;
         setPairState(null);
+        setPairStage("done");
         if (device) {
+          setPairedName(device.name);
+          notifyOk(t("notify.paired", { device: device.name })); // S3c: the one success worth a 3 s toast.
           if (persistGrant.current) {
             if (device.remember(browserCredentialStorage())) setSavedId(device.id);
             else setNotice("Storage is unavailable. This device will be temporary.");
@@ -160,14 +216,22 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
         }
       } else {
         setPairState(state);
-        if (state.stage === "choose") setRoomId((state.rooms.find((r) => r.online) ?? state.rooms[0])?.roomId ?? "");
+        if (state.stage === "error") notifyError(state.message); // S3c: the toast says it failed; the step below keeps the detail.
+        if (state.stage === "connecting") setPairStage("code");
+        if (state.stage === "choose" || state.stage === "waiting") setPairStage("approve");
+        if (state.stage === "choose") {
+          // The Gate accepted the code, so it is spent: clear the field from here on. It is kept
+          // only when the flow fails, so "Try again" never loses what was typed (S2d).
+          if (ownerInput.current) ownerInput.current.value = "";
+          setCodeTouched(false);
+          setRoomId((state.rooms.find((r) => r.online) ?? state.rooms[0])?.roomId ?? "");
+        }
       }
     });
     pairing.current?.close();
     pairing.current = flow;
     const input = ownerInput.current;
     const token = input?.value ?? "";
-    if (input) input.value = "";
     flow.start(token);
   };
   const savedAction = (action: "connect" | "forget") => {
@@ -201,27 +265,51 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
     changeOpen(false);
   };
 
+  const DialogShell = sheet ? Sheet : Dialog;
   return (
-    <Dialog open={open} onOpenChange={changeOpen} title="Host Connection"
-      description="Connect to a local Herdview bridge or pair this browser with a Herdgate Cloud host." size="sm"
-      footer={
-        <div className="flex w-full items-center justify-between gap-2">
-          <Button variant="secondary" size="sm" icon={<Unplug className="size-3.5" aria-hidden="true" />}
-            onClick={disconnect} disabled={status === "idle"}>Disconnect</Button>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => changeOpen(false)}>Close</Button>
-            {preset === "bridge" && <Button variant="primary" size="sm" icon={<Plug className="size-3.5" aria-hidden="true" />}
-              onClick={connectBridge}>Connect</Button>}
-          </div>
-        </div>
+    <DialogShell open={open} onOpenChange={changeOpen} title={t("machines.connectionTitle")}
+      description={t("machines.connectionDesc")} size="md"
+      footerSecondary={
+        <Button variant="secondary" size="sm" icon={<Unplug className="size-3.5" aria-hidden="true" />}
+          onClick={disconnect} disabled={status === "idle"}>Disconnect</Button>
+      }
+      footerPrimary={
+        <>
+          <Button variant="ghost" size="sm" onClick={() => changeOpen(false)}>Close</Button>
+          {preset === "bridge" && <Button variant="primary" size="sm" icon={<Plug className="size-3.5" aria-hidden="true" />}
+            onClick={connectBridge}>Connect</Button>}
+        </>
       }>
       <div className="flex flex-col gap-3 p-0.5">
-        <SegmentedControl aria-label="Transport preset" size="sm" variant="tray" fullWidth options={PRESETS} value={preset} onChange={pickPreset} />
+        <Segmented label={t("machines.presetAria")} options={PRESET_OPTIONS} value={preset} onChange={pickPreset} />
         {preset === "bridge" ? <>
           <TextField label="Bridge WebSocket endpoint" value={bridge} onChange={(e) => setBridge(e.target.value)} placeholder={defaultUrl()} />
           <TextField ref={bridgeInput} label="Bridge token" type="password" optional autoComplete="off"
             hint="Required if the local bridge is configured with a token." />
         </> : <>
+          {/* S2d (§8.5): the pairing flow carries a three-step stepper — paste the code, approve on
+              the device, done. An error lands in the step it stopped at, and "Try again" keeps the code. */}
+          {pairingShown && (
+            <div className="hv-s6-pair">
+              <Stepper testId="s6-pair-stepper" label={t("machines.pairHost")} steps={pairSteps} />
+              {pairState?.stage === "connecting" && <p role="status" className="m-0 text-sm">{t("machines.waitingHello")}</p>}
+              {pairState?.stage === "error" && (
+                <ErrorState testId="s6-pair-error" what={pairState.message} why={t("machines.pairErrorKeep")}
+                  next={{ label: t("machines.tryAgain"), onSelect: startPair }} />
+              )}
+              {stage === "done" && pairedName != null && (
+                <div className="flex flex-wrap items-center gap-2" data-testid="s6-pair-done">
+                  <p className="m-0 min-w-0 flex-1 overflow-hidden text-sm font-medium" data-testid="s6-pair-device">
+                    {t("machines.pairedAs", { name: pairedName })}
+                  </p>
+                  <Button variant="primary" size="sm" onClick={() => {
+                    if (onOpenMachines) onOpenMachines();
+                    changeOpen(false);
+                  }}>{t("machines.openMachines")}</Button>
+                </div>
+              )}
+            </div>
+          )}
           <TextField label="Cloud Gate" value={gate} disabled={pairingBusy} onChange={(e) => {
             setGate(e.target.value);
             setSavedId("");
@@ -230,7 +318,7 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
             cancelPair();
           }} autoComplete="off" spellCheck={false} placeholder="gate.example.com"
             hint="Uses wss:// by default (explicit ws:// for loopback only). Enter the same Gate to find your saved devices." />
-          {!pairingBusy && selected && <div className="flex flex-col gap-2">
+          {!pairingBusy && pairedName == null && selected && <div className="flex flex-col gap-2">
             <label className="flex flex-col gap-1 text-xs">
               Saved device for this Gate
               <select className="rounded border bg-(--aui-panel) p-1.5" value={selected.id} onChange={(e) => setSavedId(e.target.value)}>
@@ -243,18 +331,19 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
             </div>
             <p className="m-0 text-xs text-(--aui-muted)">Disconnect keeps saved devices. After reload, connect again here. Use a separate pairing for each concurrent tab.</p>
           </div>}
-          {!pairingBusy && <>
+          {/* The code field stays mounted while pairing runs (disabled), so an error's
+              "Try again" never loses what was typed (S2d: không mất input). */}
+          {pairedName == null && <>
             <label className="flex flex-col gap-1 text-xs">
-              Gate account token (pair a new device)
-              <input ref={ownerInput} type="password" autoComplete="off" spellCheck={false}
+              {t("machines.pairTokenLabel")}
+              <input ref={ownerInput} type="password" autoComplete="off" spellCheck={false} disabled={pairingBusy}
                 className="rounded border bg-(--aui-panel) p-1.5"
+                onChange={(event) => setCodeTouched(event.currentTarget.value.length > 0)}
                 onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); startPair(); } }} />
             </label>
-            <p className="m-0 text-xs text-(--aui-muted)">Used once to authenticate with this Gate and load its host list. Not saved or sent to the host.</p>
-            <Button variant="secondary" size="sm" onClick={startPair}>Load hosts to pair</Button>
+            <p className="m-0 text-xs text-(--aui-muted)">{t("machines.pairTokenHint")}</p>
+            <Button variant="secondary" size="sm" disabled={pairingBusy} onClick={startPair}>{t("machines.loadHosts")}</Button>
           </>}
-          {pairState?.stage === "connecting" && <p role="status" className="m-0 text-sm">Waiting for the Gate’s owner hello…</p>}
-          {pairState?.stage === "error" && <p role="alert" className="m-0 text-sm text-(--aui-danger)">{pairState.message}</p>}
           {rooms.length > 0 && <>
             <label className="flex flex-col gap-1 text-xs">
               Host room
@@ -283,10 +372,10 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
               : <Button variant="primary" size="sm" disabled={!room || !name.trim() || /[\u0000-\u001f\u007f]/.test(name)} onClick={() => {
                 persistGrant.current = remember;
                 pairing.current?.pair(roomId, name, scope);
-              }}>Pair device</Button>}
+              }}>{t("machines.pairDevice")}</Button>}
           </>}
           {pairState?.stage === "choose" && !rooms.length && <p role="status" className="text-sm">No rooms on this Gate account. Provision a host first.</p>}
-          {pairingBusy && <Button variant="ghost" size="sm" onClick={cancelPair}>Cancel pairing</Button>}
+          {pairingBusy && <Button variant="ghost" size="sm" onClick={cancelPair}>{t("machines.cancelPair")}</Button>}
           {!pairingBusy && cloudDevice && status === "offline" && <Button variant="secondary" size="sm" onClick={() => {
             if (activeDevice.current) openDevice(activeDevice.current);
           }}>Retry current device</Button>}
@@ -311,6 +400,6 @@ export function ConnectionDialog({ open, onOpenChange }: { open: boolean; onOpen
           </CardContent>
         </Card>
       </div>
-    </Dialog>
+    </DialogShell>
   );
 }
