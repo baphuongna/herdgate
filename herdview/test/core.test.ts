@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HerdviewCore } from "../adapter/core.ts";
+import { HerdviewCore, MAX_ATTACHES_PER_DEVICE, MAX_HISTORY_LINES, MAX_RPC_IN_FLIGHT } from "../adapter/core.ts";
 import { AdapterError } from "../adapter/types.ts";
 import { HV, LIMITS, encodeBase64, frame } from "../src/lib/protocol/hv.ts";
 import { encode } from "../src/lib/protocol/envelope.ts";
@@ -257,7 +257,8 @@ test("a backend's error answer keeps its code; anything else is backend_error", 
   core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: "e2", method: "terminal.list" });
   await until(() => device.sent.length === 2);
   result = rpcResultOf(device.sent, "e2");
-  assert.ok(!result.ok && result.error.code === "backend_error" && result.error.message === "boom");
+  // a raw error stays in the local log: the device gets the code and a fixed message
+  assert.ok(!result.ok && result.error.code === "backend_error" && result.error.message !== "boom");
 });
 
 // ---- a `read` device's attach: watching only ----
@@ -657,4 +658,98 @@ test("close drops every device, then every backend, and closes each backend", as
   assert.equal(hc.closeCount, 2);
   assert.equal(tui.closeCount, 2);
   assert.deepEqual(tui.dropDeviceCalls, ["d1", "*", "*"]);
+});
+
+// ---- bounds, and what a device may learn ----
+
+test("a device past the per-device attach cap is refused with too_many_attaches", async () => {
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "act");
+  for (let i = 0; i < MAX_ATTACHES_PER_DEVICE; i++) {
+    core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: `t${i}`, cols: 80, rows: 24 });
+  }
+  core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: "extra", cols: 80, rows: 24 });
+  await until(() => device.ofKind("attach.end").length === 1);
+  assert.deepEqual(device.ofKind("attach.end"), [{ hv: HV, kind: "attach.end", terminal: "extra", reason: "too_many_attaches" }]);
+  assert.ok(!hc.attachOpens.some((open) => open.params.terminal === "extra"), "the refused attach never reaches a backend");
+});
+
+test("a device past the in-flight rpc cap gets busy at once and the backend never sees it", async () => {
+  const hc = new FakeBackend("hc");
+  let started = 0;
+  hc.rpc = () => { started += 1; return new Promise<never>(() => {}); }; // every call waits forever
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "act");
+  for (let i = 0; i < MAX_RPC_IN_FLIGHT; i++) {
+    core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: `p${i}`, method: "terminal.list" });
+  }
+  core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: "over", method: "terminal.list" });
+  await until(() => device.sent.length === 1);
+  assert.deepEqual(rpcResultOf(device.sent, "over"), { hv: HV, kind: "rpc.result", id: "over", ok: false, error: { code: "busy", message: "too many requests in flight; retry", backend: "hc" } });
+  assert.equal(started, MAX_RPC_IN_FLIGHT);
+});
+
+test("a backend's raw error text stays in the log; the device gets backend_error and a generic message", async () => {
+  const hc = new FakeBackend("hc");
+  const logged: string[] = [];
+  const core = new HerdviewCore({ backends: [hc], ...FAST_PACE, statusMs: 60, log: (line) => logged.push(line) });
+  const device = new FakeDevice("d1", "act");
+  hc.rpcError = new Error("connect ENOENT C:\Users\someone\herdr.sock");
+  core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: "x1", method: "terminal.list" });
+  await until(() => device.sent.length === 1);
+  const result = rpcResultOf(device.sent, "x1");
+  assert.ok(!result.ok && result.error.code === "backend_error");
+  assert.ok(!JSON.stringify(device.sent).includes("C:\Users"), "no host path reaches the device");
+  assert.ok(logged.some((line) => line.includes("C:\Users")), "the detail is kept in the local log");
+});
+
+test("an attach that fails with a raw error ends with backend_error, not the raw message", async () => {
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "act");
+  hc.openAttachError = new Error("spawn C:\Users\someone\secret-token-env failed");
+  core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: "t9", cols: 80, rows: 24 });
+  await until(() => device.ofKind("attach.end").length === 1);
+  assert.deepEqual(device.ofKind("attach.end"), [{ hv: HV, kind: "attach.end", terminal: "t9", reason: "backend_error" }]);
+});
+
+test("a read device's terminal.list and terminal.get show each terminal's program, not its arguments", async () => {
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const reader = new FakeDevice("r1", "read");
+  const actor = new FakeDevice("a1", "act");
+  const terminal = { address: "t1", argv: ["claude", "--token=abc123"], cwd: "C:\work", foreground: { argv: ["node", "--secret=x"], cwd: "C:\work", name: "node", pid: 1 } };
+  hc.rpcResult = { terminals: [terminal], hidden_finished: 0, machines: [] };
+  core.handle(reader.channel, { hv: HV, kind: "rpc", backend: "hc", id: "l1", method: "terminal.list" });
+  await until(() => reader.sent.length === 1);
+  const listed = rpcResultOf(reader.sent, "l1") as { result: { terminals: Array<{ argv: string[]; foreground: { argv: string[] } }> } };
+  assert.deepEqual(listed.result.terminals[0]!.argv, ["claude"]);
+  assert.deepEqual(listed.result.terminals[0]!.foreground.argv, ["node"]);
+  assert.ok(!JSON.stringify(reader.sent).includes("abc123"), "the secret argument never reaches a read device");
+
+  hc.rpcResult = terminal;
+  core.handle(actor.channel, { hv: HV, kind: "rpc", backend: "hc", id: "g1", method: "terminal.get", params: { terminal: "t1" } });
+  await until(() => actor.sent.length === 1);
+  const got = rpcResultOf(actor.sent, "g1") as { result: { argv: string[] } };
+  assert.deepEqual(got.result.argv, ["claude", "--token=abc123"], "an act device sees the full argv");
+});
+
+test("a read device's rpc that targets another machine with `on` is act_required and never reaches a backend", async () => {
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "read");
+  core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: "o1", method: "terminal.list", params: { on: "remote-box" } });
+  await until(() => device.sent.length === 1);
+  assert.deepEqual(rpcResultOf(device.sent, "o1"), { hv: HV, kind: "rpc.result", id: "o1", ok: false, error: { code: "act_required", message: "terminal.list with a remote machine needs scope act", backend: "hc" } });
+  assert.equal(hc.rpcCalls.length, 0);
+});
+
+test("attach history is clamped to MAX_HISTORY_LINES before the backend sees it", async () => {
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "read");
+  core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: "t1", cols: 80, rows: 24, history: 50_000_000 });
+  await until(() => hc.attachOpens.length === 1);
+  assert.equal(hc.attachOpens[0]!.params.history, MAX_HISTORY_LINES);
 });
