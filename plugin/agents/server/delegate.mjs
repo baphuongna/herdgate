@@ -44,6 +44,10 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                               cached for the next restore), dirty ones stay with their patch saved
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
+  hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]
+                              Keep an open worker from auto-retire while you wait for the user;
+                              with no time it stands until unhold <id>
+  unhold <id>                  Release a hold; the quiet period then counts as before
   --on-error "<class>:<action>; …"   A retry policy for a request a provider error ends early;
                               also agents.json policies.default. class: rate_limit, usage_limit,
                               context_overflow, auth, billing, unknown or *; action: stop,
@@ -151,12 +155,12 @@ const indent = (text, pad = "   ") => String(text ?? "").split("\n").map(l => l.
 const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.paneId].filter(Boolean).join("/")}${w.spaceId && w.spaceId !== w.parent?.workspaceId ? ` Space ${w.spaceId}` : ""}`;
 const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
   + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
-  : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
+  : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "sibling_hold" ? " · a held sibling keeps the workflow" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
 function line(w) {
   const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
     ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
-  const request = w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
-    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
+  const request = (w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "");
   const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
   const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
@@ -235,6 +239,8 @@ const text = (command, result, args) => {
           : e.kind === "thinking" ? `thinking ${e.thinking ?? "unknown"}${e.source ? ` (${e.source})` : ""}`
           : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
           : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
+          : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
+          : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
           : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
           : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
@@ -243,6 +249,7 @@ const text = (command, result, args) => {
       return [head, ...rows].join("\n");
     }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
+    case "hold": case "unhold": return `${line(result.worker)}${result.changed ? "" : "\n(not held)"}`;
     case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
     case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
     case "gc": {
@@ -350,6 +357,8 @@ export async function delegate(command, args, env) {
     if (command === "interrupt") { only(1); return show(await control.run(command, target)); }
     if (command === "keys") { if (!target || !rest.length || rest.length > 16) throw new Error("Use keys <id> <key>... (up to 16 Herdr key names)"); return show(await control.run(command, target, rest)); }
     if (command === "close") { only(1); return show(await control.run(command, target, undefined, { yes: values.yes === true })); }
+    if (command === "hold") { if (!target || rest.length > 1 || (brief !== undefined && brief !== "manual" && brief !== "next-result" && brief !== "until") || (brief === "until" && !rest.length)) throw new Error("Use hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]"); return show(await control.run(command, target, undefined, { args: [brief, ...rest] })); }
+    if (command === "unhold") { only(1); return show(await control.run(command, target)); }
     if (command === "restore") { only(1); return show(await control.run(command, target)); }
     if (command === "model") {
       only(1);

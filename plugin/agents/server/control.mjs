@@ -12,7 +12,7 @@ import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mj
 import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
-import { dueNow, groupDue, RETRY_MS } from "./lifecycle.mjs";
+import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./lifecycle.mjs";
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
@@ -209,7 +209,8 @@ export function parseTime(text) {
 }
 
 function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel } = {}) {
-  const shown = { ...worker, sessionModel: sessionModel ?? null };
+  const { hold, ...rest } = worker;
+  const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null };
   if (!worker.request) return shown;
   const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, ...fields } = worker.request;
   const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
@@ -315,12 +316,16 @@ function observe(worker, snapshot, state) {
   else if (pane && !["starting", "launch_failed", "launch_uncertain"].includes(status)) status = "exited";
   else if (!pane && worker.terminalId && status !== "closed" && worker.cleanup !== "closed_empty_pane") status = "gone";
   const parentSession = parentSessionOf(snapshot, worker.parent);
+  const request = observeRequest(worker, status, agent, state);
+  // `hold … next-result` ends with the result it waited for; the quiet period then counts from it.
+  const released = worker.hold?.mode === "next-result" && Boolean(request?.result) && !worker.request?.result;
   const next = {
     ...worker, status,
     ...(pane ? { paneId: pane.pane_id, tabId: pane.tab_id, workspaceId: pane.workspace_id } : {}),
     ...(pane && pane.terminal_id !== worker.terminalId ? { terminalId: pane.terminal_id } : {}),
     ...(status !== worker.status || !worker.statusSince ? { statusSince: Date.now() } : {}),
-    request: observeRequest(worker, status, agent, state),
+    ...(released ? { hold: undefined, log: noted(worker, { at: Date.now(), kind: "unhold", reason: "result" }) } : {}),
+    request,
   };
   return { worker: next, pane, agent, parentSession };
 }
@@ -1015,6 +1020,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // keeps the pane: `skipped` is rechecked after a backoff, `stopped` is left
   // to a person. It is requested by the Pi inbox and every lifecycle pass.
   async function autoRetire(worker, save, { orphaned = false } = {}) {
+    const stale = holdState(worker);
+    if (stale?.expired) {
+      worker = { ...worker, hold: undefined, log: noted(worker, { at: Date.now(), kind: "unhold", reason: "expired" }) };
+      save(worker);
+    }
     const info = groupDue(worker, dbRows().map(row => row.worker), config().autoRetireMs, Date.now(), { orphaned });
     if (!dueNow(info, worker)) return { ok: false, changed: false };
     const hold = (reason, final, current = worker) => {
@@ -1270,6 +1280,29 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         if (!pane && !MODEL_CHANGEABLE.has(last)) throw new Error(`Only a worker that ended on a provider error can change model; this one ended with ${last ?? "no result"}. Close it, or start a new worker`);
         current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
         current.log = noted(current, { at: Date.now(), kind: "model", ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) });
+        save(current);
+        return { ok: true, changed: true, worker: shown() };
+      }
+      // A hold keeps the pane from an automatic retire while the parent waits
+      // for the user; it never blocks the parent's own close or retire.
+      if (command === "hold" || command === "unhold") {
+        if (!pane || !agent || STOPPED.has(current.status)) throw new Error("Only an open worker can be held: a closed one has no pane to keep");
+        if (command === "unhold") {
+          if (!current.hold) return { ok: true, changed: false, worker: shown() };
+          current.log = noted(current, { at: Date.now(), kind: "unhold", mode: current.hold.mode });
+          current.hold = undefined;
+          save(current);
+          return { ok: true, changed: true, worker: shown() };
+        }
+        const [word, ...time] = (options.args ?? []).filter(part => part !== undefined);
+        const at = Date.now();
+        let hold;
+        if (word === undefined || word === "manual") hold = { mode: "manual", at, by: "parent" };
+        else if (word === "next-result") hold = { mode: "next-result", at, by: "parent" };
+        else if (word === "until" && time.length) hold = { mode: "until", until: parseUntil(time.join(" "), at), at, by: "parent" };
+        else throw new Error('Use hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]');
+        current.log = noted(current, { at, kind: "hold", mode: hold.mode, ...(hold.until ? { until: hold.until } : {}) });
+        current.hold = hold;
         save(current);
         return { ok: true, changed: true, worker: shown() };
       }

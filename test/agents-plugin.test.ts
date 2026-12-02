@@ -30,7 +30,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean } }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -2538,6 +2538,66 @@ test("an accepted, idle and unfocused workflow is retired automatically as a gro
   assert.equal(revisited.rev, operated.rev, "a closed worker is not re-processed by sweeps");
   assert.equal(revisited.worker.request?.retirement, undefined);
   assert.equal(byId()[manual.id]!.request!.autoRetire, undefined);
+});
+
+test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: 18_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const refused = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  const held = () => (f.json(["agents", "status", worker.id], parent.ordinary, cli).workers as Worker[])[0]!;
+  const auto = () => activeRequest(held()).autoRetire;
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, worker, [{ type: "text", text: "ANSWER ONE" }]);
+  await acceptAll(f, parent, [worker]);
+  // The quiet period has long passed: only the hold stands between the worker and its automatic retire.
+  const past = () => {
+    const store = registry(f, t);
+    const row = store.get(worker.id);
+    const { autoRetire: _ignored, ...request } = row.worker.request!;
+    store.observe(row, { ...row.worker, request: { ...request, delivery: { ...request.delivery!, acceptedAt: Date.now() - 11 * 60_000 } } });
+    parent.wakeEvent(worker.paneId);
+  };
+  assert.equal((parent.agents(["hold", worker.id]) as { changed: boolean; worker: Worker }).worker.hold?.mode, "manual");
+  assert.deepEqual(auto(), { waiting: "hold" });
+  past();
+  assert.ok(!f.calls().some(c => c[1] === "close"), "a held worker is not retired");
+  assert.match(f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, / · held \(unhold <id> to release\)/);
+  // `until` takes a wait, a clock time (tomorrow when it already passed) or a date and time; anything else is refused.
+  const until = parent.agents(["hold", worker.id, "until", "+5m"]) as { changed: boolean; worker: Worker };
+  assert.equal(until.worker.hold?.mode, "until");
+  assert.ok(until.worker.hold!.until! - Date.now() > 4 * 60_000, "the deadline is five minutes away");
+  assert.match(until.worker.hold!.untilText!, /^\d\d\/\d\d \d\d:\d\d [+-]\d\d \(in 5m\)$/);
+  assert.match(f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, / · held until \d\d\/\d\d \d\d:\d\d [+-]\d\d \(in 5m\)/);
+  assert.match(refused(["hold", worker.id, "until", "yesterday"]), /hold until: not a time/);
+  assert.match(refused(["hold", worker.id, "until", "2026-11-01 10:00"]), /already past/);
+  assert.match(refused(["hold", worker.id, "until", "+9d"]), /more than a week/);
+  assert.match(refused(["hold", worker.id, "until"]), /Use hold <id>/);
+  assert.match(refused(["hold", worker.id, "forever"]), /Use hold <id>/);
+  assert.deepEqual(held().hold ? { mode: held().hold!.mode } : null, { mode: "until" }, "a refused time changes nothing");
+  // An expired deadline holds nothing.
+  const store = registry(f, t);
+  const row = store.get(worker.id);
+  store.observe(row, { ...row.worker, hold: { ...row.worker.hold!, until: Date.now() - 1 } });
+  assert.ok(auto()?.dueAt && auto()!.dueAt! <= Date.now(), "with the deadline gone only the ordinary rules remain: the overdue retire is due again");
+  assert.equal(held().hold?.expired, true, "the record still shows the spent hold until a sweep prunes it");
+  // `next-result` ends with the result it waited for; the quiet period then counts from that result.
+  assert.equal((parent.agents(["hold", worker.id, "next-result"]) as { worker: Worker }).worker.hold?.mode, "next-result");
+  assert.deepEqual(auto(), { waiting: "hold" });
+  parent.agents(["send", worker.id, "--brief-file", f.brief]);
+  assert.deepEqual(auto(), { waiting: "hold" }, "a request in flight under the hold");
+  appendExchange(f, worker, "ANSWER TWO");
+  await acceptAll(f, parent, [worker]);
+  assert.equal(held().hold, undefined, "the result released the hold");
+  assert.ok(auto()?.dueAt! > Date.now(), "a fresh quiet period counts from the new result");
+  const history = f.invoke(["agents", "history", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(history, /hold until \d\d-\d\d \d\d:\d\d:\d\d\n[\s\S]*hold next-result\n[\s\S]*unhold \(its result arrived\)/);
+  assert.equal((parent.agents(["unhold", worker.id]) as { changed: boolean }).changed, false, "nothing to release");
+  // A hold never blocks the parent's own close, and a closed worker has nothing to hold.
+  assert.equal((parent.agents(["hold", worker.id]) as { changed: boolean }).changed, true);
+  parent.agents(["close", worker.id, "--yes"]);
+  assert.equal(held().status, "closed");
+  assert.match(refused(["hold", worker.id]), /Only an open worker can be held/);
 });
 
 test("automatic retire waits for an unfocused, idle worker and never overrides --keep, a disabled setting or a newer request", { skip, timeout: 18_000 }, async t => {

@@ -377,6 +377,13 @@ Ngược lại, Pi cha tiếp tục cùng hội thoại ở terminal khác vẫn
 - Muốn giữ worker lâu hơn (ví dụ còn vòng phản biện), dùng `start ... --keep`.
   Đổi khoảng chờ hoặc tắt: `"autoRetireMinutes": 30` (hoặc `0`) trong
   `agents.json`; áp dụng cho phiên Pi cha mở tiếp theo.
+- Đang chờ người dùng quyết mà cần worker ở nguyên tới lúc đó: `hold <id>` giữ
+  pane khỏi auto-retire cho tới `unhold <id>`; `hold <id> until +90m` (hoặc
+  `HH:MM`, `YYYY-MM-DD HH:MM`, tối đa 7 ngày, giờ đã qua thì từ chối) giữ tới
+  hạn; `hold <id> next-result` giữ tới khi worker trả kết quả tiếp theo, rồi
+  khoảng chờ tính lại từ kết quả đó. `status`/`ls` hiện `· held until …`;
+  `history` ghi `hold`/`unhold`. Hold chỉ dừng auto-retire: `close`, `retire`
+  của cha vẫn chạy, và worker đã đóng thì không có gì để giữ.
 - Nếu không xác minh được an toàn, pane được giữ và `status` ghi lý do:
   `autoRetire.skipped` (pane đang focus, Pi đang làm việc, cha không còn trong
   terminal; kiểm lại sau 1 phút) hoặc `autoRetire.stopped` (Pi trong pane đã
