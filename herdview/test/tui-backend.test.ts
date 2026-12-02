@@ -124,11 +124,12 @@ test("eventOfLine reads the server's own shapes per field", () => {
 test("status is online over the socket, and says why when there is none", async () => {
   const { server, cleanup } = await withServer();
   try {
-    assert.deepEqual(await backendOn(server).status(), { online: true, detail: server.path });
+    // No socket path in an online answer: devices hear it on every hello (tui-robust.test.ts).
+    assert.deepEqual(await backendOn(server).status(), { online: true });
   } finally {
     await cleanup();
   }
-  assert.deepEqual(await new TuiBackend({ socketPath: null }).status(), { online: false, detail: "no socket found" });
+  assert.deepEqual(await new TuiBackend({ socketPath: null, log: () => {} }).status(), { online: false, detail: "Herdr TUI socket unavailable" });
 });
 
 test("rpc passes a method through, and an error answer keeps its code as AdapterError", async () => {

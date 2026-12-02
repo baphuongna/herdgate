@@ -351,3 +351,28 @@ test("GET /__operator/login is the sign-in page, not a dead end", { timeout: 600
   // The sign-in page needs no lease: the banner's button must work while it still can.
   assert.equal((await http("/__operator/login", { cookie: "__Host-herdview_operator=not-a-session" })).status, 200);
 });
+
+test("one client's failed logins do not lock the operator out: the budget is per client", { timeout: 6000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hv-operator-pace-"));
+  writeFileSync(join(dir, "index.html"), "<title>Private fixture</title>");
+  const operator = createOperator({ core: new HerdviewCore({ backends: [new FakeBackend("tui")] }), dist: dir, origin, password, expiresAt: Date.now() + 60_000 });
+  t.after(() => { operator.close(); rmSync(dir, { recursive: true, force: true }); });
+  operator.server.listen(0, "127.0.0.1");
+  await once(operator.server, "listening");
+  const url = `127.0.0.1:${(operator.server.address() as AddressInfo).port}`;
+  const login = (client: string, submitted: string) => new Promise<number>((resolve, reject) => {
+    const req = request(`http://${url}/__operator/login`, {
+      method: "POST",
+      headers: { ...forwarded, origin, "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": client },
+    }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode!));
+    });
+    req.on("error", reject);
+    req.end(new URLSearchParams({ password: submitted }).toString());
+  });
+  // The attacker spends its own burst (12) and is then paced; the operator, from another address, is not.
+  for (let i = 0; i < 12; i += 1) assert.equal(await login("198.51.100.9", "wrong-password"), 403);
+  assert.equal(await login("198.51.100.9", "wrong-password"), 429);
+  assert.equal(await login("203.0.113.7", password), 303);
+});

@@ -36,6 +36,24 @@ const METHODS = {
   ]),
 };
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
+/** Login attempts a client may make in a burst, refilled at this rate per second. */
+const LOGIN_RATE_PER_S = 0.25;
+const LOGIN_BURST = 12;
+/** Bounds the per-client budgets kept in memory; the least recently used client is dropped past this. */
+const MAX_LOGIN_CLIENTS = 1024;
+/**
+ * A ceiling over every client together. The per-client key trusts `cf-connecting-ip`, which a caller
+ * that reaches this port without the tunnel can rotate; this keeps password guessing bounded anyway.
+ */
+const LOGIN_GLOBAL_RATE_PER_S = 1;
+const LOGIN_GLOBAL_BURST = 30;
+
+/** The caller's address: Cloudflare's header when the tunnel sets it, else the socket's own. */
+function clientKey(req: IncomingMessage): string {
+  const forwarded = req.headers["cf-connecting-ip"];
+  if (typeof forwarded === "string" && forwarded.trim() !== "") return forwarded.trim();
+  return req.socket.remoteAddress ?? "unknown";
+}
 const HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herdview · Terminal</title><style>body{color-scheme:dark;background:#12100e;color:#f2ebdf;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100dvh}main{box-sizing:border-box;width:min(calc(100% - 32px),420px);padding:24px;background:#211e1a;border:1px solid #3e3830;border-radius:12px}h1{font-size:22px;margin:0}p{color:#c1b6a6}label{display:block;margin-bottom:6px}input,button{box-sizing:border-box;width:100%;border-radius:6px;padding:.65em;font:inherit}input{background:#12100e;border:1px solid #6b6258}button{margin-top:12px;background:#f0a830;color:#1b1407;border:0;font-weight:600}</style><main><h1>Herdview · Terminal</h1><p>Phiên điều khiển riêng. Lệnh chạy trên máy chủ đã kết nối.</p><form method="post" action="/__operator/login"><label for="pass">Mật khẩu điều khiển</label><input id="pass" name="password" type="text" required autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="96"><button type="submit">Mở Terminal</button></form></main></html>`;
 
 interface OperatorOptions {
@@ -54,7 +72,22 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
   const lifetime = expiresAt - Date.now();
   if (!Number.isFinite(lifetime) || lifetime <= 0 || lifetime > 2 * 60 * 60_000) throw new Error("Invalid operator lifetime");
   const expected = digest(password);
-  const pace = new Pacer(0.25, 12);
+  // One login budget per client: a shared one would let any caller lock out the real operator.
+  const paces = new Map<string, Pacer>();
+  const globalPace = new Pacer(LOGIN_GLOBAL_RATE_PER_S, LOGIN_GLOBAL_BURST);
+  const paceFor = (req: IncomingMessage): Pacer => {
+    const key = clientKey(req);
+    const known = paces.get(key);
+    if (known) {
+      paces.delete(key); // re-insert to mark it most recently used
+      paces.set(key, known);
+      return known;
+    }
+    if (paces.size >= MAX_LOGIN_CLIENTS) paces.delete(paces.keys().next().value!);
+    const pacer = new Pacer(LOGIN_RATE_PER_S, LOGIN_BURST);
+    paces.set(key, pacer);
+    return pacer;
+  };
   const sessions = new Set<string>();
   let stopped = false;
   const active = () => !stopped && Date.now() < expiresAt;
@@ -97,7 +130,7 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
         res.setHeader("set-cookie", setCookie("", 0));
       } else {
         if (req.headers["content-type"]?.split(";", 1)[0] !== "application/x-www-form-urlencoded") return end(403);
-        if (!pace.take()) return end(429, "Please try again shortly.");
+        if (!paceFor(req).take() || !globalPace.take()) return end(429, "Please try again shortly.");
         let size = 0;
         const body: Buffer[] = [];
         // Do not destroy the request before the 413 has gone out.

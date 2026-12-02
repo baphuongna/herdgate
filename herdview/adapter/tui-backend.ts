@@ -58,6 +58,17 @@ export interface TuiBackendOptions {
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
 export const PANE_SCOPED_EVENT_TYPES: ReadonlySet<string> = new Set(["pane.agent_status_changed", "pane.scroll_changed"]);
 
+/** What a device hears when the TUI socket is down; the socket path and raw errors go to the local log only. */
+const SOCKET_UNAVAILABLE = "Herdr TUI socket unavailable";
+/** Reconnect delay after `events_lost`: the base, doubled per consecutive loss, capped. */
+export const EVENTS_LOST_BASE_MS = 300;
+export const EVENTS_LOST_MAX_MS = 5_000;
+
+/** Delay before subscribing again after the `losses`-th consecutive `events_lost` (1-based). */
+export function eventsLostDelayMs(losses: number): number {
+  return Math.min(EVENTS_LOST_MAX_MS, EVENTS_LOST_BASE_MS * 2 ** Math.max(0, losses - 1));
+}
+
 /** What one device's subscription holds: the session-wide line, the per-pane lines, and a pending re-read of the panes. */
 type DeviceSubscription = { stops: Array<() => void>; paneStops: Array<() => void>; paneTimer: ReturnType<typeof setTimeout> | undefined; live: boolean };
 
@@ -75,6 +86,7 @@ export function paneIds(snapshot: unknown): string[] {
   return ids;
 }
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * One pushed line as an event: the server's own shapes are read per field, never predicted. A
@@ -139,15 +151,19 @@ export class TuiBackend implements BackendHandler {
   }
 
   async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }> {
-    if (this.#socketPath === null) return { online: false, detail: "no socket found" };
+    if (this.#socketPath === null) {
+      this.#log("tui: no Herdr server socket found");
+      return { online: false, detail: SOCKET_UNAVAILABLE };
+    }
     try {
       // The health probe is an RPC to the server like any other, so the tally counts it too.
       await this.#connect().request("ping", {}, 1500);
       this.#observe("ping");
-      return { online: true, detail: this.#socketPath, ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
+      return { online: true, ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
     } catch (error) {
       this.#observe("ping", true);
-      return { online: false, detail: error instanceof Error ? error.message : String(error) };
+      this.#log(`tui status ${this.#socketPath}: ${errorText(error)}`);
+      return { online: false, detail: SOCKET_UNAVAILABLE };
     }
   }
 
@@ -158,8 +174,10 @@ export class TuiBackend implements BackendHandler {
       return result;
     } catch (error) {
       this.#observe(method, true);
+      // The server's own answer is its contract; a connect error names this machine's paths, so it stays local.
       if (error instanceof RpcError) throw new AdapterError(error.code, error.message);
-      throw new AdapterError("socket", error instanceof Error ? error.message : String(error));
+      this.#log(`tui ${method}: ${errorText(error)}`);
+      throw new AdapterError("socket", SOCKET_UNAVAILABLE);
     }
   }
 
@@ -172,6 +190,7 @@ export class TuiBackend implements BackendHandler {
     this.#subs.set(device, sub);
     await new Promise<void>((resolve, reject) => {
       let attempt = 0;
+      let losses = 0; // consecutive `events_lost`; the reconnect delay grows with it
       let settled = false;
       const open = (): void => {
         if (!sub.live) return;
@@ -191,11 +210,13 @@ export class TuiBackend implements BackendHandler {
           (error) => {
             if (!sub.live) return;
             if (error.code === "events_lost") {
-              // the server's rule: the device's cache is stale; it takes a fresh snapshot
+              // the server's rule: the device's cache is stale; it takes a fresh snapshot. The
+              // subscribe again waits out a capped backoff: a server that keeps losing must not be hammered.
               notify({ type: "events_lost", data: { message: error.message } });
-              this.#log("tui events_lost, subscribing again");
+              losses += 1;
+              this.#log(`tui events_lost, subscribing again in ${eventsLostDelayMs(losses)} ms`);
               attempt = 0;
-              open();
+              setTimeout(open, eventsLostDelayMs(losses));
               return;
             }
             if (attempt >= 5) {
@@ -213,12 +234,15 @@ export class TuiBackend implements BackendHandler {
           },
           () => {
             attempt = 0;
+            losses = 0;
             if (!settled) {
               settled = true;
               resolve();
             }
           },
         );
+        // the previous line is dead by now; keep only the current one, so reconnects do not pile up
+        for (const previous of sub.stops.splice(0)) previous();
         sub.stops.push(stop);
       };
       open();

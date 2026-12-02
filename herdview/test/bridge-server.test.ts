@@ -144,7 +144,8 @@ test("a hello sent on time may wait for bounded status; health shares that in-fl
   assert.deepEqual(await reply, { ...hello, backends: [{ backend: "hc", online: true }] });
   const res = await health;
   assert.equal(res.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await res.json(), { ok: true, hv: 1, kind: "hello", scope: "act", backends: [{ backend: "hc", online: true }], limits: LIMITS, attachStreamIds: true, attachReady: true });
+  // The probe is unauthenticated: names and online flags only, no detail or limits (bridge.ts healthOf).
+  assert.deepEqual(await res.json(), { ok: true, backends: [{ name: "hc", online: true }] });
   assert.equal(checks, 1);
 });
 
@@ -236,7 +237,7 @@ test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral 
       res.on("error", reject);
     }).on("error", reject);
   });
-  assert.deepEqual(JSON.parse(health), { ok: true, hv: 1, kind: "hello", scope: "act", backends: [], limits: LIMITS, attachStreamIds: true, attachReady: true });
+  assert.deepEqual(JSON.parse(health), { ok: true, backends: [] });
   child.kill("SIGTERM");
   assert.deepEqual(await exited, [0, null]);
 });
