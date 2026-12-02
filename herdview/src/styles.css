@@ -4,6 +4,94 @@
 @import "tailwindcss" source(none);
 @source "./";
 
+.hv-palette.ui-dlgc {
+  --ui-dlgc-surface: var(--aui-surface);
+  --ui-dlgc-scrim: var(--aui-scrim);
+  z-index: var(--hv-z-modal);
+}
+.hv-palette .ui-dlgc__title { font-size: var(--hv-text-lg); }
+.hv-palette-list {
+  max-block-size: calc(100dvh - 4 * var(--hv-frame));
+  margin-block-start: var(--hv-space-xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hv-palette-group-label,
+.hv-palette-empty {
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  color: var(--aui-muted);
+  font-size: var(--hv-text-micro);
+}
+.hv-palette-group-label { font-weight: 500; }
+.hv-palette-option {
+  --hv-palette-row-size: var(--hv-row);
+  --hv-palette-hit-size: var(--hv-row);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--hv-palette-hit-size);
+  padding: 0 var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+  cursor: pointer;
+  text-align: start;
+  font-size: var(--hv-text-sm);
+}
+.hv-palette-option:hover,
+.hv-palette-option[aria-selected="true"] { background: var(--aui-subtle); }
+.hv-palette-option[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--aui-border-strong); }
+.hv-palette-option[aria-current="true"] { color: var(--aui-primary); }
+.hv-palette-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--hv-space-xs);
+  block-size: var(--hv-palette-row-size);
+}
+.hv-palette-icon,
+.hv-palette-context { color: var(--aui-muted); }
+.hv-palette-waiting { color: var(--aui-warning); }
+.hv-palette-copy {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hv-palette-badge {
+  padding-inline: var(--hv-space-2xs);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  color: var(--aui-muted);
+  font-size: var(--hv-text-micro);
+}
+.hv-palette-menu { display: block; }
+.hv-palette-menu-trigger {
+  min-block-size: var(--hv-row);
+  padding-inline: var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-palette-menu-panel.ui-dmc__panel { --ui-dmc-surface: var(--aui-surface); }
+.hv-palette-menu-panel .ui-dmc__item { min-block-size: var(--hv-row); }
+.hv-palette[data-compact] .hv-palette-option {
+  --hv-palette-row-size: var(--hv-row-touch);
+  --hv-palette-hit-size: var(--hv-frame);
+}
+.hv-palette[data-compact] .ui-dlgc__close {
+  min-inline-size: var(--hv-frame);
+  min-block-size: var(--hv-frame);
+}
+.hv-palette[data-compact] .hv-palette-field .ui-tfc__box { block-size: var(--hv-frame); }
+@media (pointer: coarse) {
+  .hv-palette .hv-palette-option {
+    --hv-palette-row-size: var(--hv-row-touch);
+    --hv-palette-hit-size: var(--hv-frame);
+  }
+  .hv-palette .ui-dlgc__close { min-inline-size: var(--hv-frame); min-block-size: var(--hv-frame); }
+  .hv-palette .hv-palette-field .ui-tfc__box { block-size: var(--hv-frame); }
+  .hv-palette-menu-trigger,
+  .hv-palette-menu-panel .ui-dmc__item { min-block-size: var(--hv-frame); }
+}
+
 /*
  * The catalog's `--aui-*` tokens are optional global overrides: every item carries its own fallback
  * and nothing else defines them. Herdgate's palette (warm amber-phosphor terminal accent + semantic
@@ -19,7 +107,10 @@
   --aui-page: #110f0d;
   --aui-surface: #1e1b17;
   --aui-subtle: color-mix(in srgb, #f5efe6 7%, transparent);
-  --aui-overlay: rgb(8 6 4 / 0.65);
+  /* P0-2 (r2-A): `--aui-overlay` is the catalogs' name for an *elevated surface* — the vendored
+   * dropdown-menu, popover, hover-card, context-menu and dialog panels all read it — so it must be
+   * opaque. The translucent modal tint belongs to `--aui-scrim`, not this token. */
+  --aui-overlay: var(--aui-surface);
   --aui-border: #2c2722;
   --aui-border-strong: #3f3830;
 
@@ -113,11 +204,34 @@
   /* stacking: tooltips, always topmost — reads: tooltip layer (§3.3) */
   --hv-z-tooltip: 600;
 
-  /* the two colours §3.5 adds; declared here (dark), consumed by a later slice, not this one */
+  /* the two colours §3.5 adds; the scrim is now read by every modal backdrop (r2-A) */
   /* text on a `--aui-*-soft` fill — reads: soft signal chips (§3.5; 4.22:1 before) */
   --aui-signal-on: oklch(89% 0.13 82);
-  /* modal backdrop — reads: overlay backdrops (§3.5; replaces fixed --aui-overlay 0.65 later) */
+  /* modal backdrop — reads: overlay backdrops (§3.5): the dialog layer and the s7 sheet */
   --aui-scrim: oklch(10% 0.01 250 / 0.6);
+}
+
+/* P0-2 (r2-A): a modal's dimming layer is the theme's scrim, not the vendor default
+ * (0.16 light / 0.5 dark), which left the page behind a dialog brighter than the sheet beside
+ * it. The floating *surface* above the scrim is opaque through `--aui-overlay`. */
+dialog.ui-dlgc {
+  --ui-dlgc-scrim: var(--aui-scrim);
+}
+
+/* Tooltip has its own token, unlike the other Confluence floating surfaces. */
+:root .ui-tipc {
+  --ui-tipc-bg: var(--aui-overlay);
+  --ui-tipc-ink: var(--aui-ink);
+  --ui-tipc-muted: var(--aui-muted);
+}
+
+/* Hide the scrollbar, but leave a fade and let a sideways drag start on a key. */
+.hv-keybar .hv-keybar__row {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to left, transparent, black var(--hv-space-md));
+
+  &::-webkit-scrollbar { display: none; }
+  & > .hv-key { touch-action: pan-x; }
 }
 
 /*
@@ -171,8 +285,10 @@ body {
   bottom: 0.75rem;
 }
 
-.xterm .xterm-viewport,
-.hv-term-scroll {
+/* Firefox paints its default (light) scrollbar on every overflowing box — the palette list, the
+   Explorer tree, menus, sheets. Theme them all, thin and quiet; a component that hides its
+   scrollbar (keybar, mirror, tab strip) says so later with a class selector. */
+* {
   scrollbar-width: thin;
   scrollbar-color: var(--aui-border-strong) transparent;
 }

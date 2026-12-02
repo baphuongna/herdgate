@@ -10,6 +10,8 @@ import {
   type HcMachineView,
 } from "@/lib/client/s6-machines-rpc";
 import { session } from "@/lib/client/session";
+import { useT } from "@/lib/i18n";
+import { Parts } from "@/components/machines/ConnectionLine";
 
 /** Which machine dialog is open; `null` closes it. The remove mode asks again before it writes. */
 export type MachineDialogRequest =
@@ -39,6 +41,7 @@ export function MachineDialog({ request, onClose, onDone }: {
   onDone: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(blank);
+  const { t } = useT();
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -63,9 +66,9 @@ export function MachineDialog({ request, onClose, onDone }: {
     const target = draft.target.trim();
     const via = draft.via.trim();
     const name = draft.name.trim();
-    if (!target && !via) return void setError("Say how ssh reaches it: a target like user@host[:port], or a via command.");
-    if (via && !name && !target) return void setError("A via command needs a name for the machine.");
-    if (!session.canAct) return void setError("Adding a machine needs an interactive host connection (act scope).");
+    if (!target && !via) return void setError(t("machines.needTarget"));
+    if (via && !name && !target) return void setError(t("machines.viaNeedsName"));
+    if (!session.canAct) return void setError(t("machines.addNeedsAct"));
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -84,9 +87,9 @@ export function MachineDialog({ request, onClose, onDone }: {
   const submitRename = async () => {
     if (inFlight.current || !request || request.mode !== "rename") return;
     const name = newName.trim();
-    if (!name) return void setError("Give it a new name.");
+    if (!name) return void setError(t("machines.giveName"));
     if (name === request.machine.name) return void onClose();
-    if (!session.canAct) return void setError("Renaming needs an interactive host connection (act scope).");
+    if (!session.canAct) return void setError(t("machines.renameNeedsAct"));
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -104,7 +107,7 @@ export function MachineDialog({ request, onClose, onDone }: {
 
   const submitRemove = async () => {
     if (inFlight.current || !request || request.mode !== "remove") return;
-    if (!session.canAct) return void setError("Removing needs an interactive host connection (act scope).");
+    if (!session.canAct) return void setError(t("machines.removeNeedsAct"));
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -120,8 +123,8 @@ export function MachineDialog({ request, onClose, onDone }: {
     }
   };
 
-  const title = request?.mode === "rename" ? `Rename ${request.machine.name}`
-    : request?.mode === "remove" ? `Remove ${request.machine.name}` : "Add SSH machine";
+  const title = request?.mode === "rename" ? t("machines.renameTitle", { name: request.machine.name })
+    : request?.mode === "remove" ? t("machines.removeTitle", { name: request.machine.name }) : t("machines.addSsh");
 
   return (
     <Dialog
@@ -133,18 +136,18 @@ export function MachineDialog({ request, onClose, onDone }: {
       aria-busy={busy || undefined}
       closeButton={!busy}
       closeOnBackdrop={!busy}
-      description={request?.mode === "remove" ? "Its terminals keep running there; only this core stops knowing it." : undefined}
+      description={request?.mode === "remove" ? t("machines.removeDesc") : undefined}
       footer={
         added ? (
           <div className="flex justify-end gap-2">
-            <Button variant="primary" size="sm" data-testid="s6c-confirm-identity" onClick={onClose}>Confirm</Button>
+            <Button variant="primary" size="sm" data-testid="s6c-confirm-identity" onClick={onClose}>{t("machines.confirmIdentity")}</Button>
           </div>
         ) : (
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>Cancel</Button>
-            {request?.mode === "add" && <Button variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void submitAdd()}>Add machine</Button>}
-            {request?.mode === "rename" && <Button variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void submitRename()}>Rename machine</Button>}
-            {request?.mode === "remove" && <Button variant="destructive" size="sm" loading={busy} disabled={busy} data-testid="s6c-remove-confirm" onClick={() => void submitRemove()}>Remove machine</Button>}
+            <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>{t("common.cancel")}</Button>
+            {request?.mode === "add" && <Button variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void submitAdd()}>{t("machines.addMachine")}</Button>}
+            {request?.mode === "rename" && <Button variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void submitRename()}>{t("machines.renameMachine")}</Button>}
+            {request?.mode === "remove" && <Button variant="destructive" size="sm" loading={busy} disabled={busy} data-testid="s6c-remove-confirm" onClick={() => void submitRemove()}>{t("machines.removeMachine")}</Button>}
           </div>
         )
       }
@@ -152,40 +155,41 @@ export function MachineDialog({ request, onClose, onDone }: {
       <div className="flex flex-col gap-3 text-sm">
         {added ? (
           <>
-            <p className="m-0">hc added the machine. It reports:</p>
+            <p className="m-0">{t("machines.addedNote")}</p>
             <div className="hv-s6c-identity" data-testid="s6c-identity">
-              {added.state && <p className="hv-s6c-note">{machineStateWord(added.state)} · {targetLine(added)}</p>}
-              <p className="hv-s6c-identity-facts">{identityFacts(added).join(" · ")}</p>
+              {added.state && <p className="hv-s6c-note"><Parts text={`${machineStateWord(added.state)} · ${targetLine(added)}`} /></p>}
+              {/* §9.2: facts join with hairlines, never a printed "·" (D07/G63). */}
+              <p className="hv-s6c-identity-facts"><Parts text={identityFacts(added).join(" · ")} /></p>
               <p className="hv-s6c-identity-note">{NO_FINGERPRINT_NOTE}</p>
             </div>
-            {added.temporary && <p className="hv-s6c-note">Marked temporary: a short-lived sandbox, shown apart from machines that stay.</p>}
+            {added.temporary && <p className="hv-s6c-note">{t("machines.temporaryNote")}</p>}
           </>
         ) : request?.mode === "add" ? (
           <>
-            <TextField label="Name" optional placeholder="Default: the target's host" value={draft.name} disabled={busy}
+            <TextField label={t("machines.field.name")} optional placeholder={t("machines.namePlaceholder")} value={draft.name} disabled={busy}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-            <TextField label="Target" placeholder="user@host[:port] or an ~/.ssh/config Host" value={draft.target} disabled={busy}
+            <TextField label={t("machines.field.target")} placeholder={t("machines.targetPlaceholder")} value={draft.target} disabled={busy}
               onChange={(event) => setDraft({ ...draft, target: event.target.value })} />
-            <TextField label="hc session there" optional placeholder="Default: that core's own default" value={draft.session} disabled={busy}
+            <TextField label={t("machines.field.session")} optional placeholder={t("machines.sessionPlaceholder")} value={draft.session} disabled={busy}
               onChange={(event) => setDraft({ ...draft, session: event.target.value })} />
-            <TextField label="Via command" optional placeholder="Instead of ssh, e.g. ssh -p 2222 -i key user@ip" value={draft.via} disabled={busy}
+            <TextField label={t("machines.field.via")} optional placeholder={t("machines.viaPlaceholder")} value={draft.via} disabled={busy}
               onChange={(event) => setDraft({ ...draft, via: event.target.value })} />
             <label className="flex items-start gap-2 text-xs">
               <input type="checkbox" checked={draft.temporary} disabled={busy} onChange={(event) => setDraft({ ...draft, temporary: event.target.checked })} />
-              Temporary — a short-lived sandbox for a task, shown apart from machines that stay. hc treats it like any other; remove it with this dialog.
+              {t("machines.temporaryCheckbox")}
             </label>
             <p className="hv-s6c-identity-note">{NO_FINGERPRINT_NOTE}</p>
           </>
         ) : request?.mode === "rename" ? (
           <>
-            <TextField label="New name" value={newName} disabled={busy} placeholder={request.machine.name}
+            <TextField label={t("machines.field.newName")} value={newName} disabled={busy} placeholder={request.machine.name}
               onChange={(event) => setNewName(event.target.value)} />
-            <p className="hv-s6c-note">Only this core's name for it changes. Addresses with the old name stop working.</p>
+            <p className="hv-s6c-note">{t("machines.renameNote")}</p>
           </>
         ) : request?.mode === "remove" ? (
           <>
-            <p className="m-0">Forget {request.machine.name} ({targetLine(request.machine)}, hc {request.machine.version}, host {request.machine.host})?</p>
-            <p className="hv-s6c-note">This runs only on an act connection, and only from this second button — the dialog is the second ask.</p>
+            <p className="m-0">{t("machines.forgetAsk", { name: request.machine.name, target: targetLine(request.machine), version: request.machine.version, host: request.machine.host })}</p>
+            <p className="hv-s6c-note">{t("machines.removeNote")}</p>
           </>
         ) : null}
         {error && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{error}</p>}

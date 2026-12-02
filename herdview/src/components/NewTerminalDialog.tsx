@@ -11,27 +11,29 @@ import { NewSessionDialog } from "@/components/chat/NewSession";
 import { folderChoices, PREFS, pushRecent, readList, writeList } from "@/components/workbench/s5Prefs";
 import { DEFAULT_BACKEND_KEY, readDefaultBackend, type DefaultBackend } from "@/lib/client/machines";
 import { getPref } from "@/lib/client/prefs";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { session, useSession } from "@/lib/client/session";
 import "@/styles/s5.css";
 
-const LABEL: Record<CreationTarget, string> = {
-  hc: "herdr-core terminal",
-  "tui-tab": "Herdr TUI tab",
-  "tui-ws": "Herdr TUI workspace",
-  "tui-worktree": "Herdr worktree",
+type CreateKind = CreationTarget | "tui-pane";
+const LABEL: Record<CreateKind, MessageKey> = {
+  "tui-pane": "create.target.tuiPane",
+  hc: "create.target.hc",
+  "tui-tab": "create.target.tuiTab",
+  "tui-ws": "create.target.tuiWs",
+  "tui-worktree": "create.target.tuiWorktree",
 };
 /**
  * E13: the runtime the New terminal dialog starts on. `s6.defaultBackend` only *orders* the choices,
  * it never invents one: a backend the host is not reporting online is still not offered.
  */
-function defaultFor(targets: CreationTarget[], preferred: DefaultBackend | null): CreationTarget | undefined {
+function defaultFor(targets: CreateKind[], preferred: DefaultBackend | null): CreateKind | undefined {
   if (!preferred) return targets[0];
-  const wanted: CreationTarget[] = preferred === "hc" ? ["hc"] : ["tui-tab", "tui-ws"];
+  const wanted: CreateKind[] = preferred === "hc" ? ["hc"] : ["tui-pane", "tui-tab", "tui-ws"];
   return wanted.find((target) => targets.includes(target)) ?? targets[0];
 }
 const selectClass = "mt-1 block min-h-10 w-full rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) px-2 text-sm focus-visible:outline-2 focus-visible:outline-(--aui-focus)";
-const blank = { kind: null as CreationTarget | null, name: "", cwd: "", command: "", machine: "", workspaceId: "", branch: "", base: "", path: "" };
+const blank = { kind: null as CreateKind | null, name: "", cwd: "", command: "", machine: "", workspaceId: "", branch: "", base: "", path: "", direction: "right" as "right" | "down" };
 
 export type ExplorerCreation = { kind: "tui-ws" } | { kind: "tui-tab"; workspaceId: string };
 
@@ -45,22 +47,26 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
   const { t } = useT();
   const state = useSession();
   const [openedWith] = useState(() => session.state.hello);
-  const { hello, status, machines, workspaces, terminals, metaByKey } = state;
+  const [anchor, setAnchor] = useState<{ key: string; hello: typeof openedWith } | null>(null);
+  const { hello, status, machines, workspaces, terminals, metaByKey, selected } = state;
   const [draft, setDraft] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [wizard, setWizard] = useState(false);
   const inFlight = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  const typeSelect = useRef<HTMLSelectElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const baseTargets = creationTargets(state, workspaces.length);
-  // C17: creating a worktree needs `worktree.create`; the tab list only offers it when it is answerable.
-  const targets = useMemo<CreationTarget[]>(
-    () => (opAvailable(state, "worktree.create", session.canAct, "tui") === "ok" ? [...baseTargets, "tui-worktree"] : baseTargets),
-    [baseTargets, state],
-  );
-  // E13: the preferred backend only orders the choices above; it never adds one.
+  // After the form opens, a selection or host change cannot retarget the split.
+  const paneKey = draft.kind ? anchor?.key : selected;
+  const pane = terminals.find((item) => item.key === paneKey && item.backend === "tui");
+  const canSplit = !parent && !!pane && (!anchor || anchor.hello === hello) && state.inventory.tui === "current"
+    && opAvailable(state, "pane.split", session.canAct, "tui") === "ok";
+  const targets: CreateKind[] = creationTargets(state, workspaces.length);
+  if (canSplit) targets.push("tui-pane");
+  if (opAvailable(state, "worktree.create", session.canAct, "tui") === "ok") targets.push("tui-worktree");
+  // §8.9: prefer a new pane in the selected Herdr tab. Otherwise honour the saved runtime.
   const preferred = readDefaultBackend(getPref<string>(DEFAULT_BACKEND_KEY, ""));
-  const defaultTarget = defaultFor(targets, preferred);
+  const defaultTarget = canSplit ? "tui-pane" : defaultFor(targets, preferred);
   const kind = parent?.kind ?? draft.kind ?? defaultTarget;
   const canAct = session.canAct;
   const defaultWorkspace = (workspaces.find((ws) => ws.focused) ?? workspaces[0])?.id ?? "";
@@ -69,13 +75,14 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
   const machine = draft.machine;
   const missingWorkspace = (kind === "tui-tab" || kind === "tui-worktree") && !workspaces.some((ws) => ws.id === workspaceId);
   const missingMachine = kind === "hc" && !!machine && !machines.some((m) => m.id === machine);
-  const unavailable = status !== "online" ? "Connect to a host before creating a terminal."
-    : hello?.scope === "read" ? "This host connection is read only. Interactive access is required to create a terminal."
-    : !kind ? "No backend on this host is available for creation."
-    : missingWorkspace ? "The selected workspace is no longer available. Choose another workspace or creation target."
-    : missingMachine ? "The selected machine is no longer available. Choose another machine."
-    : !targets.includes(kind) ? "The selected creation target is no longer available."
-    : !canAct ? "Creation is unavailable until the backend snapshot is current."
+  const unavailable = status !== "online" ? t("create.offline")
+    : hello?.scope === "read" ? t("create.readOnly")
+    : !kind ? t("create.noBackend")
+    : kind === "tui-pane" && !canSplit ? t("create.paneGone")
+    : missingWorkspace ? t("create.workspaceGone")
+    : missingMachine ? t("create.machineGone")
+    : !targets.includes(kind) ? t("create.targetGone")
+    : !canAct ? t("create.needsCurrent")
     : parent && (state.inventory.tui !== "current" || hello !== openedWith) ? t("explorer.creationStale")
     : null;
   const shownTargets = kind && !targets.includes(kind) ? [kind, ...targets] : targets;
@@ -86,10 +93,12 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
     if (!open) {
       setDraft(blank);
       setError(null);
-    } else if (defaultTarget) {
-      setDraft((previous) => previous.kind ? previous : { ...blank, kind: defaultTarget, workspaceId: defaultWorkspace });
+      setAnchor(null);
+    } else if (!draft.kind && defaultTarget) {
+      setAnchor(!parent && canSplit && pane ? { key: pane.key, hello } : null);
+      setDraft({ ...blank, kind: defaultTarget, workspaceId: defaultWorkspace });
     }
-  }, [open, defaultTarget, defaultWorkspace]);
+  }, [open, draft.kind, defaultTarget, defaultWorkspace, parent, canSplit, pane, hello]);
 
   const dismiss = () => { if (!inFlight.current) onOpenChange(false); };
   const useFolder = (path: string) => {
@@ -104,15 +113,20 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
       return;
     }
     if (!session.canAct || !targets.includes(kind)) {
-      setError("The selected backend is no longer available for creation.");
+      setError(t("create.backendGone"));
       return;
     }
     if ((kind === "tui-tab" || kind === "tui-worktree") && (!workspaceId || !live.workspaces.some((ws) => ws.id === workspaceId))) {
-      setError("The selected workspace is no longer available.");
+      setError(t("create.workspaceGoneShort"));
+      return;
+    }
+    const splitPane = anchor && anchor.hello === live.hello && live.inventory.tui === "current" ? session.terminal(anchor.key) : null;
+    if (kind === "tui-pane" && (!splitPane || splitPane.backend !== "tui")) {
+      setError(t("create.paneGone"));
       return;
     }
     if (kind === "hc" && machine && !live.machines.some((m) => m.id === machine)) {
-      setError("The selected machine is no longer available.");
+      setError(t("create.machineGone"));
       return;
     }
     inFlight.current = true;
@@ -121,6 +135,8 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
     try {
       if (kind === "hc") {
         await session.createHcTerminal({ name: draft.name, cwd: draft.cwd, line: draft.command, on: machine || undefined });
+      } else if (kind === "tui-pane" && splitPane) {
+        await session.splitTuiPane(splitPane, draft.direction);
       } else if (kind === "tui-tab" && workspaceId) {
         await session.createTuiTab(workspaceId, draft.name || "shell", draft.cwd || undefined);
       } else if (kind === "tui-ws") {
@@ -132,7 +148,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
       onCreated?.();
       onOpenChange(false);
     } catch (err) {
-      setError(`Could not create: ${err instanceof Error ? err.message : String(err)}`);
+      setError(t("create.errorTpl", { error: err instanceof Error ? err.message : String(err) }));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -145,20 +161,22 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
     <Dialog
       open={open}
       onOpenChange={(next) => { if (!next) dismiss(); }}
-      title={parent?.kind === "tui-ws" ? t("explorer.newSpace") : parent ? t("explorer.tabIn", { space: workspaceLabel }) : "New terminal or workspace"}
+      title={parent?.kind === "tui-ws" ? t("explorer.newSpace") : parent ? t("explorer.tabIn", { space: workspaceLabel }) : t("create.title")}
       size="sm"
-      initialFocus={parent ? nameInput : undefined}
+      initialFocus={!parent && shownTargets.length > 1 ? typeSelect : withFolder ? nameInput : undefined}
+      closeLabel={t("common.close")}
       className={parent ? "hv-workbench-dialog hv-explorer-create" : "hv-workbench-dialog"}
+      description={t("create.desc")}
       aria-busy={busy || undefined}
       closeButton={!busy}
       closeOnBackdrop={!busy}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>Cancel</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>{t("common.cancel")}</Button>
           {/* S7b (F26): the agent wizard, beside the plain shell creation it builds on. */}
-          {!parent && <Button variant="secondary" size="sm" disabled={busy} onClick={() => { dismiss(); setWizard(true); }}>Agent…</Button>}
+          {!parent && <Button variant="secondary" size="sm" disabled={busy} onClick={() => { dismiss(); setWizard(true); }}>{t("create.agent")}</Button>}
           <Button variant="primary" size="sm" loading={busy} disabled={busy || unavailable !== null} icon={<Plus size={14} />} onClick={() => void submit()}>
-            {busy ? "Creating…" : "Create"}
+            {busy ? t("common.creating") : t("common.create")}
           </Button>
         </div>
       }
@@ -166,57 +184,67 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
       <div className="flex flex-col gap-3 text-sm">
         {!parent && shownTargets.length > 1 && (
           <label className="font-medium">
-            Create a
-            <select className={selectClass} value={kind} disabled={busy || !canAct} onChange={(event) => {
+            {t("create.createA")}
+            <select ref={typeSelect} className={selectClass} value={kind} disabled={busy || !canAct} onChange={(event) => {
               const value = targets.find((item) => item === event.target.value);
               if (value) setDraft({ ...blank, kind: value, workspaceId: defaultWorkspace });
               setError(null);
             }}>
-              {shownTargets.map((item) => <option key={item} value={item} disabled={!targets.includes(item)}>{LABEL[item]}</option>)}
+              {shownTargets.map((item) => <option key={item} value={item} disabled={!targets.includes(item)}>{t(LABEL[item])}</option>)}
             </select>
           </label>
         )}
-        {!parent && shownTargets.length === 1 && kind && <p className="font-medium">{LABEL[kind]}</p>}
+        {!parent && shownTargets.length === 1 && kind && <p className="font-medium">{t(LABEL[kind])}</p>}
         {kind === "tui-ws" && <p className="text-xs text-(--aui-muted)">{t("explorer.spaceStartsShell")}</p>}
+        {kind === "tui-pane" && (
+          <label className="font-medium">
+            {t("create.splitDirection")}
+            <select className={selectClass} value={draft.direction} disabled={busy || !canAct}
+              onChange={(event) => setDraft({ ...draft, direction: event.target.value === "down" ? "down" : "right" })}>
+              <option value="right">{t("explorer.splitRight")}</option>
+              <option value="down">{t("explorer.splitDown")}</option>
+            </select>
+          </label>
+        )}
         {!parent && (kind === "tui-tab" || kind === "tui-worktree") && (
           <label className="font-medium">
-            Workspace
+            {t("create.workspace")}
             <select className={selectClass} disabled={busy || !canAct} value={workspaceId} onChange={(event) => setDraft({ ...draft, workspaceId: event.target.value })}>
-              {missingWorkspace && <option value={workspaceId} disabled>Unavailable workspace</option>}
+              {missingWorkspace && <option value={workspaceId} disabled>{t("create.workspaceMissing")}</option>}
               {workspaces.map((ws) => <option key={ws.id} value={ws.id}>{ws.label}</option>)}
             </select>
           </label>
         )}
         {kind === "tui-worktree" && (
           <>
-            <TextField label="Branch" optional placeholder="Leave empty to reuse the current branch" value={draft.branch} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, branch: event.target.value })} />
-            <TextField label="Base revision" optional placeholder="HEAD" value={draft.base} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, base: event.target.value })} />
-            <TextField label="Checkout path" optional placeholder="Herdr suggests a path under its worktree root" value={draft.path} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, path: event.target.value })} />
-            <p className="text-xs text-(--aui-muted)">Runs <code>git worktree add</code> on the Herdr host. The operator endpoint does not allow this.</p>
+            <TextField label={t("create.branch")} optional placeholder={t("create.branchHint")} value={draft.branch} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, branch: event.target.value })} />
+            <TextField label={t("create.base")} optional placeholder="HEAD" value={draft.base} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, base: event.target.value })} />
+            <TextField label={t("create.checkoutPath")} optional placeholder={t("create.checkoutHint")} value={draft.path} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, path: event.target.value })} />
+            <p className="text-xs text-(--aui-muted)">{t("create.worktreeHint")}</p>
           </>
         )}
         {withFolder && (
           <>
-            <TextField ref={nameInput} label={kind === "hc" ? "Label" : kind === "tui-ws" ? t("explorer.spaceName") : "Tab label"} optional value={draft.name} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+            <TextField ref={nameInput} label={kind === "hc" ? t("create.label") : kind === "tui-ws" ? t("explorer.spaceName") : t("create.tabLabel")} optional value={draft.name} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
             {kind === "hc" && (machines.length > 0 || missingMachine) && (
               <label className="font-medium">
-                Machine
+                {t("create.machine")}
                 <select className={selectClass} disabled={busy || !canAct} value={draft.machine} onChange={(event) => setDraft({ ...draft, machine: event.target.value })}>
-                  {missingMachine && <option value={draft.machine} disabled>Unavailable machine</option>}
-                  <option value="">Local host (default)</option>
+                  {missingMachine && <option value={draft.machine} disabled>{t("create.machineMissing")}</option>}
+                  <option value="">{t("create.localhostDefault")}</option>
                   {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </label>
             )}
-            <TextField label="Working directory" optional value={draft.cwd} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, cwd: event.target.value })} />
+            <TextField label={t("create.workingDir")} optional value={draft.cwd} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, cwd: event.target.value })} />
             {kind === "hc" && (
-              <TextField label="Initial command" optional placeholder="Leave empty for an interactive shell" value={draft.command} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, command: event.target.value })} />
+              <TextField label={t("create.initialCommand")} optional placeholder={t("create.initialCommandHint")} value={draft.command} disabled={busy || !canAct} onChange={(event) => setDraft({ ...draft, command: event.target.value })} />
             )}
           </>
         )}
         {withFolder && folders.length > 0 && (
           <div className="flex flex-col gap-1" data-testid="s5-recent-folders">
-            <span className="text-xs font-medium text-(--aui-muted)">Recent folders</span>
+            <span className="text-xs font-medium text-(--aui-muted)">{t("create.recentFolders")}</span>
             <div className="hv-s5-chips flex flex-wrap gap-1">
               {folders.map((path: string) => (
                 <button
@@ -225,7 +253,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
                   className="inline-flex max-w-full items-center gap-1 rounded-(--aui-radius-sm) border border-(--aui-border) px-1.5 py-0.5 text-[11px] hover:border-(--aui-primary)"
                   disabled={busy || !canAct}
                   title={path}
-                  aria-label={`Use folder ${path}`}
+                  aria-label={t("create.useFolderAria", { folder: path.split(/[\\/]/).filter(Boolean).at(-1) ?? path })}
                   onClick={() => useFolder(path)}
                 >
                   <FolderOpen className="size-3 shrink-0" aria-hidden="true" />
@@ -235,7 +263,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
             </div>
             <p className="m-0 text-[11px] text-(--aui-muted)">
               <Folder className="mr-1 inline size-3" aria-hidden="true" />
-              Only folders already open here or used before are listed: Herdr 0.9.5 and herdr-core expose no folder listing or creation method, so browsing is not offered.
+              {t("create.foldersNote")}
             </p>
           </div>
         )}

@@ -170,45 +170,47 @@
 
 .hv-s5-statusbar {
   display: flex;
+  flex: 1;
   min-width: 0;
   /* One 22 px line: icon-sized controls and 11 px text, so the bottom bar is chrome, not content. */
-  height: 22px;
+  height: var(--hv-status);
   align-items: center;
-  gap: 0.35rem;
   border-top: 1px solid var(--aui-border);
   background: var(--hv-rail);
   padding: 0 0.4rem;
-  font-size: 11px;
+  font-size: var(--hv-text-micro);
   line-height: 1;
   overflow: hidden;
   white-space: nowrap;
   color: var(--aui-muted);
 }
 
-.hv-s5-statusbar-path {
+/* S1b: the columns are cells separated by hairlines (mockup r3 footer), not "·" runs. */
+.hv-s5-statusbar-col {
+  display: inline-block;
   overflow: hidden;
+  padding: 0 10px;
+  border-left: 1px solid var(--aui-border);
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--aui-ink);
 }
 
-.hv-s5-statusbar-sep {
-  opacity: 0.5;
+.hv-s5-statusbar-col:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.hv-s5-statusbar-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--aui-ink);
 }
 
 .hv-s5-statusbar-waiting {
   color: var(--aui-warning);
+  font-weight: 500;
 }
 
-.hv-s5-statusbar-event {
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The fold button: one 18 px target at the end of the line (44 px is the row's own height budget
-   only on a coarse pointer, where the whole bar is optional anyway). */
+/* The fold button is sized to the short status line. */
 .hv-s5-statusbar-fold {
   flex: none;
   display: inline-grid;
@@ -238,9 +240,11 @@
 }
 
 @media (pointer: coarse) {
+  /* The open line is 22 px and cannot hold a 44 px target without taking terminal rows: the fold
+     control widens to 44 and keeps the line's height (the acceptance audit reports it as band-limited). */
   .hv-s5-statusbar-fold {
-    width: 22px;
-    height: 22px;
+    width: var(--hv-keybar);
+    height: var(--hv-status);
   }
 }
 
@@ -249,7 +253,9 @@
   position: fixed;
   right: max(10px, env(safe-area-inset-right));
   bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));
-  z-index: 35;
+  z-index: var(--hv-z-raised);
+  display: grid;
+  place-items: center;
   width: 20px;
   height: 20px;
 }
@@ -271,6 +277,29 @@
   color: var(--aui-ink);
 }
 
+@media (pointer: coarse) {
+  /* A thumb keeps the 20 px face and gets the 44 px square around it; the chip moves 2 px in so
+     the whole square is on screen. */
+  .hv-s5-statusbar-min {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px));
+  }
+
+  .hv-s5-statusbar-min .hv-s5-statusbar-fold {
+    position: relative;
+  }
+
+  .hv-s5-statusbar-min .hv-s5-statusbar-fold::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--hv-keybar);
+    height: var(--hv-keybar);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* The bottom bar is one 22 px line (the status bar owns the footer); folded, it takes no row at all
    and its 20 px button floats in the corner instead. */
 .hv-s5-footer {
@@ -283,47 +312,242 @@
   overflow: visible;
 }
 
-/* A tab strip that scrolls instead of shrinking its tabs (C12). */
+/* A tab strip that is one 28 px row (S1b, §5.2) and scrolls instead of shrinking its tabs (C12). */
 .hv-s5-tabstrip {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  align-items: stretch;
+  gap: var(--hv-space-3xs);
+  height: var(--hv-tabs);
   border-bottom: 1px solid var(--aui-border);
   background: var(--hv-rail);
-  padding: 0.25rem 0.5rem;
+  padding-inline: var(--hv-space-2xs);
+}
+
+.hv-s5-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hv-s5-tabstrip-spacer {
+  order: 1;
+  flex: 1;
+}
+
+.hv-s5-tabstrip-plus {
+  order: 2;
+  align-self: center;
+}
+
+.hv-s5-tabstrip-menu {
+  order: 3;
+  align-self: center;
+}
+
+/* A phone ends the strip with "+": spacer, then the menu, then the create button. */
+.hv-workbench-shell[data-compact] .hv-s5-tabstrip-menu {
+  order: 2;
+}
+
+.hv-workbench-shell[data-compact] .hv-s5-tabstrip-plus {
+  order: 3;
+}
+
+@media (pointer: coarse) {
+  /* A coarse pointer gets the 44 px grid for the whole strip (row, tabs, both buttons). The hairline
+     moves into an inset shadow so the tabs own the full 44 px. */
+  .hv-s5-tabstrip {
+    height: var(--hv-keybar);
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--aui-border);
+  }
+
+  .hv-s5-tabstrip .ui-icbc {
+    width: var(--hv-keybar);
+    height: var(--hv-keybar);
+  }
 }
 
 .hv-s5-tabstrip-tab {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  max-width: 14rem;
-  border: 1px solid transparent;
-  border-radius: var(--aui-radius-sm);
-  padding: 0.15rem 0.45rem;
-  font-size: 12px;
+  gap: 5px;
+  max-width: 12rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0 10px;
+  font-size: var(--hv-text-label);
   color: var(--aui-muted);
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .hv-s5-tabstrip-tab[aria-selected="true"] {
-  border-color: var(--aui-border-strong);
-  background: var(--aui-subtle);
+  border-bottom-color: var(--aui-primary);
+  background: transparent;
   color: var(--aui-ink);
 }
 
+.hv-s5-tabstrip-tab:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+
+/* Different shapes make the tab state readable without colour alone. */
+.hv-s5-tabstrip-glyph {
+  display: block;
+  width: 12px;
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  color: var(--aui-placeholder);
+}
+
+.hv-s5-tabstrip-glyph[data-tone="warning"] {
+  color: var(--aui-warning);
+}
+
+.hv-s5-tabstrip-glyph[data-tone="info"] {
+  color: var(--aui-info);
+}
+
+.hv-s5-tabstrip-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-s5-tabstrip-name {
+  min-width: 0;
+}
+
 .hv-s5-tabstrip-tab[data-droptarget="true"] {
-  border-color: var(--aui-primary);
+  border-color: transparent;
+  border-bottom-color: var(--aui-primary);
   outline: 2px dashed var(--aui-primary);
   outline-offset: -2px;
 }
 
 .hv-s5-tabstrip-tab[data-dragging="true"] {
   opacity: 0.55;
+}
+
+/* One pane band: 40 px, or 36 px in compact/short frames. Overflow goes in the menu. */
+.hv-tab-band,
+.hv-pane-toolbar {
+  --hv-band: var(--hv-row-touch);
+  flex: none;
+  min-width: 0;
+  height: var(--hv-band);
+}
+
+@media (width < 768px), (height < 500px) {
+  .hv-tab-band,
+  .hv-pane-toolbar {
+    --hv-band: calc(var(--hv-row-touch) - var(--hv-space-2xs));
+  }
+}
+
+@media (pointer: coarse) {
+  /* Coarse: the band itself is 44 px — the grid, not a 44 px target squeezed into a 36 px row. */
+  .hv-tab-band,
+  .hv-pane-toolbar {
+    --hv-band: var(--hv-keybar);
+  }
+}
+
+.hv-pane-toolbar {
+  position: relative;
+  white-space: nowrap;
+}
+
+.hv-pane-toolbar-tools .ui-icbc {
+  width: var(--hv-tabs);
+  height: var(--hv-tabs);
+}
+
+/* ReadingTools owns the behaviour and accessible name; use the shell's typography glyph. */
+.hv-pane-toolbar-tools .hv-s2-tools .ui-icbc__icon > svg { display: none; }
+.hv-pane-toolbar-tools .hv-s2-tools .ui-icbc__icon::before {
+  content: "Aa";
+  font-size: var(--hv-text-label);
+  line-height: 1;
+}
+
+.hv-shell-menu.ui-dmc__panel,
+.ui-dmc:has(.hv-shell-menu) .ui-dmc__panel {
+  --ui-dmc-surface: var(--aui-surface);
+  --ui-dmc-danger: var(--aui-danger);
+}
+
+.hv-shell-menu .ui-dmc__item {
+  min-height: var(--hv-composer);
+}
+
+@media (pointer: coarse) {
+  .hv-shell-menu .ui-dmc__item,
+  .ui-dmc:has(.hv-shell-menu) .ui-dmc__item {
+    min-height: var(--hv-keybar);
+  }
+}
+
+.hv-pane-menu-grid {
+  padding-inline: var(--hv-space-xs);
+  color: var(--aui-muted);
+  font-size: var(--hv-text-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-pane-toolbar-crumb {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.hv-pane-toolbar-crumb [aria-label] {
+  overflow: hidden;
+}
+
+.hv-pane-toolbar-grid {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--hv-text-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-pane-toolbar-tools {
+  flex: none;
+  min-width: 0;
+}
+
+.hv-pane-toolbar-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: var(--hv-z-raised);
+  background: var(--hv-rail);
+  border-bottom: 1px solid var(--aui-border);
+}
+
+@media (width < 768px), (height < 500px) {
+  .hv-pane-toolbar {
+    gap: var(--hv-space-3xs);
+    padding-inline: var(--hv-space-2xs);
+  }
+}
+
+@media (pointer: coarse) {
+  .hv-pane-toolbar-tools .ui-icbc {
+    width: var(--hv-keybar);
+    height: var(--hv-keybar);
+  }
+
+  .hv-pane-toolbar .ui-segc__opt {
+    min-height: var(--hv-keybar);
+    min-width: var(--hv-keybar);
+  }
 }
 
 /* Drop preview while a pane is dragged beside another (C13). */

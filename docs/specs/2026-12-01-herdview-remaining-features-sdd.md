@@ -177,7 +177,7 @@ Bài học vòng này: (1) trần frame phải đo trên **frame đã encode**, 
 | A06 | Chưa | S9 Chờ upstream/API | Vẽ bằng lớp libghostty-vt, fallback xterm khi lớp vẽ không dùng được — *libghostty-vt — cân nhắc sau khi đo xterm DOM trên máy thật* |
 | A07 | Một phần | S9 Chờ upstream/API | Vẽ vị trí/con trỏ từ terminal thật — *TUI chưa có vị trí con trỏ thật (hc đã có)* |
 | A08 | Một phần | S9 Chờ upstream/API | Ghép redraw đồng bộ của ứng dụng (xterm 6 chờ cả frame, tối đa 1 s, như herdr đánh dấu) để không thấ — *frame-sync redraw — phía server (hỏi upstream, §13 bản đồ sâu)* |
-| A09 | Chưa | S2 Đọc mobile | Hiển thị ảnh Kitty trong terminal — *`@xterm/addon-image` chính thức (MIT) — tùy chọn, sau A05* |
+| A09 | Chưa | S2 Đọc mobile | Hiển thị ảnh Kitty trong terminal — *`@xterm/addon-image` chính thức (MIT) — tùy chọn, sau A05* (01/12: bytes ảnh đã qua Gate nguyên vẹn từ 0.15.3, việc còn lại là render — xem `2026-12-01-herdview-images-through-gate.md`) |
 | A10 | Chưa | S2 Đọc mobile | Hiển thị ảnh iTerm và Sixel — *như A09* |
 | A11 | Chưa có lớp sửa riêng | S2 Đọc mobile | Làm nét box-drawing/block và sửa độ rộng glyph nhiều cell — *tùy chọn, đo trên máy thật* |
 | A12 | Có (native) | Native 01/12 | Đồng bộ cuộn lịch sử với Herdr/native client — *wheel/Page qua `attach.scroll`, scrollback thật của Herdr; mirror/`read` vẫn cục bộ* |

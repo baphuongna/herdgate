@@ -147,6 +147,7 @@ try {
   assert.equal(rowInfo.pref, null, "the default shape is not written as a choice");
   assert.match(rowInfo.text, /No status yet/, "the status chip shows the pane's own state, even when it has none");
   assert.match(rowInfo.text, /Nothing is waiting on this pane/, "…and the quiet line when nothing is waiting");
+  assert.match(rowInfo.text, /Open session/, "the row opens the session rather than advertising a reply chip");
 
   step("(b) the terminal keeps at least 45% of the phone while the dock is collapsed");
   const phoneTerminal = await terminalBox();
@@ -172,6 +173,7 @@ try {
       panel: { width: r.width, height: r.height, top: r.top, bottom: r.bottom },
       viewport: { width: window.innerWidth, height: window.innerHeight },
       sections: el.querySelectorAll(".hv-s7-sheet__section").length,
+      draftFields: document.querySelectorAll('textarea[aria-label^="Write to "]').length,
       expandedNow: document.querySelector(".hv-s7-collapsed").getAttribute("aria-expanded"),
     };
   });
@@ -185,6 +187,7 @@ try {
   assert.equal(phoneSheet.grabber, true, "the phone sheet has a grabber");
   assert.equal(phoneSheet.close, true, "…and its own close button");
   assert.equal(phoneSheet.sections, 6, "Outcome, Replies, Attach, Session, Roles, Peek (no dictation without Web Speech)");
+  assert.equal(phoneSheet.draftFields, 1, "the sheet adds no second draft field");
   assert.equal(phoneSheet.expandedNow, "true", "the row's aria-expanded follows the sheet");
   const expected = Math.min(0.78 * phoneSheet.viewport.height, 34 * 16);
   assert.ok(Math.abs(phoneSheet.panel.height - expected) <= 1,

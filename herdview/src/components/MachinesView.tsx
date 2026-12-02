@@ -16,18 +16,19 @@ import {
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { displayTitle } from "@/lib/model";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import type { AppView } from "@/components/CommandPalette";
 import { ConnectionLine, ConnectionPathMark, Parts } from "@/components/machines/ConnectionLine";
 // S6c: the hc backend's own machine fleet (add/dial/rename/forget), drawn below the host roster.
 import { MachineDetail } from "@/components/machines/MachineDetail";
 
-const HEALTH_WORD: Record<HostHealth, string> = { online: "Online", offline: "Offline", checking: "Checking", unknown: "Unverified" };
-const FILTERS: Array<{ value: PaneFilter; label: string }> = [
-  { value: "all", label: "All panes" },
-  { value: "tui", label: "Herdr TUI’s terminals" },
-  { value: "hc", label: "herdr-core’s terminals" },
+const FILTERS: Array<{ value: PaneFilter; label: MessageKey }> = [
+  { value: "all", label: "machines.filterAllPanes" },
+  { value: "tui", label: "machines.filterTui" },
+  { value: "hc", label: "machines.filterHc" },
 ];
+/** The health word is a label beside its mark, so it goes through i18n (§9.1: never colour alone). */
+const HEALTH_KEY: Record<HostHealth, MessageKey> = { online: "machines.health.online", offline: "machines.health.offline", checking: "machines.health.checking", unknown: "unverified" };
 
 /**
  * The prefs this view reads. `prefs.ts` notifies on every write made in this tab; a change in another
@@ -102,7 +103,7 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
     setNotice(null);
     // Loaded by exact Gate + device at click time: the secret never sits in this component's state.
     const device = savedDeviceFor(gate, deviceId);
-    if (!device) return setNotice("This saved device is no longer in this browser. Pair a device again from the host connection dialog.");
+    if (!device) return setNotice(t("machines.deviceGone"));
     // Which saved host this connection is, so the roster can match it without guessing.
     rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
     setBusy(true);
@@ -117,10 +118,10 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
     try {
       await session.refresh();
       // A re-read that comes back empty is not "online": the active row's health follows the inventory.
-      if (activeHealth(session.state) !== "online") setNotice("The host answered, but its inventory is not current. Check the backend status and try again.");
+      if (activeHealth(session.state) !== "online") setNotice(t("machines.inventoryStale"));
       else setNotice(t("machines.ok"));
     } catch (error) {
-      setNotice(`Could not check this host: ${error instanceof Error ? error.message : String(error)}`);
+      setNotice(t("machines.checkError", { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setBusy(false);
     }
@@ -135,43 +136,42 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
   const connecting = state.status === "connecting" || state.status === "reconnecting";
 
   return (
-    <section className="hv-s6" aria-label="Machines">
+    <section className="hv-s6" aria-label={t("machinesTitle")}>
       <div className="hv-s6-inner">
         <header className="hv-s6-head">
           <div className="min-w-0">
             <h1 className="hv-s6-title">{t("machinesTitle")}</h1>
-            <p className="hv-s6-sub">
-              One host is connected at a time. Saved hosts show what this browser last read from them — never a live
-              claim until you open one.
-            </p>
+            {/* §9.3: the three-sentence trust paragraph folds to one line; the cache badge and the
+                "Last reported" row detail carry the rest. */}
+            <p className="hv-s6-sub">{t("machines.subtitleOne")}</p>
           </div>
           <div className="hv-s6-actions">
             <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} disabled={state.status !== "online" || busy}
               onClick={() => void checkAgain()}>{t("machines.checkAgain")}</Button>
             <Button variant="secondary" size="sm" icon={<Plug size={14} aria-hidden="true" />}
-              onClick={() => setNotice("Pair a host from the Host connection dialog (Herdview menu → Host connection…).")}>Pair a host…</Button>
+              onClick={() => setNotice(t("machines.pairNotice"))}>{t("machines.pairHost")}</Button>
           </div>
         </header>
 
         <ConnectionLine active={active} state={state} />
 
-        <div className="hv-s6-toolbar" role="group" aria-label="Panes shown">
-          <span className="hv-s6-toolbar-label">Show</span>
+        <div className="hv-s6-toolbar" role="group" aria-label={t("machines.panesShown")}>
+          <span className="hv-s6-toolbar-label">{t("machines.showLabel")}</span>
           {FILTERS.map((filter) => (
             <button key={filter.value} type="button" className="hv-s6-chip" aria-pressed={prefs.paneFilter === filter.value}
-              onClick={() => setPref(PANE_FILTER_KEY, filter.value)}>{filter.label}</button>
+              onClick={() => setPref(PANE_FILTER_KEY, filter.value)}>{t(filter.label)}</button>
           ))}
-          <span className="hv-s6-toolbar-note">A view filter only: both runtimes stay connected.</span>
+          <span className="hv-s6-toolbar-note">{t("machines.filterNote")}</span>
         </div>
 
-        <div className="hv-s6-toolbar" role="group" aria-label="New terminal runtime">
-          <span className="hv-s6-toolbar-label">New terminals start on</span>
+        <div className="hv-s6-toolbar" role="group" aria-label={t("machines.runtimeAria")}>
+          <span className="hv-s6-toolbar-label">{t("machines.runtimeLabel")}</span>
           {(["hc", "tui"] as DefaultBackend[]).map((backend) => (
             <button key={backend} type="button" className="hv-s6-chip" aria-pressed={prefs.defaultBackend === backend}
               onClick={() => setPref(DEFAULT_BACKEND_KEY, backend)}>{backend === "hc" ? "herdr-core" : "Herdr TUI"}</button>
           ))}
           <span className="hv-s6-toolbar-note">
-            {prefs.defaultBackend ? "Used by the New terminal dialog when both are online." : "No default: the dialog picks the first backend online."}
+            {prefs.defaultBackend ? t("machines.runtimeUsed") : t("machines.runtimeNone")}
           </span>
         </div>
 
@@ -179,30 +179,32 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
 
         {/* §3.8: loading is three 56 px rows, empty is one line plus How to pair, error is a danger line. */}
         {connecting && drawn.length === 0 ? (
-          <table className="hv-s6-table" aria-busy="true" aria-label="Loading hosts">
+          <table className="hv-s6-table" aria-busy="true" aria-label={t("machines.loadingAria")}>
             <thead><HostHead /></thead>
             <tbody>{[0, 1, 2].map((index) => <tr key={index} className="hv-s6-skeleton"><td colSpan={3} /></tr>)}</tbody>
           </table>
         ) : drawn.length === 0 ? (
           <p className="hv-s6-empty">
-            <span>{t("machines.empty")} Connect to a local bridge or pair a host through the Cloud Gate.</span>
-            <button type="button" className="hv-s6-link" onClick={() => setNotice("Use Herdview menu → Host connection… to pair a host.")}>How to pair</button>
+            <span>{t("machines.empty")} {t("machines.emptyTail")}</span>
+            <button type="button" className="hv-s6-link" onClick={() => setNotice(t("machines.howToPairNotice"))}>{t("machines.howToPair")}</button>
           </p>
         ) : (
-          <table className="hv-s6-table" aria-label="Machines: name, status, panes">
+          <table className="hv-s6-table" aria-label={t("machines.tableAria")}>
             <thead><HostHead /></thead>
             <tbody>
               {drawn.map((row) => {
                 const index = drawn.findIndex((item) => item.key === row.key);
                 const panes = row.kind === "active" ? filteredPanes(row.panes) : [];
                 const hidden = isHidden(rows, prefs.hidden, row.key);
+                const label = row.kind === "saved" ? row.label : row.active.kind === "local" ? t("machines.localHost")
+                  : row.active.kind === "cloud" && row.active.identity && row.active.device ? row.active.device : t("machines.cloudHost");
                 return (
                   <tr key={row.key} className="hv-s6-tr" data-kind={row.kind} data-health={row.health}>
                     <td className="hv-s6-td-name">
                       {row.kind === "active" ? <Laptop size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
-                      <h2 className="hv-s6-row-title"><Parts text={row.label} /></h2>
+                      <h2 className="hv-s6-row-title">{label}</h2>
                       {row.kind === "active" && <ConnectionPathMark active={row.active} />}
-                      {row.kind === "saved" && row.cache && <Badge size="sm" tone="neutral">Cached</Badge>}
+                      {row.kind === "saved" && row.cache && <Badge size="sm" tone="neutral">{t("machines.cached")}</Badge>}
                       <span className="hv-s6-row-detail">
                         {row.kind === "active" ? <Parts text={row.detail} /> : <Parts text={cacheSummary(row.cache)} />}
                       </span>
@@ -210,28 +212,28 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
                     <td className="hv-s6-td-status">
                       <span className="hv-s6-state" data-health={row.health}>
                         <span aria-hidden="true">{row.health === "online" ? "\u25CF" : row.health === "offline" ? "\u00D7" : "?"}</span>{" "}
-                        {HEALTH_WORD[row.health] === "Unverified" ? t("unverified") : HEALTH_WORD[row.health]}
+                        {t(HEALTH_KEY[row.health])}
                       </span>
                       <span className="hv-s6-row-actions">
                         {row.kind === "active" ? (
                           <>
                             <Button variant="secondary" size="sm" onClick={() => onSwitchView("workspaces")}>{t("openWorkbench")}</Button>
                             <Button variant="ghost" size="sm" icon={<EyeOff size={13} aria-hidden="true" />} disabled
-                              title="The connected host cannot be hidden">Hide</Button>
+                              title={t("machines.hideActiveHint")}>{t("machines.hide")}</Button>
                           </>
                         ) : (
                           <>
-                            <Button variant="primary" size="sm" onClick={() => openSaved(row.saved.gate, row.saved.deviceId)}>Open host</Button>
-                            <Button variant="ghost" size="sm" aria-label={`${hidden ? "Show" : "Hide"} ${row.label}`}
+                            <Button variant="primary" size="sm" onClick={() => openSaved(row.saved.gate, row.saved.deviceId)}>{t("machines.openHost")}</Button>
+                            <Button variant="ghost" size="sm" aria-label={t("machines.showHideAria", { action: hidden ? t("machines.showLabel") : t("machines.hide"), label })}
                               icon={hidden ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
                               onClick={() => setPref(HIDDEN_MACHINES_KEY, toggleHidden(rows, prefs.hidden, row.key))}>
-                              {hidden ? "Show" : "Hide"}
+                              {hidden ? t("machines.showLabel") : t("machines.hide")}
                             </Button>
                           </>
                         )}
-                        <Button variant="ghost" size="sm" aria-label={`Move ${row.label} up`} icon={<ArrowUp size={13} aria-hidden="true" />}
+                        <Button variant="ghost" size="sm" aria-label={t("machines.moveUpAria", { label })} icon={<ArrowUp size={13} aria-hidden="true" />}
                           disabled={index === 0} onClick={() => setPref(MACHINE_ORDER_KEY, moveRow(drawn, prefs.order, row.key, -1))} />
-                        <Button variant="ghost" size="sm" aria-label={`Move ${row.label} down`} icon={<ArrowDown size={13} aria-hidden="true" />}
+                        <Button variant="ghost" size="sm" aria-label={t("machines.moveDownAria", { label })} icon={<ArrowDown size={13} aria-hidden="true" />}
                           disabled={index === drawn.length - 1} onClick={() => setPref(MACHINE_ORDER_KEY, moveRow(drawn, prefs.order, row.key, 1))} />
                       </span>
                     </td>
@@ -242,24 +244,24 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
                             {panes.slice(0, 12).map((pane) => (
                               <li key={pane.key}>
                                 <button type="button" className="hv-s6-pane" onClick={() => onOpenPane(pane.key)} disabled={!openable.has(pane.key)}
-                                  title={openable.has(pane.key) ? undefined : "This pane is not confirmed by a current snapshot yet."}>
+                                  title={openable.has(pane.key) ? undefined : t("machines.paneNotConfirmed")}>
                                   <TerminalIcon size={13} aria-hidden="true" />
                                   <span className="hv-s6-pane-label">{displayTitle(pane, state.metaByKey[pane.key])}</span>
                                   <span className="hv-s6-pane-meta">
-                                    <Parts text={[pane.backend, state.metaByKey[pane.key]?.workspaceLabel ?? pane.workspaceId].filter(Boolean).join(" · ")} />
+                                    <Parts text={[t(pane.backend === "tui" ? "explorer.filterHerdr" : "explorer.filterHc"), state.metaByKey[pane.key]?.workspaceLabel ?? pane.workspaceId].filter(Boolean).join(" · ")} />
                                   </span>
                                   {pane.status?.state === "blocked" && (paneConfirmed(state, pane)
-                                    ? <Badge size="sm" tone="warning">Waiting</Badge>
-                                    : <Badge size="sm" tone="neutral">Waiting, {t("unverified").toLowerCase()}</Badge>)}
+                                    ? <Badge size="sm" tone="warning">{t("pane.state.needsYou")}</Badge>
+                                    : <Badge size="sm" tone="neutral">{t("pane.state.needsYou")}, {t("unverified").toLowerCase()}</Badge>)}
                                 </button>
                               </li>
                             ))}
                           </ul>
-                        ) : <p className="hv-s6-row-empty">No pane on this host matches the filter.</p>
+                        ) : <p className="hv-s6-row-empty">{t("machines.noPaneMatches")}</p>
                       ) : (
                         row.cache && row.cache.panes.length > 0 && (
                           <p className="hv-s6-row-empty">
-                            Last reported panes: {row.cache.panes.filter((pane) => prefs.paneFilter === "all" || pane.backend === prefs.paneFilter).slice(0, 6).map((pane) => pane.label).join(", ") || "none in this filter"} — open the host to use them.
+                            {t("machines.lastPanes", { names: row.cache.panes.filter((pane) => prefs.paneFilter === "all" || pane.backend === prefs.paneFilter).slice(0, 6).map((pane) => pane.label).join(", ") || t("machines.noneInFilter") })}
                           </p>
                         )
                       )}
@@ -272,14 +274,14 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
         )}
         {hiddenShown > 0 && (
           <p className="hv-s6-note">
-            {hiddenShown} saved {hiddenShown === 1 ? "host is" : "hosts are"} hidden on this device.{" "}
-            <button type="button" className="hv-s6-link" onClick={() => setPref(HIDDEN_MACHINES_KEY, [])}>Show all</button>
+            {t(hiddenShown === 1 ? "machines.hiddenOne" : "machines.hiddenMany", { n: hiddenShown })}{" "}
+            <button type="button" className="hv-s6-link" onClick={() => setPref(HIDDEN_MACHINES_KEY, [])}>{t("machines.showAll")}</button>
           </p>
         )}
         <MachineDetail />
         <p className="hv-s6-note">
-          {waiting > 0 ? `${waiting} pane${waiting === 1 ? "" : "s"} waiting. ` : ""}
-          {view === "workspaces" ? "The Workbench shows the connected host's panes." : "Switch views from the header or the command palette."}
+          {waiting > 0 ? `${t(waiting === 1 ? "machines.waitingCount" : "machines.waitingCountMany", { n: waiting })} ` : ""}
+          {view === "workspaces" ? t("machines.workbenchNote") : t("machines.switchNote")}
         </p>
         {state.detail && state.status !== "online" && <p className="hv-s6-note" role="status">{state.detail}</p>}
       </div>

@@ -12,7 +12,7 @@
  * with the terminal and alert slices) and every message from `i18n.ts`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity, AlertTriangle, ArrowLeft, Bell, ChevronRight, Download, Info, KeyRound, Languages, Monitor,
   Palette, Search, ShieldCheck, Smartphone, Terminal as TerminalIcon, Type, Upload, Wand2, X,
@@ -108,6 +108,13 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   const [, bump] = useState(0);
   useEffect(() => subscribePrefs(() => bump((n) => n + 1)), []);
 
+  const search = useRef<HTMLInputElement>(null);
+  // Also focus on mount if the dialog opened before this lazy chunk was ready.
+  useLayoutEffect(() => {
+    const input = search.current;
+    if (open && input?.closest("dialog[open]")) input.focus({ preventScroll: true });
+  }, [open]);
+
   // The page's own history entry belongs to the shell (`BackLayers`), which is the component that
   // mounts and unmounts this page: a second entry here would push twice for one page and make the
   // first browser Back only unwind half of it.
@@ -170,6 +177,8 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
           <span className="relative flex items-center">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-2 opacity-70" />
             <input
+              ref={search}
+              data-autofocus
               type="search"
               className="hv-s8-search"
               style={{ paddingLeft: 28 }}

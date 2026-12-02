@@ -8,6 +8,7 @@ import { Dialog } from "@confluence/components/dialog/index";
 import "@confluence/components/dialog/index.css";
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";
+import { Parts } from "@/components/machines/ConnectionLine";
 import {
   identityFacts, machineStateWord, NO_FINGERPRINT_NOTE, parseMachine, parseMachineList,
   sinceLine, targetLine, type HcMachineView,
@@ -110,46 +111,46 @@ export function MachineDetail() {
       <p className="hv-s6c-open">
         <Button variant="secondary" size="sm" icon={<Server size={14} aria-hidden="true" />} disabled={!hcOnline}
           aria-keyshortcuts="Meta+3 Control+3"
-          onClick={() => setOpen(true)} title={hcOnline ? "The connected herdr-core's own machines" : "No herdr-core backend is online"}>
-          herdr-core machines{machines.length > 0 ? ` (${machines.length})` : ""}
+          onClick={() => setOpen(true)} title={hcOnline ? t("machines.hcFleetHint") : t("machines.noHc")}>
+          {t("machines.hcFleet")}{machines.length > 0 ? ` (${machines.length})` : ""}
         </Button>
         <span className="hv-s6c-note">
-          Part of the connected herdr-core backend — never mixed with the Cloud Gate roster above.
-          {!writable && writeGate.reason ? ` Machine changes stay unavailable: ${writeGate.reason}` : ""}
+          {t("machines.hcFleetNote")}
+          {!writable && writeGate.reason ? ` ${t("machines.gateUnavailable", { reason: writeGate.reason })}` : ""}
         </span>
       </p>
       {/* One layer at a time (§3.3): the fleet list yields to the add/rename/remove dialog. */}
       <Dialog
         open={open && request === null}
         onOpenChange={setOpen}
-        title="herdr-core machines"
-        description="Part of the connected herdr-core backend; never mixed with the Cloud Gate roster."
+        title={t("machines.hcFleet")}
+        description={t("machines.hcFleetDesc")}
         className="hv-s6c-dialog"
-        closeLabel="Close"
-        footer={<Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Close</Button>}
+        closeLabel={t("common.close")}
+        footer={<Button variant="ghost" size="sm" onClick={() => setOpen(false)}>{t("common.close")}</Button>}
       >
         <div className="hv-s6c-body">
           <div className="hv-s6c-head">
             <Button variant="primary" size="sm" icon={<Plus size={14} aria-hidden="true" />}
-              disabled={!writable} title={writable ? "Add a machine over ssh" : writeGate.reason}
-              onClick={() => setRequest({ mode: "add" })}>Add SSH machine</Button>
+              disabled={!writable} title={writable ? t("machines.addSshHint") : writeGate.reason}
+              onClick={() => setRequest({ mode: "add" })}>{t("machines.addSsh")}</Button>
             <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />}
-              onClick={() => reload()}>Refresh machines</Button>
+              onClick={() => reload()}>{t("machines.refreshMachines")}</Button>
           </div>
           <p className="hv-s6c-note">
-            hc 0.1.21 reports no CPU/RAM/disk for machines, so none is shown.
-            {!writable && writeGate.reason ? ` Machine changes stay unavailable: ${writeGate.reason}` : ""}
+            {t("machines.noCpuNote")}
+            {!writable && writeGate.reason ? ` ${t("machines.gateUnavailable", { reason: writeGate.reason })}` : ""}
           </p>
-          {error && <p role="alert" className="hv-s6c-note">hc did not answer machine.list: {error}</p>}
+          {error && <p role="alert" className="hv-s6c-note">{t("machines.listError", { error })}</p>}
           {machines.length === 0 && !error && (
-            <p className="hv-s6c-empty">No machines yet. “Add SSH machine” dials one over ssh and keeps it under a name.</p>
+            <p className="hv-s6c-empty">{t("machines.fleetEmpty")}</p>
           )}
           <ul className="hv-s6c-rows">
             {machines.map((machine) => (
               <li key={machine.id} className="hv-s6c-row" data-state={machine.state || undefined} data-testid="s6c-machine">
                 <span className="hv-s6c-name">{machine.name}</span>
                 {machine.state && <MachineState state={machine.state} />}
-                {machine.temporary && <Badge size="sm" tone="neutral">Temporary</Badge>}
+                {machine.temporary && <Badge size="sm" tone="neutral">{t("machines.temporary")}</Badge>}
                 <span className="hv-s6c-field">{targetLine(machine)}</span>
                 {machine.session && <span className="hv-s6c-field">session {machine.session}</span>}
                 <span className="hv-s6c-field">hc {machine.version}</span>
@@ -160,12 +161,12 @@ export function MachineDetail() {
                 )}
                 {machine.logoutLingerUser && <span className="hv-s6c-field">linger user {machine.logoutLingerUser}</span>}
                 <span className="hv-s6c-actions">
-                  <Button variant="secondary" size="sm" disabled={!writable || connecting} title={writable ? "Dial it now instead of at its next retry" : writeGate.reason}
-                    onClick={() => void dial(machine)}>Connect now</Button>
-                  <Button variant="ghost" size="sm" disabled={!writable} title={writable ? "Rename it here" : writeGate.reason}
-                    onClick={() => setRequest({ mode: "rename", machine })}>Rename</Button>
-                  <Button variant="ghost" size="sm" disabled={!writable} title={writable ? "Forget it (asks again)" : writeGate.reason}
-                    onClick={() => setRequest({ mode: "remove", machine })}>Remove</Button>
+                  <Button variant="secondary" size="sm" disabled={!writable || connecting} title={writable ? t("machines.connectNowHint") : writeGate.reason}
+                    onClick={() => void dial(machine)}>{t("machines.connectNow")}</Button>
+                  <Button variant="ghost" size="sm" disabled={!writable} title={writable ? t("machines.renameHint") : writeGate.reason}
+                    onClick={() => setRequest({ mode: "rename", machine })}>{t("machines.rename")}</Button>
+                  <Button variant="ghost" size="sm" disabled={!writable} title={writable ? t("machines.removeHint") : writeGate.reason}
+                    onClick={() => setRequest({ mode: "remove", machine })}>{t("machines.remove")}</Button>
                 </span>
               </li>
             ))}
@@ -173,17 +174,18 @@ export function MachineDetail() {
           {connect && (
             <div className="hv-s6c-identity" role="status" data-testid="s6c-connect-info">
               {connect.error ? (
-                <p className="hv-s6c-note">hc did not connect {connect.name}: {connect.error}</p>
+                <p className="hv-s6c-note">{t("machines.dialError", { name: connect.name, error: connect.error })}</p>
               ) : connect.view ? (
                 <>
-                  <p className="hv-s6c-note">hc answered for {connect.view.name}: {machineStateWord(connect.view.state)}{connect.view.why ? ` — ${connect.view.why}` : ""}. It reports:</p>
-                  <p className="hv-s6c-identity-facts">{identityFacts(connect.view).join(" · ")}</p>
+                  <p className="hv-s6c-note">{t("machines.dialAnswered", { name: connect.view.name, state: machineStateWord(connect.view.state), why: connect.view.why ? ` — ${connect.view.why}` : "" })}</p>
+                  {/* §9.2: facts join with hairlines, never a printed "·" (D07/G63). */}
+                  <p className="hv-s6c-identity-facts"><Parts text={identityFacts(connect.view).join(" · ")} /></p>
                   <p className="hv-s6c-identity-note">{NO_FINGERPRINT_NOTE}</p>
                 </>
               ) : null}
             </div>
           )}
-          <p className="hv-s6c-note">{t("unverified")} is what an inventory this browser has not confirmed must say; hc's answers above are its own.</p>
+          <p className="hv-s6c-note">{t("machines.unverifiedNote", { word: t("unverified") })}</p>
         </div>
       </Dialog>
       <MachineDialog request={request} onClose={() => { setRequest(null); setOpen(true); }} onDone={reload} />

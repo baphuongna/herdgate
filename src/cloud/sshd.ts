@@ -34,6 +34,15 @@ const utils = (ssh2Pkg as unknown as {
 }).utils;
 
 const MAX_CHANNELS_PER_DEVICE = 3;
+
+/**
+ * What the gate will hold for one device that stopped reading before it closes that channel
+ * instead. The window of an ssh2 peer (2 MiB) and the gate's write buffer for it (2 MiB) fill
+ * before the host is asked to hold; a host that honors the hold stops within one round trip.
+ * A host that predates or ignores it keeps the stream coming — this cap turns that into a
+ * closed channel (exit 111, "too slow") rather than a gate growing with every image.
+ */
+export const SSH_FLOW_BACKLOG_LIMIT = 64 * 1024 * 1024;
 const AUTH_STRIKES = 5;
 const AUTH_BLOCK_MS = 60_000;
 
@@ -163,6 +172,9 @@ interface ChannelStream {
   end(chunk?: Buffer): void;
   exit(code: number): void;
   stderr: { write(chunk: Buffer): boolean };
+  /** A duplex (ssh2's channel): `drain` when the write buffer fell back under its mark, and how much it holds. */
+  on?(event: "drain", listener: () => void): unknown;
+  readonly writableLength?: number;
 }
 
 interface Channel {
@@ -171,6 +183,8 @@ interface Channel {
   stream: ChannelStream | null;
   /** The phone keeps sending after we asked the host to stop; drop until CLOSE arrives. */
   closing: boolean;
+  /** The gate asked the host to hold this channel (`ssh.flow paused`): the device's window is shut. */
+  flowPaused?: boolean;
 }
 
 export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
@@ -354,6 +368,13 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
           stream.stderr?.on?.("data", () => {
             /* stderr is merged by the phone side in exec mode; drop duplicates */
           });
+          // Held for a device that stopped reading (see `holdChannel`): the write buffer fell
+          // back under its mark, so the device is reading again — let the host's stream move.
+          stream.on?.("drain", () => {
+            if (!channel.flowPaused) return;
+            channel.flowPaused = false;
+            toHost(dvc.id, { op: "ssh.flow", ch, paused: false });
+          });
         });
       });
     });
@@ -363,6 +384,35 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
       if (peer.deviceId && deviceChannels(peer.deviceId).length === 0) deps.log(`ssh: device ${peer.deviceId} disconnected`);
     });
   });
+
+  /**
+   * The device's SSH window is shut and the gate is now holding this channel's data in its own
+   * write buffer: ask the host to hold the channel (`ssh.flow`) — it stops reading the process,
+   * which blocks on its pipe, and resumes on the release that `drain` sends. Asked once per hold.
+   * Past SSH_FLOW_BACKLOG_LIMIT the host is not listening (an older publisher, or a bug): close
+   * this one channel, with the reason, rather than buffer a stream without end.
+   */
+  const holdChannel = (channel: Channel): void => {
+    const held = channel.stream?.writableLength ?? 0;
+    if (held > SSH_FLOW_BACKLOG_LIMIT) {
+      const { deviceId, ch } = channel;
+      deps.log(`ssh: ${deviceId}/${ch} closed: device too slow (held ${(held / 1048576).toFixed(0)} MiB for it)`);
+      channel.closing = true;
+      channels.delete(channelKey(deviceId, ch));
+      toHost(deviceId, { op: "ssh.close", ch });
+      try {
+        channel.stream?.write(Buffer.from("herdgate: closed: your link is too slow for this stream\r\n"));
+        channel.stream?.exit(111);
+        channel.stream?.end();
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
+    if (channel.flowPaused) return;
+    channel.flowPaused = true;
+    toHost(channel.deviceId, { op: "ssh.flow", ch: channel.ch, paused: true });
+  };
 
   const inject = (socket: Transport): void => {
     const ip = socket.remoteAddress ?? "?";
@@ -434,8 +484,10 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
         if (b64.length > 400_000) return true; // over the frame budget
         const buf = Buffer.from(b64, "base64");
         try {
+          // Only the data stream's backpressure holds the channel; stderr is a trickle, and its
+          // drain is not the one `drain` below listens for.
           if (payload.stderr === true) channel.stream?.stderr.write(buf);
-          else channel.stream?.write(buf);
+          else if (channel.stream?.write(buf) === false) holdChannel(channel);
         } catch {
           /* the phone vanished mid-write; close carries it */
         }

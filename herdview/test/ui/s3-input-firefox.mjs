@@ -1,5 +1,5 @@
 // node test/ui/s3-input-firefox.mjs <isolated build>
-// Slice S3 on a phone viewport (390×740) and a desktop one (1280×800), against a FakeBackend over the
+// Slice S3 on a phone viewport (390×740) and a desktop one (1440×900), against a FakeBackend over the
 // local bridge — never a real session. Read scope: the key bar renders but sends nothing (no keys,
 // no input, no focus, no resize). Act scope: the bar sends exactly the listed keys in order, a
 // latched modifier makes one chord, presses typed while a send is held wait as "queued: N" and then
@@ -53,7 +53,7 @@ async function fixture(browser, backend, scope, width, check, { holdSend = false
   let p;
   try {
     await once(server, "listening");
-    p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width, height: width < 500 ? 740 : 800 });
+    p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width, height: width < 500 ? 740 : 900 });
     // The hc pane paints nothing until its attach stream opens, so that fixture pushes the frame itself.
     if (firstFrame) await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "terminal frame", 8000, viewport);
     await check(p, {
@@ -78,18 +78,32 @@ const press = (p, label) => p.eval((name, bar) => {
 }, label, BAR);
 const barLabels = (p) => p.eval((bar) => [...document.querySelectorAll(`${bar} button`)]
   .map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()).filter((name) => name !== "Edit key bar"), BAR);
-const draftValue = (p) => p.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? "");
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
+const draftValue = (p) => p.eval((field) => document.querySelector(field)?.value ?? "", FIELD);
 const setDraft = async (p, value) => {
-  await p.eval((value) => {
-    const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+  await p.eval((selector, value) => {
+    const field = document.querySelector(selector);
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
-  }, value);
-  await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "draft", 6000, value);
+  }, FIELD, value);
+  await p.until((field, value) => document.querySelector(field)?.value === value, "draft", 6000, FIELD, value);
 };
 const composerOpen = async (p) => {
-  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) await p.textClick("Prompt bar");
-  await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "composer open", 6000);
+  if (await p.eval((field) => !document.querySelector(field), FIELD)) {
+    // The hc live pane keeps a Prompt bar button on its own toolbar; a tui pane keeps it in the pane menu.
+    if (await p.eval(() => [...document.querySelectorAll('button')].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"))) await p.textClick("Prompt bar");
+    else await paneAction(p, "Reading and input", "Prompt bar");
+  }
+  await p.until((field) => !!document.querySelector(field), "composer open", 6000, FIELD);
+  if (await p.eval(() => !document.querySelector(".hv-composer-controls").open)) await p.click(".hv-composer-controls summary");
+};
+/** S1b: the pane's actions live in the band's ⋯ menu (Pane actions), grouped in submenus that open on
+ * click; the behaviour they trigger is unchanged. */
+const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const paneAction = async (p, ...path) => {
+  await p.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+  await p.until(() => !!document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]'), "the pane menu", 4000);
+  for (const label of path) await p.textClick(label, MENU_ROWS);
 };
 
 /** B21/B11: a phone's pointer, forced — `auto` then keeps the input line, and a released drag copies. */
@@ -148,6 +162,7 @@ try {
     await p.until((bar) => !!document.querySelector(bar), "the key bar behind the read banner", 4000, BAR);
     assert.equal(await p.eval(() => document.querySelector("main").textContent.includes("Read-only session")), true,
       "the composer still says the session is read-only");
+    await composerOpen(p);
     const quote = () => p.eval(() => {
       const button = document.querySelector('[aria-label="Quote selection"]');
       return button ? { disabled: button.disabled, visible: button.getClientRects().length > 0 } : null;
@@ -158,7 +173,7 @@ try {
     await p.until(() => !!document.querySelector(".xterm-selection div"), "a word is selected in the read pane", 4000);
     await p.until(() => { const button = document.querySelector('[aria-label="Quote selection"]'); return !!button && !button.disabled; }, "the quote button is enabled by the selection", 4000);
     await p.textClick("Quote selection");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value.startsWith("> "), "the quoted selection lands in the draft", 4000);
+    await p.until((field) => document.querySelector(field)?.value.startsWith("> "), "the quoted selection lands in the draft", 4000, FIELD);
     assert.ok((await draftValue(p)).includes(viewport), "and it is the selected text");
     await releaseTouch(p);
     await p.until(() => window.copies.length === 1, "a released drag copies in a read session", 4000);
@@ -194,12 +209,12 @@ try {
     // B05: both Keyboard buttons (the toolbar's and the composer's) put the focus on the draft, so
     // the key typed next lands in the draft — never in the stdin-disabled mirror.
     await composerOpen(p);
-    await p.textClick("Keyboard");
-    await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the toolbar's Keyboard focused the draft", 4000);
+    await paneAction(p, "Reading and input", "Keyboard");
+    await p.until((field) => document.activeElement?.matches(field), "the toolbar's Keyboard focused the draft", 4000, FIELD);
     await setDraft(p, "z");
     assert.equal(await draftValue(p), "z", "the key typed after the toolbar's Keyboard lands in the draft");
-    await p.eval(() => document.querySelector('[aria-label="Terminal input"] button[aria-label="Keyboard"]').click());
-    await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the composer's Keyboard focused the draft too", 4000);
+    await p.click('.hv-composer-controls button[aria-label="Keyboard"]');
+    await p.until((field) => document.activeElement?.matches(field), "the composer's Keyboard focused the draft too", 4000, FIELD);
     await setDraft(p, "z!");
     await until(() => fake.rpcCalls.filter(({ method }) => method === "pane.read").length > pollsAt + 1, 8000);
     assert.equal(sends().length, baseline, "a key typed after the Keyboard buttons never reaches the pane");
@@ -209,11 +224,13 @@ try {
   // 2. Act scope on a phone.
   await fixture(browser, "tui", "act", 390, async (p, { fake, keys, sends, hold, control }) => {
     await p.until((bar) => !!document.querySelector(bar), "key bar", 4000, BAR);
-    assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"],
-      "the default row is the brief's set, in scroll order");
+    // S1b: Enter is pinned after the scroll track (outside it); the rest keeps the brief's scroll order.
+    // The arrows are named (Left arrow…) for assistive tech instead of their glyphs.
+    assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "PgUp", "PgDn", "Home", "End", "Enter"],
+      "the default row is the brief's set, in scroll order, with Enter pinned after the track");
 
     // 2a. Each key sends its Herdr name, in the order pressed (B01).
-    for (const label of ["Esc", "Tab", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"]) await press(p, label);
+    for (const label of ["Esc", "Tab", "Enter", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "PgUp", "PgDn", "Home", "End"]) await press(p, label);
     await until(() => keys().length >= 11, 8000);
     assert.deepEqual(keys(), [["Escape"], ["Tab"], ["Enter"], ["Left"], ["Up"], ["Down"], ["Right"], ["PageUp"], ["PageDown"], ["Home"], ["End"]]);
     console.log("PASS key bar (390×740): Esc/Tab/Enter/arrows/PgUp/PgDn/Home/End send their Herdr names in order");
@@ -244,12 +261,13 @@ try {
     await p.until(() => !!document.querySelector('dialog[open] input[type="checkbox"]'), "the key bar editor", 4000);
     assert.equal(await p.eval(() => [...document.querySelectorAll("dialog[open] label")].map((l) => l.innerText.trim()).join("|")), "Esc|Tab|⇤|Ctrl|Alt|Enter|←|↑|↓|→|Home|End|PgUp|PgDn|⌫|Del", "the editor lists every key");
     await p.textClick("⌫", 'dialog[open] label');
-    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc Tab Ctrl Enter ← ↑ ↓ → PgUp PgDn Home End ⌫", "the preview follows", 4000);
+    // S1b: the preview mirrors the row — the scroll track's keys, then Enter pinned after it.
+    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc Tab Ctrl ← ↑ ↓ → PgUp PgDn Home End ⌫ Enter", "the preview follows", 4000);
     await p.eval(() => [...document.querySelectorAll("dialog[open] button")].find((b) => b.getAttribute("aria-label") === "Move Bksp left").click());
-    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent?.endsWith("Home ⌫ End"), "moved left", 4000);
+    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent?.endsWith("Home ⌫ End Enter"), "moved left", 4000);
     await p.textClick("Done");
     await p.until((bar) => [...document.querySelectorAll(`${bar} button`)].some((b) => b.getAttribute("aria-label") === "Backspace"), "the bar shows the new key", 4000, BAR);
-    assert.deepEqual((await barLabels(p)).slice(-3), ["Home", "Backspace", "End"], "the stored order is what the row renders");
+    assert.deepEqual((await barLabels(p)).slice(-4), ["Home", "Backspace", "End", "Enter"], "the stored order is what the row renders (Enter pinned last)");
     await press(p, "Backspace");
     await until(() => keys().at(-1)?.[0] === "Backspace", 6000);
     console.log("PASS key bar editor: a key is added, moved, previewed, stored and then sends Backspace");
@@ -259,7 +277,7 @@ try {
     before = sends().length;
     await press(p, "Enter");
     await until(() => sends().length >= before + 1, 6000);
-    for (const label of ["Tab", "←", "→"]) await press(p, label);
+    for (const label of ["Tab", "Left arrow", "Right arrow"]) await press(p, label);
     await p.until(() => /queued: [1-9]/.test(document.querySelector("main").textContent), "queued indicator while a send is held", 4000);
     release();
     // 11 from the row, 1 chord, 2 locked chords, 1 plain Tab, Backspace, then the 4 held presses.
@@ -299,7 +317,7 @@ try {
     await p.textClick("Send");
     await until(() => sends().length >= before + 1, 6000);
     assert.deepEqual(sends().slice(before), [["pane.send_input", { pane_id: "p", text: "hunter2", keys: ["Enter"] }]]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "the secret is not kept as a draft");
+    await p.until((field) => document.querySelector(field).value === "", "the secret is not kept as a draft", 6000, FIELD);
     console.log("PASS secret mode: the field masks the text, sends it as typed, and keeps no draft");
 
     // 2f2. An IME's Enter commits the preedit; only a real Enter sends (B06). Same guard as before.
@@ -309,8 +327,8 @@ try {
     await composerOpen(p);
     await setDraft(p, "こんにちは");
     before = sends().length;
-    const ime = await p.eval(() => {
-      const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+    const ime = await p.eval((selector) => {
+      const field = document.querySelector(selector);
       const fire = (type, init) => field.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
       // React listens at the root, so a composition event must bubble like a real one does.
       field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
@@ -320,8 +338,8 @@ try {
       fire("keydown", { key: "Enter", isComposing: true });
       field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "こんにちは" }));
       return { draft: field.value, keyCode: new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 }).keyCode };
-    });
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === "こんにちは", "the committed text stays in the field", 4000);
+    }, FIELD);
+    await p.until((field) => document.querySelector(field)?.value === "こんにちは", "the committed text stays in the field", 4000, FIELD);
     assert.equal(ime.draft, "こんにちは", "the committed text stays in the field");
     assert.equal(sends().length, before, `neither composing Enter sent anything (keyCode 229 read back as ${ime.keyCode})`);
     // The composition left nothing stuck: the composer's own Send still sends what is in the field.
@@ -371,7 +389,7 @@ try {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await p.textClick("Insert");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "/tmp/project", "the path in the draft", 4000);
+    await p.until((field) => document.querySelector(field).value === "/tmp/project", "the path in the draft", 4000, FIELD);
     await p.textClick("Insert path");
     await p.until(() => !!document.querySelector('[aria-label="Recent paths"] button'), "the recent path", 4000);
     assert.equal(await p.eval(() => document.querySelector('[aria-label="Recent paths"] button').textContent), "/tmp/project");
@@ -379,9 +397,9 @@ try {
 
     // 2h. The keyboard button focuses an input surface and sends nothing (B05).
     before = sends().length;
-    await p.textClick("Keyboard");
+    await paneAction(p, "Reading and input", "Keyboard");
     await p.until(() => document.activeElement instanceof HTMLElement &&
-      (document.activeElement.className === "xterm-helper-textarea" || document.activeElement.matches('textarea[aria-label="Prompt or command"]')),
+      (document.activeElement.className === "xterm-helper-textarea" || document.activeElement.matches('textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])')),
       "the keyboard button focused an input surface", 4000);
     assert.equal(sends().length, before, "the keyboard toggle is not a key press");
     console.log("PASS keyboard toggle: it only moves the focus, it never sends a key");
@@ -484,7 +502,7 @@ try {
     assert.equal(sends().length, before + 1, "nothing was replayed in the background");
     await setDraft(p, "");
     await p.textClick("Back to draft");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "keep this", "the text back in the draft", 4000);
+    await p.until((field) => document.querySelector(field).value === "keep this", "the text back in the draft", 4000, FIELD);
     assert.equal(sends().length, before + 1, "Retry does not send");
     await setDraft(p, "");
     console.log("PASS unsent text: a refused send stays for review, is never retried, and Back to draft only restores it");
@@ -508,8 +526,8 @@ try {
     console.log("PASS Herdr prefix: Ctrl+B then P moved to the other pane (it was read) and sent nothing to the backend");
   });
 
-  // 3. Desktop (1280×800) with the live hc backend: an OSC 52 set asks first, then writes on Allow (B13).
-  await fixture(browser, "hc", "act", 1280, async (p, { fake }) => {
+  // 3. Desktop (1440×900) with the live hc backend: an OSC 52 set asks first, then writes on Allow (B13).
+  await fixture(browser, "hc", "act", 1440, async (p, { fake }) => {
     await until(() => fake.attachOpens.length === 1, 8000);
     const { device, params } = fake.attachOpens[0];
     const stream = fake.streamOf(device, params.terminal);
@@ -537,6 +555,7 @@ try {
     await p.until(() => document.querySelector('[aria-label="Clipboard request"]') === null, "the chip closes on Deny", 4000);
     assert.deepEqual(await p.eval(() => window.copies), ["copied from the pane"], "Deny writes nothing");
     // `deny` is a policy, not one decision: the next set writes nothing and shows no chip.
+    await composerOpen(p);
     await p.textClick("Input settings");
     await p.until(() => !!document.querySelector('dialog[open] [aria-label="OSC 52 clipboard"]'), "the policy control", 4000);
     await p.textClick("deny", 'dialog[open] button');
@@ -548,8 +567,8 @@ try {
     await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("deny-done"), "the denied OSC arrived", 6000);
     assert.equal(await p.eval(() => !!document.querySelector('[aria-label="Clipboard request"]')), false, "deny shows no chip");
     assert.deepEqual(await p.eval(() => window.copies), ["copied from the pane"], "deny writes nothing either");
-    console.log("PASS OSC 52 (1280×800, live hc): a program's copy waits for the chip; Allow writes it, Deny does not, and the deny policy drops the next one");
-    console.log("PASS desktop (1280×800): the live pane mounts with the stored wheel speed and no console error");
+    console.log("PASS OSC 52 (1440×900, live hc): a program's copy waits for the chip; Allow writes it, Deny does not, and the deny policy drops the next one");
+    console.log("PASS desktop (1440×900): the live pane mounts with the stored wheel speed and no console error");
   }, { firstFrame: false });
 
   // 3b. The hc live pane on a phone (`auto` → line): copy is local here too (B11) — a released
@@ -583,10 +602,9 @@ try {
       if (scope === "act") {
         // B05: in line mode the composer's Keyboard button opens the draft, and the key typed
         // after it lands there — the live grid never sees a byte.
-        await p.textClick("Prompt bar");
-        await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the composer opens", 4000);
-        await p.eval(() => document.querySelector('[aria-label="Terminal input"] button[aria-label="Keyboard"]').click());
-        await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the composer's Keyboard focused the draft", 4000);
+        await composerOpen(p);
+        await p.click('.hv-composer-controls button[aria-label="Keyboard"]');
+        await p.until((field) => document.activeElement?.matches(field), "the composer's Keyboard focused the draft", 4000, FIELD);
         await setDraft(p, "z");
         assert.equal(await draftValue(p), "z", "the key typed after Keyboard lands in the draft");
         assert.equal(fake.inputs.length, inputsAt, "the typed key never reaches the live pane");

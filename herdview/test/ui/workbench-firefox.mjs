@@ -28,19 +28,20 @@ const { server } = bridge;
 server.listen(0, "127.0.0.1");
 let browser;
 const actions = () => tui.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt$/.test(method));
-const enter = (p, rest = {}) => p.eval((rest) => document.querySelector("main textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), rest);
-const draft = (p, text) => p.eval((text) => {
-  const input = document.querySelector('textarea[aria-label="Prompt or command"]');
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
+const enter = (p, rest = {}) => p.eval((field, rest) => document.querySelector(field).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), FIELD, rest);
+const draft = (p, text) => p.eval((field, text) => {
+  const input = document.querySelector(field);
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, text);
   input.dispatchEvent(new Event("input", { bubbles: true }));
-}, text);
+}, FIELD, text);
 const sendDisabled = (p) => p.eval(() => [...document.querySelectorAll("main button")].find((b) => b.textContent.trim() === "Send").disabled);
 try {
   await once(server, "listening");
   browser = await firefox();
-  const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 640 });
+  const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 740 });
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
-  await p.textClick("Needs you · 1");
+  await p.textClick("Needs you 1");
   // UX7 (§2.7): the Agents heading and the row's Open label are the slice's own copy now.
   await p.until(() => document.querySelector("main h1")?.textContent === "Panes waiting on you", "waiting queue");
   await p.textClick("Open Waiting pane");
@@ -52,6 +53,7 @@ try {
   await enter(p, { ctrlKey: true });
   await wait(100);
   assert.deepEqual(actions(), []);
+  await p.click(".hv-composer-controls summary");
   await p.textClick("Shell Text", '[role="radio"]');
   assert.equal(await sendDisabled(p), false);
   await enter(p, { isComposing: true, ctrlKey: true });
@@ -61,7 +63,7 @@ try {
   await until(() => actions().length === 1, 6000);
   assert.deepEqual(actions()[0].params, { pane_id: "p", text: "Trả lời thử", keys: ["Enter"] });
   assert.equal(actions()[0].method, "pane.send_input");
-  await p.until(() => document.querySelector("main textarea").value === "", "draft cleared after success");
+  await p.until((field) => document.querySelector(field)?.value === "", "draft cleared after success", 6000, FIELD);
   await p.textClick("Esc");
   await until(() => actions().length === 2, 6000);
   assert.equal(actions()[1].method, "pane.send_keys");
@@ -69,10 +71,13 @@ try {
   await p.viewport({ width: 1440, height: 900 });
   for (const next of ["idle", "blocked"]) {
     state = next;
-    await p.click('button[aria-label="Explorer options"]');
-    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "Refresh backends"), "the Explorer options menu", 4000);
-    await p.textClick("Refresh backends", '[role="menuitem"]');
-    await p.until((blocked) => document.querySelector("main").textContent.includes("Agent waiting ·") === blocked, next, 5000, next === "blocked");
+    await p.click('button[aria-label="Open command palette"]');
+    await p.until(() => document.activeElement?.matches('dialog[aria-label="Command palette"] input'), "palette focuses search");
+    for (const key of [">", "r", "e", "f"]) await p.key(key);
+    assert.deepEqual(await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')].map((row) => row.innerText)), ["Refresh"]);
+    await p.key("\uE007");
+    await p.until(() => !document.querySelector("dialog[open]"), "refresh closes the palette");
+    await p.until((blocked) => !!document.querySelector('[data-testid="decision-card"]') === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");
   assert.equal(await sendDisabled(p), true, "reply mode resets when the agent becomes blocked again");
@@ -101,8 +106,46 @@ try {
     ["pane.send_text", "ec"], ["pane.send_keys", ["backspace", "up"]], ["pane.send_text", "ho hi"],
     ["pane.send_keys", ["enter", "ctrl+c"]], ["pane.send_input", "pasted line"],
   ]);
+  const splits = () => tui.rpcCalls.filter(({ method }) => method === "pane.split");
+  const createDialog = 'dialog[open] select';
+  const openCreate = async (size) => {
+    await p.viewport(size);
+    await p.until((compact) => document.querySelector('.hv-workbench-shell').hasAttribute('data-compact') === compact,
+      "workbench frame", 4000, size.width === 390);
+    await p.click('button[aria-label="Herdview menu"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "New terminal or workspace…" && item.getClientRects().length > 0),
+      "Create is visible in the header menu");
+    await p.textClick("New terminal or workspace…", '[role="menuitem"]');
+    await p.until((selector) => document.querySelector(selector)?.value === "tui-pane", "Herdr defaults to Pane", 4000, createDialog);
+    assert.deepEqual(await p.eval((selector) => {
+      const select = document.querySelector(selector);
+      return [select.selectedOptions[0]?.textContent, document.activeElement === select];
+    }, createDialog), ["Pane", true], "the first field has focus and names the default type");
+  };
+  const desktop = { width: 1440, height: 900 };
+  const phone = { width: 390, height: 740 };
+  for (const [i, size] of [desktop, phone].entries()) {
+    await openCreate(size);
+    assert.equal(splits().length, i, "opening the form does not split the pane");
+    await p.textClick("Create", 'dialog[open] button');
+    await until(() => splits().length === i + 1, 6000);
+    assert.equal(splits()[i].params?.target_pane_id, pane.pane_id);
+    assert.equal(splits()[i].params?.direction, "right");
+    await p.until(() => !document.querySelector('dialog[open]'), "creation dialog closed");
+    console.log(`Firefox ${browser.ver}: Workbench ${size.width}×${size.height}, 0 splits on open, 1 split on Create`);
+  }
+  await openCreate(phone);
+  await p.key("\uE00C"); // WebDriver Escape
+  // A native close can remove [open] before the layer's exit transition has unmounted it.
+  await p.until(() => !document.querySelector('dialog.hv-workbench-dialog') && document.activeElement?.getAttribute('aria-label') === "Herdview menu",
+    "Escape closes the dialog, completes its exit, and restores the header trigger");
+  assert.equal(splits().length, 2, "Escape never sends another split");
+  await openCreate(phone);
+  await p.textClick("Cancel", 'dialog[open] button');
+  await p.until(() => !document.querySelector('dialog[open]'), "Cancel closes the reopened dialog");
+  assert.equal(splits().length, 2, "reopening and cancelling never sends another split");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, reply mode resets on desktop`);
+  console.log(`Firefox ${browser.ver}: local bridge, mobile Needs you, explicit text and key replies, no default prompt/IME write, palette refresh resets reply mode on desktop`);
 } finally {
   await browser?.close();
   bridge.close();
