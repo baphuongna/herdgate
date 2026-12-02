@@ -13,9 +13,11 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
-  send <id> <brief | @file | -> [--replace] [--on-error "<class>:<action>; …"]   A new request;
-                              --replace only after reading an uncertain one. A closed worker is
-                              reopened on its saved conversation first (one command)
+  send <id> <brief | @file | -> [--replace] [--on-error "<class>:<action>; …"] [--attach <file>]…
+                              A new request; --replace only after reading an uncertain one. A closed
+                              worker is reopened on its saved conversation first (one command).
+                              --attach copies a local file (<= 5 MiB, up to 8) into the worker's
+                              checkout, .agents/attach/<request-id>/, and names it in the brief
   keys <id> <key>...          Send key presses (esc interrupts); interrupt <id> is the same as keys <id> esc
   close <id> [--yes]          Close the worker pane; --yes also ends a busy or replaced worker
   restore <id>                Reopen the saved Pi conversation; no prompt is sent
@@ -59,7 +61,7 @@ export const USAGE = `herdgate agents — control your own subagents from their 
 IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
 
 const option = { type: "boolean" };
-const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
+const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true },
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
@@ -333,7 +335,7 @@ export async function delegate(command, args, env) {
       if (!target || (brief === undefined && !values["brief-file"])) throw new Error(USAGE);
       if (values["brief-file"] && brief !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(brief);
-      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true, onError: values["on-error"] })));
+      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true, onError: values["on-error"], attach: values.attach })));
     }
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
     if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }

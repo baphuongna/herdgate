@@ -30,7 +30,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean } }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean } }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -2538,6 +2538,52 @@ test("an accepted, idle and unfocused workflow is retired automatically as a gro
   assert.equal(revisited.rev, operated.rev, "a closed worker is not re-processed by sweeps");
   assert.equal(revisited.worker.request?.retirement, undefined);
   assert.equal(byId()[manual.id]!.request!.autoRetire, undefined);
+});
+
+test("send --attach copies local files into the worker's checkout under the request id and names them in the brief; an unreadable, oversized, duplicate or too many files are refused before anything is sent", { skip }, t => {
+  const f = fixture(t);
+  f.repo();
+  const [worker] = f.start("handoff", "--worktree", "task/attach");
+  writeOutcome(f, worker, [{ type: "text", text: "STARTED" }]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a]);
+  const shot = join(f.dir, "shot.png");
+  writeFileSync(shot, png);
+  const notes = join(f.dir, "notes.md");
+  writeFileSync(notes, "# notes\n");
+  const brief = join(f.dir, "brief-attach.txt");
+  writeFileSync(brief, "Look at the screenshot and the notes");
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).length;
+  const before = prompts();
+  const send = (...args: string[]) => f.invoke(["send", worker.id, "--brief-file", brief, ...args]);
+  const refuse = (args: string[]) => { const r = send(...args); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  assert.match(refuse(["--attach", join(f.dir, "missing.png")]), /not readable on this machine/);
+  assert.match(refuse(["--attach", f.dir]), /not a regular file/);
+  mkdirSync(join(f.dir, "sub"));
+  writeFileSync(join(f.dir, "sub", "shot.png"), "other");
+  assert.match(refuse(["--attach", shot, "--attach", join(f.dir, "sub", "shot.png")]), /Two attachments are named shot\.png/);
+  writeFileSync(join(f.dir, "big.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
+  assert.match(refuse(["--attach", join(f.dir, "big.bin")]), /larger than 5 MiB/);
+  assert.match(refuse(["--attach", "a", "--attach", "b", "--attach", "c", "--attach", "d", "--attach", "e", "--attach", "f", "--attach", "g", "--attach", "h", "--attach", "i"]), /At most 8 files/);
+  assert.equal(prompts(), before, "a refused attach sends nothing");
+  assert.ok(!existsSync(join(worker.cwd, ".agents")), "a refused attach copies nothing");
+  const sent = f.json(["send", worker.id, "--brief-file", brief, "--attach", shot, "--attach", notes]) as { ok: boolean; worker: Worker };
+  assert.equal(sent.ok, true);
+  const request = activeRequest(sent.worker);
+  assert.deepEqual(request.attachments, [{ name: "shot.png", bytes: 7 }, { name: "notes.md", bytes: 8 }]);
+  const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).at(-1)![3];
+  assert.match(prompt, new RegExp(`Look at the screenshot and the notes\\n\\nAttached files \\(copied into this checkout; open them by these paths relative to your cwd\\):\\n- \\.agents/attach/${request.id}/shot\\.png \\(7 bytes\\)\\n- \\.agents/attach/${request.id}/notes\\.md \\(8 bytes\\)$`));
+  assert.deepEqual(readFileSync(join(worker.cwd, ".agents", "attach", request.id, "shot.png")), png, "the same bytes, in the checkout");
+  assert.equal(readFileSync(join(worker.cwd, ".agents", "attach", request.id, "notes.md"), "utf8"), "# notes\n");
+  assert.match(f.git("-C", worker.cwd, "status", "--short"), /^\?\? \.agents\/$/, "the copies are untracked files the plugin never commits");
+  // The proof is the full prompt, so the reply verifies against it.
+  appendExchange(f, worker, "SEEN BOTH");
+  f.json(["status", worker.id]);
+  assert.equal(activeRequest(f.status(worker.id)[0]).phase, "settled", "the attached names were part of the prompt the worker answered");
+  // A second request gets its own directory; the first one stays.
+  const again = f.json(["send", worker.id, "--brief-file", f.brief, "--attach", shot]) as { worker: Worker };
+  const second = activeRequest(again.worker);
+  assert.notEqual(second.id, request.id);
+  assert.ok(existsSync(join(worker.cwd, ".agents", "attach", request.id, "notes.md")) && existsSync(join(worker.cwd, ".agents", "attach", second.id, "shot.png")));
 });
 
 test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: 18_000 }, async t => {

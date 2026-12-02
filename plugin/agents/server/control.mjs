@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { freemem } from "node:os";
@@ -92,6 +92,48 @@ function promptFor(role, brief, worktree) {
   const base = worktree?.commit ? `, started at ${worktree.commit}` : "";
   const checkout = worktree ? `Checkout: Git worktree ${JSON.stringify(plain(worktree.path))} on branch ${worktree.branch}${base}.\n` : "";
   return `${instructions[role]} ${scope} ${REPLY_CONTRACT} Answer in this session.\n\n${checkout}${brief}`;
+}
+
+// Files the parent attaches to a brief: read here, copied into the worker's
+// own checkout so a worker in another terminal, Space or worktree reads the
+// same bytes without a shared /tmp. Names only are recorded; the bytes live
+// with the checkout.
+const MAX_ATTACH_FILES = 8;
+const MAX_ATTACH_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACH_TOTAL = 12 * 1024 * 1024;
+function readAttachments(paths) {
+  if (!Array.isArray(paths) || !paths.length) return [];
+  if (paths.length > MAX_ATTACH_FILES) throw new Error(`At most ${MAX_ATTACH_FILES} files can be attached`);
+  const files = [];
+  let total = 0;
+  for (const path of paths) {
+    const name = basename(path);
+    if (!name || name === "." || name === ".." || /[\x00-\x1f\x7f]/.test(name)) throw new Error(`Cannot attach ${JSON.stringify(path)}: not a plain file name`);
+    if (files.some(file => file.name === name)) throw new Error(`Two attachments are named ${name}; attach one of them`);
+    let st;
+    try { st = statSync(path); } catch { throw new Error(`Cannot attach ${JSON.stringify(path)}: not readable on this machine`); }
+    if (!st.isFile()) throw new Error(`Cannot attach ${JSON.stringify(path)}: not a regular file`);
+    if (st.size > MAX_ATTACH_BYTES) throw new Error(`Cannot attach ${name}: larger than ${MAX_ATTACH_BYTES / 1024 / 1024} MiB`);
+    total += st.size;
+    if (total > MAX_ATTACH_TOTAL) throw new Error(`Attachments exceed ${MAX_ATTACH_TOTAL / 1024 / 1024} MiB together`);
+    files.push({ name, bytes: readFileSync(path) });
+  }
+  return files;
+}
+
+// The attached bytes go to `<checkout>/.agents/attach/<request-id>/`; the
+// brief then names them relative to the worker's cwd. Nothing is overwritten.
+function writeAttachments(cwd, id, files) {
+  if (!files.length) return "";
+  if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error("The worker's checkout is not a directory on this machine, so attached files cannot be copied to it; describe them in the brief instead");
+  const dir = join(cwd, ".agents", "attach", id);
+  mkdirSync(dir, { recursive: true });
+  const lines = [];
+  for (const { name, bytes } of files) {
+    writeFileSync(join(dir, name), bytes, { flag: "wx" });
+    lines.push(`- .agents/attach/${id}/${name} (${bytes.length} bytes)`);
+  }
+  return `\n\nAttached files (copied into this checkout; open them by these paths relative to your cwd):\n${lines.join("\n")}`;
 }
 
 const sequence = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -506,14 +548,18 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // result goes back to (the caller's, or the one a retry chain started with);
   // `retry` marks the request as the n-th attempt of an earlier one, carrying
   // the chain's counts so a rule fires no more often than the policy allows.
-  async function dispatch(worker, save, agent, text, { replace = false, parentSession, session = selection.session, policy = null, retry = null, brief } = {}) {
+  async function dispatch(worker, save, agent, text, { replace = false, parentSession, session = selection.session, policy = null, retry = null, brief, attachments = [] } = {}) {
     if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
     const blocked = newRequestBlocked(worker, replace, parentSession);
     if (blocked) throw new Error(blocked);
     const id = randomUUID();
+    // Attached files are copied before the prompt leaves, and named in it, so
+    // the proof recorded below is the text the worker actually received.
+    if (attachments.length) text += writeAttachments(worker.cwd, id, attachments);
     const at = Date.now();
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
       reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
+      ...(attachments.length ? { attachments: attachments.map(({ name, bytes }) => ({ name, bytes: bytes.length })) } : {}),
       ...(policy ? { policy } : {}), ...(retry ? { retry: { ...retry, phase: "attempt" } } : {}),
       ...(session ? { delivery: { session, phase: "pending" } } : {}) };
     try {
@@ -748,7 +794,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup }) {
+  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup, attachments = [] }) {
     worker.status = "starting";
     for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -841,7 +887,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       save(worker);
       stage = "prompt";
       // `resume` opens a new turn by decision; a `send` that reopened the worker keeps its own rule.
-      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief });
+      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief, attachments });
       return true;
     } catch (error) {
       const code = error instanceof HerdrError ? error.apiCode : null;
@@ -1194,6 +1240,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   async function run(command, ref, value, options = {}) {
     const row = resolve(ref);
     const text = command === "send" ? briefText(value) : null;
+    // Attached files are read and checked before any pane is opened or prompt sent.
+    const attachments = command === "send" ? readAttachments(options.attach) : [];
     // A policy is parsed before anything is observed or opened.
     const policy = command === "send" || command === "resume" ? policyOf(options) : null;
     return store.control(row.id, async (worker, save) => {
@@ -1263,7 +1311,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           save(current);
           const text = briefText(value ?? `Continue the work you had before this worker stopped${last ? ` (${last})` : ""}. State where you stopped and what is still open, then continue; if nothing can continue, say what is needed instead.`);
           return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
-            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree, policy });
+            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree, policy, attachments });
             return { ok, worker: publicWorker(current, { parentSession }) };
           }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
         };
@@ -1335,7 +1383,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         return reopen(current, save, text, { replace: options.replace === true, policy });
       }
       if (command === "send") {
-        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), { replace: options.replace === true, parentSession, policy });
+        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), { replace: options.replace === true, parentSession, policy, attachments });
         return { ok, worker: shown() };
       }
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };

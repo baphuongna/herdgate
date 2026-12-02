@@ -108,7 +108,14 @@ in một dòng cho mỗi worker (`<id-8> <role> <status> <tab>/<pane> · <reques
 pane cha qua Herdr (`pane current --current`, hoặc terminal trong marker inbox), nên
 cha đổi tab vẫn điều khiển được; pane đổi workspace thì chạy lại từ pane đó.
 
-### Lấy kết quả mà không phải dõi tay
+**Đính kèm file cho `send`:** `send <id> <brief> --attach <file>…` (tối đa 8 file, mỗi
+file ≤ 5 MiB, tổng ≤ 12 MiB, chỉ file thường trên máy này) chép byte vào
+`<checkout worker>/.agents/attach/<request-id>/` rồi thêm đường dẫn tương đối vào cuối
+brief; worker ở worktree hay Space khác đọc cùng byte, không cần `/tmp` chung. Bản ghi
+request mang `attachments: [{name, bytes}]`; file đích là untracked trong checkout,
+plugin không bao giờ commit. File không đọc được, quá lớn, trùng tên hoặc quá nhiều →
+từ chối **trước khi** mở pane hay gửi gì; checkout không có trên máy này thì từ chối
+và cha mô tả trong brief.
 
 Cha không polling: kết quả tự về qua inbox khi Pi cha rảnh. Mỗi callback mang `reply` (tối đa 4000 ký
 tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcript` (JSONL của worker), `replyPath`
