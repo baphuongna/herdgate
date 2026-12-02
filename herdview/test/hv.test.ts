@@ -132,9 +132,10 @@ test("classify reads the allow-lists per backend", () => {
   assert.equal(classify("hc", "doc.delete"), "unknown"); // no such method
   assert.equal(classify("tui", "pane.bogus"), "unknown");
   // S7b (operator decision 01/12): the composer's five herdr-core methods, each on the side that
-  // matches what it does to the host — reads observe, writes change.
+  // matches what it does to the host — reads observe, writes change. `file.read` changes nothing but
+  // reaches any path on the host, so it needs `act` with the writes (a `read` device pairs unapproved).
   assert.equal(classify("hc", "templates.list"), "read");
-  assert.equal(classify("hc", "file.read"), "read");
+  assert.equal(classify("hc", "file.read"), "write");
   assert.equal(classify("hc", "terminal.put"), "write");
   assert.equal(classify("hc", "file.write"), "write");
   assert.equal(classify("hc", "file.edit"), "write");

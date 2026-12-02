@@ -8,7 +8,8 @@ import { createBridge } from "./bridge.ts";
 const COOKIE = "__Host-herdview_operator";
 const METHODS = {
   // 01/12: the operator decision allows the five methods the composer needs (F16/F17/F26) —
-  // `templates.list`/`file.read` read and `terminal.put`/`file.write`/`file.edit` write on herdr-core.
+  // `templates.list` reads, `file.read` reads but is gated as a write (any host path), and
+  // `terminal.put`/`file.write`/`file.edit` write on herdr-core.
   // `machine.exec` stays out (it runs arbitrary programs; `terminal.run` already is the way to start
   // one, and it keeps its own rule below). `file.read` reaches any path the host can read, which is why
   // the browser's own path rule (`s7-files.ts`, `$HOME` unless `s7.anyPath`) is not the only gate: the
@@ -19,7 +20,7 @@ const METHODS = {
     // forget. The browser asks again before a removal; `machine.exec` (running programs there)
     // and `terminal.run --on` stay refused, here and below.
     "machine.add", "machine.connect", "machine.rename", "machine.rm",
-    // 01/12 (S7b): the composer's five methods — `templates.list`/`file.read` read, `terminal.put`/`file.write`/`file.edit` write.
+    // 01/12 (S7b): the composer's five methods (all reached at scope `act` here).
     "templates.list", "file.read", "terminal.put", "file.write", "file.edit"]),
   // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
   tui: new Set([

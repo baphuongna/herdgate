@@ -200,6 +200,31 @@ test("a write method under `read` is act_required and never reaches a backend", 
   assert.equal(hc.rpcCalls.length + tui.rpcCalls.length, 0); // refused in the core, not by a backend
 });
 
+test("file.read under `read` is act_required and never reaches herdr-core", async () => {
+  // herdr-core's `file.read` opens any path the host user can read (herdgate.env, ~/.ssh, ...).
+  // A `read` device pairs without the host's approval, so this must stay behind `act`, the same as
+  // the SSH leg's READ_METHODS (plugin/server/ssh.mjs), which never listed it.
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc]);
+  const device = new FakeDevice("d1", "read");
+
+  core.handle(device.channel, { hv: HV, kind: "rpc", backend: "hc", id: "f1", method: "file.read", params: { path: "/home/u/.ssh/id_ed25519" } });
+  await until(() => device.sent.length === 1);
+  assert.deepEqual(rpcResultOf(device.sent, "f1"), {
+    hv: HV,
+    kind: "rpc.result",
+    id: "f1",
+    ok: false,
+    error: { code: "act_required", message: "file.read needs scope act", backend: "hc" },
+  });
+  assert.equal(hc.rpcCalls.length, 0);
+
+  const owner = new FakeDevice("d2", "act"); // the host's approved device still reads files
+  core.handle(owner.channel, { hv: HV, kind: "rpc", backend: "hc", id: "f2", method: "file.read", params: { path: "README.md", limit: 1 } });
+  await until(() => hc.rpcCalls.length === 1);
+  assert.deepEqual(hc.rpcCalls[0], { method: "file.read", params: { path: "README.md", limit: 1 }, scope: "act" });
+});
+
 test("a read method under `read` goes to the backend, with the scope passed on", async () => {
   const hc = new FakeBackend("hc");
   hc.rpcResult = { terminals: [{ address: "term_1" }] };

@@ -38,11 +38,8 @@ export const HC_READ_METHODS = [
   "terminal.read",
   "machine.list",
   // F16: herdr-core's own role/command templates (`{templates: TemplateInfo[]}`, `TemplateInfo{
-  // name, description, command, error?}`) and a text file read (`FileReadResult{text, first, last,
-  // lines}`). Both are reads on the backend; `file.read` touches the filesystem, so the adapter's
-  // scope rule alone does not bound it — the endpoint's own allow-list and the caller's path rule do.
+  // name, description, command, error?}`). Its text file read is not here: see `file.read` below.
   "templates.list",
-  "file.read",
 ] as const;
 export const HC_WRITE_METHODS = [
   "doc.set",
@@ -60,6 +57,12 @@ export const HC_WRITE_METHODS = [
   "machine.connect",
   "machine.rename",
   "machine.rm",
+  // F16: a text file read (`FileReadResult{text, first, last, lines}`). It changes nothing, but it is
+  // not a read in the scope sense: herdr-core opens any path the host user can read (herdgate.env with
+  // the room token, ~/.ssh, ...), and a `read` device pairs without the host's approval. So it sits
+  // with the writes and needs scope `act`, like the SSH leg, whose READ_METHODS (plugin/server/ssh.mjs)
+  // never listed it. A `read` device sees what terminals show; it does not browse the disk.
+  "file.read",
   // F17: a file beside a live terminal (`terminal.put {terminal, name, data: base64}`, at most 8 MB
   // raw, answers `PutResult{path, bytes}`), and F16's write side used only behind a confirming
   // dialog: `file.write {path, data, cwd?, on?}` and `file.edit {path, edits: [{old, new}]}`. All three
