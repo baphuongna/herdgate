@@ -242,7 +242,8 @@ export function CommandPalette(props: Props) {
         testId="command-palette"
         compact={compact}
         className="hv-workbench-dialog hv-palette"
-        fieldLabel={t(paneMode ? "palette.findPane" : "palette.search")}
+        // The field names itself with the words it shows, so speech input can say what it sees (WCAG 2.5.3).
+        fieldLabel={t(paneMode ? "palette.findPane" : "palette.searchAll")}
         listLabel={t(paneMode ? "palette.panes" : "palette.results")}
         empty={t(!query.trim() && paneMode ? "palette.noPanes" : "palette.noMatches")}
         closeLabel={t("palette.close")}

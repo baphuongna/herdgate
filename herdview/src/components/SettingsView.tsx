@@ -30,6 +30,11 @@ import { useSession } from "@/lib/client/session";
 import { displayTitle } from "@/lib/model";
 import { SetupGuide } from "@/components/SetupGuide";
 import { KeyBindingsSection } from "@/components/settings/KeyBindingsSection";
+import { useReadingOptions } from "@/components/terminal/ReadingTools";
+import {
+  DEFAULTS as READING_DEFAULTS, FONT_KEYS, FONT_MAX, FONT_STEP, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN,
+  fontMinFor, screenClass, writeFontSize, writeLineHeight,
+} from "@/lib/client/read-options";
 import "@/styles/s8.css";
 
 /** Replaced at build time by `define` in vite.config.ts (package version, no network read). */
@@ -39,8 +44,6 @@ declare const __HV_VERSION__: string;
 export const PREFS_EXPORT = "herdview.prefs/1";
 
 // Pref keys owned by other slices: this page only stores them, the owning slice reads them.
-const TERMINAL_FONT_KEY = "s2.fontSize";
-const TERMINAL_LINE_KEY = "s2.lineHeight";
 const ALERT_WAITING_KEY = "s4.waitingHighlight";
 const ALERT_SOUND_KEY = "s4.sound";
 
@@ -385,29 +388,29 @@ function AppearanceSection({ chrome, announce }: { chrome: Chrome; announce: (to
 
 function TerminalSection({ announce }: { announce: (tone: "ok" | "bad", text: string) => void }) {
   const { t } = useT();
-  const [size, setSize] = useState(() => getPref<number>(TERMINAL_FONT_KEY, 13));
-  const [line, setLine] = useState(() => getPref<number>(TERMINAL_LINE_KEY, 1.35));
+  // One source with the pane's own reading tools: the size is this screen class's (phone, tablet or
+  // desk keep their own), clamped to the same floor and ceiling, so Settings and the pane never disagree.
+  const reading = useReadingOptions();
+  const screen = screenClass();
   return (
     <div className="hv-s8-card">
       <label className="hv-s8-field">
-        <span>{t("terminal.fontSize")} · <span data-testid="s8-terminal-size-value">{size}</span> px</span>
-        <input type="range" min={9} max={22} step={0.5} value={size} aria-label={t("terminal.fontSize")}
-          onChange={(event) => { const next = Number(event.currentTarget.value); setSize(next); setPref(TERMINAL_FONT_KEY, next); }}
+        <span>{t("terminal.fontSize")} ({screen}) · <span data-testid="s8-terminal-size-value">{reading.fontSize}</span> px</span>
+        <input type="range" min={fontMinFor(screen)} max={FONT_MAX} step={FONT_STEP} value={reading.fontSize} aria-label={t("terminal.fontSize")}
+          onChange={(event) => writeFontSize(Number(event.currentTarget.value), screen)}
           data-testid="s8-terminal-size" />
       </label>
       <label className="hv-s8-field">
-        <span>{t("terminal.lineHeight")} · <span data-testid="s8-terminal-line-value">{line.toFixed(2)}</span></span>
-        <input type="range" min={1} max={2} step={0.05} value={line} aria-label={t("terminal.lineHeight")}
-          onChange={(event) => { const next = Number(event.currentTarget.value); setLine(next); setPref(TERMINAL_LINE_KEY, next); }}
+        <span>{t("terminal.lineHeight")} · <span data-testid="s8-terminal-line-value">{reading.lineHeight.toFixed(2)}</span></span>
+        <input type="range" min={LINE_HEIGHT_MIN} max={LINE_HEIGHT_MAX} step={0.1} value={reading.lineHeight} aria-label={t("terminal.lineHeight")}
+          onChange={(event) => writeLineHeight(Number(event.currentTarget.value))}
           data-testid="s8-terminal-line" />
       </label>
       <div className="hv-s8-row">
         <button type="button" className="hv-s8-button"
           onClick={() => {
-            clearPref(TERMINAL_FONT_KEY);
-            clearPref(TERMINAL_LINE_KEY);
-            setSize(13);
-            setLine(1.35);
+            for (const key of FONT_KEYS) clearPref(key);
+            writeLineHeight(READING_DEFAULTS.lineHeight);
             announce("ok", t("data.resetById", { id: "s2.*" }));
           }}>
           {t("data.reset")}

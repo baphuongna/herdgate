@@ -127,6 +127,7 @@ export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[];
   Esc: { label: "Esc", keys: ["Escape"] },
   Tab: { label: "Tab", keys: ["Tab"] },
   "Shift+Tab": { label: "⇤", keys: ["Shift+Tab"], aria: "Shift Tab" },
+  "^C": { label: "^C", keys: ["ctrl+c"], aria: "Control C" },
   Ctrl: { label: "Ctrl", keys: [] },
   Alt: { label: "Alt", keys: [] },
   Enter: { label: "Enter", keys: ["Enter"] },
@@ -142,8 +143,11 @@ export const KEY_SPECS: Readonly<Record<string, { label: string; keys: string[];
   Del: { label: "Del", keys: ["Delete"] },
 };
 
-/** Esc, Tab, Ctrl, Enter, the arrows, PgUp/PgDn, Home/End — the brief's default row. */
-export const DEFAULT_KEY_BAR: readonly string[] = ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"];
+/**
+ * Esc, ^C, Tab, Ctrl, Enter, the arrows, PgUp/PgDn, Home/End — the brief's default row, plus ^C:
+ * interrupting is the one chord a phone needs most, so it is one tap rather than Ctrl then c.
+ */
+export const DEFAULT_KEY_BAR: readonly string[] = ["Esc", "^C", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"];
 export const KEY_BAR_PREF = "s3.keybar";
 const MAX_ITEM = 24;
 
@@ -200,6 +204,17 @@ const CTRL_NAMES: Readonly<Record<string, string>> = { "\r": "enter", "\t": "tab
  * The chord one key bar press sends while Ctrl/Alt is latched (B03): the bare key name from
  * `KEY_SPECS` with the latched modifiers in front, or null when Herdr cannot name that key.
  */
+/**
+ * A character typed on the (soft) keyboard while Ctrl or Alt is latched on the key bar, as one chord:
+ * `c` with Ctrl → `ctrl+c`. Letters and space only; anything else is typed as it is (null).
+ */
+export function chordForTyped(char: string, ctrl: boolean, alt: boolean): string[] | null {
+  if (!ctrl && !alt) return null;
+  const name = char === " " ? "space" : char.toLowerCase();
+  if (!/^[a-z]$|^space$/.test(name)) return null;
+  return [[ctrl && "ctrl", alt && "alt", name].filter(Boolean).join("+")];
+}
+
 export function chordFor(label: string, ctrl: boolean, alt: boolean): string[] | null {
   const bare = keyForLabel(label);
   if (!bare || bare.length !== 1) return null;

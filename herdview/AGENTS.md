@@ -28,6 +28,16 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   redesign's terminal (band 40/44, `pane-actions`, "Write to …", reply chips, the first-frame scroll)
   stop at that step by design; `terminal-real-firefox.mjs` and `ux-chat-sheet-firefox.mjs` carry the
   hybrid's selectors.
+  **Exception (03/12/2026, owner's direction): input and phone chrome.** The pane is a terminal, so
+  `auto` input types straight into it on every device (`line` keeps the input line); the prompt bar is
+  hidden by default everywhere and opened from the toolbar. A fine-pointer desktop draws no key rows;
+  a touch device or phone draws one thin key row (`TerminalComposer keysOnly`) that scrolls sideways;
+  the quick-key row and the arrow pad are gone (the key bar has those keys). At ≤560 px the tab strip
+  hides, the pane header's actions join the toolbar's one ⋯ menu (`PaneToolbar paneActions`), the chat
+  dock and folded status chip move into the header slots (`HEADER_SLOT_QUERY`), and Settings moves
+  into the header ⋯ menu — `src/styles/phone-compact.css`. Frame-diff against the 02/12 dist is
+  expected to differ on touch/phone frames and on the composer; desktop fine-pointer chrome is unchanged.
+  Firefox suites that open the composer by default or click "More terminal keys" need updating.
   `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
@@ -94,7 +104,7 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   allow-list covers terminal operations only (no `machine.exec`, `doc.set`, `layout.apply`, remote `--on`),
   the cookie is `__Host-`/`Secure`/`HttpOnly`/`SameSite=Strict`, every login revokes older sockets, and
   logout or expiry (≤ 2 h) does too. It never reuses the read-only review password and never binds the
-  `act` bridge itself. CSP blocks third-party scripts, including Cloudflare's analytics beacon.
+  `act` bridge itself. CSP blocks third-party scripts, including Cloudflare's analytics beacon. Later the same day: on a phone the reading toolbar has no row of its own — its tools (status dot, reading tools, one ⋯ with the view switch) portal into the header's `#hv-landscape-pane-actions` slot, so the header is one 40 px row; the key row pans sideways (`touch-action: pan-x`); and the font size is stored per screen class (`s2.fontSize.phone` / `.tablet`, desk keeps `s2.fontSize`) with per-class floors 9/8/7 px (`read-options.ts` `FONT_MIN_BY_SCREEN`), which `attach.ts` uses as the fitting floor.
 
 ## Checks (from `herdview/`)
 

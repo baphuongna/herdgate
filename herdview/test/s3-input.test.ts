@@ -11,7 +11,7 @@ import {
   storedChoice,
   storedRange,
 } from "../src/lib/client/input-mode.ts";
-import { DEFAULT_KEY_BAR, KEY_BAR_PREF, chordFor, moveKeyBar, readKeyBar, toggleKeyBar } from "../src/lib/client/keys.ts";
+import { DEFAULT_KEY_BAR, KEY_BAR_PREF, chordFor, chordForTyped, moveKeyBar, readKeyBar, toggleKeyBar } from "../src/lib/client/keys.ts";
 import { MAX_OSC52_BYTES, parseOsc52 } from "../src/lib/client/osc52.ts";
 
 /** A clock the test advances by hand: no waiting, exact intervals. */
@@ -85,7 +85,7 @@ test("only move/edit keys repeat; Escape, Enter and chords stay single", () => {
 });
 
 test("input mode: auto follows the pointer, line never opens the terminal, direct always does", () => {
-  assert.equal(inputModeAllowsDirect("auto", true), false, "a touch device types on the input line");
+  assert.equal(inputModeAllowsDirect("auto", true), true, "a touch device types straight into the terminal too");
   assert.equal(inputModeAllowsDirect("auto", false), true, "a desktop types straight into the terminal");
   assert.equal(inputModeAllowsDirect("line", false), false, "line mode never sends from the terminal");
   assert.equal(inputModeAllowsDirect("direct", true), true, "direct mode is always direct");
@@ -145,4 +145,14 @@ test("OSC 52 parsing accepts a clipboard set and refuses the rest", () => {
   const big = "x".repeat(MAX_OSC52_BYTES + 8);
   assert.equal(parseOsc52(`c;${b64(big)}`).kind, "error", "an oversized payload is refused, not truncated");
   assert.equal(parseOsc52(`p;${b64("primary")}`).kind, "set", "the primary selection is accepted");
+});
+
+test("a latched Ctrl or Alt turns the next typed letter into one chord", () => {
+  assert.deepEqual(chordForTyped("c", true, false), ["ctrl+c"], "Ctrl on the row, c on the soft keyboard");
+  assert.deepEqual(chordForTyped("D", true, false), ["ctrl+d"], "case does not matter");
+  assert.deepEqual(chordForTyped("x", true, true), ["ctrl+alt+x"]);
+  assert.deepEqual(chordForTyped(" ", true, false), ["ctrl+space"]);
+  assert.equal(chordForTyped("c", false, false), null, "nothing latched: typed as it is");
+  assert.equal(chordForTyped("1", true, false), null, "a digit is not a chord the backends name");
+  assert.ok(DEFAULT_KEY_BAR.includes("^C"), "the default row carries ^C");
 });

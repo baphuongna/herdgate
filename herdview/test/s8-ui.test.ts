@@ -83,6 +83,10 @@ test("the tab title names the first workspace, and the favicon carries its initi
   assert.equal(documentTitleFor([{ label: "  " }]), "Herdview", "a blank name is no name");
   assert.equal(documentTitleFor([{ label: "herdgate" }]), "Herdview · herdgate");
   assert.equal(documentTitleFor([{ label: "a".repeat(120) }]).length <= "Herdview · ".length + 60, true, "the name is capped");
+  const spaces = [{ id: "w2", label: "sandbox", focused: false }, { id: "wR", label: "sample-app", focused: true }, { id: "w8", label: "source", focused: false }];
+  assert.equal(documentTitleFor(spaces), "Herdview · sample-app", "without an open pane the tab names the space Herdr has focused");
+  assert.equal(documentTitleFor(spaces, "w8"), "Herdview · source", "the open pane's space wins");
+  assert.equal(documentTitleFor(spaces, "gone"), "Herdview · sample-app", "an unknown space falls back to the focused one");
   assert.equal(faviconGlyph("herdgate"), "H");
   assert.equal(faviconGlyph("  đi"), "Đ".toUpperCase());
   assert.equal(faviconGlyph(""), "H");

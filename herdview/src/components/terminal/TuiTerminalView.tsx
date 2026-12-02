@@ -1,5 +1,7 @@
 /* Herdr's own screen on xterm.js: the snapshot mirror, or the native stream's grid. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
+import { useTouchKeys } from "@/lib/client/use-phone";
+import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Bot } from "lucide-react";
@@ -36,7 +38,9 @@ const spread = (touches: TouchList): number => {
  */
 type CopySelection = "none" | "selected" | "changed";
 
-export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop, band, onFocused, fit = false }: {
+export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, compact, grid, onDrop, band, onFocused, fit = false, paneActions }: {
+  /** Phone: the pane header's actions, folded into the toolbar's one menu. */
+  paneActions?: readonly DropdownMenuItem[];
   terminal: Terminal;
   meta?: TerminalMeta;
   canAct: boolean;
@@ -86,7 +90,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const [at, setAt] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const [showComposer, setShowComposer] = useState(compact);
+  // The terminal takes the typing on every device; the prompt bar (agent prompts, secrets, paths)
+  // is opened from the toolbar when wanted, never drawn by default.
+  const [showComposer, setShowComposer] = useState(false);
+  const touch = useTouchKeys();
   const [reload, setReload] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -377,7 +384,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
 
   return (
     <div className={fit && mode === "viewport" ? "hv-fit flex h-full min-h-0 flex-col bg-(--hv-terminal)" : "flex h-full min-h-0 flex-col bg-(--hv-terminal)"}>
-      {band === undefined && <PaneToolbar s={toolbarState} a={toolbarActions} />}
+      {band === undefined && <PaneToolbar s={toolbarState} a={toolbarActions} paneActions={paneActions} />}
 
       {blocked && !showComposer && (
         <div className="flex items-center gap-2 border-b border-(--aui-border) bg-(--aui-warning-soft) px-3 py-1.5 text-xs text-(--aui-warning)">
@@ -417,7 +424,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
         )}
       </div>
 
-      {showComposer && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && mounted} drafts={drafts} ref={composer}
+      {(showComposer || touch) && <TerminalComposer terminal={terminal} meta={meta} canAct={canAct && mounted} drafts={drafts} ref={composer}
+        keysOnly={!showComposer} touch={touch}
         onFocusTerminal={() => term.current?.focus()}
         getSelection={() => term.current?.getSelection() ?? ""}
         hasSelection={selection === "selected"}

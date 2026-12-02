@@ -317,12 +317,18 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
     : waitingKeys.size === 0 ? null
     : t("agents.summary.reply");
 
+  const runningCount = current.filter((terminal) => terminal.status?.state === "working").length;
+  const doneCount = current.filter((terminal) => terminal.status?.state === "done").length;
   const tabs: SegmentOption<TabKey>[] = [
     { value: "all", label: t("agents.tab.all"), count: current.length || undefined },
     { value: "needs", label: t("agents.tab.needsYou"), count: needsCount || undefined },
-    { value: "running", label: t("agents.tab.running"), count: current.filter((terminal) => terminal.status?.state === "working").length || undefined },
-    { value: "done", label: t("agents.tab.done"), count: current.filter((terminal) => terminal.status?.state === "done").length || undefined },
+    { value: "running", label: t("agents.tab.running"), count: runningCount || undefined },
+    { value: "done", label: t("agents.tab.done"), count: doneCount || undefined },
   ];
+  // The stats line counts the same states the tabs count; time and turns only once there are some,
+  // so "0s working" never reads as "nobody is working" next to a Running tab that says 1.
+  const statsLine = t("agents.statsLine", { rows: current.length, running: runningCount, waiting: needsCount })
+    + (totals.turns > 0 || totals.workingMs > 0 ? t("agents.statsWork", { working: formatDuration(totals.workingMs), turns: totals.turns }) : "");
 
   /** ↑↓ walk the row buttons; Enter opens the focused pane (a click expands it instead). */
   const onListKeys = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -402,7 +408,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
             <SectionHeader label={t(TAB_LABEL[active])} count={rows.length} testId="s4-sechead" />
             {active === "all" && current.length > 0 && (
               <p className="hv-s4-statsline">
-                {t("agents.statsLine", { rows: current.length, working: formatDuration(totals.workingMs), turns: totals.turns })}
+                {statsLine}
               </p>
             )}
             {rows.length > 0 ? (

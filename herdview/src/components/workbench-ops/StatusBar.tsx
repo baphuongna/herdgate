@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { HEADER_SLOT_QUERY } from "@/lib/client/use-phone";
 import { createPortal } from "react-dom";
 import { PanelBottomClose, PanelBottomOpen } from "lucide-react";
 import { displayTitle } from "@/lib/model";
@@ -66,9 +67,9 @@ export function StatusBar({
   const { status, hello, terminals, workspaces, selected, metaByKey, inventory, syncStatus, lastEvent, detail, snapshotAt } = useSession();
   const { t } = useT();
   const { shown, toggle } = useStatusBar();
-  const [short, setShort] = useState(() => typeof window !== "undefined" && window.matchMedia("(height < 500px)").matches);
+  const [short, setShort] = useState(() => typeof window !== "undefined" && window.matchMedia(HEADER_SLOT_QUERY).matches);
   useEffect(() => {
-    const media = window.matchMedia("(height < 500px)");
+    const media = window.matchMedia(HEADER_SLOT_QUERY);
     const update = (): void => setShort(media.matches);
     update(); media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);

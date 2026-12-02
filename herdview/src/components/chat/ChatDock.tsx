@@ -18,6 +18,7 @@
  * the sheet only reads the textarea belonging to its pane.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { HEADER_SLOT_QUERY } from "@/lib/client/use-phone";
 import { createPortal } from "react-dom";
 import { ChevronUp, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
@@ -75,9 +76,9 @@ export function ChatDock({ terminal, meta, drafts }: {
   // A pane switch starts a clean preview; the draft itself belongs to the pane and stays.
   useEffect(() => setPreview(""), [key]);
   const [open, setOpen] = useState(readDockShape);
-  const [short, setShort] = useState(() => window.matchMedia("(height < 500px)").matches);
+  const [short, setShort] = useState(() => window.matchMedia(HEADER_SLOT_QUERY).matches);
   useEffect(() => {
-    const query = window.matchMedia("(height < 500px)");
+    const query = window.matchMedia(HEADER_SLOT_QUERY);
     const sync = (): void => setShort(query.matches);
     sync(); query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);

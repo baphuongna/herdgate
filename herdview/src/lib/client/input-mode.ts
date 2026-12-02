@@ -1,7 +1,7 @@
 /*
  * B21: how the pane takes typed input — an input line (the composer) or typing straight into the
- * terminal — with `auto` picking the line on a touch device, where a soft keyboard over a
- * 80-column grid is unusable. Also the small per-device input preferences this slice owns
+ * terminal — with `auto` typing into the terminal on every device (03/12/2026: the pane is a
+ * terminal; the prompt bar is opened on request). Also the small per-device input preferences this slice owns
  * (wheel speed A24, secret mode B15, OSC 52 policy B13, wake lock B19) and one reactive reader for
  * them, so a sheet can change a value while the pane stays mounted. `prefs.ts` is shared and is
  * used, never edited.
@@ -41,11 +41,13 @@ export function asInputMode(value: string): InputMode {
 }
 
 /**
- * Whether the terminal itself takes the keyboard: `direct` always, `line` never, `auto` only on a
- * fine pointer. This is the one condition the terminal views add to `interactive`.
+ * Whether the terminal itself takes the keyboard: `direct` and `auto` always, `line` never. A pane is
+ * a terminal, so a phone types into it too (the key row adds what the soft keyboard lacks, and the
+ * shell hands its own rows to the pane while the keyboard is up); `line` keeps the input line for
+ * whoever prefers it. `coarse` stays a parameter so callers and tests can name the device.
  */
-export function inputModeAllowsDirect(mode: InputMode = readInputMode(), coarse: boolean = coarsePointer()): boolean {
-  return mode === "direct" || (mode === "auto" && !coarse);
+export function inputModeAllowsDirect(mode: InputMode = readInputMode(), _coarse: boolean = coarsePointer()): boolean {
+  return mode !== "line";
 }
 
 export function readInputMode(): InputMode {
