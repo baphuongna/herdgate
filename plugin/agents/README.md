@@ -178,6 +178,30 @@ không phải làm lại từ đầu:
 3. Hết `chiase/deepseek-v4.1-flash` thì dừng: báo người vận hành, đừng mở worker mới
    cho cùng câu hỏi.
 
+### Chính sách retry: `--on-error`
+
+Thay vì mỗi lỗi provider tốn một lượt cha, request mang một **chính sách** — do cha đưa qua
+`--on-error`, hoặc mặc định của máy trong `agents.json → policies.default` (`--on-error none`
+để không dùng):
+
+    herdgate agents send <id> @brief.md --on-error "rate_limit:retry 3 in 3-5m; usage_limit:model zai/glm-5.3 max; *:stop"
+
+- Lớp: `rate_limit`, `usage_limit`, `context_overflow`, `auth`, `billing`, `unknown`, `*` (mặc định).
+- Hành động: `stop` (mặc định — lỗi thành callback ngay); `retry <n> [in <a>-<b>s|m|h]` gửi lại
+  **cùng brief** tối đa n lần, lần đầu chờ a, lần cuối chờ b (không ghi thì 1m);
+  `model <provider/model-id> [<thinking>]` đổi model rồi gửi lại cùng brief một lần (Pi đang mở
+  giữ model cũ, nên pane idle được đóng rồi mở lại đúng phiên với `--model`; log ghi `model … (by policy)`).
+- Chỉ `provider_error` có lớp được tính; `unverified`, `interrupted`, `response_limit` và mọi lượt
+  đã trả lời không bao giờ bị thử lại. Mốc reset provider nêu (`resetAt`) được tôn trọng: không gửi
+  trước mốc; mốc quá 24 h thì chuỗi kết thúc và lỗi đến cha như thường.
+- Lỗi giữa chuỗi **không** thành callback: `status` hiện `retry 1/2 scheduled after 30s at …`,
+  `history` ghi từng lần (`retry n sent`); `results` không liệt kê. Cha nhận đúng **một** callback
+  khi worker trả lời hoặc khi chính sách cạn — payload có `retries` (số lần thử lại) và `retriedFor`.
+- Retry được thực hiện trong sweep (sự kiện Herdr, `inbox-scan` từ inbox Pi cha, khởi động Herdr) —
+  không daemon; không có Pi cha sống thì chỉ sự kiện Herdr hay khởi động mới đẩy. `close` của cha,
+  `retire`, hay terminal cha biến mất làm chuỗi dừng (`retry stopped (…)`); pane đang bận thì xem lại
+  sau một phút. Mỗi request của chuỗi có report riêng; request cuối mang `retry { phase: "attempt", n, of }`.
+
 `--replace` là `send-new` của panel: bắt đầu request mới sau khi đã đọc worker; nó
 không chạy lại lần gửi cũ và chỉ vượt qua kết quả cũ khi kết quả đó không còn đường
 vào hội thoại cha (xem `delivery.waiting` bên dưới).

@@ -12,7 +12,8 @@ import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mj
 import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
-import { dueNow, groupDue } from "./lifecycle.mjs";
+import { dueNow, groupDue, RETRY_MS } from "./lifecycle.mjs";
+import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
@@ -95,10 +96,37 @@ function promptFor(role, brief, worktree) {
 const sequence = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 // `null`: nothing conclusive on disk yet. `transient`: the read raced an append.
 const inconclusive = result => !result || result.transient === true;
-const needsOutcome = request => request.delivery
+// A request whose provider error scheduled a retry is settled as far as
+// delivery is concerned: its result waits for the chain, not for the parent.
+const needsOutcome = request => request.retry?.phase === "scheduled" ? false : request.delivery
   ? request.delivery.phase === "pending" && !request.delivery.result
   : Boolean(request.reportPath && !request.result);
 const unsettled = request => FINAL_REQUEST.has(request?.phase) && needsOutcome(request) && Number.isFinite(request.awaitingSince);
+
+// The retry a policy schedules for a request a classified provider error
+// ended. Kept on that request; the sweeps execute it once due. Only a
+// provider error with a class is ever retried: an unverified, interrupted or
+// answer-sized outcome has nothing a retry could honestly repeat. The result
+// stays out of delivery, so the parent hears once, when the chain ends.
+export function scheduleRetry(request, result, now = Date.now()) {
+  const error = result?.error;
+  if (result?.kind !== "provider_error" || !error?.class) return null;
+  const chain = request.retry?.phase === "attempt" ? request.retry : { n: 0, of: request.id, counts: {} };
+  const rule = ruleFor(request.policy, error.class);
+  const fired = chain.counts[error.class] ?? 0;
+  const next = nextAttempt(rule, fired, error, now);
+  if (!next) return null;
+  const { count: limit, model, thinking } = rule;
+  return { phase: "scheduled", kind: next.kind, class: error.class, n: chain.n + 1, of: chain.of, dueAt: next.dueAt, waitMs: next.waitMs,
+    forReset: next.forReset, ...(limit ? { limit } : {}), ...(model ? { model, thinking } : {}),
+    counts: { ...chain.counts, [error.class]: fired + 1 }, policy: request.policy };
+}
+
+function recordFinish(request, result, seq) {
+  const scheduled = scheduleRetry(request, result);
+  const recorded = recordReturn(request, result, seq, { hold: Boolean(scheduled) });
+  return scheduled ? { ...recorded, retry: scheduled } : recorded;
+}
 
 function observeRequest(worker, status, agent, state, now = Date.now()) {
   const { request } = worker;
@@ -106,16 +134,17 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
   const pending = PENDING.has(request.phase);
   const final = FINAL_REQUEST.has(request.phase);
   const awaiting = needsOutcome(request);
+  const finish = (next, result, seq = null) => recordFinish(next, result, seq);
   if (!pending && !awaiting) return request;
   // One empty or torn read at the completion signal must not decide the
   // outcome: only a structural mismatch or a quiet grace window ends a request
   // as unverified. A reply that becomes readable inside the window is delivered.
   const settle = (next, result, fallback = { kind: "unverified_reply" }) => {
     if (!awaiting) return next;
-    if (result && !inconclusive(result)) return recordReturn(next, result);
+    if (result && !inconclusive(result)) return finish(next, result);
     const since = next.awaitingSince ?? now;
     next = { ...next, awaitingSince: since };
-    return since + SETTLE_GRACE_MS <= now ? recordReturn(next, fallback) : next;
+    return since + SETTLE_GRACE_MS <= now ? finish(next, fallback) : next;
   };
   if (!agent) {
     if (!LOST.has(status)) return request;
@@ -125,7 +154,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
     const progress = request.reportPath ? {} : undefined;
     const result = awaiting && (final || STOPPED.has(status) || (progress && status === "different_agent"))
       ? outcome(state, worker.id, request.proof, progress) : null;
-    if (result && result.kind !== "unverified_reply") return recordReturn(final ? request : { ...request, phase: "response_observed", at: now }, result);
+    if (result && result.kind !== "unverified_reply") return finish(final ? request : { ...request, phase: "response_observed", at: now }, result);
     let next = pending ? { ...request, phase: "unverified", at: now, reason: `agent_${status}` } : request;
     if (progress?.promptRecorded) next = { ...next, progress };
     // A worker that is gone cannot append anything more, but its last write
@@ -141,7 +170,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
     // reports completion; an unreadable one waits for that signal.
     if (result && result.kind !== "unverified_reply") {
       const phase = final ? request.phase : completed ? "settled" : "response_observed";
-      return recordReturn(phase === request.phase ? request : { ...request, phase, at: now }, result, seq);
+      return finish(phase === request.phase ? request : { ...request, phase, at: now }, result, seq);
     }
     if (completed || final) {
       const phase = final ? request.phase : "settled";
@@ -181,7 +210,7 @@ export function parseTime(text) {
 function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel } = {}) {
   const shown = { ...worker, sessionModel: sessionModel ?? null };
   if (!worker.request) return shown;
-  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, ...fields } = worker.request;
+  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, ...fields } = worker.request;
   const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
     // A provider error is shown by its class, never by the provider's text; the
     // model the answer ran on is a fact of the request, not of the profile.
@@ -343,6 +372,20 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   const dbRows = () => store.rows().sort((a, b) => b.worker.createdAt - a.worker.createdAt || a.worker.role.localeCompare(b.worker.role));
   let settings;
   const config = () => (settings ??= loadConfig(dirs.config));
+  // The pane an operation places from and guards: the CLI caller's own, or the
+  // recorded parent of a worker while a sweep continues it. Restored after.
+  let placing = () => selection;
+  const placedFrom = (view, fn) => {
+    const previous = placing;
+    if (view) placing = () => view;
+    return Promise.resolve().then(fn).finally(() => { placing = previous; });
+  };
+  // The policy of a new request: the one the parent gave, else the machine's
+  // default. Parsed before anything is observed or opened; `none` for none.
+  const policyOf = options => {
+    try { return parsePolicy(options.onError ?? config().defaultPolicy ?? "none"); }
+    catch (error) { throw new Error(options.onError === undefined ? `agents.json policies.default: ${error.message}` : error.message); }
+  };
   // A worker belongs to its parent terminal, or to the Pi conversation that
   // delegated to it: the same conversation resumed in a new terminal keeps
   // control of the workers it started.
@@ -419,6 +462,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (request && (PENDING.has(request.phase) || request.phase === "unverified") && !replace) {
       return "Previous submission is not settled; inspect the pane before using send-new for a new prompt";
     }
+    // A result held for a retry the policy scheduled is not queued for the
+    // parent: the retry, or the parent's own next brief, may follow at once.
+    if (request?.retry?.phase === "scheduled") return null;
     const delivery = request?.delivery;
     const inspectedUncertain = replace && request?.phase === "unverified" && !delivery?.result;
     if (delivery?.phase === "sending" || (delivery?.phase === "pending" && !inspectedUncertain)) {
@@ -433,15 +479,20 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return null;
   }
 
-  async function dispatch(worker, save, agent, text, replace = false, parentSession) {
+  // One new request on a live, ready worker. `session` is the conversation the
+  // result goes back to (the caller's, or the one a retry chain started with);
+  // `retry` marks the request as the n-th attempt of an earlier one, carrying
+  // the chain's counts so a rule fires no more often than the policy allows.
+  async function dispatch(worker, save, agent, text, { replace = false, parentSession, session = selection.session, policy = null, retry = null, brief } = {}) {
     if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
     const blocked = newRequestBlocked(worker, replace, parentSession);
     if (blocked) throw new Error(blocked);
     const id = randomUUID();
     const at = Date.now();
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
-      reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text),
-      ...(selection.session ? { delivery: { session: selection.session, phase: "pending" } } : {}) };
+      reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
+      ...(policy ? { policy } : {}), ...(retry ? { retry: { ...retry, phase: "attempt" } } : {}),
+      ...(session ? { delivery: { session, phase: "pending" } } : {}) };
     try {
       if (worker.request?.reportPath) {
         checkpointProgress(worker);
@@ -540,7 +591,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   async function openWorktree(origin, { branch, base, restoreWorktree, label }) {
     const commit = restoreWorktree ? restoreWorktree.commit : await gitCommit(origin.cwd, base);
     const snapshot = await herdr.snapshot();
-    parentPane(snapshot, selection);
+    parentPane(snapshot, placing());
     const args = restoreWorktree
       ? ["open", "--cwd", origin.cwd, "--path", restoreWorktree.path]
       : ["create", "--cwd", origin.cwd, "--branch", branch, "--base", commit];
@@ -565,7 +616,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const view = { checkout: path, worktree: { path, branch: worktree.branch, base: restoreWorktree?.base ?? base, commit, repoKey: provenance.repo_key, repoCwd: origin.cwd } };
     if (restoreWorktree && already_open) {
       const latest = await herdr.snapshot();
-      parentPane(latest, selection);
+      parentPane(latest, placing());
       return { ...view, ...await newTab(latest, id, path, label) };
     }
     if (snapshot.workspaces.some(w => w.workspace_id === id) || !freshRoot(snapshot, id, tab, root)) {
@@ -606,7 +657,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const fresh = planFreshTab(local.area, count);
     if (!fresh) throw noRoom();
     const latest = await herdr.snapshot();
-    parentPane(latest, selection);
+    parentPane(latest, placing());
     const opened = await newTab(latest, origin.id, origin.cwd, `Agents ${origin.pane} ${labelId.slice(0, 6)}`);
     const view = { ...opened, tab: opened.root.tab_id, pane: opened.root.pane_id };
     try { return await store.placeInTab(view.tab, () => run(view, fresh)); }
@@ -647,7 +698,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true }) {
+  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession }) {
     worker.status = "starting";
     for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -658,7 +709,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         // Record the attempt before creating anything; an ambiguous response
         // never triggers a fallback or a second launch elsewhere.
         const snapshot = await herdr.snapshot();
-        parentPane(snapshot, selection);
+        parentPane(snapshot, placing());
         stage = restoreWorktree ? "worktree_open" : branch ? "worktree_create" : "space_create";
         const opened = branch || restoreWorktree
           ? await openWorktree(origin, { branch, base, restoreWorktree, label: view.label })
@@ -672,7 +723,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       stage = "layout_validate";
       const layout = await layoutFor(view);
       let snapshot = await herdr.snapshot();
-      parentPane(snapshot, selection);
+      parentPane(snapshot, placing());
       const rect = (panes, id) => panes.find(p => p.pane_id === id)?.rect;
       let pane = root;
       let anchor;
@@ -711,7 +762,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (view.worktree) {
         stage = "worktree_binding";
         if (!root) snapshot = await herdr.snapshot();
-        parentPane(snapshot, selection);
+        parentPane(snapshot, placing());
         const actual = snapshot.panes.find(p => p.terminal_id === pane.terminal_id && p.pane_id === pane.pane_id);
         const provenance = snapshot.workspaces.find(w => w.workspace_id === view.id)?.worktree;
         if (!emptyPane(snapshot, pane) || realDir(actual?.foreground_cwd ?? actual?.cwd) !== cwd
@@ -740,7 +791,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       save(worker);
       stage = "prompt";
       // `resume` opens a new turn by decision; a `send` that reopened the worker keeps its own rule.
-      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), replace, parentSessionOf(snapshot, worker.parent));
+      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief });
       return true;
     } catch (error) {
       const code = error instanceof HerdrError ? error.apiCode : null;
@@ -801,11 +852,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
     const cfg = config();
+    const policy = policyOf(options);
     // Serialize capacity by terminal even if this parent changes tabs.
-    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options));
+    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options, policy));
   }
 
-  async function startWorkflow(mode, brief, cfg, options) {
+  async function startWorkflow(mode, brief, cfg, options, policy) {
     // A worker's reply is evidence for its parent, not a reason to spend more:
     // the parent, or the person, decides on the next workflow.
     if (dbRows().some(({ worker }) => worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
@@ -831,7 +883,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         if (placement.target.created !== undefined) placement = { ...placement, target: { workerId: workers[placement.target.created].id } };
         const next = plan[index + 1];
         const peer = next?.target.created === index ? next : undefined;
-        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer })));
+        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer, policy })));
       }
       return { ok: started.every(Boolean), workflowId, ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
@@ -948,9 +1000,139 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
   }
 
+  // Verified close of the worker's own pane, as observed now. Without `forced`
+  // only an idle Pi in its recorded terminal, or the idle shell the plugin
+  // created, is closed; the record notes the intent before Herdr is asked.
+  async function closePane(current, save, { pane, agent, forced = false, note = {} }) {
+    if (current.status === "different_agent") throw new Error("Owned agent is not live in its recorded terminal; another agent runs there. Close it from Herdr directly");
+    const reason = agent ? "The worker is busy" : "The pane no longer runs the verified worker Pi";
+    if (!forced && !(agent && ready(agent))) throw new Error(`${reason}; use close <id> yes to confirm (--yes ends it anyway)`);
+    if (!agent) {
+      // A leftover pane is closed only while it is still the idle shell the
+      // plugin created, never a terminal somebody is typing in.
+      const { process_info: info } = await herdr.json(["pane", "process-info", "--pane", pane.pane_id]);
+      const pid = info?.shell_pid;
+      if (info?.pane_id !== pane.pane_id || !Number.isInteger(pid) || pid <= 0 || info.foreground_process_group_id !== pid
+        || info.foreground_processes?.length !== 1 || info.foreground_processes[0].pid !== pid) {
+        throw new Error("The pane is in use by another process; close it from Herdr directly");
+      }
+    }
+    checkpointProgress(current);
+    current.log = noted(current, { at: Date.now(), kind: "close", ...(forced ? { forced: true } : {}), ...note });
+    save(current);
+    await herdr.json(["pane", "close", pane.pane_id]);
+    current.status = "closed";
+    current.request = observeRequest(current, "closed", null, dirs.state);
+    if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
+      current.worktree = await removeWorktree(current.worktree);
+    }
+    save(current);
+    return current;
+  }
+
+  // The live pane that carries a worker's parent terminal, as a selection a
+  // sweep can place from when no CLI call is the caller.
+  function parentView(snapshot, parent) {
+    if (!parent) return null;
+    const pane = snapshot.panes.find(p => p.terminal_id === parent.terminalId && p.workspace_id === parent.workspaceId)
+      || snapshot.panes.find(p => p.pane_id === parent.paneId && p.workspace_id === parent.workspaceId);
+    return pane ? { pane: pane.pane_id, workspace: pane.workspace_id, terminal: pane.terminal_id, tab: pane.tab_id } : null;
+  }
+
+  const attemptOf = scheduled => {
+    const { phase: _phase, dueAt: _dueAt, waitMs: _waitMs, forReset: _reset, checkedAt: _checked, skipped: _skipped, stopped: _stopped, ...attempt } = scheduled;
+    return attempt;
+  };
+
+  // A due retry: the same brief again, on the same Pi while the worker is open
+  // and idle, else reopened on its saved conversation. A `model` rule changes
+  // the profile first and always reopens (an open Pi keeps its model). The
+  // parent's close, a retire, or a parent terminal that is gone ends the chain;
+  // a busy pane is looked at again after a backoff.
+  async function retryNow(worker, save) {
+    const scheduled = worker.request?.retry;
+    if (scheduled?.phase !== "scheduled") return;
+    const snapshot = await herdr.snapshot();
+    const { worker: current, pane, agent } = observe(worker, snapshot, dirs.state);
+    const request = current.request;
+    if (request?.id !== worker.request.id || request.retry?.phase !== "scheduled") return;
+    const end = (extra) => { save({ ...current, request: { ...request, retry: { ...request.retry, ...extra } } }); return { ok: false, changed: false }; };
+    const parent = parentView(snapshot, current.parent);
+    if (request.retirement) return end({ stopped: "retired" });
+    if (!parent) return end({ stopped: "parent_gone" });
+    if (typeof request.brief !== "string") return end({ stopped: "no_brief" });
+    const open = pane && !STOPPED.has(current.status);
+    const parentSession = parentSessionOf(snapshot, current.parent);
+    const resultSession = request.delivery?.session;
+    if (open && scheduled.kind === "retry") {
+      if (!agent || !ready(agent)) return end({ checkedAt: Date.now(), skipped: agent ? "busy" : "no_agent" });
+      current.log = noted(current, { at: Date.now(), kind: "retry", n: scheduled.n, class: scheduled.class, requestId: request.id });
+      save(current);
+      const ok = await dispatch(current, save, agent, promptFor(current.role, request.brief, current.worktree),
+        { parentSession, session: resultSession, policy: scheduled.policy, retry: attemptOf(scheduled), brief: request.brief });
+      return { ok, worker: publicWorker(current, { parentSession }) };
+    }
+    // A model rule relaunches the worker on its conversation: the open Pi keeps
+    // its model, so its idle pane is closed first (the verified close of `close <id>`).
+    if (open && (!agent || !ready(agent) || pane.pane_id === snapshot.focused_pane_id)) return end({ checkedAt: Date.now(), skipped: "busy" });
+    if (open) await closePane(current, save, { pane, agent, note: { for: "retry" } });
+    if (scheduled.kind === "model") {
+      // Signed off by the parent when it wrote the policy; recorded before the relaunch.
+      current.profile = { ...current.profile, model: scheduled.model, ...(scheduled.thinking ? { thinking: scheduled.thinking } : {}), profileChangedAt: Date.now() };
+      current.log = noted(current, { at: Date.now(), kind: "model", model: scheduled.model, ...(scheduled.thinking ? { thinking: scheduled.thinking } : {}), by: "policy" });
+      save(current);
+    }
+    return placedFrom(parent, () => reopen(current, save, request.brief, { policy: scheduled.policy, retry: attemptOf(scheduled), resultSession, note: "retry" }));
+  }
+
+  // Retries whose wait has passed. Only rows no operation holds are touched;
+  // a refused attempt backs off for a minute like a refused automatic retire.
+  async function sweepRetries() {
+    const now = Date.now();
+    const due = row => {
+      const retry = row.worker.request?.retry;
+      return !row.token && retry?.phase === "scheduled" && !retry.stopped && retry.dueAt <= now && (retry.checkedAt ?? 0) + RETRY_MS <= now;
+    };
+    for (const row of dbRows().filter(due)) {
+      try { await store.control(row.id, (worker, save) => retryNow(worker, save)); }
+      catch (error) { if (process.env.HG_DEBUG) console.error(`herdgate agents: retry of ${row.id.slice(0, 8)} not attempted: ${error.message}`); /* held elsewhere, or Herdr is unavailable; the next pass rechecks */ }
+    }
+  }
+
+  // Continue a stopped worker on its saved conversation with a new brief: the
+  // checks of `restore` (nothing of the old terminal or conversation still
+  // live, room for a pane, a Space worker only from its original parent), then
+  // one request. `send` on a closed worker and a due retry both come here; the
+  // caller's selection stands in for the parent, or the recorded parent does
+  // when a sweep, not a CLI call, continues the worker.
+  async function reopen(current, save, brief, { replace = false, policy = null, retry = null, resultSession, note = "send" } = {}) {
+    const ownParent = current.parent?.terminalId;
+    const sendNow = async () => {
+      const latest = await herdr.snapshot();
+      if (latest.panes.some(p => p.terminal_id === current.terminalId)
+        || latest.agents.some(a => a.name === current.name || (a.agent_session && matchingSession(a, current, dirs.state)))) {
+        throw new Error("An old terminal or this conversation is still live; close or inspect it first");
+      }
+      const session = savedSession(dirs.state, current.id);
+      const target = workspace(latest, placing(), current.worktree?.repoCwd ?? current.cwd);
+      checkCapacity(latest, ownParent, 1);
+      const restoreWorktree = current.worktree ?? (current.branch ? { path: target.cwd, branch: current.branch } : undefined);
+      const originalParent = ownParent === target.terminal;
+      if (current.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to continue this Agents Space worker");
+      current.log = noted(current, { at: Date.now(), kind: "restore", then: note });
+      return placeWorkflow(latest, target, 1, current.id, async (view, [placement]) => {
+        const ok = await launch(current, save, target, { brief, replace, session, view, placement, restoreWorktree, policy, retry, resultSession });
+        return { ok, reopened: true, worker: publicWorker(current, { parentSession: parentSessionOf(latest, current.parent) }) };
+      }, { space: Boolean(current.spaceId || restoreWorktree), allowReuse: originalParent });
+    };
+    return store.placeForParent(ownParent, sendNow);
+  }
+
   async function run(command, ref, value, options = {}) {
     const row = resolve(ref);
     const text = command === "send" ? briefText(value) : null;
+    // A policy is parsed before anything is observed or opened.
+    const policy = command === "send" || command === "resume" ? policyOf(options) : null;
     return store.control(row.id, async (worker, save) => {
       const snapshot = await herdr.snapshot();
       if (scope) parentPane(snapshot, selection);
@@ -1018,7 +1200,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           save(current);
           const text = briefText(value ?? `Continue the work you had before this worker stopped${last ? ` (${last})` : ""}. State where you stopped and what is still open, then continue; if nothing can continue, say what is needed instead.`);
           return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
-            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree });
+            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree, policy });
             return { ok, worker: publicWorker(current, { parentSession }) };
           }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
         };
@@ -1050,30 +1232,10 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           return { ok: true, changed: worktree.state === "removed", worker: publicWorker({ ...current, worktree }, { parentSession }) };
         }
         if (pane.terminal_id === selection.terminal || pane.pane_id === selection.pane) throw new Error("Refusing to close the calling pane");
-        if (current.status === "different_agent") throw new Error("Owned agent is not live in its recorded terminal; another agent runs there. Close it from Herdr directly");
-        const reason = agent ? "The worker is busy" : "The pane no longer runs the verified worker Pi";
-        if (!options.yes && !(agent && ready(agent))) throw new Error(`${reason}; use close <id> yes to confirm (--yes ends it anyway)`);
-        if (!agent) {
-          // A leftover pane is closed only while it is still the idle shell the
-          // plugin created, never a terminal somebody is typing in.
-          const { process_info: info } = await herdr.json(["pane", "process-info", "--pane", pane.pane_id]);
-          const pid = info?.shell_pid;
-          if (info?.pane_id !== pane.pane_id || !Number.isInteger(pid) || pid <= 0 || info.foreground_process_group_id !== pid
-            || info.foreground_processes?.length !== 1 || info.foreground_processes[0].pid !== pid) {
-            throw new Error("The pane is in use by another process; close it from Herdr directly");
-          }
-        }
-        checkpointProgress(current);
-        current.log = noted(current, { at: Date.now(), kind: "close", ...(options.yes ? { forced: true } : {}) });
-        save(current);
-        await herdr.json(["pane", "close", pane.pane_id]);
-        current.status = "closed";
-        current.request = observeRequest(current, "closed", null, dirs.state);
-        if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
-          current.worktree = await removeWorktree(current.worktree);
-        }
-        save(current);
-        return { ok: true, changed: true, worker: publicWorker(current, { parentSession }) };
+        // The parent's own close ends a retry the policy had scheduled.
+        if (current.request?.retry?.phase === "scheduled") current.request = { ...current.request, retry: { ...current.request.retry, stopped: "closed" } };
+        const closed = await closePane(current, save, { pane, agent, forced: options.yes === true });
+        return { ok: true, changed: true, worker: publicWorker(closed, { parentSession }) };
       }
       if (!agent || !pane) {
         // A closed worker continues on its saved conversation in one command:
@@ -1084,29 +1246,10 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         const blocked = newRequestBlocked(current, options.replace === true, parentSession);
         if (blocked) throw new Error(blocked);
         if (!STOPPED.has(current.status)) throw new Error(`The worker is ${current.status}, not closed; no prompt was sent`);
-        const ownParent = worker.parent?.terminalId;
-        const sendNow = async () => {
-          const latest = await herdr.snapshot();
-          if (latest.panes.some(p => p.terminal_id === worker.terminalId)
-            || latest.agents.some(a => a.name === worker.name || (a.agent_session && matchingSession(a, worker, dirs.state)))) {
-            throw new Error("An old terminal or this conversation is still live; close or inspect it first");
-          }
-          const session = savedSession(dirs.state, worker.id);
-          const target = workspace(latest, selection, worker.worktree?.repoCwd ?? worker.cwd);
-          checkCapacity(latest, ownParent, 1);
-          const restoreWorktree = worker.worktree ?? (worker.branch ? { path: target.cwd, branch: worker.branch } : undefined);
-          const originalParent = ownParent === target.terminal;
-          if (worker.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to continue this Agents Space worker");
-          current.log = noted(current, { at: Date.now(), kind: "restore", then: "send" });
-          return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
-            const ok = await launch(current, save, target, { brief: text, replace: options.replace === true, session, view, placement, restoreWorktree });
-            return { ok, reopened: true, worker: publicWorker(current, { parentSession }) };
-          }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
-        };
-        return store.placeForParent(ownParent, sendNow);
+        return reopen(current, save, text, { replace: options.replace === true, policy });
       }
       if (command === "send") {
-        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), options.replace, parentSession);
+        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), { replace: options.replace === true, parentSession, policy });
         return { ok, worker: shown() };
       }
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };
@@ -1157,7 +1300,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const ids = [data?.pane_id, data?.previous_pane_id, data?.pane?.pane_id].filter(x => typeof x === "string");
     const matchesPane = (pane, terminal) => ids.includes(pane) || (terminal && data?.pane?.terminal_id === terminal);
     await settle(data ? rows.filter(({ worker }) => matchesPane(worker.paneId, worker.terminalId)) : rows);
-    // Any pane's event may be the first after a quiet period ended.
+    // Any pane's event may be the first after a quiet period ended, or after a retry's wait.
+    await sweepRetries();
     await sweep();
     await sweepWorktrees();
   }
@@ -1338,10 +1482,10 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     };
     const FINAL = new Set([...FINAL_REQUEST, "unverified", "rejected"]);
     for (const { report, current } of requests) {
-      const { startedAt, phaseAt, phase, result, verdict: judged, retirement } = report;
+      const { startedAt, phaseAt, phase, result, verdict: judged, retirement, retry } = report;
       const ran = result?.model ?? modelAt(startedAt);
       events.push({ at: startedAt, kind: "request", requestId: report.requestId, current,
-        endedAt: FINAL.has(phase) && phaseAt !== startedAt ? phaseAt : null, phase, outcome: result?.status ?? null,
+        endedAt: FINAL.has(phase) && phaseAt !== startedAt ? phaseAt : null, phase, outcome: result?.status ?? null, ...(retry ? { retry } : {}),
         ...(result?.error ? { error: result.error } : {}), ...(ran?.model ? { model: ran.model } : {}), ...(ran?.thinking ? { thinking: ran.thinking } : {}),
         ...(Number.isSafeInteger(ran?.compactions) ? { compactions: ran.compactions } : {}), ...(result?.reason ? { reason: result.reason } : {}),
         ...(judged ? { verdict: judged.decision } : {}), ...(retirement ? { retired: retirement } : {}) });

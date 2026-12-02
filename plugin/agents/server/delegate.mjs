@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { client, ID, paths, plain } from "./herdr.mjs";
 import { briefText, controller, readBrief, workflows } from "./control.mjs";
+import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
 
@@ -10,8 +11,9 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
-  send <id> <brief | @file | -> [--replace]   A new request; --replace only after reading an uncertain one.
-                              A closed worker is reopened on its saved conversation first (one command)
+  send <id> <brief | @file | -> [--replace] [--on-error "<class>:<action>; …"]   A new request;
+                              --replace only after reading an uncertain one. A closed worker is
+                              reopened on its saved conversation first (one command)
   keys <id> <key>...          Send key presses (esc interrupts); interrupt <id> is the same as keys <id> esc
   close <id> [--yes]          Close the worker pane; --yes also ends a busy or replaced worker
   restore <id>                Reopen the saved Pi conversation; no prompt is sent
@@ -36,13 +38,20 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
+  --on-error "<class>:<action>; …"   A retry policy for a request a provider error ends early;
+                              also agents.json policies.default. class: rate_limit, usage_limit,
+                              context_overflow, auth, billing, unknown or *; action: stop,
+                              retry <n> [in <wait>] (3-5m: the wait grows over the retries) or
+                              model <provider/model-id> [<thinking>]. The same brief goes again
+                              after the wait, on the same Pi or reopened; you hear once, at the
+                              end. --on-error none asks for none. uncertain is never retried
   --json                      Machine-readable output instead of one line per worker
 IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
 
 const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
-  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" } };
+  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -137,8 +146,10 @@ const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.
   + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
   : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
 function line(w) {
+  const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
+    ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
   const request = w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
-    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
   const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
   const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
@@ -207,13 +218,15 @@ const text = (command, result, args) => {
       const rows = result.events.map(e => {
         const what = e.kind === "spawn" ? `spawn ${e.mode} · ${e.role}${e.branch ? ` · branch ${e.branch}` : ""}${e.profile ? ` · profile ${e.profile}` : ""}`
           : e.kind === "request" ? `request ${short(e.requestId)}${e.current ? " (current)" : ""} · ${e.phase}${e.endedAt ? ` · ended ${clock(e.endedAt)}` : ""}${e.outcome ? ` · ${e.outcome}` : ""}${e.reason ? ` (${e.reason})` : ""}`
-            + `${e.model ? ` · ${e.model}${e.thinking ? ` ${e.thinking}` : ""}` : " · model unknown"}${Number.isSafeInteger(e.compactions) ? ` · compactions ${e.compactions}` : ""}${e.error ? `\n${indent(e.error.message)}` : ""}`
+            + `${e.model ? ` · ${e.model}${e.thinking ? ` ${e.thinking}` : ""}` : " · model unknown"}${Number.isSafeInteger(e.compactions) ? ` · compactions ${e.compactions}` : ""}${e.retry?.phase === "attempt" ? ` · ${describeRetry(e.retry)}` : ""}${e.error ? `\n${indent(e.error.message)}` : ""}`
+            + `${e.retry?.phase === "scheduled" ? `\n   ${describeRetry(e.retry)}${e.retry.stopped ? ` — stopped (${e.retry.stopped})` : e.retry.dueAt > Date.now() ? ` at ${clock(e.retry.dueAt)}` : ""}` : ""}`
             + `${e.retired ? `\n   retired by ${e.retired.by}` : ""}${e.verdict ? `\n   verdict ${e.verdict}` : ""}`
-          : e.kind === "model" ? `model ${e.model ?? "unknown"}${e.source ? ` (${e.source})` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind === "model" ? `model ${e.model ?? "unknown"}${e.by === "policy" ? " (by policy)" : e.source ? ` (${e.source})` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind === "retry" ? `retry ${e.n} sent${e.class ? ` (${e.class})` : ""} · request ${short(e.requestId)}`
           : e.kind === "thinking" ? `thinking ${e.thinking ?? "unknown"}${e.source ? ` (${e.source})` : ""}`
           : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
           : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
-          : e.kind === "close" ? `closed${e.forced ? " (--yes)" : ""}`
+          : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
           : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
         return `${clock(e.at)} ${what}`;
@@ -283,7 +296,8 @@ export async function delegate(command, args, env) {
       if (values["brief-file"] && body !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
-      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true }));
+      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+        onError: values["on-error"] }));
       if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }
@@ -291,7 +305,7 @@ export async function delegate(command, args, env) {
       if (!target || (brief === undefined && !values["brief-file"])) throw new Error(USAGE);
       if (values["brief-file"] && brief !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(brief);
-      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true })));
+      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true, onError: values["on-error"] })));
     }
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
     if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
@@ -313,7 +327,7 @@ export async function delegate(command, args, env) {
     if (command === "resume") {
       only(1);
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : brief === undefined ? undefined : await briefFrom(brief);
-      return show(await rescan(await control.run(command, target, content, profileOptions(values))));
+      return show(await rescan(await control.run(command, target, content, { ...profileOptions(values), onError: values["on-error"] })));
     }
     throw new Error(USAGE);
   } finally { store.close(); }

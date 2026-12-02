@@ -30,7 +30,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[] }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string } } | null }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null }
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -1294,7 +1294,7 @@ function testParent(f: ReturnType<typeof fixture>, t: TestContext, options: { wa
   };
 }
 
-function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<string, unknown>[] | null) {
+function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<string, unknown>[] | null, providerText = "HIDDEN PROVIDER DETAILS") {
   const launch = f.calls().find(c => c[1] === "start" && c.includes(w.id))!;
   const sent = f.calls().find(c => c[1] === "prompt" && c[2] === w.name)!;
   const file = join(launch[launch.indexOf("--session-dir") + 1], `fixture_${w.id}.jsonl`);
@@ -1302,7 +1302,7 @@ function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<
     { type: "session", version: 3, id: w.id },
     { type: "message", id: "u", parentId: null, message: { role: "user", content: sent[3] } },
     { type: "message", id: "a", parentId: "u", message: content ? { role: "assistant", stopReason: "stop", content }
-      : { role: "assistant", stopReason: "error", content: [], errorMessage: "HIDDEN PROVIDER DETAILS" } },
+      : { role: "assistant", stopReason: "error", content: [], errorMessage: providerText } },
     { type: "compaction", id: "c", parentId: "a", firstKeptEntryId: "u", summary: "NOT THE ANSWER" },
   ].map(row => JSON.stringify(row)).join("\n") + "\n");
   f.update(s => { Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }); });
@@ -1315,8 +1315,28 @@ function appendExchange(f: ReturnType<typeof fixture>, w: Worker, text: string) 
   const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === w.name).at(-1)![3];
   const file = sessionFile(f, w);
   const leaf = (JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1)!) as { id: string }).id;
-  appendFileSync(file, jsonl([{ ...promptRow("x", prompt), parentId: leaf }, replyRow("x", text)]));
+  const n = randomUUID().slice(0, 8);
+  appendFileSync(file, jsonl([{ ...promptRow(n, prompt), parentId: leaf }, replyRow(n, text)]));
   f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 9, completion_seq: 9 }));
+}
+
+// The worker's latest prompt ends on a provider error (Pi saves the provider's text; the parent never sees it).
+function appendFailure(f: ReturnType<typeof fixture>, w: Worker, providerText: string) {
+  const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === w.name).at(-1)![3];
+  const file = sessionFile(f, w);
+  const leaf = (JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1)!) as { id: string }).id;
+  const n = randomUUID().slice(0, 8);
+  appendFileSync(file, jsonl([{ ...promptRow(n, prompt), parentId: leaf }, { type: "message", id: `a-${n}`, parentId: `u-${n}`, timestamp: new Date().toISOString(),
+    message: { role: "assistant", stopReason: "error", content: [], errorMessage: providerText, model: "terra", provider: "chiase", thinkingLevel: "high" } }]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 9, completion_seq: 9 }));
+}
+
+// Make a scheduled retry due now, as the wait having passed would.
+function retryDueNow(f: ReturnType<typeof fixture>, t: TestContext, w: Worker) {
+  const store = registry(f, t);
+  const row = store.get(w.id);
+  assert.equal(row.worker.request.retry?.phase, "scheduled", JSON.stringify(row.worker.request.retry));
+  store.observe(row, { ...row.worker, request: { ...row.worker.request, retry: { ...row.worker.request.retry, dueAt: Date.now() - 1, checkedAt: Date.now() - 61_000 } } });
 }
 
 test("a killed worker leaves a private request report with persisted progress, not a fabricated final reply", { skip }, t => {
@@ -2139,6 +2159,178 @@ async function acceptAll(f: ReturnType<typeof fixture>, parent: ReturnType<typeo
   parent.settle();
   await parent.until(() => workers.every(w => delivery(f, w.id).phase === "accepted"));
 }
+
+test("a retry policy resends the same brief after a rate limit without waking the parent; the parent hears once, when the chain ends", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const policy = "rate_limit:retry 2 in 30-60s; *:stop";
+  const { workers: [worker] } = parent.agents(["advisor", "--brief-file", f.brief, "--on-error", policy]) as { workers: Worker[] };
+  assert.equal(activeRequest(worker).policy?.text, policy, "the request carries the policy it was given");
+  const first = activeRequest(worker).id;
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).map(c => c[3]);
+  const current = () => activeRequest(f.status(worker.id)[0]);
+  const scans = () => f.calls().filter(c => c[3] === "dev.herdgate.agents.inbox-scan").length;
+
+  // A 429 ends the first attempt: recorded, held back from delivery, a retry scheduled for the minimum wait.
+  writeOutcome(f, worker, null, "429 Too Many Requests; try again later");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0, "an error the policy answers with a retry is not a result for the parent");
+  const scheduled = current();
+  assert.equal(scheduled.outcome, "provider_error");
+  assert.equal(scheduled.error?.class, "rate_limit");
+  assert.equal(scheduled.phase, "settled");
+  assert.deepEqual({ phase: scheduled.retry!.phase, kind: scheduled.retry!.kind, n: scheduled.retry!.n, class: scheduled.retry!.class, limit: scheduled.retry!.limit, of: scheduled.retry!.of, counts: scheduled.retry!.counts },
+    { phase: "scheduled", kind: "retry", n: 1, class: "rate_limit", limit: 2, of: first, counts: { rate_limit: 1 } });
+  assert.ok(Math.abs(scheduled.retry!.dueAt! - Date.now() - 30_000) < 5_000, "the first wait is the minimum");
+  assert.deepEqual(scheduled.delivery, { phase: "pending" }, "nothing is queued for the parent");
+  const text = f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(text, /settled · return pending · retry 1\/2 scheduled after 30s \(rate_limit\) at \d\d-\d\d \d\d:\d\d:\d\d · rate_limit \(429\)/);
+  assert.equal(parent.agents(["status", worker.id, "--jq", "workers.0.request.retry.n"]), 1);
+
+  // The wait having passed, a sweep resends the same brief on the same Pi.
+  const baseline = scans();
+  retryDueNow(f, t, worker);
+  await parent.until(() => scans() > baseline);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(prompts().length, 2, "one more prompt");
+  assert.equal(prompts()[1], prompts()[0], "the same brief, not a new one");
+  const attempt = current();
+  assert.notEqual(attempt.id, first, "a new request, as every submission is");
+  assert.ok(["submitted", "working"].includes(attempt.phase), attempt.phase);
+  assert.deepEqual({ phase: attempt.retry!.phase, n: attempt.retry!.n, of: attempt.retry!.of, class: attempt.retry!.class, counts: attempt.retry!.counts },
+    { phase: "attempt", n: 1, of: first, class: "rate_limit", counts: { rate_limit: 1 } });
+  assert.equal(attempt.policy?.text, policy, "the chain keeps its policy");
+
+  // A second 429 schedules the last retry, after the maximum wait.
+  appendFailure(f, worker, "429 rate limit exceeded");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0);
+  const second = current();
+  assert.equal(second.retry!.n, 2);
+  assert.ok(Math.abs(second.retry!.dueAt! - Date.now() - 60_000) < 5_000, "the wait grows to the maximum");
+  retryDueNow(f, t, worker);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(prompts().length, 3, "the second retry");
+  assert.equal(parent.callbacks.length, 0);
+
+  // The third attempt answers: one callback, saying how many retries it took.
+  appendExchange(f, worker, "FINDINGS third time lucky");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const payload = JSON.parse(parent.callbacks[0].content.slice(parent.callbacks[0].content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, retries: payload.retries, retriedFor: payload.retriedFor, requestId: payload.requestId }, { status: "reply", retries: 2, retriedFor: "rate_limit", requestId: current().id });
+  assert.equal(prompts().length, 3, "nothing is sent after the answer");
+  const history = f.invoke(["agents", "history", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(history, /request \w+ · settled · ended [^\n]* · provider_error[^\n]*\n\s+rate_limit \(429\): rate limited\n\s+retry 1\/2 scheduled after 30s \(rate_limit\)/);
+  assert.match(history, /retry 2\/2 scheduled after 60s \(rate_limit\)/, "the second wait grew to the maximum");
+  assert.match(history, /retry 1 sent \(rate_limit\) · request/);
+  assert.match(history, /retry 2\/2 \(rate_limit\)/);
+});
+
+test("a model rule changes the model, reopens the worker on its conversation and resends the brief; the same cap on the new model ends the chain with one callback", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["advisor", "--brief-file", f.brief, "--on-error", "usage_limit:model zai/glm-5.3-flash max; *:stop"]) as { workers: Worker[] };
+  const first = activeRequest(worker).id;
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).map(c => c[3]);
+  // The provider states a reset five hours away: another model does not wait for the old one's cap.
+  writeOutcome(f, worker, null, "You hit the usage limit; try again in 5 hours");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0);
+  const firstReport = JSON.parse(readFileSync(reportFileFor(f, worker).replace(activeRequest(registry(f, t).get(worker.id).worker).id, first), "utf8")) as { retry: Record<string, unknown>; result: { error: { resetAt?: string } } };
+  assert.ok(firstReport.result.error.resetAt, "the provider's reset time is kept as a fact of the error");
+  assert.deepEqual({ kind: firstReport.retry.kind, n: firstReport.retry.n, model: firstReport.retry.model, thinking: firstReport.retry.thinking, forReset: firstReport.retry.forReset, due: (firstReport.retry.dueAt as number) <= Date.now() },
+    { kind: "model", n: 1, model: "zai/glm-5.3-flash", thinking: "max", forReset: false, due: true }, "another model is due at once");
+  assert.equal(prompts().length, 2, "the sweep that recorded the error also executed the due retry");
+  // The open Pi keeps its model: its idle pane is closed, then the conversation resumes on the new model.
+  const calls = f.calls();
+  const close = calls.find(c => c[1] === "close" && c[0] === "pane");
+  assert.ok(close, "the idle pane was closed first");
+  const start = calls.filter(c => c[1] === "start").at(-1)!;
+  assert.ok(start.includes("zai/glm-5.3-flash") && start.includes("--thinking") && start.includes("max"), "the relaunch runs the policy's model");
+  assert.ok(start.includes("--session") && !start.includes("--session-id"), "on the saved conversation");
+  assert.equal(prompts().length, 2);
+  assert.equal(prompts()[1], prompts()[0], "the same brief");
+  const record = registry(f, t).get(worker.id).worker;
+  assert.equal(record.profile.model, "zai/glm-5.3-flash");
+  assert.equal(record.profile.thinking, "max");
+  assert.deepEqual(record.log.filter((e: { kind: string }) => ["close", "model", "restore"].includes(e.kind)).map((e: { kind: string; by?: string; then?: string; for?: string }) => [e.kind, e.by, e.then, e.for]),
+    [["close", undefined, undefined, "retry"], ["model", "policy", undefined, undefined], ["restore", undefined, "retry", undefined]]);
+  assert.equal(activeRequest(record).retry!.of, first);
+  assert.equal(activeRequest(record).retry!.kind, "model", "the attempt says what kind of retry it is");
+  parent.settle();
+  await delay(100);
+  assert.equal(parent.callbacks.length, 0, "still nothing for the parent");
+  // The cap again, on the new model: the rule has fired once, so the chain ends and the error is delivered once.
+  appendFailure(f, worker, "usage limit reached");
+  parent.wakeEvent(record.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const payload = JSON.parse(parent.callbacks[0].content.slice(parent.callbacks[0].content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, retries: payload.retries, retriedFor: payload.retriedFor, error: payload.error.class, model: payload.model.model },
+    { status: "provider_error", retries: 1, retriedFor: "usage_limit", error: "usage_limit", model: "chiase/terra" });
+  assert.equal(prompts().length, 2, "no third attempt");
+});
+
+test("a policy never touches an unverified outcome, a bad policy is refused before any pane, a close ends the chain, and agents.json supplies the default", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const prompts = () => f.calls().filter(c => c[1] === "prompt").length;
+  // An invalid policy is refused before any pane exists.
+  const refused = f.invoke(["agents", "advisor", "A brief.", "--on-error", "rate_limit:retry 99"], parent.ordinary, cli);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /retry count for rate_limit must be 1 to 10/);
+  assert.ok(!f.calls().some(c => ["create", "split", "start", "prompt"].includes(c[1])), "refused before any pane existed");
+
+  // An unverified outcome is delivered as such, whatever the policy: nothing is repeated on a guess.
+  const { workers: [unverified] } = parent.agents(["advisor", "Read only.", "--on-error", "*:retry 3 in 1m"]) as { workers: Worker[] };
+  const sent = f.calls().filter(c => c[1] === "prompt" && c[2] === unverified.name).at(-1)![3];
+  writeFileSync(sessionFile(f, unverified), jsonl([{ type: "session", version: 3, id: unverified.id }, promptRow("u", "some other prompt"), replyRow("a", "NOT THE ANSWER")]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === unverified.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(unverified.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  assert.match(parent.callbacks[0].content, /"status":"unverified_reply"/);
+  assert.equal(activeRequest(f.status(unverified.id)[0]).retry, undefined, "no retry for an unverified read");
+
+  // The parent's own close ends a retry the policy had scheduled.
+  const { workers: [closed] } = parent.agents(["advisor", "Read only.", "--on-error", "rate_limit:retry 3 in 30s"]) as { workers: Worker[] };
+  writeOutcome(f, closed, null, "429 Too Many Requests");
+  parent.wakeEvent(closed.paneId);
+  parent.settle();
+  await delay(150);
+  assert.equal(activeRequest(f.status(closed.id)[0]).retry?.phase, "scheduled");
+  const before = prompts();
+  assert.equal((parent.agents(["close", closed.id]) as { ok: boolean }).ok, true);
+  assert.equal(activeRequest(f.status(closed.id)[0]).retry?.stopped, "closed");
+  retryDueNow(f, t, closed);
+  parent.wakeEvent(closed.paneId);
+  await delay(150);
+  assert.equal(prompts(), before, "nothing is resent after the parent closed the worker");
+  assert.match(f.invoke(["agents", "status", closed.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, /retry stopped \(closed\)/);
+
+  // agents.json supplies the default; --on-error none asks for none.
+  writeFileSync(join(f.config, "agents.json"), JSON.stringify({ v: 1, profiles: {}, policies: { default: "usage_limit:retry 1 in 30s" } }));
+  const { workers: [ defaulted, none ] } = parent.agents(["committee", "Look at this."]) as { workers: Worker[] };
+  assert.equal(activeRequest(defaulted).policy?.text, "usage_limit:retry 1 in 30s", "the machine's default policy");
+  assert.equal(activeRequest(none).policy?.text, "usage_limit:retry 1 in 30s");
+  const { workers: [explicit] } = parent.agents(["advisor", "Look again.", "--on-error", "none"]) as { workers: Worker[] };
+  assert.equal(activeRequest(explicit).policy, undefined, "none");
+  writeFileSync(join(f.config, "agents.json"), JSON.stringify({ v: 1, profiles: {}, policies: { default: "rate_limit:retry 99" } }));
+  const broken = f.invoke(["agents", "advisor", "Look again."], parent.ordinary, cli);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /agents\.json policies\.default: Policy: the retry count for rate_limit must be 1 to 10/);
+});
 
 test("an accepted, idle and unfocused workflow is retired automatically as a group after its quiet period", { skip, timeout: 18_000 }, async t => {
   const f = fixture(t);

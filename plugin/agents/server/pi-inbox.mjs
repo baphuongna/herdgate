@@ -96,11 +96,13 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
   // pulse requests one controller sweep when a workflow's quiet period has
   // passed; that sweep verifies Herdr's live state again before any close.
   async function sweep(binding) {
-    if (binding !== current || binding.sweeping || !binding.autoRetireMs) return;
+    if (binding !== current || binding.sweeping) return;
     let due;
     try {
       const workers = binding.store.retireCandidates(binding.terminal, binding.session);
-      due = workers.some(worker => dueNow(groupDue(worker, workers, binding.autoRetireMs), worker));
+      // A retry whose wait has passed is as due as an automatic retire.
+      const dueRetry = worker => { const retry = worker.request?.retry; return retry?.phase === "scheduled" && !retry.stopped && retry.dueAt <= Date.now(); };
+      due = workers.some(worker => dueRetry(worker) || dueNow(groupDue(worker, workers, binding.autoRetireMs), worker));
     } catch { return; } // A busy registry is rechecked by the next pulse.
     if (!due) return;
     binding.sweeping = true;

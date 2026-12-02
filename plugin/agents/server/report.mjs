@@ -21,6 +21,7 @@ export function reportRecord(state, worker) {
     interruptRequested: request.interruptRequested, retirement: request.retirement,
     delivery: request.delivery && { phase: request.delivery.phase },
     result: request.result, progress: request.progress, verdict: request.verdict,
+    policy: request.policy?.text, retry: request.retry,
     transcriptDir: sessionDir(state, workerId),
   };
 }

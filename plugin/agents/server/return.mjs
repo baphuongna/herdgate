@@ -44,9 +44,11 @@ export function callerSession(env, key, terminal, reported, marker) {
 
 // The report owns a bounded result even without an inbox. Delivery holds its
 // own copy until Pi records the callback. Neither includes tools or reasoning.
-export function recordReturn(request, result, settledSeq = null) {
+// `hold` keeps a result out of the delivery: a policy schedules a retry for
+// it, and the parent hears once, when the chain ends.
+export function recordReturn(request, result, settledSeq = null, { hold = false } = {}) {
   if (!request || request.result || request.delivery?.result) return request;
-  const queue = request.delivery?.phase === "pending";
+  const queue = !hold && request.delivery?.phase === "pending";
   if (!queue && !request.reportPath) return request;
   const text = result.kind === "reply" ? plain(result.text) : "";
   const reply = text.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, "");
@@ -66,12 +68,13 @@ export function recordReturn(request, result, settledSeq = null) {
 export function resultMessage(worker, { state } = {}) {
   const { id: requestId, delivery, reportPath } = worker.request;
   const { status, reply, truncated, replyPath, error, model } = delivery.result;
+  const retry = worker.request.retry?.phase === "attempt" ? worker.request.retry : null;
   // The evidence files are named in the payload, so the parent does not have
   // to look each of them up before it can check a claim.
   let transcript;
   if (state) { try { transcript = savedSession(state, worker.id); } catch { /* not every turn persists a JSONL */ } }
   const payload = { workflowId: worker.workflowId, workerId: worker.id, requestId, role: worker.role, status, reply, truncated,
-    ...(error ? { error } : {}), ...(model ? { model } : {}),
+    ...(error ? { error } : {}), ...(model ? { model } : {}), ...(retry ? { retries: retry.n, retriedFor: retry.class } : {}),
     ...(replyPath ? { replyPath } : {}), ...(reportPath ? { report: reportPath } : {}), ...(transcript ? { transcript } : {}) };
   return {
     customType: RESULT_TYPE,
