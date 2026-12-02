@@ -18,6 +18,7 @@ import { gateEndpoint } from "@/lib/client/cloudProtocol";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 import { useT } from "@/lib/i18n";
 import type { Scope } from "@/lib/protocol";
+import { notifyError, notifyOk } from "@/lib/client/notify";
 
 export function defaultUrl(): string {
   if (typeof location !== "undefined" && location.protocol.startsWith("http")) {
@@ -204,6 +205,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
         setPairStage("done");
         if (device) {
           setPairedName(device.name);
+          notifyOk(t("notify.paired", { device: device.name })); // S3c: the one success worth a 3 s toast.
           if (persistGrant.current) {
             if (device.remember(browserCredentialStorage())) setSavedId(device.id);
             else setNotice("Storage is unavailable. This device will be temporary.");
@@ -214,6 +216,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
         }
       } else {
         setPairState(state);
+        if (state.stage === "error") notifyError(state.message); // S3c: the toast says it failed; the step below keeps the detail.
         if (state.stage === "connecting") setPairStage("code");
         if (state.stage === "choose" || state.stage === "waiting") setPairStage("approve");
         if (state.stage === "choose") {

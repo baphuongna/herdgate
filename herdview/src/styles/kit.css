@@ -81,6 +81,14 @@
   background: var(--aui-muted);
   scale: .5;
 }
+/* S3c: a running row moves — a 12 px spinner in the glyph's slot, named for screen readers. */
+.hv-row__activity {
+  grid-column: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--hv-space-xs) + var(--hv-space-3xs));
+}
 .hv-row__label {
   grid-column: 2;
   overflow: hidden;

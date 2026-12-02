@@ -718,6 +718,27 @@ const EN = {
   "agents.summary.recheckingOne": "Re-checking one source; the waiting panes below are confirmed by the other.",
   "agents.summary.rechecking": "Re-checking the host's latest snapshot.",
   "agents.summary.reply": "Check the pane's output before replying.",
+  // S3c — feedback: toasts for every failure, the away summary, the operator session banner, the
+  // running-row spinner. English is the source; VI sits below in one flat key space.
+  "error.generic": "Could not do that",
+  "error.timeout": "That took too long",
+  "error.act": "This view is read-only. Reconnect with control to run that.",
+  "error.denied": "This endpoint does not allow that action.",
+  "notify.copied": "Copied",
+  "notify.refreshed": "Refreshed",
+  "notify.paired": "Paired {device}",
+  "notify.reconnecting": "Connection lost. Reconnecting…",
+  "notify.offline": "The connection is down.",
+  "away.title": "While you were away",
+  "away.waiting": "{pane} has waited {m} min",
+  "away.done": "{pane} finished",
+  "away.ended": "{pane} ended",
+  "away.more": "+{n} more",
+  "away.openAgents": "Open Agents",
+  "session.expiresIn": "Session ends in {m} min",
+  "session.extend": "Extend",
+  "session.logout": "Log out",
+  "agents.runningAria": "Running",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -1421,6 +1442,26 @@ const VI: Messages = {
   "agents.summary.recheckingOne": "Đang kiểm lại một nguồn; pane chờ dưới đây do nguồn kia xác nhận.",
   "agents.summary.rechecking": "Đang kiểm lại bản ghi mới nhất của máy chủ.",
   "agents.summary.reply": "Đọc output của pane trước khi trả lời.",
+  // S3c — phản hồi: toast cho mọi lỗi, tóm tắt lúc vắng mặt, banner hết phiên, spinner hàng đang chạy.
+  "error.generic": "Không làm được",
+  "error.timeout": "Hành động quá lâu",
+  "error.act": "Khung nhìn này chỉ đọc. Kết nối lại với quyền điều khiển để thực hiện.",
+  "error.denied": "Điểm cuối này không cho phép hành động đó.",
+  "notify.copied": "Đã sao chép",
+  "notify.refreshed": "Đã làm mới",
+  "notify.paired": "Đã ghép {device}",
+  "notify.reconnecting": "Mất kết nối. Đang kết nối lại…",
+  "notify.offline": "Đã mất kết nối.",
+  "away.title": "Trong lúc bạn vắng mặt",
+  "away.waiting": "{pane} đã chờ bạn {m} phút",
+  "away.done": "{pane} đã xong",
+  "away.ended": "{pane} đã kết thúc",
+  "away.more": "+{n} nữa",
+  "away.openAgents": "Mở Agents",
+  "session.expiresIn": "Phiên kết thúc sau {m} phút",
+  "session.extend": "Gia hạn",
+  "session.logout": "Đăng xuất",
+  "agents.runningAria": "Đang chạy",
 };
 
 const DICTS: Record<Lang, Messages> = { en: EN as Messages, vi: VI };

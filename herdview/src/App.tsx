@@ -27,6 +27,14 @@ import { backendOnline } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { toast, Toaster } from "@/components/kit";
+import { AwaySummary } from "@/components/feedback/AwaySummary";
+import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
+import { notifyError, setToastSink } from "./lib/client/notify.ts";
+import { useAwaySummary } from "./lib/client/use-away-summary.ts";
+import { expiryView, parseExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
+import "@/styles/kit.css";
+import "@/styles/s3c.css";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "./lib/i18n.ts";
@@ -77,6 +85,23 @@ export function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  // S3c: one toast sink for the whole app — every reporter pushes through notify.ts.
+  useEffect(() => {
+    setToastSink((next) => { toast(next); });
+    return () => setToastSink(null);
+  }, []);
+
+  // S3c: a drop or a re-dial is the one connection change every surface hears out loud; the
+  // 10 s dedupe in notify.ts keeps a flapping line from becoming a toast each way.
+  const lastStatus = useRef(state.status);
+  useEffect(() => {
+    const prev = lastStatus.current;
+    lastStatus.current = state.status;
+    if (state.status === prev) return;
+    if (state.status === "reconnecting") notifyError(null, { what: "notify.reconnecting" });
+    else if (state.status === "offline") notifyError(null, { what: "notify.offline" });
+  }, [state.status]);
 
   useEffect(() => {
     const el = root.current;
@@ -149,6 +174,42 @@ export function App() {
   const { machines, inventory } = state;
   const roster = useMemo(() => buildRoster({ terminals, machines, inventory }), [terminals, machines, inventory]);
   const needsYou = roster.waitingKeys.size;
+
+  // S3c: the away summary — edges collected while the tab was hidden (use-away-summary.ts owns
+  // the wiring; the lines come from away-summary.ts). Shown only when returning after > 5 min.
+  const away = useAwaySummary({
+    snapshotAt: state.snapshotAt,
+    inventory: state.inventory,
+    terminals,
+    metaByKey,
+    notices: state.notices,
+  });
+
+  // S3c (operator): the cookie is HttpOnly, so the page asks the endpoint for the one number it
+  // needs — once after hello, every 60 s, and whenever the tab returns (a hidden page ages).
+  const [sessionPoll, setSessionPoll] = useState<{ at: number; expiresAt: number | null } | null>(null);
+  useEffect(() => {
+    if (!OPERATOR || hello === null || status !== "online") return;
+    let stopped = false;
+    const poll = () => {
+      fetch("/__operator/session")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload: unknown) => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: parseExpiry(payload) }); })
+        .catch(() => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: null }); });
+    };
+    poll();
+    const every = window.setInterval(poll, SESSION_POLL_MS);
+    const onVisibility = () => poll();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      window.clearInterval(every);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hello, status]);
+  const expiry = OPERATOR && sessionPoll !== null && status === "online"
+    ? expiryView(sessionPoll.at, sessionPoll.expiresAt)
+    : { phase: "off" as const, minutes: 0 };
   // Waiting panes are driven by the current snapshot in Agents, not retained as historical toasts.
   const notices = state.notices.filter((n) => !n.terminalKey);
   const canCreate = session.canAct && (backendOnline(state, "hc") || backendOnline(state, "tui"));
@@ -312,6 +373,14 @@ export function App() {
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
           }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
         </Suspense>
+        {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
+        {expiry.phase !== "off" && (
+          <ExpiryBanner
+            view={expiry}
+            onExtend={() => { location.assign("/__operator/login"); }}
+            onLogout={() => { logout.current?.requestSubmit(); }}
+          />
+        )}
       </main>
       <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>
 
@@ -350,6 +419,21 @@ export function App() {
       {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
       <NewTerminalDialog open={newTermOpen} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
       <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      {/* S3c: the away summary — one card on return, Escape/×/12 s all close it, "Open Agents" acts. */}
+      {away.summary !== null && (
+        <AwaySummary
+          summary={away.summary}
+          onClose={away.dismiss}
+          onHold={away.hold}
+          onOpenAgents={() => {
+            away.dismiss();
+            if (view === "agents") workbench.current?.focus({ preventScroll: true });
+            else { focusView.current = true; setView("agents"); }
+          }}
+        />
+      )}
+      {/* S3c: the one toast stack for the whole app (kit recipe 11, §8.8). */}
+      <Toaster testId="s3c-toaster" />
     </div>
   );
 }

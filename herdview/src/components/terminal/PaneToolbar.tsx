@@ -25,6 +25,7 @@ import "@confluence/components/text-field/index.css";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { notifyError, notifyOk } from "@/lib/client/notify";
 import { opAvailable } from "@/components/workbench/availability";
 import { PREFS, readList, toggleIn } from "@/components/workbench/s5Prefs";
 import { writeFold } from "@/lib/client/read-options";
@@ -206,9 +207,16 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   const canSplit = s.terminal.backend === "tui" && s.canAct && opAvailable(state, "pane.split", session.canAct, "tui") === "ok";
   const canZoom = s.terminal.backend === "tui" && opAvailable(state, "pane.zoom", session.canAct, "tui") === "ok";
 
-  const run = (write: () => Promise<unknown>): void => {
+  const run = (write: () => Promise<unknown>, ok?: string): void => {
     setActionError(null);
-    void write().catch((err: unknown) => setActionError(err instanceof Error ? err.message : String(err)));
+    // S3c: the inline line stays (the detail); the toast is the sentence + Retry (§8.8).
+    void write().then(
+      () => { if (ok !== undefined) notifyOk(ok); },
+      (err: unknown) => {
+        setActionError(err instanceof Error ? err.message : String(err));
+        notifyError(err, { action: { label: t("error.retry"), onSelect: () => run(write, ok) } });
+      },
+    );
   };
 
   // Seven top-level rows. Related actions share a submenu so all named actions are retained.
@@ -228,12 +236,12 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
       label: t("pane.copy"),
       icon: <Copy aria-hidden="true" />,
       submenu: [
-        { label: t("pane.copyId"), onSelect: () => run(() => navigator.clipboard.writeText(s.terminal.id)) },
-        { label: t("pane.copyPath"), disabled: !path, onSelect: () => { if (path) run(() => navigator.clipboard.writeText(path)); } },
+        { label: t("pane.copyId"), onSelect: () => run(() => navigator.clipboard.writeText(s.terminal.id), t("notify.copied")) },
+        { label: t("pane.copyPath"), disabled: !path, onSelect: () => { if (path) run(() => navigator.clipboard.writeText(path), t("notify.copied")); } },
         ...(narrow ? [{ label: copyLabel, disabled: !canCopy, onSelect: () => void a.copyOutput() }] : []),
       ],
     },
-    { label: t("pane.refresh"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: s.native ? () => run(() => session.refresh()) : a.reread },
+    { label: t("pane.refresh"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: s.native ? () => run(() => session.refresh(), t("notify.refreshed")) : a.reread },
     { label: t("pane.rename"), icon: <Pencil className="size-3.5" aria-hidden="true" />, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setRename({ terminal: s.terminal, label: title, hello }); } },
     { label: t("pane.readingInput"), submenu: readingMenu },
     {

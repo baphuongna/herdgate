@@ -8,6 +8,7 @@ import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { Empty, Loading, Row, RowAction, StatCard, type RowState } from "@/components/kit";
 import { session, useSession } from "@/lib/client/session";
+import { notifyError } from "@/lib/client/notify";
 import { browserCredentialStorage, type CloudDevice } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -115,7 +116,11 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
     setNotice(null);
     // Loaded by exact Gate + device at click time: the secret never sits in this component's state.
     const device = savedDeviceFor(gate, deviceId);
-    if (!device) return setNotice(t("machines.deviceGone"));
+    if (!device) {
+      setNotice(t("machines.deviceGone"));
+      notifyError(null, { what: "machines.deviceGone" }); // S3c: one toast, deduped for 10 s.
+      return;
+    }
     // Which saved host this connection is, so the roster can match it without guessing.
     rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
     setBusy(true);
@@ -134,6 +139,7 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
       else setNotice(t("machines.ok"));
     } catch (error) {
       setNotice(t("machines.checkError", { error: error instanceof Error ? error.message : String(error) }));
+      notifyError(error); // S3c: the row's inline line keeps the reason; the toast is the sentence.
     } finally {
       setBusy(false);
     }

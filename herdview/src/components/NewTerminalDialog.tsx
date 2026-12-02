@@ -13,6 +13,7 @@ import { DEFAULT_BACKEND_KEY, readDefaultBackend, type DefaultBackend } from "@/
 import { getPref } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { session, useSession } from "@/lib/client/session";
+import { notifyError } from "@/lib/client/notify";
 import "@/styles/s5.css";
 
 type CreateKind = CreationTarget | "tui-pane";
@@ -149,6 +150,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, parent }: {
       onOpenChange(false);
     } catch (err) {
       setError(t("create.errorTpl", { error: err instanceof Error ? err.message : String(err) }));
+      notifyError(err); // S3c: the dialog keeps its inline detail; the toast is the sentence.
     } finally {
       inFlight.current = false;
       setBusy(false);
