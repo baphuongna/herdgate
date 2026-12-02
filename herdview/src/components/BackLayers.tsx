@@ -339,7 +339,7 @@ export function BackLayers() {
             description={t("settings.subtitle")}
             size="lg"
             className="hv-s8-settings-dialog"
-            closeLabel={t("settings.close")}
+            closeLabel={t("common.close")}
             closeOnBackdrop
             data-testid="s8-settings-layer"
           >
