@@ -1,7 +1,7 @@
 // Explicit opt-in only. Never link a checkout, npm cache, or a publisher's
 // mutable `current` symlink as the durable Herdr installation.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -114,10 +114,52 @@ function writeLoader(file, source) {
   } finally { rmSync(pending, { recursive: true, force: true }); }
 }
 
-export async function installCommand(command, args, env) {
-  if (args.length && (command !== "install" || new Set(args).size !== args.length || args.some(arg => !["--disabled", "--with-pi"].includes(arg)))) {
-    throw new Error("Use agents install [--disabled] [--with-pi] or agents uninstall");
+// A `herdgate` on PATH for shells that lack the npm bin directory (Pi's bash
+// tool, hooks, systemd units): a two-line sh script that execs this Node and
+// the CLI entry that ran the install. It names the entry it was written for;
+// when that moves or goes, it says so instead of running something else.
+const SHIM_MARK = "# Herdgate Agents shim";
+export const DEFAULT_SHIM_DIR = join(homedir(), ".local", "bin");
+const shellQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
+export const shimFile = (dir = DEFAULT_SHIM_DIR) => join(dir, "herdgate");
+export function writeShim(dir, entry) {
+  const file = shimFile(dir);
+  const before = existsSync(file) ? readFileSync(file, "utf8") : null;
+  if (before !== null && !before.includes(SHIM_MARK)) throw new Error(`${file} already exists and was not written by herdgate agents; left untouched`);
+  const real = existsSync(entry) ? realpathSync(entry) : null;
+  if (!real || basename(real) !== "herdgate.mjs") throw new Error(`Run install from the herdgate CLI (node bin/herdgate.mjs) to write a shim; ${entry} is not its entry`);
+  mkdirSync(dir, { recursive: true });
+  const body = `#!/bin/sh
+${SHIM_MARK} — written by: herdgate agents install --shim (removed by: herdgate agents uninstall --shim)
+[ -f ${shellQuote(real)} ] || { echo "herdgate: ${real} is gone; run herdgate agents install --shim from the new checkout" >&2; exit 127; }
+exec ${shellQuote(process.execPath)} ${shellQuote(real)} "$@"
+`;
+  if (body !== before) {
+    writeFileSync(file, body, { mode: 0o755 });
+    chmodSync(file, 0o755); // a umask must not make the shim unusable to the group or others
   }
+  return { file, changed: body !== before };
+}
+export function removeShim(dir = DEFAULT_SHIM_DIR) {
+  const file = shimFile(dir);
+  if (!existsSync(file)) return { file, removed: false };
+  if (!readFileSync(file, "utf8").includes(SHIM_MARK)) throw new Error(`${file} was not written by herdgate agents; left untouched`);
+  rmSync(file);
+  return { file, removed: true };
+}
+
+export async function installCommand(command, args, env) {
+  const flags = ["--disabled", "--with-pi", "--shim", "--shim-dir"];
+  const shimAt = args.indexOf("--shim-dir");
+  const shimValue = shimAt === -1 ? null : args[shimAt + 1];
+  const rest = shimAt === -1 ? args : args.filter((_, index) => index !== shimAt + 1);
+  if (rest.length && (command === "uninstall" ? rest.some(arg => !["--shim", "--shim-dir"].includes(arg)) : command !== "install" || new Set(rest).size !== rest.length || rest.some(arg => !flags.includes(arg)))) {
+    throw new Error(command === "uninstall" ? "Use agents uninstall [--shim [--shim-dir <dir>]]" : "Use agents install [--disabled] [--with-pi] [--shim [--shim-dir <dir>]] or agents uninstall [--shim [--shim-dir <dir>]]");
+  }
+  if (shimAt !== -1 && (shimValue === undefined || shimValue.startsWith("--") || !args.includes("--shim") || !isAbsolute(shimValue))) {
+    throw new Error("Give --shim-dir as an absolute directory, together with --shim");
+  }
+  const shimDir = shimAt === -1 ? DEFAULT_SHIM_DIR : shimValue;
   if (command === "install") {
     const [major, minor] = process.versions.node.split(".").map(Number);
     if (major < 22 || (major === 22 && minor < 13)) throw new Error("Herdgate Agents requires Node.js 22.13 or newer");
@@ -150,7 +192,8 @@ export async function installCommand(command, args, env) {
         if (await registration(herdr)) throw new Error("Herdgate Agents is still registered in Herdr");
       }
       if (previousLoader) rmSync(loader);
-      return { pluginId: ID, installed: false, changed: Boolean(current || previousLoader) };
+      const shim = args.includes("--shim") ? removeShim(shimDir) : null;
+      return { pluginId: ID, installed: false, changed: Boolean(current || previousLoader || shim?.removed), ...(shim ? { shim: shim.file, shimRemoved: shim.removed } : {}) };
     }
     const path = stage(root);
     const enabled = !args.includes("--disabled");
@@ -164,7 +207,9 @@ export async function installCommand(command, args, env) {
     const source = withPi || previousLoader ? loaderSource(path) : null;
     const changedPi = Boolean(source && source !== previousLoader);
     if (changedPi) writeLoader(loader, source);
-    return { pluginId: ID, installed: true, enabled, version: plugin.version, path, changed: !unchanged || changedPi,
-      ...(source ? { piInbox: loader, ...(changedPi ? { piReloadRequired: true } : {}) } : {}) };
+    // The shim is written after the plugin is in place, and names this CLI's entry.
+    const shim = args.includes("--shim") ? writeShim(shimDir, env.HERDGATE_ENTRY ?? resolve(process.argv[1] ?? "")) : null;
+    return { pluginId: ID, installed: true, enabled, version: plugin.version, path, changed: !unchanged || changedPi || Boolean(shim?.changed),
+      ...(shim ? { shim: shim.file } : {}), ...(source ? { piInbox: loader, ...(changedPi ? { piReloadRequired: true } : {}) } : {}) };
   } finally { rmdirSync(lock); }
 }

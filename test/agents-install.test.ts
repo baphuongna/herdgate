@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -71,7 +71,7 @@ else if (op === 'link' && ['--enabled', '--disabled'].includes(flag) && existsSy
     return JSON.parse(out.stdout);
   };
   return {
-    root, config, configFile, conversation, keep, registry, npmCache, published, regular, run, agents, inbox,
+    root, config, configFile, conversation, keep, registry, npmCache, published, regular, run, agents, inbox, env,
     commands: () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]) : [],
     installed: () => JSON.parse(readFileSync(registry, "utf8")),
   };
@@ -125,6 +125,48 @@ test("the Pi inbox is separately opted in, points to durable code, and uninstall
   assert.ok(!existsSync(f.inbox));
   assert.ok(existsSync(other));
   assert.ok(existsSync(f.conversation));
+});
+
+test("install --shim puts a herdgate on PATH that execs this Node and the CLI entry; a moved entry says so, a foreign file is never touched, uninstall removes only its own shim", { skip }, t => {
+  const f = fixture(t);
+  const bin = join(f.root, "path bin");
+  const shim = join(bin, "herdgate");
+  assert.match(f.run(["agents", "install", "--shim-dir", bin]).stderr, /--shim-dir as an absolute directory, together with --shim/);
+  assert.match(f.run(["agents", "uninstall", "--with-pi"]).stderr, /Use agents uninstall/);
+  assert.match(f.run(["agents", "install", "--shim", "--shim-dir", "relative"]).stderr, /--shim-dir as an absolute directory/);
+  assert.ok(!existsSync(bin), "a refused option writes nothing");
+  const installed = f.agents("install", "--disabled", "--shim", "--shim-dir", bin) as { shim: string; changed: boolean };
+  assert.equal(installed.shim, realpathSync(shim));
+  const body = readFileSync(shim, "utf8");
+  assert.match(body, /^#!\/bin\/sh\n# Herdgate Agents shim — written by: herdgate agents install --shim \(removed by: herdgate agents uninstall --shim\)\n/);
+  assert.ok(body.includes(realpathSync(f.published)), "the shim names the entry that ran the install");
+  assert.equal(lstatSync(shim).mode & 0o777, 0o755);
+  // The shim is the CLI: the same checks, the same JSON.
+  const viaShim = spawnSync(shim, ["agents", "install", "--shim-dir", "relative"], { cwd: f.root, env: f.env, encoding: "utf8" });
+  assert.equal(viaShim.status, 1);
+  assert.match(viaShim.stderr, /--shim-dir as an absolute directory/);
+  assert.equal((f.agents("install", "--disabled", "--shim", "--shim-dir", bin) as { changed: boolean }).changed, false, "a second install rewrites the same shim");
+  // The entry the shim was written for goes (a temporary npm package is removed): it says so, it runs nothing else.
+  rmSync(f.npmCache, { recursive: true, force: true });
+  const gone = spawnSync(shim, ["agents", "ls"], { cwd: f.root, env: f.env, encoding: "utf8" });
+  assert.equal(gone.status, 127);
+  assert.match(gone.stderr, /herdgate: .*herdgate\.mjs is gone; run herdgate agents install --shim from the new checkout/);
+  // A file that is not ours is neither replaced nor removed.
+  writeFileSync(shim, "#!/bin/sh\necho mine\n");
+  assert.match(f.run(["agents", "uninstall", "--shim", "--shim-dir", bin], f.regular).stderr, /was not written by herdgate agents; left untouched/);
+  assert.equal(readFileSync(shim, "utf8"), "#!/bin/sh\necho mine\n");
+  rmSync(shim);
+  const removed = f.run(["agents", "uninstall", "--shim", "--shim-dir", bin], f.regular);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.equal(JSON.parse(removed.stdout).shimRemoved, false, "nothing to remove");
+  const again = f.run(["agents", "install", "--disabled", "--shim", "--shim-dir", bin], f.regular);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(JSON.parse(again.stdout).shim, /path bin\/herdgate$/);
+  assert.ok(readFileSync(shim, "utf8").includes(`exec `) && readFileSync(shim, "utf8").endsWith(`'${realpathSync(f.regular)}' \"$@"\n`), "the shim now names the checkout's entry");
+  const uninstall = spawnSync(shim, ["agents", "uninstall", "--shim", "--shim-dir", bin], { cwd: f.root, env: f.env, encoding: "utf8" });
+  assert.equal(uninstall.status, 0, uninstall.stderr);
+  assert.equal(JSON.parse(uninstall.stdout).shimRemoved, true, "the shim removes itself through the CLI it names");
+  assert.ok(!existsSync(shim));
 });
 
 test("a user-managed Pi inbox loader is neither replaced nor deleted", { skip }, t => {

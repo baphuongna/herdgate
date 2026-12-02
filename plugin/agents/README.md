@@ -29,7 +29,18 @@ herdgate agents install --with-pi       # bật plugin và cài Pi inbox cho age
 herdgate agents install                 # chỉ cài plugin nếu chưa opt-in inbox
 herdgate agents install --disabled      # chỉ đăng ký, chưa bật
 herdgate agents uninstall               # gỡ đăng ký và loader inbox do Herdgate quản lý
+herdgate agents install --with-pi --shim # thêm: ~/.local/bin/herdgate cho shell không có npm bin trong PATH
+herdgate agents uninstall --shim        # gỡ cả shim do plugin viết
 ```
+
+**`--shim [--shim-dir <dir>]`:** shell không tương tác (bash tool của Pi, hook,
+systemd unit) thường không có thư mục bin của npm trong `PATH`, nên phải gõ
+`node bin/herdgate.mjs …`. `--shim` viết `<dir>/herdgate` (mặc định
+`~/.local/bin`, cần có trong `PATH` của shell đó) — script `sh` hai dòng `exec`
+đúng Node và đúng `bin/herdgate.mjs` đã chạy lệnh cài; entry bị dời hoặc xóa thì
+shim báo `… is gone; run herdgate agents install --shim from the new checkout`
+(exit 127) thay vì chạy thứ khác. File đã có mà không phải của plugin thì không
+đè, không xóa. `uninstall --shim` chỉ gỡ shim có dấu của plugin.
 
 Pi inbox là extension cục bộ chạy dưới quyền user của Pi. `--with-pi` thêm loader
 vào profile `PI_CODING_AGENT_DIR` (mặc định `~/.pi/agent`), không sửa `settings.json`
