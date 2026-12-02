@@ -1,0 +1,135 @@
+[data-checkpoint-stage] {
+  --ack-stage: #fafafa;
+  --ack-stage-line: #0a0a0a1a;
+  height: 560px;
+  padding: 109px 24px 14px;
+  align-items: start;
+  border: 0;
+  background: var(--ack-stage);
+  box-shadow: inset 0 0 0 1px var(--ack-stage-line);
+}
+
+:where(body.dark) [data-checkpoint-stage]:not([data-checkpoint-stage="light"]),
+[data-checkpoint-stage="dark"] { --ack-stage: #1f1f21; --ack-stage-line: #ffffff12; }
+
+.ack-card {
+  --ack-bg: #f5f5f5;
+  --ack-face: #fff;
+  --ack-face-edge: #0000000c;
+  --ack-ink: #000e;
+  --ack-strong: #000;
+  --ack-muted: #0009;
+  --ack-faint: #0007;
+  --ack-hover: #00000007;
+  --ack-chip: #0000000d;
+  --ack-branch: #83c7fe;
+  --ack-inactive: #0000001f;
+  --ack-current: #0070d6;
+  --ack-fail: #c4320a;
+  --ack-fail-bg: #f0443814;
+  --ack-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d;
+  --ack-ease: cubic-bezier(.32,.72,.24,1);
+  width: min(100%, 480px);
+  padding-bottom: 3px;
+  border-radius: 14px;
+  background: var(--ack-bg);
+  box-shadow: var(--ack-shadow);
+  container: checkpoints / inline-size;
+  color: var(--ack-ink);
+  font: 400 13px/20px Inter, InterVariable, ui-sans-serif, system-ui, sans-serif;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(body.dark) .ack-card:not([data-checkpoint-stage="light"] .ack-card),
+[data-checkpoint-stage="dark"] .ack-card {
+  --ack-bg: #19191b;
+  --ack-face: #222224;
+  --ack-face-edge: #ffffff10;
+  --ack-ink: #ffffffe6;
+  --ack-strong: #fff;
+  --ack-muted: #ffffff73;
+  --ack-faint: #ffffff47;
+  --ack-hover: #ffffff0a;
+  --ack-chip: #ffffff12;
+  --ack-branch: #0190fe;
+  --ack-inactive: #ffffff29;
+  --ack-current: #4fb0fe;
+  --ack-fail: #ff8a7a;
+  --ack-fail-bg: #ff6b5f24;
+  --ack-shadow: 0 0 0 .5px #ffffff1a, 0 1px 2px #0006;
+}
+
+.ack-card, .ack-card * { box-sizing: border-box; }
+.ack-card svg { display: block; flex: none; }
+.ack-card button { border: 0; font-family: inherit; }
+.ack-header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px 14px; color: var(--ack-muted); }
+.ack-header h2 { flex: none; margin: 0; color: var(--ack-strong); font-size: inherit; font-weight: 500; }
+.ack-playback { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-block: -2px; padding: 0; border-radius: 6px; background: transparent; color: var(--ack-muted); cursor: pointer; }
+.ack-playback:hover { background: var(--ack-hover); color: var(--ack-strong); }
+.ack-playback:focus-visible { outline: 2px solid var(--ack-current); outline-offset: 1px; }
+.ack-task, .ack-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ack-summary, .ack-meta { flex: none; margin-left: auto; color: var(--ack-muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ack-scroll { max-height: 420px; margin-inline: 3px; padding-block: 5px; border-radius: 12px; background: var(--ack-face); box-shadow: inset 0 0 0 1px var(--ack-face-edge); overflow: clip; overscroll-behavior: contain; scrollbar-width: thin; }
+.ack-scroll[data-scrolls] { overflow-y: auto; }
+.ack-track { position: relative; isolation: isolate; }
+.ack-list { margin: 0; padding: 0; list-style: none; }
+.ack-rail { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
+.ack-line { fill: none; stroke: var(--ack-inactive); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1; animation: ack-draw 320ms var(--ack-ease) both; }
+.ack-line[data-live] { stroke: var(--ack-branch); }
+.ack-line[data-fork] { animation-duration: 380ms; }
+.ack-dot { transform-box: fill-box; transform-origin: center; animation: ack-pop 160ms var(--ack-ease) 100ms both; }
+.ack-dot circle { fill: var(--ack-face); stroke: var(--ack-inactive); stroke-width: 1.5; }
+.ack-dot[data-live] circle { fill: var(--ack-branch); stroke: var(--ack-face); }
+.ack-dot[data-head] circle { fill: var(--ack-current); }
+.ack-glint { transform-box: fill-box; transform-origin: center; animation: ack-glint 700ms ease-in-out 120ms both; }
+
+.ack-row { position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px 0 var(--ack-gutter); outline: none; }
+.ack-row:not(:first-child) { animation: ack-slide 320ms cubic-bezier(.25,.46,.45,.94); }
+.ack-row::before { position: absolute; inset: 2px 6px; z-index: -1; border-radius: 7px; background: var(--ack-hover); opacity: 0; content: ""; transition: opacity 150ms; }
+.ack-row:is(:hover, :focus-visible, :has(button:focus-visible))::before { opacity: 1; }
+.ack-row:is(:focus-visible, :has(button:focus-visible))::before { outline: 2px solid var(--ack-current); outline-offset: -2px; }
+.ack-row:not([data-live]) :is(.ack-icon, .ack-name, .ack-attempt, .ack-failed, .ack-stopped, .ack-meta) { opacity: .5; transition: opacity 200ms; }
+.ack-row:not([data-live]):is(:hover, :focus-within) :is(.ack-icon, .ack-name, .ack-attempt, .ack-failed, .ack-stopped, .ack-meta) { opacity: .8; }
+.ack-icon { display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin-right: -1px; border-radius: 5px; background: var(--ack-bg); box-shadow: var(--ack-shadow); }
+.ack-icon svg { width: 11px; height: 11px; color: var(--ack-strong); }
+.ack-row[data-status="running"] .ack-name { background: linear-gradient(100deg, var(--ack-muted) 30%, var(--ack-strong) 47%, var(--ack-muted) 64%) 100% 0 / 230% 100%; background-clip: text; color: transparent; animation: ack-shine 800ms linear infinite; }
+.ack-card[data-paused] .ack-row[data-status="running"] .ack-name { animation-play-state: paused; }
+.ack-row[data-status="stopped"] .ack-name { color: var(--ack-muted); }
+.ack-attempt, .ack-failed, .ack-stopped { flex: none; border-radius: 5px; padding: 0 6px; background: var(--ack-chip); color: var(--ack-muted); font-size: 11px; font-weight: 500; line-height: 18px; }
+.ack-failed { background: var(--ack-fail-bg); color: var(--ack-fail); }
+.ack-stopped { color: var(--ack-faint); }
+.ack-actions { display: grid; flex: none; align-items: center; justify-items: end; margin-left: auto; }
+.ack-actions > * { grid-area: 1 / 1; }
+.ack-meta { display: flex; align-items: center; gap: 10px; }
+.ack-time { min-width: 30px; text-align: right; }
+.ack-files { display: inline-flex; align-items: center; gap: 4px; width: 58px; color: var(--ack-faint); }
+.ack-files svg { color: var(--ack-muted); }
+.ack-rewind { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 7px; border-radius: 6px; background: var(--ack-bg); color: var(--ack-ink); box-shadow: var(--ack-shadow); font-size: 12px; font-weight: 500; cursor: pointer; visibility: hidden; }
+.ack-rewind svg { color: var(--ack-muted); }
+.ack-row:is(:hover, :focus-visible, :has(button:focus-visible)) .ack-rewind { visibility: visible; }
+.ack-row:has(.ack-rewind):is(:hover, :focus-visible, :has(button:focus-visible)) .ack-meta { visibility: hidden; }
+.ack-rewind:active { scale: .97; }
+
+@container checkpoints (max-width: 420px) { .ack-task, .ack-files { display: none; } }
+@container checkpoints (max-width: 360px) { .ack-stopped { display: none; } .ack-row { gap: 6px; } }
+@container checkpoints (max-width: 285px) { .ack-header { gap: 5px; padding-inline: 8px; } .ack-summary { font-size: 11px; } }
+@media (max-width: 760px) { [data-checkpoint-stage] { padding: 136px 12px 12px; } }
+@media (hover: none) {
+  .ack-rewind { height: 26px; }
+  .ack-row:focus-within .ack-rewind { visibility: visible; }
+  .ack-row:has(.ack-rewind):focus-within .ack-meta { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ack-card *, .ack-card ::before { animation: none !important; transition: none !important; }
+  .ack-row[data-status="running"] .ack-name { background: none; color: var(--ack-ink); }
+  .ack-glint { display: none; }
+}
+@keyframes ack-draw { from { stroke-dashoffset: 1; } }
+@keyframes ack-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes ack-slide {
+  from { opacity: .5; transform: translateY(-100%); clip-path: inset(100% 0 0); }
+  to { opacity: 1; transform: translateY(0); clip-path: inset(0); }
+}
+@keyframes ack-glint { from { transform: translateX(-10px) rotate(20deg); } to { transform: translateX(10px) rotate(20deg); } }
+@keyframes ack-shine { to { background-position: 0 0; } }

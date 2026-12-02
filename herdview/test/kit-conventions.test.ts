@@ -55,20 +55,19 @@ test("C1: no Pro or uncatalogued Confluence imports under src", () => {
   assert.deepEqual(sources.filter(({ key }) => access.get(key) !== "free"), []);
 });
 
-// A .gitignore inside herdview/ matches paths relative to herdview/: a pattern written as
-// "herdview/vendor/…" never matches, and the 143 Pro directories on a dev disk show up as untracked
-// (seen 02/12 after the C1 follow-up). Both halves are checked: the text, and git itself.
-test("C1: the Pro directories are ignored by the herdview/.gitignore that names them", () => {
+// 2026-12-03: the operator reversed the 2026-12-01 removal and committed the Pro directories to
+// this branch (vendor/confluence/UPSTREAM.md). C1's ignore half is inverted: git must track them,
+// and the .gitignore must not name them anymore. Both halves are checked: the text, and git itself.
+test("C1: the Pro directories are tracked by git and no longer ignored", () => {
   const lines = readFileSync(new URL("../.gitignore", import.meta.url), "utf8").split("\n");
-  const pro = lines.filter((line) => line.includes("/vendor/confluence/code/") || line.startsWith("vendor/confluence/code/"));
-  assert.ok(pro.length >= 190, `the Pro block is present (${pro.length} lines)`);
-  assert.deepEqual(pro.filter((line) => !line.startsWith("vendor/confluence/code/")), [], "no pattern is prefixed with herdview/");
-  const sample = pro.filter((line) => line.endsWith("/")).map((line) => line + "index.tsx").slice(0, 5);
-  const git = spawnSync("git", ["check-ignore", "--no-index", ...sample.map((path) => `herdview/${path}`)], { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8" });
+  assert.deepEqual(lines.filter((line) => line.includes("vendor/confluence/code/")), [], "no Pro pattern remains in .gitignore");
+  const pro = catalog.filter((item) => item.access === "pro");
+  assert.ok(pro.length >= 190, `the catalog lists the Pro items (${pro.length})`);
+  const sample = pro.slice(0, 5).map((item) => `vendor/confluence/code/${item.section}/${item.id}/index.tsx`);
+  const git = spawnSync("git", ["ls-files", "--", ...sample], { cwd: here, encoding: "utf8" });
   if (git.error && "code" in git.error && git.error.code === "ENOENT") return; // no git here: the text check above still ran
-  const ignored = git.stdout.trim().split("\n").filter(Boolean);
-  assert.equal(git.status, 0, `git check-ignore failed: ${git.stderr.trim()}`);
-  assert.equal(ignored.length, sample.length, `git ignores ${ignored.length}/${sample.length} sample Pro paths`);
+  assert.equal(git.status, 0, `git ls-files failed: ${git.stderr.trim()}`);
+  assert.deepEqual(git.stdout.trim().split("\n").filter(Boolean).sort(), [...sample].sort(), "the sample Pro sources are tracked");
 });
 
 test("report: primitive imports outside the kit (does not fail on legacy consumers)", (t) => {
