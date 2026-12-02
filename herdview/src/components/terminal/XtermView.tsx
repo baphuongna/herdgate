@@ -10,9 +10,10 @@ import { IconButton } from "@confluence/components/icon-button/index";
 import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { session } from "@/lib/client/session";
+import { session, useSession } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, writeFontSize } from "@/lib/client/read-options";
+import { floorFontSize } from "@/lib/client/fit-floor";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import { useDecisionInput } from "@/components/chat/DecisionCard";
@@ -57,6 +58,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   const [finder, setFinder] = useState<TerminalFinder | null>(null);
   const openFind = (): void => { setFindOpen(true); setFindToken((n) => n + 1); };
   const { backend, id, key } = terminal;
+  const { selected } = useSession();
   const native = backend === "tui";
   const piLatest = useRef(false);
   piLatest.current = native && meta?.agentName?.toLowerCase() === "pi";
@@ -123,7 +125,12 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
         }, {
           autoFocus: focusOnMount.current, interactive: directNow.current, onFocused, piLatest: () => piLatest.current,
           onReady: () => { if (!cancelled) setLive(true); },
-          onGrid: native ? (cols, rows) => { if (!cancelled) setGrid({ cols, rows }); } : undefined,
+          onGrid: native ? (cols, rows) => {
+            if (!cancelled) {
+              if (ref.current) { ref.current.dataset.gridCols = String(cols); ref.current.dataset.gridRows = String(rows); }
+              setGrid({ cols, rows });
+            }
+          } : undefined,
           onInputError: setInputError, onSelectionChange: (selected) => { if (!cancelled) setSelection(selected); },
         });
         dispose = view.dispose;
@@ -157,8 +164,11 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   // `read` the view sends nothing back, so a font change cannot become a resize.
   useLayoutEffect(() => {
     readingView.current?.applyReading();
-    readingView.current?.setFontSize(reading.fontSize);
-  }, [reading.fontSize, reading.fontFamily, reading.lineHeight, reading.cursor, reading.screenReader, live]);
+    const box = ref.current?.getBoundingClientRect();
+    const fine = !window.matchMedia("(pointer: coarse)").matches;
+    const size = fine && box ? floorFontSize({ boxW: box.width, boxH: box.height, cols: 1, rows: 1, focused: selected === key || !band, base: reading.fontSize }) : reading.fontSize;
+    readingView.current?.setFontSize(size);
+  }, [reading.fontSize, reading.fontFamily, reading.lineHeight, reading.cursor, reading.screenReader, live, selected, key, band]);
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 

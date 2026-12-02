@@ -370,10 +370,14 @@ export function App() {
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
           ))}
           <BackLayers />
+          <span id="hv-landscape-pane-actions" />
+          <span id="hv-landscape-session" />
+          <span id="hv-landscape-status" />
           <DropdownMenu
             align="end"
             aria-label="Herdview menu"
             items={menu}
+            menuClassName="hv-menu"
             trigger={({ triggerProps }) => (
               <button {...triggerProps} ref={more} type="button" className="hv-header-action" aria-label="Herdview menu">
                 <MoreHorizontal size={19} aria-hidden="true" />

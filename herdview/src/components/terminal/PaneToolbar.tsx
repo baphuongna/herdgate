@@ -5,6 +5,7 @@
  * the pane's actions (blueprint §9.3 copy: Copy pane ID, Copy path, Refresh, Rename…, Zoom, Mute
  * this pane here, Lock | Split right, Split down | Close pane). */
 import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BellOff, Check, Columns2, Copy, Keyboard, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Search, SquarePen, Unlock } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Breadcrumb, type BreadcrumbItem } from "@confluence/components/breadcrumb/index";
@@ -148,6 +149,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
   const { t } = useT();
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
   const narrow = useMediaQuery("(width < 768px), (height < 500px)");
+  const landscape = useMediaQuery("(height < 500px)");
   const copyLabel = !s.native && s.selection === "none" ? t("pane.copyVisible") : t("pane.copySelection");
 
   // Keep local marks in sync with the Explorer, including preference changes from another view.
@@ -265,6 +267,21 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
     { label: t(s.terminal.backend === "hc" ? "pane.kill" : "pane.close"), divider: true, danger: true, disabled: !s.canAct, onSelect: () => { menuTrigger.current?.focus({ preventScroll: true }); setActionError(null); setConfirmClose({ terminal: s.terminal, title, hello }); } },
   ];
 
+  const paneActions = (
+    <DropdownMenu
+      align="end"
+      aria-label={t("pane.menu")}
+      items={paneMenu}
+      menuClassName="hv-shell-menu"
+      header={narrow ? <code className="hv-pane-menu-grid">{s.grid.cols}×{s.grid.rows}</code> : undefined}
+      trigger={({ triggerProps, toggle }) => (
+        <IconButton {...triggerProps} ref={menuTrigger} data-testid="pane-actions" onClick={() => toggle()}
+          size="sm" label={t("pane.menu")} icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />} />
+      )}
+    />
+  );
+  const headerTarget = landscape ? document.getElementById("hv-landscape-pane-actions") : null;
+
   return (
     <div data-pane-id={s.terminal.id} data-grid-cols={s.grid.cols} data-grid-rows={s.grid.rows} className="hv-pane-toolbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 text-[12px] text-(--aui-muted)">
       <div className="hv-pane-toolbar-crumb min-w-0 flex-1">
@@ -310,24 +327,7 @@ export function PaneToolbar({ s, a }: PaneToolbarEntry) {
             disabled={!canCopy}
           />
         </Tooltip>}
-        <DropdownMenu
-          align="end"
-          aria-label={t("pane.menu")}
-          items={paneMenu}
-          menuClassName="hv-shell-menu"
-          header={narrow ? <code className="hv-pane-menu-grid">{s.grid.cols}×{s.grid.rows}</code> : undefined}
-          trigger={({ triggerProps, toggle }) => (
-            <IconButton
-              {...triggerProps}
-              ref={menuTrigger}
-              data-testid="pane-actions"
-              onClick={() => toggle()}
-              size="sm"
-              label={t("pane.menu")}
-              icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />}
-            />
-          )}
-        />
+        {landscape ? (headerTarget && state.selected === s.key ? createPortal(paneActions, headerTarget) : null) : paneActions}
       </span>
 
       <Dialog open={rename !== null} onOpenChange={(open) => { if (!open) setRename(null); }} title={t("pane.rename")} size="sm">

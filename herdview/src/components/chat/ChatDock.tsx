@@ -18,6 +18,7 @@
  * the sheet only reads the textarea belonging to its pane.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronUp, X } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
 import { IconButton } from "@confluence/components/icon-button/index";
@@ -74,6 +75,13 @@ export function ChatDock({ terminal, meta, drafts }: {
   // A pane switch starts a clean preview; the draft itself belongs to the pane and stays.
   useEffect(() => setPreview(""), [key]);
   const [open, setOpen] = useState(readDockShape);
+  const [short, setShort] = useState(() => window.matchMedia("(height < 500px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(height < 500px)");
+    const sync = (): void => setShort(query.matches);
+    sync(); query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   const setDockOpen = (next: boolean): void => {
     setOpen(next ? "open" : "collapsed");
@@ -158,8 +166,7 @@ export function ChatDock({ terminal, meta, drafts }: {
   const state = knownState(terminal.status?.state ?? null);
   const paneName = meta?.name ?? terminal.label;
 
-  return (
-    <section ref={dock} className="hv-s7-dock" data-testid="s7-dock" aria-label={t("dockTitle", { pane: paneName })}>
+  const trigger = (
       <button
         ref={row}
         type="button"
@@ -169,6 +176,7 @@ export function ChatDock({ terminal, meta, drafts }: {
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+J Control+J"
         title={t("session.open")}
+        aria-label={t("session.open")}
         onClick={() => openSheet()}
       >
         <span className="hv-s7-collapsed__status" data-state={state ?? "none"}>{outcomeWordOf(terminal.status?.state)}</span>
@@ -181,6 +189,19 @@ export function ChatDock({ terminal, meta, drafts }: {
           <Kbd keys={["mod", "j"]} />
         </span>
       </button>
+  );
+  const target = short ? document.getElementById("hv-landscape-session") : null;
+  return (
+    <section ref={dock} className="hv-s7-dock" data-testid="s7-dock" aria-label={t("dockTitle", { pane: paneName })}>
+      {target ? createPortal(trigger, target) : (
+        /* The folded status-bar chip docks beside the row on a coarse phone: the screen corner has
+           no free 44 px box (the keybar's corner zones reach the edge), so the chip shares this
+           row instead of floating over the keys. */
+        <div className="hv-s7-dock-row">
+          {trigger}
+          <span id="hv-dock-status" />
+        </div>
+      )}
       {open === "open" && (
         <DockSheet
           id={sheetId}

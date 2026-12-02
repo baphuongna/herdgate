@@ -118,9 +118,16 @@ try {
     const scroller = `[data-testid="s5-tab-pane"][data-pane="${paneId}"] .hv-term-scroll`;
     await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_100"), "live output before wheel", 8000, scroller);
     const point = await d.eval((sel) => {
-      const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect();
-      return { x: r.left + 24, y: r.top + 24 };
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }, scroller);
+    // The readable grid may overflow its box. Use real wheels to reach its top before asking Herdr
+    // for older history; pointing at the screen's top can be above the viewport after a split.
+    for (let i = 0; i < 40 && await d.eval((sel) => document.querySelector(sel).scrollTop > 1, scroller); i++) {
+      await d.wheel(point, -320);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(await d.eval((sel) => document.querySelector(sel).scrollTop <= 1, scroller), "overflow grid reached top by wheel");
     await d.wheel(point, -180);
     await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_30") && document.querySelector(sel)?.scrollTop > 0, "wheel opens real scrollback in the pane", 8000, scroller);
     const top = () => d.eval((sel) => document.querySelector(sel).scrollTop, scroller);

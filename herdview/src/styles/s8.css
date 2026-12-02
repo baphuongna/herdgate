@@ -21,6 +21,17 @@ html[data-density="cozy"] .hv-s8-item {
 }
 
 /* ---------- Settings modal (I03, drawn inside the confluence `Dialog`) ---------- */
+@media (pointer: coarse) {
+  .hv-s8-settings-dialog.ui-dlgc .ui-dlgc__close {
+    width: var(--hv-frame); height: var(--hv-frame); margin: 0;
+    border-radius: 0; background: transparent; isolation: isolate;
+  }
+  .hv-s8-settings-dialog.ui-dlgc .ui-dlgc__close::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--aui-radius);
+  }
+  .hv-s8-settings-dialog.ui-dlgc .ui-dlgc__close:hover { background: transparent; }
+  .hv-s8-settings-dialog.ui-dlgc .ui-dlgc__close:hover::before { background: var(--ui-dlgc-wash); }
+}
 
 /* The dialog card is capped at 900 px wide and 80 vh tall: a modal over the pane, never a screen. */
 .hv-s8-settings-dialog .ui-dlgc__panel {

@@ -92,6 +92,7 @@
 }
 
 .hv-composer-controls summary { cursor: pointer; }
+.hv-composer-controls__glyph { display: none; }
 
 .hv-terminal-composer {
   display: flex;
@@ -118,4 +119,31 @@
   .hv-terminal-composer .ui-tac textarea { height: var(--hv-keybar); }
   .hv-terminal-composer button { min-width: var(--hv-keybar); min-height: var(--hv-keybar); max-height: var(--hv-keybar); }
   .hv-composer-controls summary { min-height: var(--hv-keybar); align-content: center; }
+}
+
+/* In a short frame input controls open above the composer instead of occupying a band. */
+@media (height < 500px) {
+  /* The header session button retains the reply sheet in short frames; no card consumes rows. */
+  .hv-decision { display: none; }
+  .hv-composer-stack { position: relative; }
+  .hv-terminal-composer { height: var(--hv-composer); padding-inline-start: var(--hv-frame); }
+  .hv-terminal-composer .ui-tac textarea { height: var(--hv-composer); }
+  .hv-terminal-composer button { min-height: 0; max-height: var(--hv-composer); }
+  .hv-composer-controls {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: calc(var(--hv-keybar) - var(--hv-space-xs));
+    width: var(--hv-frame);
+    height: var(--hv-composer);
+    padding: 0;
+    z-index: var(--hv-z-raised);
+  }
+  .hv-composer-controls summary { height: var(--hv-composer); min-height: 0; display: grid; place-items: center; }
+  .hv-composer-controls__glyph { display: inline; }
+  .hv-composer-controls__label { display: none; }
+  .hv-composer-controls > div {
+    position: absolute; inset-block-end: 100%; inset-inline-start: 0;
+    width: 100vw; max-height: calc(100dvh - 2 * var(--hv-frame)); overflow: auto;
+    padding: var(--hv-space-xs); background: var(--aui-surface); border: 1px solid var(--aui-border);
+  }
 }

@@ -132,6 +132,7 @@ function RowMenu({ label, buildItems }: { label: string; buildItems: (opener: HT
       align="end"
       aria-label={actionsFor}
       items={items}
+      menuClassName="hv-menu"
       trigger={({ triggerProps }) => (
         <button
           {...triggerProps}
@@ -864,6 +865,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           align="end"
           aria-label={t("explorer.options")}
           items={options}
+          menuClassName="hv-menu"
           trigger={({ triggerProps }) => (
             <IconButton size="sm" label={t("explorer.options")} icon={<Ellipsis className="size-3.5" aria-hidden="true" />} {...triggerProps} />
           )}

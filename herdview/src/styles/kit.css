@@ -241,6 +241,27 @@
   height: var(--hv-kit-touch);
   margin: 0;
 }
+@media (pointer: coarse) {
+  /* Close owns a square hit box; its hover face remains rounded. */
+  :is(.hv-dialog, .hv-sheet) .ui-dlgc__close {
+    width: var(--hv-frame); height: var(--hv-frame); border-radius: 0;
+    background: transparent; isolation: isolate;
+  }
+  :is(.hv-dialog, .hv-sheet) .ui-dlgc__close::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--aui-radius);
+  }
+  :is(.hv-dialog, .hv-sheet) .ui-dlgc__close:hover { background: transparent; }
+  :is(.hv-dialog, .hv-sheet) .ui-dlgc__close:hover::before { background: var(--ui-dlgc-wash); }
+  :is(.hv-dialog, .hv-sheet) :is([data-testid="s3e-guide-skip"], [data-testid="s3e-guide-done"]) {
+    min-width: var(--hv-frame); height: var(--hv-frame); border-radius: 0;
+    background: transparent; isolation: isolate;
+  }
+  :is(.hv-dialog, .hv-sheet) :is([data-testid="s3e-guide-skip"], [data-testid="s3e-guide-done"])::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--aui-radius);
+  }
+  :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-done"]::before { background: var(--aui-primary); }
+  :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-skip"]:hover::before { background: var(--ui-btnc-wash); }
+}
 .hv-dialog__side {
   display: flex;
   align-items: center;

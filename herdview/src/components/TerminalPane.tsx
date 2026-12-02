@@ -182,6 +182,7 @@ function SingleTerminalFrame({
         <DropdownMenu
           align="end"
           title="Compare side-by-side"
+          className="hv-side-by-side-trigger"
           open={frameMenu}
           onOpenChange={setFrameMenu}
           items={splitChoices}
