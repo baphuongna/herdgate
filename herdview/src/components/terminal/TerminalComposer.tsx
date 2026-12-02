@@ -15,9 +15,7 @@ import { TextArea } from "@confluence/components/text-area/index";
 import { TextField } from "@confluence/components/text-field/index";
 import { Tooltip } from "@confluence/components/tooltip/index";
 import { chordFor, keyForLabel } from "@/lib/client/keys";
-import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
-import { useT } from "@/lib/i18n";
-import "@/styles/decision.css";
+import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import {
   INPUT_MODES,
@@ -77,9 +75,6 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   /** B05: the view's toolbar Keyboard button opens this draft when the device types on the input line. */
   ref?: Ref<ComposerHandle>;
 }) {
-  const { t } = useT();
-  const title = displayTitle(terminal, meta);
-  const writeTo = t("composer.write", { pane: title === terminal.id ? meta?.agentName ?? t("composer.pane") : title });
   const hasAgent = Boolean(meta?.agentName || (terminal.status && terminal.status.state !== "unknown"));
   const blocked = terminal.backend === "tui" && terminal.status?.state === "blocked";
   const [choice, setChoice] = useState<{ mode: SendMode; blocked: boolean } | null>(null);
@@ -310,7 +305,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   const osc52Value = (OSC52_POLICIES as readonly string[]).includes(osc52) ? (osc52 as Osc52Policy) : "ask";
 
   return (
-    <div className="hv-composer-stack">
+    <div className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
       {readOnly && (
         <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
           <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>
@@ -318,65 +313,70 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         </div>
       )}
       {!canAct && !readOnly && <p className="m-0 text-xs text-(--aui-muted)">{syncStatus === "syncing" ? "Synchronizing… input paused" : "Input paused until the session is synchronized"}</p>}
-      <details className="hv-composer-controls" onKeyDown={(event) => {
-        if (event.key === "Escape" && event.currentTarget.open) {
-          event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}>
-        <summary aria-label={t("composer.controls")}><span className="hv-composer-controls__glyph" aria-hidden="true">☰</span><span className="hv-composer-controls__label">{t("composer.controls")}</span></summary>
-        <div className="flex flex-col gap-1">
-          {blocked && !mode && <p className="m-0">{t("composer.chooseReplyMode")}</p>}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {hasAgent && terminal.backend === "tui" && (
-              <SegmentedControl
-                aria-label="Input delivery mode"
-                size="sm"
-                variant="tray"
-                options={modeOptions}
-                value={mode ?? "choose"}
-                onChange={(next) => { if (next !== "choose") setChoice({ mode: next, blocked }); }}
-                disabled={!canAct || pending !== null}
-              />
-            )}
-            <div className="hv-terminal-keys" aria-label="Keys sent to the pane" role="group">
-              {QUICK_KEYS.map((k) => (
-                <Button key={k.label} size="sm" variant="secondary" disabled={!canAct || pending !== null} onClick={() => sendKeys(k.keys)}>
-                  {k.label}
-                </Button>
-              ))}
-              <Button size="sm" variant="ghost" aria-label="More terminal keys" aria-expanded={moreKeys} onClick={() => setMoreKeys((value) => !value)}>⋯</Button>
-            </div>
-            <span className="ml-auto hidden items-center gap-1 text-(length:--hv-text-micro) text-(--aui-muted) sm:inline-flex">
-              <Kbd keys={["mod", "enter"]} /> {t("composer.send")}
-            </span>
-          </div>
-
-          {moreKeys && <div className="hv-terminal-keys" role="group" aria-label="Extra terminal keys">
-            {EXTRA_KEYS.map((k) => <Button key={k.label} size="sm" variant="secondary" disabled={!canAct || pending !== null} onClick={() => sendKeys(k.keys)}>{k.label}</Button>)}
-          </div>}
-
-          <div className="flex items-start gap-2">
-            <KeyPad canAct={canAct} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
-            <div className="ml-auto flex items-center gap-1">
-              {onFocusTerminal && (
-                <Tooltip content="Open the phone keyboard on the terminal (B05)">
-                  <IconButton label={t("composer.keyboard")} icon={<span className="text-(length:--hv-text-micro)" aria-hidden="true">⌨</span>} size="sm" disabled={!canAct}
-                    onClick={() => (allowsDirect ? onFocusTerminal?.() : field.current?.focus())} />
-                </Tooltip>
-              )}
-              {getSelection && (
-                <Tooltip content="Quote the selection into the draft (B12)">
-                  <IconButton label="Quote selection" icon={<span className="text-(length:--hv-text-micro)" aria-hidden="true">❝</span>} size="sm" disabled={!hasSelection} onClick={quoteSelection} />
-                </Tooltip>
-              )}
-              <Tooltip content="Input settings">
-                <IconButton label="Input settings" icon={<Settings2 className="size-3.5" aria-hidden="true" />} size="sm" onClick={() => setSettingsOpen(true)} />
-              </Tooltip>
-            </div>
-          </div>
+      {blocked && (
+        <div className="flex items-center gap-2 rounded-(--aui-radius-sm) border border-(--aui-warning)/35 bg-(--aui-warning-soft) px-2.5 py-1.5 text-xs text-(--aui-warning)">
+          <Bot className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{mode ? "Agent waiting · replying in the pane" : "Agent waiting · choose Shell Text or a key to reply"}</span>
         </div>
-      </details>
+      )}
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {hasAgent && terminal.backend === "tui" && (
+          <SegmentedControl
+            aria-label="Input delivery mode"
+            size="sm"
+            variant="tray"
+            options={modeOptions}
+            value={mode ?? "choose"}
+            onChange={(next) => { if (next !== "choose") setChoice({ mode: next, blocked }); }}
+            disabled={!canAct || pending !== null}
+          />
+        )}
+        <div className="hv-terminal-keys" aria-label="Keys sent to the pane" role="group">
+          {QUICK_KEYS.map((k) => (
+            <Button
+              key={k.label}
+              size="sm"
+              variant="secondary"
+              disabled={!canAct || pending !== null}
+              onClick={() => sendKeys(k.keys)}
+            >
+              {k.label}
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" aria-label="More terminal keys" aria-expanded={moreKeys} onClick={() => setMoreKeys((value) => !value)}>⋯</Button>
+        </div>
+        <span className="ml-auto hidden items-center gap-1 text-[11px] text-(--aui-muted) sm:inline-flex">
+          <Kbd keys={["mod", "enter"]} /> send
+        </span>
+      </div>
+
+      {moreKeys && <div className="hv-terminal-keys" role="group" aria-label="Extra terminal keys">
+        {EXTRA_KEYS.map((k) => <Button key={k.label} size="sm" variant="secondary" disabled={!canAct || pending !== null} onClick={() => sendKeys(k.keys)}>{k.label}</Button>)}
+      </div>}
+
+      <div className="flex items-start gap-2">
+        {/* The queue orders presses behind whatever is in flight, so the row stays live: a tap
+            during a send joins the line instead of being refused. */}
+        <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
+        <KeyPad canAct={canAct} onKey={(labels) => void sendKeys(keyForLabel(labels[0] ?? "") ?? labels)} />
+        <div className="ml-auto flex items-center gap-1">
+          {onFocusTerminal && (
+            <Tooltip content="Open the phone keyboard on the terminal (B05)">
+              <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct}
+                onClick={() => (allowsDirect ? onFocusTerminal?.() : field.current?.focus())} />
+            </Tooltip>
+          )}
+          {getSelection && (
+            <Tooltip content="Quote the selection into the draft (B12)">
+              <IconButton label="Quote selection" icon={<span className="text-[11px]">❝</span>} size="sm" disabled={!hasSelection} onClick={quoteSelection} />
+            </Tooltip>
+          )}
+          <Tooltip content="Input settings">
+            <IconButton label="Input settings" icon={<Settings2 className="size-3.5" aria-hidden="true" />} size="sm" onClick={() => setSettingsOpen(true)} />
+          </Tooltip>
+        </div>
+      </div>
 
       {queued > 0 && <p role="status" className="m-0 text-[11px] text-(--aui-muted)">queued: {queued}</p>}
 
@@ -422,13 +422,13 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         </div>
       )}
 
-      <div className="hv-terminal-composer" data-composer-pane={key}>
+      <div className="flex items-end gap-2">
         <div className={`min-w-0 flex-1${secret ? " hv-secret" : ""}`} data-on={secret || undefined}>
           <TextArea
             ref={field}
-            aria-label={writeTo}
+            aria-label="Prompt or command"
             minRows={1}
-            maxRows={1}
+            maxRows={5}
             maxLength={32 * 1024}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -449,7 +449,12 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
                 if (!e.repeat) void sendNow();
               }
             }}
-            placeholder={secret ? t("composer.secretPlaceholder") : writeTo}
+            placeholder={
+              secret ? "Secret input — masked here, sent as typed"
+                : mode === "agent"
+                  ? `Prompt ${meta?.agentName ?? "agent"} on ${terminal.id}… (Enter or ⌘Enter)`
+                  : blocked ? "Type a reply for the pane…" : `Send command to ${terminal.id}…`
+            }
           />
           {secret && draft && <span className="hv-secret__mask" aria-hidden="true">{"•".repeat(Math.min(draft.length, 120))}</span>}
         </div>
@@ -481,23 +486,19 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             variant="primary"
             size="md"
             loading={pending === "draft"}
-            aria-busy={pending === "draft"}
             disabled={!canAct || !mode || pending !== null || !draft || (mode === "agent" && !draft.trim())}
-            title={t(mode === "agent" ? "composer.sendPrompt" : "composer.sendText")}
+            title={mode === "agent" ? "Send agent prompt" : "Send text and press Enter"}
             icon={<Send className="size-3.5" aria-hidden="true" />}
             onClick={() => sendNow()}
           >
-            {t("composer.send")}
+            Send
           </Button>
         )}
       </div>
 
-      {/* Separate from the 32px composer; S1b owns the key bar's internals. */}
-      <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
-
       {sendError && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{sendError}</p>}
 
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen} title={t("composer.keyboard")} description="Per-device: stored in this browser only." size="md">
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen} title="Terminal input" description="Per-device: stored in this browser only." size="md">
         <div className="flex flex-col gap-3 text-sm">
           <label className="hv-input-modes">
             <span>Typing</span>

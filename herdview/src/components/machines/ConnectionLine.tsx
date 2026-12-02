@@ -4,7 +4,6 @@ import { Badge, type BadgeTone } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import "@/styles/s6.css";
 import { connectionLine, connectionPath, type ActiveHost, type HostHealth } from "@/lib/client/machines";
-import { useT, type MessageKey } from "@/lib/i18n";
 import type { SessionState } from "@/lib/client/session";
 
 /**
@@ -17,8 +16,7 @@ import type { SessionState } from "@/lib/client/session";
  * hairline between two spans carries the same "these are separate facts" reading.
  */
 const TONE: Record<HostHealth, BadgeTone> = { online: "success", offline: "neutral", checking: "info", unknown: "warning" };
-/** The health word is a label beside its mark, so it goes through i18n (§9.1). */
-const HEALTH_KEY: Record<HostHealth, MessageKey> = { online: "machines.health.online", offline: "machines.health.offline", checking: "machines.health.checking", unknown: "unverified" };
+const HEALTH_WORD: Record<HostHealth, string> = { online: "Online", offline: "Offline", checking: "Checking", unknown: "Unverified" };
 
 /** A model string whose facts were joined with ` · `, drawn as hairline-separated parts. */
 export function Parts({ text, className }: { text: string; className?: string }) {
@@ -32,14 +30,17 @@ export function Parts({ text, className }: { text: string; className?: string })
   );
 }
 
+export function connectionWord(health: HostHealth): string {
+  return HEALTH_WORD[health];
+}
+
 export function ConnectionLine({ active, state }: { active: ActiveHost; state: Pick<SessionState, "status" | "detail" | "hello"> }) {
-  const { t } = useT();
   const line = connectionLine(active, state);
   const path = connectionPath(active);
   const Icon = path.kind === "gate" ? Globe : path.kind === "local" ? Laptop : Plug;
   return (
-    <div className="hv-s6-line" role="status" aria-label={t("machines.connectionAria")}>
-      <Badge size="sm" tone={TONE[line.health]} dot>{t(HEALTH_KEY[line.health])}</Badge>
+    <div className="hv-s6-line" role="status" aria-label="Connection">
+      <Badge size="sm" tone={TONE[line.health]} dot>{HEALTH_WORD[line.health]}</Badge>
       <Icon size={14} aria-hidden="true" />
       <span className="hv-s6-line-label"><Parts text={line.label} /></span>
       <span className="hv-s6-line-detail"><Parts text={line.detail} /></span>

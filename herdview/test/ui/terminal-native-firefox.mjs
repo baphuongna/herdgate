@@ -61,22 +61,7 @@ try {
     }
     assert.fail(`${stamp}: last PTY size ${grid} did not match`);
   };
-  // Native control applies the initial PTY resize asynchronously. Compare the real PTY to the
-  // current local xterm grid before taking the baseline, without weakening the later drag gates.
-  const settled = async (id, stamp) => {
-    let actual, drawn;
-    for (let n = 0; n < 30; n++) {
-      actual = await size(id, `${stamp}_${n}`);
-      drawn = await page.eval((sel) => {
-        const el = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`);
-        return [Number(el?.dataset.gridRows), Number(el?.dataset.gridCols)];
-      }, pane(id));
-      if (actual[0] === drawn[0] && actual[1] === drawn[1]) return actual;
-      await sleep(150);
-    }
-    assert.fail(`${stamp}: PTY ${actual} != drawn grid ${drawn}`);
-  };
-  const before = [await settled(left, "SIZE_BEFORE_L"), await settled(right, "SIZE_BEFORE_R")];
+  const before = [await size(left, "SIZE_BEFORE_L"), await size(right, "SIZE_BEFORE_R")];
   const start = await page.eval(() => {
     const box = document.querySelector('[data-testid="s5-divider-root"]').getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };

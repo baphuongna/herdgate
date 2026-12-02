@@ -18,9 +18,13 @@ import { Button } from "@confluence/components/button/index";
 import { Dialog } from "@confluence/components/dialog/index";
 import type { AgentManifestInfo } from "@/lib/model.ts";
 import { session, useSession } from "@/lib/client/session.ts";
-import { useT, type Translator } from "@/lib/i18n";
 import type { Hello } from "@/lib/protocol/hv.ts";
 import "@/styles/s7.css";
+
+/** F27's reviewed sentence. Herdr reports manifest versions, never a probe of what is installed. */
+export const INSTALLED_NOTE = "Đã cài trên máy này: chưa kiểm được";
+/** The same fact, phrased for the English UI around it. */
+export const INSTALLED_NOTE_EN = "Installed on this machine: not checkable here (Herdr reports manifests, not a PATH probe).";
 
 export type ManifestAvailability = { ok: true } | { ok: false; reason: string; detail: string };
 
@@ -28,10 +32,10 @@ export type ManifestAvailability = { ok: true } | { ok: false; reason: string; d
  * Whether the manifests can be read at all. The method is Herdr's, so a host with no online Herdr TUI
  * (herdr-core only, or a TUI that is offline) has no source; that is stated, not shimmed over.
  */
-export function manifestAvailability(hello: Hello | null, connection: string, t: Translator["t"]): ManifestAvailability {
+export function manifestAvailability(hello: Hello | null, connection: string): ManifestAvailability {
   if (connection !== "online" || hello === null) return { ok: false, reason: "Not connected", detail: "Connect to the host to read its Herdr agent manifests." };
   const tui = hello.backends.find((backend) => backend.backend === "tui");
-  if (!tui || !tui.online) return { ok: false, reason: t("manifests.tuiOffline"), detail: t("manifests.tuiOfflineDetail") };
+  if (!tui || !tui.online) return { ok: false, reason: "Herdr TUI không nối", detail: "Herdr TUI is not connected: herdr-core has no agent manifests to report." };
   return { ok: true };
 }
 
@@ -81,13 +85,11 @@ function ManifestTable({ manifests }: { manifests: readonly AgentManifestInfo[] 
 
 /** The panel itself: the table, the read time, and a re-read the person asks for. */
 export function AgentManifests() {
-  const { t } = useT();
   const { hello, status, agentManifests, inventory, snapshotAt } = useSession();
   const { rows, at: agentManifestsAt, error: agentManifestsError } = agentManifests;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const availability = manifestAvailability(hello, status, t);
-  const installedNote = t("manifests.installedNote");
+  const availability = manifestAvailability(hello, status);
   // One read per confirmed inventory, and only while this panel is on screen: the dock never asks for
   // it in the background, so a page that does not look at manifests sends no such RPC at all.
   useEffect(() => {
@@ -146,12 +148,14 @@ export function AgentManifests() {
         <ManifestTable manifests={rows} />
       )}
       {error && <p className="hv-s7-error" role="alert">{error}</p>}
-      {/* UX3: the localized note folds to one line; expanding it shows the full text. */}
+      {/* UX3: the fixed vi+en sentences fold to one truncated line with a "more" affordance; the
+          full text stays in the DOM under the same testid. */}
       <details className="hv-s7-fold" data-testid="s7-manifests-installed">
         <summary className="hv-s7-fold__summary">
-          <span className="hv-s7-fold__line">{installedNote}</span>
+          <span className="hv-s7-fold__line">{INSTALLED_NOTE}</span>
         </summary>
-        <p className="hv-s7-note">{installedNote}</p>
+        <p className="hv-s7-note">{INSTALLED_NOTE}</p>
+        <p className="hv-s7-note" lang="en">{INSTALLED_NOTE_EN}</p>
       </details>
     </div>
   );
@@ -159,11 +163,10 @@ export function AgentManifests() {
 
 /** The dock's entry point: a count of the manifests Herdr knows, and a dialog with the table. */
 export function AgentManifestsButton() {
-  const { t } = useT();
   const { hello, status, agentManifests } = useSession();
   const rows = agentManifests.rows;
   const [open, setOpen] = useState(false);
-  const availability = manifestAvailability(hello, status, t);
+  const availability = manifestAvailability(hello, status);
   return (
     <>
       <Button

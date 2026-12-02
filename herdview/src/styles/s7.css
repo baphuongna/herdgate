@@ -24,14 +24,6 @@
   display: none;
 }
 
-@media (height < 500px) {
-  #hv-landscape-session .hv-s7-collapsed {
-    width: var(--hv-frame); height: var(--hv-frame); justify-content: center;
-    padding: 0; border: 0;
-  }
-  #hv-landscape-session .hv-s7-collapsed :is(.hv-s7-collapsed__status, .hv-s7-collapsed__idle, .hv-s7-collapsed__action, .hv-s7-collapsed__kbd) { display: none; }
-}
-
 /* ---- UX3: the collapsed row — the dock's whole footprint while the sheet is closed ---- */
 
 .hv-s7-collapsed {
@@ -46,40 +38,11 @@
   border: 0;
   border-top: 1px solid var(--aui-border);
   background: transparent;
-  font: inherit;  color: var(--aui-muted);
+  font: inherit;
+  color: var(--aui-muted);
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-}
-
-/* S4-B: on a coarse pointer the collapsed row is itself a 44 px target, and the status-bar chip
-   docks into the row's own slot (a floating corner chip would overlap the keybar's corner zones
-   and the row's; there is no free 44 px square at the phone's bottom edge). */
-.hv-s7-dock-row {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-}
-
-.hv-s7-dock-row .hv-s7-collapsed {
-  flex: 1;
-  min-width: 0;
-}
-
-#hv-dock-status {
-  display: none;
-  flex: none;
-}
-
-@media (pointer: coarse) {
-  .hv-s7-collapsed {
-    height: var(--hv-frame);
-  }
-
-  #hv-dock-status {
-    display: block;
-    width: var(--hv-frame);
-  }
 }
 
 .hv-s7-collapsed:hover {
@@ -121,6 +84,7 @@
   border-style: dashed;
 }
 
+.hv-s7-collapsed__reply,
 .hv-s7-collapsed__idle {
   min-width: 0;
   flex: 0 1 auto;
@@ -130,9 +94,7 @@
   font-size: 11.5px;
 }
 
-.hv-s7-collapsed__action {
-  flex: none;
-  margin-inline-start: auto;
+.hv-s7-collapsed__reply {
   color: var(--aui-ink);
 }
 
@@ -144,11 +106,12 @@
 .hv-s7-collapsed__glyph {
   display: inline-flex;
   flex: none;
+  margin-left: auto;
   color: var(--aui-muted);
 }
 
 .hv-s7-collapsed__kbd {
-  display: inline-flex;
+  display: none;
   flex: none;
 }
 
@@ -173,9 +136,7 @@
 }
 
 .hv-s7-sheet::backdrop {
-  /* P0-2 (r2-A): the sheet's dimming layer is the theme's scrim; the floating surface above it
-   * is opaque through its own panel colour. */
-  background: var(--aui-scrim);
+  background: var(--aui-overlay);
 }
 
 .hv-s7-sheet__panel {

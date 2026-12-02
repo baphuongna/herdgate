@@ -69,56 +69,6 @@ html, body { overflow-x: clip; }
   background: var(--aui-subtle);
 }
 
-/* S1b: the header's one status pill (recipe 3, mockup r3) — dot + "Needs you" + count, 28 px.
- * Every other status went down to the 22 px status line. A phone shows dot + count only. */
-.hv-header-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px 0 10px;
-  border: 1px solid var(--aui-border-strong);
-  border-radius: 999px;
-  background: var(--aui-subtle);
-  font-size: var(--hv-text-sm);
-  color: var(--aui-ink);
-  cursor: pointer;
-}
-
-.hv-header-pill:hover {
-  background: var(--aui-surface-2, var(--aui-subtle));
-}
-
-.hv-header-pill__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--aui-warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aui-warning) 18%, transparent);
-}
-
-.hv-header-pill__count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.hv-workbench-shell[data-compact] .hv-header-pill {
-  height: 28px;
-  padding: 0 9px;
-}
-
-.hv-workbench-shell[data-compact] .hv-header-pill__text {
-  display: none;
-}
-
-@media (pointer: coarse) {
-  .hv-workbench-header :is(.hv-header-pill, .hv-header-action, .hv-pane-picker, .ui-buttonc, .ui-segc__opt) {
-    min-height: var(--hv-keybar);
-    min-width: var(--hv-keybar);
-  }
-}
-
 /* §2.8 recipe — `outline: 2px solid var(--aui-focus)`, inset −2 for a control in a row, no
  * animation, immediate under `:focus-visible`. Every control inside the frame gets it: the picker,
  * needs-you, the bell, settings and ⋮ here, and the ⌘K button plus the view chips through the same

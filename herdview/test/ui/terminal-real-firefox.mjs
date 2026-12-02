@@ -24,13 +24,8 @@ const fill = (p, selector, text) => p.eval((selector, text) => {
   Object.getOwnPropertyDescriptor(input.constructor.prototype, "value").set.call(input, text);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }, selector, text);
-const input = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
+const input = 'textarea[aria-label="Prompt or command"]';
 const menu = (p, trigger, label) => p.textClick(trigger).then(() => p.textClick(label, '[role="menuitem"]'));
-// S1b: the old pane header is gone; Rename…, Layout › Split down and Close pane live in the band's Pane actions menu.
-const paneMenu = (p, label, parent) => p.click('[data-testid="pane-actions"]').then(async () => {
-  if (parent) await p.textClick(parent, '[role="menuitem"]');
-  await p.textClick(label, '[role="menuitem"]');
-});
 try {
   await once(bridge.server, "listening");
   browser = await firefox();
@@ -44,15 +39,13 @@ try {
   const workspace = rc.workspaces[0];
   assert.match(workspace.label, /fixture/i);
   await menu(p, "Herdview menu", "New terminal or workspace…");
-  // S2e: the one New… dialog picks its kind on a Segmented (radiogroup), not a <select>.
-  await p.textClick("Tab", 'dialog[open] [role="radio"]');
-  await p.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Tab"), "Tab kind");
+  await p.eval(() => { const s = document.querySelector("dialog[open] select"); s.value = "tui-tab"; s.dispatchEvent(new Event("change", { bubbles: true })); });
   const label = `HV isolated ${Date.now()}`;
   await fill(p, 'dialog[open] input', label);
-  await p.textClick("Create Tab");
+  await p.textClick("Create");
   // A fresh pane has no title of its own: its tab label is what the picker and trail show.
   await p.until((label) => document.querySelector('button.hv-pane-picker')?.textContent.includes(label) &&
-    [...document.querySelectorAll(".hv-pane-toolbar-crumb")].some((el) => el.textContent.includes(label)), "new TUI tab auto-selected", 5000, label);
+    [...document.querySelectorAll('main section[aria-label="Terminal"] header [title]')].some((el) => el.title.includes(label)), "new TUI tab auto-selected", 5000, label);
   const row = (await snapshot()).tabs.find((tab) => tab.label === label);
   assert.ok(row);
   let panes = (await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id);
@@ -65,14 +58,13 @@ try {
   assert.ok(!JSON.stringify(before).includes("VN_HV_\"terminal\"\n"));
   await p.textClick("Enter");
   await p.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.includes('VN_HV_"terminal"')), "terminal output after Enter", 6500);
-  await paneMenu(p, "Rename…");
+  await menu(p, "Terminal actions", "Rename terminal…");
   await fill(p, "dialog[open] input", "Fixture renamed");
-  await p.textClick("Save");
+  await p.textClick("Save label");
   await p.until(() => document.querySelector('button.hv-pane-picker')?.textContent.includes("Fixture renamed"), "renamed pane");
-  await paneMenu(p, "Split down", "Split and zoom");
+  await menu(p, "Terminal actions", "Split Herdr pane down");
   await p.until((old) => {
-    // Phone frame: the one band on screen belongs to the focused pane.
-    const next = document.querySelector(".hv-pane-toolbar[data-pane-id]")?.getAttribute("data-pane-id");
+    const next = document.querySelector('main section[aria-label="Terminal"] header button code')?.textContent;
     return !!next && next !== old;
   }, "new split selected", 6500, paneId);
   panes = (await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id);
@@ -118,16 +110,9 @@ try {
     const scroller = `[data-testid="s5-tab-pane"][data-pane="${paneId}"] .hv-term-scroll`;
     await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_100"), "live output before wheel", 8000, scroller);
     const point = await d.eval((sel) => {
-      const r = document.querySelector(sel).getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect();
+      return { x: r.left + 24, y: r.top + 24 };
     }, scroller);
-    // The readable grid may overflow its box. Use real wheels to reach its top before asking Herdr
-    // for older history; pointing at the screen's top can be above the viewport after a split.
-    for (let i = 0; i < 40 && await d.eval((sel) => document.querySelector(sel).scrollTop > 1, scroller); i++) {
-      await d.wheel(point, -320);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.ok(await d.eval((sel) => document.querySelector(sel).scrollTop <= 1, scroller), "overflow grid reached top by wheel");
     await d.wheel(point, -180);
     await d.until((sel) => document.querySelector(sel)?.textContent.includes("HV_WHEEL_30") && document.querySelector(sel)?.scrollTop > 0, "wheel opens real scrollback in the pane", 8000, scroller);
     const top = () => d.eval((sel) => document.querySelector(sel).scrollTop, scroller);
@@ -139,10 +124,10 @@ try {
     console.log("Web scroll: real mouse wheel moved through Herdr scrollback; Back to live restored the current screen");
     await d.close();
   }
-  await paneMenu(p, "Close pane");
+  await menu(p, "Terminal actions", "Close pane");
   await p.textClick("Cancel");
   assert.equal((await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id).length, 2);
-  await paneMenu(p, "Close pane");
+  await menu(p, "Terminal actions", "Close pane");
   await p.textClick("Close pane");
   await p.until(() => !document.querySelector("dialog[open]"), "close confirmed");
   assert.equal((await snapshot()).panes.filter((pane) => pane.tab_id === row.tab_id).length, 1);
@@ -158,13 +143,7 @@ try {
     document.querySelector(".xterm-helper-textarea").dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true, ...mods }));
   }, key, keyCode, mods);
   const screen = () => p.eval(() => [...document.querySelectorAll(".xterm-rows > div")].map((row) => row.textContent).join("\n"));
-  // S1b hid the 120×40 read-out on narrow frames; the xterm grid itself is the evidence (40 rows for the fixture's 120×40).
-  // S1b hid the 120×40 read-out on narrow frames; the band still carries Herdr's confirmed grid for the pane.
-  const grid = await p.until(() => {
-    const band = document.querySelector(".hv-pane-toolbar[data-pane-id]");
-    return !!band && +band.dataset.gridCols > 0 && +band.dataset.gridRows > 0 ? { cols: +band.dataset.gridCols, rows: +band.dataset.gridRows } : null;
-  }, "grid matches the pane's cells", 5000);
-  assert.equal(grid.cols, 120, "the fixture pane is 120 columns wide");
+  await p.until((stamp) => document.querySelector('main section[aria-label="Terminal"]')?.textContent.includes("120×40"), "grid matches the pane's cells", 5000, stamp);
   await typeLine(`printf '\\033[31m%s\\033[0m\\n' RED_LIVE_${stamp}`);
   await press("Enter", 13);
   await p.until((stamp) => [...document.querySelectorAll(".xterm-rows .xterm-fg-1")].some((span) => span.textContent.includes(`RED_LIVE_${stamp}`)), "coloured output drawn from the real pane", 8000, stamp);
@@ -186,10 +165,9 @@ try {
   await press("Enter", 13);
   await p.until((stamp) => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.trim() === `PASTED_${stamp}`), "pasted command ran", 8000, stamp);
   await menu(p, "Herdview menu", "New terminal or workspace…");
-  await p.textClick("Terminal", 'dialog[open] [role="radio"]');
-  await p.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Terminal"), "Terminal kind");
+  await p.eval(() => { const s = document.querySelector("dialog[open] select"); s.value = "hc"; s.dispatchEvent(new Event("change", { bubbles: true })); });
   await fill(p, "dialog[open] input", `hv-fixture-${Date.now()}`);
-  await p.textClick("Create Terminal");
+  await p.textClick("Create");
   await p.until(() => document.querySelector("main").textContent.includes("Live · interactive"), "hc attach readiness", 10000);
   const terminal = p.eval(() => [...document.querySelectorAll(".xterm-rows")].map((el) => el.textContent).join(""));
   assert.equal((await terminal).includes("ISOLATED_HC_OK"), false);

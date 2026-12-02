@@ -5,22 +5,14 @@
 - Upstream of the catalog: https://github.com/flohoeller/affectui (MIT, Florian Höller) for the 75
   Free items; the 193 Pro items are reconstructed from Affect UI's public demo bundles and carry no
   license. They are kept here for personal use only and are not redistributed.
-- **2026-12-01:** the Pro sources were removed from this repository's history (`herdview` branch,
-  rewritten from `fc68eea2` with `git filter-branch`, dropping `code/<section>/<id>/` of the 193 Pro
-  items) and are listed in `herdview/.gitignore`, so they cannot be committed again. `catalog.json` is
-  unchanged: the dev catalog still lists the Pro items, as *no source*. A local-only copy of the full
-  image may live on the operator's machine (`~/.cache/herdview-vendor/confluence-full/`) so the dev
-  catalog can still preview them there; it is never built into a deploy (the operator build has no
-  catalog chunk, and the app imports Free items only).
 
 Copied byte-for-byte with `rsync -a` from a shallow clone; `diff -rq` against the clone is empty.
-`SOURCE-MANIFEST.sha256` hashes every tracked file below except itself (155 lines: the 75 Free items,
-licences, font, manifest and this notice; the Pro hashes went with the Pro files). Nothing in this
-directory is edited except this notice and the manifest: changes belong to the app that imports it.
+`SOURCE-MANIFEST.sha256` hashes every file below (450 lines). Nothing in this directory is edited:
+changes belong to the app that imports it, never here.
 
 | Source in the clone | Image path | What |
 | --- | --- | --- |
-| `src/catalog/code/{components,screens,blocks,illustrations,motion}/<id>/` | `code/` | 75 Free items tracked (150 files); the 193 Pro items (296 files) are not in the repository — see above |
+| `src/catalog/code/{components,screens,blocks,illustrations,motion}/<id>/` | `code/` | 268 items: 162 components, 51 screens, 16 blocks, 31 illustrations, 8 motion (302 tsx, 141 css, 3 ts) |
 | `public/catalog/components.json` | `catalog.json` | the manifest: `id`, `name`, `section`, `access` (`free` 75 / `pro` 193), `status`, `description`, `codePath`, `stylePath`, `sourceFiles` (paths are `/catalog/code/...`, served by the catalog site; read them as `code/...` here) |
 | `public/catalog/AFFECTUI-LICENSE.txt` | `AFFECTUI-LICENSE.txt` | MIT notice of the Free items; keep it with anything copied out |
 | `public/catalog/INTER-LICENSE.txt`, `inter.woff2` | same | the catalog's default UI font (`--aui-font` falls back to Inter) |
@@ -59,7 +51,6 @@ animation library, no Radix, no icon package: an icon prop takes any `ReactNode`
 ## Re-pin
 
 Refresh the clone at the commit above (or a new one), re-run the `rsync -a` of `src/catalog/code/`
-and the four files from `public/catalog/`, regenerate the manifest from this directory over the
-tracked files only (`git ls-files -z . | grep -zv 'SOURCE-MANIFEST.sha256$' | sort -z | xargs -0 sha256sum`,
-paths written as `./<rel>`), keep the Pro folders out of the commit (`.gitignore`), and update the
-commit line at the top.
+and the four files from `public/catalog/`, regenerate the manifest from this directory:
+`find . -type f ! -name SOURCE-MANIFEST.sha256 | sort | xargs sha256sum > SOURCE-MANIFEST.sha256`,
+and update the commit line at the top.

@@ -130,7 +130,7 @@ async function open(browser, scope, options = {}) {
   const bridge = createBridge({ core: new HerdviewCore({ backends: [hc, tui] }), dist, vendor: dist, scope, loopback: true, token: null });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
-  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
+  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 950 });
   await page.until((sel) => !!document.querySelector(sel), options.hcDocked ? "the live hc terminal" : "the pane's mirror", 12_000, options.hcDocked ? ".xterm" : ".hv-tui-terminal");
   await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the dock's collapsed row is mounted", 8000);
   return { tui, hc, bridge, page };
@@ -175,10 +175,10 @@ async function untilNode(check, label, ms = 10_000) {
   }
 }
 
-const composerOpen = (page) => page.until(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].some((el) => el.getClientRects().length > 0), "the composer opens", 8000);
-const draftOf = (page) => page.eval(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].find((el) => el.getClientRects().length > 0)?.value ?? null);
+const composerOpen = (page) => page.until(() => [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].some((el) => el.getClientRects().length > 0), "the composer opens", 8000);
+const draftOf = (page) => page.eval(() => [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].find((el) => el.getClientRects().length > 0)?.value ?? null);
 const typeInto = (page, value, caret) => page.eval((text, at) => {
-  const field = [...document.querySelectorAll('textarea[aria-label^="Write to "]')].find((el) => el.getClientRects().length > 0);
+  const field = [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].find((el) => el.getClientRects().length > 0);
   field.focus();
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -193,8 +193,6 @@ try {
   // ================= (a) (b) (c) (d): the dock on the herdr-core terminal =================
   {
     const { tui, hc, bridge, page } = await open(browser, "act", { hcDocked: true });
-    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.textContent.trim() === "Prompt bar"),
-      "the live attach is ready for input");
     await page.textClick("Prompt bar");
     await composerOpen(page);
     await openDock(page);
@@ -291,10 +289,10 @@ try {
     await page.textClick("Close");
 
     step("F26: the wizard shows the argv it runs, model as --model, and runs exactly that");
-    await page.textClick("New session");
+    await page.textClick("Phiên mới");
     await page.until((sel) => !!document.querySelector(sel), "the wizard opens", 6000, '[data-testid="s7b-new-session"]');
     await page.until((sel) => !!document.querySelector(sel), "the command line is shown", 6000, '[data-testid="s7b-new-session-command"]');
-    assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-new-session-model-note"]'), /The backends have no model field/);
+    assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-new-session-model-note"]'), /Không có field model/);
     // Pick a different kind and set a model; the shown line must follow before anything runs.
     await page.eval(() => {
       const select = [...document.querySelectorAll('[data-testid="s7b-new-session-agent"]')].find((el) => el.getClientRects().length > 0);
@@ -373,7 +371,7 @@ try {
     assert.equal(await page.eval(() => document.querySelector('[data-testid="s7b-attach"] input[type="file"]')?.disabled), true,
       "the picker itself is disabled on a read connection");
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-attach-unavailable"]'), /read only/);
-    await page.textClick("New session");
+    await page.textClick("Phiên mới");
     await page.until((sel) => !!document.querySelector(sel), "the wizard opens read-only", 6000, '[data-testid="s7b-new-session"]');
     await page.until((sel) => !!document.querySelector(sel), "the refusal is stated", 6000, '[data-testid="s7b-new-session-refusal"]');
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7b-new-session-refusal"]'), /read only/);
@@ -397,19 +395,12 @@ try {
     await page.textClick("Herdview menu");
     await page.textClick("New terminal or workspace…", '[role="menuitem"]');
     await page.until(() => !!document.querySelector("dialog[open]"), "the creation dialog opens", 6000);
-    await page.textClick("Choose an agent…");
+    await page.textClick("Agent…");
     await page.until((sel) => !!document.querySelector(sel), "the wizard opens from the header", 8000, '[data-testid="s7b-new-session"]');
     const shown = await page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", '[data-testid="s7b-new-session-command"]');
     assert.match(shown, /terminal\.run/, shown);
     assert.match(shown, /"cwd":"\/home\/fixture\/project"/, "the pane's own cwd is the default folder");
-    // S2a: the wizard's cancel went through t() ("Huỷ" → "Cancel"), so click it inside the wizard
-    // dialog (the creation dialog stays open beneath it and is cancelled by the next line).
-    await page.eval(() => {
-      const wizard = [...document.querySelectorAll("dialog[open]")].find((d) => d.querySelector('[data-testid="s7b-new-session"]'));
-      const cancel = wizard && [...wizard.querySelectorAll("button")].find((b) => b.innerText.trim() === "Cancel" && b.getClientRects().length > 0);
-      if (!cancel) throw new Error("No Cancel in the wizard dialog");
-      cancel.click();
-    });
+    await page.textClick("Huỷ");
     await page.textClick("Cancel");
     assert.deepEqual(rpcWrites([hc, tui]), [], "opening the wizard and cancelling wrote nothing");
     assert.deepEqual(page.err(), []);

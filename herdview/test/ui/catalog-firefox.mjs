@@ -85,30 +85,29 @@ try {
   await state(desktop, "unavailable");
   await search(desktop, "billing-schedule");
   await pick(desktop, "billing-schedule");
-  // Pro items carry no license and their sources are not in the repository (vendor/confluence/UPSTREAM.md),
-  // so a Pro pick shows the catalog's "no source" state instead of a source pane.
-  await state(desktop, "nosource");
+  await state(desktop, "unavailable");
+  await desktop.textClick("Source");
+  await desktop.until(() => !!document.querySelector("main pre"), "unbuildable component source");
   await choose(desktop, "Section", "screens");
   await search(desktop, "");
   await status(desktop, "51 of 268 items");
   await desktop.click(`${list} button`);
   await state(desktop, "nosource");
   await choose(desktop, "Section", "all");
-  // A Free live fixture (model-picker was a Pro demo whose source is no longer in the repository).
-  await search(desktop, "button");
-  await pick(desktop, "button");
+  await search(desktop, "model-picker");
+  await pick(desktop, "model-picker");
   await state(desktop, "ok");
   const theme = await desktop.eval(() => {
-    const demo = document.querySelector("[data-hv-demo]");
-    const inner = document.createElement("div");
-    inner.style.background = "var(--aui-surface)";
-    demo.append(inner);
-    const value = getComputedStyle(inner).backgroundColor;
-    inner.remove();
+    const inner = document.querySelector("[data-hv-demo] .bg-surface");
+    const grid = document.querySelector("[data-hv-demo] .grid");
+    const probe = document.createElement("div");
+    probe.className = "bg-surface";
+    document.body.append(probe);
+    const value = [getComputedStyle(inner).backgroundColor, getComputedStyle(grid).display, getComputedStyle(probe).backgroundColor];
+    probe.remove();
     return value;
   });
-  // The catalog's --aui-surface token reaches the live demo as Herdview's own surface colour.
-  assert.equal(theme, "rgb(30, 27, 23)");
+  assert.deepEqual(theme, ["rgb(30, 27, 23)", "grid", "rgba(0, 0, 0, 0)"]);
   assert.deepEqual(desktop.err(), []);
 
   const phone = await browser.page(url, { width: 390, height: 640 });

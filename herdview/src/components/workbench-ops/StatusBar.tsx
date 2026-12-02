@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { PanelBottomClose, PanelBottomOpen } from "lucide-react";
 import { displayTitle } from "@/lib/model";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { useSession } from "@/lib/client/session";
-import { useT } from "@/lib/i18n";
 import { backendOnline } from "@/components/workbench/availability";
 import { branchesOn } from "@/components/workbench/s5Prefs";
 import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
@@ -12,20 +10,14 @@ import type { WorktreeRef } from "@/components/workbench/s5";
 import "@/styles/s5.css";
 
 /**
- * `s5.statusBar`: `"show" | "hide"`. Fold by default on compact and short screens without
- * persisting a choice on load or on resize.
+ * `s5.statusBar`: `"show" | "hide"`. Read with a function default so the *runtime* rule can differ
+ * by width (desktop shows it, `compact` hides it) without rewriting the stored choice on load.
  */
 export const STATUS_BAR_KEY = "s5.statusBar";
 export type StatusBarPref = "show" | "hide";
 
-export const COMPACT_QUERY = "(width < 768px), (height < 500px)";
-
-function subscribeStatusBar(listener: () => void): () => void {
-  const unsubscribe = subscribePrefs(listener);
-  const media = window.matchMedia(COMPACT_QUERY);
-  media.addEventListener("change", listener);
-  return () => { unsubscribe(); media.removeEventListener("change", listener); };
-}
+/** The width the workbench itself calls `compact` (`App.tsx`, `PHONE`). */
+export const COMPACT_QUERY = "(width < 768px)";
 
 export function statusBarPref(): StatusBarPref {
   const stored = getPref<string>(STATUS_BAR_KEY, "");
@@ -47,7 +39,7 @@ export function toggleStatusBar(): StatusBarPref {
 
 /** The bottom-bar preference, re-read on every pref write (one store, no per-call state). */
 export function useStatusBar(): { shown: boolean; toggle: () => void } {
-  const value = useSyncExternalStore(subscribeStatusBar, statusBarPref, statusBarPref);
+  const value = useSyncExternalStore(subscribePrefs, statusBarPref, statusBarPref);
   return { shown: value === "show", toggle: () => setStatusBarPref(value === "show" ? "hide" : "show") };
 }
 
@@ -64,15 +56,7 @@ export function StatusBar({
   waiting?: number;
 }): React.ReactNode {
   const { status, hello, terminals, workspaces, selected, metaByKey, inventory, syncStatus, lastEvent, detail, snapshotAt } = useSession();
-  const { t } = useT();
   const { shown, toggle } = useStatusBar();
-  const [short, setShort] = useState(() => typeof window !== "undefined" && window.matchMedia("(height < 500px)").matches);
-  useEffect(() => {
-    const media = window.matchMedia("(height < 500px)");
-    const update = (): void => setShort(media.matches);
-    update(); media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
   // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path
   // guess — through the same cache and the same opt-in the Explorer uses.
   const listed = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
@@ -88,25 +72,24 @@ export function StatusBar({
   const where = useMemo(() => {
     if (!terminal) return null;
     if (terminal.backend === "hc") {
-      return ["herdr-core", displayTitle(terminal, meta)];
+      return [terminal.machine ?? "herdr-core", displayTitle(terminal, meta)];
     }
     const workspaceId = terminal.workspaceId;
     const tree = workspaceId ? trees.find((item) => item.workspaceId === workspaceId) : undefined;
     return [
-      t("status.session"),
-      meta?.workspaceLabel ?? workspaces.find((space) => space.id === workspaceId)?.label ?? "Herdr",
+      "Herdr session",
+      meta?.workspaceLabel ?? workspaceId ?? "workspace",
       ...(tree?.branch ? [tree.branch] : []),
       displayTitle(terminal, meta),
     ];
-  }, [terminal, meta, trees, workspaces, t]);
+  }, [terminal, meta, trees]);
 
-  const reach = status === "online" ? t(hello?.scope === "act" ? "status.interactive" : "status.readOnly") : t(`status.${status}`);
-  const onlineBackends = hello?.backends.filter((backend) => backend.online) ?? [];
-  const unsettled = onlineBackends.find(({ backend }) => inventory[backend] !== "current");
-  const inventoryNote = syncStatus !== "ready" ? t(`status.${syncStatus}`)
-    : unsettled ? t(`status.${inventory[unsettled.backend]}`)
-    : t(onlineBackends.length ? "status.current" : "status.unavailable");
-  const foldLabel = t(shown ? "status.hide" : "status.show");
+  const reach = status === "online" ? (hello?.scope === "act" ? "interactive" : "read only") : status;
+  const inventoryNote = inventory.hc === "current" && inventory.tui === "current" ? "current"
+    : inventory.tui !== "current" ? `tui ${inventory.tui}`
+      : `hc ${inventory.hc}`;
+
+  const foldLabel = shown ? "Hide the status bar" : "Show the status bar";
   const fold = (
     <button
       type="button"
@@ -116,8 +99,6 @@ export function StatusBar({
       aria-pressed={shown}
       onClick={toggle}
       data-testid="s5-statusbar-toggle"
-      /* A 22 px line cannot hold a 44 px thumb target; the coarse audit reports this one as band-limited. */
-      data-hit={shown ? "line" : undefined}
     >
       {shown
         ? <PanelBottomClose size={13} aria-hidden="true" />
@@ -126,47 +107,42 @@ export function StatusBar({
   );
 
   if (!shown) {
-    const chip = (
-      <div className="hv-s5-statusbar-min" data-testid="s5-statusbar-min" role="status" aria-label={t("status.workbench")}>
+    return (
+      <div className="hv-s5-statusbar-min" data-testid="s5-statusbar-min" role="status" aria-label="Workbench status">
         {fold}
       </div>
     );
-    // Folded: landscape folds the chip into the header slot; a coarse compact frame docks it in
-    // the chat row's own slot (the screen corner has no free 44 px box); anything else keeps the
-    // floating corner chip.
-    const compact = typeof window !== "undefined" && window.matchMedia(COMPACT_QUERY).matches;
-    const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-    const slot = short
-      ? document.getElementById("hv-landscape-status")
-      : compact && coarse ? document.getElementById("hv-dock-status") : null;
-    return slot ? createPortal(chip, slot) : chip;
   }
 
-  // Everything the columns don't say — the tab, the counts, the inventory detail and the last
-  // event — stays readable in one tooltip on the same single line.
+  // Everything the old double row said, folded into one tooltip on the same single line: the tab, the
+  // counts, the inventory detail and the last event are still readable, they just are not a second row.
   const title = [
-    detail ?? (where ? where.join(" › ") : t("status.noPane")),
+    detail ?? (where ? where.join(" › ") : "No pane selected"),
     ...(meta?.tabLabel ? [`Tab: ${meta.tabLabel}`] : []),
-    `${terminals.length} panes, ${workspaces.length} spaces`,
-    `Host: ${hello?.scope === "act" ? "interactive" : "read only"}`,
+    `${terminals.length} panes · ${workspaces.length} workspaces`,
+    `Host: ${reach}`,
     `Inventory: hc ${inventory.hc}, tui ${inventory.tui}${syncStatus === "ready" ? "" : ` (${syncStatus})`}`,
     ...(waiting > 0 ? [`${waiting} waiting`] : []),
     ...(lastEvent ? [`Last event: ${lastEvent.backend} ${lastEvent.type}`] : []),
   ].join("\n");
 
   return (
-    <div className="hv-s5-statusbar" role="status" aria-label={t("status.workbench")} data-testid="s5-statusbar" title={title}>
-      <span className="hv-s5-statusbar-col hv-s5-statusbar-path">
-        {where ? where.join(" › ") : t("status.noPane")}
+    <div className="hv-s5-statusbar" role="status" aria-label="Workbench status" data-testid="s5-statusbar" title={title}>
+      <span className="hv-s5-statusbar-path">
+        {where ? where.join(" › ") : "No pane selected"}
       </span>
-      <span className="hv-s5-statusbar-col" title={`Host: ${hello?.scope === "act" ? "interactive" : "read only"}`}>{reach}</span>
-      <span className="hv-s5-statusbar-col" title={`Inventory: hc ${inventory.hc}, tui ${inventory.tui}${syncStatus === "ready" ? "" : ` (${syncStatus})`}`}>
-        {inventoryNote}
-      </span>
+      <span className="hv-s5-statusbar-sep" aria-hidden="true">·</span>
+      <span>{reach}</span>
+      <span className="hv-s5-statusbar-sep" aria-hidden="true">·</span>
+      <span title={`Inventory: hc ${inventory.hc}, tui ${inventory.tui}`}>{syncStatus === "ready" ? inventoryNote : syncStatus}</span>
       {waiting > 0 && (
-        <span className="hv-s5-statusbar-col hv-s5-statusbar-waiting" title={`${waiting} pane(s) waiting for you`}>
-          {t("nav.needsYou", { n: waiting })}
-        </span>
+        <>
+          <span className="hv-s5-statusbar-sep" aria-hidden="true">·</span>
+          <span className="hv-s5-statusbar-waiting" title={`${waiting} pane(s) waiting for you`}>{waiting} waiting</span>
+        </>
+      )}
+      {lastEvent && (
+        <span className="hv-s5-statusbar-event">{lastEvent.backend}: {lastEvent.type}</span>
       )}
       {fold}
     </div>

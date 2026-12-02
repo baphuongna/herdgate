@@ -57,9 +57,17 @@ try {
   assert.equal(cloud.ownerLeaked(await secretSurfaces(p)), false);
   await p.textClick("Close", "dialog[open] button");
   await p.textClick("Agents", '[role="radio"]');
-  // S3b: the machine inventory left the Agents view for the Machines view's own subject; here it
-  // is one row that says how much of it is online, drawn from the paired host's inventory.
-  await p.until(() => /Machines[\s\S]*online/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "the roster's Machines row", 8000);
+  // UX7 (§2.7): the machine list words its trust states, so the row's words are what is matched
+  // (`Herdr session` / `Online`). The middle-dot joining those facts is a hairline now, not a glyph.
+  // UX7 folds the inventory to one line; the roster's own rows are one disclosure away (the
+  // section is rendered before the host's inventory arrives, so the fold is opened once it exists).
+  await p.until(() => {
+    const fold = document.querySelector('section[aria-labelledby="hv-machines"] details.hv-s4-machines-fold');
+    if (!fold) return false;
+    if (!fold.open) fold.open = true;
+    return fold.querySelectorAll("li.hv-s4-host").length > 0;
+  }, "the roster's machine rows", 8000);
+  await p.until(() => /Herdr session[\s\S]*Online/.test(document.querySelector('section[aria-labelledby="hv-machines"]')?.innerText ?? ""), "roster uses the paired host’s inventory");
   await p.textClick("Herdview menu");
   await p.textClick("Host connection…", '[role="menuitem"]');
   await p.textClick("Forget");

@@ -1,92 +1,39 @@
 /* Slice S3: the phone key row, the input settings sheet, unsent text, and the clipboard chip. */
 
-.hv-keybar__overflow { display: none; }
-@media (height < 500px) {
-  .hv-keybar { --hv-key-band: calc(var(--hv-keybar) - var(--hv-space-xs)); --hv-key-height: var(--hv-tabs); }
-  .hv-keybar__row { position: relative; }
-  .hv-keybar__overflow { display: block; flex: none; }
-  .hv-keybar__overflow summary {
-    display: grid; place-items: center; cursor: pointer;
-    width: var(--hv-frame); height: var(--hv-key-band); list-style: none;
-  }
-  .hv-keybar__overflow-panel {
-    position: absolute; inset-block-end: 100%; inset-inline-end: 0;
-    display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs);
-    max-height: calc(100dvh - 2 * var(--hv-frame)); overflow: auto;
-    padding: var(--hv-space-xs); background: var(--aui-surface); z-index: var(--hv-z-raised);
-  }
-  .hv-keybar__overflow:not([open]) .hv-keybar__overflow-panel { display: none; }
-  .hv-keybar__pad { grid-template-columns: repeat(4, var(--hv-keybar)); grid-auto-rows: var(--hv-keybar); }
-}
-
-/* The scroll track fades out before Enter, which lives outside it at the end of the same row. */
 .hv-keybar {
-  --hv-key-height: calc(var(--hv-keybar) - var(--hv-space-xs));
-  --hv-key-band: var(--hv-keybar);
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.hv-keybar__row,
-.hv-keybar__scroll {
   display: flex;
-  align-items: center;
-  gap: var(--hv-space-2xs);
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
-  height: var(--hv-key-band);
-  scrollbar-width: none;
 }
 
-.hv-keybar__scroll {
-  flex: 1;
-  overflow: auto hidden;
+.hv-keybar__row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding-inline-end: var(--hv-space-md);
-  mask-image: linear-gradient(to left, transparent, black var(--hv-space-md));
+  scrollbar-width: thin;
+  padding-bottom: 2px;
 }
 
-.hv-keybar__scroll > *,
-.hv-keybar__row > .hv-key {
-  flex: none;
+.hv-keybar__row > * {
+  flex: 0 0 auto;
 }
 
 .hv-key {
-  min-width: calc(var(--hv-keybar) - var(--hv-space-xs));
-  height: var(--hv-key-height, calc(var(--hv-tabs) + var(--hv-space-3xs)));
+  min-width: 2.25rem;
+  height: 1.9rem;
   padding: 0 0.5rem;
   border: 1px solid var(--aui-border);
   border-radius: var(--aui-radius-sm);
   background: var(--aui-surface);
-  color: var(--aui-ink);
+  color: var(--aui-fg);
   font: inherit;
   font-size: 0.78rem;
   line-height: 1;
-  touch-action: pan-x;
+  touch-action: none;
   user-select: none;
-}
-
-.hv-keybar__row .hv-keybar__edit {
-  min-inline-size: var(--hv-key-height);
-  block-size: var(--hv-key-height);
-}
-
-@media (pointer: coarse) {
-  /* S1b: keys are 44 px on every coarse frame, short ones included — a thumb target does not shrink
-     with the frame (the 40 px fallback is gone). */
-  .hv-keybar {
-    --hv-key-height: var(--hv-keybar);
-  }
-
-  .hv-keybar__row .hv-key {
-    min-width: var(--hv-keybar);
-  }
-}
-
-@media (height < 500px) and (not (pointer: coarse)) {
-  .hv-keybar {
-    --hv-key-band: calc(var(--hv-keybar) - var(--hv-space-xs));
-    --hv-key-height: var(--hv-tabs);
-  }
 }
 
 .hv-key:active {
@@ -94,8 +41,8 @@
 }
 
 .hv-key[data-latched] {
-  border-color: var(--aui-primary);
-  color: var(--aui-primary);
+  border-color: var(--aui-accent);
+  color: var(--aui-accent);
   font-weight: 600;
 }
 
@@ -104,8 +51,8 @@
 }
 
 .hv-key:focus-visible {
-  outline: 2px solid var(--aui-focus);
-  outline-offset: -2px;
+  outline: 2px solid var(--aui-accent);
+  outline-offset: 1px;
 }
 
 .hv-keybar__note {
@@ -121,28 +68,6 @@
   gap: 4px;
   position: relative;
   align-items: stretch;
-}
-
-@media (pointer: coarse) {
-  .hv-keybar__pad {
-    --hv-pad-key: var(--hv-keybar);
-    grid-template-columns: repeat(2, var(--hv-pad-key));
-    grid-auto-rows: var(--hv-pad-key);
-  }
-
-  .hv-keybar__pad .hv-key {
-    min-width: var(--hv-pad-key);
-    height: var(--hv-pad-key);
-  }
-}
-
-@media (height < 500px) and (pointer: coarse) {
-  .hv-keybar__pad { --hv-pad-key: var(--hv-row-touch); }
-}
-
-@media (height < 500px) and (not (pointer: coarse)) {
-  .hv-keybar__pad { grid-auto-rows: var(--hv-tabs); }
-  .hv-keybar__pad .hv-key { height: var(--hv-tabs); }
 }
 
 .hv-keybar__pad-icon {
@@ -309,22 +234,4 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-}
-
-@media (height < 500px) {
-  .hv-keybar { --hv-key-band: calc(var(--hv-keybar) - var(--hv-space-xs)); --hv-key-height: var(--hv-tabs); }
-  .hv-keybar__pad { grid-template-columns: repeat(4, var(--hv-keybar)); grid-auto-rows: var(--hv-keybar); }
-}
-
-/* Coarse full-height keys keep their rounded face inside a square, non-overlapping hit box. */
-@media (pointer: coarse) and (height >= 500px) {
-  .hv-keybar__row .hv-key {
-    position: relative; isolation: isolate; border-color: transparent; border-radius: 0; background: transparent;
-  }
-  .hv-keybar__row .hv-key::before {
-    content: ""; position: absolute; inset: 0; z-index: -1;
-    border: 1px solid var(--aui-border); border-radius: var(--aui-radius-sm); background: var(--aui-surface);
-  }
-  .hv-keybar__row .hv-key[data-latched]::before { border-color: var(--aui-primary); }
-  .hv-keybar__row .hv-key:active::before { background: var(--aui-surface-2, var(--aui-surface)); }
 }

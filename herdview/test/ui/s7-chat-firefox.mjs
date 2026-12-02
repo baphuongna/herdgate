@@ -25,17 +25,6 @@ import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 
-/** S1b: a tui pane keeps "Prompt bar" in Pane actions › Reading and input; an hc pane keeps its own button. */
-const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
-const openPromptBar = async (p, scope = null) => {
-  const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
-  if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
-  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-toolbar [data-testid="pane-actions"]').click(); }, scope);
-  await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
-  await p.textClick("Reading and input", MENU_ROWS);
-  await p.textClick("Prompt bar", MENU_ROWS);
-};
-
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
 
@@ -126,7 +115,7 @@ async function open(browser, scope, focusedPaneId) {
   const bridge = createBridge({ core: new HerdviewCore({ backends: [hc, tui] }), dist, vendor: dist, scope, loopback: true, token: null });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
-  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
+  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1280, height: 900 });
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("output of"), "the pane's mirror", 10_000, ".hv-tui-terminal");
   await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the chat dock's collapsed row is mounted", 6000);
   return { tui, hc, bridge, page };
@@ -154,12 +143,10 @@ try {
     await startClosed(page);
     step("quick reply inserts into the draft, never sends");
     assert.equal(sends(tui), 0, "nothing was sent before the interaction");
-    await openPromptBar(page);
-    await page.until(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
+    await page.textClick("Prompt bar");
+    await page.until(() => [...document.querySelectorAll('textarea[aria-label="Prompt or command"]')].some((el) => el.getClientRects().length > 0), "the composer opens", 6000);
     await openDock(page);
-    assert.equal(await page.eval(() => document.querySelectorAll('textarea[aria-label^="Write to "]').length), 1,
-      "the open sheet adds no composer");
-    const draft = () => page.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? null);
+    const draft = () => page.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? null);
     assert.equal(await draft(), "");
     await page.textClick("continue", ".hv-s7-chip");
     assert.equal(await draft(), "continue", "the chip inserted its text into the composer's draft");
@@ -235,7 +222,7 @@ try {
     assert.match(table[0], /fixture-one 2026\.10\.01\.1 remote current/, JSON.stringify(table));
     assert.match(table[1], /fixture-two — local local override local definition shadows the remote one/, JSON.stringify(table));
     assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", '[data-testid="s7-manifests-installed"]'),
-      /Installed on this machine: not checkable here/, "the fixed sentence is there verbatim");
+      /Đã cài trên máy này: chưa kiểm được/, "the fixed sentence is there verbatim");
     assert.equal(manifestReads(), 1, "one manifest read for the confirmed inventory");
     await page.textClick("Check again");
     await until(() => manifestReads() === 2, 6000);
@@ -269,18 +256,17 @@ try {
     assert.match(await page.eval((sel) => document.querySelector(sel)?.innerText ?? "", '[data-testid="s7-outcome-empty"]'), /No status yet/,
       "the dock says so instead of guessing");
 
-    await closeDock(page);
     await startClosed(page);
     step("a read connection still fills the draft, and Send stays blocked");
-    await openPromptBar(page);
+    await page.textClick("Prompt bar");
     await page.until(() => document.body.innerText.includes("Read-only session"), "the read-only notice", 6000);
     assert.equal(await page.eval(() => !![...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "Send")), false,
       "a read connection has no Send button before there is a draft");
     await openDock(page);
     await page.textClick("continue", ".hv-s7-chip");
     // The dock wrote the draft: the composer now shows it, read-only, and Send is still refused.
-    await page.until(() => !!document.querySelector('textarea[aria-label^="Write to "]'), "the draft reaches the composer", 6000);
-    assert.equal(await page.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? null), "continue",
+    await page.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the draft reaches the composer", 6000);
+    assert.equal(await page.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? null), "continue",
       "the chip inserted into the same draft the composer shows, on a read connection");
     const sendState = await page.eval(() => {
       const send = [...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "Send");
@@ -322,22 +308,17 @@ try {
     await page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       const bar = [...panes[1].querySelectorAll("button")].find((b) => b.textContent.trim() === "Prompt bar");
-      if (bar) bar.click();
-      else panes[1].querySelector('.hv-pane-toolbar [data-testid="pane-actions"]')?.click();
+      if (!bar) throw new Error("no Prompt bar on the split pane");
+      bar.click();
     });
-    if (!(await page.eval(() => [...document.querySelectorAll("textarea")].some((el) => el.getClientRects().length > 0 && (el.getAttribute("aria-label") ?? "").startsWith("Write to"))))) {
-      await page.until(() => !!document.querySelector('[role="menu"]'), "the split pane's menu", 4000);
-      await page.textClick("Reading and input", MENU_ROWS);
-      await page.textClick("Prompt bar", MENU_ROWS);
-    }
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      return !!panes[1].querySelector('textarea[aria-label^="Write to "]');
+      return !!panes[1].querySelector('textarea[aria-label="Prompt or command"]');
     }, "the split pane's composer opens", 6000);
     // A draft, focus and a caret inside A's field: the exact state the buggy query used to borrow.
     await page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = panes[1].querySelector('textarea[aria-label^="Write to "]');
+      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "abcdef");
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.focus();
@@ -345,7 +326,7 @@ try {
     });
     const splitField = () => page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = panes[1].querySelector('textarea[aria-label^="Write to "]');
+      const field = panes[1].querySelector('textarea[aria-label="Prompt or command"]');
       return { value: field?.value ?? null, caret: field?.selectionStart ?? null, focused: document.activeElement === field };
     });
     assert.deepEqual(await splitField(), { value: "abcdef", caret: 2, focused: true },
@@ -360,14 +341,14 @@ try {
       "the split pane's caret is where its reader left it, not moved by the chip");
     await closeDock(page);
     // The docked pane's own bar is still closed: its draft is read by opening it after the fact.
-    await openPromptBar(page);
+    await page.textClick("Prompt bar");
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      return !!panes[0].querySelector('textarea[aria-label^="Write to "]');
+      return !!panes[0].querySelector('textarea[aria-label="Prompt or command"]');
     }, "the docked pane's composer opens", 6000);
     const drafts = () => page.eval(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
-      const field = (pane) => pane.querySelector('textarea[aria-label^="Write to "]');
+      const field = (pane) => pane.querySelector('textarea[aria-label="Prompt or command"]');
       return { docked: field(panes[0])?.value ?? null, split: field(panes[1])?.value ?? null };
     });
     assert.deepEqual(await drafts(), { docked: "continue explain", split: "abcdef" },

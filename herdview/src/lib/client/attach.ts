@@ -280,8 +280,6 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       if (term.options.fontSize !== size) term.options.fontSize = size;
       return;
     }
-    // The pane's whole grid stays in view: a floor here would push the right columns and the top
-    // rows out of the box, and a TUI with hidden borders is not readable at any size.
     const size = fittingFontSize(term, container, minFont, maxFont);
     if (size !== (term.options.fontSize ?? maxFont)) term.options.fontSize = size;
   };

@@ -120,21 +120,6 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
     }
     if (req.method !== "GET" && req.method !== "HEAD") return end(405);
     const pathname = path?.split("?", 1)[0];
-    // S3c: the page cannot read its HttpOnly cookie, so the endpoint answers the one number the
-    // session banner needs — when this lease ends. Same lease as the upgrade path; `no-store` is
-    // already set, and nothing here is logged.
-    if (req.method === "GET" && pathname === "/__operator/session") {
-      if (!lease(req).valid()) return end(401);
-      res.setHeader("content-type", "application/json; charset=utf-8");
-      return end(200, JSON.stringify({ expiresAt: new Date(expiresAt).toISOString() }));
-    }
-    // S3c: the banner's "Extend" lands here. There is no renewal API (the ≤ 2 h lifetime is fixed
-    // at start), so signing in again is the whole action: GET shows the same password page the
-    // root shows an unauthenticated visitor, and POST re-issues the cookie for the time left.
-    if (req.method === "GET" && pathname === "/__operator/login") {
-      res.setHeader("content-type", "text/html; charset=utf-8");
-      return end(200, HTML);
-    }
     if (pathname !== "/" && !/^\/assets\/[\w.-]+\.[a-z0-9]+$/.test(pathname ?? "")) return end(404);
     if (!lease(req).valid()) {
       if (pathname !== "/") return end(401);

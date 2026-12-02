@@ -12,9 +12,9 @@
  * with the terminal and alert slices) and every message from `i18n.ts`.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Activity, AlertTriangle, ArrowLeft, Bell, ChevronRight, Download, Info, Keyboard, KeyRound, Languages, Monitor,
+  Activity, AlertTriangle, ArrowLeft, Bell, ChevronRight, Download, Info, KeyRound, Languages, Monitor,
   Palette, Search, ShieldCheck, Smartphone, Terminal as TerminalIcon, Type, Upload, Wand2, X,
 } from "lucide-react";
 import { clearPref, getPref, prefKeys, setPref, subscribePrefs, type PrefValue } from "@/lib/client/prefs";
@@ -29,7 +29,6 @@ import { LANGS, setLang, useT, type LangPref, type MessageKey } from "@/lib/i18n
 import { useSession } from "@/lib/client/session";
 import { displayTitle } from "@/lib/model";
 import { SetupGuide } from "@/components/SetupGuide";
-import { KeyBindingsSection } from "@/components/settings/KeyBindingsSection";
 import "@/styles/s8.css";
 
 /** Replaced at build time by `define` in vite.config.ts (package version, no network read). */
@@ -51,7 +50,6 @@ const SECTION_ICON: Record<SettingsSection, ReactNode> = {
   terminal: <Type size={15} aria-hidden="true" />,
   alerts: <Bell size={15} aria-hidden="true" />,
   keybar: <KeyRound size={15} aria-hidden="true" />,
-  shortcuts: <Keyboard size={15} aria-hidden="true" />,
   machines: <Monitor size={15} aria-hidden="true" />,
   devices: <ShieldCheck size={15} aria-hidden="true" />,
   language: <Languages size={15} aria-hidden="true" />,
@@ -109,13 +107,6 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   // Version counter: a pref write re-renders the controls that read it.
   const [, bump] = useState(0);
   useEffect(() => subscribePrefs(() => bump((n) => n + 1)), []);
-
-  const search = useRef<HTMLInputElement>(null);
-  // Also focus on mount if the dialog opened before this lazy chunk was ready.
-  useLayoutEffect(() => {
-    const input = search.current;
-    if (open && input?.closest("dialog[open]")) input.focus({ preventScroll: true });
-  }, [open]);
 
   // The page's own history entry belongs to the shell (`BackLayers`), which is the component that
   // mounts and unmounts this page: a second entry here would push twice for one page and make the
@@ -179,8 +170,6 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
           <span className="relative flex items-center">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-2 opacity-70" />
             <input
-              ref={search}
-              data-autofocus
               type="search"
               className="hv-s8-search"
               style={{ paddingLeft: 28 }}
@@ -268,7 +257,6 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
             {meta.id === "terminal" && <TerminalSection announce={announce} />}
             {meta.id === "alerts" && <AlertsSection />}
             {meta.id === "keybar" && <KeyBarSection onOpenWorkbench={onOpenWorkbench} />}
-            {meta.id === "shortcuts" && <KeyBindingsSection />}
             {meta.id === "machines" && <MachinesSection onOpenWorkbench={onOpenWorkbench} status={state.status} backends={state.hello?.backends ?? []} gate={state.url} />}
             {meta.id === "devices" && <DevicesSection announce={announce} gate={state.url} />}
             {meta.id === "language" && <LanguageSection announce={announce} />}

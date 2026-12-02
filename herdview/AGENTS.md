@@ -1,6 +1,6 @@
 # Herdview
 
-A standalone web client in `herdview/`, independent of the retired Ovis fork. The same
+A standalone web client in `herdview/`, beside (not built on) `frontend/ovis/`. The same
 `HerdviewCore` serves herdr-core (`hc`) and Herdr TUI (`tui`) through the local `/ws` bridge or a
 Herdgate Cloud host (`HERDGATE_HOST_ADAPTER=herdview`; `herdr` stays the default).
 See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verification limits.
@@ -8,14 +8,9 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ## Boundaries
 
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
-  or `--aui-*` tokens in `src/styles.css`; historical Ovis references are not dependencies. The 75 Free
-  Confluence items are searchable and live; extra catalogs are source-only. The 193 Pro entries carry
-  no license: their sources were removed from this branch's history on 2026-12-01 and are ignored by
-  `.gitignore` (a local-only copy may exist on disk for the dev catalog — never commit or import it;
-  see `vendor/confluence/UPSTREAM.md` and `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1).
-- **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
-  composer 32, one keybar row), the glossary and the slice order S0–S6 live in
-  `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
+  or `--aui-*` tokens in `src/styles.css`; don't edit or copy from `frontend/ovis/`. All 268
+  Confluence items are searchable; only documented demos/fixtures are live, and extra catalogs
+  are source-only. The 193 Pro entries have no verified grant; don't treat personal use as a license.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
   per-open `streamId` support; the browser requires it for all live attaches. A legacy client may
@@ -48,10 +43,7 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   events to alternate-screen or mouse-reporting apps when appropriate. This is one controller per
   pane, not an independently sized view of the same PTY for every device. Herdr 0.9.5 also locks the
   PTY at the controller's size until it releases: while the web shows a tab (even unfocused), Herdr TUI
-  cannot resize that tab's panes; the release-on-blur prototype is parked in
-  `docs/specs/2026-12-01-herdview-terminal-native/` (analysis and options in
-  `docs/specs/2026-12-01-herdview-terminal-native-sdd.md` §5; Herdr's own `terminal session observe`
-  renders at the viewer's size without the lock but takes no scroll — the leading fix).
+  cannot resize that tab's panes; the release-on-blur design is parked in `/tmp/hv-sizing-draft.*`.
   The fit addon subtracts only the `.xterm` element's own padding, so `XtermView` mounts xterm in a
   padding-free inner box inside the padded clip box; a Herdview "Jump to bottom" button no longer
   exists (wheel, touch and Page keys return to the live end, as in a real terminal). In a pane Herdr

@@ -18,6 +18,7 @@ html[data-theme="light"] {
   --aui-page: #f7f4ef;
   --aui-surface: #fffdfa;
   --aui-subtle: color-mix(in srgb, #1b1710 6%, transparent);
+  --aui-overlay: rgb(60 48 30 / 0.35);
   --aui-border: #ded5c6;
   --aui-border-strong: #c2b6a2;
 
@@ -49,7 +50,7 @@ html[data-theme="light"] {
 
   --aui-purple: #5b3f8c;
 
-  /* §3.5 additions, light side: soft-fill text and the modal backdrop. */
+  /* §3.5 additions, light side: soft-fill text and the modal backdrop (declared, not yet used). */
   --aui-signal-on: oklch(37% 0.125 70);
   --aui-scrim: oklch(45% 0.02 250 / 0.35);
 

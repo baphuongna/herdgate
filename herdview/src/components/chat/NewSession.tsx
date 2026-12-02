@@ -24,6 +24,8 @@ import { Dialog } from "@confluence/components/dialog/index";
 import { TextField } from "@confluence/components/text-field/index";
 import { session, useSession } from "@/lib/client/session.ts";
 import {
+  MODEL_NOTE,
+  MODEL_NOTE_EN,
   agentChoices,
   commandLine,
   hcRunParams,
@@ -35,7 +37,6 @@ import {
   type LaunchTarget,
 } from "@/lib/client/s7-agents.ts";
 import { errorText } from "@/components/terminal/shared";
-import { useT } from "@/lib/i18n";
 import "@/styles/s7b.css";
 
 const TARGET_LABEL: Record<LaunchTarget, string> = {
@@ -53,7 +54,6 @@ export interface NewSessionProps {
 
 export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionProps) {
   const state = useSession();
-  const { t } = useT();
   const { hello, status, terminals, metaByKey, selected, agentManifests } = state;
   const relational = terminals.find((terminal) => terminal.key === selected) ?? null;
   const paneCwd = (relational ? metaByKey[relational.key]?.foregroundCwd ?? relational.cwd : undefined) ?? "";
@@ -117,13 +117,13 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionPr
   };
 
   return (
-    <Dialog open={open} onOpenChange={close} size="sm" title={t("session.new")} className="hv-workbench-dialog"
-      aria-busy={busy || undefined} closeButton={!busy} closeOnBackdrop={!busy} closeLabel={t("common.close")}
-      description={t("session.desc")}>
+    <Dialog open={open} onOpenChange={close} size="sm" title="Phiên mới" className="hv-workbench-dialog"
+      aria-busy={busy || undefined} closeButton={!busy} closeOnBackdrop={!busy}
+      description="Choose an agent, its folder and the command line it starts with.">
       <div className="flex flex-col gap-3 text-sm" data-testid="s7b-new-session">
         {targets.length > 1 && (
           <label className="font-medium">
-            {t("session.startOn")}
+            Start on
             <select className={selectClass} value={chosenTarget ?? ""} disabled={busy}
               onChange={(event) => {
                 const next = targets.find((item) => item === event.target.value);
@@ -142,13 +142,13 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionPr
         )}
 
         <label className="font-medium">
-          {t("session.agent")}
+          Agent
           <select className={selectClass} value={choice} disabled={busy || choices.length === 0}
             onChange={(event) => { setKind(event.target.value); setModel(""); }} data-testid="s7b-new-session-agent">
-            {choices.length === 0 && <option value="">{t("session.noAgent")}</option>}
+            {choices.length === 0 && <option value="">No agent listed</option>}
             {choices.map((row) => (
               <option key={`${row.source}:${row.kind}`} value={row.kind}>
-                {row.kind}{row.version ? ` (${row.version})` : ""}{row.source === "convention" ? t("session.agentConvention") : ""}
+                {row.kind}{row.version ? ` · ${row.version}` : ""}{row.source === "convention" ? " (quy ước)" : ""}
               </option>
             ))}
           </select>
@@ -160,37 +160,41 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionPr
           {chosen?.warning ? ` — ${chosen.warning}` : ""}
         </p>
 
-        <TextField label={t("session.folder")} optional placeholder={t("session.folderPlaceholder")} value={cwd ?? ""}
+        <TextField label="Thư mục" optional placeholder={paneCwd || "the pane's own directory"} value={cwd ?? ""}
           disabled={busy || targets.length === 0} onChange={(event) => setCwd(event.target.value)} />
-        <TextField label={t("session.model")} optional placeholder={t(modelIsArgv(choice) ? "session.modelExample" : "session.modelUnavailable")}
+        <TextField label="Model" optional placeholder={modelIsArgv(choice) ? "e.g. opus" : "no model flag known for this agent"}
           value={model} disabled={busy || !modelIsArgv(choice)} onChange={(event) => setModel(event.target.value)} />
-        <TextField label={t("session.extraArgs")} optional placeholder={t("session.extraArgsExample")} value={extra}
+        <TextField label="Extra arguments" optional placeholder="--plan, --effort high, a task…" value={extra}
           disabled={busy || targets.length === 0} onChange={(event) => setExtra(event.target.value)} />
         {chosenTarget === "hc" && (
-          <TextField label={t("session.name")} optional placeholder={t("session.nameHint")} value={name}
+          <TextField label="Name" optional placeholder="hc refuses a duplicate live name" value={name}
             disabled={busy} onChange={(event) => setName(event.target.value)} />
         )}
 
         <div className="hv-s7b-command" data-testid="s7b-new-session-command">
-          <span className="hv-s7-row__label"><TerminalSquare className="mr-1 inline size-3" aria-hidden="true" />{t("session.willRun")}</span>
+          <span className="hv-s7-row__label"><TerminalSquare className="mr-1 inline size-3" aria-hidden="true" />Sẽ chạy</span>
           <code>{argv.length > 0 ? commandLine(argv) : "—"}</code>
           {chosenTarget === "hc" && <span className="hv-s7-note">terminal.run {JSON.stringify({ argv, cwd: (cwd ?? paneCwd) || undefined })}</span>}
           {chosenTarget === "tui" && relational && <span className="hv-s7-note">agent.start {JSON.stringify(tuiAgentStartParams(launch, relational.id))}</span>}
         </div>
-        <p className="hv-s7-fixed" data-testid="s7b-new-session-model-note">{t("session.modelNote")}</p>
+        <p className="hv-s7-fixed" data-testid="s7b-new-session-model-note">
+          {MODEL_NOTE}
+          <br />
+          <span lang="en">{MODEL_NOTE_EN}</span>
+        </p>
 
         {refusal && <p role="status" className="text-xs text-(--aui-muted)" data-testid="s7b-new-session-refusal">{refusal}</p>}
         {done && <p role="status" className="text-xs text-(--aui-success)" data-testid="s7b-new-session-done">{done}</p>}
         {error && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{error}</p>}
-        {status !== "online" && <p className="text-xs text-(--aui-muted)">{t("session.offlineNote")}</p>}
+        {status !== "online" && <p className="text-xs text-(--aui-muted)">Connect to a host before starting a session.</p>}
         {terminalSummary(terminals.length, chosenTarget, relational?.key ?? null)}
       </div>
 
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => close(false)}>{t("common.cancel")}</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => close(false)}>Huỷ</Button>
         <Button variant="primary" size="sm" loading={busy} disabled={busy || refusal !== null} icon={<Play className="size-3" />}
           onClick={() => void start()} data-testid="s7b-new-session-start">
-          {busy ? t("session.starting") : t("session.start")}
+          {busy ? "Starting…" : "Start"}
         </Button>
       </div>
     </Dialog>

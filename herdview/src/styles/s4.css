@@ -1,9 +1,8 @@
 /*
- * S4/S3b: the Agent Inbox — four filter tabs (kit Segmented), kit Rows (26/40), one action per
- * row, the options behind one menu, and zero explanation copy (blueprint §8.4, §5.4, §6.1, §9.2).
- * Sizes and colours come from the --aui- and --hv- tokens; the kit's own density switches
- * (--hv-kit-row/--hv-kit-touch) carry the 26 fine / 40 coarse row and its 44 px targets.
- * Only selectors rooted in `.hv-s4-*` live here.
+ * S4: the Agents view — one line per pane, five states (loading / empty / error / stale / waiting)
+ * and the options that used to be a wall of controls. SDD 2026-12-01 §2.7/§3.4/§3.8: rows are 28 px
+ * on a desk and 44 px on a phone, a row is one `<button>` plus its own "Open", and every colour is
+ * an `--aui-*`/`--hv-*` token (no new literals). Only `.hv-s4-*` is styled here.
  */
 
 .hv-s4 {
@@ -27,36 +26,24 @@
   .hv-s4-inner { padding: var(--hv-space-xs); }
 }
 
-/* ---------- the bar: the tab strip and the one options control ---------- */
+/* ---------- headings, notes, the one-line states ---------- */
 
-.hv-s4-bar {
+.hv-s4-h1 {
+  margin: 0;
+  font-size: var(--hv-text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hv-s4-h2 {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--hv-space-xs);
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  font-size: var(--hv-text-label);
+  font-weight: 600;
+  color: var(--aui-ink);
 }
-
-/* The vendor tab count draws at 10 px on the sm size; G75 keeps every readable glyph at 11 px. */
-.hv-s4 .hv-s4-bar .ui-segc__count { font-size: var(--hv-text-micro); }
-
-.hv-s4-options {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: var(--hv-kit-touch);
-  min-block-size: var(--hv-kit-touch);
-  padding: 0;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--aui-radius-sm);
-  background: transparent;
-  color: var(--aui-muted);
-  cursor: pointer;
-}
-
-.hv-s4-options:hover { background: var(--aui-subtle); color: var(--aui-ink); }
-.hv-s4-options:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
-
-/* ---------- the summary line (only beside live alerts) ---------- */
 
 .hv-s4-note {
   margin: 0;
@@ -65,22 +52,165 @@
   text-wrap: pretty;
 }
 
-/* ---------- the tab panel: section header, stats line, rows ---------- */
+.hv-s4-muted { color: var(--aui-muted); font-weight: 400; }
 
-.hv-s4-panel {
+/* A model string joined with ` · `, drawn with a hairline between its parts (G63: never the glyph). */
+.hv-s4-parts { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--hv-space-2xs); }
+.hv-s4-parts > span + span::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.85em;
+  margin-inline-end: var(--hv-space-2xs);
+  vertical-align: -0.1em;
+  background: var(--aui-border-strong);
+}
+
+.hv-s4-count {
+  min-width: 1.25rem;
+  padding: 0 var(--hv-space-3xs);
+  border-radius: 999px;
+  background: var(--aui-subtle);
+  font-size: var(--hv-text-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--aui-muted);
+}
+
+.hv-s4-block {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-2xs);
 }
 
-.hv-s4-statsline {
+/* §3.8: empty = one line + one action; error = a danger line + Check again. Never a card of advice. */
+.hv-s4-empty,
+.hv-s4-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-xs);
   margin: 0;
-  font-size: var(--hv-text-micro);
-  font-variant-numeric: tabular-nums;
+  padding: var(--hv-space-2xs) 0;
+  font-size: var(--hv-text-label);
   color: var(--aui-muted);
 }
 
-.hv-s4-rows {
+.hv-s4-error { color: var(--aui-danger); }
+
+.hv-s4-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aui-primary);
+  font: inherit;
+  font-size: var(--hv-text-label);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hv-s4-link:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+
+/* ---------- the top bar: mode filter (28 px) and the options behind one control ---------- */
+
+.hv-s4-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+
+.hv-s4-inbox-mode {
+  display: inline-flex;
+  height: 28px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  overflow: hidden;
+}
+
+.hv-s4-inbox-mode > button {
+  border: 0;
+  background: transparent;
+  padding: 0 var(--hv-space-sm);
+  font: inherit;
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s4-inbox-mode > button[aria-pressed="true"] {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-s4-inbox-mode > button:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+
+@media (width < 768px) {
+  .hv-s4-inbox-mode { height: 40px; }
+  .hv-s4-inbox-mode > button { font-size: var(--hv-text-sm); }
+}
+
+.hv-s4-settings > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-height: 28px;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.hv-s4-settings > summary::-webkit-details-marker { display: none; }
+.hv-s4-settings > summary:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+.hv-s4-settings[open] > summary { color: var(--aui-ink); border-color: var(--aui-border-strong); }
+
+.hv-s4-settings-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+  margin-top: var(--hv-space-2xs);
+  padding: var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+}
+
+.hv-s4-indicators {
+  display: inline-flex;
+  height: 28px;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  overflow: hidden;
+}
+
+.hv-s4-indicators > button {
+  border: 0;
+  background: transparent;
+  padding: 0 var(--hv-space-xs);
+  font: inherit;
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s4-indicators > button[aria-pressed="true"] { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-s4-indicators > button:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+
+.hv-s4-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+}
+
+/* ---------- the machine inventory, folded to one line per source ---------- */
+
+.hv-s4-hosts {
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -88,135 +218,270 @@
   list-style: none;
 }
 
-.hv-s4-item {
+.hv-s4-host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-3xs) var(--hv-space-xs);
+  padding: var(--hv-space-2xs) 0;
+  border-bottom: 1px solid var(--aui-border);
+  font-size: var(--hv-text-label);
+}
+
+.hv-s4-host-name { font-weight: 600; }
+
+/* Trust is a glyph and a word; the tint only helps it be found, it never carries the meaning. */
+.hv-s4-host-state { display: inline-flex; align-items: baseline; gap: var(--hv-space-3xs); color: var(--aui-muted); white-space: nowrap; }
+.hv-s4-host-state[data-reachability="Online"] { color: var(--aui-success); }
+.hv-s4-host-state[data-reachability="Offline"] { color: var(--aui-danger); }
+.hv-s4-host-state[data-reachability="Unverified"] { color: var(--aui-warning); }
+
+.hv-s4-host-more > summary {
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-s4-host-more > summary:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+.hv-s4-host-more > .hv-s4-list { margin-top: var(--hv-space-2xs); }
+
+/* ---------- the pane list: one line per pane (28 px desk / 44 px phone) ---------- */
+
+.hv-s4-group,
+.hv-s4-source {
   display: flex;
   flex-direction: column;
+  gap: var(--hv-space-3xs);
+  margin-bottom: var(--hv-space-xs);
+}
+
+.hv-s4-group > h2,
+.hv-s4-source > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-s4-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-s4-row {
+  box-sizing: border-box;
+  height: 28px;
+  overflow: hidden;
   border-bottom: 1px solid var(--aui-border);
 }
 
-.hv-s4-item:first-child { border-top: 1px solid var(--aui-border); }
+/* The expanded row is the only one that grows: the detail is inside the row, not in the line. */
+.hv-s4-row[data-expanded] { height: auto; overflow: visible; }
 
-.hv-s4-item[data-expanded] { background: var(--hv-rail); }
+.hv-s4-row:first-child { border-top: 1px solid var(--aui-border); }
 
 /* A waiting row is tinted as well as marked: the glyph and the word carry the meaning, the tint
  * only makes the row findable in a list of thirty. */
-.hv-s4-rowline[data-waiting] { background: var(--aui-warning-soft); }
+.hv-s4-row[data-waiting] { background: var(--aui-warning-soft); }
 
-/* The unread cue on the closed line: a dot after the row's actions, drawn not read. */
-.hv-s4-rowline[data-unread]::after {
-  content: "";
+.hv-s4-row[data-expanded] { background: var(--hv-rail); }
+
+.hv-s4-row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  height: 100%;
+}
+
+.hv-s4-row[data-expanded] .hv-s4-row-line { height: 28px; }
+
+.hv-s4-row-open {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-xs);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--hv-space-2xs);
+  border: 0;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: var(--hv-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hv-s4-row-open:hover { background: var(--aui-subtle); }
+.hv-s4-row-open:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+
+.hv-s4-glyph {
   flex: none;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: var(--aui-primary);
-  margin-inline: var(--hv-space-2xs) var(--hv-space-2xs);
+  min-width: 0.9em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--aui-muted);
 }
 
-/* Coarse pointers have no hover: the row's actions stay on the line (blueprint §6.1 #1), and the
- * list reserves the 4 px the extended hit areas need so neighbours never collide. */
-@media (pointer: coarse) {
-  .hv-s4-rows .hv-row__actions { opacity: 1; pointer-events: auto; }
-  .hv-s4-rows { row-gap: var(--hv-space-2xs); }
+.hv-s4-row[data-waiting] .hv-s4-glyph { color: var(--aui-warning); }
+
+.hv-s4-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
 
-:root[data-touch="1"] .hv-s4-rows .hv-row__actions { opacity: 1; pointer-events: auto; }
-:root[data-touch="1"] .hv-s4-rows { row-gap: var(--hv-space-2xs); }
+.hv-s4-ws,
+.hv-s4-backend {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hv-text-label);
+  color: var(--aui-muted);
+}
 
-/* ---------- the opened row: last steps, the wait, the actions ---------- */
+.hv-s4-ws { max-width: 14rem; }
+.hv-s4-backend { flex: none; }
 
+/* The word beside the glyph: `waiting` is never colour alone (G40-adjacent). */
+.hv-s4-word {
+  flex: none;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+
+.hv-s4-word[data-state="blocked"] { color: var(--aui-warning); font-weight: 500; }
+.hv-s4-word[data-state="working"] { color: var(--aui-info); }
+.hv-s4-word[data-state="done"] { color: var(--aui-success); }
+
+.hv-s4-key {
+  flex: none;
+  margin-left: auto;
+  font-family: var(--aui-font-mono);
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+.hv-s4-chevron { flex: none; color: var(--aui-placeholder); }
+.hv-s4-row[data-expanded] .hv-s4-chevron { transform: rotate(90deg); }
+
+.hv-s4-open {
+  flex: none;
+  min-height: 22px;
+  padding: 0 var(--hv-space-xs);
+  border: 0;
+  background: transparent;
+  font-size: var(--hv-text-label);
+  color: var(--aui-primary);
+  cursor: pointer;
+}
+
+.hv-s4-open[data-disabled] { color: var(--aui-placeholder); cursor: default; }
+.hv-s4-open:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+
+/* The details live in the expanded row, never in the line (§2.7). */
 .hv-s4-detail {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-2xs);
-  padding: var(--hv-space-2xs) var(--hv-space-xs) var(--hv-space-xs) var(--hv-space-lg);
+  padding: 0 var(--hv-space-xs) var(--hv-space-xs) var(--hv-space-lg);
 }
 
-.hv-s4-steps {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--hv-text-sm);
-  color: var(--aui-muted);
-}
-
-.hv-s4-statusline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--hv-space-2xs);
+.hv-s4-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--hv-space-3xs) var(--hv-space-sm);
   margin: 0;
   font-size: var(--hv-text-label);
 }
 
-.hv-s4-mark {
-  display: inline-block;
-  min-width: 0.9em;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
+.hv-s4-facts > div { display: flex; gap: var(--hv-space-2xs); min-width: 0; }
+.hv-s4-facts dt { flex: none; color: var(--aui-muted); }
+.hv-s4-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
-.hv-s4-word { color: var(--aui-ink); font-weight: 500; }
-.hv-s4-word[data-state="blocked"] { color: var(--aui-warning); }
-.hv-s4-word[data-state="working"] { color: var(--aui-info); }
-.hv-s4-word[data-state="done"] { color: var(--aui-success); }
-
-.hv-s4-rowactions {
+/* the machine inventory, folded to one summary line (§2.7 keeps the full table in the Machines view) */
+.hv-s4-machines-fold > summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--hv-space-2xs);
+  font-size: var(--hv-text-label);
+  font-weight: 600;
+  color: var(--aui-ink);
+  cursor: pointer;
+  list-style: none;
 }
 
-.hv-s4-act,
-.hv-s4-reply {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--hv-tabs);
-  padding: 0 var(--hv-space-xs);
-  border: 1px solid var(--aui-border);
-  border-radius: var(--aui-radius-sm);
-  background: transparent;
-  font: inherit;
+.hv-s4-machines-fold > summary::-webkit-details-marker { display: none; }
+.hv-s4-machines-fold > summary:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.hv-s4-machines-fold > summary .hv-s4-muted { font-size: var(--hv-text-micro); font-weight: 400; }
+.hv-s4-machines-fold > .hv-s4-hosts { margin-top: var(--hv-space-2xs); }
+
+/* the whole roster by state: one summary line, the same rows when it is opened */
+.hv-s4-roster > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-2xs);
+  padding: var(--hv-space-2xs) 0;
+  border-bottom: 1px solid var(--aui-border);
   font-size: var(--hv-text-label);
   color: var(--aui-ink);
   cursor: pointer;
 }
 
-.hv-s4-act[disabled],
-.hv-s4-reply[disabled] { color: var(--aui-placeholder); cursor: default; }
+.hv-s4-roster > summary:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
 
-.hv-s4-act:hover,
-.hv-s4-reply:hover { background: var(--aui-subtle); }
-
-.hv-s4-act:focus-visible,
-.hv-s4-reply:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
-
-/* A reply chip quotes the reply it sends (§9.2: verb-shaped, one line). */
-.hv-s4-reply {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: 999px;
+.hv-s4-roster-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-xs);
+  font-size: var(--hv-text-micro);
 }
 
-/* Coarse: the row's own controls reach the 44 px target without growing the row. */
-@media (pointer: coarse) {
-  .hv-s4-act,
-  .hv-s4-reply { min-block-size: var(--hv-kit-touch); }
+.hv-s4-roster[open] > summary { border-bottom: 0; }
+
+.hv-s4-skeleton > .hv-s4-row {
+  background: var(--aui-subtle);
+  opacity: 0.5;
 }
 
-:root[data-touch="1"] .hv-s4-act,
-:root[data-touch="1"] .hv-s4-reply { min-block-size: var(--hv-kit-touch); }
+.hv-s4-skeleton > .hv-s4-row + .hv-s4-row { border-top: 0; }
 
-/* ---------- the Machines row: one line, the Machines view owns the rest ---------- */
-
-.hv-s4-machines {
-  margin-top: var(--hv-space-2xs);
+/* Touch (§2.7/§3.4): the row is a 44 px target and "Open" grows to a 44 px control on the right.
+ * The key and the backend move into the expanded row, where there is room for them. */
+@media (width < 768px) {
+  .hv-s4-row { height: 44px; }
+  .hv-s4-row[data-expanded] { height: auto; }
+  .hv-s4-row[data-expanded] .hv-s4-row-line { height: 44px; }
+  .hv-s4-row-open { min-height: 44px; font-size: var(--hv-text-md); }
+  .hv-s4-ws { max-width: 7rem; }
+  .hv-s4-backend,
+  .hv-s4-key { display: none; }
+  .hv-s4-open { min-height: 32px; min-width: 44px; text-align: center; }
 }
 
-/* ---------- the alert chips and the time badge (s4-bits) ---------- */
+/* ---------- alerts, the seen controls, the session totals ---------- */
+
+.hv-s4-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-s4-alert-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
 
 .hv-s4-badge {
   display: inline-flex;
@@ -233,7 +498,16 @@
   white-space: nowrap;
 }
 
-.hv-s4-time { font-variant-numeric: tabular-nums; }
+.hv-s4-badge[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--aui-warning) 45%, transparent);
+  color: var(--aui-warning);
+}
+
+.hv-s4-badge[data-tone="success"] { color: var(--aui-success); }
+
+.hv-s4-kind { cursor: pointer; }
+.hv-s4-kind[aria-pressed="true"] { border-color: var(--aui-primary); color: var(--aui-ink); }
+.hv-s4-kind:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
 
 .hv-s4-chips {
   display: flex;
@@ -272,7 +546,17 @@
 
 .hv-s4-chip > button:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
 
-/* the unread dot the opened row's status line draws */
+/* the state mark a group heading and an options button draw (F01): decoration beside the word */
+.hv-s4-mark {
+  display: inline-block;
+  min-width: 0.9em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the time-in-state badge: tabular figures so the row does not jitter as it counts */
+.hv-s4-time { font-variant-numeric: tabular-nums; }
+
 .hv-s4-unread {
   display: inline-block;
   width: 0.4rem;
@@ -281,3 +565,18 @@
   background: var(--aui-primary);
   flex: none;
 }
+
+.hv-s4-seen { display: inline-flex; align-items: center; gap: var(--hv-space-3xs); }
+.hv-s4-seen-btn { min-height: 22px; }
+
+.hv-s4-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-3xs) var(--hv-space-sm);
+  margin: var(--hv-space-2xs) 0 0;
+  font-size: var(--hv-text-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--aui-muted);
+}
+
+.hv-s4-stats { display: flex; flex-direction: column; gap: var(--hv-space-3xs); }

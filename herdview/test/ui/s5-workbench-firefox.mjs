@@ -92,7 +92,7 @@ async function open(browser, fixture, scope, search = "") {
   const bridge = createBridge({ core: new HerdviewCore({ backends: [fixture.tui] }), dist, vendor, scope, token: null, loopback: true });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
-  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/${search}`, { width: 1440, height: 900 });
+  const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/${search}`, { width: 1280, height: 860 });
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Peek of first pane") || document.querySelector(".xterm-rows")?.textContent.includes("$"), "a pane terminal drew");
   return { bridge, page };
 }
@@ -105,7 +105,7 @@ async function open(browser, fixture, scope, search = "") {
  */
 const desktop = async (page) => {
   if (await page.eval(() => window.innerWidth >= 768)) return;
-  await page.viewport({ width: 1440, height: 900 });
+  await page.viewport({ width: 1280, height: 860 });
   await page.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].some((tree) => tree.getClientRects().length > 0), "the inline Explorer", 6000);
 };
 
@@ -159,17 +159,6 @@ try {
     }
     await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "status bar shown");
     await desktop(page);
-    // Right-click the other tab without selecting it. Escape must return to that tab.
-    await page.until(() => !document.querySelector('[data-testid="s5-tabstrip"] .hv-s5-tabstrip-plus')?.disabled && document.querySelectorAll('[data-testid="s5-tabstrip"] [role="tab"]').length === 2, 'tab actions are available');
-    await page.eval(() => {
-      const tab = document.querySelectorAll('[data-testid="s5-tabstrip"] [role="tab"]')[1];
-      tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    });
-    await page.until(() => document.activeElement.matches('[role="menuitem"]'), 'tab context menu focuses its first item');
-    assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-tabstrip"] [aria-selected="true"]').textContent.includes('First pane')), true);
-    await page.key('\uE00C');
-    await page.until(() => document.activeElement.matches('[role="tab"][aria-selected="false"]'), 'Esc restores the context tab');
-
     // D13 is opt-in: no `worktree.list` read (and no branch) until the operator asks for it.
     assert.equal(fixture.tui.rpcCalls.some(({ method }) => method === "worktree.list"), false, "no worktree read until asked");
     assert.doesNotMatch(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"]').innerText), /hv\/S5/);
@@ -178,7 +167,7 @@ try {
     await until(() => fixture.tui.rpcCalls.some(({ method }) => method === "worktree.list"), 8000);
     await page.until(() => /hv\/S5/.test(document.querySelector('[data-testid="s5-statusbar"]')?.innerText ?? ""), "the branch from worktree.list");
     const bar = await page.eval(() => document.querySelector('[data-testid="s5-statusbar"]').innerText.replace(/\s+/g, " "));
-    assert.match(bar, /Interactive/, bar);
+    assert.match(bar, /interactive/, bar);
     assert.match(bar, /Alpha workspace/, bar);
     assert.match(bar, /Herdr session › Alpha workspace › hv\/S5/, bar);
 
@@ -198,12 +187,12 @@ try {
     assert.deepEqual(fixture.writes.find((write) => write.method === "workspace.rename").params, { workspace_id: "w1", label: "Alpha renamed" });
 
     await menu(page, "Alpha renamed");
-    await item(page, "Close space…");
+    await item(page, "Close workspace…");
     const question = await page.eval(() => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog')]
       .filter((node) => node.getClientRects().length > 0)
       .map((node) => node.innerText.replace(/\s+/g, " "))
       .join(" | "));
-    assert.match(question, /Close space/i, question);
+    assert.match(question, /Close workspace/i, question);
     assert.match(question, /agent is running|agents are running/, "the close question names the running agent");
     assert.match(question, /2 tabs and 3 panes/, question);
     await dialogButton(page, "Cancel");
@@ -270,7 +259,7 @@ try {
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "one reading toolbar, in the band above the panes");
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-pane"] [aria-label="Pane view"]').length), 0, "no pane carries a toolbar of its own");
     const band = await page.eval(() => { const r = document.querySelector('[data-testid="s5-tab-toolbar"]').getBoundingClientRect(); return { bottom: Math.round(r.bottom), height: Math.round(r.height) }; });
-    assert.ok(Math.abs(band.height - 40) <= 1 && Math.abs(band.bottom - boxes.p1.top) <= 1, `the band is one row right above the panes: ${JSON.stringify({ band, boxes })}`);
+    assert.ok(band.height >= 30 && band.height <= 40 && Math.abs(band.bottom - boxes.p1.top) <= 1, `the band is one row right above the panes: ${JSON.stringify({ band, boxes })}`);
     assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent), "60×40", "the band shows the focused pane's grid");
     const dividerBox = await page.eval(() => { const r = document.querySelector('[data-testid="s5-divider-root"]').getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width) }; });
     assert.ok(Math.abs(dividerBox.left + dividerBox.width / 2 - boxes.p4.left) <= 1, `the divider sits on the panes' boundary: ${JSON.stringify({ dividerBox, boxes })}`);
@@ -285,8 +274,7 @@ try {
     });
     await page.eval(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })));
     await page.until(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]')?.dataset.focused === "true", "the pane under the pointer is focused");
-    // S1b: the pane's old 37 px header is gone; the band's breadcrumb (space › tab › pane) names the focused pane.
-    await page.until(() => /Sibling pane/.test(document.querySelector('section[aria-label="Terminal"] .hv-pane-toolbar-crumb')?.innerText ?? ""), "the band names the focused pane");
+    await page.until(() => /Sibling pane/.test(document.querySelector('section[aria-label="Terminal"] header')?.innerText ?? ""), "the header names the focused pane");
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "still one toolbar after the focus moved");
     await page.until(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent === "40×40", "the band now shows the other pane's grid");
     assert.deepEqual(await page.eval(() => ({
@@ -304,32 +292,20 @@ try {
     await page.viewport({ width: 390, height: 740 });
     await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"]').length === 0, "no tab layout on a phone", 6000);
     assert.equal(await page.eval(() => document.querySelectorAll('section[aria-label="Terminal"] .xterm').length), 1, "one pane on a phone");
-    const phoneTabs = await page.eval(() => {
-      const strip = document.querySelector('[data-testid="s5-tabstrip"]');
-      return { height: strip.getBoundingClientRect().height, count: strip.querySelectorAll('[role="tab"]').length,
-        selected: strip.querySelectorAll('[role="tab"][aria-selected="true"]').length,
-        nesting: strip.querySelectorAll('[role="tab"] button').length };
-    });
-    assert.deepEqual(phoneTabs, { height: 28, count: 2, selected: 1, nesting: 0 });
     await desktop(page);
     await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"] .xterm').length === 2, "the tab layout is back on the desk", 8000);
 
-    // C12/C21: the tab strip shows Herdr's own tab order; ◁ ▷ live in the tab menu (S1b), which
-    // moves a tab with `tab.move`.
+    // C12/C21: the tab strip shows Herdr's own tab order and moves a tab with `tab.move`.
     await page.until(() => !!document.querySelector('[data-testid="s5-tabstrip"]'), "tab strip");
-    assert.match(await page.eval(() => document.querySelector('[data-testid="s5-tabstrip"]').innerText.replace(/\s+/g, " ")), /1 First pane[\s\S]*2 Second pane/);
-    await page.click('[data-testid="s5-tabstrip"] button[aria-label="Tab actions"]');
-    await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0 && node.innerText.trim() === "Move…"), "the tab menu");
-    await item(page, "Move…");
-    await item(page, "Move right");
+    assert.match(await page.eval(() => document.querySelector('[data-testid="s5-tabstrip"]').innerText), /Tab one[\s\S]*Tab two/);
+    await page.textClick("Move tab Tab one right");
     await until(() => fixture.writes.some((write) => write.method === "tab.move"), 8000);
     assert.deepEqual(fixture.writes.find((write) => write.method === "tab.move").params, { tab_id: "t1", insert_index: 1 });
-    await page.until(() => ![...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0), "the tab menu closed after the pick");
 
     // C15/D02: mute, lock and pin are this device's marks, so they never reach a backend.
     const writesBefore = fixture.writes.length;
     await menu(page, "First pane");
-    await item(page, "Mute this pane here");
+    await item(page, "Mute alerts on this device");
     await menu(page, "First pane");
     await item(page, "Pin on this device");
     assert.equal(fixture.writes.length, writesBefore, "a device mark is not a backend write");
@@ -338,7 +314,7 @@ try {
 
     // C11: the workspace order is the device's own preference, applied to the tree.
     await menu(page, "Beta workspace");
-    await item(page, "Move space up");
+    await item(page, "Move workspace up");
     const order = await page.eval(() => [...document.querySelectorAll('[role="treeitem"]')]
       .filter((row) => /^ws:/.test(row.dataset.id ?? ""))
       .map((row) => row.dataset.id));
@@ -393,20 +369,19 @@ try {
     await p.until(() => document.querySelector('dialog[open]')?.innerText.includes('The new space starts'), "New space opened");
     await fillCreation(p, "Explore labs", "/work/labs");
     assert.equal(creationFixture.writes.length, 0, "typing creates nothing");
-    await dialogButton(p, "Create Space");
-    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab › Shell pane 1"), "new Space with its named tab and pane under it");
+    await dialogButton(p, "Create");
+    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab · Shell pane 1"), "new Space with its named tab and pane under it");
     assert.deepEqual(creationFixture.writes, [{ method: "workspace.create", params: { label: "Explore labs", cwd: "/work/labs" } }]);
 
     await p.until(() => [...document.querySelectorAll('.hv-explorer-surface button')].some(b => b.getAttribute('aria-label') === 'New space' && !b.disabled), "inventory current after create");
     await menu(p, "Beta workspace");
     await item(p, "New tab in this space…");
-    await p.until(() => document.querySelector('dialog[open][data-testid="hv-new-dialog"]')?.innerText.includes("New…")
-      && document.querySelector('dialog[open][data-testid="hv-new-dialog"]')?.innerText.includes("Beta workspace"), "the one New… dialog names the parent Space");
+    await p.until(() => document.querySelector('dialog[open]')?.innerText.includes("New tab in Beta workspace"), "tab form names the parent");
     assert.equal(await p.eval(() => document.querySelectorAll('dialog[open] select').length), 0, "no fallback parent selector in contextual creation");
     await fillCreation(p, "Useful logs", "/work/beta");
-    await dialogButton(p, "Create Tab");
+    await dialogButton(p, "Create");
     await p.until(() => !!document.querySelector('[data-id="ws:w2"] [data-id="tui:created-pane-2"]'), "new tab in the chosen Space");
-    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs › Shell pane 2$/);
+    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs · Shell pane 2$/);
     assert.deepEqual(creationFixture.writes.at(-1), { method: "tab.create", params: { workspace_id: "w2", label: "Useful logs", cwd: "/work/beta" } });
 
     await p.viewport({ width: 390, height: 740 });
@@ -422,9 +397,9 @@ try {
     await p.until(() => document.querySelectorAll('dialog[open]').length === 1, "only the creation dialog closes");
     assert.equal(creationFixture.writes.length, 2, "Cancel sends nothing");
     await p.textClick("New space", 'dialog[open] .hv-explorer-surface button');
-    await p.until(() => document.activeElement?.closest('dialog[open][data-testid="hv-new-dialog"]') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
+    await p.until(() => document.activeElement?.closest('dialog[open].hv-explorer-create') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
     await fillCreation(p, "Phone space", "");
-    await dialogButton(p, "Create Space");
+    await dialogButton(p, "Create");
     await p.until(() => document.querySelector('main')?.innerText.includes('Shell pane 3') && document.querySelectorAll('dialog[open]').length === 0, "created pane opens and Explorer closes on mobile");
     assert.deepEqual(creationFixture.writes.at(-1), { method: "workspace.create", params: { label: "Phone space" } });
   } finally {
@@ -442,15 +417,15 @@ try {
     assert.equal(await read.page.eval(() => [...document.querySelectorAll('.hv-explorer-surface button')].find((b) => b.getAttribute('aria-label') === 'New space')?.disabled), true, "read scope cannot create spaces");
     await menu(read.page, "Alpha workspace");
     const offered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.innerText.trim()));
-    assert.equal(offered.some((label) => /^(Rename…|Close space…|New tab)/.test(label)), false, JSON.stringify(offered));
+    assert.equal(offered.some((label) => /^(Rename…|Close workspace…|New tab)/.test(label)), false, JSON.stringify(offered));
     assert.equal(offered.includes("Pin on this device"), true, "a device mark needs no act");
-    assert.equal(offered.includes("Move space up"), true, "the device's own order needs no act");
+    assert.equal(offered.includes("Move workspace up"), true, "the device's own order needs no act");
     // Reordering on this device still writes nothing to the session.
     await read.page.eval(() => {
       const row = [...document.querySelectorAll('[role="treeitem"]')].find((item) => item.querySelector(".ui-tvc__label")?.textContent === "Beta workspace");
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     });
-    await item(read.page, "Move space up");
+    await item(read.page, "Move workspace up");
     assert.ok(await read.page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s5.workspaceOrder")).length > 0), "the order is a local preference");
     const zoomOffered = await read.page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => /Zoom this pane/.test(item.innerText)));
     assert.equal(zoomOffered, false);

@@ -48,23 +48,24 @@ try {
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output from start"), "start pane");
   // §2.7: UX7 replaced the "Needs you · 2" header chip with the view itself, which opens from the
   // header's needs-you button (or ⌘2). The list is a `<ul>` of one-line rows, one row per wait.
-  // S3b: the inbox is tabbed; the default tab is Needs you while a confirmed wait exists, and one
-  // Open action per row is what the count reads (a re-checking row is shown, never opened).
   const openAgents = () => page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
   await openAgents();
-  const needs = 'section[aria-label="Agents"]';
+  const needs = 'section[aria-labelledby="hv-needs-you"]';
+  const machines = 'section[aria-labelledby="hv-machines"]';
   // One "Open" per waiting pane is what the count reads: the row button and its details are not writes.
-  const waitingButtons = (count) => page.until((selector, count) => document.querySelector(selector)?.querySelectorAll('[data-testid="s4-open"]').length === count, `waiting buttons = ${count}`, 5500, needs, count);
+  const waitingButtons = (count) => page.until((selector, count) => document.querySelector(selector)?.querySelectorAll(".hv-s4-open").length === count, `waiting buttons = ${count}`, 5500, needs, count);
   await waitingButtons(2);
   // The state mark is decoration (aria-hidden); the word beside it is the claim, so the glyph is
   // dropped before the text is compared.
-  // S3b (§2.7): the machine inventory is one row here — its online count is the confirmed truth,
-  // and no address a row never needed survives the fold's removal.
-  const machinesRow = () => page.eval(() => document.querySelector('[data-testid="s4-machines"]')?.innerText.replace(/\s+/g, " ") ?? "");
-  const initialMachines = await page.until(() => (document.querySelector('[data-testid="s4-machines"]')?.innerText.match(/Machines/) ? document.querySelector('[data-testid="s4-machines"]').innerText.replace(/\s+/g, " ") : null), "the Machines row", 5500);
-  assert.match(initialMachines, /Machines/, JSON.stringify(initialMachines));
-  assert.match(initialMachines, /2 online/, `two confirmed online groups (local machine, Herdr session): ${JSON.stringify(initialMachines)}`);
-  assert.doesNotMatch(initialMachines, /not-for-ui\.internal/);
+  // UX7 folded the machine inventory to one line; the rows are one disclosure away.
+  await page.eval((sel) => document.querySelector(`${sel} details.hv-s4-machines-fold > summary`)?.click(), machines);
+  await page.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-host`).length > 0, "the machine rows", 4000, machines);
+  const cards = await page.eval((selector) => [...document.querySelectorAll(`${selector} li.hv-s4-host`)]
+    .map((e) => e.innerText.replace(/[\u25CF\u00D7?]/g, " ").replace(/\s+/g, " ").trim()), machines);
+  for (const pattern of [/Build Online Local local-a/, /Build Offline SSH remote-b/, /Different machine Unverified SSH remote-c/, /Herdr session Online Backend/]) {
+    assert.ok(cards.some((card) => pattern.test(card)), JSON.stringify(cards));
+  }
+  assert.doesNotMatch(cards.join(" "), /not-for-ui\.internal/);
   assert.equal(await page.eval(() => document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth + 1), true);
   // hc 0.1.21 event shape, captured from the real core: a rename from another client.
   const hcEvent = () => hc.notify(hc.subscribeCalls.at(-1).device, { type: "labels", terminal: "same", data: { labels: { name: "hc target" } } });
@@ -72,9 +73,8 @@ try {
   hcCanRead = false;
   hcEvent();
   await waitingButtons(1);
-  // A stale source keeps its machines but not its word: the count drops the unverified machine
-  // instead of keeping it "online" on cached faith.
-  await page.until(() => /1 online/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "cached machine stops counting as online", 5500);
+  // A stale source says "Unverified" in the row (UX7: the trust word, and the chip beside it).
+  await page.until((sel) => document.querySelector(sel)?.innerText.includes("Unverified"), "cached machine remains labelled", 5500, machines);
   broken = true;
   tuiEvent();
   await waitingButtons(0);
@@ -86,7 +86,7 @@ try {
   hcCanRead = true;
   hcEvent();
   await waitingButtons(2);
-  await page.eval(() => [...document.querySelectorAll('button')].find((button) => button.getAttribute("aria-label") === "Open TUI target")?.click());
+  await page.textClick("Open TUI target");
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output from same"), "exact TUI target, not hc same ID");
   await until(() => tui.rpcCalls.some(({ method, params }) => method === "pane.read" && params.pane_id === "same"));
   assert.deepEqual(hc.attachOpens, []);
