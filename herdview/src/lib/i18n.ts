@@ -398,7 +398,7 @@ const EN = {
   "session.starting": "Starting…",
   "session.offlineNote": "Connect to a host before starting a session.",
 
-  "create.title": "Create",
+  "create.title": "New…",
   "create.desc": "Choose what to create on this machine.",
   "create.createA": "Type",
   "create.target.hc": "New terminal",
@@ -739,6 +739,24 @@ const EN = {
   "session.extend": "Extend",
   "session.logout": "Log out",
   "agents.runningAria": "Running",
+
+  // S2e: the one New… dialog (Space · Tab · Pane · Terminal) — kind labels, ladder submit, preview.
+  "create.submit": "Create {kind}",
+  "create.kind.space": "Space",
+  "create.kind.tab": "Tab",
+  "create.kind.pane": "Pane",
+  "create.kind.terminal": "Terminal",
+  "create.worktree.option": "Open in a new worktree",
+  "create.tabNeedsSpace": "A tab needs a space. Create a Space first.",
+  "create.paneTarget": "The new pane joins the focused pane in the current tab.",
+  "create.preview.aria": "Destination in the Explorer",
+  "create.preview.newSpace": "New space",
+  "create.preview.newTab": "new tab",
+  "create.preview.pane": "pane {n}",
+  "create.preview.newTerminal": "new terminal",
+  "create.preview.hcRoot": "herdr-core",
+  "create.backendOffline.tui": "The Herdr TUI session is not connected.",
+  "create.backendOffline.hc": "herdr-core is not connected.",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -1122,7 +1140,7 @@ const VI: Messages = {
   "session.starting": "Đang khởi chạy…",
   "session.offlineNote": "Kết nối tới một host trước khi chạy phiên.",
 
-  "create.title": "Tạo mới",
+  "create.title": "Tạo mới…",
   "create.desc": "Chọn mục cần tạo trên máy này.",
   "create.createA": "Loại",
   "create.target.hc": "Tạo terminal",
@@ -1462,6 +1480,24 @@ const VI: Messages = {
   "session.extend": "Gia hạn",
   "session.logout": "Đăng xuất",
   "agents.runningAria": "Đang chạy",
+
+  // S2e: the one New… dialog (Space · Tab · Pane · Terminal) — kind labels, ladder submit, preview.
+  "create.submit": "Tạo {kind}",
+  "create.kind.space": "Space",
+  "create.kind.tab": "Tab",
+  "create.kind.pane": "Pane",
+  "create.kind.terminal": "Terminal",
+  "create.worktree.option": "Mở trong worktree mới",
+  "create.tabNeedsSpace": "Tab cần một space. Hãy tạo Space trước.",
+  "create.paneTarget": "Pane mới nằm cạnh pane đang tập trung trong tab hiện tại.",
+  "create.preview.aria": "Đích đến trong Explorer",
+  "create.preview.newSpace": "Space mới",
+  "create.preview.newTab": "tab mới",
+  "create.preview.pane": "pane {n}",
+  "create.preview.newTerminal": "terminal mới",
+  "create.preview.hcRoot": "herdr-core",
+  "create.backendOffline.tui": "Phiên Herdr TUI chưa kết nối.",
+  "create.backendOffline.hc": "herdr-core chưa kết nối.",
 };
 
 const DICTS: Record<Lang, Messages> = { en: EN as Messages, vi: VI };

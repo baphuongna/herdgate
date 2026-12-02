@@ -393,17 +393,18 @@ try {
     await p.until(() => document.querySelector('dialog[open]')?.innerText.includes('The new space starts'), "New space opened");
     await fillCreation(p, "Explore labs", "/work/labs");
     assert.equal(creationFixture.writes.length, 0, "typing creates nothing");
-    await dialogButton(p, "Create");
+    await dialogButton(p, "Create Space");
     await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab › Shell pane 1"), "new Space with its named tab and pane under it");
     assert.deepEqual(creationFixture.writes, [{ method: "workspace.create", params: { label: "Explore labs", cwd: "/work/labs" } }]);
 
     await p.until(() => [...document.querySelectorAll('.hv-explorer-surface button')].some(b => b.getAttribute('aria-label') === 'New space' && !b.disabled), "inventory current after create");
     await menu(p, "Beta workspace");
     await item(p, "New tab in this space…");
-    await p.until(() => document.querySelector('dialog[open]')?.innerText.includes("New tab in Beta workspace"), "tab form names the parent");
+    await p.until(() => document.querySelector('dialog[open][data-testid="hv-new-dialog"]')?.innerText.includes("New…")
+      && document.querySelector('dialog[open][data-testid="hv-new-dialog"]')?.innerText.includes("Beta workspace"), "the one New… dialog names the parent Space");
     assert.equal(await p.eval(() => document.querySelectorAll('dialog[open] select').length), 0, "no fallback parent selector in contextual creation");
     await fillCreation(p, "Useful logs", "/work/beta");
-    await dialogButton(p, "Create");
+    await dialogButton(p, "Create Tab");
     await p.until(() => !!document.querySelector('[data-id="ws:w2"] [data-id="tui:created-pane-2"]'), "new tab in the chosen Space");
     assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs › Shell pane 2$/);
     assert.deepEqual(creationFixture.writes.at(-1), { method: "tab.create", params: { workspace_id: "w2", label: "Useful logs", cwd: "/work/beta" } });
@@ -421,9 +422,9 @@ try {
     await p.until(() => document.querySelectorAll('dialog[open]').length === 1, "only the creation dialog closes");
     assert.equal(creationFixture.writes.length, 2, "Cancel sends nothing");
     await p.textClick("New space", 'dialog[open] .hv-explorer-surface button');
-    await p.until(() => document.activeElement?.closest('dialog[open].hv-explorer-create') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
+    await p.until(() => document.activeElement?.closest('dialog[open][data-testid="hv-new-dialog"]') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
     await fillCreation(p, "Phone space", "");
-    await dialogButton(p, "Create");
+    await dialogButton(p, "Create Space");
     await p.until(() => document.querySelector('main')?.innerText.includes('Shell pane 3') && document.querySelectorAll('dialog[open]').length === 0, "created pane opens and Explorer closes on mobile");
     assert.deepEqual(creationFixture.writes.at(-1), { method: "workspace.create", params: { label: "Phone space" } });
   } finally {

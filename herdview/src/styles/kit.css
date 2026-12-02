@@ -200,6 +200,19 @@
   --ui-dlgc-text: var(--aui-muted);
   z-index: var(--hv-z-modal);
 }
+/* The vendor text box is `--aui-surface` with a 0.5 px hairline, the same colour as the dialog
+ * panel: an empty field reads as blank space. Ring it like the kit menu items (1 px strong border)
+ * and keep the vendor hover/focus shadows after the ring. Selects keep the vendor look: their
+ * chevron and value already name the box. */
+:is(.hv-dialog, .hv-sheet) .ui-tfc__box {
+  box-shadow: inset 0 0 0 1px var(--aui-border-strong), var(--ui-tfc-shadow);
+}
+:is(.hv-dialog, .hv-sheet) .ui-tfc__box:hover {
+  box-shadow: inset 0 0 0 1px var(--aui-border-strong), var(--ui-tfc-shadow-hover);
+}
+:is(.hv-dialog, .hv-sheet) .ui-tfc__box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--aui-border-strong), var(--ui-tfc-shadow-focus);
+}
 
 /* ---- recipes 6 + 7: Dialog (header 44 / body 16 / footer 52, side left, main right)
  * and Sheet (bottom dock, 70dvh, grab handle). */

@@ -23,7 +23,7 @@ import { TerminalPane } from "@/components/TerminalPane";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { WorkspaceTree } from "@/components/WorkspaceTree";
 import { StatusBar } from "@/components/workbench-ops/StatusBar";
-import { backendOnline } from "@/components/workbench/availability";
+import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
@@ -35,6 +35,7 @@ import { useAwaySummary } from "./lib/client/use-away-summary.ts";
 import { expiryView, parseExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
 import "@/styles/kit.css";
 import "@/styles/s3c.css";
+import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "./lib/i18n.ts";
@@ -64,6 +65,7 @@ export function App() {
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [newTermOpen, setNewTermOpen] = useState(false);
+  const [newTermKind, setNewTermKind] = useState<NewKind | undefined>(undefined);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [palette, setPalette] = useState<PaletteMode | null>(null);
@@ -226,7 +228,18 @@ export function App() {
     more.current?.focus({ preventScroll: true });
     fn();
   };
-  const openNew = () => setNewTermOpen(true);
+  // S2e: every door opens the one "New…" dialog on the kind its context asks for (defaultKind).
+  const openNew = () => {
+    const focused = terminals.find((item) => item.key === selected && item.backend === "tui");
+    setNewTermKind(defaultKind({
+      view: view === "workspaces" ? "workbench" : view,
+      spaces: state.workspaces.length,
+      canSplit: !!focused && session.canAct && state.inventory.tui === "current"
+        && opAvailable(state, "pane.split", session.canAct, "tui") === "ok",
+      hcOnline: backendOnline(state, "hc"),
+    }));
+    setNewTermOpen(true);
+  };
   const menu: DropdownMenuItem[] = [
     ...(compact ? availableViews.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
     {
@@ -417,7 +430,7 @@ export function App() {
         onToggleExplorer={toggleExplorer}
       />
       {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
-      <NewTerminalDialog open={newTermOpen} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
+      <NewTerminalDialog open={newTermOpen} kind={newTermKind} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
       <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
       {/* S3c: the away summary — one card on return, Escape/×/12 s all close it, "Open Agents" acts. */}
       {away.summary !== null && (

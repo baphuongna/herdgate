@@ -108,7 +108,12 @@ try {
     ["pane.send_keys", ["enter", "ctrl+c"]], ["pane.send_input", "pasted line"],
   ]);
   const splits = () => tui.rpcCalls.filter(({ method }) => method === "pane.split");
-  const createDialog = 'dialog[open] select';
+  // S2e: the one New… dialog — the type is a Segmented (radiogroup), not a <select>.
+  const createKind = 'dialog[open] [data-testid="hv-new-kind"] [role="radiogroup"]';
+  const checkedKind = () => p.eval((selector) => {
+    const checked = document.querySelector(`${selector} [role="radio"][aria-checked="true"]`);
+    return checked ? checked.textContent.trim() : null;
+  }, createKind);
   const openCreate = async (size) => {
     await p.viewport(size);
     await p.until((compact) => document.querySelector('.hv-workbench-shell').hasAttribute('data-compact') === compact,
@@ -117,18 +122,20 @@ try {
     await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.innerText.trim() === "New terminal or workspace…" && item.getClientRects().length > 0),
       "Create is visible in the header menu");
     await p.textClick("New terminal or workspace…", '[role="menuitem"]');
-    await p.until((selector) => document.querySelector(selector)?.value === "tui-pane", "Herdr defaults to Pane", 4000, createDialog);
+    await p.until((selector) => document.querySelector(`${selector} [role="radio"][aria-checked="true"]`)?.textContent.includes("Pane"), "Herdr defaults to Pane", 4000, createKind);
+    assert.equal(await p.eval(() => document.querySelectorAll('dialog[open] select').length), 0, "no <select> picks the kind any more");
     assert.deepEqual(await p.eval((selector) => {
-      const select = document.querySelector(selector);
-      return [select.selectedOptions[0]?.textContent, document.activeElement === select];
-    }, createDialog), ["Pane", true], "the first field has focus and names the default type");
+      const group = document.querySelector(selector);
+      const checked = group?.querySelector('[role="radio"][aria-checked="true"]');
+      return [checked?.textContent.trim(), !!checked && group?.contains(document.activeElement)];
+    }, createKind), ["Pane", true], "the first field has focus and names the default type");
   };
   const desktop = { width: 1440, height: 900 };
   const phone = { width: 390, height: 740 };
   for (const [i, size] of [desktop, phone].entries()) {
     await openCreate(size);
     assert.equal(splits().length, i, "opening the form does not split the pane");
-    await p.textClick("Create", 'dialog[open] button');
+    await p.textClick("Create Pane", 'dialog[open] button');
     await until(() => splits().length === i + 1, 6000);
     assert.equal(splits()[i].params?.target_pane_id, pane.pane_id);
     assert.equal(splits()[i].params?.direction, "right");

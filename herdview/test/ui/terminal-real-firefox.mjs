@@ -44,10 +44,12 @@ try {
   const workspace = rc.workspaces[0];
   assert.match(workspace.label, /fixture/i);
   await menu(p, "Herdview menu", "New terminal or workspace…");
-  await p.eval(() => { const s = document.querySelector("dialog[open] select"); s.value = "tui-tab"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  // S2e: the one New… dialog picks its kind on a Segmented (radiogroup), not a <select>.
+  await p.textClick("Tab", 'dialog[open] [role="radio"]');
+  await p.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Tab"), "Tab kind");
   const label = `HV isolated ${Date.now()}`;
   await fill(p, 'dialog[open] input', label);
-  await p.textClick("Create");
+  await p.textClick("Create Tab");
   // A fresh pane has no title of its own: its tab label is what the picker and trail show.
   await p.until((label) => document.querySelector('button.hv-pane-picker')?.textContent.includes(label) &&
     [...document.querySelectorAll(".hv-pane-toolbar-crumb")].some((el) => el.textContent.includes(label)), "new TUI tab auto-selected", 5000, label);
@@ -177,9 +179,10 @@ try {
   await press("Enter", 13);
   await p.until((stamp) => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent.trim() === `PASTED_${stamp}`), "pasted command ran", 8000, stamp);
   await menu(p, "Herdview menu", "New terminal or workspace…");
-  await p.eval(() => { const s = document.querySelector("dialog[open] select"); s.value = "hc"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await p.textClick("Terminal", 'dialog[open] [role="radio"]');
+  await p.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Terminal"), "Terminal kind");
   await fill(p, "dialog[open] input", `hv-fixture-${Date.now()}`);
-  await p.textClick("Create");
+  await p.textClick("Create Terminal");
   await p.until(() => document.querySelector("main").textContent.includes("Live · interactive"), "hc attach readiness", 10000);
   const terminal = p.eval(() => [...document.querySelectorAll(".xterm-rows")].map((el) => el.textContent).join(""));
   assert.equal((await terminal).includes("ISOLATED_HC_OK"), false);
