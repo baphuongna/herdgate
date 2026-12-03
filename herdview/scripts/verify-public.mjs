@@ -28,7 +28,7 @@ export function assetsOf(html) {
   return [...out];
 }
 
-export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000 }) {
+export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000, warmupMs = 20_000, sleepMs = 500, sleep = (ms) => new Promise(done => setTimeout(done, ms).unref())}) {
   const checks = [];
   const mismatches = [];
   const check = (name, ok, detail = "") => { checks.push({ name, ok, detail }); return ok; };
@@ -45,10 +45,19 @@ export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIS
     const bytes = Buffer.from(await res.arrayBuffer());
     return { status: res.status, headers: res.headers, bytes, text: bytes.toString("utf8") };
   };
-  // The gate: nothing but the login page is public, and only the password opens it.
+  // The gate: nothing but the login page is public, and only the password opens it. A window that
+  // was just restarted is behind a tunnel that takes a few seconds to register: a 5xx from the edge
+  // (530 is Cloudflare's "origin unreachable"), or a connection error, is the tunnel waking up, not
+  // the window — so the first GET is repeated for `warmupMs` before it is believed.
   let page0;
-  try { page0 = await http("/"); }
-  catch (error) { check("login gate", false, `GET / failed: ${error.message}`); return finish(); }
+  try {
+    const until = now() + warmupMs;
+    for (;;) {
+      try { page0 = await http("/"); if (page0.status < 502 || now() >= until) break; }
+      catch (error) { if (now() >= until) throw error; }
+      await sleep(sleepMs);
+    }
+  } catch (error) { check("login gate", false, `GET / failed: ${error.message}`); return finish(); }
   check("login gate", page0.status === 200 && page0.text.includes("__operator/login"), `GET / → ${page0.status}`);
   if (page0.status !== 200) { check("the window is open", false, `${origin} does not answer 200: start it with node scripts/deploy.mjs --expiry 2h`); return finish(); }
   check("assets sit behind the gate", (await http("/assets/none.js")).status === 401);

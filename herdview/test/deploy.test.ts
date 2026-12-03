@@ -110,6 +110,24 @@ test("verify-public checks the gate, the cookie, the socket and the deadline aga
   assert.equal(expired.ok, false);
 });
 
+test("verify-public waits for a tunnel that is still waking up (the edge's 530 right after a restart), then checks the window", async () => {
+  const dist = mkdtempSync(join(tmpdir(), "hv-dist-"));
+  const window = publicWindow(dist);
+  const real = window.fetchImpl;
+  let down = 2;
+  let gates = 0;
+  const fetchImpl: typeof fetch = (async (url: string | URL, init: RequestInit = {}) => {
+    if (new URL(url).pathname === "/") { gates++; if (down > 0) { down--; return { status: 530, headers: new Map(), arrayBuffer: async () => new ArrayBuffer(0) } as unknown as Response; } }
+    return real(url, init);
+  }) as typeof fetch;
+  const lines: string[] = [];
+  const waits: number[] = [];
+  const result = await verifyPublic({ origin: "https://herdview.example", dist, password: "the password", ...window, fetchImpl, log: line => lines.push(line), sleep: async ms => { waits.push(ms); } });
+  assert.equal(result.ok, true, lines.join("\n"));
+  assert.deepEqual(waits, [500, 500], "two 530s, two half-second waits, then the window answers");
+  assert.equal(gates, 4, "two refusals from the edge, the window's answer, and the logged-out probe at the end");
+});
+
 test("deploy builds into a staging directory, swaps it in, writes the window and the checkout, installs run.sh, restarts the unit and verifies the public site; --dry-run only says so", async () => {
   const share = mkdtempSync(join(tmpdir(), "hv-share-"));
   const cwd = mkdtempSync(join(tmpdir(), "hv-cwd-"));

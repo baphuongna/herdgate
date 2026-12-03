@@ -17,6 +17,11 @@ export interface VerifyOptions {
   now?: () => number;
   log?: (line: string) => void;
   timeoutMs?: number;
+  /** How long the first GET is repeated while the edge answers 5xx (a tunnel still waking up); default 20 s. */
+  warmupMs?: number;
+  /** The pause between those retries; default 500 ms. */
+  sleepMs?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
 export interface SocketLike {
   once(event: "open" | "error" | "close", listener: (...args: unknown[]) => void): unknown;
