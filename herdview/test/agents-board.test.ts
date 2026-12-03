@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, detailOf, encodeFilter, filterGroups, historyOf, isFilterActive,
-  laneOf, sortRows, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
+  cardLineOf, isAgentRow, laneOf, placeOf, sortRows, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
 } from "../src/lib/client/agents-board.ts";
 
 const LABELS: FilterLabels = {
@@ -64,11 +64,11 @@ describe("state mapping", () => {
 describe("toBoardItem", () => {
   test("maps a waiting row with its question, place and start", () => {
     const item = toBoardItem(ROWS[1]!);
-    assert.deepEqual(item, { id: "hc:b", title: "reviewer", state: "waiting", detail: "Apply the patch?", where: "Laptop › herdgate", since: 200 });
+    assert.deepEqual(item, { id: "hc:b", title: "reviewer", state: "waiting", detail: "Apply the patch? — Laptop › herdgate", where: "Laptop › herdgate", since: 200 });
   });
 
   test("a waiting row without a message gets the fallback; a resting one gets none", () => {
-    assert.equal(toBoardItem(row({ key: "x", state: "blocked" }), { waitingFallback: "Waiting for input" }).detail, "Waiting for input");
+    assert.equal(toBoardItem(row({ key: "x", state: "blocked" }), { waitingFallback: "Waiting for input" }).detail, "Waiting for input — Laptop › herdgate");
     assert.equal(detailOf(row({ key: "y", state: "done" }), "Waiting for input"), undefined);
   });
 
@@ -76,10 +76,10 @@ describe("toBoardItem", () => {
     const kept = toBoardItem(row({ key: "r1", state: "blocked", rechecking: true, knownState: "blocked" }), { waitingFallback: "Waiting for input" });
     assert.equal(kept.state, "rechecking");
     assert.equal(kept.knownState, "blocked");
-    assert.equal(kept.detail, "Waiting for input");
+    assert.equal(kept.detail, "Waiting for input — Laptop › herdgate");
     const fresh = toBoardItem(row({ key: "r2", state: "blocked", rechecking: true }), { waitingFallback: "Waiting for input" });
     assert.equal(fresh.knownState, null);
-    assert.equal(fresh.detail, undefined);
+    assert.equal(fresh.detail, "Laptop › herdgate", "no wait to show: only the place");
     assert.equal(toBoardItem(row({ key: "n", state: "idle" })).knownState, undefined, "a confirmed row does not carry it");
   });
 
@@ -92,6 +92,46 @@ describe("toBoardItem", () => {
     assert.equal(whereOf({ machineLabel: "Laptop", space: "" }), "Laptop");
     assert.equal(whereOf({ machineLabel: "Herdr", space: "Herdr" }), "Herdr");
     assert.equal(whereOf({ machineLabel: " ", space: "" }), "");
+  });
+});
+
+describe("agents only", () => {
+  test("a terminal with no agent program and no agent state is not an agent", () => {
+    assert.equal(isAgentRow({ state: undefined }), false);
+    assert.equal(isAgentRow({ state: "idle" }), false);
+    assert.equal(isAgentRow({ state: "unknown", agent: " " }), false);
+  });
+
+  test("an agent program or an agent state makes it one", () => {
+    assert.equal(isAgentRow({ state: "idle", agent: "pi" }), true);
+    assert.equal(isAgentRow({ state: "working" }), true);
+    assert.equal(isAgentRow({ state: "blocked" }), true);
+    assert.equal(isAgentRow({ state: "done" }), true);
+  });
+
+  test("a re-checking row stays, so its last wait is never lost", () => {
+    assert.equal(isAgentRow({ state: "idle", rechecking: true }), true);
+  });
+});
+
+describe("card line", () => {
+  test("says what the agent does, then where it runs", () => {
+    const pi = row({ key: "p", state: "working", agent: "pi", machineLabel: "home-tui", space: "", path: "D:/Ecom", activity: "npm config get cache" });
+    assert.equal(cardLineOf(pi), "npm config get cache — home-tui · D:/Ecom");
+    assert.equal(placeOf(pi), "home-tui · D:/Ecom");
+  });
+
+  test("a message wins over the live title; with neither, only the place", () => {
+    assert.equal(cardLineOf(row({ key: "g", state: "done", msg: "All tests pass", activity: "vitest" })), "All tests pass — Laptop › herdgate");
+    assert.equal(cardLineOf(row({ key: "h", state: "done", activity: "  " })), "Laptop › herdgate");
+    assert.equal(cardLineOf(row({ key: "e", machineLabel: "", space: "" })), undefined);
+  });
+
+  test("search also matches the agent, its path and what it does", () => {
+    const rows = [row({ key: "a", agent: "codex" }), row({ key: "b", path: "~/source/my_pi" }), row({ key: "c", activity: "cargo test" })];
+    assert.deepEqual(applyFilter(rows, {}, "codex").map((r) => r.key), ["a"]);
+    assert.deepEqual(applyFilter(rows, {}, "my_pi").map((r) => r.key), ["b"]);
+    assert.deepEqual(applyFilter(rows, {}, "cargo").map((r) => r.key), ["c"]);
   });
 });
 

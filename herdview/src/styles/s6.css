@@ -156,9 +156,9 @@
   color: var(--aui-muted);
 }
 
-.hv-s6-table th:nth-child(1) { width: 34%; }
-.hv-s6-table th:nth-child(2) { width: 30%; }
-.hv-s6-table th:nth-child(3) { width: 36%; }
+.hv-s6-table th:nth-child(1) { width: 32%; }
+.hv-s6-table th:nth-child(2) { width: 22%; }
+.hv-s6-table th:nth-child(3) { width: 46%; }
 
 .hv-s6-tr > td {
   padding: var(--hv-space-2xs) var(--hv-space-xs);
@@ -169,16 +169,18 @@
 .hv-s6-tr[data-kind="active"] > td:first-child { box-shadow: inset 2px 0 0 var(--aui-primary); }
 .hv-s6-tr[data-health="offline"] .hv-s6-state { color: var(--aui-muted); }
 
-.hv-s6-td-name {
+/* Ô bảng phải giữ display: table-cell — flex đặt trên <td> làm trình duyệt gộp ô và lệch cột,
+   nên bố cục flex nằm ở div con. */
+.hv-s6-cell-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--hv-space-2xs);
 }
 
-.hv-s6-td-name > svg { flex: none; color: var(--aui-muted); }
+.hv-s6-cell-name > svg { flex: none; color: var(--aui-muted); }
 
-.hv-s6-td-status { display: flex; flex-direction: column; gap: var(--hv-space-2xs); }
+.hv-s6-cell-status { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hv-space-2xs); }
 .hv-s6-td-panes { min-width: 0; }
 
 .hv-s6-row-title {
@@ -282,7 +284,21 @@
 .hv-s6-pane:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
 .hv-s6-pane > svg { color: var(--aui-muted); flex: none; }
 .hv-s6-pane-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.hv-s6-pane-meta { min-width: 0; color: var(--aui-muted); font-size: var(--hv-text-micro); }
+.hv-s6-pane-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--aui-muted); font-size: var(--hv-text-micro); }
+.hv-s6-pane-label { flex: 0 1 auto; }
+.hv-s6-pane > .ui-badge, .hv-s6-pane > [class*="badge"] { flex: none; margin-left: auto; }
+
+/* Cột Panes: dòng đếm, vài pane đầu, rồi link "+N pane khác". */
+.hv-s6-panes-cell { display: flex; flex-direction: column; align-items: stretch; gap: var(--hv-space-3xs); min-width: 0; }
+.hv-s6-panes-count { display: flex; align-items: center; gap: var(--hv-space-xs); margin: 0; font-size: var(--hv-text-micro); color: var(--aui-muted); }
+.hv-s6-panes-wait {
+  padding: 0 var(--hv-space-2xs);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--aui-warning) 18%, transparent);
+  color: var(--aui-warning);
+  font-weight: 600;
+}
+.hv-s6-panes-more { align-self: flex-start; padding-left: var(--hv-space-2xs); font-size: var(--hv-text-micro); }
 
 @media (width < 768px) {
   .hv-s6-pane { min-height: 40px; }
@@ -451,3 +467,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Đợt 4: hai nhóm lựa chọn (lọc pane, runtime mặc định) chung một dòng, mỗi nhóm là một dải nút. */
+.hv-s6-toolbar:has(> .hv-s6-seg) { justify-content: space-between; row-gap: var(--hv-space-xs); }
+.hv-s6-seg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-3xs); }
+.hv-s6-seg > .hv-s6-toolbar-label { margin-right: var(--hv-space-2xs); }

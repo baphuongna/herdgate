@@ -11,7 +11,7 @@ import { test } from "node:test";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, HOST_CACHE_LIMIT, MACHINE_ORDER_KEY, PANE_FILTER_KEY, RECENT_HOSTS_KEY,
   activeHealth, activeHost, activeHostKey, activeSource, cacheEntry, cacheSummary, cachedSource, cleanHostKeys, decodeCaches,
-  encodeCaches, hostKey, hostOf, hostRows, isCacheEntry, isHidden, mergeCache, moveRow, orderRows, readDefaultBackend,
+  encodeCaches, gateRowKey, hostKey, hostOf, hostRows, isCacheEntry, isHidden, mergeCache, moveRow, orderRows, readDefaultBackend,
   openablePanes, paneConfirmed, readPaneFilter, recentHosts, rememberHost, rememberOpenedHost, resolveActive, searchPanes, toggleHidden,
   transportKind, visibleRows,
   type ActiveHost, type HostCacheEntry,
@@ -332,4 +332,29 @@ test("E13: the saved default orders the New terminal choices without inventing o
   assert.equal(pick(targets(true, false), "tui"), "hc");
   assert.equal(pick(targets(true, true), null), "hc", "no preference keeps the existing order");
   assert.deepEqual(targets(false, false), []);
+});
+
+test("đợt 4c: with a Gate roster, rows are the hosts herdgate lists, named and checked by the Gate", () => {
+  const host = saved("dev-1", "My browser", "act");
+  const idle = state({ status: "idle", url: null, hello: null });
+  const probe = {
+    gate: GATE, ok: true as const, at: 5,
+    hosts: [
+      { gate: GATE, gateHost: "gate.example", roomId: "room-dev-1", name: "home-tui", online: true },
+      { gate: GATE, gateHost: "gate.example", roomId: "room-other", name: "laptop-tui", online: false },
+    ],
+  };
+  const rows = hostRows({ active: activeHost(idle), state: idle, saved: [host], cached: [], gate: [probe] });
+  assert.deepEqual(rows.map((row) => [row.kind, row.label, row.health]), [
+    ["saved", "home-tui", "online"],
+    ["gate", "laptop-tui", "offline"],
+  ], "the saved device's row takes the host's name; a host with no device here is its own row");
+  assert.equal(rows[1]?.key, gateRowKey(probe.hosts[1]!));
+});
+
+test("đợt 4c: a failed Gate probe adds nothing and leaves a saved host unverified", () => {
+  const host = saved("dev-1", "My browser");
+  const idle = state({ status: "idle", url: null, hello: null });
+  const rows = hostRows({ active: activeHost(idle), state: idle, saved: [host], cached: [], gate: [{ gate: GATE, ok: false, at: 1, error: "timeout" }] });
+  assert.deepEqual(rows.map((row) => [row.kind, row.label, row.health]), [["saved", "My browser", "unknown"]]);
 });

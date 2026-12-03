@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpRight, Eye, EyeOff, Globe, Info, Laptop, Plug, RefreshCw, Terminal as TerminalIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Eye, EyeOff, Globe, Info, Laptop, Plug, RefreshCw } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -10,7 +10,7 @@ import { Empty, Loading, Row, RowAction, StatCard, type RowState } from "@/compo
 import { session, useSession } from "@/lib/client/session";
 import { notifyError } from "@/lib/client/notify";
 import { browserCredentialStorage, type CloudDevice } from "@/lib/client/cloudCredentials";
-import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
+import { gateHostOf, savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 import { useDialogs } from "@/components/DialogHost";
 import {
@@ -19,7 +19,6 @@ import {
   moveRow, openablePanes, orderRows, paneConfirmed, readDefaultBackend, readPaneFilter, rememberOpenedHost, resolveActive, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
-import { displayTitle } from "@/lib/model";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { AppView } from "@/components/CommandPalette";
 import { ConnectionLine, ConnectionPathMark, Parts } from "@/components/machines/ConnectionLine";
@@ -27,6 +26,8 @@ import { ConnectionLine, ConnectionPathMark, Parts } from "@/components/machines
 import { MachineDetail } from "@/components/machines/MachineDetail";
 // Round 4: the machine detail page and the cache writer it shares with the Explorer rail.
 import { MachinePage } from "@/components/machines/MachinePage";
+import { PaneSummary } from "@/components/machines/PaneSummary";
+import { useGateRoster } from "@/components/machines/useGateRoster";
 import { useHostCacheWriter } from "@/components/explorer/useMachineSources";
 import { hostNodeId } from "@/lib/client/explorer-model";
 
@@ -117,7 +118,10 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
   // The saved hosts name the device this session runs as: the Gate hello carries the room, the
   // credential storage carries the id (a temporary device has no saved row and no identity).
   const active = resolveActive(state, saved);
-  const rows = useMemo(() => hostRows({ active, state, saved, cached: prefs.caches }), [active, state, saved, prefs.caches]);
+  // Đợt 4c: the machines are the hosts herdgate lists for this account, read through a saved device.
+  const gateRoster = useGateRoster(saved);
+  const rows = useMemo(() => hostRows({ active, state, saved, cached: prefs.caches, gate: gateRoster.probes }), [active, state, saved, prefs.caches, gateRoster.probes]);
+  const failedProbes = gateRoster.probes.filter((probe) => !probe.ok);
 
   // Remember the active host's confirmed inventory for the roster's "last reported" line (E02).
   useHostCacheWriter(active, state);
@@ -138,12 +142,19 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
     setBusy(false);
   };
 
+  const canCheck = state.status === "online" || saved.length > 0;
   const checkAgain = async () => {
-    if (state.status !== "online") return;
+    if (!canCheck) return;
     setBusy(true);
     setNotice(null);
     try {
-      await session.refresh();
+      // The Gate roster is re-read even with no host open; the session only when one is.
+      const roster = gateRoster.refresh();
+      if (state.status !== "online") {
+        await roster;
+        return;
+      }
+      await Promise.all([session.refresh(), roster]);
       // A re-read that comes back empty is not "online": the active row's health follows the inventory.
       if (activeHealth(session.state) !== "online") setNotice(t("machines.inventoryStale"));
       else setNotice(t("machines.ok"));
@@ -169,9 +180,17 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
   const savedCount = rows.filter((row) => row.kind === "saved").length;
   const unreachableCount = rows.filter((row) => row.health === "offline" || row.health === "unknown").length;
   const firstSaved = drawn.find((row) => row.kind === "saved") ?? null;
-  const rowLabel = (row: (typeof rows)[number]): string => row.kind === "saved" ? row.label
+  // A host herdgate named keeps that name; otherwise the active row says how it is reached.
+  const rowLabel = (row: (typeof rows)[number]): string => row.kind !== "active" || row.gateHost ? row.label
     : row.active.kind === "local" ? t("machines.localHost")
     : row.active.kind === "cloud" && row.active.identity && row.active.device ? row.active.device : t("machines.cloudHost");
+  /** The name cell's second line: how the host is reached, the Gate that lists it, this browser's scope. */
+  const rowDetail = (row: (typeof rows)[number]): string => {
+    if (row.kind === "gate") return `${row.host.gateHost} · ${t("machines.gate.listed")}`;
+    if (row.kind === "active") return row.detail;
+    const listed = row.gateHost ? `${row.gateHost.gateHost} · ${t("machines.gate.thisDevice", { scope: row.saved.scope })} · ` : "";
+    return listed + cacheSummary(row.cache);
+  };
 
   return (
     <section className="hv-s6" aria-label={t("machinesTitle")}>
@@ -184,7 +203,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
             <p className="hv-s6-sub">{t("machines.subtitleOne")}</p>
           </div>
           <div className="hv-s6-actions">
-            <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} disabled={state.status !== "online" || busy}
+            <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} disabled={!canCheck || busy}
               onClick={() => void checkAgain()}>{t("machines.checkAgain")}</Button>
             {/* S2d: the pairing entry opens the stepper, not a notice (§8.5). */}
             {!OPERATOR && (
@@ -210,27 +229,38 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
 
         <ConnectionLine active={active} state={state} />
 
-        <div className="hv-s6-toolbar" role="group" aria-label={t("machines.panesShown")}>
-          <span className="hv-s6-toolbar-label">{t("machines.showLabel")}</span>
-          {FILTERS.map((filter) => (
-            <button key={filter.value} type="button" className="hv-s6-chip" aria-pressed={prefs.paneFilter === filter.value}
-              onClick={() => setPref(PANE_FILTER_KEY, filter.value)}>{t(filter.label)}</button>
-          ))}
-          <span className="hv-s6-toolbar-note">{t("machines.filterNote")}</span>
-        </div>
-
-        <div className="hv-s6-toolbar" role="group" aria-label={t("machines.runtimeAria")}>
-          <span className="hv-s6-toolbar-label">{t("machines.runtimeLabel")}</span>
-          {(["hc", "tui"] as DefaultBackend[]).map((backend) => (
-            <button key={backend} type="button" className="hv-s6-chip" aria-pressed={prefs.defaultBackend === backend}
-              onClick={() => setPref(DEFAULT_BACKEND_KEY, backend)}>{backend === "hc" ? "herdr-core" : "Herdr TUI"}</button>
-          ))}
-          <span className="hv-s6-toolbar-note">
-            {prefs.defaultBackend ? t("machines.runtimeUsed") : t("machines.runtimeNone")}
-          </span>
+        {/* Hai lựa chọn của view trên một dòng; câu giải thích nằm ở tooltip thay vì chiếm chỗ. */}
+        <div className="hv-s6-toolbar">
+          <div className="hv-s6-seg" role="group" aria-label={t("machines.panesShown")} title={t("machines.filterNote")}>
+            <span className="hv-s6-toolbar-label">{t("machines.showLabel")}</span>
+            {FILTERS.map((filter) => (
+              <button key={filter.value} type="button" className="hv-s6-chip" aria-pressed={prefs.paneFilter === filter.value}
+                onClick={() => setPref(PANE_FILTER_KEY, filter.value)}>{t(filter.label)}</button>
+            ))}
+          </div>
+          <div className="hv-s6-seg" role="group" aria-label={t("machines.runtimeAria")}
+            title={prefs.defaultBackend ? t("machines.runtimeUsed") : t("machines.runtimeNone")}>
+            <span className="hv-s6-toolbar-label">{t("machines.runtimeLabel")}</span>
+            {(["hc", "tui"] as DefaultBackend[]).map((backend) => (
+              <button key={backend} type="button" className="hv-s6-chip" aria-pressed={prefs.defaultBackend === backend}
+                onClick={() => setPref(DEFAULT_BACKEND_KEY, backend)}>{backend === "hc" ? "herdr-core" : "Herdr TUI"}</button>
+            ))}
+          </div>
         </div>
 
         {notice && <p role="status" className="hv-s6-notice">{notice}</p>}
+        {saved.length === 0 && !OPERATOR && (
+          <p className="hv-s6-note" data-testid="s6-gate-none">
+            {t("machines.gate.none")}{" "}
+            <button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>
+          </p>
+        )}
+        {gateRoster.checking && gateRoster.probes.length === 0 && <p role="status" className="hv-s6-note">{t("machines.gate.checking")}</p>}
+        {failedProbes.map((probe) => (
+          <p key={probe.gate} role="status" className="hv-s6-note" data-testid="s6-gate-failed">
+            {t("machines.gate.probeFailed", { gate: gateHostOf(probe.gate), error: probe.ok ? "" : probe.error })}
+          </p>
+        ))}
 
         {/* §3.8: loading is three 56 px rows, empty is one line plus one action, error is a danger line. */}
         {connecting && drawn.length === 0 ? (
@@ -244,7 +274,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
           </>
         ) : drawn.length === 0 ? (
           <Empty message={t("machines.empty")} testId="s6-empty" action={OPERATOR
-            ? <button type="button" className="hv-s6-link" disabled={state.status !== "online" || busy} onClick={() => void checkAgain()}>{t("machines.checkAgain")}</button>
+            ? <button type="button" className="hv-s6-link" disabled={!canCheck || busy} onClick={() => void checkAgain()}>{t("machines.checkAgain")}</button>
             : <button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>} />
         ) : (
           <>
@@ -258,10 +288,10 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
                 const label = rowLabel(row);
                 return (
                   <tr key={row.key} className="hv-s6-tr" data-kind={row.kind} data-health={row.health}>
-                    <td className="hv-s6-td-name">
+                    <td className="hv-s6-td-name"><div className="hv-s6-cell-name">
                       {row.kind === "active" ? <Laptop size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
                       <h2 className="hv-s6-row-title">
-                        {onOpenMachine ? (
+                        {onOpenMachine && row.kind !== "gate" ? (
                           <button type="button" className="hv-s6-link" data-testid="s6-row-detail"
                             aria-label={t("explorer4.detail.openDetail", { name: label })}
                             onClick={() => onOpenMachine(hostNodeId(row.key))}>{label}</button>
@@ -269,11 +299,12 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
                       </h2>
                       {row.kind === "active" && <ConnectionPathMark active={row.active} />}
                       {row.kind === "saved" && row.cache && <Badge size="sm" tone="neutral">{t("machines.cached")}</Badge>}
+                      {row.kind === "gate" && <Badge size="sm" tone="neutral">{t("machines.gate.notPaired")}</Badge>}
                       <span className="hv-s6-row-detail">
-                        {row.kind === "active" ? <Parts text={row.detail} /> : <Parts text={cacheSummary(row.cache)} />}
+                        <Parts text={rowDetail(row)} />
                       </span>
-                    </td>
-                    <td className="hv-s6-td-status">
+                    </div></td>
+                    <td className="hv-s6-td-status"><div className="hv-s6-cell-status">
                       <span className="hv-s6-state" data-health={row.health}>
                         <span aria-hidden="true">{row.health === "online" ? "\u25CF" : row.health === "offline" ? "\u00D7" : "?"}</span>{" "}
                         {t(HEALTH_KEY[row.health])}
@@ -287,7 +318,9 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
                           </>
                         ) : (
                           <>
-                            <Button variant="primary" size="sm" onClick={() => openSaved(row.saved.gate, row.saved.deviceId)}>{t("machines.openHost")}</Button>
+                            {row.kind === "saved"
+                              ? <Button variant="primary" size="sm" onClick={() => openSaved(row.saved.gate, row.saved.deviceId)}>{t("machines.openHost")}</Button>
+                              : !OPERATOR && <Button variant="secondary" size="sm" onClick={pairHere}>{t("machines.pairHost")}</Button>}
                             <Button variant="ghost" size="sm" aria-label={t("machines.showHideAria", { action: hidden ? t("machines.showLabel") : t("machines.hide"), label })}
                               icon={hidden ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
                               onClick={() => setPref(HIDDEN_MACHINES_KEY, toggleHidden(rows, prefs.hidden, row.key))}>
@@ -300,28 +333,16 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
                         <Button variant="ghost" size="sm" aria-label={t("machines.moveDownAria", { label })} icon={<ArrowDown size={13} aria-hidden="true" />}
                           disabled={index === drawn.length - 1} onClick={() => setPref(MACHINE_ORDER_KEY, moveRow(drawn, prefs.order, row.key, 1))} />
                       </span>
-                    </td>
+                    </div></td>
                     <td className="hv-s6-td-panes">
                       {row.kind === "active" ? (
                         panes.length > 0 ? (
-                          <ul className="hv-s6-panes">
-                            {panes.slice(0, 12).map((pane) => (
-                              <li key={pane.key}>
-                                <button type="button" className="hv-s6-pane" onClick={() => onOpenPane(pane.key)} disabled={!openable.has(pane.key)}
-                                  title={openable.has(pane.key) ? undefined : t("machines.paneNotConfirmed")}>
-                                  <TerminalIcon size={13} aria-hidden="true" />
-                                  <span className="hv-s6-pane-label">{displayTitle(pane, state.metaByKey[pane.key])}</span>
-                                  <span className="hv-s6-pane-meta">
-                                    <Parts text={[t(pane.backend === "tui" ? "explorer.filterHerdr" : "explorer.filterHc"), state.metaByKey[pane.key]?.workspaceLabel ?? pane.workspaceId].filter(Boolean).join(" · ")} />
-                                  </span>
-                                  {pane.status?.state === "blocked" && (paneConfirmed(state, pane)
-                                    ? <Badge size="sm" tone="warning">{t("pane.state.needsYou")}</Badge>
-                                    : <Badge size="sm" tone="neutral">{t("pane.state.needsYou")}, {t("unverified").toLowerCase()}</Badge>)}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
+                          <PaneSummary panes={panes} metaByKey={state.metaByKey} openable={openable}
+                            confirmed={(pane) => paneConfirmed(state, pane)} onOpenPane={onOpenPane}
+                            onShowAll={onOpenMachine ? () => onOpenMachine(hostNodeId(row.key)) : undefined} />
                         ) : <p className="hv-s6-row-empty">{t("machines.noPaneMatches")}</p>
+                      ) : row.kind === "gate" ? (
+                        <p className="hv-s6-row-empty">{t("machines.gate.pairToSee")}</p>
                       ) : (
                         row.cache && row.cache.panes.length > 0 && (
                           <p className="hv-s6-row-empty">
@@ -341,7 +362,8 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
           <div className="hv-s6-rows">
             {drawn.map((row) => {
               const hidden = isHidden(rows, prefs.hidden, row.key);
-              const openRow = row.kind === "active" ? () => onSwitchView("workspaces") : () => openSaved(row.saved.gate, row.saved.deviceId);
+              const openRow = row.kind === "active" ? () => onSwitchView("workspaces")
+                : row.kind === "saved" ? () => openSaved(row.saved.gate, row.saved.deviceId) : pairHere;
               return (
                 <Row
                   key={row.key}
@@ -349,11 +371,11 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
                   label={rowLabel(row)}
                   meta={t(HEALTH_KEY[row.health])}
                   onPick={openRow}
-                  actions={row.kind === "saved" ? (<>
-                    {onOpenMachine && (
+                  actions={row.kind !== "active" ? (<>
+                    {onOpenMachine && row.kind !== "gate" && (
                       <RowAction testId="s6-row-detail" label={t("explorer4.openDetails")} icon={<Info size={13} aria-hidden="true" />} onSelect={() => onOpenMachine(hostNodeId(row.key))} />
                     )}
-                    <RowAction testId="s6-row-open" label={t("machines.openHost")} icon={<ArrowUpRight size={13} aria-hidden="true" />} onSelect={openRow} />
+                    <RowAction testId="s6-row-open" label={t(row.kind === "saved" ? "machines.openHost" : "machines.pairHost")} icon={<ArrowUpRight size={13} aria-hidden="true" />} onSelect={openRow} />
                     <RowAction testId="s6-row-hide" label={hidden ? t("machines.showLabel") : t("machines.hide")}
                       icon={hidden ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
                       onSelect={() => setPref(HIDDEN_MACHINES_KEY, toggleHidden(rows, prefs.hidden, row.key))} />

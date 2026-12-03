@@ -10,11 +10,14 @@ import {
 } from "@/lib/client/alerts";
 import { isUnread } from "@/lib/client/seen";
 import {
-  applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, encodeFilter, filterGroups, historyOf, isFilterActive, sortRows, toBoardItem,
+  applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, encodeFilter, filterGroups, historyOf, isAgentRow, isFilterActive, sortRows, toBoardItem,
   type AgentRowInput, type AgentsFilter,
 } from "@/lib/client/agents-board";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { paneLabel } from "@/lib/client/pane-label";
+import { agentEntryOf, agentTitle } from "@/lib/client/agent-roster";
+import { paneName } from "@/components/explorer/labels";
 import { useQuickReplies } from "@/components/chat/QuickReplies";
 import {
   Empty, Loading, Menu, Row, RowAction, SelectableAgentBoard,
@@ -41,6 +44,7 @@ const PREF = {
   dismissed: "s4.dismissed", kinds: "s4.alertKinds", sound: "s4.sound",
   filter: "s9.agents.filter", view: "s9.agents.view",
 } as const;
+type Translate = ReturnType<typeof useT>["t"];
 /** How long "Sent" stays under the answers before the card is ready again. */
 const SENT_RESET_MS = 2_000;
 const TICK_MS = 15_000;
@@ -80,13 +84,21 @@ function dismissalKey(terminal: Terminal): string {
   return `${terminal.key}|${terminal.status?.state ?? "none"}|${terminal.status?.msg ?? ""}`;
 }
 
-/** Flattens one terminal for the pure board helpers: machine from its roster group, space from meta. */
-function rowInput(terminal: Terminal, meta: TerminalMeta | undefined, groupOf: ReadonlyMap<string, Roster["groups"][number]>, clock: Clock, rechecking: boolean): AgentRowInput {
+/**
+ * Flattens one terminal for the pure board helpers: machine from its roster group, space from meta,
+ * and the agent it runs (agent-roster). The title is "agent · project" ("pi · Ecom"); a terminal
+ * with no agent program keeps its readable pane name, and `isAgentRow` decides whether it stays.
+ */
+function rowInput(terminal: Terminal, meta: TerminalMeta | undefined, groupOf: ReadonlyMap<string, Roster["groups"][number]>, clock: Clock, rechecking: boolean, t: Translate): AgentRowInput {
   const group = groupOf.get(terminal.key);
   const row = clock.rows[terminal.key];
+  const entry = agentEntryOf(terminal, meta);
   return {
     key: terminal.key,
-    title: displayTitle(terminal, meta),
+    title: entry !== null ? agentTitle(entry) : paneName(paneLabel(terminal, meta), t),
+    agent: entry?.program ?? null,
+    path: entry?.path ?? null,
+    activity: entry?.activity ?? null,
     state: terminal.status?.state,
     msg: terminal.status?.msg,
     machineId: group?.key ?? terminal.backend,
@@ -223,8 +235,10 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   }, [dismissed, terminals, waitingKeys, confirmed, setDismissed]);
 
   const groupOf = useMemo(() => new Map(groups.flatMap((group) => group.terminals.map((terminal) => [terminal.key, group] as const))), [groups]);
-  const allRows = useMemo(() => shownTerminals.map((terminal) =>
-    rowInput(terminal, metaByKey[terminal.key], groupOf, clock, recheckingKeys.has(terminal.key))), [shownTerminals, metaByKey, groupOf, clock, recheckingKeys]);
+  // Only agents reach the board: shells, Spaces and idle terminals are the Workbench's, not this view's.
+  const allRows = useMemo(() => shownTerminals
+    .map((terminal) => rowInput(terminal, metaByKey[terminal.key], groupOf, clock, recheckingKeys.has(terminal.key), t))
+    .filter(isAgentRow), [shownTerminals, metaByKey, groupOf, clock, recheckingKeys, t]);
   const rows = sortRows(applyFilter(allRows, filter, query));
   const now = Date.now();
   const historyFor = (key: string): { label: string; time: string }[] =>

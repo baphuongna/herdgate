@@ -659,6 +659,13 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 - Terminal herdr-core lẻ trên host Herdr có tiêu đề nhóm "Terminals · N", tách khỏi các Space.
 - Danh sách terminal fleet và space last-known dùng cùng tên/dòng phụ. Sheet "Switch pane" trên điện thoại chưa đổi (thuộc phone chrome đã đóng băng).
 
+Đợt 4b–4c (03/12) — màn Agents và Machines:
+- Agents chỉ liệt kê **agent thật**, không phải pane, Space hay shell (`lib/client/agent-roster.ts`, có test). Một terminal là agent khi backend nói vậy: Herdr có mục trong `snapshot.agents[]` (`meta.agentName`); herdr-core có `status.app`, hoặc `argv` đang chạy một chương trình agent đã biết (`pi`, `claude`, `codex`…, kể cả `node …/claude/cli.js`). Hàng đang re-check hoặc báo trạng thái chỉ agent có (`blocked`/`working`/`done`) vẫn giữ (`isAgentRow`). Công tắc "hiện shell" của bản trước đã bỏ.
+- Thẻ agent nói **agent nào, chạy ở đâu, đang làm gì**. Tên là "chương trình · dự án" (`pi · Ecom`). Dự án lấy theo thứ tự: tên người đặt, thư mục cwd, tab có tên, rồi Space. Dòng mô tả (`cardLineOf`) = câu hỏi / việc đang làm (tiêu đề terminal, bỏ prompt, đường dẫn và tiêu đề chỉ lặp tên) — rồi "Máy › Space · đường dẫn". Kit chỉ hiện `where` khi mở rộng thẻ, nên nơi chạy phải nằm trong dòng mô tả.
+- Machines: bảng 3 cột thẳng lại — `<td>` không còn `display:flex` (flex chuyển vào div con), trước đó trình duyệt gộp ô làm danh sách pane tràn sang cột Status. Cột Panes (`machines/PaneSummary.tsx`): "N panes · M đang chờ", 5 pane đầu (pane chờ lên trước) với tên đọc được + space/thư mục, rồi link "+N pane khác" sang trang máy. Hai nhóm lựa chọn (lọc pane, runtime mặc định) chung một dòng, câu giải thích chuyển vào tooltip.
+- Machines là **host đăng ký trên herdgate**, không phải "Herdr TUI qua bridge" (`lib/client/gateRoster.ts` + `components/machines/useGateRoster.ts`, có test). Với mỗi Gate có device đã lưu, trang dò bằng một device: mở socket, gửi hello, đọc `hello.agents` (mọi host của tài khoản, kèm online), rồi đóng. Dò lúc mở màn, mỗi 60 giây (Gate chỉ đẩy presence của room mình), và khi bấm "Kiểm tra lại". `hostRows(… gate)`: hàng đã lưu lấy tên host và online/offline từ Gate, kèm "trình duyệt này: act/read"; host Gate liệt kê mà trình duyệt chưa có device là hàng `gate` ("Chưa ghép ở trình duyệt này", nút Ghép). Herdr TUI và herdr-core là backend trong host đang mở; bridge local chỉ là đường kết nối. Dò lỗi thì không thêm hàng nào, chỉ một dòng lý do. Chưa có device nào thì một dòng mời ghép.
+- Còn thiếu: version của host (Gate không gửi `hostInfo` trong hello của device, chỉ có trong `/v1/admin/overview`); bridge local chưa biết mình là room nào trên Gate.
+
 Phần còn lại: spec đầy đủ ở §14.
 
 ---

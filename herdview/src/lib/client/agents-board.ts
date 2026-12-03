@@ -41,6 +41,12 @@ export interface AgentRowInput {
   rechecking?: boolean;
   /** The last state a current snapshot confirmed for this row (agent-clock `confirmedState`); null before any. */
   knownState?: string | null;
+  /** The agent program (`pi`, `claude`, …): agent-roster `agentProgramOf`. */
+  agent?: string | null;
+  /** Where the agent runs (shortened cwd). */
+  path?: string | null;
+  /** What the agent is doing, when its terminal title says so. */
+  activity?: string | null;
 }
 
 /** One lane of the board, which is also the "state" filter's option id. */
@@ -100,6 +106,20 @@ const laneOfRow = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState
 const stateIdsOf = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState">): string[] =>
   [laneOfRow(row), ...(row.rechecking ? ["rechecking"] : [])];
 
+/** States only an agent reports; a plain shell sits at `idle`/`unknown` or reports nothing. */
+const AGENT_STATES: ReadonlySet<string> = new Set(["blocked", "working", "done"]);
+
+/**
+ * Whether a row belongs on the Agents board: a known agent program, or a terminal reporting a state
+ * only an agent reports. A re-checking row always stays: its last wait must remain visible.
+ * Shells, Spaces and idle terminals are not agents and never reach the board.
+ */
+export function isAgentRow(row: Pick<AgentRowInput, "state" | "agent" | "rechecking">): boolean {
+  if (row.rechecking) return true;
+  if (row.agent != null && row.agent.trim() !== "") return true;
+  return row.state != null && AGENT_STATES.has(row.state);
+}
+
 /** "Machine › Space", skipping an empty part and a space that only repeats the machine. */
 export function whereOf(row: Pick<AgentRowInput, "machineLabel" | "space">): string {
   const parts = [row.machineLabel.trim(), row.space.trim()].filter((part) => part !== "");
@@ -124,8 +144,24 @@ export function sortRows(rows: readonly AgentRowInput[]): AgentRowInput[] {
     a.title.localeCompare(b.title));
 }
 
+/** "Machine › Space · path": where the agent runs, every part optional. */
+export function placeOf(row: Pick<AgentRowInput, "machineLabel" | "space" | "path">): string {
+  return [whereOf(row), row.path?.trim() ?? ""].filter((part) => part !== "").join(" · ");
+}
+
+/**
+ * The card's description, which the board clamps to two lines: what the agent is doing (its
+ * message, the waiting fallback, or its live title), then where it runs. The kit shows `where` only
+ * in the expanded fold, so the place is said here too.
+ */
+export function cardLineOf(row: AgentRowInput, waitingFallback?: string): string | undefined {
+  const what = detailOf(row, waitingFallback) ?? (row.activity?.trim() || undefined);
+  const text = [what ?? "", placeOf(row)].filter((part) => part !== "").join(" — ");
+  return text === "" ? undefined : text;
+}
+
 export function toBoardItem(row: AgentRowInput, options: { waitingFallback?: string; history?: BoardItem["history"] } = {}): BoardItem {
-  const detail = detailOf(row, options.waitingFallback);
+  const detail = cardLineOf(row, options.waitingFallback);
   const where = whereOf(row);
   return {
     id: row.key,
@@ -170,7 +206,7 @@ function matchesGroup(filter: AgentsFilter, group: FilterGroupId, value: string)
 function matchesQuery(row: AgentRowInput, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
   if (needle === "") return true;
-  return [row.title, row.msg ?? "", row.machineLabel, row.space, row.key]
+  return [row.title, row.msg ?? "", row.machineLabel, row.space, row.key, row.agent ?? "", row.path ?? "", row.activity ?? ""]
     .some((text) => text.toLocaleLowerCase().includes(needle));
 }
 

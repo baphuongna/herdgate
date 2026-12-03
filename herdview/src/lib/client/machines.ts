@@ -4,6 +4,10 @@
  * row is either the active host (its inventory is the session's own) or a saved host whose last
  * reported state this browser remembers (`s6.cachedHosts`) with the time it was read.
  *
+ * Đợt 4c: when a Gate roster was read (`gateRoster.ts`), a row is a host registered on herdgate — named
+ * by the host, online/offline as the Gate saw it — and a host this browser has no device for is its own
+ * `gate` row. Herdr TUI and herdr-core are backends inside the active host, the local bridge only a path.
+ *
  * Trust rule: a saved host is never shown "Online" from a cache. Only the active session's current
  * snapshot can say a host is online, and a cached inventory is labelled with when it was read.
  */
@@ -12,6 +16,7 @@ import type { Backend, Hello } from "../protocol/hv.ts";
 import { normalizeText } from "../text.ts";
 import type { SessionState } from "./session.ts";
 import type { SavedHost } from "./cloudHosts.ts";
+import type { GateHostEntry, GateProbe } from "./gateRoster.ts";
 import type { MachineSummary, Terminal, WorkspaceSummary } from "../model.ts";
 
 /** Where the active connection runs: the local bridge, or a paired host through the Cloud Gate. */
@@ -52,8 +57,15 @@ export interface HostCacheEntry {
 }
 
 export type HostRow =
-  | { kind: "active"; key: string; label: string; detail: string; health: HostHealth; active: ActiveHost; panes: Terminal[]; workspaces: WorkspaceSummary[]; cache: null }
-  | { kind: "saved"; key: string; label: string; detail: string; health: HostHealth; active: null; cache: HostCacheEntry | null; saved: SavedHost };
+  | { kind: "active"; key: string; label: string; detail: string; health: HostHealth; active: ActiveHost; panes: Terminal[]; workspaces: WorkspaceSummary[]; cache: null; gateHost?: GateHostEntry }
+  | { kind: "saved"; key: string; label: string; detail: string; health: HostHealth; active: null; cache: HostCacheEntry | null; saved: SavedHost; gateHost?: GateHostEntry }
+  /** A host the Gate lists that this browser has no device for: shown, never opened from here. */
+  | { kind: "gate"; key: string; label: string; detail: string; health: HostHealth; active: null; cache: null; host: GateHostEntry };
+
+const roomKey = (gate: string, roomId: string): string => `${gate}\u0000${roomId}`;
+export const gateRowKey = (host: Pick<GateHostEntry, "gate" | "roomId">): string => `gate:${roomKey(host.gate, host.roomId)}`;
+/** Health as the Gate saw it at `probe.at`: a live presence, not a cache. */
+const gateHealth = (host: GateHostEntry): HostHealth => (host.online ? "online" : "offline");
 
 export const hostKey = (host: Pick<SavedHost, "gate" | "deviceId">): string => `${host.gate}\u0000${host.deviceId}`;
 export const activeHostKey = (active: ActiveHost): string | null => active.gate && active.identity ? `${active.gate}\u0000${active.identity}` : null;
@@ -269,8 +281,19 @@ export function hostRows(input: {
   state: Pick<SessionState, "status" | "hello" | "inventory" | "terminals" | "workspaces" | "machines" | "metaByKey">;
   saved: SavedHost[];
   cached: HostCacheEntry[];
+  /** The Gate rosters read for this browser's saved Gates; a failed probe adds nothing. */
+  gate?: readonly GateProbe[];
 }): HostRow[] {
   const { active, state, saved, cached } = input;
+  const roster = new Map<string, GateHostEntry>();
+  for (const probe of input.gate ?? []) if (probe.ok) for (const host of probe.hosts) roster.set(roomKey(host.gate, host.roomId), host);
+  const placed = new Set<string>();
+  const hostOfRoom = (gate: string | null, roomId: string | null): GateHostEntry | undefined => {
+    if (!gate || !roomId) return undefined;
+    const host = roster.get(roomKey(gate, roomId));
+    if (host) placed.add(roomKey(gate, roomId));
+    return host;
+  };
   const activeKey = activeHostKey(active);
   const health = activeHealth(state);
   const rows: HostRow[] = [];
@@ -278,17 +301,19 @@ export function hostRows(input: {
   // reconnecting or just lost. `idle` means nothing was ever opened, or it was closed on purpose.
   const drawActive = active.kind !== "none" && state.status !== "idle";
   if (drawActive) {
+    const named = active.kind === "cloud" ? hostOfRoom(active.gate, active.roomId) : undefined;
     rows.push({
       kind: "active",
       key: activeKey ?? `active:${active.where}`,
       // A paired connection is named by its device; a temporary one has no name the browser chose.
-      label: active.kind === "cloud" ? (active.identity && active.device ? active.device : `Cloud host · ${active.where}`) : `Local host · ${active.where}`,
+      label: named?.name ?? (active.kind === "cloud" ? (active.identity && active.device ? active.device : `Cloud host · ${active.where}`) : `Local host · ${active.where}`),
       detail: active.kind === "cloud" ? `${active.where} · ${active.scope ?? "scope unknown"}` : "local bridge",
       health,
       active,
       panes: state.terminals,
       workspaces: state.workspaces,
       cache: null,
+      ...(named ? { gateHost: named } : {}),
     });
   }
   const cacheByKey = new Map(cached.map((entry) => [entry.key, entry]));
@@ -297,17 +322,24 @@ export function hostRows(input: {
     // A saved host is not drawn twice: while it *is* the drawn active row, that row is its row. Once
     // the connection is closed, the same host appears here from its saved record and its cache.
     if (drawActive && key === activeKey) continue;
+    const listed = hostOfRoom(host.gate, host.roomId);
     rows.push({
       kind: "saved",
       key,
-      label: host.deviceName || host.roomId,
+      label: listed?.name ?? (host.deviceName || host.roomId),
       detail: `${host.gateHost} · ${host.scope}${host.roomId ? ` · ${host.roomId}` : ""}`,
-      // A saved host is only "unknown" until this browser opens it: its cache is not a live check.
-      health: "unknown",
+      // Without a Gate roster a saved host is "unknown" until this browser opens it: a cache is not a
+      // live check. With one, the Gate's own presence says whether the host is connected.
+      health: listed ? gateHealth(listed) : "unknown",
       active: null,
       cache: cacheByKey.get(key) ?? null,
       saved: host,
+      ...(listed ? { gateHost: listed } : {}),
     });
+  }
+  for (const [room, host] of roster) {
+    if (placed.has(room)) continue;
+    rows.push({ kind: "gate", key: gateRowKey(host), label: host.name, detail: host.gateHost, health: gateHealth(host), active: null, cache: null, host });
   }
   return rows;
 }
@@ -361,7 +393,7 @@ export function visibleRows(rows: readonly HostRow[], hidden: readonly string[])
 
 export function isHidden(rows: readonly HostRow[], hidden: readonly string[], key: string): boolean {
   const row = rows.find((item) => item.key === key);
-  return !!row && row.kind === "saved" && hidden.includes(key);
+  return !!row && row.kind !== "active" && hidden.includes(key);
 }
 
 export function toggleHidden(rows: readonly HostRow[], hidden: readonly string[], key: string): string[] {

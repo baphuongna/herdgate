@@ -161,7 +161,7 @@ export function CommandPalette(props: Props) {
     const kind = t(row.kind === "active" ? "palette.connectedHost" : "palette.savedHost");
     return [{ id: `host:${row.key}`, label, icon: row.kind === "active" ? <Server size={16} /> : <Globe size={16} />,
       badge: label === kind ? undefined : kind, hostKey: row.key, keywords: `${row.label} ${row.detail}`,
-      run: () => row.kind === "active" ? onSwitchView("machines") : openHost(row.saved.gate, row.saved.deviceId),
+      run: () => row.kind === "saved" ? openHost(row.saved.gate, row.saved.deviceId) : onSwitchView("machines"),
     }];
   }) : [];
   const cachedItems: PaletteItem[] = wantsPanes && needle && (wantsHosts || prefix === "#") ? hosts.flatMap((row) => {

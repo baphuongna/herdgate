@@ -238,3 +238,9 @@
   .hv-a4-btn { transition: none; }
   .hv-a4-btn:active:not(:disabled) { transform: none; }
 }
+
+/* Trên bảng, cột đã nói trạng thái: dòng "● Done" lặp lại tên cột thì bỏ (thẻ đang re-check vẫn giữ
+   chữ của nó). Ở dạng List vẫn hiện vì ở đó không có tên cột. */
+.hv-a4 .ui-aic[data-view="board"] .ui-aic__card:not([data-status="rechecking"]) .ui-aic__foot:has(.ui-aic__state[data-bare]):has(.ui-aic__meta:empty) { display: none; }
+/* Cột trống chỉ còn một dòng mờ, không phải một hộp rỗng to. */
+.hv-a4 .ui-aic[data-view="board"] .ui-aic__empty { padding-block: var(--hv-space-xs); opacity: 0.7; }
