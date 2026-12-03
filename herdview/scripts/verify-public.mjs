@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// The public operator window, checked end to end against the build on disk: the login gate, the
+// __Host- cookie, an `act` hello with the native terminal, denied methods, every asset the page
+// names byte-identical to <dist>, and the window's deadline printed. Prints no secret: the
+// password stays in memory, the cookie is never logged.
+//
+//   node scripts/verify-public.mjs [--origin https://herdview.phuongnb.io.vn] [--dist <dir>] [--password-file <file>]
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import WebSocket from "ws";
+
+export const DEFAULT_ORIGIN = "https://herdview.phuongnb.io.vn";
+
+export const DEFAULT_PASSWORD_FILE = join(homedir(), ".config/herdview-operator/password");
+export const DEFAULT_DIST = join(homedir(), ".local/share/herdview-operator/dist");
+export const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+
+/** The asset paths an index.html names: scripts, styles, fonts, icons, the manifest. */
+export function assetsOf(html) {
+  const out = new Set();
+  for (const match of String(html).matchAll(/(?:src|href)="(\/[^"#?]+)"/g)) {
+    const path = match[1];
+    if (/\.(?:js|mjs|css|woff2?|ttf|png|svg|ico|webmanifest|json)$/.test(path)) out.add(path);
+  }
+  return [...out];
+}
+
+export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000 }) {
+  const checks = [];
+  const mismatches = [];
+  const check = (name, ok, detail = "") => { checks.push({ name, ok, detail }); return ok; };
+  let assets = [];
+  // Every path ends here: the lines, the verdict, the result.
+  const finish = (extra = {}) => {
+    const ok = checks.every(c => c.ok);
+    for (const c of checks) log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.detail ? ` — ${c.detail}` : ""}`);
+    log(`${ok ? "PUBLIC operator OK" : "PUBLIC operator FAILED"} — ${origin}${extra.tail ?? ""}`);
+    return { ok, checks, mismatches, expiresAt: extra.expiresAt ?? null, panes: extra.panes ?? null, assets };
+  };
+  const http = async (path, { cookie, body, method = body === undefined ? "GET" : "POST" } = {}) => {
+    const res = await fetchImpl(origin + path, { method, redirect: "manual", headers: { origin, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { "content-type": "application/x-www-form-urlencoded" } : {}) }, body });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, headers: res.headers, bytes, text: bytes.toString("utf8") };
+  };
+  // The gate: nothing but the login page is public, and only the password opens it.
+  let page0;
+  try { page0 = await http("/"); }
+  catch (error) { check("login gate", false, `GET / failed: ${error.message}`); return finish(); }
+  check("login gate", page0.status === 200 && page0.text.includes("__operator/login"), `GET / → ${page0.status}`);
+  if (page0.status !== 200) { check("the window is open", false, `${origin} does not answer 200: start it with node scripts/deploy.mjs --expiry 2h`); return finish(); }
+  check("assets sit behind the gate", (await http("/assets/none.js")).status === 401);
+  const wrong = await http("/__operator/login", { body: new URLSearchParams({ password: "wrong" }).toString() });
+  check("a wrong password is refused", wrong.status === 403, `→ ${wrong.status}`);
+  const login = await http("/__operator/login", { body: new URLSearchParams({ password }).toString() });
+  const setCookie = login.headers.get("set-cookie") ?? "";
+  check("login sets a __Host- session cookie", login.status === 303 && /^__Host-herdview_operator=[\w-]{43}; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict/.test(setCookie), `→ ${login.status}`);
+  const cookie = setCookie.split(";", 1)[0];
+  const page = await http("/", { cookie });
+  // What the public site serves must be the build on disk, byte for byte.
+  const compare = async (path, served) => {
+    const file = join(dist, path === "/" ? "index.html" : path);
+    let built;
+    try { built = readFileSync(file); } catch { mismatches.push({ path, reason: "not in the build" }); return; }
+    if (!built.equals(served)) mismatches.push({ path, reason: "bytes differ", public: sha256(served).slice(0, 12), dist: sha256(built).slice(0, 12) });
+  };
+  await compare("/", page.bytes);
+  assets = page.status === 200 ? assetsOf(page.text) : [];
+  for (const path of assets) await compare(path, (await http(path, { cookie })).bytes);
+  check(`public bytes match ${dist}`, page.status === 200 && assets.length > 0 && mismatches.length === 0,
+    mismatches.map(m => `${m.path}: ${m.reason}${m.public ? ` (public ${m.public}, dist ${m.dist})` : ""}`).join("; ") || `${assets.length + 1} file(s)`);
+  // The socket: the act scope, the native terminal, and the methods a window never runs.
+  const s = new WebSocketImpl(origin.replace("https", "wss") + "/ws", { headers: { origin, cookie } });
+  try { await new Promise((ok, fail) => { s.once("open", ok); s.once("error", fail); }); }
+  catch (error) { check("the socket upgrades through the tunnel", false, String(error.message)); return finish({ tail: ` — socket: ${error.message}` }); }
+  const send = fields => new Promise((resolve, reject) => {
+    const on = data => { const m = JSON.parse(String(data)); if (m.payload?.id === fields.payload?.id || m.t === "hello") { s.off("message", on); resolve(m); } };
+    s.on("message", on); s.once("error", reject); s.send(JSON.stringify({ v: 1, ...fields }));
+  });
+  const hello = await send({ t: "hello" });
+  check("act hello with stream attach", hello.scope === "act" && hello.attachStreamIds === true);
+  // Without HERDVIEW_HERDR_BIN (a hand-run run.sh instead of the systemd unit) every pane is a polled
+  // snapshot mirror. The user signed off the native terminal (SDD 2026-12-01).
+  const native = hello.backends?.find(b => b.backend === "tui")?.nativeTerminal === true;
+  check("the native Herdr terminal is offered", native, native ? "" : "start the window with systemctl --user start herdview-operator.service");
+  const snap = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "snap", method: "session.snapshot" } });
+  const panes = snap.payload?.ok ? ((snap.payload.result.snapshot ?? snap.payload.result).panes ?? []).length : `error ${snap.payload?.error?.code}`;
+  const denied = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "hc", id: "x", method: "machine.exec", params: { line: "true" } } });
+  const denied2 = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "y", method: "layout.apply", params: {} } });
+  check("machine.exec and layout.apply are denied", denied.payload?.error?.code === "operator_method_denied" && denied2.payload?.error?.code === "operator_method_denied");
+  // The deadline: the one number the banner shows, so the reviewer knows when the window closes.
+  const session = await http("/__operator/session", { cookie });
+  let expiresAt = null;
+  try { expiresAt = session.status === 200 ? JSON.parse(session.text).expiresAt ?? null : null; } catch { expiresAt = null; }
+  const left = expiresAt ? Math.round((Date.parse(expiresAt) - now()) / 60_000) : null;
+  check("the window names its deadline", Boolean(expiresAt) && left > 0, expiresAt ? `${expiresAt} (in ${left} min)` : `GET /__operator/session → ${session.status}`);
+  // Logout revokes the lease; the server closes the socket. Listen first, then ask.
+  const closed = new Promise(ok => s.once("close", ok));
+  const logout = await http("/__operator/logout", { cookie, body: "" });
+  check("logout", logout.status === 303, `→ ${logout.status}`);
+  await Promise.race([closed, new Promise(ok => setTimeout(ok, timeoutMs).unref())]);
+  const asset = assets.find(path => path.endsWith(".js"));
+  if (asset) check("a logged-out cookie opens nothing", (await http(asset, { cookie })).status === 401);
+  const backends = Object.fromEntries((hello.backends ?? []).map(b => [b.backend, b.online]));
+  return finish({ expiresAt, panes, tail: `, backends ${JSON.stringify(backends)}, ${panes} TUI panes${expiresAt ? `, window ends ${expiresAt}` : ""}${checks.every(c => c.ok) && expiresAt ? ": review before then" : ""}` });
+}
+
+async function main(argv) {
+  const [options, positional] = parse(argv);
+  if (positional.length) throw new Error(`Unexpected argument ${positional.join(" ")}`);
+  if (options.help) { console.log("node scripts/verify-public.mjs [--origin <url>] [--dist <dir>] [--password-file <file>]"); return 0; }
+  const password = readFileSync(options["password-file"] ?? DEFAULT_PASSWORD_FILE, "utf8").trim();
+  const result = await verifyPublic({ origin: options.origin ?? DEFAULT_ORIGIN, dist: options.dist ?? DEFAULT_DIST, password });
+  return result.ok ? 0 : 1;
+}
+
+function parse(argv) {
+  const options = {}, positional = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") options.help = true;
+    else if (["--origin", "--dist", "--password-file"].includes(arg)) { const value = argv[++i]; if (value === undefined) throw new Error(`${arg} needs a value`); options[arg.slice(2)] = value; }
+    else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}`);
+    else positional.push(arg);
+  }
+  return [options, positional];
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(code => process.exit(code), error => { console.error(error.message); process.exit(2); });
+}
