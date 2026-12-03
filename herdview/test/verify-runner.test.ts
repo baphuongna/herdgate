@@ -5,8 +5,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify } from "../scripts/verify.mjs";
+import { PRESETS, type DevicePreset } from "./ui/presets.ts";
 
 const manifest = loadManifest();
+
+test("every device a suite proves is a preset the browser helper knows, with a pointer, a viewport and a pixel ratio", () => {
+  assert.deepEqual(Object.keys(PRESETS), ["desktop", "phone", "landscape", "tablet"]);
+  const presets: Record<string, DevicePreset> = PRESETS;
+  for (const [name, preset] of Object.entries(presets)) {
+    assert.ok(["coarse", "fine"].includes(preset.pointer), name);
+    assert.ok(preset.viewport.width > 0 && preset.viewport.height > 0, name);
+    assert.ok(preset.dpr >= 1, name);
+  }
+  for (const suite of loadManifest().suites) {
+    for (const device of suite.devices ?? []) assert.ok(presets[device], `${suite.name}: ${device}`);
+  }
+});
 
 test("the manifest names real suite files, known builds and input sets, and no suite twice", () => {
   const names = manifest.suites.map(suite => suite.name);
@@ -199,8 +213,8 @@ test("a full pass on stub suites: builds, preview, the quirk rerun, --real gatin
   assert.match(readFileSync(join(out, "logs", "gamma-preview.log"), "utf8"), /gamma saw preview/, "the preview served the web build");
   assert.equal(by("delta").status, "skipped");
   assert.equal(by("delta").reason, "real fixture: give --real");
-  assert.equal(readFileSync(join(out, "report.hash"), "utf8").trim(), report.hash);
-  assert.match(report.hash, /^sha256:/);
+  assert.equal(readFileSync(join(out, "report.hash"), "utf8").trim(), report.hash ?? "");
+  assert.match(report.hash ?? "", /^sha256:/);
   const saved = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
   assert.equal(saved.jobs.length, 4);
   assert.ok(lines.some(line => line.startsWith("build web: stub-build")));

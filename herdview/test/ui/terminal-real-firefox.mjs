@@ -16,6 +16,8 @@ const tuiSocketPath = join(scratch, "config/herdr/sessions/hv-e2e/herdr.sock");
 for (const socket of [hcSocketPath, tuiSocketPath]) assert.ok((await stat(socket)).isSocket());
 const tui = new NdjsonClient(tuiSocketPath);
 const snapshot = () => tui.request("session.snapshot", {}).then((v) => v.snapshot ?? v);
+// Teardown closes what the run opened, through Herdr itself, so the next real suite finds the fixture as it was.
+const ownTabs = new Set((await snapshot()).tabs.map((tab) => tab.tab_id));
 const core = buildCore({ hcSocketPath, tuiSocketPath });
 const bridge = createBridge({ core, dist: resolve(dist), vendor: resolve(dist), scope: "act", token: null, loopback: true });
 bridge.server.listen(0, "127.0.0.1");
@@ -209,4 +211,10 @@ try {
   assert.equal(await showsEnd(), true, "Shift+PageDown returned to the live end");
   assert.deepEqual(p.err(), []);
   console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21, mobile draft, tab/split/rename/confirmed close, paste vs Enter, and interactive xterm output, a real pointer drag of a tab divider that Herdr applies, and the Herdr pane as a real terminal: 120×40 grid, coloured output, readline history via ArrowUp, bracketed paste, xterm scroll keys on 150 real scrollback lines`);
-} finally { await browser?.close(); bridge.close(); }
+} finally {
+  await browser?.close();
+  bridge.close();
+  for (const tab of (await snapshot().catch(() => ({ tabs: [] }))).tabs) {
+    if (!ownTabs.has(tab.tab_id)) await tui.request("tab.close", { tab_id: tab.tab_id }).catch(() => {});
+  }
+}
