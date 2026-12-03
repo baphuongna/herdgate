@@ -22,7 +22,7 @@ import { Sheet } from "@/components/kit/Sheet";
 import "@/styles/kit.css";
 import {
   EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
-  parseDeepLink, settingsLink, useBackLayer, type SettingsSection,
+  LEGACY_SECTIONS, parseDeepLink, settingsLink, useBackLayer, type LegacySettingsSection, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
@@ -115,7 +115,7 @@ export function useShell(): ShellStatus & { reload: () => void } {
 export function useSettingsRoute(): {
   open: boolean;
   section: SettingsSection | null;
-  openSettings: (section?: SettingsSection | null) => void;
+  openSettings: (section?: SettingsSection | LegacySettingsSection | null) => void;
   closeSettings: () => void;
 } {
   const hashOf = (): string => (typeof location === "undefined" ? "" : location.hash);
@@ -132,8 +132,10 @@ export function useSettingsRoute(): {
     setSection(null);
   }, []);
 
-  const openSettings = useCallback((next: SettingsSection | null = null) => {
-    setSection(next ?? null);
+  const openSettings = useCallback((next: SettingsSection | LegacySettingsSection | null = null) => {
+    // A pre-round-4 id ("keybar") opens the section that folded it in, the way a pasted link does.
+    const section = next == null ? null : (LEGACY_SECTIONS[next as LegacySettingsSection] ?? next);
+    setSection(section);
     setOpen(true);
   }, []);
 
@@ -165,7 +167,13 @@ function CrashProbe(): never {
   throw new Error("Herdview test error from Settings → About");
 }
 
-export function BackLayers() {
+/** The settings route for the rest of the shell: opening through it adds no history entry of its own. */
+export interface SettingsRouteApi {
+  openSettings: (section?: SettingsSection | LegacySettingsSection | null) => void;
+  closeSettings: () => void;
+}
+
+export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => void } = {}) {
   const [crash, setCrash] = useState(false);
   const [installable, setInstallable] = useState(false);
   const promptRef = useRef<Event | null>(null);
@@ -178,6 +186,11 @@ export function BackLayers() {
   // One history entry for the page: Back closes it before the browser leaves the app (D08).
   // This runs before the two effects below, so the entry is pushed onto a *normalised* URL.
   useBackLayer(route.open, route.closeSettings);
+
+  // Menus, the palette, the guide and the tips open Settings through the route. Writing `#settings`
+  // into the address bar instead would add an entry *below* the layer's own, so Back (and Escape,
+  // which closes through the layer) would land on `#settings` again and reopen what it just closed.
+  useEffect(() => { onRoute?.({ openSettings: route.openSettings, closeSettings: route.closeSettings }); }, [onRoute, route.openSettings, route.closeSettings]);
 
   /*
    * A reload or a pasted `#settings/<section>` link leaves that hash on the app's own history entry.

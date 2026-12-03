@@ -464,6 +464,11 @@ try {
   assert.deepEqual(await surfaceAlpha(phone), { panel: 1, body: 1, main: 1 }, "…and the section is opaque too");
   await phone.eval(() => document.querySelector('[data-testid="s8-settings"]').closest("dialog").dispatchEvent(new Event("cancel", { cancelable: true })));
   await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "Escape closes the phone modal too");
+  // …and it stays closed: the menu opened Settings through its route (one history entry, the layer's
+  // own), so the Back that closes the layer does not land on a `#settings` entry that reopens it.
+  await sleep(600);
+  assert.equal(await phone.eval(() => document.querySelectorAll('dialog[open]').length), 0, "no overlay has come back");
+  assert.notEqual(await phone.eval(() => location.hash), "#settings", "no settings entry is left under the closed layer");
   await phone.until(() => !!document.querySelector(".xterm-rows"), "the pane under it is still mounted");
 
   await checkPaletteHandoff(phone, true);

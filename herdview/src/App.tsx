@@ -16,10 +16,9 @@ import { SegmentedControl } from "@confluence/components/segmented-control/index
 import "@confluence/components/segmented-control/index.css";
 import { useNotifier } from "@/components/useNotifier";
 import { CommandPalette, type AppView, type PaletteMode } from "@/components/CommandPalette";
-import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
-import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
+import { defaultUrl } from "@/components/ConnectionDialog";
+import { DialogHostProvider, useDialogHost } from "@/components/DialogHost";
 import { MachinesView } from "@/components/MachinesView";
-import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
 import { TipsPanel } from "@/components/TipsPanel";
@@ -42,10 +41,10 @@ import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
 import { getPref, setPref } from "@/lib/client/prefs";
-import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
+import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { useT } from "./lib/i18n.ts";
 import { COMPACT_QUERY } from "@/lib/client/breakpoints";
-import { BackLayers, explorerSize } from "@/components/BackLayers";
+import { BackLayers, explorerSize, type SettingsRouteApi } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
@@ -98,10 +97,16 @@ export function App() {
   const [compact, setCompact] = useState(() => window.matchMedia(PHONE).matches);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [explorerOpen, setExplorerOpen] = useState(false);
-  const [connectionOpen, setConnectionOpen] = useState(false);
-  const [newTermOpen, setNewTermOpen] = useState(false);
-  const [newTermKind, setNewTermKind] = useState<NewKind | undefined>(undefined);
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  // Blueprint §14 A1: Diagnostics, Connection and New terminal live in one host — one open at a time.
+  const dialogs = useDialogHost();
+  // Settings opens through its route (one history entry: the layer's own), never by writing `#settings`
+  // into the address bar, which would leave a second entry for Back to land on and reopen the page.
+  const settingsRoute = useRef<SettingsRouteApi | null>(null);
+  const handSettingsRoute = useCallback((api: SettingsRouteApi) => { settingsRoute.current = api; }, []);
+  const openSettings = (section: SettingsSection | LegacySettingsSection | null = null) => {
+    if (settingsRoute.current) settingsRoute.current.openSettings(section);
+    else location.hash = settingsLink(section);
+  };
   // S3e (§8.10): the guide opens itself once per device after the first hello; ⋯ reopens it, and
   // Done (not Skip) hands over to the Tips panel the first time too.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -320,14 +325,13 @@ export function App() {
   // S2e: every door opens the one "New…" dialog on the kind its context asks for (defaultKind).
   const openNew = () => {
     const focused = terminals.find((item) => item.key === selected && item.backend === "tui");
-    setNewTermKind(defaultKind({
+    dialogs.open({ kind: "newTerminal", terminalKind: defaultKind({
       view: view === "workspaces" ? "workbench" : view,
       spaces: state.workspaces.length,
       canSplit: !!focused && session.canAct && state.inventory.tui === "current"
         && opAvailable(state, "pane.split", session.canAct, "tui") === "ok",
       hcOnline: backendOnline(state, "hc"),
-    }));
-    setNewTermOpen(true);
+    }) });
   };
   const menu: DropdownMenuItem[] = [
     ...(compact ? availableViews.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
@@ -339,23 +343,23 @@ export function App() {
     ...(canCreate ? [{ label: "New terminal or workspace…", icon: <Plus size={15} />, onSelect: fromMenu(openNew) }] : []),
     ...(compact ? [{ label: "Command palette…", icon: <Search size={15} />, onSelect: fromMenu(() => setPalette("commands")) }] : []),
     // Phone: Settings lives here instead of its own header button (BackLayers follows the hash).
-    ...(compact ? [{ label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => { location.hash = settingsLink(null); } }] : []),
+    ...(compact ? [{ label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => openSettings() }] : []),
     { label: "Refresh backends", icon: <RefreshCw size={15} />, disabled: status !== "online", onSelect: () => void session.refresh() },
     { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
     { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
-    { label: "Diagnostics…", icon: <Activity size={15} />, onSelect: fromMenu(() => setDiagnosticsOpen(true)) },
+    { label: "Diagnostics…", icon: <Activity size={15} />, onSelect: fromMenu(() => dialogs.open({ kind: "diagnostics" })) },
     ...(OPERATOR ? [
       { label: "Reload / sign in again", onSelect: () => location.reload() },
       { label: "Sign out", onSelect: () => logout.current?.requestSubmit() },
-    ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
+    ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => dialogs.open({ kind: "connection" })) }]),
   ];
 
   // The header's connection card (§13.3): the account-ish actions, one tap from anywhere.
   const hostItems: HostMenuItem[] = [
-    ...(OPERATOR ? [] : [{ id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => setConnectionOpen(true) }]),
+    ...(OPERATOR ? [] : [{ id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => dialogs.open({ kind: "connection" }) }]),
     { id: "machines", label: t("machinesTitle"), icon: <Server size={15} />, onSelect: () => switchView("machines") },
-    { id: "settings", label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => { location.hash = settingsLink(null); } },
-    { id: "diagnostics", label: t("shell4.host.diagnostics"), icon: <Activity size={15} />, onSelect: () => setDiagnosticsOpen(true) },
+    { id: "settings", label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => openSettings() },
+    { id: "diagnostics", label: t("shell4.host.diagnostics"), icon: <Activity size={15} />, onSelect: () => dialogs.open({ kind: "diagnostics" }) },
     { id: "guide", label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: () => setGuideOpen(true) },
     ...(OPERATOR ? [{ id: "signout", label: t("shell4.host.signOut"), icon: <DoorOpen size={15} />, onSelect: () => logout.current?.requestSubmit() }] : []),
   ];
@@ -366,8 +370,8 @@ export function App() {
     setView("machines");
   };
   const addMachine = () => {
-    if (OPERATOR) switchView("machines");
-    else setConnectionOpen(true);
+    // The operator build has no connection dialog; the host sends that door to Machines.
+    dialogs.open({ kind: "connection" });
   };
 
   const openPane = (key: string) => {
@@ -380,6 +384,7 @@ export function App() {
   useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane });
 
   return (
+    <DialogHostProvider host={dialogs} operator={OPERATOR} onSwitchView={switchView} onCreated={() => setView("workspaces")}>
     <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined} data-frame={getPref("ux.frame", "44")}>
       <header className="hv-workbench-header">
         <div className="flex min-w-0 items-center gap-2">
@@ -463,7 +468,7 @@ export function App() {
           {(status === "offline" || status === "idle") && (OPERATOR ? (
             <Button variant="secondary" size="sm" onClick={() => location.reload()}>Reload / sign in</Button>
           ) : !compact && (
-            <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
+            <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => dialogs.open({ kind: "connection" })}>Connect</Button>
           ))}
           <HostMenu
             testId="hv-host-menu"
@@ -474,7 +479,7 @@ export function App() {
             label={t("shell4.host.menu")}
             items={hostItems}
           />
-          <BackLayers />
+          <BackLayers onRoute={handSettingsRoute} />
           <span id="hv-landscape-pane-actions" />
           <span id="hv-landscape-session" />
           <span id="hv-landscape-status" />
@@ -547,21 +552,20 @@ export function App() {
         onClose={() => setPalette(null)}
         onOpenPane={openPane}
         onSwitchView={switchView}
-        onOpenConnection={OPERATOR ? undefined : () => setConnectionOpen(true)}
+        showConnection={!OPERATOR}
         showCatalog={!OPERATOR}
         onOpenNewTerminal={openNew}
-        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+        onOpenSettings={openSettings}
         onToggleExplorer={toggleExplorer}
       />
-      {OPERATOR ? <form ref={logout} method="post" action="/__operator/logout" hidden /> : <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />}
-      <NewTerminalDialog open={newTermOpen} kind={newTermKind} onOpenChange={setNewTermOpen} onCreated={() => setView("workspaces")} />
-      <DiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      {OPERATOR && <form ref={logout} method="post" action="/__operator/logout" hidden />}
       {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (offered by a toast on guide Done, ⋯). */}
       <SetupGuideDialog
         open={guideOpen}
         onOpenChange={setGuideOpen}
-        onPairDevice={OPERATOR ? undefined : () => setConnectionOpen(true)}
+        onPairDevice={OPERATOR ? undefined : () => dialogs.open({ kind: "connection" })}
         onView={(next) => setView(next)}
+        onOpenSettings={openSettings}
         onFinished={() => {
           // One modal after another read as being stopped twice: the tips are offered, not pushed.
           if (getPref(TIPS_KEY, false)) return;
@@ -574,6 +578,7 @@ export function App() {
         onOpenChange={setTipsOpen}
         onOpenPalette={(mode) => setPalette(mode)}
         onView={(next) => setView(next)}
+        onOpenSettings={openSettings}
       />
       {/* S3c: the away summary — one card on return, Escape/×/12 s all close it, "Open Agents" acts. */}
       {away.summary !== null && (
@@ -591,5 +596,6 @@ export function App() {
       {/* S3c: the one toast stack for the whole app (kit recipe 11, §8.8). */}
       <Toaster testId="s3c-toaster" />
     </div>
+    </DialogHostProvider>
   );
 }

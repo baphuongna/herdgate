@@ -18,7 +18,7 @@ import { Check, CircleDashed, DoorOpen, Plug, Server, ShieldCheck, Terminal as T
 import { Button } from "@confluence/components/button/index";
 import "@confluence/components/button/index.css";
 import { getPref, setPref } from "@/lib/client/prefs";
-import { GUIDE_KEY, guideSteps, settingsLink, type GuideStep } from "@/lib/client/back-layers";
+import { GUIDE_KEY, guideSteps, settingsLink, type GuideStep, type SettingsSection } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/client/session";
 import { DialogSurface, SectionHeader, Stepper, type StepperStep } from "@/components/kit";
@@ -148,9 +148,11 @@ export interface SetupGuideDialogProps {
   onView: (view: "machines" | "workspaces") => void;
   /** Done (not Skip) finishes the guide; the Tips panel opens once, right after (§8.10 C). */
   onFinished?: () => void;
+  /** Opens a Settings section through its route (the address-bar link is the fallback). */
+  onOpenSettings?: (section: SettingsSection) => void;
 }
 
-export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onFinished }: SetupGuideDialogProps) {
+export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onFinished, onOpenSettings }: SetupGuideDialogProps) {
   const { t } = useT();
   const state = useSession();
   const steps = useGuideSteps();
@@ -177,7 +179,7 @@ export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onF
     if (step.state === "done") return null;
     const leave = () => onOpenChange(false);
     if (step.id === "connect" && onPairDevice != null) return { label: t("setup.action.pair"), onSelect: () => { leave(); onPairDevice(); } };
-    if (step.id === "scope") return { label: t("setup.action.settings"), onSelect: () => { leave(); location.hash = settingsLink("machines"); } };
+    if (step.id === "scope") return { label: t("setup.action.settings"), onSelect: () => { leave(); if (onOpenSettings) onOpenSettings("machines"); else location.hash = settingsLink("machines"); } };
     if (step.id === "backend") return { label: t("setup.action.machines"), onSelect: () => { leave(); onView("machines"); } };
     if (step.id === "pane") return { label: t("setup.action.workbench"), onSelect: () => { leave(); onView("workspaces"); } };
     return null;
