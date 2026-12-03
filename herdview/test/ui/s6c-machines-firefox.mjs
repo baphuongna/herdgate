@@ -28,8 +28,10 @@ const openMachines = async (p) => {
   await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')]
     .find((row) => /Machines/.test(row.innerText))?.click());
   await p.until(() => !!document.querySelector('section[aria-label="Machines"]'), "machines view", 6000);
+  // Firefox 152: the hc fleet is in table rows; the legacy field detail is on Local host's detail page.
+  await p.until(() => !!document.querySelector('tr[data-kind="fleet"]'), "the hc fleet row", 6000);
+  await p.click('tr[data-kind="herdr"] [data-testid="s6-row-detail"]');
   await p.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the hc fleet entry", 6000);
-  // UX7 (§2.7): the fleet is a 480 px dialog now, opened from the Machines view, not a second card.
   await p.eval(() => document.querySelector('[data-testid="s6c-machines"] button')?.click());
   await p.until(() => !!document.querySelector('dialog[open] [data-testid="s6c-machine"], dialog[open] .hv-s6c-empty'), "the fleet dialog", 6000);
 };
@@ -173,6 +175,43 @@ try {
   assert.equal(writeCalls(hc).at(-1).method, "machine.rm");
   assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "vault" });
   assert.equal(writeCalls(hc).filter(({ method }) => method === "machine.exec").length, 0, "no exec path exists in this UI");
+  // Exercise the new table's own controls as well as the retained detailed fleet dialog above.
+  await p.until(() => !!document.querySelector('dialog[open] [data-testid="s6c-machine"]'), "fleet dialog reopens", 8000);
+  await p.textClick("Close", 'dialog[open] button');
+  await p.click('[data-testid="x4-detail-back"]');
+  await p.until(() => !!document.querySelector('tr[data-kind="fleet"]'), "fleet table restored", 8000);
+  // Firefox 152: fleet row old is Offline with Connect now; the add entry is below the table.
+  await p.textClick("Add SSH machine", '[data-testid="s6-fleet-add"] button');
+  await set(p, "Target", "table@10.0.0.8:2222");
+  await press(p, "Add machine");
+  await p.until(() => !!document.querySelector('[data-testid="s6c-identity"]'), "table add identity", 8000);
+  assert.deepEqual(writeCalls(hc).at(-1).params, { target: "table@10.0.0.8:2222" });
+  await press(p, null, "s6c-confirm-identity");
+  const tableHas = (name) => p.eval((name) => [...document.querySelectorAll('tr[data-kind="fleet"]')]
+    .some((r) => r.querySelector('h2')?.textContent === name), name);
+  await settled(() => tableHas("10.0.0.8"), "table add drawn");
+  const tableMenu = async (name, action) => {
+    await p.eval((name) => {
+      const row = [...document.querySelectorAll('tr[data-kind="fleet"]')].find((r) => r.querySelector('h2')?.textContent === name);
+      const button = row?.querySelector('[data-testid="s6-row-menu"]');
+      if (!button) throw new Error(`No menu for ${name}`);
+      button.click();
+    }, name);
+    await p.textClick(action, '[role="menuitem"]');
+  };
+  await tableMenu("10.0.0.8", "Connect now");
+  await settled(() => writeCalls(hc).at(-1)?.method === "machine.connect", "table dial sent");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.8" });
+  await tableMenu("10.0.0.8", "Rename");
+  await set(p, "New name", "table-vault");
+  await press(p, "Rename machine");
+  await settled(async () => writeCalls(hc).at(-1)?.method === "machine.rename" && await tableHas("table-vault"), "table rename");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.8", new_name: "table-vault" });
+  await tableMenu("table-vault", "Remove");
+  await p.until(() => document.querySelector('dialog[open]')?.textContent.includes('Remove table-vault'), "table remove confirmation", 4000);
+  await press(p, null, "s6c-remove-confirm");
+  await settled(async () => writeCalls(hc).at(-1)?.method === "machine.rm" && !(await tableHas("table-vault")), "table removal");
+  assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "table-vault" });
   await p.close();
   bridge.close();
 
@@ -197,6 +236,21 @@ try {
   assert.ok(readHc.rpcCalls.some(({ method }) => method === "machine.list"), "the read itself still answers");
   assert.match(await read.eval(() => document.querySelector("dialog[open]").innerText),
     /read only|Machine changes stay unavailable/, "the section says why the writes are unavailable");
+  await read.textClick("Close", 'dialog[open] button');
+  await read.click('[data-testid="x4-detail-back"]');
+  await read.until(() => !!document.querySelector('tr[data-kind="fleet"]'), "read fleet table", 8000);
+  await read.click('tr[data-kind="fleet"] [data-testid="s6-row-menu"]');
+  // Firefox 152: the menu remains accessible in read scope, but all three writes are aria-disabled.
+  const readTable = await read.eval(() => ({
+    menu: [...document.querySelectorAll('[role="menuitem"]')].map((b) => ({ label: b.innerText.trim(), disabled: b.getAttribute('aria-disabled') })),
+    add: document.querySelector('[data-testid="s6-fleet-add"] button')?.disabled,
+  }));
+  assert.equal(readTable.add, true, "table add is disabled in read scope");
+  for (const label of ["Connect now", "Rename", "Remove"]) {
+    assert.equal(readTable.menu.find((item) => item.label === label)?.disabled, "true", `table ${label} is disabled`);
+  }
+  await read.eval(() => [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.innerText.trim() === "Rename")?.click());
+  assert.equal(writeCalls(readHc).length, 0, "read scope sends no writes from table actions either");
   await read.close();
   readBridge.close();
   // --- 390 × 740: the same fleet dialog on a phone (a sheet, still opaque, still the fleet) ---
@@ -210,6 +264,9 @@ try {
   await phone.until(() => !!document.querySelector("main"), "phone app", 12_000);
   await phone.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "3", metaKey: true, bubbles: true })));
   await phone.until(() => !!document.querySelector('section[aria-label="Machines"]'), "phone machines view", 8000);
+  // Firefox 152: phone kit Rows expose Local host's Open details action, which leads to the fleet dialog.
+  await phone.until(() => document.querySelectorAll('.hv-s6-rows .hv-row').length >= 2, "phone machine rows", 8000);
+  await phone.click('.hv-s6-rows .hv-row:first-child [data-testid="s6-row-detail"]');
   await phone.until(() => !!document.querySelector('[data-testid="s6c-machines"]'), "the phone fleet entry", 6000);
   await phone.eval(() => document.querySelector('[data-testid="s6c-machines"] button')?.click());
   await phone.until(() => !!document.querySelector('dialog[open] [data-testid="s6c-machine"]'), "the phone fleet dialog", 6000);
@@ -229,7 +286,7 @@ try {
   assert.deepEqual(phone.err(), []);
   await phone.close();
   phoneBridge.close();
-  console.log(`Firefox ${browser.ver}: S6c add with identity confirm + no-fingerprint note, rename, remove with second ask, connect line, E10 fields; read scope sends no machine write; a phone shows the fleet in an opaque sheet`);
+  console.log(`Firefox ${browser.ver}: S6c table and detail add with identity confirm, connect, rename and remove; E10 fields and no-fingerprint note; read scope disables table and detail writes; a phone shows the fleet in an opaque sheet`);
 } finally {
   await browser?.close();
 }

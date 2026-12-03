@@ -11,6 +11,22 @@ import { probeGate, type GateProbe } from "@/lib/client/gateRoster";
 /** Presence của host khác không tự đến (Gate chỉ đẩy presence của room mình), nên dò lại định kỳ. */
 const REFRESH_MS = 60_000;
 
+/**
+ * Kết quả dò gần nhất của mọi hook đang gắn, đọc được mà không cần dò riêng (palette dùng để gọi host
+ * đang kết nối đúng bằng tên mà bảng Machines hiển thị). Hook ghi vào đây mỗi lần có kết quả; không
+ * hook nào gắn thì giá trị cũ vẫn còn, và không có gì dò thêm.
+ */
+const rosterListeners = new Set<() => void>();
+let rosterProbes: readonly GateProbe[] = [];
+export const gateRosterStore = {
+  get: (): readonly GateProbe[] => rosterProbes,
+  subscribe: (listener: () => void): (() => void) => { rosterListeners.add(listener); return () => { rosterListeners.delete(listener); }; },
+};
+const publish = (probes: readonly GateProbe[]): void => {
+  rosterProbes = probes;
+  for (const listener of rosterListeners) listener();
+};
+
 /** Một device cho mỗi Gate: device scope `act` trước, vì nó chắc chắn còn được Gate nhận. */
 function probeTargets(saved: readonly SavedHost[]): SavedHost[] {
   const byGate = new Map<string, SavedHost>();
@@ -40,6 +56,7 @@ export function useGateRoster(saved: readonly SavedHost[]): GateRosterState {
     const run = ++latest.current;
     if (targets.length === 0) {
       setProbes([]);
+      publish([]);
       return;
     }
     setChecking(true);
@@ -54,7 +71,7 @@ export function useGateRoster(saved: readonly SavedHost[]): GateRosterState {
         }
       }));
       // Một lần dò cũ về muộn không đè kết quả mới hơn.
-      if (run === latest.current) setProbes(results);
+      if (run === latest.current) { setProbes(results); publish(results); }
     } finally {
       if (run === latest.current) setChecking(false);
     }

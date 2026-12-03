@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Settings as SettingsIcon, Sparkles, Terminal as PaneIcon } from "lucide-react";
 import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
 import { useDialogs } from "@/components/DialogHost";
 import { backendOnline } from "@/components/workbench/availability";
+import { gateRosterStore } from "@/components/machines/useGateRoster";
 import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
 import { session, useSession } from "@/lib/client/session";
@@ -101,11 +102,17 @@ export function CommandPalette(props: Props) {
   const wantsHosts = !!needle && !prefix && !paneMode;
   const typed = query.trim() !== "";
   const showViews = wantsActions && typed;
+  const saved = useMemo(() => savedHosts(browserCredentialStorage()), [state, mode]);
+  // Đợt 4c: the connected host is named the way the Machines table names it — from the Gate roster the
+  // Machines view / sidebar probe. The palette probes nothing itself: it reads the last results.
+  const gateProbes = useSyncExternalStore(gateRosterStore.subscribe, gateRosterStore.get);
   const hosts = useMemo(() => {
-    const saved = savedHosts(browserCredentialStorage());
-    const rows = hostRows({ active: resolveActive(state, saved), state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) });
-    return recentHosts(rows, getPref<string[]>(RECENT_HOSTS_KEY, []));
-  }, [state, mode]);
+    const input = { active: resolveActive(state, saved), state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) };
+    const rows = hostRows(input);
+    // Only the connected host's name changes: keep saved-device search and its actions intact.
+    const active = hostRows({ ...input, gate: gateProbes }).find((row) => row.kind === "active");
+    return recentHosts(rows.map((row) => row.kind === "active" && active ? active : row), getPref<string[]>(RECENT_HOSTS_KEY, []));
+  }, [state, mode, saved, gateProbes]);
   const activeHost = hosts.find((row) => row.kind === "active");
   const primaryKey = selected ?? terminals[0]?.key;
   const openOrder = new Set([primaryKey, splitKey, focusedKey, ...(recent.url === url ? recent.keys : []), ...terminals.map((pane) => pane.key)]);

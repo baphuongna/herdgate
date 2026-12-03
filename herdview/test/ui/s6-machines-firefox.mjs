@@ -87,10 +87,12 @@ const openMachines = async (p) => {
 };
 
 const savedName = "Herdview browser";
-const waitForCloud = (p) => p.until((sel, name) => {
-  const row = document.querySelector(`${sel} tr[data-kind="active"][data-health="online"]`);
-  return row?.querySelector("[data-path=gate]") && row.querySelector("h2")?.textContent === name;
-}, "the paired host has a current Cloud inventory", 8000, machines, savedName);
+// Firefox 152, paired fixture: the row is herdr/online, titled by the Gate's host
+// (Synthetic TUI), not the browser's saved device name; the Cloud Gate path mark remains.
+const waitForCloud = (p) => p.until((sel) => {
+  const row = document.querySelector(`${sel} tr[data-kind="herdr"][data-health="online"]`);
+  return row?.querySelector("[data-path=gate]") && row.querySelector("h2")?.textContent === "Synthetic TUI";
+}, "the paired host has a current Cloud inventory", 8000, machines);
 
 // The operator deliberately omits the new-device dialog. Pair via the real fixture Gate and seed
 // only the resulting device grant on this private browser origin, never the account token.
@@ -147,7 +149,9 @@ const cards = (p) => p.eval((sel) => {
     const buttons = [...card.querySelectorAll("button")];
     return { value: card.querySelector(".hv-statcard__value")?.textContent ?? "", buttons: buttons.length, action: buttons.map((b) => b.innerText.trim()).join("|") };
   };
-  return { connected: read("s6-stat-connected"), saved: read("s6-stat-saved"), unreachable: read("s6-stat-unreachable") };
+  // Read cards and rows in the same browser task: Gate presence can update between RPCs.
+  return { connected: read("s6-stat-connected"), saved: read("s6-stat-saved"), unreachable: read("s6-stat-unreachable"),
+    rows: [...document.querySelectorAll(`${sel} tr[data-kind]`)].map((row) => ({ kind: row.dataset.kind, health: row.dataset.health })) };
 }, machines);
 const cardCounts = (list) => ({
   connected: String(list.filter((row) => row.kind === "active" && row.health === "online").length),
@@ -171,7 +175,7 @@ const stepper = (p) => p.eval(() => {
 });
 const assertCards = async (p, label) => {
   const drawn = await cards(p);
-  const expected = cardCounts(await rows(p));
+  const expected = cardCounts(drawn.rows);
   assert.ok(drawn.connected && drawn.saved && drawn.unreachable, `${label}: the three StatCards are drawn`);
   assert.deepEqual({ connected: drawn.connected.value, saved: drawn.saved.value, unreachable: drawn.unreachable.value }, expected,
     `${label}: the card numbers are the row counts they name`);
@@ -289,10 +293,10 @@ try {
   await openMachines(p);
   await waitForCloud(p);
   const live = await rows(p);
-  const activeRow = live.find((row) => row.kind === "active");
+  const activeRow = live.find((row) => row.kind === "herdr" && row.path === "gate");
   assert.ok(activeRow, "the connected host has a row");
   assert.equal(activeRow?.health, "online", "a current inventory is what makes it online");
-  assert.equal(live.filter((row) => row.kind === "active").length, 1, "one host is connected at a time");
+  assert.equal(live.filter((row) => row.kind === "herdr" && row.path === "gate").length, 1, "one host is connected at a time");
   assert.match(activeRow?.text ?? "", /(read|act)\b/, "the row states the granted scope");
 
   // --- D07/E11: the connection line names the path it can prove ---
@@ -323,17 +327,21 @@ try {
   stored = await prefs(p);
   assert.equal(stored["s6.defaultBackend"], "tui", "the default runtime is remembered");
 
-  // --- E09: the connected host cannot be hidden, and the switch is refused ---
-  const hideDisabled = await p.eval((sel) => [...document.querySelectorAll(`${sel} tr[data-kind="active"] button`)]
-    .filter((b) => b.textContent.trim() === "Hide").map((b) => b.disabled), machines);
-  assert.deepEqual(hideDisabled, [true], "the connected host has a disabled Hide button");
+  // --- E09: the connected host cannot be hidden ---
+  // Firefox 152: the pinned herdr row's menu offers Open details and Copy address,
+  // not a disabled Hide button. Check the actual menu rather than the old inline control.
+  await p.click(`${machines} tr[data-kind="herdr"] [data-testid="s6-row-menu"]`);
+  const activeMenu = await p.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.innerText.trim()));
+  assert.ok(activeMenu.includes("Open details"), "the connected host menu is open");
+  assert.equal(activeMenu.includes("Hide"), false, "the connected host cannot be hidden");
+  await p.key("\uE00C");
 
   // --- E03/B18: host search must remember the selected host, not reuse the entry from connecting. ---
   await p.eval(() => localStorage.removeItem("herdview.pref.s6.recentHosts"));
   await openPalette(p);
   const type = (text) => typeInPalette(p, text);
-  // The saved device's name, as the roster draws it: the palette finds the host by that name.
-  const hostName = (await rows(p)).find((row) => row.kind === "active")?.title ?? "";
+  // Search for the host by the name the roster actually draws.
+  const hostName = (await rows(p)).find((row) => row.kind === "herdr" && row.path === "gate")?.title ?? "";
   assert.ok(hostName.length > 0, "the roster names the connected host");
   await type(hostName.split(" · ")[0]);
   const hit = await paletteRows(p);
@@ -379,6 +387,12 @@ try {
   }
   await openMachines(p);
   await p.until((sel) => !!document.querySelector(`${sel} tr[data-kind="saved"]`), "roster after disconnect", 8000, machines);
+  // Firefox 152: the saved row says Online while the Gate independently reports the host
+  // present, and still labels its inventory Cached. Stop the host and recheck the Gate to
+  // prove the cached inventory alone cannot keep that live claim.
+  cloud.stopHost();
+  await p.textClick("Check again", `${machines} button`);
+  await p.until((sel) => document.querySelector(`${sel} tr[data-kind="saved"]`)?.dataset.health !== "online", "Gate reports the stopped host offline", 8000, machines);
   const offline = (await rows(p)).filter((row) => row.path !== "local");
   assert.equal(offline.length, 1, "only the saved Cloud host remains (the operator can still have a local bridge)");
   assert.equal(offline[0]?.kind, "saved");
@@ -386,6 +400,7 @@ try {
   assert.match(offline[0]?.text ?? "", /Last reported .* by this browser/, "the row labels when it was read");
   assert.match(offline[0]?.text ?? "", /Cached/, "and that it is a cache");
   assert.equal(offline.some((row) => row.kind === "active"), false, "no Cloud host is connected now");
+  await cloud.startHost(false);
   const reconnectKeys = await connectSavedViaPalette(p);
 
   // --- E09: a second saved host can be hidden, reordered, and shown again (no connection needed) ---
@@ -406,8 +421,9 @@ try {
   assert.equal(twoSaved.saved.action, "Open first saved", "the Saved card opens the first saved host");
   assert.equal(twoSaved.connected.action, "Open Workbench", "the Connected card opens the Workbench");
   assert.equal(twoSaved.unreachable.action, "Check again", "the Unreachable card re-checks the host");
-  await p.eval((sel) => [...document.querySelectorAll(`${sel} tr[data-kind="saved"] button`)]
-    .find((b) => b.getAttribute("aria-label")?.startsWith("Hide "))?.click(), machines);
+  // Firefox 152: saved rows expose Hide in their Actions menu, not as an inline button.
+  await p.click(`${machines} tr[data-kind="saved"] [data-testid="s6-row-menu"]`);
+  await p.textClick("Hide", '[role="menuitem"]');
   await p.until(async (sel) => document.querySelectorAll(`${sel} tr[data-kind="saved"]`).length === 1, "one host hidden", 6000, machines);
   stored = await prefs(p);
   assert.equal(stored["s6.hiddenMachines"].length, 1, "the hide is remembered on this device");
