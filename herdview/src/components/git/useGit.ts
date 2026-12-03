@@ -1,0 +1,101 @@
+/*
+ * Màn Git — phần nối với backend: danh sách worktree (`worktree.list` của Herdr) và mỗi lời gọi
+ * `git.*` (adapter chạy git trên host, xem adapter/git.ts). Không giữ gì ngoài bộ nhớ của màn.
+ *
+ * Ví dụ: tab Changes gọi useGitQuery(path, "git.status", {}, readGitStatus) → { data } ; người dùng
+ * bấm Stage → run("git.stage", {files}) → toast lời git → bump() → mọi query của repo đọc lại.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { session } from "@/lib/client/session";
+import { worktreesFrom } from "@/components/workbench/s5";
+import { isGitUnavailable, type RepoRef } from "@/lib/client/git";
+import type { GitMethod } from "@/lib/protocol/git";
+
+export interface GitFailure {
+  code: string | undefined;
+  message: string;
+}
+
+export const failureOf = (error: unknown): GitFailure => ({
+  code: (error as { code?: unknown } | null)?.code as string | undefined,
+  message: error instanceof Error ? error.message : String(error),
+});
+
+export type GitLoad<T> =
+  | { phase: "loading" }
+  | { phase: "ready"; data: T }
+  | { phase: "unavailable" }
+  | { phase: "error"; failure: GitFailure };
+
+/** Worktree Herdr biết; đọc lại khi `version` đổi (sau khi tạo/xoá worktree). */
+export function useGitRepos(online: boolean, version: number): GitLoad<RepoRef[]> {
+  const [load, setLoad] = useState<GitLoad<RepoRef[]>>({ phase: "loading" });
+  useEffect(() => {
+    if (!online) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const trees = worktreesFrom(await session.listWorktrees());
+        if (alive) setLoad({ phase: "ready", data: trees });
+      } catch (error) {
+        if (!alive) return;
+        const failure = failureOf(error);
+        setLoad(isGitUnavailable(failure.code) ? { phase: "unavailable" } : { phase: "error", failure });
+      }
+    })();
+    return () => { alive = false; };
+  }, [online, version]);
+  return load;
+}
+
+/** Một lời gọi `git.*` thô (thiết bị tự đọc lại kết quả bằng `readGit*`). */
+export async function gitCall(method: GitMethod, path: string, params: Record<string, unknown> = {}): Promise<unknown> {
+  return session.rpc("tui", method, { ...params, path });
+}
+
+/**
+ * Đọc một lệnh git của repo `path`; đọc lại khi `version` hoặc tham số đổi.
+ * Đọc lại CÙNG truy vấn (poll, sau thao tác) giữ dữ liệu cũ đến khi có kết quả mới; đổi repo hay
+ * tham số (chọn file khác) thì hiện trạng thái tải — không bao giờ vẽ diff của file A dưới tên file B.
+ */
+export function useGitQuery<T>(path: string | null, method: GitMethod, params: Record<string, unknown>, read: (raw: unknown) => T, version: number): GitLoad<T> {
+  // Khoá truy vấn = chính tham số (JSON): đổi file/trang → khoá khác → effect chạy lại.
+  const query = JSON.stringify(params);
+  const shown = JSON.stringify([path, method, query]);
+  const [state, setState] = useState<{ query: string; load: GitLoad<T> }>({ query: shown, load: { phase: "loading" } });
+  const reader = useRef(read);
+  reader.current = read;
+  useEffect(() => {
+    if (path === null) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const raw = await gitCall(method, path, JSON.parse(query) as Record<string, unknown>);
+        if (alive) setState({ query: shown, load: { phase: "ready", data: reader.current(raw) } });
+      } catch (error) {
+        if (!alive) return;
+        const failure = failureOf(error);
+        setState({ query: shown, load: isGitUnavailable(failure.code) ? { phase: "unavailable" } : { phase: "error", failure } });
+      }
+    })();
+    return () => { alive = false; };
+  }, [path, method, query, shown, version]);
+  return state.query === shown ? state.load : { phase: "loading" };
+}
+
+/** Một thao tác ghi đang chạy (tên nút) để khoá các nút khác; `run` trả lời git hoặc ném GitFailure. */
+export function useGitAction(onDone: () => void): { busy: string | null; run: (label: string, task: () => Promise<unknown>) => Promise<unknown> } {
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = useCallback(async (label: string, task: () => Promise<unknown>): Promise<unknown> => {
+    setBusy(label);
+    try {
+      return await task();
+    } catch (error) {
+      throw failureOf(error);
+    } finally {
+      setBusy(null);
+      onDone();
+    }
+  }, [onDone]);
+  return { busy, run };
+}

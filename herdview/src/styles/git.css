@@ -1,0 +1,178 @@
+/*
+ * Màn Git (blueprint §13.9, đợt 6). Cây file/commit/nhánh là `tree-view` và diff là `code-block`
+ * của book; file này chỉ xếp chỗ cho chúng và vẽ phần herdview tự có (nút, form, danh sách nhỏ).
+ */
+.hv-git {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--aui-surface);
+}
+
+.hv-git__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-sm) var(--hv-space-md);
+  padding: var(--hv-space-sm) var(--hv-space-md);
+  border-bottom: 1px solid var(--aui-border);
+  background: var(--aui-surface);
+}
+
+.hv-git__repo { display: inline-flex; min-width: 0; max-width: 100%; }
+.hv-git__repo .hv-git-input { max-width: min(28rem, 100%); }
+.hv-git__branch {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--hv-space-xs);
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+}
+.hv-git__refresh { padding: 0 var(--hv-space-xs); }
+.hv-git__body { padding: var(--hv-space-md); min-width: 0; }
+
+/* Hai cột: danh sách hẹp bên trái, nội dung rộng bên phải; điện thoại xếp chồng. */
+.hv-git-split {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: var(--hv-space-md);
+  align-items: start;
+}
+.hv-git-side, .hv-git-main { display: flex; flex-direction: column; gap: var(--hv-space-sm); min-width: 0; }
+
+@media (max-width: 767px) {
+  .hv-git-split { grid-template-columns: minmax(0, 1fr); }
+  .hv-git__body { padding: var(--hv-space-sm); }
+}
+
+.hv-git-heading { margin: var(--hv-space-xs) 0 0; font-size: 0.875rem; font-weight: 600; }
+.hv-git-subheading { margin: 0; font-size: 0.8125rem; font-weight: 600; }
+.hv-git-note { margin: 0; font-size: 0.8125rem; color: var(--aui-muted); }
+.hv-git-problem { margin: 0; font-size: 0.8125rem; color: var(--aui-danger); }
+.hv-git-dir { color: var(--aui-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.hv-git-url { font-family: var(--aui-font-mono, ui-monospace, monospace); }
+.hv-git-count {
+  min-width: 1.25rem;
+  padding: 0 var(--hv-space-3xs);
+  border-radius: 999px;
+  background: var(--aui-subtle);
+  font-size: 0.6875rem;
+  text-align: center;
+}
+
+/* Mã trạng thái của file: màu theo nghĩa (thêm / sửa / xoá / xung đột / chưa theo dõi). */
+.hv-git-code {
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 3px;
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--aui-muted);
+  background: var(--aui-subtle);
+}
+.hv-git-code[data-code="A"], .hv-git-code[data-code="?"] { color: var(--aui-success, #15803d); }
+.hv-git-code[data-code="M"], .hv-git-code[data-code="R"], .hv-git-code[data-code="C"], .hv-git-code[data-code="T"] { color: var(--aui-warning, #b45309); }
+.hv-git-code[data-code="D"], .hv-git-code[data-code="U"] { color: var(--aui-danger); }
+.hv-git-current { color: var(--aui-primary); font-size: 0.625rem; }
+
+.hv-git-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-sm);
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-danger);
+  border-radius: var(--aui-radius);
+  font-size: 0.8125rem;
+}
+
+.hv-git-refs { display: flex; flex-wrap: wrap; gap: var(--hv-space-3xs); margin: 0; }
+.hv-git-ref {
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  color: var(--aui-muted);
+}
+
+.hv-git-list { display: flex; flex-direction: column; gap: var(--hv-space-3xs); margin: 0; padding: 0; list-style: none; }
+.hv-git-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-3xs) var(--hv-space-sm);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+}
+.hv-git-item[data-current] { border-color: var(--aui-primary); }
+.hv-git-item__main { display: inline-flex; align-items: center; gap: var(--hv-space-xs); flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: 0.8125rem; }
+.hv-git-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.hv-git-link:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+
+.hv-git-row { display: flex; flex-wrap: wrap; gap: var(--hv-space-xs); }
+.hv-git-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-xs);
+  padding-top: var(--hv-space-sm);
+  border-top: 1px solid var(--aui-border);
+}
+.hv-git-form > .hv-git-btn { align-self: flex-start; }
+.hv-git-label { font-size: 0.75rem; font-weight: 600; }
+.hv-git-check { display: inline-flex; align-items: center; gap: var(--hv-space-xs); font-size: 0.8125rem; }
+.hv-git-input {
+  min-height: 1.75rem;
+  padding: var(--hv-space-3xs) var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  min-width: 0;
+}
+textarea.hv-git-input { resize: vertical; font-family: var(--aui-font-mono, ui-monospace, monospace); }
+.hv-git-input:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+
+.hv-git-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hv-space-3xs);
+  min-height: 1.75rem;
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+.hv-git-btn:hover:not(:disabled) { background: var(--aui-subtle); border-color: var(--aui-border-strong); }
+.hv-git-btn:active:not(:disabled) { transform: translateY(1px); }
+.hv-git-btn:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.hv-git-btn:disabled { opacity: 0.5; cursor: default; }
+.hv-git-btn[aria-busy="true"] { cursor: progress; }
+.hv-git-btn--primary { border-color: transparent; background: var(--aui-primary); color: var(--aui-on-primary); }
+.hv-git-btn--primary:hover:not(:disabled) { background: var(--aui-primary); border-color: transparent; filter: brightness(1.08); }
+.hv-git-btn--danger { color: var(--aui-danger); }
+
+@media (pointer: coarse) {
+  .hv-git-btn, .hv-git-input { min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-git-btn { transition: none; }
+}
