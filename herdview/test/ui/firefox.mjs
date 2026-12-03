@@ -1,5 +1,6 @@
 // Firefox WebDriver BiDi over the existing ws dependency; no live browser profile is used.
 import { spawn } from "node:child_process";
+import { PRESETS } from "./presets.ts";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,8 +8,17 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 
-/** @param {{ pointer?: "coarse" | "fine" }} [options] */
-export async function firefox({ pointer } = {}) {
+export { PRESETS } from "./presets.ts";
+
+/**
+ * One headless Firefox on WebDriver BiDi. `preset` (see presets.ts) sets the pointer and the default
+ * page frame; `pointer` alone still works for a lane that iterates sizes.
+ * @param {{ pointer?: "coarse" | "fine", preset?: string }} [options]
+ */
+export async function firefox({ pointer, preset } = {}) {
+  const device = preset === undefined ? undefined : PRESETS[preset];
+  if (preset !== undefined && !device) throw new Error(`Unknown device preset "${preset}"; known: ${Object.keys(PRESETS).join(", ")}`);
+  pointer ??= device?.pointer;
   const profile = await mkdtemp(join(tmpdir(), "herdview-firefox-"));
   if (pointer) {
     // Firefox uses bit 1 for coarse, 2 for fine and 4 for hover. Set the test profile
@@ -96,9 +106,10 @@ export async function firefox({ pointer } = {}) {
         localStorage.setItem("herdview.pref.s8.tipsDone", "true");
       } catch {}
     };
-    const page = async (url, size = { width: 1440, height: 900 }, { firstRun = false } = {}) => {
+    /** Open a page; `size` and `dpr` default to the preset. */
+    const page = async (url, size = device?.viewport ?? { width: 1440, height: 900 }, { firstRun = false, dpr = device?.dpr ?? 1 } = {}) => {
       const { context } = await command("browsingContext.create", { type: "tab" });
-      const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: 1 });
+      const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: dpr });
       // The window of the latest navigation this harness started in the tab, for `err()` below.
       let navigated = [0, 0];
       const navigate = async (url) => {

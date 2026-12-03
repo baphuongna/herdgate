@@ -13,7 +13,10 @@
     "start": "npm run build && node server/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/*.test.ts\"",
-    "check": "tsc -p tsconfig.json && vite build && node --test \"test/*.test.ts\""
+    "check": "tsc -p tsconfig.json && vite build && node --test \"test/*.test.ts\"",
+    "verify": "node scripts/verify.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "verify-public": "node scripts/verify-public.mjs"
   },
   "dependencies": {
     "@types/ws": "^8.18.2",

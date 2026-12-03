@@ -1,18 +1,20 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { freemem } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
-import { beforePrompt, matchingSession, outcome, savedSession, sessionDir } from "./transcript.mjs";
-import { piSession, recordReturn, sameConversation } from "./return.mjs";
-import { readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
+import { beforePrompt, matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
+import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mjs";
+import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
 import { loadConfig, MODEL } from "./config.mjs";
-import { dueNow, groupDue } from "./lifecycle.mjs";
+import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./lifecycle.mjs";
+import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
+import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
@@ -92,13 +94,96 @@ function promptFor(role, brief, worktree) {
   return `${instructions[role]} ${scope} ${REPLY_CONTRACT} Answer in this session.\n\n${checkout}${brief}`;
 }
 
+// Files the parent attaches to a brief: read here, copied into the worker's
+// own checkout so a worker in another terminal, Space or worktree reads the
+// same bytes without a shared /tmp. Names only are recorded; the bytes live
+// with the checkout.
+const MAX_ATTACH_FILES = 8;
+const MAX_ATTACH_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACH_TOTAL = 12 * 1024 * 1024;
+function readAttachments(paths) {
+  if (!Array.isArray(paths) || !paths.length) return [];
+  if (paths.length > MAX_ATTACH_FILES) throw new Error(`At most ${MAX_ATTACH_FILES} files can be attached`);
+  const files = [];
+  let total = 0;
+  for (const path of paths) {
+    const name = basename(path);
+    if (!name || name === "." || name === ".." || /[\x00-\x1f\x7f]/.test(name)) throw new Error(`Cannot attach ${JSON.stringify(path)}: not a plain file name`);
+    if (files.some(file => file.name === name)) throw new Error(`Two attachments are named ${name}; attach one of them`);
+    let st;
+    try { st = statSync(path); } catch { throw new Error(`Cannot attach ${JSON.stringify(path)}: not readable on this machine`); }
+    if (!st.isFile()) throw new Error(`Cannot attach ${JSON.stringify(path)}: not a regular file`);
+    if (st.size > MAX_ATTACH_BYTES) throw new Error(`Cannot attach ${name}: larger than ${MAX_ATTACH_BYTES / 1024 / 1024} MiB`);
+    total += st.size;
+    if (total > MAX_ATTACH_TOTAL) throw new Error(`Attachments exceed ${MAX_ATTACH_TOTAL / 1024 / 1024} MiB together`);
+    files.push({ name, bytes: readFileSync(path) });
+  }
+  return files;
+}
+
+// The attached bytes go to `<checkout>/.agents/attach/<request-id>/`; the
+// brief then names them relative to the worker's cwd. Nothing is overwritten.
+function writeAttachments(cwd, id, files) {
+  if (!files.length) return "";
+  if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error("The worker's checkout is not a directory on this machine, so attached files cannot be copied to it; describe them in the brief instead");
+  const dir = join(cwd, ".agents", "attach", id);
+  mkdirSync(dir, { recursive: true });
+  const lines = [];
+  for (const { name, bytes } of files) {
+    writeFileSync(join(dir, name), bytes, { flag: "wx" });
+    lines.push(`- .agents/attach/${id}/${name} (${bytes.length} bytes)`);
+  }
+  return `\n\nAttached files (copied into this checkout; open them by these paths relative to your cwd):\n${lines.join("\n")}`;
+}
+
+// The successor's brief: the parent's words, then what it takes over. Paths
+// are local to this machine, like every report the parent reads.
+function takeoverBrief(brief, from) {
+  const lines = [
+    `You take over the work of worker ${from.name} (${from.id}), whose own Pi conversation grew too large to continue in. Do not start its work from scratch.`,
+    `- Its original brief: ${from.brief ? `\n${from.brief}\n` : "not in the record; read the first user message of its transcript."}`,
+    `- Its conversation (read-only; large: read the last entries and any compaction summary, not the whole file): ${from.transcript ?? "no transcript was saved"}`,
+    `- Its report of what it did: ${from.report ?? "none was written"}`,
+    `- Its checkout: ${from.branch ? `branch ${from.branch}` : "the parent's checkout"}${from.patch || from.untracked ? `; uncommitted work it left: ${[from.patch ? `patch ${from.patch}` : "", from.untracked ? `untracked ${from.untracked}` : ""].filter(Boolean).join(", ")}` : "; no uncommitted work saved"}`,
+    "State what you take over and what is still open, then continue within your own scope and acceptance criteria.",
+  ];
+  return `${brief}\n\n${lines.join("\n")}`;
+}
+
 const sequence = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 // `null`: nothing conclusive on disk yet. `transient`: the read raced an append.
 const inconclusive = result => !result || result.transient === true;
-const needsOutcome = request => request.delivery
+// A request whose provider error scheduled a retry is settled as far as
+// delivery is concerned: its result waits for the chain, not for the parent.
+const needsOutcome = request => request.retry?.phase === "scheduled" ? false : request.delivery
   ? request.delivery.phase === "pending" && !request.delivery.result
   : Boolean(request.reportPath && !request.result);
 const unsettled = request => FINAL_REQUEST.has(request?.phase) && needsOutcome(request) && Number.isFinite(request.awaitingSince);
+
+// The retry a policy schedules for a request a classified provider error
+// ended. Kept on that request; the sweeps execute it once due. Only a
+// provider error with a class is ever retried: an unverified, interrupted or
+// answer-sized outcome has nothing a retry could honestly repeat. The result
+// stays out of delivery, so the parent hears once, when the chain ends.
+export function scheduleRetry(request, result, now = Date.now()) {
+  const error = result?.error;
+  if (result?.kind !== "provider_error" || !error?.class) return null;
+  const chain = request.retry?.phase === "attempt" ? request.retry : { n: 0, of: request.id, counts: {} };
+  const rule = ruleFor(request.policy, error.class);
+  const fired = chain.counts[error.class] ?? 0;
+  const next = nextAttempt(rule, fired, error, now);
+  if (!next) return null;
+  const { count: limit, model, thinking } = rule;
+  return { phase: "scheduled", kind: next.kind, class: error.class, n: chain.n + 1, of: chain.of, dueAt: next.dueAt, waitMs: next.waitMs,
+    forReset: next.forReset, ...(limit ? { limit } : {}), ...(model ? { model, thinking } : {}),
+    counts: { ...chain.counts, [error.class]: fired + 1 }, policy: request.policy };
+}
+
+function recordFinish(request, result, seq) {
+  const scheduled = scheduleRetry(request, result);
+  const recorded = recordReturn(request, result, seq, { hold: Boolean(scheduled) });
+  return scheduled ? { ...recorded, retry: scheduled } : recorded;
+}
 
 function observeRequest(worker, status, agent, state, now = Date.now()) {
   const { request } = worker;
@@ -106,16 +191,17 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
   const pending = PENDING.has(request.phase);
   const final = FINAL_REQUEST.has(request.phase);
   const awaiting = needsOutcome(request);
+  const finish = (next, result, seq = null) => recordFinish(next, result, seq);
   if (!pending && !awaiting) return request;
   // One empty or torn read at the completion signal must not decide the
   // outcome: only a structural mismatch or a quiet grace window ends a request
   // as unverified. A reply that becomes readable inside the window is delivered.
   const settle = (next, result, fallback = { kind: "unverified_reply" }) => {
     if (!awaiting) return next;
-    if (result && !inconclusive(result)) return recordReturn(next, result);
+    if (result && !inconclusive(result)) return finish(next, result);
     const since = next.awaitingSince ?? now;
     next = { ...next, awaitingSince: since };
-    return since + SETTLE_GRACE_MS <= now ? recordReturn(next, fallback) : next;
+    return since + SETTLE_GRACE_MS <= now ? finish(next, fallback) : next;
   };
   if (!agent) {
     if (!LOST.has(status)) return request;
@@ -125,7 +211,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
     const progress = request.reportPath ? {} : undefined;
     const result = awaiting && (final || STOPPED.has(status) || (progress && status === "different_agent"))
       ? outcome(state, worker.id, request.proof, progress) : null;
-    if (result && result.kind !== "unverified_reply") return recordReturn(final ? request : { ...request, phase: "response_observed", at: now }, result);
+    if (result && result.kind !== "unverified_reply") return finish(final ? request : { ...request, phase: "response_observed", at: now }, result);
     let next = pending ? { ...request, phase: "unverified", at: now, reason: `agent_${status}` } : request;
     if (progress?.promptRecorded) next = { ...next, progress };
     // A worker that is gone cannot append anything more, but its last write
@@ -141,7 +227,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
     // reports completion; an unreadable one waits for that signal.
     if (result && result.kind !== "unverified_reply") {
       const phase = final ? request.phase : completed ? "settled" : "response_observed";
-      return recordReturn(phase === request.phase ? request : { ...request, phase, at: now }, result, seq);
+      return finish(phase === request.phase ? request : { ...request, phase, at: now }, result, seq);
     }
     if (completed || final) {
       const phase = final ? request.phase : "settled";
@@ -155,11 +241,40 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
 
 // `delivery.waiting` explains a verified result that cannot currently reach its
 // Pi conversation. An `uncertain` delivery keeps its bounded reply readable.
-function publicWorker(worker, { parentSession, live = true, autoRetire } = {}) {
-  if (!worker.request) return worker;
-  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, ...fields } = worker.request;
-  const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}) };
-  if (!delivery) return { ...worker, request };
+const DECISIONS = ["accept", "reject", "need evidence", "defer"];
+// `accept — the fix is scoped as asked`; the note is the parent's own words.
+export function parseVerdict(text) {
+  const value = typeof text === "string" ? text.replace(/\r\n/g, "\n").trim() : "";
+  if (!value || value.length > 2_000 || /[\x00-\x08\x0B-\x1F\x7F]/.test(value)) throw new Error("Verdict must be nonempty text (max 2000 characters, no terminal control characters)");
+  const match = value.match(/^(accept|reject|need evidence|defer)\s*[—–\-:,.]?\s*([\s\S]*)$/i);
+  if (!match) throw new Error(`Start the verdict with ${DECISIONS.join(", ")}`);
+  return { decision: match[1].toLowerCase(), note: match[2].trim() };
+}
+
+// `--since`: an ISO time or date, a clock time today, or a span back from now.
+export function parseTime(text) {
+  const value = String(text ?? "").trim();
+  const now = Date.now();
+  const span = value.match(/^(\d+)\s*(s|secs?|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?)$/i);
+  if (span) return now - Number(span[1]) * ({ s: 1_000, sec: 1_000, secs: 1_000, second: 1_000, seconds: 1_000, m: 60_000, min: 60_000, minute: 60_000, minutes: 60_000, h: 3_600_000, hour: 3_600_000, hours: 3_600_000, d: 86_400_000, day: 86_400_000, days: 86_400_000, w: 604_800_000, week: 604_800_000, weeks: 604_800_000 })[span[2].toLowerCase()];
+  const clock = value.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (clock) { const d = new Date(); d.setHours(Number(clock[1]), Number(clock[2]), 0, 0); return d.getTime(); }
+  const ms = Date.parse(value);
+  if (Number.isFinite(ms)) return ms;
+  throw new Error("Give --since as an ISO time (2026-12-02T05:00:00Z), a date, a clock time (13:30) or a span back from now (90m, 6h, 2d, 30s)");
+}
+
+function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel } = {}) {
+  const { hold, ...rest } = worker;
+  const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null };
+  if (!worker.request) return shown;
+  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, ...fields } = worker.request;
+  const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
+    // A provider error is shown by its class, never by the provider's text; the
+    // model the answer ran on is a fact of the request, not of the profile.
+    ...(result?.error ? { error: result.error } : {}), ...(result?.model ? { model: result.model } : {}),
+    ...(result?.reason && !fields.reason ? { reason: result.reason } : {}) };
+  if (!delivery) return { ...shown, request };
   const queued = delivery.phase === "pending" && delivery.result;
   // No identified Pi in the parent terminal (or no terminal) is `parent_gone`;
   // a live Pi with another conversation is `parent_session`.
@@ -167,29 +282,68 @@ function publicWorker(worker, { parentSession, live = true, autoRetire } = {}) {
     : !parentSession ? "parent_gone" : sameConversation(delivery.session, parentSession) ? null : "parent_session";
   const kept = delivery.phase === "uncertain" && delivery.result?.reply
     ? { reply: delivery.result.reply, truncated: Boolean(delivery.result.truncated) } : {};
-  return { ...worker, request: { ...request, delivery: { phase: delivery.phase, outcome: delivery.outcome, ...(waiting ? { waiting } : {}), ...kept } } };
+  return { ...shown, request: { ...request, delivery: { phase: delivery.phase, outcome: delivery.outcome, ...(waiting ? { waiting } : {}), ...kept } } };
+}
+
+// A bounded log of what the parent did to a worker through this CLI, so
+// `history` can tell a change made by the parent from one made in the pane.
+const LOG_MAX = 60;
+// What a verification run leaves behind: the report's hash, the tree it measured
+// and where it is. A run that wrote no report (or no hash) is a run, not evidence.
+function readEvidence(out) {
+  const file = join(out, "report.json"), hashFile = join(out, "report.hash");
+  if (!existsSync(file) || !existsSync(hashFile)) return null;
+  try {
+    const report = JSON.parse(readFileSync(file, "utf8"));
+    const reportHash = readFileSync(hashFile, "utf8").trim();
+    if (!/^sha256:[0-9a-f]{64}$/.test(reportHash) || !report || typeof report !== "object") return null;
+    return { head: typeof report.head === "string" ? report.head : null, dirty: report.dirty === true, reportHash, path: file,
+      exit: Number.isInteger(report.exit) ? report.exit : null, ...(report.summary && typeof report.summary === "object" ? { summary: report.summary } : {}) };
+  } catch { return null; }
+}
+
+function noted(worker, entry) {
+  const log = [...(worker.log ?? []), entry];
+  return log.length > LOG_MAX ? log.slice(log.length - LOG_MAX) : log;
 }
 
 // A linked checkout outlives its pane only while it still holds uncommitted
 // work or another pane of its workflow: closing the last worker in the Space
-// also removes the checkout (the branch and its commits stay). `force` is the
+// also removes the checkout (the branch and its commits stay). Before a clean
+// checkout goes, its ignored build directories move into the branch's cache;
+// before a dirty one goes, or is left for the parent to look at, its
+// uncommitted work is saved as a patch beside the reports. `force` is the
 // parent's explicit decision, never the default.
-async function removeWorktree(worktree, { force = false } = {}) {
-  const { state: _state, reason: _reason, ignored: _ignored, ...base } = worktree;
+async function removeWorktree(worktree, { force = false, state, workerId } = {}) {
+  const { state: _state, reason: _reason, ignored: _ignored, cached: _cached, cache: _cache, ...base } = worktree;
   if (!existsSync(worktree.path)) return { ...base, state: "removed" };
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   Object.assign(env, { GIT_OPTIONAL_LOCKS: "0" });
   const git = args => exec("git", ["-C", worktree.path, ...args], { cwd: dirname(worktree.path), env, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   try {
-    // Git deletes ignored files with a "clean" checkout; the record names what
-    // went (node_modules, dist, a copied .env), so the parent can say so.
+    let status = null;
+    try { status = await statusOf(worktree.path); } catch { /* unknown: git decides below */ }
+    if (status?.dirty && state && workerId) {
+      const saved = await savePatch(state, workerId, worktree.path);
+      if (saved.patch) base.patch = saved.patch;
+      if (saved.untracked) base.untracked = saved.untracked;
+      if (saved.error) base.savedError = saved.error;
+    }
+    if (status?.dirty && !force) return { ...base, state: "kept", reason: "dirty" };
+    let cached;
+    if (status && !status.dirty && state && worktree.repoKey) {
+      cached = stashIgnored(worktree.path, cacheDir(state, worktree.repoKey, worktree.branch), status.ignored);
+    }
+    // Git deletes the other ignored files with a "clean" checkout (a copied
+    // .env, a lock file); the record names what went.
     let ignored;
     try {
       ignored = (await git(["status", "--short", "--ignored", "--", "."])).stdout.split("\n")
         .filter(line => line.startsWith("!! ")).map(line => line.slice(3).replace(/\/$/, "")).slice(0, 20);
     } catch { ignored = undefined; }
     await git(["worktree", "remove", ...(force ? ["--force"] : []), "--", worktree.path]);
-    return { ...base, state: "removed", ...(ignored?.length ? { ignored } : {}) };
+    return { ...base, state: "removed", ...(ignored?.length ? { ignored } : {}),
+      ...(cached?.length ? { cached, cache: cacheDir(state, worktree.repoKey, worktree.branch) } : {}) };
   } catch (error) {
     const text = `${error.stderr ?? ""}${error.stdout ?? ""}`;
     if (!force && /modified or untracked files/.test(text)) return { ...base, state: "kept", reason: "dirty" };
@@ -232,12 +386,16 @@ function observe(worker, snapshot, state) {
   else if (pane && !["starting", "launch_failed", "launch_uncertain"].includes(status)) status = "exited";
   else if (!pane && worker.terminalId && status !== "closed" && worker.cleanup !== "closed_empty_pane") status = "gone";
   const parentSession = parentSessionOf(snapshot, worker.parent);
+  const request = observeRequest(worker, status, agent, state);
+  // `hold … next-result` ends with the result it waited for; the quiet period then counts from it.
+  const released = worker.hold?.mode === "next-result" && Boolean(request?.result) && !worker.request?.result;
   const next = {
     ...worker, status,
     ...(pane ? { paneId: pane.pane_id, tabId: pane.tab_id, workspaceId: pane.workspace_id } : {}),
     ...(pane && pane.terminal_id !== worker.terminalId ? { terminalId: pane.terminal_id } : {}),
     ...(status !== worker.status || !worker.statusSince ? { statusSince: Date.now() } : {}),
-    request: observeRequest(worker, status, agent, state),
+    ...(released ? { hold: undefined, log: noted(worker, { at: Date.now(), kind: "unhold", reason: "result" }) } : {}),
+    request,
   };
   return { worker: next, pane, agent, parentSession };
 }
@@ -270,7 +428,7 @@ function ready(agent) {
 }
 
 class PlacementError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
 }
 
 function diagnostic(error) {
@@ -307,6 +465,20 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   const dbRows = () => store.rows().sort((a, b) => b.worker.createdAt - a.worker.createdAt || a.worker.role.localeCompare(b.worker.role));
   let settings;
   const config = () => (settings ??= loadConfig(dirs.config));
+  // The pane an operation places from and guards: the CLI caller's own, or the
+  // recorded parent of a worker while a sweep continues it. Restored after.
+  let placing = () => selection;
+  const placedFrom = (view, fn) => {
+    const previous = placing;
+    if (view) placing = () => view;
+    return Promise.resolve().then(fn).finally(() => { placing = previous; });
+  };
+  // The policy of a new request: the one the parent gave, else the machine's
+  // default. Parsed before anything is observed or opened; `none` for none.
+  const policyOf = options => {
+    try { return parsePolicy(options.onError ?? config().defaultPolicy ?? "none"); }
+    catch (error) { throw new Error(options.onError === undefined ? `agents.json policies.default: ${error.message}` : error.message); }
+  };
   // A worker belongs to its parent terminal, or to the Pi conversation that
   // delegated to it: the same conversation resumed in a new terminal keeps
   // control of the workers it started.
@@ -337,7 +509,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
     const workers = observed.map(({ worker, parentSession }) => {
       const warning = attention(worker, Date.now(), { parentGone: !terminals.has(worker.parent?.terminalId) });
-      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs) }), ...(warning ? { attention: warning } : {}) };
+      const sessionModel = readSessionModel(dirs.state, worker.id, { log: worker.log });
+      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel }), ...(warning ? { attention: warning } : {}) };
     });
     return { online: true, workers };
   }
@@ -374,27 +547,50 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
   }
 
-  async function dispatch(worker, save, agent, text, replace = false, parentSession) {
-    if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
-    if (worker.request && (PENDING.has(worker.request.phase) || worker.request.phase === "unverified") && !replace) {
-      throw new Error("Previous submission is not settled; inspect the pane before using send-new for a new prompt");
+  // The rule for any new request, checked before a pane is reopened for it
+  // and again at dispatch: the previous submission must be settled, and a
+  // result still queued for its parent may only be superseded explicitly.
+  function newRequestBlocked(worker, replace, parentSession) {
+    const request = worker.request;
+    if (request && (PENDING.has(request.phase) || request.phase === "unverified") && !replace) {
+      return "Previous submission is not settled; inspect the pane before using send-new for a new prompt";
     }
-    const delivery = worker.request?.delivery;
-    const inspectedUncertain = replace && worker.request?.phase === "unverified" && !delivery?.result;
+    // A result held for a retry the policy scheduled is not queued for the
+    // parent: the retry, or the parent's own next brief, may follow at once.
+    if (request?.retry?.phase === "scheduled") return null;
+    const delivery = request?.delivery;
+    const inspectedUncertain = replace && request?.phase === "unverified" && !delivery?.result;
     if (delivery?.phase === "sending" || (delivery?.phase === "pending" && !inspectedUncertain)) {
       // A queued result can only enter the Pi conversation that requested it.
       // When Herdr no longer shows that conversation in the parent terminal,
       // no wait or read can deliver it; only an explicit replacement supersedes it.
       const orphaned = delivery.phase === "pending" && delivery.result
         && !(parentSession && sameConversation(delivery.session, parentSession));
-      if (delivery.phase === "sending" || !orphaned) throw new Error("Previous result is still queued for its parent session; no new prompt was sent");
-      if (!replace) throw new Error("Previous result is queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent. Read the worker, then use send --replace (dashboard: send-new) for a new request");
+      if (delivery.phase === "sending" || !orphaned) return "Previous result is still queued for its parent session; no new prompt was sent";
+      if (!replace) return "Previous result is queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent. Read the worker, then use send --replace (dashboard: send-new) for a new request";
     }
+    return null;
+  }
+
+  // One new request on a live, ready worker. `session` is the conversation the
+  // result goes back to (the caller's, or the one a retry chain started with);
+  // `retry` marks the request as the n-th attempt of an earlier one, carrying
+  // the chain's counts so a rule fires no more often than the policy allows.
+  async function dispatch(worker, save, agent, text, { replace = false, parentSession, session = selection.session, policy = null, retry = null, brief, attachments = [] } = {}) {
+    if (!ready(agent)) throw new Error("Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first");
+    const blocked = newRequestBlocked(worker, replace, parentSession);
+    if (blocked) throw new Error(blocked);
     const id = randomUUID();
+    // Attached files are copied before the prompt leaves, and named in it, so
+    // the proof recorded below is the text the worker actually received.
+    if (attachments.length) text += writeAttachments(worker.cwd, id, attachments);
     const at = Date.now();
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
-      reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text),
-      ...(selection.session ? { delivery: { session: selection.session, phase: "pending" } } : {}) };
+      reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
+      ...(worker.evidence ? { evidence: worker.evidence } : {}),
+      ...(attachments.length ? { attachments: attachments.map(({ name, bytes }) => ({ name, bytes: bytes.length })) } : {}),
+      ...(policy ? { policy } : {}), ...(retry ? { retry: { ...retry, phase: "attempt" } } : {}),
+      ...(session ? { delivery: { session, phase: "pending" } } : {}) };
     try {
       if (worker.request?.reportPath) {
         checkpointProgress(worker);
@@ -490,10 +686,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { id, root, fresh: "space" };
   }
 
-  async function openWorktree(origin, { branch, base, restoreWorktree, label }) {
+  async function openWorktree(origin, { branch, base, restoreWorktree, label, setup }) {
     const commit = restoreWorktree ? restoreWorktree.commit : await gitCommit(origin.cwd, base);
+    const reAdded = Boolean(restoreWorktree && !existsSync(restoreWorktree.path));
     const snapshot = await herdr.snapshot();
-    parentPane(snapshot, selection);
+    parentPane(snapshot, placing());
     const args = restoreWorktree
       ? ["open", "--cwd", origin.cwd, "--path", restoreWorktree.path]
       : ["create", "--cwd", origin.cwd, "--branch", branch, "--base", commit];
@@ -516,9 +713,35 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       throw new PlacementError("worktree_identity_changed", "Herdr did not confirm the requested linked checkout and branch; no prompt sent");
     }
     const view = { checkout: path, worktree: { path, branch: worktree.branch, base: restoreWorktree?.base ?? base, commit, repoKey: provenance.repo_key, repoCwd: origin.cwd } };
+    // A checkout of this branch gets back what was saved for it: the ignored
+    // directories cached when a clean one went, the uncommitted work the parent
+    // removed on its word, and the setup it already asked for. Nothing is
+    // committed and nothing already in the checkout is replaced.
+    const record = view.worktree;
+    const cache = cacheDir(dirs.state, provenance.repo_key, worktree.branch);
+    const linked = linkCached(path, cache);
+    if (linked.length) record.linked = linked;
+    if (restoreWorktree?.cache) record.cache = restoreWorktree.cache;
+    if (reAdded && (restoreWorktree.patch || restoreWorktree.untracked)) {
+      const restored = await applyPatch(path, restoreWorktree);
+      record.restored = restored;
+      record.patch = restoreWorktree.patch ?? null;
+      record.untracked = restoreWorktree.untracked ?? null;
+    }
+    const setupCommand = restoreWorktree?.setupCommand ?? setup;
+    if (setupCommand) record.setupCommand = setupCommand;
+    if (restoreWorktree?.setup) record.setup = restoreWorktree.setup;
+    if (setupCommand && !linked.length && (reAdded || !restoreWorktree)) {
+      const result = await runSetup(path, setupCommand);
+      record.setup = result;
+      if (result.exitCode !== 0) {
+        throw new PlacementError("worktree_setup_failed", `The setup command ${result.timedOut ? "timed out" : `exited with ${result.exitCode}`} in the new checkout; no prompt sent`,
+          { setup: { command: setupCommand, ...result } });
+      }
+    }
     if (restoreWorktree && already_open) {
       const latest = await herdr.snapshot();
-      parentPane(latest, selection);
+      parentPane(latest, placing());
       return { ...view, ...await newTab(latest, id, path, label) };
     }
     if (snapshot.workspaces.some(w => w.workspace_id === id) || !freshRoot(snapshot, id, tab, root)) {
@@ -559,7 +782,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const fresh = planFreshTab(local.area, count);
     if (!fresh) throw noRoom();
     const latest = await herdr.snapshot();
-    parentPane(latest, selection);
+    parentPane(latest, placing());
     const opened = await newTab(latest, origin.id, origin.cwd, `Agents ${origin.pane} ${labelId.slice(0, 6)}`);
     const view = { ...opened, tab: opened.root.tab_id, pane: opened.root.pane_id };
     try { return await store.placeInTab(view.tab, () => run(view, fresh)); }
@@ -600,7 +823,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer }) {
+  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup, attachments = [] }) {
     worker.status = "starting";
     for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -611,10 +834,10 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         // Record the attempt before creating anything; an ambiguous response
         // never triggers a fallback or a second launch elsewhere.
         const snapshot = await herdr.snapshot();
-        parentPane(snapshot, selection);
+        parentPane(snapshot, placing());
         stage = restoreWorktree ? "worktree_open" : branch ? "worktree_create" : "space_create";
         const opened = branch || restoreWorktree
-          ? await openWorktree(origin, { branch, base, restoreWorktree, label: view.label })
+          ? await openWorktree(origin, { branch, base, restoreWorktree, label: view.label, setup })
           : await openSpace(snapshot, origin, view.label);
         Object.assign(view, opened, { tab: opened.root.tab_id, pane: opened.root.pane_id });
       }
@@ -625,7 +848,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       stage = "layout_validate";
       const layout = await layoutFor(view);
       let snapshot = await herdr.snapshot();
-      parentPane(snapshot, selection);
+      parentPane(snapshot, placing());
       const rect = (panes, id) => panes.find(p => p.pane_id === id)?.rect;
       let pane = root;
       let anchor;
@@ -664,7 +887,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (view.worktree) {
         stage = "worktree_binding";
         if (!root) snapshot = await herdr.snapshot();
-        parentPane(snapshot, selection);
+        parentPane(snapshot, placing());
         const actual = snapshot.panes.find(p => p.terminal_id === pane.terminal_id && p.pane_id === pane.pane_id);
         const provenance = snapshot.workspaces.find(w => w.workspace_id === view.id)?.worktree;
         if (!emptyPane(snapshot, pane) || realDir(actual?.foreground_cwd ?? actual?.cwd) !== cwd
@@ -692,7 +915,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       worker.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
       save(worker);
       stage = "prompt";
-      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), true, parentSessionOf(snapshot, worker.parent));
+      // `resume` opens a new turn by decision; a `send` that reopened the worker keeps its own rule.
+      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief, attachments });
       return true;
     } catch (error) {
       const code = error instanceof HerdrError ? error.apiCode : null;
@@ -707,6 +931,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         const fresh = ownPane === view.root ? view.fresh : false;
         worker.cleanup = (canClose && await cleanupEmptyPane(ownPane, { fresh })) || "pane_retained";
       }
+      if (error.setup) worker.setupFailure = error.setup;
       save(worker);
       return false;
     }
@@ -750,14 +975,22 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if ((options.branch && !BRANCH.test(options.branch)) || (options.base && (!options.branch || !BRANCH.test(options.base)))) {
       throw new Error("Use --worktree <branch> [--base <ref>] with safe Git names (default base HEAD)");
     }
+    if (options.setup !== undefined && (typeof options.setup !== "string" || !options.setup.trim() || options.setup.length > 1_000 || /[\x00-\x08\x0B-\x1F\x7F]/.test(options.setup))) {
+      throw new Error("Give --setup as one shell command (max 1000 characters) to prepare the checkout once before the worker starts");
+    }
+    if (options.setup && !options.branch) throw new Error("--setup prepares a --worktree checkout; give --worktree <branch> too");
+    if (options.from !== undefined && (mode !== "handoff" || typeof options.from !== "string" || !/^[0-9a-f]{4}[0-9a-f-]{0,32}$/.test(options.from))) {
+      throw new Error("Use handoff --from <worker-id> to start a fresh worker on a closed worker's work");
+    }
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
     const cfg = config();
+    const policy = policyOf(options);
     // Serialize capacity by terminal even if this parent changes tabs.
-    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options));
+    return store.placeForParent(selection.terminal, () => startWorkflow(mode, brief, cfg, options, policy, options.setup?.trim()));
   }
 
-  async function startWorkflow(mode, brief, cfg, options) {
+  async function startWorkflow(mode, brief, cfg, options, policy, setup) {
     // A worker's reply is evidence for its parent, not a reason to spend more:
     // the parent, or the person, decides on the next workflow.
     if (dbRows().some(({ worker }) => worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
@@ -767,15 +1000,27 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     checkHost(snapshot, cfg.maxWorkerPanes, workflows[mode].length);
     const target = workspace(snapshot, selection, options.cwd);
     checkCapacity(snapshot, target.terminal, workflows[mode].length);
+    // A takeover reads the closed worker's record and files only; its pane,
+    // checkout and conversation must be free, and its result already handled.
+    const from = options.from ? takeoverFrom(resolve(options.from).worker, snapshot) : null;
+    const branch = options.branch ?? from?.branch;
+    if (from?.branch && options.branch && options.branch !== from.branch) {
+      throw new Error(`The worker you take over worked on branch ${from.branch}; give that branch, or none to reuse it`);
+    }
     const workflowId = randomUUID();
     const workers = workflows[mode].map(role => {
       const id = randomUUID();
       return { id, workflowId, mode, role, name: `hg-${role}-${id.slice(0, 8)}`, cwd: target.cwd, createdAt: Date.now(),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(options.branch ? { branch: options.branch } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null };
+        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null, log: [] };
     });
     const run = async (view, plan) => {
       store.add(workers);
+      const successor = workers[0].id;
+      if (from) {
+        // The predecessor's record names its successor; nothing of it is moved or deleted.
+        await store.control(from.id, (worker, save) => save({ ...worker, handedOff: { to: successor, at: Date.now() }, log: noted(worker, { at: Date.now(), kind: "handoff", to: successor }) }));
+      }
       // Choose one tab for the entire group; never fall back after any prompt.
       const started = [];
       for (const [index, { id }] of workers.entries()) {
@@ -783,11 +1028,30 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         if (placement.target.created !== undefined) placement = { ...placement, target: { workerId: workers[placement.target.created].id } };
         const next = plan[index + 1];
         const peer = next?.target.created === index ? next : undefined;
-        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief, branch: options.branch, base: options.base ?? "HEAD", view, placement, peer })));
+        // A takeover reopens the predecessor's checkout where it was (its cached
+        // dependencies and saved work come back with it) instead of adding a second one.
+        started.push(await store.control(id, (worker, save) => launch(worker, save, target, { brief: from ? takeoverBrief(brief, from) : brief, branch: from?.worktree ? undefined : branch, base: options.base ?? "HEAD", restoreWorktree: from?.worktree ?? undefined, view, placement, peer, policy, setup: setup && index === 0 ? setup : undefined })));
       }
       return { ok: started.every(Boolean), workflowId, ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
-    return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(options.branch || options.space) });
+    return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(branch || options.space) });
+  }
+
+  // What a successor needs from a closed worker to continue its work without
+  // rereading a conversation that grew too large: the original brief if the
+  // record still has it, the transcript and report paths, and the checkout.
+  function takeoverFrom(prior, snapshot) {
+    if (!STOPPED.has(prior.status) || snapshot.panes.some(p => p.terminal_id === prior.terminalId)) {
+      throw new Error(`Close ${prior.id.slice(0, 8)} first: its pane, checkout and conversation must be free before another worker takes over its work`);
+    }
+    if (prior.request && !prior.request.retirement) throw new Error(`Retire ${prior.id.slice(0, 8)}'s result first (retire <id>): a takeover does not carry an unhandled result`);
+    let transcript;
+    try { transcript = savedSession(dirs.state, prior.id); } catch { transcript = null; }
+    const requestId = prior.request?.id ?? prior.lastRequestId ?? null;
+    const report = requestId ? reportFile(dirs.state, prior.id, requestId) : null;
+    return { id: prior.id, name: prior.name, cwd: prior.cwd, branch: prior.worktree?.branch ?? prior.branch ?? null, worktree: prior.worktree ?? null,
+      brief: prior.request?.brief ?? null, transcript, report: report && existsSync(report) ? report : null,
+      patch: prior.worktree?.patch ?? null, untracked: prior.worktree?.untracked ?? null };
   }
 
   // Verified close of one accepted request. `refuse(reason, final, worker)`
@@ -831,7 +1095,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     catch (error) { return { ok: false, changed: false, worker: finish("uncertain", { errorStage: "retire", error: diagnostic(error) }) }; }
     // A shared checkout (worktree Committee) goes with its last pane only.
     const worktree = current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)
-      ? await removeWorktree(current.worktree) : undefined;
+      ? await removeWorktree(current.worktree, { state: dirs.state, workerId: current.id }) : undefined;
     return { ok: true, changed: true, worker: finish("closed", { status: "closed", ...(worktree ? { worktree } : {}) }) };
   }
 
@@ -849,6 +1113,16 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (!request.reportPath || !RETIRABLE.has(result?.status) || !Number.isSafeInteger(request.settledSeq)) {
       throw new Error("No verified completion eligible for retire; inspect the report and use explicit dashboard close if appropriate");
     }
+    // The pane is already gone (closed by the parent, or lost): nothing is left
+    // to protect, so an accepted result is retired on the parent's word alone.
+    const seen = await herdr.snapshot();
+    if (scope) parentPane(seen, selection);
+    if (!seen.panes.some(p => p.terminal_id === worker.terminalId)) {
+      const { worker: current, parentSession: live } = observe(worker, seen, dirs.state);
+      const value = { ...current, request: { ...current.request, retirement: { phase: "closed", by: "parent", reason: "pane_gone", at: Date.now() } } };
+      save(value, { requireReport: true });
+      return { ok: true, changed: false, worker: publicWorker(value, { parentSession: live }) };
+    }
     // A deliberate release by the parent, never a reply to lifecycle state.
     const refuse = reason => {
       throw new Error(["parent_gone", "parent_session"].includes(reason) ? "Retire needs the original parent Pi conversation; no pane closed"
@@ -865,6 +1139,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // keeps the pane: `skipped` is rechecked after a backoff, `stopped` is left
   // to a person. It is requested by the Pi inbox and every lifecycle pass.
   async function autoRetire(worker, save, { orphaned = false } = {}) {
+    const stale = holdState(worker);
+    if (stale?.expired) {
+      worker = { ...worker, hold: undefined, log: noted(worker, { at: Date.now(), kind: "unhold", reason: "expired" }) };
+      save(worker);
+    }
     const info = groupDue(worker, dbRows().map(row => row.worker), config().autoRetireMs, Date.now(), { orphaned });
     if (!dueNow(info, worker)) return { ok: false, changed: false };
     const hold = (reason, final, current = worker) => {
@@ -900,9 +1179,144 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
   }
 
+  // Verified close of the worker's own pane, as observed now. Without `forced`
+  // only an idle Pi in its recorded terminal, or the idle shell the plugin
+  // created, is closed; the record notes the intent before Herdr is asked.
+  async function closePane(current, save, { pane, agent, forced = false, note = {} }) {
+    if (current.status === "different_agent") throw new Error("Owned agent is not live in its recorded terminal; another agent runs there. Close it from Herdr directly");
+    const reason = agent ? "The worker is busy" : "The pane no longer runs the verified worker Pi";
+    if (!forced && !(agent && ready(agent))) throw new Error(`${reason}; use close <id> yes to confirm (--yes ends it anyway)`);
+    if (!agent) {
+      // A leftover pane is closed only while it is still the idle shell the
+      // plugin created, never a terminal somebody is typing in.
+      const { process_info: info } = await herdr.json(["pane", "process-info", "--pane", pane.pane_id]);
+      const pid = info?.shell_pid;
+      if (info?.pane_id !== pane.pane_id || !Number.isInteger(pid) || pid <= 0 || info.foreground_process_group_id !== pid
+        || info.foreground_processes?.length !== 1 || info.foreground_processes[0].pid !== pid) {
+        throw new Error("The pane is in use by another process; close it from Herdr directly");
+      }
+    }
+    checkpointProgress(current);
+    current.log = noted(current, { at: Date.now(), kind: "close", ...(forced ? { forced: true } : {}), ...note });
+    save(current);
+    await herdr.json(["pane", "close", pane.pane_id]);
+    current.status = "closed";
+    current.request = observeRequest(current, "closed", null, dirs.state);
+    // The checkout goes with the last pane of its Space: a clean one (its ignored
+    // directories cached), or a dirty one on the parent's explicit --yes, its
+    // uncommitted work saved as a patch first.
+    if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
+      current.worktree = await removeWorktree(current.worktree, { force: forced, state: dirs.state, workerId: current.id });
+    }
+    save(current);
+    return current;
+  }
+
+  // The live pane that carries a worker's parent terminal, as a selection a
+  // sweep can place from when no CLI call is the caller.
+  function parentView(snapshot, parent) {
+    if (!parent) return null;
+    const pane = snapshot.panes.find(p => p.terminal_id === parent.terminalId && p.workspace_id === parent.workspaceId)
+      || snapshot.panes.find(p => p.pane_id === parent.paneId && p.workspace_id === parent.workspaceId);
+    return pane ? { pane: pane.pane_id, workspace: pane.workspace_id, terminal: pane.terminal_id, tab: pane.tab_id } : null;
+  }
+
+  const attemptOf = scheduled => {
+    const { phase: _phase, dueAt: _dueAt, waitMs: _waitMs, forReset: _reset, checkedAt: _checked, skipped: _skipped, stopped: _stopped, ...attempt } = scheduled;
+    return attempt;
+  };
+
+  // A due retry: the same brief again, on the same Pi while the worker is open
+  // and idle, else reopened on its saved conversation. A `model` rule changes
+  // the profile first and always reopens (an open Pi keeps its model). The
+  // parent's close, a retire, or a parent terminal that is gone ends the chain;
+  // a busy pane is looked at again after a backoff.
+  async function retryNow(worker, save) {
+    const scheduled = worker.request?.retry;
+    if (scheduled?.phase !== "scheduled") return;
+    const snapshot = await herdr.snapshot();
+    const { worker: current, pane, agent } = observe(worker, snapshot, dirs.state);
+    const request = current.request;
+    if (request?.id !== worker.request.id || request.retry?.phase !== "scheduled") return;
+    const end = (extra) => { save({ ...current, request: { ...request, retry: { ...request.retry, ...extra } } }); return { ok: false, changed: false }; };
+    const parent = parentView(snapshot, current.parent);
+    if (request.retirement) return end({ stopped: "retired" });
+    if (!parent) return end({ stopped: "parent_gone" });
+    if (typeof request.brief !== "string") return end({ stopped: "no_brief" });
+    const open = pane && !STOPPED.has(current.status);
+    const parentSession = parentSessionOf(snapshot, current.parent);
+    const resultSession = request.delivery?.session;
+    if (open && scheduled.kind === "retry") {
+      if (!agent || !ready(agent)) return end({ checkedAt: Date.now(), skipped: agent ? "busy" : "no_agent" });
+      current.log = noted(current, { at: Date.now(), kind: "retry", n: scheduled.n, class: scheduled.class, requestId: request.id });
+      save(current);
+      const ok = await dispatch(current, save, agent, promptFor(current.role, request.brief, current.worktree),
+        { parentSession, session: resultSession, policy: scheduled.policy, retry: attemptOf(scheduled), brief: request.brief });
+      return { ok, worker: publicWorker(current, { parentSession }) };
+    }
+    // A model rule relaunches the worker on its conversation: the open Pi keeps
+    // its model, so its idle pane is closed first (the verified close of `close <id>`).
+    if (open && (!agent || !ready(agent) || pane.pane_id === snapshot.focused_pane_id)) return end({ checkedAt: Date.now(), skipped: "busy" });
+    if (open) await closePane(current, save, { pane, agent, note: { for: "retry" } });
+    if (scheduled.kind === "model") {
+      // Signed off by the parent when it wrote the policy; recorded before the relaunch.
+      current.profile = { ...current.profile, model: scheduled.model, ...(scheduled.thinking ? { thinking: scheduled.thinking } : {}), profileChangedAt: Date.now() };
+      current.log = noted(current, { at: Date.now(), kind: "model", model: scheduled.model, ...(scheduled.thinking ? { thinking: scheduled.thinking } : {}), by: "policy" });
+      save(current);
+    }
+    return placedFrom(parent, () => reopen(current, save, request.brief, { policy: scheduled.policy, retry: attemptOf(scheduled), resultSession, note: "retry" }));
+  }
+
+  // Retries whose wait has passed. Only rows no operation holds are touched;
+  // a refused attempt backs off for a minute like a refused automatic retire.
+  async function sweepRetries() {
+    const now = Date.now();
+    const due = row => {
+      const retry = row.worker.request?.retry;
+      return !row.token && retry?.phase === "scheduled" && !retry.stopped && retry.dueAt <= now && (retry.checkedAt ?? 0) + RETRY_MS <= now;
+    };
+    for (const row of dbRows().filter(due)) {
+      try { await store.control(row.id, (worker, save) => retryNow(worker, save)); }
+      catch (error) { if (process.env.HG_DEBUG) console.error(`herdgate agents: retry of ${row.id.slice(0, 8)} not attempted: ${error.message}`); /* held elsewhere, or Herdr is unavailable; the next pass rechecks */ }
+    }
+  }
+
+  // Continue a stopped worker on its saved conversation with a new brief: the
+  // checks of `restore` (nothing of the old terminal or conversation still
+  // live, room for a pane, a Space worker only from its original parent), then
+  // one request. `send` on a closed worker and a due retry both come here; the
+  // caller's selection stands in for the parent, or the recorded parent does
+  // when a sweep, not a CLI call, continues the worker.
+  async function reopen(current, save, brief, { replace = false, policy = null, retry = null, resultSession, note = "send" } = {}) {
+    const ownParent = current.parent?.terminalId;
+    const sendNow = async () => {
+      const latest = await herdr.snapshot();
+      if (latest.panes.some(p => p.terminal_id === current.terminalId)
+        || latest.agents.some(a => a.name === current.name || (a.agent_session && matchingSession(a, current, dirs.state)))) {
+        throw new Error("An old terminal or this conversation is still live; close or inspect it first");
+      }
+      const session = savedSession(dirs.state, current.id);
+      const target = workspace(latest, placing(), current.worktree?.repoCwd ?? current.cwd);
+      checkCapacity(latest, ownParent, 1);
+      const restoreWorktree = current.worktree ?? (current.branch ? { path: target.cwd, branch: current.branch } : undefined);
+      const originalParent = ownParent === target.terminal;
+      if (current.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to continue this Agents Space worker");
+      current.log = noted(current, { at: Date.now(), kind: "restore", then: note });
+      return placeWorkflow(latest, target, 1, current.id, async (view, [placement]) => {
+        const ok = await launch(current, save, target, { brief, replace, session, view, placement, restoreWorktree, policy, retry, resultSession });
+        return { ok, reopened: true, worker: publicWorker(current, { parentSession: parentSessionOf(latest, current.parent) }) };
+      }, { space: Boolean(current.spaceId || restoreWorktree), allowReuse: originalParent });
+    };
+    return store.placeForParent(ownParent, sendNow);
+  }
+
   async function run(command, ref, value, options = {}) {
     const row = resolve(ref);
     const text = command === "send" ? briefText(value) : null;
+    // Attached files are read and checked before any pane is opened or prompt sent.
+    const attachments = command === "send" ? readAttachments(options.attach) : [];
+    // A policy is parsed before anything is observed or opened.
+    const policy = command === "send" || command === "resume" ? policyOf(options) : null;
     return store.control(row.id, async (worker, save) => {
       const snapshot = await herdr.snapshot();
       if (scope) parentPane(snapshot, selection);
@@ -932,6 +1346,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
               current.lastRequestId = current.request.id;
               current.request = null;
             }
+            current.log = noted(current, { at: Date.now(), kind: "restore" });
             const ok = await launch(current, save, target, { session, view, placement, restoreWorktree });
             return { ok, worker: publicWorker(current, { parentSession }) };
           }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
@@ -965,10 +1380,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           const originalParent = ownParent === target.terminal;
           if (worker.spaceId && !restoreWorktree && !originalParent) throw new Error("Open the dashboard from the original parent to resume its Agents Space worker");
           current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+          current.log = noted(current, { at: Date.now(), kind: "resume", ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) });
           save(current);
           const text = briefText(value ?? `Continue the work you had before this worker stopped${last ? ` (${last})` : ""}. State where you stopped and what is still open, then continue; if nothing can continue, say what is needed instead.`);
           return placeWorkflow(latest, target, 1, worker.id, async (view, [placement]) => {
-            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree });
+            const ok = await launch(current, save, target, { brief: text, session, view, placement, restoreWorktree, policy, attachments });
             return { ok, worker: publicWorker(current, { parentSession }) };
           }, { space: Boolean(worker.spaceId || restoreWorktree), allowReuse: originalParent });
         };
@@ -978,10 +1394,36 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       // keeps its record and conversation; the next call may only change the
       // model, so the parent signs off on what the replacement will be.
       if (command === "model") {
-        if (pane && !STOPPED.has(current.status)) throw new Error("The worker is still open; close it with close <id> first (it is idle after the error), then change the model and resume");
+        // Herdr 0.9.5 reports no composer state, so "no draft" cannot be proven for an
+        // open pane: a /model typed behind a draft would send the draft to the provider.
+        if (pane && !STOPPED.has(current.status)) throw new Error("The worker is still open and Herdr cannot show whether its composer holds a draft, so the model is not changed behind a possibly typed input; close <id> (it is idle after the error), change the model, then resume");
         const last = current.request?.result?.status;
         if (!pane && !MODEL_CHANGEABLE.has(last)) throw new Error(`Only a worker that ended on a provider error can change model; this one ended with ${last ?? "no result"}. Close it, or start a new worker`);
         current.profile = { ...current.profile, ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}), profileChangedAt: Date.now() };
+        current.log = noted(current, { at: Date.now(), kind: "model", ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) });
+        save(current);
+        return { ok: true, changed: true, worker: shown() };
+      }
+      // A hold keeps the pane from an automatic retire while the parent waits
+      // for the user; it never blocks the parent's own close or retire.
+      if (command === "hold" || command === "unhold") {
+        if (!pane || !agent || STOPPED.has(current.status)) throw new Error("Only an open worker can be held: a closed one has no pane to keep");
+        if (command === "unhold") {
+          if (!current.hold) return { ok: true, changed: false, worker: shown() };
+          current.log = noted(current, { at: Date.now(), kind: "unhold", mode: current.hold.mode });
+          current.hold = undefined;
+          save(current);
+          return { ok: true, changed: true, worker: shown() };
+        }
+        const [word, ...time] = (options.args ?? []).filter(part => part !== undefined);
+        const at = Date.now();
+        let hold;
+        if (word === undefined || word === "manual") hold = { mode: "manual", at, by: "parent" };
+        else if (word === "next-result") hold = { mode: "next-result", at, by: "parent" };
+        else if (word === "until" && time.length) hold = { mode: "until", until: parseUntil(time.join(" "), at), at, by: "parent" };
+        else throw new Error('Use hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]');
+        current.log = noted(current, { at, kind: "hold", mode: hold.mode, ...(hold.until ? { until: hold.until } : {}) });
+        current.hold = hold;
         save(current);
         return { ok: true, changed: true, worker: shown() };
       }
@@ -992,38 +1434,29 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           // The pane is gone; its checkout goes too when clean. A kept (dirty)
           // checkout is removed only on an explicit --yes.
           if (!current.worktree || current.worktree.state === "removed") return { ok: true, changed: false, worker: shown() };
-          const worktree = await removeWorktree(current.worktree, { force: Boolean(options.yes) && current.worktree.state === "kept" });
+          const worktree = await removeWorktree(current.worktree, { force: Boolean(options.yes) && current.worktree.state === "kept", state: dirs.state, workerId: current.id });
           save({ ...current, worktree });
           return { ok: true, changed: worktree.state === "removed", worker: publicWorker({ ...current, worktree }, { parentSession }) };
         }
         if (pane.terminal_id === selection.terminal || pane.pane_id === selection.pane) throw new Error("Refusing to close the calling pane");
-        if (current.status === "different_agent") throw new Error("Owned agent is not live in its recorded terminal; another agent runs there. Close it from Herdr directly");
-        const reason = agent ? "The worker is busy" : "The pane no longer runs the verified worker Pi";
-        if (!options.yes && !(agent && ready(agent))) throw new Error(`${reason}; use close <id> yes to confirm (--yes ends it anyway)`);
-        if (!agent) {
-          // A leftover pane is closed only while it is still the idle shell the
-          // plugin created, never a terminal somebody is typing in.
-          const { process_info: info } = await herdr.json(["pane", "process-info", "--pane", pane.pane_id]);
-          const pid = info?.shell_pid;
-          if (info?.pane_id !== pane.pane_id || !Number.isInteger(pid) || pid <= 0 || info.foreground_process_group_id !== pid
-            || info.foreground_processes?.length !== 1 || info.foreground_processes[0].pid !== pid) {
-            throw new Error("The pane is in use by another process; close it from Herdr directly");
-          }
-        }
-        checkpointProgress(current);
-        save(current);
-        await herdr.json(["pane", "close", pane.pane_id]);
-        current.status = "closed";
-        current.request = observeRequest(current, "closed", null, dirs.state);
-        if (current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)) {
-          current.worktree = await removeWorktree(current.worktree);
-        }
-        save(current);
-        return { ok: true, changed: true, worker: publicWorker(current, { parentSession }) };
+        // The parent's own close ends a retry the policy had scheduled.
+        if (current.request?.retry?.phase === "scheduled") current.request = { ...current.request, retry: { ...current.request.retry, stopped: "closed" } };
+        const closed = await closePane(current, save, { pane, agent, forced: options.yes === true });
+        return { ok: true, changed: true, worker: publicWorker(closed, { parentSession }) };
       }
-      if (!agent || !pane) throw new Error("Owned agent is not live in its recorded terminal; no input sent");
+      if (!agent || !pane) {
+        // A closed worker continues on its saved conversation in one command:
+        // the same checks as `restore`, then the brief as a new request. The
+        // rule for a new request is checked before anything is opened; the
+        // previous turn is never replayed, the model and checkout stay as recorded.
+        if (command !== "send") throw new Error("Owned agent is not live in its recorded terminal; no input sent");
+        const blocked = newRequestBlocked(current, options.replace === true, parentSession);
+        if (blocked) throw new Error(blocked);
+        if (!STOPPED.has(current.status)) throw new Error(`The worker is ${current.status}, not closed; no prompt was sent`);
+        return reopen(current, save, text, { replace: options.replace === true, policy });
+      }
       if (command === "send") {
-        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), options.replace, parentSession);
+        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), { replace: options.replace === true, parentSession, policy, attachments });
         return { ok, worker: shown() };
       }
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };
@@ -1034,6 +1467,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         await herdr.json(["agent", "send-keys", worker.name, ...keys]);
         if (command === "interrupt" && current.request && PENDING.has(current.request.phase)) {
           current.request.interruptRequested = true;
+          current.log = noted(current, { at: Date.now(), kind: "interrupt", requestId: current.request.id });
           save(current);
         }
       } else throw new Error("Unknown control command");
@@ -1073,7 +1507,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const ids = [data?.pane_id, data?.previous_pane_id, data?.pane?.pane_id].filter(x => typeof x === "string");
     const matchesPane = (pane, terminal) => ids.includes(pane) || (terminal && data?.pane?.terminal_id === terminal);
     await settle(data ? rows.filter(({ worker }) => matchesPane(worker.paneId, worker.terminalId)) : rows);
-    // Any pane's event may be the first after a quiet period ended.
+    // Any pane's event may be the first after a quiet period ended, or after a retry's wait.
+    await sweepRetries();
     await sweep();
     await sweepWorktrees();
   }
@@ -1092,7 +1527,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       try {
         await store.control(row.id, async (worker, save) => {
           if (worker.worktree?.state) return;
-          const removed = await removeWorktree(worker.worktree);
+          const removed = await removeWorktree(worker.worktree, { state: dirs.state, workerId: worker.id });
           save({ ...worker, worktree: removed });
         });
       } catch { /* held elsewhere; the next pass rechecks */ }
@@ -1103,12 +1538,42 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   // read: the registry holds the bounded reply; the report and the saved
   // conversation are where a claim is checked. `-a` also lists retired workers
   // and the last answer of an earlier request, so a compacted parent can
-  // recover what its workers said.
-  async function results({ all = false } = {}) {
-    const { online, workers } = await refresh();
+  // recover what its workers said. `--verify` reads the current request's
+  // proof again: the registry keeps the verdict it reached inside its window,
+  // the transcript may hold a reply it could not read then (a turn that
+  // completed late, or one bigger than the reader of an earlier version).
+  // `--worker` / `--request` narrow the read to the IDs a callback named, so a
+  // parent matches a callback against its registry in one command.
+  function verification(row, answer) {
+    const current = row.worker.request;
+    const base = { workflowId: row.worker.workflowId, workerId: row.id, requestId: answer.requestId, registry: answer.result.status };
+    const registry = { ...base, status: answer.result.status, source: "registry", unverified: answer.result.status === "unverified_reply",
+      ...(answer.result.reply ? { reply: answer.result.reply, truncated: Boolean(answer.result.truncated) } : {}),
+      ...(answer.progress?.lastAssistantText ? { unverifiedText: answer.progress.lastAssistantText } : {}) };
+    if (answer.result.status !== "unverified_reply" || current?.id !== answer.requestId || !current.proof) return registry;
+    const read = reread(row.id, current, answer.result.status);
+    return { ...base, ...read };
+  }
+
+  // The current request's proof, read again now. A conclusive read replaces the
+  // registry's verdict (a reply the window missed, or the reason the branch is
+  // still refused); an inconclusive one leaves the registry's status standing.
+  function reread(id, request, fallback) {
+    const progress = {};
+    const result = outcome(dirs.state, id, request.proof, progress);
+    if (result?.kind === "reply") return { status: "reply", source: "transcript", unverified: false, reply: plain(result.text) };
+    if (!result) return { status: fallback, source: "registry", unverified: fallback === "unverified_reply", inconclusive: true,
+      ...(progress.lastAssistantText ? { unverifiedText: progress.lastAssistantText } : {}) };
+    return { status: result.kind, source: "transcript", unverified: result.kind === "unverified_reply",
+      ...(result.reason ? { reason: result.reason } : {}), ...(progress.lastAssistantText ? { unverifiedText: progress.lastAssistantText } : {}) };
+  }
+
+  async function results({ all = false, verify = false, worker: workerRef, request: requestId } = {}) {
+    const { online, workers } = await refresh(workerRef ? [resolve(workerRef)] : undefined);
     const items = [];
     for (const shown of workers) {
-      const { worker } = store.get(shown.id);
+      const row = store.get(shown.id);
+      const { worker } = row;
       const current = worker.request?.result ? worker.request : null;
       let answer = current && { result: current.result, requestId: current.id, reportPath: current.reportPath, progress: current.progress };
       if (!answer && all && worker.lastRequestId) {
@@ -1118,13 +1583,45 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           if (saved.result) answer = { result: saved.result, requestId: saved.requestId, reportPath, progress: saved.progress };
         } catch { /* no durable report for the earlier request */ }
       }
-      if (!answer || (!all && current?.retirement)) continue;
+      if (!answer || (!all && current?.retirement) || (requestId && answer.requestId !== requestId)) continue;
       let transcriptPath;
       try { transcriptPath = savedSession(dirs.state, worker.id); } catch { /* not every turn persists a JSONL */ }
       items.push({ ...shown, request: { ...shown.request, requestId: answer.requestId, result: answer.result, progress: answer.progress,
-        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}) } });
+        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}), ...(verify ? { match: true, verify: verification(row, answer) } : {}) } });
     }
-    return { online, waiting: items.length, workers: items };
+    const matched = !(workerRef || requestId) || items.length > 0;
+    return { online, waiting: items.length, workers: items, ...(verify ? { match: matched } : {}) };
+  }
+
+  // The last answer of one request, whole: the registry's bounded reply (its
+  // file when `full`), else the current request's proof read again. Text that
+  // is not a verified reply is named as such, never passed off as the answer.
+  async function reply(ref, requestId, { full = false } = {}) {
+    const row = resolve(ref);
+    await refresh([row]);
+    const current = store.get(row.id).worker;
+    const request = current.request;
+    const id = requestId ?? request?.id ?? current.lastRequestId;
+    const reportPath = reportFile(dirs.state, row.id, id);
+    const live = request?.id === id;
+    const record = live ? request : readReport(reportPath, row.id, id);
+    const base = { workerId: row.id, workflowId: current.workflowId, requestId: id, reportPath, phase: record.phase };
+    const text = record.result?.reply;
+    if (text) {
+      let reply = text;
+      if (full && record.result.truncated && record.result.replyPath) { try { reply = readFileSync(record.result.replyPath, "utf8"); } catch { /* the bounded reply stays */ } }
+      return { ...base, status: "reply", source: "registry", verified: true, reply, truncated: !full && Boolean(record.result.truncated) };
+    }
+    if (live && request.proof && record.result?.status !== "reply") {
+      const read = reread(row.id, request, record.result?.status ?? "pending");
+      if (read.reply) {
+        const whole = read.reply;
+        return { ...base, status: "reply", source: "transcript", verified: true, reply: full ? whole : whole.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, ""), truncated: !full && whole.length > MAX_TEXT };
+      }
+      const { unverified, ...rest } = read;
+      return { ...base, ...rest, verified: false, reply: null, unverifiedText: read.unverifiedText ?? null };
+    }
+    return { ...base, status: record.result?.status ?? record.phase, source: record.result ? "registry" : "report", verified: false, reply: null, unverifiedText: record.progress?.lastAssistantText ?? null };
   }
 
   // A targeted read of the worker's saved conversation, by entry number.
@@ -1143,5 +1640,158 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { ...base, ...queryOf(entries, options.text, options.page) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, recall, reconcile };
+  // The parent's own judgement of a request, kept with the request's evidence.
+  // It is written, never sent: the worker neither sees nor needs it.
+  async function verdict(ref, value, { requestId } = {}) {
+    const row = resolve(ref);
+    const verdict = parseVerdict(value);
+    return store.control(row.id, async (worker, save) => {
+      const live = worker.request && (requestId === undefined || worker.request.id === requestId) ? worker.request : null;
+      const id = live?.id ?? requestId ?? worker.lastRequestId;
+      if (!id) throw new Error("This worker has no request to give a verdict on");
+      if (live && !live.result && !live.delivery?.result) throw new Error("The request has no result yet; a verdict follows the worker's answer");
+      const entry = { decision: verdict.decision, note: verdict.note, at: Date.now(), requestId: id, by: "parent" };
+      const next = { ...worker, log: noted(worker, { at: entry.at, kind: "verdict", requestId: id, decision: entry.decision }) };
+      if (live) next.request = { ...live, verdict: entry };
+      else annotateReport(reportFile(dirs.state, worker.id, id), worker.id, id, { verdict: entry });
+      save(next);
+      return { ok: true, worker: publicWorker(next), verdict: entry };
+    });
+  }
+
+  // Read-only views of a worker's checkout, open or closed: what changed and
+  // what the branch holds. The parent's own directory is never shown as a
+  // worker's work.
+  async function view(command, ref, { stat = false, base, n } = {}) {
+    const row = resolve(ref);
+    const worktree = row.worker.worktree;
+    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to show");
+    if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
+    if (command === "diff") {
+      if (base !== undefined && !/^[A-Za-z0-9_./@^-]{1,120}$/.test(base)) throw new Error("Give --base as a Git ref (branch, tag or commit)");
+      const text = await diffView(worktree.path, { stat, base: base ?? "HEAD" });
+      return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: base ?? "HEAD", text };
+    }
+    const count = n === undefined ? 50 : n;
+    if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("log takes the number of commits to show (1 to 500)");
+    // The branch's own commits: since the commit the checkout started at.
+    const since = base ?? worktree.commit ?? null;
+    const text = await logView(worktree.path, { n: count, base: since });
+    return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: since, text };
+  }
+
+  // The project's own verification (its verify command), run in the worker's
+  // checkout while no request is in flight. The report's hash, the tree it
+  // measured and its path are pinned on the worker and travel with its next
+  // result and callback; the command is the parent's, run as the parent wrote it.
+  async function verify(ref, command = []) {
+    const row = resolve(ref);
+    const worker = row.worker;
+    const worktree = worker.worktree;
+    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to verify");
+    if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
+    if (worker.request && !worker.request.result && PENDING.has(worker.request.phase)) throw new Error(`Worker ${worker.id.slice(0, 8)} is still on request ${worker.request.id.slice(0, 8)}; verify runs between requests`);
+    if (row.token) throw new Error("another operation holds this worker; try again in a moment");
+    if (command.some(part => typeof part !== "string" || !part)) throw new Error("Use verify <id> [-- <verify command>] — the command as the shell would read it, {out} for its report directory");
+    const out = join(dirs.state, "verify", worker.id, String(Date.now()));
+    mkdirSync(out, { recursive: true });
+    const argv = command.length ? command.map(part => part.replaceAll("{out}", out)) : ["npm", "run", "verify", "--", "--out", out];
+    const run = await runVerify(worktree.path, argv, { env: { HV_VERIFY_OUT: out } });
+    const found = readEvidence(out);
+    const evidence = found ? { ...found, at: Date.now(), command: run.command } : null;
+    let next;
+    await store.control(row.id, (current, save) => {
+      next = { ...current,
+        log: noted(current, { at: Date.now(), kind: "verify", exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(evidence ? { reportHash: evidence.reportHash, head: evidence.head } : {}) }),
+        ...(evidence ? { evidence } : {}) };
+      save(next);
+    });
+    // `ok` is the CLI's exit: a failed or report-less run is a failure the parent can branch on.
+    return { ok: evidence !== null && run.exitCode === 0, worker: publicWorker(next), evidence, exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), out, command: run.command, durationMs: run.durationMs,
+      ...(run.outputTail && (!evidence || run.exitCode !== 0) ? { outputTail: run.outputTail } : {}) };
+  }
+
+  // Checkouts of this session's workers that no pane uses any more. A clean
+  // one goes only with --yes (its ignored directories cached); a dirty one is
+  // kept, its uncommitted work saved as a patch; one still in use is named.
+  // Only checkouts in this registry are touched, never a worktree made by hand.
+  async function gc({ dryRun = true } = {}) {
+    await refresh();
+    const items = [];
+    for (const row of dbRows().filter(row => row.worker.worktree && row.worker.worktree.state !== "removed")) {
+      if (row.token) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: "another operation holds this worker" }); continue; }
+      try {
+        items.push(await store.control(row.id, async (worker, save) => {
+          const wt = worker.worktree;
+          const base = { workerId: worker.id, role: worker.role, status: worker.status, path: wt.path, branch: wt.branch, ...(wt.state ? { state: wt.state } : {}) };
+          if (!existsSync(wt.path)) {
+            if (wt.state !== "removed") save({ ...worker, worktree: { ...wt, state: "removed", reason: "gone" } });
+            return { ...base, state: "removed", note: "already gone" };
+          }
+          if (!["closed", "gone", "exited"].includes(worker.status)) return { ...base, state: wt.state ?? "in use", note: "the worker is still open" };
+          let status;
+          try { status = await statusOf(wt.path); }
+          catch (error) { return { ...base, state: "unknown", note: plain(error.message).slice(-160) }; }
+          if (status.dirty) {
+            const saved = await savePatch(dirs.state, worker.id, wt.path);
+            const next = { ...wt, state: "kept", reason: "dirty", ...(saved.patch ? { patch: saved.patch } : {}), ...(saved.untracked ? { untracked: saved.untracked } : {}) };
+            save({ ...worker, worktree: next });
+            return { ...base, state: "kept", reason: "dirty", modified: status.modified.slice(0, 50), untracked: status.untracked.slice(0, 50), patch: saved.patch ?? null, untrackedArchive: saved.untracked ?? null };
+          }
+          if (dryRun) return { ...base, state: wt.state ?? "clean", note: "clean; gc --yes removes it and caches its ignored directories" };
+          const removed = await removeWorktree(wt, { state: dirs.state, workerId: worker.id });
+          save({ ...worker, worktree: removed });
+          return { ...base, state: removed.state, ...(removed.reason ? { reason: removed.reason } : {}), cached: removed.cached ?? [], ignored: removed.ignored ?? [] };
+        }));
+      } catch (error) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: plain(error.message).slice(-160) }); }
+    }
+    return { dryRun, workers: items };
+  }
+
+  // One timeline per worker from what is on record: the registry's log of the
+  // parent's own actions, every request's report, and the model and thinking
+  // changes Pi saved. Missing facts (a reset time, who changed a model before
+  // this was recorded) stay unknown rather than inferred.
+  async function history(ref, { since } = {}) {
+    const row = resolve(ref);
+    const sinceAt = since === undefined ? null : parseTime(since);
+    await refresh([row]);
+    const { worker } = store.get(row.id);
+    const log = worker.log ?? [];
+    const events = [{ at: worker.createdAt, kind: "spawn", mode: worker.mode, role: worker.role, profile: worker.profile?.model ?? null,
+      ...(worker.branch ? { branch: worker.branch } : {}) }, ...log.map(({ at, ...entry }) => ({ at, ...entry }))];
+    const directory = join(dirs.state, "reports", worker.id);
+    let requests = [];
+    try {
+      requests = readdirSync(directory).filter(name => name.endsWith(".json")).sort()
+        .flatMap(name => { const id = basename(name, ".json"); try { return [{ report: readReport(join(directory, name), worker.id, id), current: false }]; } catch { return []; } });
+    } catch { /* no report written yet */ }
+    if (worker.request) {
+      requests = requests.filter(({ report }) => report.requestId !== worker.request.id);
+      requests.push({ report: reportRecord(dirs.state, worker), current: true });
+    }
+    const transcript = transcriptEvents(dirs.state, worker.id, { log });
+    const modelAt = at => {
+      let seen = null;
+      for (const change of transcript.events) if (Date.parse(change.at) <= at) seen = change;
+      return seen ? { model: seen.model, thinking: seen.thinking, compactions: seen.compactions } : null;
+    };
+    const FINAL = new Set([...FINAL_REQUEST, "unverified", "rejected"]);
+    for (const { report, current } of requests) {
+      const { startedAt, phaseAt, phase, result, verdict: judged, retirement, retry } = report;
+      const ran = result?.model ?? modelAt(startedAt);
+      events.push({ at: startedAt, kind: "request", requestId: report.requestId, current,
+        endedAt: FINAL.has(phase) && phaseAt !== startedAt ? phaseAt : null, phase, outcome: result?.status ?? null, ...(retry ? { retry } : {}),
+        ...(result?.error ? { error: result.error } : {}), ...(ran?.model ? { model: ran.model } : {}), ...(ran?.thinking ? { thinking: ran.thinking } : {}),
+        ...(Number.isSafeInteger(ran?.compactions) ? { compactions: ran.compactions } : {}), ...(result?.reason ? { reason: result.reason } : {}),
+        ...(judged ? { verdict: judged.decision } : {}), ...(retirement ? { retired: retirement } : {}) });
+    }
+    for (const { at, ...change } of transcript.events) events.push({ at: Date.parse(at), ...change });
+    events.sort((a, b) => a.at - b.at);
+    const shown = events.filter(event => sinceAt === null || event.at >= sinceAt);
+    return { worker: publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }) }), since: sinceAt === null ? null : new Date(sinceAt).toISOString(),
+      events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
+  }
+
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, view, verify, gc, reconcile };
 }

@@ -20,7 +20,8 @@ export function reportRecord(state, worker) {
     cwd, paneId, workspaceId, branch, worktree, error, errorStage, reason: request.reason,
     interruptRequested: request.interruptRequested, retirement: request.retirement,
     delivery: request.delivery && { phase: request.delivery.phase },
-    result: request.result, progress: request.progress,
+    result: request.result, progress: request.progress, verdict: request.verdict,
+    policy: request.policy?.text, retry: request.retry,
     transcriptDir: sessionDir(state, workerId),
   };
 }
@@ -64,4 +65,21 @@ export function readReport(path, workerId, requestId) {
     if (error.code === "ENOENT") throw new Error("No durable report for this request (reports start with Agents 0.11.0)");
     throw error;
   } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+// The parent's verdict on a request outlives the registry record (a retired
+// worker is removed from it); the report is where it is kept. Only fields the
+// parent may add are written; nothing already recorded is rewritten.
+export function annotateReport(path, workerId, requestId, patch) {
+  const report = readReport(path, workerId, requestId);
+  const keys = Object.keys(patch);
+  if (!keys.length || keys.some(key => !["verdict"].includes(key))) throw new Error("Invalid report annotation");
+  const merged = { ...report };
+  for (const key of keys) merged[key] = patch[key];
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(merged, null, 2) + "\n", { flag: "wx", mode: 0o600, flush: true });
+    renameSync(temporary, path);
+  } finally { rmSync(temporary, { force: true }); }
+  return merged;
 }

@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify } from "../scripts/verify.mjs";
+import { PRESETS, type DevicePreset } from "./ui/presets.ts";
+
+const manifest = loadManifest();
+
+test("every device a suite proves is a preset the browser helper knows, with a pointer, a viewport and a pixel ratio", () => {
+  assert.deepEqual(Object.keys(PRESETS), ["desktop", "phone", "landscape", "tablet"]);
+  const presets: Record<string, DevicePreset> = PRESETS;
+  for (const [name, preset] of Object.entries(presets)) {
+    assert.ok(["coarse", "fine"].includes(preset.pointer), name);
+    assert.ok(preset.viewport.width > 0 && preset.viewport.height > 0, name);
+    assert.ok(preset.dpr >= 1, name);
+  }
+  for (const suite of loadManifest().suites) {
+    for (const device of suite.devices ?? []) assert.ok(presets[device], `${suite.name}: ${device}`);
+  }
+});
+
+test("the manifest names real suite files, known builds and input sets, and no suite twice", () => {
+  const names = manifest.suites.map(suite => suite.name);
+  for (const name of names) {
+    const file = new URL(`../test/ui/${name}-firefox.mjs`, import.meta.url);
+    assert.ok(readFileSync(file, "utf8").length > 0, `${name}: suite file`);
+  }
+  for (const suite of manifest.suites) {
+    for (const input of suite.inputs ?? ["@default"]) assert.ok(input === "@default" || manifest.inputs[input] || input.includes("/"), `${suite.name}: input ${input}`);
+    assert.ok(suite.fixture === "fake" || suite.fixture === "real", `${suite.name}: fixture`);
+    assert.ok(suite.proves, `${suite.name}: says what it proves`);
+  }
+  // Tools that share the directory are not suites.
+  for (const tool of ["firefox", "frame-diff", "s2d-shots", "measure-new-dialog", "shots-new-dialog"]) assert.ok(!names.includes(tool), tool);
+  // Every browser check in the directory is either a suite or one of the known tools.
+  const files = readdirSync(new URL("../test/ui/", import.meta.url)).filter(name => name.endsWith("-firefox.mjs")).map(name => name.replace(/-firefox\.mjs$/, ""));
+  assert.deepEqual(files.filter(name => !names.includes(name)), ["frame-diff"], "frame-diff is the parity tool; everything else runs through the manifest");
+  assert.deepEqual(files.filter(name => name === "fit").length, 1);
+});
+
+test("globs: ** crosses directories, * stays in one name, dots are literal", () => {
+  assert.ok(globToRegExp("herdview/src/**").test("herdview/src/a/b/c.tsx"));
+  assert.ok(!globToRegExp("herdview/src/**").test("herdview/srcx/a.ts"));
+  assert.ok(!globToRegExp("herdview/src/**").test("herdview/src"));
+  assert.ok(globToRegExp("herdview/src/lib/client/cloud*.ts").test("herdview/src/lib/client/cloudCredentials.ts"));
+  assert.ok(!globToRegExp("herdview/src/lib/client/cloud*.ts").test("herdview/src/lib/client/keys.ts"));
+  assert.ok(globToRegExp("herdview/vite.config.ts").test("herdview/vite.config.ts"));
+  assert.ok(!globToRegExp("herdview/vite.config.ts").test("herdview/viteXconfig.ts"));
+});
+
+test("selection: a docs change runs nothing, a src change runs the default suites on their first lane, --builds adds lanes, --real gates the fixture", () => {
+  const none = select(manifest, { changed: ["docs/specs/x.md"] });
+  assert.ok(none.every(job => job.status === "skipped" && job.reason === "no input changed"));
+  const src = select(manifest, { changed: ["herdview/src/App.tsx"] });
+  const queued = src.filter(job => job.status === "queued").map(job => `${job.suite}:${job.build}`);
+  assert.ok(queued.includes("workbench:web") && queued.includes("cloud:web"), "a src change reaches every default suite");
+  assert.equal(src.find(job => job.suite === "kit")?.reason, "no input changed", "the kit page reads only its own inputs");
+  assert.equal(src.find(job => job.suite === "catalog")?.reason, "no input changed");
+  assert.ok(!queued.includes("workbench:operator"), "the first lane only, unless --builds asks for more");
+  assert.ok(!queued.includes("terminal-real:operator"), "real fixtures wait for --real");
+  assert.equal(src.find(job => job.suite === "terminal-real")?.reason, "real fixture: give --real");
+  assert.ok(queued.includes("decision-card:operator"), "a suite's own first lane is honoured");
+  const both = select(manifest, { changed: ["herdview/vendor/confluence/code/x.tsx"], builds: ["web", "operator"] });
+  assert.ok(both.some(job => job.suite === "workbench" && job.build === "operator"));
+  assert.ok(!both.some(job => job.suite === "kit" && job.status === "queued"), "kit is not in --builds");
+  assert.equal(both.find(job => job.suite === "kit")?.reason, "builds kit not in --builds");
+  const real = select(manifest, { changed: ["herdview/adapter/tui-backend.ts"], real: true });
+  assert.deepEqual(real.filter(job => job.status === "queued" && ["terminal-pi", "terminal-native", "terminal-real"].includes(job.suite)).map(job => job.suite), ["terminal-pi", "terminal-native", "terminal-real"]);
+  assert.ok(real.some(job => job.suite === "terminal-find" && job.status === "queued"), "the fake terminal suites run without --real");
+});
+
+test("selection: inputs narrow a change to the suites that read it; a suite's own file and the helper reach every suite", () => {
+  const kitOnly = select(manifest, { changed: ["herdview/test/ui/kit/index.html"] });
+  assert.deepEqual(kitOnly.filter(job => job.status === "queued").map(job => job.suite), ["kit"]);
+  const cloudOnly = select(manifest, { changed: ["src/cloud/gateway.ts"] });
+  assert.deepEqual(cloudOnly.filter(job => job.status === "queued").map(job => job.suite), ["cloud"]);
+  const vendor = select(manifest, { changed: ["herdview/vendor/confluence/code/x.tsx"] });
+  assert.equal(vendor.filter(job => job.status === "queued").length, manifest.suites.filter(suite => suite.fixture !== "real").length, "vendor code is every fake suite's input");
+  const own = select(manifest, { changed: [SUITE_FILE("roster")] });
+  assert.deepEqual(own.filter(job => job.status === "queued").map(job => job.suite), ["roster"]);
+  const helper = select(manifest, { changed: ["herdview/test/ui/firefox.mjs"] });
+  assert.equal(helper.filter(job => job.status === "queued").length, manifest.suites.length - 3, "the shared helper reaches every fake suite; the real three wait for --real");
+  const only = select(manifest, { only: ["roster", "nope"] });
+  assert.deepEqual(only.filter(job => job.status === "queued").map(job => job.suite), ["roster"]);
+  assert.equal(only.filter(job => job.reason === "not selected (--only)").length, manifest.suites.length - 1);
+});
+
+test("a known fail is skipped with its reason until its date, unless asked for", () => {
+  const stub = { ...manifest, suites: [
+    { name: "roster", builds: ["web"], knownFail: { reason: "flaky since f5fc7511", until: "2026-12-10" } },
+    { name: "workbench", builds: ["web"], knownFail: { reason: "red once" } },
+  ] };
+  const jobs = select(stub, {});
+  assert.equal(jobs[0].status, "skipped");
+  assert.equal(jobs[0].reason, "known fail: flaky since f5fc7511 (until 2026-12-10)");
+  assert.equal(jobs[1].reason, "known fail: red once");
+  assert.ok(select(stub, { includeKnownFail: true }).every(job => job.status === "queued"));
+});
+
+test("plan: parallel work keeps its order at the requested width, exclusive suites run after it, alone", () => {
+  const jobs = [
+    { suite: "a", build: "web", status: "queued" }, { suite: "s5", build: "web", status: "queued", exclusive: true },
+    { suite: "b", build: "web", status: "queued" }, { suite: "kit", build: "kit", status: "queued" }, { suite: "x", build: "web", status: "skipped" },
+  ];
+  const planned = plan(jobs, 4);
+  assert.deepEqual(planned.order, ["a:web", "b:web", "kit:kit", "s5:web"]);
+  assert.equal(planned.concurrency, 3, "never more workers than parallel jobs");
+  assert.equal(plan(jobs, 1).concurrency, 1);
+});
+
+test("a quirk reruns once on its text, and only on failure", () => {
+  const suite = { quirk: { rerunOn: "ServiceWorker" } };
+  assert.equal(rerunOn(suite, "Error: A ServiceWorker intercepted …"), true);
+  assert.equal(rerunOn(suite, "AssertionError: expected 44"), false);
+  assert.equal(rerunOn({}, "A ServiceWorker intercepted …"), false);
+});
+
+test("leftover tabs are the ones beyond the fixture's own; the report renders pass, fail, rerun and refusal with the hash", () => {
+  assert.deepEqual(leftoverTabs(1, [{ tab_id: "a" }, { tab_id: "b" }, { tab_id: "c" }]), [{ tab_id: "b" }, { tab_id: "c" }]);
+  assert.deepEqual(leftoverTabs(1, [{ tab_id: "a" }]), []);
+  const bytes = JSON.stringify({ a: 1 });
+  assert.match(reportHash(bytes), /^sha256:[0-9a-f]{64}$/);
+  assert.equal(reportHash(bytes), reportHash(bytes));
+  assert.notEqual(reportHash(bytes), reportHash(JSON.stringify({ a: 2 })));
+  const out = mkdtempSync(join(tmpdir(), "hv-verify-report "));
+  const report = finish({ v: 1, startedAt: 1_000, finishedAt: 61_000, exit: 1, head: "0123456789abcdef0123", dirty: true, changed: ["x"], builds: [], jobs: [
+    { suite: "roster", build: "web", status: "pass", exit: 0, durationMs: 1_500, log: "logs/roster-web.log" },
+    { suite: "s8-shell", build: "web", status: "pass", exit: 0, durationMs: 2_000, rerun: true, log: "logs/s8-shell-web.log" },
+    { suite: "s5", build: "web", status: "fail", exit: 1, durationMs: 3_000, log: "logs/s5-web.log" },
+    { suite: "kit", build: "kit", status: "skipped", reason: "no input changed" },
+    { suite: "terminal-real", build: "operator", status: "refused", reason: "2 leftover tab(s)…" },
+  ] }, out);
+  assert.equal(report.exit, 1);
+  assert.deepEqual(report.summary, { pass: 2, fail: 1, timeout: 0, refused: 1, skipped: 1 });
+  const md = renderReport(report);
+  assert.match(md, /^# Herdview verify — FAIL\n/);
+  assert.match(md, /- head `0123456789ab` \(dirty working tree\)/);
+  assert.match(md, /- 1 changed file\(s\); 2 pass, 1 fail, 0 timeout, 1 refused, 1 skipped; \d+ s/);
+  assert.match(md, /\| roster \| web \| pass \| 0 \| 2 s \| `logs\/roster-web.log` \|/);
+  assert.match(md, /\| s8-shell \| web \| pass \| 0 \| 2 s \| rerun on quirk; `logs\/s8-shell-web.log` \|/);
+  assert.match(md, /\| kit \| kit \| skipped \|  \|  \| no input changed \|/);
+  assert.match(md, /\| terminal-real \| operator \| refused \|  \|  \| 2 leftover tab\(s\)… \|/);
+  assert.equal(readFileSync(join(out, "report.hash"), "utf8"), report.hash + "\n");
+  assert.equal(JSON.parse(readFileSync(join(out, "report.json"), "utf8")).jobs.length, 5);
+  assert.ok(!("hash" in JSON.parse(readFileSync(join(out, "report.json"), "utf8"))), "the hash covers the report, so it is not inside it");
+  assert.equal(finish({ v: 1, startedAt: 1, finishedAt: 0, exit: 1, head: "x", dirty: false, changed: null, builds: [], jobs: [{ suite: "a", build: "web", status: "timeout" }] }, out).exit, 1);
+  assert.equal(finish({ v: 1, startedAt: 1, finishedAt: 0, exit: 1, head: "x", dirty: false, changed: null, builds: [], jobs: [{ suite: "a", build: "web", status: "skipped", reason: "no input changed" }] }, out).exit, 0);
+  rmSync(out, { recursive: true, force: true });
+});
+
+// A throwaway repository whose "build" and "suites" are shell scripts, so the whole pass
+// runs in a second: the runner's own plumbing (builds, preview, order, quirk, logs, report)
+// is what is measured here, not Firefox.
+function stubRepo(t: TestContext) {
+  const repo = mkdtempSync(join(tmpdir(), "hv-verify-stub "));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args: string[]) => spawnGit(repo, args);
+  git("init", "-q", "--initial-branch=main");
+  git("config", "user.email", "t@t"); git("config", "user.name", "t");
+  const bin = join(repo, "herdview", "node_modules", ".bin");
+  mkdirSync(bin, { recursive: true });
+  const script = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  script("stub-build", 'mkdir -p "$2"; echo "<script type=\\"module\\" src=\\"/assets/index-stub.js\\"></script>" > "$2/index.html"; echo built');
+  script("stub-preview", 'exec node -e \'const http=require("http");const fs=require("fs");const dir=process.argv[1];const port=Number(process.argv[2]);http.createServer((q,r)=>{r.setHeader("content-type","text/html");r.end(fs.readFileSync(dir+"/index.html"))}).listen(port,"127.0.0.1",()=>console.log("ready"))\' "$2" "$4"');
+  const ui = join(repo, "herdview", "test", "ui");
+  mkdirSync(ui, { recursive: true });
+  writeFileSync(join(ui, "firefox.mjs"), "// helper\n");
+  const suite = (name: string, body: string) => writeFileSync(join(ui, `${name}-firefox.mjs`), body);
+  // alpha passes; beta fails once with the quirk text and passes when run again (a marker in the build dir).
+  suite("alpha", 'console.log("alpha ok");');
+  suite("beta", 'import fs from "node:fs";import p from "node:path";const m=p.join(process.argv[2],"beta.ran");if(fs.existsSync(m)){console.log("beta ok on rerun");process.exit(0);}fs.writeFileSync(m,"1");console.error("Error: A ServiceWorker intercepted the request and encountered an unexpected error.");process.exit(1);');
+  suite("gamma", 'fetch(process.argv[2]).then(r=>r.text()).then(t=>{const ok=t.includes("index-stub");console.log("gamma saw", ok?"preview":"no preview");process.exit(ok?0:1);},e=>{console.error(String(e));process.exit(1);});');
+  suite("delta", 'console.log("delta", process.argv[2]);');
+  const manifest = { v: 1, inputs: { default: ["herdview/src/**"] },
+    builds: { web: { cwd: "herdview", command: ["stub-build", "--outDir", "{out}"] }, kit: { cwd: "herdview", command: ["stub-build", "--outDir", "{out}"] } },
+    preview: { build: "web", command: ["stub-preview", "--outDir", "{build}", "--port", "{port}"] }, defaults: { timeoutSec: 60, concurrency: 2 },
+    suites: [
+      { name: "alpha", builds: ["web", "kit"], proves: "a" }, { name: "beta", builds: ["web"], quirk: { rerunOn: "ServiceWorker" }, proves: "b" },
+      { name: "gamma", serves: "preview", proves: "c" }, { name: "delta", builds: ["web"], fixture: "real", proves: "d" },
+    ] };
+  mkdirSync(join(repo, "herdview", "src"));
+  writeFileSync(join(repo, "herdview", "src", "App.tsx"), "export {};\n");
+  writeFileSync(join(repo, ".gitignore"), "out/\n");
+  git("add", "."); git("commit", "-qm", "base");
+  return { repo, manifest, commit: git("rev-parse", "HEAD").trim(), out: join(repo, "out") };
+}
+function spawnGit(cwd: string, args: string[]) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(r.stderr);
+  return r.stdout.trim();
+}
+test("a full pass on stub suites: builds, preview, the quirk rerun, --real gating, logs and a hashed report", { skip: process.platform === "win32" }, async t => {
+  const { repo, manifest, commit, out } = stubRepo(t);
+  const lines: string[] = [];
+  const report = await verify({ manifest, root: repo, out, concurrency: 2, log: line => lines.push(line) });
+  const logsDir = join(out, "logs");
+  const logs = Object.fromEntries(readdirSync(logsDir).map(name => [name, readFileSync(join(logsDir, name), "utf8").slice(0, 300)]));
+  assert.equal(report.exit, 0, JSON.stringify({ error: report.error, jobs: report.jobs, builds: report.builds, logs }));
+  assert.equal(report.head, commit);
+  assert.equal(report.dirty, false);
+  assert.deepEqual(report.builds.map(b => [b.build, b.exit]), [["web", 0]]);
+  assert.equal(report.preview?.url.startsWith("http://127.0.0.1:"), true);
+  const by = (name: string) => report.jobs.find(job => job.suite === name)!;
+  assert.equal(by("alpha").status, "pass");
+  assert.equal(by("alpha").build, "web", "the first lane");
+  assert.equal(by("beta").status, "pass");
+  assert.equal(by("beta").rerun, true, "the quirk reran once");
+  assert.equal(by("beta").exit, 0);
+  assert.equal(by("gamma").status, "pass");
+  assert.match(readFileSync(join(out, "logs", "gamma-preview.log"), "utf8"), /gamma saw preview/, "the preview served the web build");
+  assert.equal(by("delta").status, "skipped");
+  assert.equal(by("delta").reason, "real fixture: give --real");
+  assert.equal(readFileSync(join(out, "report.hash"), "utf8").trim(), report.hash ?? "");
+  assert.match(report.hash ?? "", /^sha256:/);
+  const saved = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+  assert.equal(saved.jobs.length, 4);
+  assert.ok(lines.some(line => line.startsWith("build web: stub-build")));
+  assert.ok(readdirSync(join(out, "logs")).includes("beta-web.rerun.log"), "the rerun keeps its own log");
+  assert.equal(reportHash(readFileSync(join(out, "report.json"), "utf8")), report.hash, "the hash is of the saved report");
+});
+
+test("--changed selects by inputs against the base commit and includes uncommitted edits; --at measures a detached checkout; --dry-run writes the plan only", { skip: process.platform === "win32" }, async t => {
+  const { repo, manifest, commit, out } = stubRepo(t);
+  writeFileSync(join(repo, "docs-note.md"), "nothing\n");
+  spawnGit(repo, ["add", "."]); spawnGit(repo, ["commit", "-qm", "docs only"]);
+  const unchanged = await verify({ manifest, root: repo, out: join(out, "unchanged"), changed: commit, log: () => {} });
+  assert.equal(unchanged.exit, 0);
+  assert.ok(unchanged.jobs.every(job => job.status === "skipped" && job.reason === "no input changed"));
+  assert.equal(unchanged.builds.length, 0, "nothing to build");
+  writeFileSync(join(repo, "herdview", "src", "App.tsx"), "export const x = 1;\n");
+  const edited = await verify({ manifest, root: repo, out: join(out, "edited"), changed: commit, dryRun: true, log: () => {} });
+  assert.equal(edited.dirty, true);
+  assert.deepEqual(edited.changed, ["docs-note.md", "herdview/src/App.tsx"], "the committed docs note and the uncommitted edit");
+  assert.equal(edited.jobs.filter(job => job.status === "queued").length, 3, "the real one still waits for --real");
+  assert.equal(edited.exit, 0);
+  assert.equal(readdirSync(join(out, "edited")).some(name => name === "build"), false, "a dry run builds nothing");
+  // --at: the commit, not the dirty tree.
+  const at = await verify({ manifest, root: repo, out: join(out, "at"), at: commit, only: ["alpha"], builds: ["kit"], log: () => {} });
+  assert.equal(at.exit, 0, JSON.stringify({ error: at.error, jobs: at.jobs, builds: at.builds }));
+  assert.equal(at.at, commit);
+  assert.equal(at.head, commit);
+  assert.equal(at.dirty, false);
+  assert.equal(at.jobs.find(job => job.suite === "alpha")?.build, "kit");
+  assert.deepEqual(at.builds.map(b => b.build), ["kit"]);
+  assert.equal(readdirSync(join(out, "at")).includes("checkout"), false, "the detached checkout is removed with the run");
+  const bad = await verify({ manifest, root: repo, out: join(out, "bad"), changed: "no-such-ref", log: () => {} });
+  assert.equal(bad.exit, 1);
+  assert.match(bad.error ?? "", /not a commit/);
+  const missing = await verify({ manifest, root: repo, out: join(out, "missing"), at: "0000000", log: () => {} });
+  assert.equal(missing.exit, 1);
+});

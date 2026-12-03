@@ -29,7 +29,18 @@ herdgate agents install --with-pi       # bật plugin và cài Pi inbox cho age
 herdgate agents install                 # chỉ cài plugin nếu chưa opt-in inbox
 herdgate agents install --disabled      # chỉ đăng ký, chưa bật
 herdgate agents uninstall               # gỡ đăng ký và loader inbox do Herdgate quản lý
+herdgate agents install --with-pi --shim # thêm: ~/.local/bin/herdgate cho shell không có npm bin trong PATH
+herdgate agents uninstall --shim        # gỡ cả shim do plugin viết
 ```
+
+**`--shim [--shim-dir <dir>]`:** shell không tương tác (bash tool của Pi, hook,
+systemd unit) thường không có thư mục bin của npm trong `PATH`, nên phải gõ
+`node bin/herdgate.mjs …`. `--shim` viết `<dir>/herdgate` (mặc định
+`~/.local/bin`, cần có trong `PATH` của shell đó) — script `sh` hai dòng `exec`
+đúng Node và đúng `bin/herdgate.mjs` đã chạy lệnh cài; entry bị dời hoặc xóa thì
+shim báo `… is gone; run herdgate agents install --shim from the new checkout`
+(exit 127) thay vì chạy thứ khác. File đã có mà không phải của plugin thì không
+đè, không xóa. `uninstall --shim` chỉ gỡ shim có dấu của plugin.
 
 Pi inbox là extension cục bộ chạy dưới quyền user của Pi. `--with-pi` thêm loader
 vào profile `PI_CODING_AGENT_DIR` (mặc định `~/.pi/agent`), không sửa `settings.json`
@@ -82,7 +93,7 @@ herdgate agents advisor @/absolute/path/brief.md --worktree review/main --base m
 herdgate agents ls [-a]                 # worker của chính terminal này; -a gồm đã đóng
 herdgate agents status <id>
 herdgate agents read <id>
-herdgate agents send <id> "follow-up" [--replace]
+herdgate agents send <id> "follow-up" [--replace]   # worker đã đóng: mở lại đúng phiên cũ rồi gửi, một lệnh
 herdgate agents interrupt <id> | keys <id> <key>...
 herdgate agents close <id> [--yes]      # đóng pane worker; --yes cả khi đang bận hoặc Pi đã thoát
 herdgate agents restore <id>
@@ -90,7 +101,14 @@ herdgate agents model <id> [--model <provider/model-id>] [--thinking <level>]   
 herdgate agents resume <id> [--model ...] [--thinking ...] [brief|@file|-]      # mở lại phiên Pi cũ + một lượt nữa
 herdgate agents retire <id> [--request <request-id>]   # mặc định: request hiện tại
 herdgate agents report <id> [--request <request-id>]
-herdgate agents results [-a]             # mọi câu trả lời còn chờ + đường dẫn report/transcript/full reply
+herdgate agents results [-a] [--verify] [--worker <id>] [--request <id>]
+                                        # mọi câu trả lời còn chờ + đường dẫn report/transcript/full reply;
+                                        # --verify đối chiếu ID của callback với registry và đọc lại bằng chứng request
+herdgate agents reply <id> [--request <request-id>] [--full]
+                                        # câu trả lời cuối của request, đủ chữ khi --full
+herdgate agents verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <ghi chú>"
+                                        # ghi phán quyết của cha vào report request; không gửi cho worker
+herdgate agents history <id> [--since <thời điểm>]   # dòng thời gian: spawn, mỗi request, đổi model (và ai đổi), phán quyết
 herdgate agents recall <id> [touched]    # file + commit worker tự tay tạo/sửa/đọc, kèm #N
 herdgate agents recall <id> range <from> <to> | expand <n>... | query <từ | /regex/>   [--page n]
 ```
@@ -101,7 +119,26 @@ in một dòng cho mỗi worker (`<id-8> <role> <status> <tab>/<pane> · <reques
 pane cha qua Herdr (`pane current --current`, hoặc terminal trong marker inbox), nên
 cha đổi tab vẫn điều khiển được; pane đổi workspace thì chạy lại từ pane đó.
 
-### Lấy kết quả mà không phải dõi tay
+**Đính kèm file cho `send`:** `send <id> <brief> --attach <file>…` (tối đa 8 file, mỗi
+file ≤ 5 MiB, tổng ≤ 12 MiB, chỉ file thường trên máy này) chép byte vào
+`<checkout worker>/.agents/attach/<request-id>/` rồi thêm đường dẫn tương đối vào cuối
+brief; worker ở worktree hay Space khác đọc cùng byte, không cần `/tmp` chung. Bản ghi
+request mang `attachments: [{name, bytes}]`; file đích là untracked trong checkout,
+plugin không bao giờ commit. File không đọc được, quá lớn, trùng tên hoặc quá nhiều →
+từ chối **trước khi** mở pane hay gửi gì; checkout không có trên máy này thì từ chối
+và cha mô tả trong brief.
+
+**Bàn giao khi phiên worker phình to:** Pi tự compact giữa chừng làm worker đọc lại
+brief và quên việc dở. Khi `status` cho thấy transcript đã lớn (hoặc worker bị
+compact), đừng `resume`: `retire` kết quả, `close <id> --yes` (hoặc để auto-retire),
+rồi `handoff --from <id> <brief mới>` mở một worker **mới** (phiên Pi mới, context
+sạch) trên việc của worker cũ: nhánh worktree cũ được mở lại đúng chỗ (cache và patch
+theo P12/P13), brief mới có thêm phần "You take over the work of worker …" nêu brief
+gốc, đường dẫn transcript (đọc phần cuối và bản tóm tắt compact, không đọc cả file),
+report, nhánh và patch chưa commit. Bản ghi mới có `takesOver`, bản ghi cũ có
+`handedOff` (`status`/`history` hiện). Từ chối trước khi mở gì nếu worker cũ còn mở,
+còn kết quả chưa `retire`, hoặc cha đưa nhánh khác nhánh cũ. `retire` trên worker đã
+đóng nhưng kết quả đã nhận chỉ ghi `retirement.closed` (không còn pane để đóng).
 
 Cha không polling: kết quả tự về qua inbox khi Pi cha rảnh. Mỗi callback mang `reply` (tối đa 4000 ký
 tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcript` (JSONL của worker), `replyPath`
@@ -110,6 +147,27 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
 - `results`: một lần đọc gom mọi câu trả lời **còn chờ phán quyết** (chưa retire) kèm ba đường dẫn
   trên và nội dung reply; `results -a` gồm worker đã retire và request trước — dùng khi context
   của cha vừa bị compact và cần lấy lại gì worker đã nói.
+- `results --verify`: cùng bản đọc đó, thêm `request.verify` cho mỗi request hiện tại — `match`
+  khi `workflowId`/`workerId`/`requestId` khớp registry của cha — và `status`, `source`
+  (`registry` hay `transcript`), `reply`, `unverified: true` kèm `unverifiedText` khi chưa xác
+  minh. `--worker <id>`/`--request <id>` chỉ đọc lại đúng request của callback đang cầm. Đọc lại
+  không phát lại callback và không sửa phán quyết đã ghi trong registry.
+- `reply <id> [--request <id>] [--full]`: câu trả lời cuối của request — từ registry, đủ chữ khi
+  `--full` (file `.reply.md`); khi registry chưa có reply thì đọc lại transcript của đúng request.
+  Không có reply đã xác minh thì in `No verified reply …` kèm trạng thái, không lấy text lượt khác.
+- `--jq <đường.dẫn.0.trường>` trên mọi lệnh: in đúng một trường của bản ghi `--json` (chuỗi in
+  nguyên văn, còn lại in JSON); đường dẫn chỉ tra trường, không chạy gì, trường thiếu thì báo lỗi.
+- `verdict <id> "accept|reject|need evidence|defer — <ghi chú>"`: phán quyết của cha gốc cho một
+  request (mặc định request hiện tại), ghi vào report của request đó và vào registry; không gửi
+  gì cho worker, không đánh thức ai. Sau `retire`, request vẫn còn trên bản ghi nên vẫn ghi được;
+  khi record đã rời registry thì ghi thẳng vào file report. `status`/`report`/`history` đều thấy.
+- `history <id> [--since …]`: dòng thời gian ghép từ registry (log hành động của cha qua CLI:
+  đổi model, `resume`, `restore`, `close`, `interrupt`, phán quyết), report của từng request
+  (bắt đầu/kết thúc, outcome, lớp lỗi, model/thinking lượt đó chạy, số lần compact, ai retire) và
+  transcript Pi (`model_change`, `thinking_level_change` kèm nguồn: `launch`, `cli`, `pane`).
+  `--since` nhận ISO, ngày, giờ trong ngày (`13:30`) hoặc khoảng lùi (`90m`, `6h`, `2d`, `30s`).
+  Cái không có trong bằng chứng thì để trống (model của request cũ chưa ghi, ai đổi model trước
+  khi có log), không suy đoán.
 - `recall <id>` (mặc định `touched`): file worker tự read/edit/write và commit nó tạo, lấy từ tool
   call trong JSONL của chính nó (đúng cả khi worker dùng chung checkout với cha), kèm `#N` để
   `range`/`expand`/`query` đọc đúng chỗ — kiểm claim tại nơi nó được viết thay vì đọc cả transcript.
@@ -122,11 +180,22 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
 
 ### Hết hạn model: đổi model, rồi resume
 
+**`send` trên worker đã đóng** (`closed`/`gone`/`exited`) là một lệnh: plugin kiểm tra
+quy tắc lượt mới *trước khi* mở gì (lượt trước phải đã kết thúc; kết quả còn xếp cho hội
+thoại cha không còn sống thì chỉ `--replace` mới qua), rồi mở lại đúng phiên Pi đã lưu với
+các kiểm tra của `restore` (terminal/cuộc trò chuyện cũ không còn sống, còn chỗ, Space của
+worker Space chỉ mở từ cha gốc), model và checkout giữ như bản ghi — không tự chọn model,
+không đổi chính sách checkout, không phát lại lượt cũ — rồi gửi brief mới. Kết quả có
+`reopened: true`; `history` ghi `restore → send`.
+
 Worker chết vì rate limit hoặc hạn 5 giờ thì giữ nguyên bản ghi và phiên Pi, nên
 không phải làm lại từ đầu:
 
 0. `herdgate agents close <id>` — Pi của worker đã idle sau lỗi nên đóng được không cần
-   `--yes`; một phiên Pi không thể mở hai lần nên phải đóng trước khi resume.
+   `--yes`; một phiên Pi không thể mở hai lần nên phải đóng trước khi resume. Đổi model
+   trên pane **đang mở** thì bị từ chối: Herdr 0.9.5 không báo composer có draft hay không,
+   và `/model` gõ sau một draft sẽ gửi draft lên provider; khi Herdr có trạng thái composer
+   (hoặc có extension phía phiên worker) mới mở khả năng này.
 1. `herdgate agents model <id> --model <model-kế-tiếp> [--thinking max]` — chỉ nhận
    worker đã dừng với `provider_error`/`response_limit` và đã đóng; worker còn mở hoặc đã
    trả lời thật thì từ chối (kết quả đã trả lời là bằng chứng, không đổi model cho nó).
@@ -138,6 +207,30 @@ không phải làm lại từ đầu:
    `--model/--thinking` nếu bạn muốn đổi và tiếp tục ngay.
 3. Hết `chiase/deepseek-v4.1-flash` thì dừng: báo người vận hành, đừng mở worker mới
    cho cùng câu hỏi.
+
+### Chính sách retry: `--on-error`
+
+Thay vì mỗi lỗi provider tốn một lượt cha, request mang một **chính sách** — do cha đưa qua
+`--on-error`, hoặc mặc định của máy trong `agents.json → policies.default` (`--on-error none`
+để không dùng):
+
+    herdgate agents send <id> @brief.md --on-error "rate_limit:retry 3 in 3-5m; usage_limit:model zai/glm-5.3 max; *:stop"
+
+- Lớp: `rate_limit`, `usage_limit`, `context_overflow`, `auth`, `billing`, `unknown`, `*` (mặc định).
+- Hành động: `stop` (mặc định — lỗi thành callback ngay); `retry <n> [in <a>-<b>s|m|h]` gửi lại
+  **cùng brief** tối đa n lần, lần đầu chờ a, lần cuối chờ b (không ghi thì 1m);
+  `model <provider/model-id> [<thinking>]` đổi model rồi gửi lại cùng brief một lần (Pi đang mở
+  giữ model cũ, nên pane idle được đóng rồi mở lại đúng phiên với `--model`; log ghi `model … (by policy)`).
+- Chỉ `provider_error` có lớp được tính; `unverified`, `interrupted`, `response_limit` và mọi lượt
+  đã trả lời không bao giờ bị thử lại. Mốc reset provider nêu (`resetAt`) được tôn trọng: không gửi
+  trước mốc; mốc quá 24 h thì chuỗi kết thúc và lỗi đến cha như thường.
+- Lỗi giữa chuỗi **không** thành callback: `status` hiện `retry 1/2 scheduled after 30s at …`,
+  `history` ghi từng lần (`retry n sent`); `results` không liệt kê. Cha nhận đúng **một** callback
+  khi worker trả lời hoặc khi chính sách cạn — payload có `retries` (số lần thử lại) và `retriedFor`.
+- Retry được thực hiện trong sweep (sự kiện Herdr, `inbox-scan` từ inbox Pi cha, khởi động Herdr) —
+  không daemon; không có Pi cha sống thì chỉ sự kiện Herdr hay khởi động mới đẩy. `close` của cha,
+  `retire`, hay terminal cha biến mất làm chuỗi dừng (`retry stopped (…)`); pane đang bận thì xem lại
+  sau một phút. Mỗi request của chuỗi có report riêng; request cuối mang `retry { phase: "attempt", n, of }`.
 
 `--replace` là `send-new` của panel: bắt đầu request mới sau khi đã đọc worker; nó
 không chạy lại lần gửi cũ và chỉ vượt qua kết quả cũ khi kết quả đó không còn đường
@@ -158,8 +251,24 @@ paste, gửi Enter hay đọc/sửa bản nháp. Committee trả từng worker t
 không lấy ý kiến của một worker làm cả nhóm.
 Kết quả chứa tối đa 4.000 ký tự, đánh dấu `truncated` nếu bị cắt. Nội dung worker
 là dữ liệu, không phải chỉ thị từ người dùng. Khi thấy hoàn tất mà không thể xác minh
-phản hồi, plugin báo `unverified_reply`, không lấy text của lượt cũ. Provider lỗi/hủy
-là kết quả lỗi, không phải thành công.
+phản hồi, plugin báo `unverified_reply` kèm `reason` (`prompt`, `lineage`, `edge`, …),
+không lấy text của lượt cũ. Provider lỗi/hủy là kết quả lỗi, không phải thành công.
+
+Lỗi provider đi kèm `error: { class, message, resetAt? }` trong callback, `status`,
+`report` và `history`. `class` là một trong `rate_limit`, `usage_limit`, `context_overflow`,
+`auth`, `billing`, `unknown`, phân theo mã (429, 1302, 1308, 401…) và cụm từ Pi đã ghi;
+`resetAt` chỉ có khi provider nêu mốc ("try again at 2026-…", "resets in 90 minutes").
+`message` do plugin viết từ lớp, mã và mốc reset — **nguyên văn lỗi của provider không bao
+giờ được chuyển đi** (có thể chứa khóa, tài khoản, URL). `rate_limit` mới là lỗi được phép
+retry; `usage_limit` là đổi model; `billing`/`auth` là dừng lại. Result còn ghi `model`
+(provider/model và thinking) của đúng lượt trả lời, đọc từ dòng assistant Pi lưu.
+
+`status` còn hiện **model phiên đang dùng thật** (`sessionModel`): đọc ngược transcript tới
+`model_change`/`thinking_level_change` cuối cùng, kèm `modelChangedAt`, `thinkingChangedAt` và
+`source`: `launch` (entry đầu của phiên), `cli` (cha đổi qua `model`/`resume --model`, đối chiếu
+với log trong registry), hoặc `pane` (người đổi trong pane — khác profile mà không qua CLI).
+Dòng text ghi `(changed in pane)`/`(changed by you)` khi khác profile. Thiếu file hoặc file
+quá lớn thì để trống, không đoán.
 
 Panel và shell không có Pi cha chỉ khởi chạy để người vận hành theo dõi; không
 tự đánh thức agent khác. `delivery.phase=accepted` nghĩa là Pi đã ghi message
@@ -235,16 +344,63 @@ là tách thư mục checkout. Cả hai vẫn chạy cùng quyền user, không 
   dependency theo lockfile riêng trong worktree; có thể dùng kho cache gói của
   package manager. Worktree vẫn dùng chung refs và cấu hình Git; tự chọn cổng và
   cache build riêng nếu chạy nhiều service.
-- Đóng worker worktree (`retire`, `close`, tự đóng) gỡ luôn checkout bằng
-  `git worktree remove` không `--force`: nhánh và commit giữ nguyên, thư mục không
-  còn. Checkout còn thay đổi chưa commit thì **được giữ**, và `ls` hiện dòng
-  `… closed … worktree kept (dirty) <đường dẫn>` cho tới khi cha xử lý nốt: commit
-  những gì cần giữ, rồi `close <id> --yes` để gỡ hẳn. Checkout của worker đã đóng
-  từ trước (hoặc mất pane) cũng được quét gỡ khi sạch và Space của nó không còn pane.
-  `restore` mở lại checkout từ nhánh nếu đã bị gỡ. Plugin không bao giờ merge, reset
-  hay `--force` thay cha. Git coi file bị ignore (node_modules, dist, bản copy `.env`)
-  là "sạch" nên chúng đi theo checkout; bản ghi ghi tên chúng (`worktree.ignored`,
-  `ls -a` hiện `worktree removed (with …)`) để cha biết cái gì đã đi.
+- `--setup <lệnh>` (cần `--worktree`, tối đa 1000 ký tự) chạy một lần trong
+  checkout mới sau khi checkout được tạo và patch đã thêm lại; `status` ghi
+  `worktree.setup {command, ok, at}`. Lỗi setup không chặn brief, chỉ báo cha
+  (`worktree_setup_failed`, `status` hiện `setup failed`).
+- Đóng worker worktree (`retire`, `close`, tự đóng) gỡ checkout, nhưng không làm
+  mất việc chưa commit của worker: thay đổi tracked được lưu thành
+  `worktree.patch` (`git diff --binary HEAD`), file untracked thành
+  `worktree.untracked` (tarball) trong thư mục báo cáo của worker;
+  `ls -a` hiện `… worktree removed · patch … · untracked …`. Thư mục bị ignore
+  (`node_modules`, `dist`, bản copy `.env`) được cất vào kho cache của phiên
+  (`worktree.cache`, `ls -a` hiện `cached: node_modules`) và nối lại khi
+  checkout mở lại, nên lần sau không phải cài lại. Nhánh và commit giữ nguyên.
+  Plugin không bao giờ merge, reset hay `--force` thay cha.
+- Checkout còn thay đổi chưa commit mà `close` **không** có `--yes` thì **được
+  giữ**: `ls` hiện `… closed … worktree kept (dirty) <đường dẫn>` cho tới khi cha
+  xử lý nốt — commit những gì cần giữ rồi `close <id> --yes` để gỡ hẳn (lưu
+  patch), hoặc dùng `diff`/`log` để đọc. `--yes` trên worker đã đóng lưu patch và
+  gỡ luôn. Checkout sạch của worker đã đóng (hoặc mất pane) được quét gỡ khi
+  Space của nó không còn pane. `restore` mở lại checkout từ nhánh nếu đã bị gỡ,
+  thêm patch đã lưu bằng `git apply --3way`, giải nén file untracked, nối cache
+  và chạy `--setup` nếu chưa chạy: `restored {patch: true|false, untracked:
+  true|false, reason: "conflict"}` — xung đột thì checkout giữ bản của nhánh,
+  patch vẫn nằm trong báo cáo, plugin không tự giải.
+- `diff <id> [--stat] [--base <ref>]` và `log <id> [--base <ref>]` đọc checkout
+  của worker, kể cả worker đã đóng (từ patch đã lưu khi checkout không còn).
+  `log` mặc định so với `worktree.commit` (SHA lúc chốt việc) nên thấy đúng
+  commit của worker; `diff` mặc định so với HEAD. Ref có dấu `;`, `|`, `&`, `(`,
+  `)` hoặc khoảng trắng bị từ chối; `--base` là một ref, không phải lệnh.
+- `gc [--dry-run]` liệt kê checkout của worker đã đóng trong phiên: sạch thì gỡ
+  (mặc định chỉ báo; `gc --yes` mới gỡ), bẩn thì giữ và ghi đường dẫn patch/
+  untracked đã lưu. Không đụng checkout của worker còn mở hay của cha.
+
+### Kiểm chuẩn của dự án: `verify <id>`
+
+Khai báo bộ kiểm chuẩn trong chính repo dự án (với herdview:
+`herdview/test/ui/manifest.json` + `npm run verify`), rồi gọi nó từ cha trong
+checkout của worker:
+
+```
+herdgate agents verify <id>                                                 # npm run verify -- --out <dir>
+herdgate agents verify <id> -- npm --prefix herdview run verify -- --out {out}
+```
+
+- Chỉ chạy khi worker **rảnh** (không có request đang gửi); đang làm thì từ
+  chối `verify runs between requests`, không chen vào checkout.
+- Lệnh là của cha (như `--setup`), chạy qua shell đúng như đã viết; `{out}` là
+  thư mục báo cáo của lần chạy (cũng ở `$HV_VERIFY_OUT`). Mặc định là
+  `npm run verify -- --out <dir>`; herdgate không có script `verify` ở gốc repo
+  nên dùng dạng `--` với `--prefix herdview`. Tối đa 30 phút.
+- Runner ghi `report.json` + `report.hash` (sha256) vào `{out}`; plugin ghim
+  `evidence { head, dirty, reportHash, path, exit, summary }` vào worker,
+  `status` hiện `verified <head> · <hash>`, `history` có dòng
+  `verify <exit> · <hash> @ <head>`. **Request kế tiếp** mang evidence đó vào
+  report, `results` và callback (`evidence` trong payload). Chạy xong mà không
+  có báo cáo thì là một lần chạy thất bại (CLI exit 1), không phải bằng chứng.
+- Cha tái kiểm theo rủi ro trước khi push: `verify --at <sha>` với các suite có
+  `reportHash` thiếu hoặc input đổi so với báo cáo của worker.
 
 `status` có `spaceId` là Space lúc bố trí; `workspaceId` là Space hiện tại của
 pane. `worktree` ghi `path`, `branch`, `base` yêu cầu và SHA `commit` đã chốt (nếu
@@ -277,6 +433,13 @@ Ngược lại, Pi cha tiếp tục cùng hội thoại ở terminal khác vẫn
 - Muốn giữ worker lâu hơn (ví dụ còn vòng phản biện), dùng `start ... --keep`.
   Đổi khoảng chờ hoặc tắt: `"autoRetireMinutes": 30` (hoặc `0`) trong
   `agents.json`; áp dụng cho phiên Pi cha mở tiếp theo.
+- Đang chờ người dùng quyết mà cần worker ở nguyên tới lúc đó: `hold <id>` giữ
+  pane khỏi auto-retire cho tới `unhold <id>`; `hold <id> until +90m` (hoặc
+  `HH:MM`, `YYYY-MM-DD HH:MM`, tối đa 7 ngày, giờ đã qua thì từ chối) giữ tới
+  hạn; `hold <id> next-result` giữ tới khi worker trả kết quả tiếp theo, rồi
+  khoảng chờ tính lại từ kết quả đó. `status`/`ls` hiện `· held until …`;
+  `history` ghi `hold`/`unhold`. Hold chỉ dừng auto-retire: `close`, `retire`
+  của cha vẫn chạy, và worker đã đóng thì không có gì để giữ.
 - Nếu không xác minh được an toàn, pane được giữ và `status` ghi lý do:
   `autoRetire.skipped` (pane đang focus, Pi đang làm việc, cha không còn trong
   terminal; kiểm lại sau 1 phút) hoặc `autoRetire.stopped` (Pi trong pane đã
@@ -442,9 +605,13 @@ phải OS sandbox; Pi và các extension đã cài vẫn chạy với quyền c�
   Nếu cha đổi hội thoại (`/new`, `/resume`) hoặc không còn Pi trong pane cha, `status`
   báo `delivery.waiting`: `parent_session` hoặc `parent_gone`. Kết quả đó không bao giờ
   vào hội thoại khác; `send` thường bị từ chối, `send --replace` bắt đầu request mới.
-- Chứng cứ đọc từ đúng file Pi của worker, tối đa 2 MiB sau prompt và 2 MiB cho một
-  entry trước đó. Lượt lớn hơn, entry kiểu lạ, hoặc prompt xuất hiện hai lần trên cùng
-  nhánh đều là `unverified_reply`; plugin không đoán text của lượt cũ.
+- Chứng cứ đọc từ đúng file Pi của worker, quét ngược theo khối 1 MiB từ cuối file về
+  prompt của request: tối đa 64 MiB hoặc 2 giây cho một lần đọc; ảnh base64 trong tool result
+  được đọc qua, không giữ trong bộ nhớ, không tính vào ngân sách. Lượt có ảnh hay lớn hơn 2 MiB
+  vẫn ra `reply`. Dòng cuối đang ghi dở được bỏ qua, không biến một prefix thành reply đã xác
+  minh. Entry kiểu lạ, nhánh rẽ (prompt không nằm trên nhánh của dòng cuối), prompt không khớp,
+  hoặc prompt xuất hiện hai lần trên cùng nhánh đều là `unverified_reply` kèm `reason`; plugin
+  không đoán text của lượt cũ.
 - Mất API thì trạng thái hiển thị là stale, không kết luận agent chết. Khi tiến
   trình điều khiển bị dừng giữa chừng, phiên tiếp theo khôi phục registry nhưng
   không chạy lại lệnh đã gửi. Không có daemon riêng chạy ngầm.

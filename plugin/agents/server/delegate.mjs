@@ -1,16 +1,25 @@
 import { parseArgs } from "node:util";
 import { client, ID, paths, plain } from "./herdr.mjs";
 import { briefText, controller, readBrief, workflows } from "./control.mjs";
+import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--space]
-      [--worktree <branch> [--base <ref>]] [--keep]   Start a workflow; brief: text, @file or - (stdin)
+      [--worktree <branch> [--base <ref>] [--setup "<cmd>"]] [--keep] [--on-error "<policy>"]
+      [--from <worker-id>]     handoff --from: a fresh worker takes over a CLOSED worker's work
+                              (its brief, transcript, report and branch are named in the new brief)
+                              Start a workflow; brief: text, @file or - (stdin). --worktree <branch> runs in a
+                              checkout of its own; --setup prepares that checkout once (e.g. "npm ci")
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
-  send <id> <brief | @file | -> [--replace]   A new request; --replace only after reading an uncertain one
+  send <id> <brief | @file | -> [--replace] [--on-error "<class>:<action>; …"] [--attach <file>]…
+                              A new request; --replace only after reading an uncertain one. A closed
+                              worker is reopened on its saved conversation first (one command).
+                              --attach copies a local file (<= 5 MiB, up to 8) into the worker's
+                              checkout, .agents/attach/<request-id>/, and names it in the brief
   keys <id> <key>...          Send key presses (esc interrupts); interrupt <id> is the same as keys <id> esc
   close <id> [--yes]          Close the worker pane; --yes also ends a busy or replaced worker
   restore <id>                Reopen the saved Pi conversation; no prompt is sent
@@ -19,17 +28,50 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   resume <id> [--model <provider/model-id>] [--thinking <level>] [brief | @file | -]
                               Reopen the saved conversation and send one more request (default: continue)
   report <id> [--request <request-id>]        Local evidence of a request
-  results [-a]                 Every answer waiting for you, with its report, transcript and full-reply
-                              paths, in one read; -a also retired workers and earlier requests
+  results [-a] [--verify] [--worker <id>] [--request <request-id>]
+                              Every answer waiting for you, with its report, transcript and full-reply
+                              paths, in one read; -a also retired workers and earlier requests;
+                              --verify reads each current request's proof again and names where the
+                              reply stands (registry or transcript, verified or not), matching the IDs
+                              of a callback; --worker/--request narrow the read to those IDs
+  reply <id> [--request <request-id>] [--full]
+                              The last answer of a request, whole (its file when --full); the current
+                              request's transcript is read again when the registry holds no reply
+  verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"
+                              Record your judgement of a request in its report; written, never sent
+  history <id> [--since <time>]  Timeline of a worker: spawn, each request (model, thinking, outcome,
+                              error class, your verdict), model changes and who made them, restores
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
+  diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
+  log <id> [n]                The branch's own commits since its base (last n; default 50)
+  verify <id> [-- <verify command>]
+                               Run the project's verification in the worker's checkout while no request
+                               is in flight (default: npm run verify -- --out <dir>; {out} in your own
+                               command is its report directory). The report's hash is pinned on the
+                               worker and travels with its next result and callback
+  gc [--dry-run | --yes]      Checkouts no pane uses: clean ones go with --yes (ignored directories
+                              cached for the next restore), dirty ones stay with their patch saved
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
+  hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]
+                              Keep an open worker from auto-retire while you wait for the user;
+                              with no time it stands until unhold <id>
+  unhold <id>                  Release a hold; the quiet period then counts as before
+  --on-error "<class>:<action>; …"   A retry policy for a request a provider error ends early;
+                              also agents.json policies.default. class: rate_limit, usage_limit,
+                              context_overflow, auth, billing, unknown or *; action: stop,
+                              retry <n> [in <wait>] (3-5m: the wait grows over the retries) or
+                              model <provider/model-id> [<thinking>]. The same brief goes again
+                              after the wait, on the same Pi or reopened; you hear once, at the
+                              end. --on-error none asks for none. uncertain is never retried
   --json                      Machine-readable output instead of one line per worker
 IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
 
 const option = { type: "boolean" };
-const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option,
-  replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" } };
+const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true }, from: { type: "string" },
+  replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
+  verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
+  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -105,18 +147,38 @@ function recallOptions(mode, rest, page) {
 }
 
 const short = id => String(id ?? "").slice(0, 8);
+// Local time, to the second: the operator reads a timeline against their clock.
+const clock = at => { const d = new Date(at); const p = n => String(n).padStart(2, "0"); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+// `--jq a.b.0.c`: one field of the record by path, nothing evaluated.
+function pick(value, path) {
+  let at = value;
+  for (const key of String(path).split(".")) {
+    if (at === null || at === undefined) throw new Error(`--jq: no field ${key} (null on the way)`);
+    if (Array.isArray(at)) { if (!/^\d+$/.test(key)) throw new Error(`--jq: no field ${key} in an array`); at = at[Number(key)]; continue; }
+    if (typeof at !== "object" || !Object.hasOwn(at, key)) throw new Error(`--jq: no field ${key}`);
+    at = at[key];
+  }
+  return at;
+}
 const indent = (text, pad = "   ") => String(text ?? "").split("\n").map(l => l.trim() ? `${pad}${l}` : "").join("\n");
 const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.paneId].filter(Boolean).join("/")}${w.spaceId && w.spaceId !== w.parent?.workspaceId ? ` Space ${w.spaceId}` : ""}`;
 const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
   + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
-  : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
+  : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "sibling_hold" ? " · a held sibling keeps the workflow" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
 function line(w) {
-  const request = w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
-    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "";
+  const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
+    ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
+  const request = (w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "") + (w.takesOver ? ` · takes over ${short(w.takesOver.id)}` : w.handedOff ? ` · handed off to ${short(w.handedOff.to)}` : "");
+  const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
+    : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
+  const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
   const error = w.error ? ` · ${w.errorStage ? `${w.errorStage}: ` : ""}${w.error}${w.cleanup ? ` / ${w.cleanup}` : ""}` : "";
-  const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}`
-    : w.worktree?.state === "removed" && w.worktree.ignored?.length ? ` · worktree removed (with ${w.worktree.ignored.join(", ")})` : "";
-  return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
+  const worktree = w.worktree?.state === "kept" ? ` · worktree kept (${w.worktree.reason}) ${w.worktree.path}${w.worktree.patch ? ` · patch ${w.worktree.patch}` : w.worktree.untracked ? ` · untracked ${w.worktree.untracked}` : ""}`
+    : w.worktree?.state === "removed" ? ` · worktree removed${w.worktree.cached?.length || w.worktree.ignored?.length ? ` (cached: ${w.worktree.cached?.join(", ") ?? ""}${w.worktree.cached?.length && w.worktree.ignored?.length ? "; " : ""}${w.worktree.ignored?.length ? `deleted with it: ${w.worktree.ignored.join(", ")}` : ""})` : ""}` : ""
+      + (w.worktree?.state !== "kept" && w.worktree?.state !== "removed" && w.worktree && (w.worktree.linked?.length || w.worktree.setup) ? ` · checkout ${w.worktree.linked?.length ? `linked from cache: ${w.worktree.linked.join(", ")}` : "fresh"}${w.worktree.setup ? ` · setup ${w.worktree.setup.exitCode === 0 ? "ok" : `exit ${w.worktree.setup.exitCode}`} ${Math.round(w.worktree.setup.durationMs / 1000)}s` : ""}` : "")
+      + (w.worktree?.restored ? ` · uncommitted work restored${w.worktree.restored.reason ? ` (${w.worktree.restored.reason}; patch kept at ${w.worktree.patch})` : ""}` : "");
+  return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${session}${failure}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
 }
 const group = result => result.workers.map(line).join("\n");
 const text = (command, result, args) => {
@@ -129,17 +191,29 @@ const text = (command, result, args) => {
       const shown = args.all ? result.workers : open;
       return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
     }
-    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}`).join("\n");
+    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
     case "results": {
-      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : " waiting for you"}`;
+      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
         const r = x.request;
         const paths = [r.reportPath ? `report     ${r.reportPath}` : "", r.transcriptPath ? `transcript ${r.transcriptPath}` : "",
-          r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : ""].filter(Boolean).map(p => `   ${p}`);
-        const body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; saved progress: ${r.progress.toolResults ?? 0} tool result(s)${r.progress.lastAssistantText ? `\n${indent(r.progress.lastAssistantText)}` : ""}` : ""}`;
+          r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : "",
+          r.result.evidence ? `evidence   ${r.result.evidence.head ? short(r.result.evidence.head) : "head unknown"}${r.result.evidence.dirty ? " (dirty working tree)" : ""} · ${r.result.evidence.reportHash} · ${r.result.evidence.path}` : ""].filter(Boolean).map(p => `   ${p}`);
+        const progress = p => `saved progress: ${p.toolResults ?? 0} tool result(s)${p.lastAssistantText ? `\n${indent(p.lastAssistantText)}` : ""}`;
+        let body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; ${progress(r.progress)}` : ""}`;
+        if (r.verify) {
+          const v = r.verify;
+          const where = `verify     ${v.status} from ${v.source}${v.inconclusive ? " (transcript re-read inconclusive)" : ""}${v.reason ? ` (${v.reason})` : ""} · registry ${v.registry}`;
+          body = v.reply ? `   ${where}\n${indent(v.reply)}${v.unverified ? "\n   (unverified text, not an answer)" : ""}`
+            : `   ${where}\n   ${v.unverifiedText ? `unverified text, not an answer:\n${indent(v.unverifiedText)}` : "no reply text on record"}`;
+        }
         return [line(x), ...paths, body].filter(Boolean).join("\n");
       };
       return [head, ...result.workers.map(block)].join("\n\n");
+    }
+    case "reply": {
+      if (result.reply) return result.truncated ? `${result.reply}\n\n(the first ${result.reply.length} characters; --full prints the whole answer)` : result.reply;
+      return `No verified reply for request ${result.requestId}: ${result.status}${result.reason ? ` (${result.reason})` : ""}.${result.unverifiedText ? `\n\nUnverified text from the worker's last message, not an answer:\n${indent(result.unverifiedText)}` : ""}`;
     }
     case "recall": {
       const head = `${line(result.worker)}\n   ${result.entryCount} conversation entries; #N is the entry number that range, expand and query take`;
@@ -158,8 +232,55 @@ const text = (command, result, args) => {
     case "report": return `${w ? line(w) : short(args.ref)}\nrequest ${result.requestId}${result.phase ? ` · ${result.phase}` : ""}${result.result ? ` · ${result.result.status}${result.result.truncated ? " (truncated)" : ""}` : ""}`
       + `${result.retirement ? `\nretired by ${result.retirement.by}` : ""}\nreport ${result.reportPath}${result.transcriptPath ? `\ntranscript ${result.transcriptPath}` : ""}${result.result?.replyPath ? `\nfull reply ${result.result.replyPath}` : ""}`
       + `${result.result?.reply ? `\n\n${result.result.reply}` : result.progress ? `\n\nNo final reply; saved progress: ${result.progress.toolResults ?? 0} tool result(s)${result.progress.lastAssistantText ? `\n${result.progress.lastAssistantText}` : ""}` : ""}`;
+    case "verdict": {
+      const v = result.verdict;
+      return `${line(result.worker)}\n   verdict ${v.decision}${v.note ? ` — ${v.note}` : ""} · request ${short(v.requestId)} · recorded ${clock(v.at)} (written to the report; nothing sent)`;
+    }
+    case "history": {
+      const head = `${line(result.worker)}\n   ${result.events.length} event${result.events.length === 1 ? "" : "s"}${result.since ? ` since ${result.since}` : ""}${result.truncated ? " · transcript read was cut short" : ""}`;
+      const rows = result.events.map(e => {
+        const what = e.kind === "spawn" ? `spawn ${e.mode} · ${e.role}${e.branch ? ` · branch ${e.branch}` : ""}${e.profile ? ` · profile ${e.profile}` : ""}`
+          : e.kind === "request" ? `request ${short(e.requestId)}${e.current ? " (current)" : ""} · ${e.phase}${e.endedAt ? ` · ended ${clock(e.endedAt)}` : ""}${e.outcome ? ` · ${e.outcome}` : ""}${e.reason ? ` (${e.reason})` : ""}`
+            + `${e.model ? ` · ${e.model}${e.thinking ? ` ${e.thinking}` : ""}` : " · model unknown"}${Number.isSafeInteger(e.compactions) ? ` · compactions ${e.compactions}` : ""}${e.retry?.phase === "attempt" ? ` · ${describeRetry(e.retry)}` : ""}${e.error ? `\n${indent(e.error.message)}` : ""}`
+            + `${e.retry?.phase === "scheduled" ? `\n   ${describeRetry(e.retry)}${e.retry.stopped ? ` — stopped (${e.retry.stopped})` : e.retry.dueAt > Date.now() ? ` at ${clock(e.retry.dueAt)}` : ""}` : ""}`
+            + `${e.retired ? `\n   retired by ${e.retired.by}` : ""}${e.verdict ? `\n   verdict ${e.verdict}` : ""}`
+          : e.kind === "model" ? `model ${e.model ?? "unknown"}${e.by === "policy" ? " (by policy)" : e.source ? ` (${e.source})` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind === "retry" ? `retry ${e.n} sent${e.class ? ` (${e.class})` : ""} · request ${short(e.requestId)}`
+          : e.kind === "thinking" ? `thinking ${e.thinking ?? "unknown"}${e.source ? ` (${e.source})` : ""}`
+          : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
+          : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
+          : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
+          : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
+          : e.kind === "handoff" ? `handed off to ${short(e.to)}`
+          : e.kind === "verify" ? `verify ${e.exit ?? "timed out"}${e.reportHash ? ` · ${e.reportHash}` : ""}${e.head ? ` @ ${short(e.head)}` : ""}`
+          : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
+          : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
+          : e.kind;
+        return `${clock(e.at)} ${what}`;
+      });
+      return [head, ...rows].join("\n");
+    }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
-    default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
+    case "hold": case "unhold": return `${line(result.worker)}${result.changed ? "" : "\n(not held)"}`;
+    case "verify": {
+      const e = result.evidence;
+      const head = `${line(result.worker)}\n   verify exit ${result.exit ?? "unknown"}${result.timedOut ? " (timed out after 30 min)" : ""} in ${Math.round((result.durationMs ?? 0) / 1000)} s · ${result.out}`;
+      return e ? `${head}\n   evidence ${e.head ? short(e.head) : "head unknown"}${e.dirty ? " (dirty working tree)" : ""} · ${e.reportHash}\n   report ${e.path}${e.summary ? ` · ${e.summary.pass ?? 0} pass, ${e.summary.fail ?? 0} fail, ${e.summary.timeout ?? 0} timeout, ${e.summary.refused ?? 0} refused, ${e.summary.skipped ?? 0} skipped` : ""}\n   travels with the next result and callback`
+        : `${head}\n   command ${result.command}\n   no evidence: the command wrote no report.json and report.hash${result.outputTail ? `\n${indent(result.outputTail)}` : ""}`;
+    }
+    case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
+    case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
+    case "gc": {
+      const head = `${result.dryRun ? "Dry run: nothing removed; " : ""}${result.workers.length} checkout${result.workers.length === 1 ? "" : "s"} of this session's workers`;
+      const rows = result.workers.map(x => {
+        const tail = x.state === "removed" ? `removed${x.reason ? ` (${x.reason})` : ""}${x.cached?.length ? ` · cached ${x.cached.join(", ")}` : ""}${x.note ? ` · ${x.note}` : ""}`
+          : x.state === "kept" ? `kept (${x.reason})${x.patch || x.untrackedArchive ? `\n   saved: ${[x.patch ? `patch ${x.patch}` : "", x.untrackedArchive ? `untracked ${x.untrackedArchive}` : ""].filter(Boolean).join(" · ")}` : ""}${x.modified?.length ? `\n   modified: ${x.modified.join(", ")}` : ""}${x.untracked?.length ? `\n   untracked: ${x.untracked.join(", ")}` : ""}`
+          : `${x.state}${x.note ? ` · ${x.note}` : ""}`;
+        return `${short(x.workerId)} ${String(x.role).padEnd(8)} ${String(x.status).padEnd(15)} ${x.path} · ${x.branch ? `${x.branch} · ` : ""}${tail}`;
+      });
+      return [head, ...rows].join("\n");
+    }
+    default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.reopened ? "\nReopened on its saved conversation; the brief went to it as a new request." : ""}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;
   }
 };
 
@@ -195,6 +316,10 @@ export async function delegate(command, args, env) {
   const [target, brief, ...rest] = parsed.positionals;
   const only = n => { if (parsed.positionals.length !== n) throw new Error(USAGE); };
   const show = (result, extra = {}) => {
+    if (values.jq) {
+      const chosen = pick(result, values.jq);
+      return { ok: result.ok ?? result.online, output: plain(typeof chosen === "object" ? JSON.stringify(chosen) : String(chosen)) };
+    }
     if (values.json) return result;
     return { ok: result.ok ?? result.online, output: plain(text(command, result, { ...extra, ref: target })) };
   };
@@ -217,7 +342,8 @@ export async function delegate(command, args, env) {
       if (values["brief-file"] && body !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
-      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true }));
+      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+        onError: values["on-error"], setup: values.setup, from: values.from }));
       if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }
@@ -225,16 +351,33 @@ export async function delegate(command, args, env) {
       if (!target || (brief === undefined && !values["brief-file"])) throw new Error(USAGE);
       if (values["brief-file"] && brief !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(brief);
-      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true })));
+      return show(await rescan(await control.run(command, target, content, { replace: values.replace === true, onError: values["on-error"], attach: values.attach })));
     }
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
-    if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a }), { all: values.all || values.a }); }
+    if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
+    if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
+    if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }
+    if (command === "history") { only(1); return show(await control.history(target, { since: values.since })); }
+    if (command === "diff") { only(1); return show(await control.view(command, target, { stat: values.stat === true, base: values.base })); }
+    if (command === "log") {
+      if (!target || parsed.positionals.length > 2) throw new Error("Use log <id> [n] — the number of commits to show");
+      const count = brief === undefined ? undefined : /^\d+$/.test(brief) ? Number(brief) : NaN;
+      if (count !== undefined && !Number.isInteger(count)) throw new Error("log takes the number of commits to show (1 to 500)");
+      return show(await control.view(command, target, { n: count, base: values.base }));
+    }
+    if (command === "verify") { if (!target) throw new Error("Use verify <id> [-- <verify command>]"); return show(await control.verify(target, brief === undefined ? rest : [brief, ...rest])); }
+    if (command === "gc") {
+      if (target || (values.yes && values["dry-run"])) throw new Error("Use gc [--dry-run | --yes]");
+      return show(await control.gc({ dryRun: values.yes !== true }));
+    }
     if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }
     if (command === "interrupt") { only(1); return show(await control.run(command, target)); }
     if (command === "keys") { if (!target || !rest.length || rest.length > 16) throw new Error("Use keys <id> <key>... (up to 16 Herdr key names)"); return show(await control.run(command, target, rest)); }
     if (command === "close") { only(1); return show(await control.run(command, target, undefined, { yes: values.yes === true })); }
+    if (command === "hold") { if (!target || rest.length > 1 || (brief !== undefined && brief !== "manual" && brief !== "next-result" && brief !== "until") || (brief === "until" && !rest.length)) throw new Error("Use hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]"); return show(await control.run(command, target, undefined, { args: [brief, ...rest] })); }
+    if (command === "unhold") { only(1); return show(await control.run(command, target)); }
     if (command === "restore") { only(1); return show(await control.run(command, target)); }
     if (command === "model") {
       only(1);
@@ -244,7 +387,7 @@ export async function delegate(command, args, env) {
     if (command === "resume") {
       only(1);
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : brief === undefined ? undefined : await briefFrom(brief);
-      return show(await rescan(await control.run(command, target, content, profileOptions(values))));
+      return show(await rescan(await control.run(command, target, content, { ...profileOptions(values), onError: values["on-error"] })));
     }
     throw new Error(USAGE);
   } finally { store.close(); }

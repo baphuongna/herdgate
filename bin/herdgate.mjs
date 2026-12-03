@@ -581,7 +581,8 @@ try {
     setupHost();
     trySyncPiSkills();
   } else if (cmd === "pi-skills" && !args.length) syncPiSkills();
-  else if (cmd === "agents") await runNodeAttached(join(ROOT, "plugin", "agents", "server", "index.mjs"), args, process.env, ["--disable-warning=ExperimentalWarning"]);
+  // `agents install --shim` writes a launcher that names this entry, so the child learns it.
+  else if (cmd === "agents") await runNodeAttached(join(ROOT, "plugin", "agents", "server", "index.mjs"), args, { ...process.env, HERDGATE_ENTRY: fileURLToPath(import.meta.url) }, ["--disable-warning=ExperimentalWarning"]);
   else if (cmd === "cloud" && args.length === 1 && args[0] === "serve") {
     // The compiled cloud first: an npm install lives under node_modules, where Node refuses to
     // strip TypeScript (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING). The .ts entry still serves

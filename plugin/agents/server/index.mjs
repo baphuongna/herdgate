@@ -16,7 +16,7 @@ const command = argv[0];
 const args = argv.slice(1);
 const env = process.env;
 const events = new Set(["pane.agent_status_changed", "pane.agent_detected", "pane.moved", "pane.exited", "pane.closed"]);
-const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff", "status", "read", "send", "keys", "interrupt", "close", "restore", "model", "resume", "report", "results", "recall", "retire"]);
+const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff", "status", "read", "send", "keys", "interrupt", "close", "restore", "model", "resume", "report", "results", "reply", "verdict", "history", "recall", "retire", "diff", "log", "gc", "hold", "unhold", "verify"]);
 
 async function main() {
   if (!command || command === "--help" || command === "help") {

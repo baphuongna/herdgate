@@ -111,17 +111,23 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ```sh
 npm install
 npm run typecheck
+npm test                                            # node --test "test/*.test.ts"
+# The browser gates in one command (manifest: test/ui/manifest.json): builds what the
+# selected suites need into <dir>/build, runs each suite on its own lane with a timeout,
+# reruns once on a known quirk, refuses a real suite beside leftover tabs, writes
+# report.json + report.md + report.hash. --changed selects suites by input, --at <sha>
+# measures a detached checkout, --real runs the disposable Herdr fixture suites.
+npm run verify -- --out /tmp/hv-verify/<name> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator] [--real]
 out=$(mktemp -d)
 ./node_modules/.bin/vite build --outDir "$out/build"  # do not overwrite active dist/
-npm test                                            # node --test "test/*.test.ts"
 node test/ui/workbench-firefox.mjs "$out/build"      # isolated bridge + fake TUI
 node test/ui/roster-firefox.mjs "$out/build"         # read-only roster, stale/recovery, exact pane
 node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + host + fake TUI
-# Real backends, but only disposable ones (a private hc server + a named Herdr session under
-# /tmp/hv-real.*): start both yourself, then
-node test/ui/terminal-real-firefox.mjs "$out/operator" /tmp/hv-real.XXXXXX
-node test/ui/terminal-native-firefox.mjs "$out/build" /tmp/hv-real.XXXXXX "$HOME/.local/bin/herdr"
-node test/ui/terminal-pi-firefox.mjs "$out/build" /tmp/hv-real.XXXXXX "$HOME/.local/bin/herdr" "$(npm root -g)/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-tui/dist"
+# Real backends, but only disposable ones: the runner creates a private hc server + a named Herdr
+# session under /tmp/hv-real.* per run, refuses a real suite beside leftover tabs and stops what it
+# started. HV_HERDR_BIN, HV_HC_BIN and HV_PI_TUI_DIST name the binaries when they are not at
+# ~/.local/bin/herdr, herdr-core and the global pi-coding-agent's pi-tui.
+npm run verify -- --real --only terminal-real,terminal-native,terminal-pi --builds web,operator --out /tmp/hv-verify/real
 ```
 
 For Catalog, run `./node_modules/.bin/vite preview --host 127.0.0.1 --outDir "$out/build"`, then
@@ -133,3 +139,14 @@ for review, and don't expose an `act` bridge.
 
 Not built: editing `ovis-layout` via `doc.set`, service worker, and Windows named-pipe discovery.
 Live hc terminal and public Gate sign-off are separate from the loopback fixture checks.
+
+## Operator window
+
+`npm run deploy -- --expiry 2h` is the whole public window: it builds the operator app
+(`VITE_HERDVIEW_OPERATOR=1`) into a staging directory, swaps it into
+`~/.local/share/herdview-operator/dist`, writes the window length and the checkout for
+`scripts/operator-run.sh` (installed as the unit's run script), restarts
+`herdview-operator.service` (the only way a window starts) and runs `npm run verify-public`: the
+login gate, the `__Host-` cookie, an `act` hello with the native terminal, denied methods, every
+public asset byte-identical to the build, and the deadline printed. A public byte that differs
+from the build fails the deploy; a window never stays open past 2 h.

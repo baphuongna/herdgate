@@ -10,8 +10,16 @@ import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
+import { PRESETS } from "./presets.ts";
 
-const [stableDist, newDist, W = "390", H = "740", pointer = "coarse"] = process.argv.slice(2);
+// node test/ui/frame-diff-firefox.mjs <stable-dist> <new-dist> [preset | <width> <height> [coarse|fine]]
+//   default 390x740 coarse (the phone frame); a preset name takes its viewport, pointer and pixel ratio.
+const [stableDist, newDist, arg3, arg4, arg5] = process.argv.slice(2);
+const preset = arg3 && PRESETS[arg3] ? arg3 : undefined;
+const W = preset ? String(PRESETS[preset].viewport.width) : (arg3 ?? "390");
+const H = preset ? String(PRESETS[preset].viewport.height) : (arg4 ?? "740");
+const pointer = preset ? PRESETS[preset].pointer : (arg5 ?? "coarse");
+const dpr = preset ? PRESETS[preset].dpr : 1;
 const WIDE = Array.from({ length: 40 }, (_, i) => `${String(i + 1).padStart(3, "0")} ${"frame fixture line ".repeat(8)}`.padEnd(120).slice(0, 120));
 const panes = [
   { workspace_id: "w", tab_id: "t", pane_id: "p1", label: "Frame fixture one", cwd: "/work/alpha", agent: "pi", agent_status: "working", focused: true },
@@ -45,9 +53,9 @@ async function dump(dist) {
   };
   const bridge = createBridge({ core: new HerdviewCore({ backends: [tui, hc] }), dist, vendor: resolve(import.meta.dirname, "../../vendor"), scope: "act", loopback: true, token: null });
   bridge.server.listen(0, "127.0.0.1"); await once(bridge.server, "listening");
-  const browser = await firefox({ pointer });
+  const browser = await firefox(preset ? { preset } : { pointer });
   try {
-    const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: +W, height: +H });
+    const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: +W, height: +H }, { dpr });
     await page.until(() => !!document.querySelector(".hv-pane-toolbar") && !!document.querySelector(".xterm-rows"), "frame", 15000);
     await new Promise((r) => setTimeout(r, 1500));
     return JSON.parse(await page.eval((selectors) => {

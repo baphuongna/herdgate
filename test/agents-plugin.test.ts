@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
 import { renderStatus } from "../plugin/agents/server/panel.mjs";
 import inbox, { type InboxEventHandler } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
+import { annotateReport, writeReport } from "../plugin/agents/server/report.mjs";
 import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/transcript.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -18,6 +19,9 @@ const testController = join(root, "test", "fixtures", "agents-controller.mjs");
 const internalCommands = new Set(["start", "send", "focus", "interrupt", "keys", "close", "restore", "model", "resume"]);
 const cli = join(root, "bin", "herdgate.mjs");
 const skip = process.platform === "win32" && "CLI fixture uses a POSIX executable shim";
+const WORKER_ID = "0f6d3f4e-6b1e-4a7e-9d5e-2f1f6f8e9a1b";
+// The report file of a worker's current request, from the registry record.
+const reportFileFor = (f: ReturnType<typeof fixture>, w: Worker) => join(f.state, "sessions", createHash("sha256").update(f.env.HERDR_SOCKET_PATH!).digest("hex"), "reports", w.id, `${activeRequest(w).id}.json`);
 
 interface Rect { x: number; y: number; width: number; height: number }
 interface Pane { pane_id: string; terminal_id: string; workspace_id: string; tab_id: string; cwd: string; rect: Rect; focused?: boolean }
@@ -25,8 +29,10 @@ interface Agent extends Pane { name: string; agent: string; agent_status: string
 interface Snapshot { workspaces: { workspace_id: string; label?: string; worktree?: { checkout_path: string; is_linked_worktree: boolean; repo_key: string } }[]; panes: Pane[]; agents: Agent[]; seq: number; area?: Rect; zoomed?: boolean; zoomedTab?: string; failLaunch?: "idle" | "busy"; holdLaunch?: boolean; failSnapshot?: boolean; failClose?: boolean; failPrompt?: "timeout" | "agent_blocked"; holdPrompt?: boolean }
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
-interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[] }
-interface Worker { id: string; workflowId: string; name: string; role: string; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string } } | null }
+interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; evidence?: Evidence; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string;
+  evidence?: Evidence }
+type Evidence = { head: string | null; dirty: boolean; reportHash: string; path: string; exit: number | null; summary?: Record<string, number>; at: number; command: string };
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -854,12 +860,25 @@ test("restore reopens the exact worktree Space without replay and refuses a chan
   assert.equal(f.calls().filter(c => c[1] === "prompt").length, 1);
   writeFileSync(join(worker.cwd, "uncommitted.txt"), "keeps the checkout on disk\n");
   f.json(["close", worker.id, "--yes"]);
-  assert.equal(f.json(["status", worker.id]).workers[0].worktree.state, "kept", "uncommitted work keeps the checkout; the close itself needed no --yes for the pane");
+  const saved = f.json(["status", worker.id]).workers[0].worktree as Worktree;
+  assert.equal(saved.state, "removed", "an explicit --yes removes the checkout once its uncommitted work is saved");
+  assert.ok(saved.untracked, "the untracked file is a tarball beside the reports, not a lost file");
+  f.json(["restore", worker.id]);
+  assert.equal(readFileSync(join(worker.cwd, "uncommitted.txt"), "utf8"), "keeps the checkout on disk\n", "the file comes back with the checkout");
+  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 3, "each restore relaunches the worker once, without a prompt");
+  // A kept checkout whose branch moved under the saved work is not reopened on a guess.
   f.git("-C", worker.cwd, "switch", "-qc", "task/other");
+  // (closed behind the plugin's back, as an auto-retire or an older version left it)
+  const store = registry(f, t);
+  const row = store.get(worker.id);
+  store.observe(row, { ...row.worker, status: "closed" });
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== worker.paneId); s.agents = s.agents.filter(a => a.pane_id !== worker.paneId); });
+  assert.equal(f.json(["close", worker.id]).changed, true);
+  assert.equal(store.get(worker.id).worker.worktree.state, "kept", "a plain close never deletes uncommitted work");
   const refused = f.invoke(["restore", worker.id]);
   assert.equal(refused.status, 1);
   assert.equal(JSON.parse(refused.stdout).worker.error, "worktree_identity_changed");
-  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 2);
+  assert.equal(f.calls().filter(c => c[0] === "agent" && c[1] === "start").length, 3, "the refused restore launched nothing");
 });
 
 test("control follows a moved terminal; it never closes another occupant or addresses the focused pane", { skip }, t => {
@@ -1188,8 +1207,8 @@ test("closing a worker also removes its clean worktree; a dirty checkout is kept
   assert.equal((f.json(["close", clean.id]) as { changed: boolean }).changed, true);
   assert.ok(!existsSync(clean.cwd), "the clean checkout leaves with its pane; the branch keeps the commits");
   assert.equal(registry(f, t).get(clean.id).worker.worktree.state, "removed");
-  assert.deepEqual(registry(f, t).get(clean.id).worker.worktree.ignored, ["node_modules"], "the record names the ignored files git deleted with it");
-  assert.match(f.invoke(["agents", "ls", "-a"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout, new RegExp(`${clean.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(with node_modules\\)`));
+  assert.deepEqual(registry(f, t).get(clean.id).worker.worktree.cached, ["node_modules"], "the record names the ignored directories kept in the branch cache");
+  assert.match(f.invoke(["agents", "ls", "-a"], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout, new RegExp(`${clean.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(cached: node_modules\\)`));
   assert.equal((f.json(["close", dirty.id]) as { changed: boolean }).changed, true);
   assert.ok(existsSync(dirty.cwd), "uncommitted work is never deleted by a plain close");
   assert.match(lines(), new RegExp(`${dirty.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) ${dirty.cwd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "the leftover stays visible");
@@ -1215,6 +1234,143 @@ test("closing a worker also removes its clean worktree; a dirty checkout is kept
   assert.match(lines(), /^0 open workers/);
 });
 
+test("a clean checkout's ignored directories are cached when it goes and linked back when it is restored; --setup prepares a fresh checkout once", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  mkdirSync(join(f.dir, ".git", "info"), { recursive: true });
+  appendFileSync(join(f.dir, ".git", "info", "exclude"), "node_modules/\ndist/\n");
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  const setup = `node -e "const fs=require('fs'); fs.mkdirSync('node_modules/pkg',{recursive:true}); fs.writeFileSync('node_modules/pkg/i.js',''); fs.mkdirSync('dist'); fs.writeFileSync('dist/index.js','')"`;
+  const refused = f.invoke(["start", "handoff", "--brief-file", f.brief, "--setup", setup]);
+  assert.equal(refused.status, 1, "--setup without --worktree is refused before any pane");
+  assert.match(refused.stderr, /--setup prepares a --worktree checkout/);
+  assert.ok(!f.calls().some(c => ["create", "split", "start"].includes(c[1])));
+  let worker: Worker;
+  try { [worker] = f.start("handoff", "--worktree", "task/cache", "--setup", setup) as Worker[]; }
+  catch (error) { const r = f.invoke(["start", "handoff", "--brief-file", f.brief, "--worktree", "task/cache2", "--setup", setup]); console.log("DBG-SETUP", r.status, r.stderr.slice(0, 200), JSON.stringify(JSON.parse(r.stdout).workers.map((w: Worker) => ({ error: (w as unknown as { error?: string }).error, stage: (w as unknown as { errorStage?: string }).errorStage, failure: (w as unknown as { setupFailure?: unknown }).setupFailure })))); throw error; }
+  assert.ok(existsSync(join(worker.cwd, "node_modules", "pkg", "i.js")), "the setup prepared the checkout before Pi started");
+  assert.ok(f.calls().find(c => c[1] === "start")!, "the worker started after it");
+  const record = () => registry(f, t).get(worker.id).worker.worktree;
+  assert.equal(record().setupCommand, setup);
+  assert.equal(record().setup.exitCode, 0);
+  assert.ok(record().setup.durationMs >= 0);
+  assert.match(text(["status", worker.id]), /checkout fresh · setup ok \d+s/);
+  writeOutcome(f, worker, [{ type: "text", text: "CANDIDATE done" }]); // also leaves the saved conversation a restore resumes
+  assert.equal((f.json(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(worker.cwd), "the clean checkout goes");
+  assert.deepEqual(record().cached, ["dist", "node_modules"], "its ignored directories are named and cached");
+  const cache = record().cache!;
+  assert.ok(existsSync(join(cache, "node_modules", "pkg", "i.js")) && existsSync(join(cache, "dist", "index.js")), "the cache holds them");
+  assert.match(cache, new RegExp(`^${f.state}/sessions/[0-9a-f]{64}/wt-cache/[0-9a-f]{16}/[0-9a-f]{16}$`));
+  assert.match(text(["ls", "-a"]), new RegExp(`${worker.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree removed \\(cached: dist, node_modules\\)`));
+  // Restore: the checkout is re-added from the branch and linked to the cache; the setup does not run again.
+  const setupAt = record().setup.at;
+  const restored = f.invoke(["restore", worker.id]);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.ok(existsSync(join(worker.cwd, "README.md")), "re-added from the branch");
+  assert.ok(lstatSync(join(worker.cwd, "node_modules", "pkg")).isSymbolicLink() && existsSync(join(worker.cwd, "node_modules", "pkg", "i.js")), "node_modules is a real directory whose packages link into the cache");
+  assert.equal(realpathSync(join(worker.cwd, "node_modules", "pkg", "i.js")), join(cache, "node_modules", "pkg", "i.js"));
+  assert.ok(existsSync(join(worker.cwd, "dist", "index.js")));
+  assert.deepEqual(record().linked, ["dist", "node_modules"]);
+  assert.equal(record().setup.at, setupAt, "the setup ran once");
+  assert.match(text(["status", worker.id]), /checkout linked from cache: dist, node_modules/);
+  // It goes again: the links are deleted with the checkout, the cache stays as it is.
+  f.update(s => Object.assign(s.agents.find(a => a.name === worker.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  assert.equal((f.json(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal(record().state, "removed");
+  assert.ok(existsSync(join(cache, "node_modules", "pkg", "i.js")), "the cache survives the checkout");
+  // A worker without a checkout of its own has no diff or log.
+  const [plain] = f.start("advisor");
+  assert.match(f.invoke(["agents", "diff", plain.id], ordinary, cli).stderr, /no checkout of its own/);
+  assert.match(f.invoke(["agents", "log", plain.id], ordinary, cli).stderr, /no checkout of its own/);
+});
+
+test("a dirty checkout removed on the parent's word leaves its work as a patch and a tarball; restore applies them again, or keeps the patch on a conflict; gc keeps a dirty checkout; diff and log read a closed checkout", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+  const text = (args: string[]) => call(args).stdout;
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd, env: f.env, encoding: "utf8" });
+  const [wip] = f.start("handoff", "--worktree", "task/wip");
+  const [kept] = f.start("handoff", "--worktree", "task/kept");
+  writeOutcome(f, wip, [{ type: "text", text: "CANDIDATE wip" }]);
+  writeOutcome(f, kept, [{ type: "text", text: "CANDIDATE kept" }]);
+  for (const w of [wip, kept]) f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  writeFileSync(join(wip.cwd, "README.md"), "tracked\n+ work in progress\n");
+  mkdirSync(join(wip.cwd, "notes"));
+  writeFileSync(join(wip.cwd, "notes", "new.md"), "untracked note\n");
+  writeFileSync(join(kept.cwd, "wip.txt"), "kept by hand\n");
+  // diff and log read the checkout while the worker is open.
+  assert.match(text(["diff", wip.id]), /\+\+ work in progress/);
+  assert.match(text(["diff", wip.id]), /\?\? notes\//);
+  assert.doesNotMatch(text(["diff", wip.id]), /untracked note/, "untracked files are named, not printed");
+  assert.match(text(["diff", wip.id, "--stat"]), /README\.md\s*\|\s*3 \+\+-\n 1 file changed, 2 insertions\(\+\), 1 deletion\(-\)/);
+  assert.match(call(["diff", wip.id, "--base", "HEAD;rm"]).stderr, /Give --base as a Git ref/);
+  assert.match(call(["diff", wip.id, "--base", "no-such-ref"]).stderr, /git diff failed in the checkout/, "a base that is not a commit in this repository fails in git, not in the plugin");
+  assert.match(text(["log", wip.id]), /\(no commits since then\)/);
+  assert.match(call(["log", wip.id, "abc"]).stderr, /number of commits to show/);
+  const committed = gitIn(wip.cwd, "commit", "-qam", "worker step");
+  assert.equal(committed.status, 0, `${committed.stderr} (the worker may commit; the plugin never does)`);
+  assert.match(readFileSync(join(wip.cwd, "README.md"), "utf8"), /work in progress/, "the commit holds the edit");
+  assert.match(text(["log", wip.id]), /worker step/);
+  assert.match(text(["log", wip.id, "5", "--base", "HEAD"]), /\(no commits since then\)/, "a base of HEAD shows nothing");
+  // Work left on top of that commit: a tracked edit and an untracked file.
+  writeFileSync(join(wip.cwd, "README.md"), "tracked\n+ more work after the commit\n");
+  writeFileSync(join(wip.cwd, "notes", "another.md"), "second note\n");
+  const before = gitIn(wip.cwd, "rev-parse", "HEAD").stdout.trim();
+  // The parent's explicit word removes the dirty checkout, after saving its work.
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true);
+  assert.ok(!existsSync(wip.cwd));
+  const gone = registry(f, t).get(wip.id).worker.worktree;
+  assert.ok(gone.patch && existsSync(gone.patch) && gone.untracked && existsSync(gone.untracked), JSON.stringify(gone));
+  assert.match(readFileSync(gone.patch!, "utf8"), /more work after the commit/);
+  const listed = spawnSync("tar", ["-tf", gone.untracked!], { encoding: "utf8" }).stdout;
+  assert.match(listed, /notes\/new\.md/);
+  assert.equal(gitIn(f.dir, "rev-parse", "task/wip").stdout.trim(), before, "no commit was made by the plugin");
+  assert.match(text(["status", wip.id]), /worktree removed/);
+  // Restore re-adds the branch and puts the work back.
+  assert.equal(f.invoke(["restore", wip.id]).status, 0);
+  assert.match(readFileSync(join(wip.cwd, "README.md"), "utf8"), /more work after the commit/);
+  assert.ok(existsSync(join(wip.cwd, "notes", "new.md")));
+  assert.deepEqual(registry(f, t).get(wip.id).worker.worktree.restored, { patch: true, untracked: true });
+  assert.match(text(["status", wip.id]), /uncommitted work restored/);
+  // The same work, on a branch that moved underneath: the patch no longer applies and is kept.
+  f.update(s => Object.assign(s.agents.find(a => a.name === wip.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true);
+  assert.ok(registry(f, t).get(wip.id).worker.worktree.patch, "saved again");
+  assert.equal(gitIn(f.dir, "worktree", "add", join(f.dir, "mover"), "task/wip").status, 0, "the branch moves under the saved work");
+  writeFileSync(join(f.dir, "mover", "README.md"), "tracked\n+ someone else's edit\n");
+  assert.equal(gitIn(join(f.dir, "mover"), "commit", "-qam", "moved").status, 0);
+  assert.equal(gitIn(f.dir, "worktree", "remove", "--force", join(f.dir, "mover")).status, 0);
+  assert.equal(f.invoke(["restore", wip.id]).status, 0);
+  const conflicted = registry(f, t).get(wip.id).worker.worktree;
+  assert.equal(conflicted.restored.reason, "conflict");
+  assert.equal(conflicted.restored.patch, false);
+  assert.ok(existsSync(conflicted.patch!), "the patch is kept for the parent");
+  assert.match(text(["status", wip.id]), /uncommitted work restored \(conflict; patch kept at /);
+  // gc: a dirty checkout is kept and its patch saved; a clean one goes only with --yes.
+  assert.equal((f.json(["close", kept.id]) as { changed: boolean }).changed, true);
+  assert.ok(existsSync(kept.cwd), "uncommitted work is never removed by a plain close");
+  assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true); // the conflicted checkout goes on the parent's word
+  assert.equal(gitIn(f.dir, "worktree", "add", "--detach", join(f.dir, "handmade"), "main").status, 0);
+  const dry = text(["gc"]);
+  assert.match(dry, /^Dry run: nothing removed; 1 checkout of this session's workers/);
+  assert.match(dry, new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+\\S+ · task/kept · kept \\(dirty\\)\\n   saved: untracked \\S+\\n   untracked: wip\\.txt`));
+  assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")), "a dry run removes nothing; a worktree made by hand is not this registry's");
+  const yes = text(["gc", "--yes"]);
+  assert.match(yes, /^1 checkout of this session's workers/);
+  assert.match(yes, /kept \(dirty\)/, "a dirty checkout stays even with --yes");
+  assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")));
+  assert.ok(registry(f, t).get(kept.id).worker.worktree.untracked, "its uncommitted work is saved beside the reports");
+  assert.match(text(["gc"]), /saved: untracked/, "the dry run names where");
+  assert.match(text(["ls", "-a"]), new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) \\S+ · untracked \\S+`));
+  assert.match(call(["gc", "--yes", "--dry-run"]).stderr, /Use gc \[--dry-run \| --yes\]/);
+  // diff and log still read the kept checkout of a closed worker.
+  assert.match(text(["diff", kept.id]), /wip\.txt/);
+  assert.match(f.invoke(["agents", "diff", wip.id], ordinary, cli).stderr, /checkout is gone; restore/);
+});
 test("a worktree Committee's shared checkout goes with its last pane, never with the first member closed", { skip, timeout: 15_000 }, async t => {
   const f = fixture(t);
   f.repo();
@@ -1290,7 +1446,7 @@ function testParent(f: ReturnType<typeof fixture>, t: TestContext, options: { wa
   };
 }
 
-function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<string, unknown>[] | null) {
+function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<string, unknown>[] | null, providerText = "HIDDEN PROVIDER DETAILS") {
   const launch = f.calls().find(c => c[1] === "start" && c.includes(w.id))!;
   const sent = f.calls().find(c => c[1] === "prompt" && c[2] === w.name)!;
   const file = join(launch[launch.indexOf("--session-dir") + 1], `fixture_${w.id}.jsonl`);
@@ -1298,7 +1454,7 @@ function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<
     { type: "session", version: 3, id: w.id },
     { type: "message", id: "u", parentId: null, message: { role: "user", content: sent[3] } },
     { type: "message", id: "a", parentId: "u", message: content ? { role: "assistant", stopReason: "stop", content }
-      : { role: "assistant", stopReason: "error", content: [], errorMessage: "HIDDEN PROVIDER DETAILS" } },
+      : { role: "assistant", stopReason: "error", content: [], errorMessage: providerText } },
     { type: "compaction", id: "c", parentId: "a", firstKeptEntryId: "u", summary: "NOT THE ANSWER" },
   ].map(row => JSON.stringify(row)).join("\n") + "\n");
   f.update(s => { Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }); });
@@ -1311,8 +1467,28 @@ function appendExchange(f: ReturnType<typeof fixture>, w: Worker, text: string) 
   const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === w.name).at(-1)![3];
   const file = sessionFile(f, w);
   const leaf = (JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1)!) as { id: string }).id;
-  appendFileSync(file, jsonl([{ ...promptRow("x", prompt), parentId: leaf }, replyRow("x", text)]));
+  const n = randomUUID().slice(0, 8);
+  appendFileSync(file, jsonl([{ ...promptRow(n, prompt), parentId: leaf }, replyRow(n, text)]));
   f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 9, completion_seq: 9 }));
+}
+
+// The worker's latest prompt ends on a provider error (Pi saves the provider's text; the parent never sees it).
+function appendFailure(f: ReturnType<typeof fixture>, w: Worker, providerText: string) {
+  const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === w.name).at(-1)![3];
+  const file = sessionFile(f, w);
+  const leaf = (JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1)!) as { id: string }).id;
+  const n = randomUUID().slice(0, 8);
+  appendFileSync(file, jsonl([{ ...promptRow(n, prompt), parentId: leaf }, { type: "message", id: `a-${n}`, parentId: `u-${n}`, timestamp: new Date().toISOString(),
+    message: { role: "assistant", stopReason: "error", content: [], errorMessage: providerText, model: "terra", provider: "chiase", thinkingLevel: "high" } }]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 9, completion_seq: 9 }));
+}
+
+// Make a scheduled retry due now, as the wait having passed would.
+function retryDueNow(f: ReturnType<typeof fixture>, t: TestContext, w: Worker) {
+  const store = registry(f, t);
+  const row = store.get(w.id);
+  assert.equal(row.worker.request.retry?.phase, "scheduled", JSON.stringify(row.worker.request.retry));
+  store.observe(row, { ...row.worker, request: { ...row.worker.request, retry: { ...row.worker.request.retry, dueAt: Date.now() - 1, checkedAt: Date.now() - 61_000 } } });
 }
 
 test("a killed worker leaves a private request report with persisted progress, not a fabricated final reply", { skip }, t => {
@@ -1445,8 +1621,9 @@ test("a final reply survives a missed lifecycle event, and unreadable proof has 
   });
   parent.wakeEvent(first.paneId);
   assert.deepEqual(delivery(f, first.id), { phase: "pending", outcome: "reply" });
-  // A structurally valid transcript bigger than the bounded suffix window.
-  writeOutcome(f, second, [{ type: "text", text: "x".repeat(2 * 1024 * 1024 + 1) }]);
+  // A transcript whose branch forks after the answer: not this request's proof, whatever it says.
+  writeOutcome(f, second, [{ type: "text", text: "NOT THIS REQUEST" }]);
+  appendFileSync(sessionFile(f, second), jsonl([{ ...replyRow("fork", "forked"), parentId: "not-on-branch" }]));
   parent.wakeEvent(second.paneId);
   assert.deepEqual(delivery(f, second.id), { phase: "pending", outcome: "unverified_reply" });
   parent.settle();
@@ -1537,7 +1714,8 @@ test("proof tolerates bookkeeping, extension and operator entries between the pr
     { type: "branch_summary", summary: "NOT THE ANSWER" },
     { type: "compaction", firstKeptEntryId: "u-p", summary: "NOT THE ANSWER" },
   ]) assert.deepEqual(prove([row]), { kind: "reply", text: "4" }, String((row as { type: string }).type));
-  assert.deepEqual(prove([], "x".repeat(2 * 1024 * 1024 + 1)), { kind: "unverified_reply" }, "a turn beyond the bounded proof window is still unverified");
+  // The proof window is a scan budget, not a cap on the answer: a 2 MiB reply is verified whole (agents-transcript.test.ts).
+  assert.deepEqual(prove([], "x".repeat(2 * 1024 * 1024 + 1)), { kind: "reply", text: "x".repeat(2 * 1024 * 1024 + 1) });
 });
 
 test("a completion signal before the final append is re-read in a grace window instead of ending as unverified", { skip, timeout: 20_000 }, async t => {
@@ -1823,6 +2001,297 @@ test("results gathers every waiting answer with its evidence paths; a long reply
   assert.ok(kept.stdout.includes("FINDINGS (answered)"));
 });
 
+test("results --verify matches a callback's IDs and reads a request's proof again; reply prints a request's last answer, whole with --full", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [first, second] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  const long = `FINDINGS (answered)\n${"evidence line\n".repeat(900)}last line`;
+  writeWork(f, first, long);
+  // The second worker's file holds the prompt and a message with a call still open when Herdr reports the turn complete.
+  const prompt = f.calls().find(c => c[1] === "prompt" && c[2] === second.name)![3] as string;
+  const open = [
+    { type: "message", id: "u", parentId: null, message: { role: "user", content: prompt } },
+    { type: "message", id: "a1", parentId: "u", message: { role: "assistant", stopReason: "stopUse", content: [{ type: "text", text: "CANDIDATE (work to accept): reading the diff" }, { type: "toolCall", id: "t1", name: "read", arguments: { path: "diff" } }] } },
+  ];
+  writeFileSync(sessionFile(f, second), jsonl([{ type: "session", version: 3, id: second.id }, ...open]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === second.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(first.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  parent.wakeEvent(second.paneId);
+  parent.settle();
+  for (const deadline = performance.now() + 9_000; delivery(f, second.id).outcome !== "unverified_reply" && performance.now() < deadline;) await delay(50);
+  assert.equal(delivery(f, second.id).outcome, "unverified_reply", "nothing conclusive inside the grace window ends as unverified");
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 2);
+  assert.match(parent.callbacks[1].content, /"status":"unverified_reply"/);
+
+  // --verify: the IDs of a callback against the registry, and where each reply stands.
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const verified = parent.agents(["results", "--verify"]) as { waiting: number; match: boolean; workers: (Worker & { request: { verify: Record<string, unknown> } })[] };
+  assert.equal(verified.match, true);
+  assert.equal(verified.waiting, 2);
+  const byWorker = (w: Worker) => verified.workers.find(x => x.id === w.id)!.request.verify;
+  assert.deepEqual([byWorker(first).status, byWorker(first).source, byWorker(first).unverified], ["reply", "registry", false]);
+  assert.equal((byWorker(first).reply as string).length, 4000, "the registry's reply stays bounded; --full and reply <id> --full give the rest");
+  assert.equal(byWorker(first).workflowId, first.workflowId);
+  assert.equal(byWorker(first).requestId, activeRequest(first).id);
+  // Nothing conclusive on disk: the registry's verdict stands and the read says so.
+  assert.deepEqual([byWorker(second).status, byWorker(second).source, byWorker(second).unverified, byWorker(second).inconclusive], ["unverified_reply", "registry", true, true]);
+  assert.equal(byWorker(second).registry, "unverified_reply");
+  assert.equal(byWorker(second).unverifiedText, "CANDIDATE (work to accept): reading the diff", "text that is not an answer is named as such");
+  assert.equal(byWorker(second).reply, undefined);
+  const shown = text(["results", "--verify"]);
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /verify {5}reply from registry · registry reply/);
+  assert.match(shown.stdout, /verify {5}unverified_reply from registry \(transcript re-read inconclusive\) · registry unverified_reply\n {3}unverified text, not an answer:\n {3}CANDIDATE \(work to accept\): reading the diff/);
+  const narrowed = parent.agents(["results", "--verify", "--worker", second.id.slice(0, 8)]) as { waiting: number; match: boolean };
+  assert.deepEqual([narrowed.waiting, narrowed.match], [1, true]);
+  const stray = parent.agents(["results", "--verify", "--request", "00000000-0000-4000-8000-000000000000"]) as { waiting: number; match: boolean };
+  assert.deepEqual([stray.waiting, stray.match], [0, false], "a request ID this pane never issued does not match");
+  assert.equal(text(["results", "--verify", "--request", "nope"]).status, 0, "a non-matching ID is an answer, not a failure");
+  assert.match(text(["results", "--verify", "--worker", "deadbeef"]).stderr, /Unknown worker ID/);
+
+  // reply: the registry's answer, whole on request.
+  const bounded = parent.agents(["reply", first.id]) as { status: string; source: string; reply: string; truncated: boolean };
+  assert.deepEqual([bounded.status, bounded.source, bounded.truncated], ["reply", "registry", true]);
+  assert.equal(bounded.reply.length, 4000);
+  const whole = parent.agents(["reply", first.id, "--full"]) as { reply: string; truncated: boolean };
+  assert.equal(whole.reply, long, "--full prints the whole answer from its file");
+  assert.equal(whole.truncated, false);
+  assert.equal(text(["reply", first.id, "--full"]).stdout, `${long}\n`, "text output is the answer itself");
+  const cut = text(["reply", first.id]).stdout;
+  assert.equal(cut.startsWith(`${long.slice(0, 4000)}\n\n(the first 4000 characters; --full prints the whole answer)\n`), true, "text output names the cut and the way to the whole answer");
+
+  // reply before the registry has one: the proof is read again, and what is not an answer is not printed as one.
+  const pending = parent.agents(["reply", second.id]) as { status: string; source: string; verified: boolean; reply: string | null; unverifiedText: string | null; inconclusive?: boolean };
+  assert.deepEqual([pending.status, pending.source, pending.inconclusive, pending.verified, pending.reply, pending.unverifiedText], ["unverified_reply", "registry", true, false, null, "CANDIDATE (work to accept): reading the diff"]);
+  assert.match(text(["reply", second.id]).stdout, /^No verified reply for request [0-9a-f-]+: unverified_reply\./);
+
+  // The turn completes on disk after the window: the same proof now reads the answer, without a new callback.
+  appendFileSync(sessionFile(f, second), jsonl([
+    { type: "message", id: "r1", parentId: "a1", message: { role: "toolResult", toolCallId: "t1", toolName: "read", content: [{ type: "text", text: "diff read" }], isError: false } },
+    { type: "message", id: "a2", parentId: "r1", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "CANDIDATE (work to accept): the diff is sound" }] } },
+  ]));
+  const late = parent.agents(["results", "--verify", "--worker", second.id]) as { workers: (Worker & { request: { verify: Record<string, unknown> } })[] };
+  assert.deepEqual([late.workers[0]!.request.verify.status, late.workers[0]!.request.verify.source, late.workers[0]!.request.verify.unverified, late.workers[0]!.request.verify.reply],
+    ["reply", "transcript", false, "CANDIDATE (work to accept): the diff is sound"]);
+  const answered = parent.agents(["reply", second.id]) as { status: string; source: string; verified: boolean; reply: string };
+  assert.deepEqual([answered.status, answered.source, answered.verified, answered.reply], ["reply", "transcript", true, "CANDIDATE (work to accept): the diff is sound"]);
+  assert.equal(text(["reply", second.id]).stdout, "CANDIDATE (work to accept): the diff is sound\n", "text output is the answer itself");
+  assert.equal(parent.callbacks.length, 2, "reading the proof again delivers nothing twice");
+  parent.settle();
+  const kept = registry(f, t).get(second.id).worker.request!;
+  assert.deepEqual([kept.result!.status, kept.delivery!.outcome], ["unverified_reply", "unverified_reply"], "a read does not rewrite the registry's verdict or what the parent accepted");
+});
+
+test("a provider error is classed for the parent and never quoted; the session's model, who changed it, the parent's verdict and --jq; history tells the whole story", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const sent = f.calls().find(c => c[1] === "prompt" && c[2] === worker.name)![3] as string;
+  const at = (ms: number) => new Date(ms).toISOString();
+  // The session was launched on the profile's model; the turn ended on a usage cap with a reset time.
+  writeFileSync(sessionFile(f, worker), jsonl([
+    { type: "session", version: 3, id: worker.id, timestamp: at(worker.createdAt + 100) },
+    { type: "model_change", id: "m1", parentId: null, timestamp: at(worker.createdAt + 900), provider: "openai-codex", modelId: "gpt-6.1-terra" },
+    { type: "thinking_level_change", id: "t1", parentId: "m1", timestamp: at(worker.createdAt + 1_000), thinkingLevel: "high" },
+    { type: "message", id: "u", parentId: "t1", message: { role: "user", content: sent } },
+    { type: "message", id: "a", parentId: "u", timestamp: at(Date.now() - 100), message: { role: "assistant", stopReason: "error", content: [], provider: "openai-codex", model: "gpt-6.1-terra", thinkingLevel: "high",
+      errorMessage: "HTTP 429: usage limit reached for this model, resets in 90 minutes. HIDDEN PROVIDER DETAILS" } },
+  ]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === worker.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const callback = parent.callbacks[0].content;
+  assert.match(callback, /"status":"provider_error"/);
+  assert.match(callback, /"error":\{"class":"usage_limit","message":"usage_limit \(429\): usage cap reached; lifts at 20[0-9-]+T[0-9:.]+Z"(,"resetAt":"[^"]+")?\}/);
+  assert.match(callback, /"model":\{"model":"openai-codex\/gpt-6.1-terra","thinking":"high"\}/);
+  assert.doesNotMatch(callback, /HIDDEN PROVIDER DETAILS|resets in 90 minutes/, "the provider's words are classed, not forwarded");
+
+  // status: the error by its class, the model the answer ran on, and the model the session runs on now.
+  type Shown = Worker & { sessionModel: { model: string; thinking: string; source: string; modelChangedAt: string }; request: Worker["request"] & { error: { class: string; message: string; resetAt?: string }; model: { model: string; thinking?: string }; verdict?: { decision: string; note: string } } };
+  const shown = () => (parent.agents(["status", worker.id]) as { workers: Shown[] }).workers[0]!;
+  assert.deepEqual([shown().request.error.class, shown().request.model.model, shown().request.model.thinking], ["usage_limit", "openai-codex/gpt-6.1-terra", "high"]);
+  const resetAt = shown().request.error.resetAt;
+  assert.ok(resetAt && Date.parse(resetAt) > Date.now() + 80 * 60_000, "the reset time the provider stated is kept");
+  assert.deepEqual([shown().sessionModel.model, shown().sessionModel.thinking, shown().sessionModel.source], ["openai-codex/gpt-6.1-terra", "high", "launch"]);
+
+  // A change made in the pane, after the turn: status names who did it.
+  appendFileSync(sessionFile(f, worker), jsonl([
+    { type: "model_change", id: "m2", parentId: "a", timestamp: at(Date.now()), provider: "zai", modelId: "glm-5.3-flash" },
+    { type: "thinking_level_change", id: "t2", parentId: "m2", timestamp: at(Date.now() + 1), thinkingLevel: "max" },
+  ]));
+  assert.deepEqual([shown().sessionModel.model, shown().sessionModel.thinking, shown().sessionModel.source], ["zai/glm-5.3-flash", "max", "pane"]);
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const line = text(["status", worker.id]);
+  assert.equal(line.status, 0, line.stderr);
+  assert.match(line.stdout, new RegExp(`${worker.id.slice(0, 8)} advisor +\\S+ +\\S+ .* · zai/glm-5.3-flash max \\(changed in pane\\) · usage_limit \\(429\\): usage cap reached; lifts at `));
+  assert.doesNotMatch(line.stdout, /HIDDEN PROVIDER DETAILS/);
+
+  // --jq prints one field by path and evaluates nothing.
+  const field = (path: string) => text(["status", worker.id, "--jq", path]);
+  assert.equal(field("workers.0.request.error.class").stdout, "usage_limit\n");
+  assert.equal(field("workers.0.sessionModel.source").stdout, "pane\n");
+  assert.equal(field("workers.0.request.error").stdout, JSON.stringify(shown().request.error) + "\n");
+  assert.equal(field("online").stdout, "true\n");
+  assert.deepEqual([field("workers.0.request.reply").status, field("workers.0.request.reply").stderr], [1, "herdgate agents: --jq: no field reply\n"]);
+  const injected = field("workers.0.request.error.class; touch /tmp/x");
+  assert.deepEqual([injected.status, injected.stderr], [1, "herdgate agents: --jq: no field class; touch /tmp/x\n"], "a path is looked up, never run");
+
+  // verdict: written to the request's report, never sent to the worker.
+  const promptsBefore = f.calls().filter(c => c[1] === "prompt" || c[1] === "send-keys").length;
+  const verdict = parent.agents(["verdict", worker.id, "reject — usage limit, not a rate limit: no retry, change the model"]) as { ok: boolean; verdict: { decision: string; note: string; requestId: string }; worker: Shown };
+  assert.deepEqual([verdict.ok, verdict.verdict.decision, verdict.verdict.note, verdict.verdict.requestId], [true, "reject", "usage limit, not a rate limit: no retry, change the model", activeRequest(worker).id]);
+  assert.equal(verdict.worker.request.verdict!.decision, "reject");
+  assert.equal(JSON.parse(readFileSync(activeRequest(verdict.worker).reportPath!, "utf8")).verdict.decision, "reject", "the report on disk carries it");
+  assert.equal(shown().request.verdict!.decision, "reject");
+  assert.match(text(["verdict", worker.id, "accept"]).stdout, /verdict accept · request [0-9a-f]{8} · recorded \d\d-\d\d \d\d:\d\d:\d\d \(written to the report; nothing sent\)\n$/);
+  assert.match(text(["verdict", worker.id, "maybe later"]).stderr, /Start the verdict with accept, reject, need evidence, defer/);
+  assert.equal(f.calls().filter(c => c[1] === "prompt" || c[1] === "send-keys").length, promptsBefore, "a verdict sends nothing to the worker");
+  assert.equal(parent.callbacks.length, 1, "a verdict is not a result and wakes nobody");
+
+  // history: spawn, the model it launched on, the request with its outcome, error class and model, the pane change, the verdict.
+  const history = parent.agents(["history", worker.id]) as { events: Record<string, unknown>[]; since: string | null; worker: Shown };
+  assert.equal(history.since, null);
+  // The dispatch begins before Pi writes its first entry, so the request leads the launch model here.
+  assert.deepEqual(history.events.map(e => e.kind), ["spawn", "request", "model", "thinking", "model", "thinking", "verdict", "verdict"]);
+  const [spawn, request, launchModel, , paneModel, , refused, judged] = history.events as [{ mode: string; profile: string }, Record<string, unknown>, { model: string; source: string }, unknown, { model: string; source: string; compactions: number; at: number }, unknown, { decision: string }, { decision: string; requestId: string }];
+  assert.deepEqual([spawn.mode, spawn.profile], ["advisor", null], "the fixture's profile names no model; the launch model comes from the transcript");
+  assert.deepEqual([launchModel.model, launchModel.source], ["openai-codex/gpt-6.1-terra", "launch"]);
+  assert.deepEqual([request.requestId, request.outcome, (request.error as { class: string }).class, request.model, request.thinking, request.verdict, request.current], [activeRequest(worker).id, "provider_error", "usage_limit", "openai-codex/gpt-6.1-terra", "high", "accept", true]);
+  assert.equal(typeof request.endedAt, "number");
+  assert.deepEqual([paneModel.model, paneModel.source, paneModel.compactions], ["zai/glm-5.3-flash", "pane", 0]);
+  assert.deepEqual([refused.decision, judged.decision, judged.requestId], ["reject", "accept", activeRequest(worker).id], "every verdict stays on the timeline; the request keeps the latest");
+  const story = text(["history", worker.id]);
+  assert.equal(story.status, 0, story.stderr);
+  const [head, count, spawnLine, requestLine, errorLine, verdictLine] = story.stdout.split("\n");
+  assert.match(head, new RegExp(`^${worker.id.slice(0, 8)} advisor +\\S+ +\\S+ .* · zai/glm-5.3-flash max \\(changed in pane\\)`));
+  assert.equal(count, "   8 events");
+  assert.match(spawnLine, /^\d\d-\d\d \d\d:\d\d:\d\d spawn advisor · advisor$/);
+  assert.match(requestLine, /^\d\d-\d\d \d\d:\d\d:\d\d request [0-9a-f]{8} \(current\) · settled · ended \d\d-\d\d \d\d:\d\d:\d\d · provider_error · openai-codex\/gpt-6.1-terra high$/);
+  assert.match(errorLine, /^   usage_limit \(429\): usage cap reached; lifts at 20[0-9-]+T[0-9:.]+Z$/);
+  assert.equal(verdictLine, "   verdict accept");
+  assert.doesNotMatch(story.stdout, /HIDDEN PROVIDER DETAILS/);
+  // --since keeps only what happened from that moment.
+  const since = new Date((paneModel.at as number) + 1).toISOString();
+  const recent = parent.agents(["history", worker.id, "--since", since]) as { events: Record<string, unknown>[]; since: string };
+  assert.deepEqual([recent.since, recent.events.map(e => e.kind)], [since, ["thinking", "verdict", "verdict"]], "the thinking change written 1 ms after the model change is in; all before is out");
+  assert.deepEqual((parent.agents(["history", worker.id, "--since", "2999-01-01"]) as { events: unknown[] }).events, [], "a date in the future leaves nothing");
+  const span = parent.agents(["history", worker.id, "--since", "1s"]) as { since: string };
+  assert.ok(Date.now() - Date.parse(span.since) <= 1_500, "a span is counted back from now");
+  assert.match(text(["history", worker.id, "--since", "yesterday"]).stderr, /Give --since as/);
+  assert.equal(text(["history", worker.id, "--jq", "events.0.kind"]).stdout, "spawn\n");
+
+  // After retire the request stays on record with its verdict, and the report keeps it.
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  parent.settle();
+  assert.equal((parent.agents(["retire", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal((parent.agents(["verdict", worker.id, "defer — look again after the model change"]) as { verdict: { decision: string } }).verdict.decision, "defer");
+  const after = (parent.agents(["history", worker.id]) as { events: { kind: string; verdict?: string; retired?: { by: string } }[] }).events;
+  assert.deepEqual(after.filter(e => e.kind === "request").map(e => [e.verdict, e.retired?.by]), [["defer", "parent"]], "the latest verdict replaces the earlier one on the same request; retirement is on the timeline");
+  assert.equal(JSON.parse(readFileSync(reportFileFor(f, worker), "utf8")).verdict.decision, "defer");
+});
+
+// A verdict on a request whose record has left the registry goes to the report alone.
+test("annotateReport writes only the verdict and keeps everything else as recorded", { skip }, t => {
+  const f = fixture(t);
+  const requestId = randomUUID();
+  const path = join(f.state, "reports", WORKER_ID, `${requestId}.json`);
+  mkdirSync(dirname(path), { recursive: true });
+  writeReport(f.state, { id: WORKER_ID, workflowId: randomUUID(), role: "advisor", mode: "advisor", cwd: f.dir, status: "closed", request: { id: requestId, phase: "settled", at: 1, startedAt: 1, result: { status: "reply", reply: "ok" }, reportPath: path } } as never);
+  const before = readFileSync(path, "utf8");
+  const verdict = { decision: "accept", note: "fine", at: 5, requestId, by: "parent" } as const;
+  annotateReport(path, WORKER_ID, requestId, { verdict });
+  const after = JSON.parse(readFileSync(path, "utf8"));
+  assert.deepEqual(after.verdict, verdict);
+  assert.deepEqual({ ...after, verdict: undefined }, { ...JSON.parse(before), verdict: undefined });
+  assert.throws(() => annotateReport(path, WORKER_ID, requestId, { result: { status: "reply" } } as never), /Invalid report annotation/);
+  assert.throws(() => annotateReport(path, WORKER_ID, randomUUID(), { verdict }), /identity mismatch|No durable report/);
+});
+
+test("send on a closed worker reopens its saved conversation and sends the brief as a new request, in one command, under the restore checks and the new-request rule", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const first = activeRequest(worker).id;
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  writeOutcome(f, worker, [{ type: "text", text: "FINDINGS (answered)\nfirst turn" }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  parent.settle();
+  assert.equal(registry(f, t).get(worker.id).worker.profile.model, undefined, "the fixture's profile names no model");
+
+  // The result is queued for the parent conversation; the parent then moves to another one, and the worker is closed.
+  await parent.start("elsewhere");
+  assert.equal(delivery(f, worker.id).waiting, undefined, "already accepted: nothing is queued any more");
+  assert.equal((parent.agents(["close", worker.id]) as { changed: boolean }).changed, true);
+  assert.equal(registry(f, t).get(worker.id).worker.status, "closed");
+  const starts = () => f.calls().filter(c => c[0] === "agent" && c[1] === "start");
+  const prompts = () => f.calls().filter(c => c[0] === "agent" && c[1] === "prompt");
+  assert.equal(starts().length, 1);
+
+  // One command: reopen on the saved conversation, then the new brief. No model is chosen, nothing of the old turn is replayed.
+  const sent = parent.agents(["send", worker.id, "Next step: check the second file"]) as { ok: boolean; reopened: boolean; worker: Worker };
+  assert.deepEqual([sent.ok, sent.reopened], [true, true]);
+  assert.equal(starts().length, 2, "reopened once");
+  const reopen = starts()[1]!;
+  assert.ok(reopen.includes("--session") && reopen.includes(sessionFile(f, worker)), "the saved conversation is resumed");
+  assert.ok(!reopen.includes("--model"), "the model is the record's, never chosen for the parent");
+  assert.equal(prompts().length, 2);
+  assert.ok(String(prompts()[1]![3]).endsWith("Next step: check the second file"), "the new brief, nothing of the old one");
+  assert.notEqual(sent.worker.request!.id, first, "a new request");
+  assert.equal(sent.worker.status, "working");
+  assert.equal(sent.worker.request!.phase, "working");
+  const record = registry(f, t).get(worker.id).worker;
+  assert.deepEqual([record.log!.at(-1)!.kind, (record.log!.at(-1) as { then?: string }).then], ["restore", "send"]);
+  const story = text(["history", worker.id]);
+  assert.match(story.stdout, /\d\d-\d\d \d\d:\d\d:\d\d restore → send\n/);
+  const reopenedText = text(["send", worker.id, "and again"]);
+  assert.deepEqual([reopenedText.status, reopenedText.stderr], [1, "herdgate agents: Agent is not ready for a new prompt; read the pane or resolve its blocked/working state first\n"], "a busy worker is refused by the ordinary rule; no reopen");
+  assert.equal(starts().length, 2, "an open worker is never reopened");
+
+  // A queued result for a parent conversation that is gone blocks a plain send; --replace is the explicit way past it.
+  await parent.start();
+  const { workers: [second] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, second, [{ type: "text", text: "FINDINGS (answered)\nsecond" }]);
+  parent.wakeEvent(second.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, second.id).outcome === "reply");
+  assert.equal(delivery(f, second.id).phase, "pending", "the callback turn is still queued while the parent Pi is busy");
+  await parent.start("elsewhere-2");
+  assert.equal(delivery(f, second.id).waiting, "parent_session", "queued for the conversation that requested it, which is no longer the parent's");
+  assert.equal((parent.agents(["close", second.id]) as { changed: boolean }).changed, true);
+  const before = starts().length;
+  const blocked = text(["send", second.id, "not without --replace"]);
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /queued for a parent Pi conversation that is no longer live in this terminal; no new prompt was sent\. Read the worker, then use send --replace \(dashboard: send-new\) for a new request/);
+  assert.equal(starts().length, before, "refused before anything was opened");
+  const replaced = parent.agents(["send", second.id, "--replace", "a new request, the old answer read"]) as { ok: boolean; reopened: boolean; worker: Worker };
+  assert.deepEqual([replaced.ok, replaced.reopened, starts().length], [true, true, before + 1]);
+  assert.equal(delivery(f, second.id).waiting, undefined, "the new request is routed to the parent's current conversation");
+  assert.equal(parent.callbacks.length, 1, "the superseded result is not delivered, and nothing else wakes the parent");
+
+  // A worker lost mid-turn leaves an unsettled request: no plain send reopens it; --replace is a decision, not a replay.
+  const { workers: [lost] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeFileSync(sessionFile(f, lost), JSON.stringify({ type: "session", version: 3, id: lost.id }) + "\n");
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== lost.paneId); s.agents = s.agents.filter(a => a.name !== lost.name); });
+  parent.wakeEvent(lost.paneId);
+  assert.equal(registry(f, t).get(lost.id).worker.request!.phase, "unverified");
+  const stale = starts().length;
+  const refused = text(["send", lost.id, "try again"]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Previous submission is not settled; inspect the pane before using send-new for a new prompt/);
+  assert.equal(starts().length, stale, "nothing opened for an unsettled turn");
+  assert.equal(text(["send", lost.id, "x", "--replace"]).status, 1, "the fixture has no room for a fourth pane");
+});
+
 // Age the moment Pi accepted each result, as if the quiet period had passed.
 function ageAcceptance(f: ReturnType<typeof fixture>, t: TestContext, workers: Worker[], minutes = 11) {
   const store = registry(f, t);
@@ -1842,6 +2311,178 @@ async function acceptAll(f: ReturnType<typeof fixture>, parent: ReturnType<typeo
   parent.settle();
   await parent.until(() => workers.every(w => delivery(f, w.id).phase === "accepted"));
 }
+
+test("a retry policy resends the same brief after a rate limit without waking the parent; the parent hears once, when the chain ends", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const policy = "rate_limit:retry 2 in 30-60s; *:stop";
+  const { workers: [worker] } = parent.agents(["advisor", "--brief-file", f.brief, "--on-error", policy]) as { workers: Worker[] };
+  assert.equal(activeRequest(worker).policy?.text, policy, "the request carries the policy it was given");
+  const first = activeRequest(worker).id;
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).map(c => c[3]);
+  const current = () => activeRequest(f.status(worker.id)[0]);
+  const scans = () => f.calls().filter(c => c[3] === "dev.herdgate.agents.inbox-scan").length;
+
+  // A 429 ends the first attempt: recorded, held back from delivery, a retry scheduled for the minimum wait.
+  writeOutcome(f, worker, null, "429 Too Many Requests; try again later");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0, "an error the policy answers with a retry is not a result for the parent");
+  const scheduled = current();
+  assert.equal(scheduled.outcome, "provider_error");
+  assert.equal(scheduled.error?.class, "rate_limit");
+  assert.equal(scheduled.phase, "settled");
+  assert.deepEqual({ phase: scheduled.retry!.phase, kind: scheduled.retry!.kind, n: scheduled.retry!.n, class: scheduled.retry!.class, limit: scheduled.retry!.limit, of: scheduled.retry!.of, counts: scheduled.retry!.counts },
+    { phase: "scheduled", kind: "retry", n: 1, class: "rate_limit", limit: 2, of: first, counts: { rate_limit: 1 } });
+  assert.ok(Math.abs(scheduled.retry!.dueAt! - Date.now() - 30_000) < 5_000, "the first wait is the minimum");
+  assert.deepEqual(scheduled.delivery, { phase: "pending" }, "nothing is queued for the parent");
+  const text = f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(text, /settled · return pending · retry 1\/2 scheduled after 30s \(rate_limit\) at \d\d-\d\d \d\d:\d\d:\d\d · rate_limit \(429\)/);
+  assert.equal(parent.agents(["status", worker.id, "--jq", "workers.0.request.retry.n"]), 1);
+
+  // The wait having passed, a sweep resends the same brief on the same Pi.
+  const baseline = scans();
+  retryDueNow(f, t, worker);
+  await parent.until(() => scans() > baseline);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(prompts().length, 2, "one more prompt");
+  assert.equal(prompts()[1], prompts()[0], "the same brief, not a new one");
+  const attempt = current();
+  assert.notEqual(attempt.id, first, "a new request, as every submission is");
+  assert.ok(["submitted", "working"].includes(attempt.phase), attempt.phase);
+  assert.deepEqual({ phase: attempt.retry!.phase, n: attempt.retry!.n, of: attempt.retry!.of, class: attempt.retry!.class, counts: attempt.retry!.counts },
+    { phase: "attempt", n: 1, of: first, class: "rate_limit", counts: { rate_limit: 1 } });
+  assert.equal(attempt.policy?.text, policy, "the chain keeps its policy");
+
+  // A second 429 schedules the last retry, after the maximum wait.
+  appendFailure(f, worker, "429 rate limit exceeded");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0);
+  const second = current();
+  assert.equal(second.retry!.n, 2);
+  assert.ok(Math.abs(second.retry!.dueAt! - Date.now() - 60_000) < 5_000, "the wait grows to the maximum");
+  retryDueNow(f, t, worker);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(prompts().length, 3, "the second retry");
+  assert.equal(parent.callbacks.length, 0);
+
+  // The third attempt answers: one callback, saying how many retries it took.
+  appendExchange(f, worker, "FINDINGS third time lucky");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const payload = JSON.parse(parent.callbacks[0].content.slice(parent.callbacks[0].content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, retries: payload.retries, retriedFor: payload.retriedFor, requestId: payload.requestId }, { status: "reply", retries: 2, retriedFor: "rate_limit", requestId: current().id });
+  assert.equal(prompts().length, 3, "nothing is sent after the answer");
+  const history = f.invoke(["agents", "history", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(history, /request \w+ · settled · ended [^\n]* · provider_error[^\n]*\n\s+rate_limit \(429\): rate limited\n\s+retry 1\/2 scheduled after 30s \(rate_limit\)/);
+  assert.match(history, /retry 2\/2 scheduled after 60s \(rate_limit\)/, "the second wait grew to the maximum");
+  assert.match(history, /retry 1 sent \(rate_limit\) · request/);
+  assert.match(history, /retry 2\/2 \(rate_limit\)/);
+});
+
+test("a model rule changes the model, reopens the worker on its conversation and resends the brief; the same cap on the new model ends the chain with one callback", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["advisor", "--brief-file", f.brief, "--on-error", "usage_limit:model zai/glm-5.3-flash max; *:stop"]) as { workers: Worker[] };
+  const first = activeRequest(worker).id;
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).map(c => c[3]);
+  // The provider states a reset five hours away: another model does not wait for the old one's cap.
+  writeOutcome(f, worker, null, "You hit the usage limit; try again in 5 hours");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  assert.equal(parent.callbacks.length, 0);
+  const firstReport = JSON.parse(readFileSync(reportFileFor(f, worker).replace(activeRequest(registry(f, t).get(worker.id).worker).id, first), "utf8")) as { retry: Record<string, unknown>; result: { error: { resetAt?: string } } };
+  assert.ok(firstReport.result.error.resetAt, "the provider's reset time is kept as a fact of the error");
+  assert.deepEqual({ kind: firstReport.retry.kind, n: firstReport.retry.n, model: firstReport.retry.model, thinking: firstReport.retry.thinking, forReset: firstReport.retry.forReset, due: (firstReport.retry.dueAt as number) <= Date.now() },
+    { kind: "model", n: 1, model: "zai/glm-5.3-flash", thinking: "max", forReset: false, due: true }, "another model is due at once");
+  assert.equal(prompts().length, 2, "the sweep that recorded the error also executed the due retry");
+  // The open Pi keeps its model: its idle pane is closed, then the conversation resumes on the new model.
+  const calls = f.calls();
+  const close = calls.find(c => c[1] === "close" && c[0] === "pane");
+  assert.ok(close, "the idle pane was closed first");
+  const start = calls.filter(c => c[1] === "start").at(-1)!;
+  assert.ok(start.includes("zai/glm-5.3-flash") && start.includes("--thinking") && start.includes("max"), "the relaunch runs the policy's model");
+  assert.ok(start.includes("--session") && !start.includes("--session-id"), "on the saved conversation");
+  assert.equal(prompts().length, 2);
+  assert.equal(prompts()[1], prompts()[0], "the same brief");
+  const record = registry(f, t).get(worker.id).worker;
+  assert.equal(record.profile.model, "zai/glm-5.3-flash");
+  assert.equal(record.profile.thinking, "max");
+  assert.deepEqual(record.log.filter((e: { kind: string }) => ["close", "model", "restore"].includes(e.kind)).map((e: { kind: string; by?: string; then?: string; for?: string }) => [e.kind, e.by, e.then, e.for]),
+    [["close", undefined, undefined, "retry"], ["model", "policy", undefined, undefined], ["restore", undefined, "retry", undefined]]);
+  assert.equal(activeRequest(record).retry!.of, first);
+  assert.equal(activeRequest(record).retry!.kind, "model", "the attempt says what kind of retry it is");
+  parent.settle();
+  await delay(100);
+  assert.equal(parent.callbacks.length, 0, "still nothing for the parent");
+  // The cap again, on the new model: the rule has fired once, so the chain ends and the error is delivered once.
+  appendFailure(f, worker, "usage limit reached");
+  parent.wakeEvent(record.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const payload = JSON.parse(parent.callbacks[0].content.slice(parent.callbacks[0].content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, retries: payload.retries, retriedFor: payload.retriedFor, error: payload.error.class, model: payload.model.model },
+    { status: "provider_error", retries: 1, retriedFor: "usage_limit", error: "usage_limit", model: "chiase/terra" });
+  assert.equal(prompts().length, 2, "no third attempt");
+});
+
+test("a policy never touches an unverified outcome, a bad policy is refused before any pane, a close ends the chain, and agents.json supplies the default", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const prompts = () => f.calls().filter(c => c[1] === "prompt").length;
+  // An invalid policy is refused before any pane exists.
+  const refused = f.invoke(["agents", "advisor", "A brief.", "--on-error", "rate_limit:retry 99"], parent.ordinary, cli);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /retry count for rate_limit must be 1 to 10/);
+  assert.ok(!f.calls().some(c => ["create", "split", "start", "prompt"].includes(c[1])), "refused before any pane existed");
+
+  // An unverified outcome is delivered as such, whatever the policy: nothing is repeated on a guess.
+  const { workers: [unverified] } = parent.agents(["advisor", "Read only.", "--on-error", "*:retry 3 in 1m"]) as { workers: Worker[] };
+  const sent = f.calls().filter(c => c[1] === "prompt" && c[2] === unverified.name).at(-1)![3];
+  writeFileSync(sessionFile(f, unverified), jsonl([{ type: "session", version: 3, id: unverified.id }, promptRow("u", "some other prompt"), replyRow("a", "NOT THE ANSWER")]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === unverified.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  parent.wakeEvent(unverified.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  assert.match(parent.callbacks[0].content, /"status":"unverified_reply"/);
+  assert.equal(activeRequest(f.status(unverified.id)[0]).retry, undefined, "no retry for an unverified read");
+
+  // The parent's own close ends a retry the policy had scheduled.
+  const { workers: [closed] } = parent.agents(["advisor", "Read only.", "--on-error", "rate_limit:retry 3 in 30s"]) as { workers: Worker[] };
+  writeOutcome(f, closed, null, "429 Too Many Requests");
+  parent.wakeEvent(closed.paneId);
+  parent.settle();
+  await delay(150);
+  assert.equal(activeRequest(f.status(closed.id)[0]).retry?.phase, "scheduled");
+  const before = prompts();
+  assert.equal((parent.agents(["close", closed.id]) as { ok: boolean }).ok, true);
+  assert.equal(activeRequest(f.status(closed.id)[0]).retry?.stopped, "closed");
+  retryDueNow(f, t, closed);
+  parent.wakeEvent(closed.paneId);
+  await delay(150);
+  assert.equal(prompts(), before, "nothing is resent after the parent closed the worker");
+  assert.match(f.invoke(["agents", "status", closed.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, /retry stopped \(closed\)/);
+
+  // agents.json supplies the default; --on-error none asks for none.
+  writeFileSync(join(f.config, "agents.json"), JSON.stringify({ v: 1, profiles: {}, policies: { default: "usage_limit:retry 1 in 30s" } }));
+  const { workers: [ defaulted, none ] } = parent.agents(["committee", "Look at this."]) as { workers: Worker[] };
+  assert.equal(activeRequest(defaulted).policy?.text, "usage_limit:retry 1 in 30s", "the machine's default policy");
+  assert.equal(activeRequest(none).policy?.text, "usage_limit:retry 1 in 30s");
+  const { workers: [explicit] } = parent.agents(["advisor", "Look again.", "--on-error", "none"]) as { workers: Worker[] };
+  assert.equal(activeRequest(explicit).policy, undefined, "none");
+  writeFileSync(join(f.config, "agents.json"), JSON.stringify({ v: 1, profiles: {}, policies: { default: "rate_limit:retry 99" } }));
+  const broken = f.invoke(["agents", "advisor", "Look again."], parent.ordinary, cli);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /agents\.json policies\.default: Policy: the retry count for rate_limit must be 1 to 10/);
+});
 
 test("an accepted, idle and unfocused workflow is retired automatically as a group after its quiet period", { skip, timeout: 18_000 }, async t => {
   const f = fixture(t);
@@ -1899,6 +2540,154 @@ test("an accepted, idle and unfocused workflow is retired automatically as a gro
   assert.equal(revisited.rev, operated.rev, "a closed worker is not re-processed by sweeps");
   assert.equal(revisited.worker.request?.retirement, undefined);
   assert.equal(byId()[manual.id]!.request!.autoRetire, undefined);
+});
+
+test("send --attach copies local files into the worker's checkout under the request id and names them in the brief; an unreadable, oversized, duplicate or too many files are refused before anything is sent", { skip }, t => {
+  const f = fixture(t);
+  f.repo();
+  const [worker] = f.start("handoff", "--worktree", "task/attach");
+  writeOutcome(f, worker, [{ type: "text", text: "STARTED" }]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a]);
+  const shot = join(f.dir, "shot.png");
+  writeFileSync(shot, png);
+  const notes = join(f.dir, "notes.md");
+  writeFileSync(notes, "# notes\n");
+  const brief = join(f.dir, "brief-attach.txt");
+  writeFileSync(brief, "Look at the screenshot and the notes");
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).length;
+  const before = prompts();
+  const send = (...args: string[]) => f.invoke(["send", worker.id, "--brief-file", brief, ...args]);
+  const refuse = (args: string[]) => { const r = send(...args); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  assert.match(refuse(["--attach", join(f.dir, "missing.png")]), /not readable on this machine/);
+  assert.match(refuse(["--attach", f.dir]), /not a regular file/);
+  mkdirSync(join(f.dir, "sub"));
+  writeFileSync(join(f.dir, "sub", "shot.png"), "other");
+  assert.match(refuse(["--attach", shot, "--attach", join(f.dir, "sub", "shot.png")]), /Two attachments are named shot\.png/);
+  writeFileSync(join(f.dir, "big.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
+  assert.match(refuse(["--attach", join(f.dir, "big.bin")]), /larger than 5 MiB/);
+  assert.match(refuse(["--attach", "a", "--attach", "b", "--attach", "c", "--attach", "d", "--attach", "e", "--attach", "f", "--attach", "g", "--attach", "h", "--attach", "i"]), /At most 8 files/);
+  assert.equal(prompts(), before, "a refused attach sends nothing");
+  assert.ok(!existsSync(join(worker.cwd, ".agents")), "a refused attach copies nothing");
+  const sent = f.json(["send", worker.id, "--brief-file", brief, "--attach", shot, "--attach", notes]) as { ok: boolean; worker: Worker };
+  assert.equal(sent.ok, true);
+  const request = activeRequest(sent.worker);
+  assert.deepEqual(request.attachments, [{ name: "shot.png", bytes: 7 }, { name: "notes.md", bytes: 8 }]);
+  const prompt = f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).at(-1)![3];
+  assert.match(prompt, new RegExp(`Look at the screenshot and the notes\\n\\nAttached files \\(copied into this checkout; open them by these paths relative to your cwd\\):\\n- \\.agents/attach/${request.id}/shot\\.png \\(7 bytes\\)\\n- \\.agents/attach/${request.id}/notes\\.md \\(8 bytes\\)$`));
+  assert.deepEqual(readFileSync(join(worker.cwd, ".agents", "attach", request.id, "shot.png")), png, "the same bytes, in the checkout");
+  assert.equal(readFileSync(join(worker.cwd, ".agents", "attach", request.id, "notes.md"), "utf8"), "# notes\n");
+  assert.match(f.git("-C", worker.cwd, "status", "--short"), /^\?\? \.agents\/$/, "the copies are untracked files the plugin never commits");
+  // The proof is the full prompt, so the reply verifies against it.
+  appendExchange(f, worker, "SEEN BOTH");
+  f.json(["status", worker.id]);
+  assert.equal(activeRequest(f.status(worker.id)[0]).phase, "settled", "the attached names were part of the prompt the worker answered");
+  // A second request gets its own directory; the first one stays.
+  const again = f.json(["send", worker.id, "--brief-file", f.brief, "--attach", shot]) as { worker: Worker };
+  const second = activeRequest(again.worker);
+  assert.notEqual(second.id, request.id);
+  assert.ok(existsSync(join(worker.cwd, ".agents", "attach", request.id, "notes.md")) && existsSync(join(worker.cwd, ".agents", "attach", second.id, "shot.png")));
+});
+
+test("handoff --from starts a fresh worker on a closed worker's work — its brief, transcript, report and branch are named in the new brief and the predecessor is marked handed off; an open worker or an unretired result refuses before anything opens", { skip, timeout: 20_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const parent = testParent(f, t);
+  await parent.start();
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  const refuse = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  const { workers: [old] } = parent.agents(["start", "handoff", "--worktree", "task/carry", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, old, [{ type: "text", text: "HALF DONE" }]);
+  await acceptAll(f, parent, [old]);
+  const next = join(f.dir, "carry-on.txt");
+  writeFileSync(next, "Carry on from here");
+  const opens = () => f.calls().filter(c => c[1] === "split" || c[1] === "prompt" || (c[0] === "worktree" && c[1] === "create")).length;
+  const before = opens();
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--brief-file", next]), new RegExp(`Close ${old.id.slice(0, 8)} first: its pane, checkout and conversation must be free`));
+  assert.match(refuse(["start", "advisor", "--from", old.id, "--brief-file", next]), /Use handoff --from <worker-id>/);
+  assert.match(refuse(["start", "handoff", "--from", "beef", "--brief-file", next]), /Unknown worker ID/);
+  parent.agents(["close", old.id, "--yes"]);
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--brief-file", next]), new RegExp(`Retire ${old.id.slice(0, 8)}'s result first`));
+  assert.equal(opens(), before, "every refusal came before any pane, prompt or checkout");
+  // The pane is already closed, so retire only records that the parent handled the result.
+  const retired = parent.agents(["retire", old.id]) as { ok: boolean; worker: Worker };
+  assert.equal(retired.ok, true);
+  assert.equal(activeRequest(retired.worker).retirement?.phase, "closed");
+  const { workers: [fresh] } = parent.agents(["start", "handoff", "--from", old.id, "--brief-file", next]) as { workers: Worker[] };
+  assert.equal(fresh.takesOver?.id, old.id);
+  assert.equal(fresh.branch, "task/carry", "the predecessor's branch is reused");
+  assert.equal(fresh.cwd, old.cwd, "the same checkout, reopened from its branch");
+  const request = registry(f, t).get(old.id).worker.request?.id ?? registry(f, t).get(old.id).worker.lastRequestId!;
+  assert.ok(request, "the retired request is still named by the record");
+  const prompt = f.calls().find(c => c[1] === "prompt" && c[2] === fresh.name)![3];
+  assert.match(prompt, new RegExp(`Carry on from here\n\nYou take over the work of worker ${old.name} \\(${old.id}\\), whose own Pi conversation grew too large to continue in\\. Do not start its work from scratch\\.\n- Its original brief: [\\s\\S]*`));
+  assert.match(prompt, new RegExp(`- Its conversation \\(read-only; large: read the last entries and any compaction summary, not the whole file\\): \\S+/fixture_${old.id}\\.jsonl\n- Its report of what it did: \\S+/reports/${old.id}/${request}\\.json\n- Its checkout: branch task/carry; no uncommitted work saved\nState what you take over and what is still open, then continue within your own scope and acceptance criteria\\.$`));
+  const prior = registry(f, t).get(old.id).worker;
+  assert.equal(prior.handedOff?.to, fresh.id);
+  assert.equal(fresh.takesOver?.name, old.name);
+  assert.match(text(["status", fresh.id]), new RegExp(` · takes over ${old.id.slice(0, 8)}`));
+  assert.match(text(["status", old.id]), new RegExp(` · handed off to ${fresh.id.slice(0, 8)}`));
+  assert.match(text(["history", old.id]), new RegExp(`handed off to ${fresh.id.slice(0, 8)}`));
+  assert.match(refuse(["start", "handoff", "--from", old.id, "--worktree", "elsewhere", "--brief-file", next]), /worked on branch task\/carry; give that branch, or none to reuse it/);
+});
+
+test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: 18_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const refused = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); assert.equal(r.status, 1, r.stdout); return r.stderr; };
+  const held = () => (f.json(["agents", "status", worker.id], parent.ordinary, cli).workers as Worker[])[0]!;
+  const auto = () => activeRequest(held()).autoRetire;
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, worker, [{ type: "text", text: "ANSWER ONE" }]);
+  await acceptAll(f, parent, [worker]);
+  // The quiet period has long passed: only the hold stands between the worker and its automatic retire.
+  const past = () => {
+    const store = registry(f, t);
+    const row = store.get(worker.id);
+    const { autoRetire: _ignored, ...request } = row.worker.request!;
+    store.observe(row, { ...row.worker, request: { ...request, delivery: { ...request.delivery!, acceptedAt: Date.now() - 11 * 60_000 } } });
+    parent.wakeEvent(worker.paneId);
+  };
+  assert.equal((parent.agents(["hold", worker.id]) as { changed: boolean; worker: Worker }).worker.hold?.mode, "manual");
+  assert.deepEqual(auto(), { waiting: "hold" });
+  past();
+  assert.ok(!f.calls().some(c => c[1] === "close"), "a held worker is not retired");
+  assert.match(f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, / · held \(unhold <id> to release\)/);
+  // `until` takes a wait, a clock time (tomorrow when it already passed) or a date and time; anything else is refused.
+  const until = parent.agents(["hold", worker.id, "until", "+5m"]) as { changed: boolean; worker: Worker };
+  assert.equal(until.worker.hold?.mode, "until");
+  assert.ok(until.worker.hold!.until! - Date.now() > 4 * 60_000, "the deadline is five minutes away");
+  assert.match(until.worker.hold!.untilText!, /^\d\d\/\d\d \d\d:\d\d [+-]\d\d \(in 5m\)$/);
+  assert.match(f.invoke(["agents", "status", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout, / · held until \d\d\/\d\d \d\d:\d\d [+-]\d\d \(in 5m\)/);
+  assert.match(refused(["hold", worker.id, "until", "yesterday"]), /hold until: not a time/);
+  assert.match(refused(["hold", worker.id, "until", "2026-11-01 10:00"]), /already past/);
+  assert.match(refused(["hold", worker.id, "until", "+9d"]), /more than a week/);
+  assert.match(refused(["hold", worker.id, "until"]), /Use hold <id>/);
+  assert.match(refused(["hold", worker.id, "forever"]), /Use hold <id>/);
+  assert.deepEqual(held().hold ? { mode: held().hold!.mode } : null, { mode: "until" }, "a refused time changes nothing");
+  // An expired deadline holds nothing.
+  const store = registry(f, t);
+  const row = store.get(worker.id);
+  store.observe(row, { ...row.worker, hold: { ...row.worker.hold!, until: Date.now() - 1 } });
+  assert.ok(auto()?.dueAt && auto()!.dueAt! <= Date.now(), "with the deadline gone only the ordinary rules remain: the overdue retire is due again");
+  assert.equal(held().hold?.expired, true, "the record still shows the spent hold until a sweep prunes it");
+  // `next-result` ends with the result it waited for; the quiet period then counts from that result.
+  assert.equal((parent.agents(["hold", worker.id, "next-result"]) as { worker: Worker }).worker.hold?.mode, "next-result");
+  assert.deepEqual(auto(), { waiting: "hold" });
+  parent.agents(["send", worker.id, "--brief-file", f.brief]);
+  assert.deepEqual(auto(), { waiting: "hold" }, "a request in flight under the hold");
+  appendExchange(f, worker, "ANSWER TWO");
+  await acceptAll(f, parent, [worker]);
+  assert.equal(held().hold, undefined, "the result released the hold");
+  assert.ok(auto()?.dueAt! > Date.now(), "a fresh quiet period counts from the new result");
+  const history = f.invoke(["agents", "history", worker.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli).stdout;
+  assert.match(history, /hold until \d\d-\d\d \d\d:\d\d:\d\d\n[\s\S]*hold next-result\n[\s\S]*unhold \(its result arrived\)/);
+  assert.equal((parent.agents(["unhold", worker.id]) as { changed: boolean }).changed, false, "nothing to release");
+  // A hold never blocks the parent's own close, and a closed worker has nothing to hold.
+  assert.equal((parent.agents(["hold", worker.id]) as { changed: boolean }).changed, true);
+  parent.agents(["close", worker.id, "--yes"]);
+  assert.equal(held().status, "closed");
+  assert.match(refused(["hold", worker.id]), /Only an open worker can be held/);
 });
 
 test("automatic retire waits for an unfocused, idle worker and never overrides --keep, a disabled setting or a newer request", { skip, timeout: 18_000 }, async t => {
@@ -2205,4 +2994,58 @@ test("panel render: offline banner, empty session, and the row cap with its foot
   assert.ok(!lines.some(l => l.includes("bbbb0009")), "the tenth group is cut whole, never split");
   assert.equal(lines.at(-1), " … 2 older workers not shown");
   assert.match(lines[3]!, / · working \/ interrupt sent$/);
+});
+
+test("verify <id> runs the project's verification in the worker's checkout while no request is in flight, pins the report hash on the worker and sends it with the next result; a busy worker is refused", { skip }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const text = (args: string[]) => call(args).stdout;
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, env: f.env, encoding: "utf8" });
+  const [wip] = f.start("handoff", "--worktree", "task/verify");
+  writeOutcome(f, wip, [{ type: "text", text: "STARTED" }]);
+  parent.wakeEvent(wip.paneId);
+  assert.equal(activeRequest((parent.agents(["status", wip.id]) as { workers: Worker[] }).workers[0]).phase, "settled", "the opening brief is answered; the worker is idle");
+  const head = gitIn(wip.cwd, "rev-parse", "HEAD").stdout.trim();
+  const record = () => registry(f, t).get(wip.id).worker;
+  // A worker without a checkout of its own has nothing to verify.
+  const [plain] = f.start("advisor");
+  assert.match(call(["verify", plain.id]).stderr, /no checkout of its own/);
+  assert.match(call(["verify"]).stderr, /Use verify <id>/);
+  // The default command is the project's own `npm run verify`; a repository without it runs and
+  // fails, and a failed run is a run, not evidence.
+  const failed = call(["verify", wip.id]);
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, new RegExp(`${wip.id.slice(0, 8)} handoff\\s+\\S+\\s+.*\\n   verify exit 254 in \\d+ s · \\S+/verify/${wip.id}/\\d+\\n   command npm run verify -- --out \\S+\\n   no evidence: the command wrote no report\\.json and report\\.hash\\n   npm error code ENOENT\\n`), "npm's own exit and the tail of its output; the CLI exits 1");
+  assert.equal(record().evidence, undefined);
+  assert.match(text(["history", wip.id]), /verify 254\s*$/, "the history says it ran and how it ended");
+  // The parent's own command writes the report as the runner does: its hash is the evidence.
+  const script = `printf '{\"v\":1,\"head\":\"%s\",\"dirty\":true,\"exit\":0,\"summary\":{\"pass\":2,\"fail\":0,\"timeout\":0,\"refused\":0,\"skipped\":0}}' \"$(git rev-parse HEAD)\" > {out}/report.json; printf 'sha256:%064d' 7 > {out}/report.hash; echo done in $(pwd)`;
+  const ok = call(["verify", wip.id, "--", "sh", "-c", script]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const out = ok.stdout.match(/verify exit 0 in \d+ s · (\S+)\n/)?.[1]!;
+  assert.match(ok.stdout, new RegExp(`verify exit 0 in \\d+ s · ${out}\\n   evidence ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7\\n   report ${out}/report\\.json · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback`));
+  const evidence = record().evidence!;
+  assert.deepEqual({ head: evidence.head, dirty: evidence.dirty, reportHash: evidence.reportHash, exit: evidence.exit, path: evidence.path },
+    { head, dirty: true, reportHash: `sha256:${"0".repeat(63)}7`, exit: 0, path: join(out, "report.json") });
+  assert.match(text(["status", wip.id]), new RegExp(`verified ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7 · ${join(out, "report\\.json")}`));
+  assert.match(text(["history", wip.id]), new RegExp(`verify 0 · sha256:${"0".repeat(63)}7 @ ${head.slice(0, 8)}`));
+  // While a request is in flight the checkout is the worker's; verify waits.
+  const sent = parent.agents(["send", wip.id, "Look at the report and answer"]) as { ok: boolean; worker: Worker };
+  assert.equal(sent.ok, true);
+  const request = activeRequest(sent.worker);
+  assert.equal(request.evidence?.reportHash, `sha256:${"0".repeat(63)}7`, "the request records the evidence the checkout carried when it left");
+  assert.match(call(["verify", wip.id, "--", "true"]).stderr, /still on request .*; verify runs between requests/);
+  // The answer carries it to the parent's callback and to the result's record.
+  appendExchange(f, wip, "EVIDENCE SEEN");
+  parent.wakeEvent(wip.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.some(c => c.content.includes(request.id)));
+  const callback = parent.callbacks.find(c => c.content.includes(request.id))!;
+  const payload = JSON.parse(callback.content.slice(callback.content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, evidence: payload.evidence.reportHash, head: payload.evidence.head }, { status: "reply", evidence: `sha256:${"0".repeat(63)}7`, head });
+  assert.match(text(["results"]), new RegExp(`evidence\\s+${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7`), "results names the evidence with the answer");
+  assert.match(text(["status", wip.id]), new RegExp(`request ${request.id}`));
 });
