@@ -651,6 +651,14 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 - Không giả hành động backend: không undo, không approve, "Send email" chỉ copy, pairing luôn báo chưa hỗ trợ.
 - Catalog: 185/186 mục có mã nguồn đã dùng; `billing-schedule` hỏng; 81 mục screens/blocks/illustrations/motion là file rỗng trong book.
 
+Đợt 4 (03/12) — sidebar Spaces đọc được (vẫn là TreeView của book, chỉ đổi nội dung các slot):
+- Tên pane qua `lib/client/pane-label.ts` (hàm thuần, có test): prompt shell `user@host: ~/a/b` → `b` + dòng phụ `~/a`; đường dẫn file chạy → tên chương trình (`powershell`) + cwd; tiêu đề chỉ là số hay id (`1`, `wG:p1`) → agent, rồi thư mục cwd, rồi "Shell N". Tiêu đề thô nằm ở hover.
+- Dòng pane: glyph trạng thái (shell trơn là icon terminal, agent là icon robot, thay dấu "·") · tên · dòng phụ mờ (tab khi Space có nhiều tab, thư mục) · nhãn "Cần bạn" + nền vàng nhạt khi pane chờ.
+- Dòng Space: ô số như herdr (số Herdr báo, thiếu thì theo thứ tự) mang màu trạng thái to nhất — xám rảnh, viền xanh "thở" đang chạy, vàng đặc có pane chờ; tên đậm; số pane đang chờ; số pane luôn hiện.
+- Hàng máy: tên ngắn ("Local host", địa chỉ ở hover), tóm tắt "N spaces · M panes" (co trước tên máy); máy fleet trống chỉ ghi "No terminals"/"Offline" trên hàng, không thêm dòng ghi chú. Dòng đang mở có vạch màu bên trái.
+- Terminal herdr-core lẻ trên host Herdr có tiêu đề nhóm "Terminals · N", tách khỏi các Space.
+- Danh sách terminal fleet và space last-known dùng cùng tên/dòng phụ. Sheet "Switch pane" trên điện thoại chưa đổi (thuộc phone chrome đã đóng băng).
+
 Phần còn lại: spec đầy đủ ở §14.
 
 ---

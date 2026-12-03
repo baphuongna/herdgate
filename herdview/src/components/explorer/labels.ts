@@ -5,6 +5,7 @@
 import type { MessageKey, Translator } from "@/lib/i18n";
 import type { RowState } from "@/components/kit";
 import type { MachineNode, MachineNodeState, PaneLeaf } from "@/lib/client/explorer-model";
+import { untitledNumber } from "@/lib/client/pane-label";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -30,6 +31,12 @@ export function machineLabel(node: MachineNode, t: Translator["t"]): string {
   return node.address ? `${base} · ${node.address}` : base;
 }
 
+/** Tên ngắn cho hàng máy: không kèm địa chỉ (địa chỉ nằm ở hover và trang chi tiết). */
+export function machineShortLabel(node: MachineNode, t: Translator["t"]): string {
+  if (node.name) return node.name;
+  return node.transport === "local" ? t("explorer4.localHost") : t("explorer4.cloudHost");
+}
+
 /** "vừa xong", "5 phút trước", "2 giờ trước", "3 ngày trước". */
 export function relativeAge(at: number, t: Translator["t"], now = Date.now()): string {
   const age = Math.max(0, now - at);
@@ -42,6 +49,13 @@ export function relativeAge(at: number, t: Translator["t"], now = Date.now()): s
 /** Dòng "thấy lần cuối …" của một host đã lưu. */
 export function lastSeenLine(node: MachineNode, t: Translator["t"], now = Date.now()): string {
   return node.lastSeenAt === null ? t("explorer4.neverSeen") : t("explorer4.lastSeen", { when: relativeAge(node.lastSeenAt, t, now) });
+}
+
+/** Tên hiển thị của pane: "Shell 3" khi pane không có gì để gọi tên. */
+export function paneName(label: { primary: string; untitled?: boolean }, t: Translator["t"]): string {
+  if (!label.untitled) return label.primary;
+  const n = untitledNumber(label.primary);
+  return n === null ? t("pane.state.shell") : t("explorer.untitledPane", { n });
 }
 
 /** Glyph của kit Row cho một pane: đang chờ > đang chạy > rảnh; shell trơn không có glyph. */

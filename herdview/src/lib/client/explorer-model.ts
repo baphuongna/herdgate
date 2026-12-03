@@ -13,8 +13,9 @@
 
 import type { Hello } from "../protocol/hv.ts";
 import type { TransportStatus } from "./transport.ts";
-import { displayTitle, type MachineSummary, type TabSummary, type Terminal, type TerminalMeta, type WorkspaceSummary } from "../model.ts";
+import { type MachineSummary, type TabSummary, type Terminal, type TerminalMeta, type WorkspaceSummary } from "../model.ts";
 import type { SavedHost } from "./cloudHosts.ts";
+import { paneLabel } from "./pane-label.ts";
 import { activeHostKey, hostKey, type ActiveHost, type HostCacheEntry } from "./machines.ts";
 
 /** online · connecting · offline (mất kết nối, còn last-known) · saved (đã lưu, chưa mở). */
@@ -24,7 +25,12 @@ export type MachineNodeKind = "herdr" | "fleet" | "saved";
 
 export interface PaneLeaf {
   key: string;
+  /** Tên đọc được (pane-label.ts), không phải tiêu đề thô của terminal. */
   label: string;
+  /** Dòng phụ mờ: thư mục đang đứng, rút gọn; null khi không có. */
+  detail: string | null;
+  /** Không có tên (chỉ số / id): UI viết "Shell N". */
+  untitled: boolean;
   backend: Terminal["backend"];
   /** Trạng thái agent như backend báo; null khi là shell trơn. */
   state: string | null;
@@ -113,10 +119,19 @@ export function activeRowKey(active: ActiveHost): string {
   return activeHostKey(active) ?? `active:${active.where}`;
 }
 
+/** Pane từ bản last-known: chỉ còn tiêu đề thô, nên đặt tên lại từ đó. */
+function cachedLeaf(pane: { key: string; label: string; backend: Terminal["backend"]; status?: string | null }): PaneLeaf {
+  const named = paneLabel({ key: pane.key, id: pane.key, backend: pane.backend, label: pane.label, status: null, attachable: false });
+  return { key: pane.key, label: named.primary, detail: named.secondary, untitled: named.untitled === true, backend: pane.backend, state: pane.status ?? null, waiting: pane.status === "blocked" };
+}
+
 function leafOf(term: Terminal, meta: TerminalMeta | undefined, waitingKeys: ReadonlySet<string>): PaneLeaf {
+  const named = paneLabel(term, meta);
   return {
     key: term.key,
-    label: displayTitle(term, meta),
+    label: named.primary,
+    detail: named.secondary,
+    untitled: named.untitled === true,
     backend: term.backend,
     state: term.status?.state ?? null,
     waiting: waitingKeys.has(term.key),
@@ -241,7 +256,7 @@ function cachedSpaces(entry: HostCacheEntry): SpaceNode[] {
   return entry.workspaces.map((workspace) => {
     const panes: PaneLeaf[] = entry.panes
       .filter((pane) => pane.backend === "tui" && (pane.workspace === workspace.label || pane.workspace === workspace.id))
-      .map((pane) => ({ key: pane.key, label: pane.label, backend: pane.backend, state: pane.status ?? null, waiting: pane.status === "blocked" }));
+      .map((pane) => cachedLeaf(pane));
     return { id: workspace.id, label: workspace.label, tabs: [], panes, waiting: countWaiting(panes) };
   });
 }
@@ -255,7 +270,7 @@ function savedNodes(input: ExplorerInput, skipKey: string | null): MachineNode[]
     const cache = cacheByKey.get(key) ?? null;
     const spaces = cache ? cachedSpaces(cache) : [];
     const terminals: PaneLeaf[] = cache
-      ? cache.panes.filter((pane) => pane.backend === "hc").map((pane) => ({ key: pane.key, label: pane.label, backend: pane.backend, state: pane.status ?? null, waiting: pane.status === "blocked" }))
+      ? cache.panes.filter((pane) => pane.backend === "hc").map((pane) => cachedLeaf(pane))
       : [];
     const summary = cache
       ? { spaces: cache.workspaces.length, panes: cache.panes.length, waiting: cache.panes.filter((pane) => pane.status === "blocked").length }

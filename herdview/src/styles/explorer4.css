@@ -94,7 +94,11 @@
 }
 
 .hv-x4-machine__seen {
-  flex: none;
+  /* Co trước tên máy: tên quan trọng hơn dòng tóm tắt. */
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-inline-start: auto;
   font-size: var(--hv-text-micro, 11px);
   color: var(--aui-muted);
@@ -381,4 +385,17 @@
   .hv-x4-page { padding: var(--hv-space-sm); }
   .hv-x4-facts { grid-template-columns: 1fr; }
   .hv-x4-page .hv-x4-button { min-height: 40px; }
+}
+
+/* Tiêu đề nhóm "Terminal" dưới các Space: cùng giọng với tiêu đề "Spaces" của cây (s5 .hv-x-title). */
+.hv-x4-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--hv-space-2xs) 0 0;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-top: 1px solid var(--aui-border);
+  font-size: var(--hv-text-micro, 11px);
+  font-weight: 600;
+  color: var(--aui-muted);
 }

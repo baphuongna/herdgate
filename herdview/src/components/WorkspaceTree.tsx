@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   ArrowUp,
   BellOff,
+  Bot,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
@@ -50,6 +51,8 @@ import { TreeView, type TreeNode as CatalogTreeNode } from "@confluence/componen
 import "@confluence/components/tree-view/index.css";
 import { displayTitle, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
+import { paneLabel } from "@/lib/client/pane-label";
+import { paneName } from "@/components/explorer/labels";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import type { NewKind } from "@/lib/client/new-defaults";
@@ -106,11 +109,34 @@ function stateText(state: PaneState, t: Translator["t"], terminal?: Terminal, in
   return key ? t(key) : state;
 }
 
-function StateGlyph({ state, text }: { state: PaneState; text: string }) {
+function StateGlyph({ state, text, agent = false }: { state: PaneState; text: string; agent?: boolean }) {
   const { glyph, tone } = STATE_GLYPH[state];
+  // Một shell không báo trạng thái: icon terminal (hoặc robot nếu là agent) thay cho dấu "·" vô nghĩa.
+  if (state === "unknown") {
+    const Icon = agent ? Bot : TerminalIcon;
+    return (
+      <span className="hv-x-glyph" data-state={state} data-tone={tone} role="img" aria-label={text} title={text}>
+        <Icon className="size-3.5" aria-hidden="true" />
+      </span>
+    );
+  }
   return (
     <span className="hv-x-glyph" data-state={state} data-tone={tone} role="img" aria-label={text} title={text}>
       {glyph}
+    </span>
+  );
+}
+
+/**
+ * Herdr đánh số Space (1, 2, 3…) ở đầu dòng; ở đây con số mang luôn màu của trạng thái to nhất bên
+ * trong — một ô vàng là có pane đang chờ bạn, ô xanh "thở" là đang chạy.
+ */
+function SpaceBadge({ n, label, state, text }: { n: number | null; label: string; state: PaneState; text: string }) {
+  const { tone } = STATE_GLYPH[state];
+  const mark = n !== null ? String(n) : (Array.from(label.trim())[0] ?? "·").toLocaleUpperCase();
+  return (
+    <span className="hv-x-space" data-state={state} data-tone={tone} role="img" aria-label={text} title={text}>
+      {mark}
     </span>
   );
 }
@@ -596,21 +622,28 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       return { label: siblings.length > 1 || named ? tab.label : null, count: siblings.length };
     };
     const stateByKey = new Map<string, PaneState>();
+    // Số của Space: Herdr tự báo; thiếu thì lấy thứ tự trong danh sách, như herdr đánh số.
+    const spaceNumber = new Map(state.workspaces.map((item, index) => [item.id, item.number ?? index + 1] as const));
     const paneNode = (term: Terminal): CatalogTreeNode | null => {
       const meta = metaByKey[term.key];
       if (!matchesTerminal(term, meta, needle)) return null;
       const state = paneState(term, waitingKeys);
       stateByKey.set(term.key, state);
       const title = displayTitle(term, meta);
+      const named = paneLabel(term, meta);
       const hasAgent = Boolean(meta?.agentName || (term.status && term.status.state !== "unknown"));
       const isSplit = !compact && splitKey === term.key;
       const tab = term.backend === "tui" && term.tabId ? tabShown(term.tabId).label : null;
+      // Dòng phụ mờ: tab (khi Space có nhiều tab) và thư mục đang đứng; tiêu đề thô nằm ở hover.
+      const sub = [tab, named.secondary].filter(Boolean).join(" · ");
       return {
         id: term.key,
-        label: tab ? `${tab} › ${title}` : title,
-        icon: <StateGlyph state={state} text={state === "unknown" && hasAgent ? t("pane.state.agent") : stateText(state, t, term, inventory)} />,
+        label: paneName(named, t),
+        icon: <StateGlyph state={state} agent={hasAgent} text={state === "unknown" && hasAgent ? t("pane.state.agent") : stateText(state, t, term, inventory)} />,
         meta: (
           <span className="hv-x-meta">
+            {sub && <span className="hv-x-sub" title={title}>{sub}</span>}
+            {state === "blocked" && <span className="hv-x-needs">{t("pane.state.needsYou")}</span>}
             {/* UX2 (G67): the marks are glyphs already used in this tree, named for AT and hover. */}
             {isSplit && (
               <span className="hv-s5-row-badge" data-testid="s5-split" role="img" aria-label={t("explorer.splitBadge")} title={t("explorer.splitBadge")}>
@@ -664,10 +697,13 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         const states = kids.flatMap((kid) => (kid.children ? [] : stateByKey.get(kid.id) ?? []));
         const state = aggregateOf(states);
         const open = !collapsedIds.has(node.id);
+        const waitingHere = states.filter((item) => item === "blocked").length;
         result.push({
           id: node.id,
           label: node.label,
-          icon: <StateGlyph state={state} text={stateText(state, t)} />,
+          icon: isWorkspace
+            ? <SpaceBadge n={spaceNumber.get(node.id.slice(3)) ?? null} label={node.label} state={state} text={stateText(state, t)} />
+            : <StateGlyph state={state} text={stateText(state, t)} />,
           meta: (
             <span className="hv-x-meta">
               {branch && open && branchLine(branch, t)}
@@ -676,8 +712,12 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                   <PinIcon className="size-3" aria-hidden="true" />
                 </span>
               )}
-              {/* What a closed branch holds, Herdr's "·" join: its branch, else its panes. */}
-              {branch && !open ? branchLine(branch, t) : !open && kids.length > 0 ? <span className="hv-x-count" title={t("explorer.paneCount", { n: kids.length })}>{kids.length}</span> : null}
+              {branch && !open ? branchLine(branch, t) : null}
+              {waitingHere > 0 && (
+                <span className="hv-x-wait" role="status" title={t("explorer4.waiting", { n: waitingHere })} aria-label={t("explorer4.waiting", { n: waitingHere })}>{waitingHere}</span>
+              )}
+              {/* Số pane luôn hiện, như herdr: đọc lướt được Space nào nặng mà không phải mở. */}
+              {kids.length > 0 && <span className="hv-x-count" title={t("explorer.paneCount", { n: kids.length })}>{kids.length}</span>}
               {isWorkspace ? <RowMenu label={node.label} buildItems={(opener) => levelActions(node.id, opener)} /> : null}
             </span>
           ),
@@ -696,7 +736,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
     const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
     return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
-  }, [tree, hcDocTree, mode, query, filter, state.tabs, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, embedded, t]);
+  }, [tree, hcDocTree, mode, query, filter, state.tabs, state.workspaces, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, embedded, t]);
 
   const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
   const expanded = useMemo(

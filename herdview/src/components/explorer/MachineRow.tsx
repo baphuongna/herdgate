@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Copy, Ellipsis, Info, PlugZap, RefreshCw } f
 import { Menu, type MenuGroup, type MenuItem } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode } from "@/lib/client/explorer-model";
-import { STATE_WORD, lastSeenLine, machineLabel } from "./labels";
+import { STATE_WORD, lastSeenLine, machineLabel, machineShortLabel } from "./labels";
 
 export interface MachineRowActions {
   onToggle: () => void;
@@ -48,8 +48,20 @@ export function MachineRow({ node, open, actions }: { node: MachineNode; open: b
       >
         <Chevron className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="hv-x4-dot" data-state={node.state} role="img" aria-label={stateWord} title={stateWord} />
-        <span className="hv-x4-machine__name" title={node.address ?? label}>{label}</span>
+        <span className="hv-x4-machine__name" title={node.address ? `${label}
+${node.address}` : label}>{machineShortLabel(node, t)}</span>
         {node.kind === "saved" && !open && <span className="hv-x4-machine__seen">{lastSeenLine(node, t)}</span>}
+        {/* Máy đang có dữ liệu: đọc lướt được nó lớn cỡ nào mà không phải mở ra. */}
+        {node.kind === "fleet" && node.summary.panes === 0 && (
+          <span className="hv-x4-machine__seen">{node.state === "online" ? t("explorer4.noTerminalsShort") : stateWord}</span>
+        )}
+        {node.kind !== "saved" && node.summary.panes > 0 && (
+          <span className="hv-x4-machine__seen">
+            {node.summary.spaces > 0
+              ? t("explorer4.summary", { spaces: node.summary.spaces, panes: node.summary.panes })
+              : t(node.summary.panes === 1 ? "explorer.paneCountOne" : "explorer.paneCount", { n: node.summary.panes })}
+          </span>
+        )}
       </button>
       {node.waiting > 0 && (
         <span className="hv-x4-badge" role="status" aria-label={t("explorer4.waiting", { n: node.waiting })} title={t("explorer4.waiting", { n: node.waiting })}>

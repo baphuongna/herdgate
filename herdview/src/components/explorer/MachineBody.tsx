@@ -2,12 +2,12 @@
  * Vòng 4: phần thân dưới mỗi hàng máy (trừ cây Herdr trực tiếp — phần đó là `WorkspaceTree`
  * nhúng). Terminal của fleet, space last-known (mờ), tóm tắt host đã lưu, banner mất kết nối.
  */
-import { CloudOff, PlugZap, RefreshCw } from "lucide-react";
+import { CloudOff, PlugZap, RefreshCw, SquareTerminal } from "lucide-react";
 import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode, PaneLeaf, SpaceNode } from "@/lib/client/explorer-model";
-import { lastSeenLine, paneRowState } from "./labels";
+import { lastSeenLine, paneName, paneRowState } from "./labels";
 
 /** Số terminal hiện trong rail trước khi gom thành "+N nữa" (trang chi tiết hiện đủ). */
 export const RAIL_TERMINAL_LIMIT = 12;
@@ -18,13 +18,15 @@ const LEAF_GLYPH: Record<LeafState, string> = { waiting: "◉", running: "●", 
 const LEAF_TONE: Record<LeafState, string> = { waiting: "warning", running: "info", idle: "neutral", off: "muted" };
 const LEAF_STATE_KEY = { waiting: "kit.needsYou", running: "kit.running", idle: "kit.idle", off: "kit.off" } as const satisfies Record<LeafState, string>;
 
-export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false, label }: {
+export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false, label, heading }: {
   leaves: readonly PaneLeaf[];
   canOpen: (key: string) => boolean;
   onOpen: (key: string) => void;
   selected: string | null;
   dimmed?: boolean;
   label?: string;
+  /** Tiêu đề nhóm, như "Spaces" của cây: tách terminal lẻ khỏi các Space phía trên. */
+  heading?: string;
 }) {
   const { t } = useT();
   if (leaves.length === 0) return <p className="hv-x4-note">{t("explorer4.noTerminals")}</p>;
@@ -37,17 +39,32 @@ export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false
     const word = state ? t(LEAF_STATE_KEY[state]) : null;
     return {
       id: leaf.key,
-      label: leaf.label,
+      label: paneName({ primary: leaf.label, untitled: leaf.untitled }, t),
       disabled: !openable(leaf.key),
       icon: (
-        <span className="hv-x-glyph" data-tone={state ? LEAF_TONE[state] : "muted"} role="img" aria-label={word ?? undefined} title={word ?? undefined}>
-          {state ? LEAF_GLYPH[state] : "·"}
+        <span className="hv-x-glyph" data-tone={state ? LEAF_TONE[state] : "muted"} role="img" aria-label={word ?? t("pane.state.shell")} title={word ?? t("pane.state.shell")}>
+          {/* Shell trơn không báo trạng thái: icon terminal thay cho dấu "·". */}
+          {state ? LEAF_GLYPH[state] : <SquareTerminal className="size-3.5" aria-hidden="true" />}
         </span>
       ),
+      ...(leaf.detail || leaf.waiting ? {
+        meta: (
+          <span className="hv-x-meta">
+            {leaf.detail && <span className="hv-x-sub">{leaf.detail}</span>}
+            {leaf.waiting && <span className="hv-x-needs">{t("kit.needsYou")}</span>}
+          </span>
+        ),
+      } : {}),
     };
   });
   return (
     <div className="hv-x4-terminals" data-dimmed={dimmed || undefined} data-testid="x4-terminals">
+      {heading && (
+        <p className="hv-x4-heading">
+          <span>{heading}</span>
+          <span className="hv-x-count">{leaves.length}</span>
+        </p>
+      )}
       <TreeView
         items={items}
         selected={selected}
@@ -75,7 +92,7 @@ export function LastKnownSpaces({ spaces }: { spaces: readonly SpaceNode[] }) {
               {(space.tabs.length > 0 ? space.tabs.flatMap((tab) => tab.panes.map((pane) => ({ pane, tab: tab.label }))) : space.panes.map((pane) => ({ pane, tab: null })))
                 .slice(0, RAIL_TERMINAL_LIMIT)
                 .map(({ pane, tab }) => (
-                  <li key={pane.key} className="hv-x4-space__pane">{tab ? `${tab} › ${pane.label}` : pane.label}</li>
+                  <li key={pane.key} className="hv-x4-space__pane">{[paneName({ primary: pane.label, untitled: pane.untitled }, t), tab, pane.detail].filter(Boolean).join(" · ")}</li>
                 ))}
             </ul>
           )}

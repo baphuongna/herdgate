@@ -1032,3 +1032,138 @@
   outline: 2px solid var(--aui-focus);
   outline-offset: -2px;
 }
+
+/* ── Sidebar Spaces, đợt 4 ───────────────────────────────────────────────────────────────────────
+ * Một dòng pane: [trạng thái] tên đọc được · thư mục mờ · "Cần bạn" · dấu · ⋯. Một dòng Space: ô số
+ * mang màu trạng thái (như số workspace của herdr), tên đậm, số đang chờ, số pane. */
+:is(.hv-explorer-surface, .hv-x4-terminals) {
+  --hv-x-sel: var(--aui-primary);
+}
+
+/* Tên đi trước, phần meta lấy chỗ còn lại; dòng phụ co trước khi tên bị cắt. */
+:is(.hv-explorer-surface, .hv-x4-terminals) .ui-tvc__label {
+  flex: 0 1 auto;
+  min-width: 3.5em;
+}
+
+:is(.hv-explorer-surface, .hv-x4-terminals) .ui-tvc__meta {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  margin-inline-start: var(--hv-space-2xs);
+}
+
+:is(.hv-explorer-surface, .hv-x4-terminals) .hv-x-meta {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.hv-x-sub {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-inline-end: auto;
+  overflow: hidden;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+  opacity: 0.8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-x-needs,
+.hv-x-wait {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--hv-text-micro);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.hv-x-needs {
+  background: color-mix(in oklab, var(--aui-warning) 18%, transparent);
+  color: var(--aui-warning);
+}
+
+.hv-x-wait {
+  min-width: 16px;
+  text-align: center;
+  background: var(--aui-warning);
+  color: var(--aui-on, #fff);
+}
+
+.hv-x-glyph svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Ô số Space: xám khi rảnh, viền xanh "thở" khi đang chạy, vàng đặc khi có pane chờ bạn. */
+.hv-x-space {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--aui-border-strong);
+  border-radius: 4px;
+  background: var(--aui-subtle);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--aui-muted);
+}
+
+.hv-x-space[data-tone="info"] {
+  border-color: var(--aui-info);
+  color: var(--aui-info);
+  background: color-mix(in oklab, var(--aui-info) 12%, transparent);
+}
+
+.hv-x-space[data-state="working"] {
+  animation: hv-x-ring 1.6s ease-in-out infinite;
+}
+
+.hv-x-space[data-tone="success"] {
+  border-color: var(--aui-success);
+  color: var(--aui-success);
+}
+
+.hv-x-space[data-tone="warning"] {
+  border-color: var(--aui-warning);
+  background: var(--aui-warning);
+  color: var(--aui-on, #fff);
+}
+
+@keyframes hv-x-ring {
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--aui-info) 25%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-x-space[data-state="working"] {
+    animation: none;
+  }
+}
+
+/* Dòng Space đậm hơn dòng pane, và cách nhau một nhịp để mắt thấy ranh giới nhóm. */
+.hv-explorer-surface [role="treeitem"][data-id^="ws:"] > .ui-tvc__row .ui-tvc__label {
+  font-weight: 600;
+}
+
+.hv-explorer-surface [role="treeitem"][data-id^="ws:"] + [role="treeitem"][data-id^="ws:"] {
+  margin-top: 2px;
+}
+
+/* Dòng đang mở: một vạch màu bên trái, không chỉ nền xám nhạt. */
+:is(.hv-explorer-surface, .hv-x4-terminals) .ui-tvc__item[aria-selected="true"] > .ui-tvc__row {
+  box-shadow: inset 2px 0 0 var(--hv-x-sel);
+}
+
+/* Dòng chờ bạn nổi lên cả khi không nhìn glyph. */
+:is(.hv-explorer-surface, .hv-x4-terminals) .ui-tvc__row:has(.hv-x-needs) {
+  background: color-mix(in oklab, var(--aui-warning) 7%, transparent);
+}

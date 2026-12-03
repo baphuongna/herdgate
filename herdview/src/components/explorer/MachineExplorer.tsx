@@ -97,6 +97,8 @@ export function MachineExplorer({ compact = false, visible = true, waitingKeys, 
   const body = (node: MachineNode) => {
     if (node.kind === "saved") return <SavedSummary node={node} onConnect={() => setPending(node)} />;
     if (node.kind === "fleet") {
+      // Máy trống: hàng máy đã nói "Chưa có terminal", không cần thêm một dòng ghi chú.
+      if (node.terminals.length === 0 && !node.lastKnown) return null;
       return <TerminalList leaves={node.terminals} canOpen={canOpen} onOpen={openPane} selected={state.selected} dimmed={node.lastKnown} label={machineLabel(node, t)} />;
     }
     // Host Herdr: trực tiếp thì là chính WorkspaceTree; mất kết nối thì bản last-known.
@@ -105,7 +107,7 @@ export function MachineExplorer({ compact = false, visible = true, waitingKeys, 
         <>
           <WorkspaceTree embedded compact={compact} visible={visible} waitingKeys={waitingKeys} onPicked={onPicked} />
           {node.terminals.length > 0 && (
-            <TerminalList leaves={node.terminals} canOpen={canOpen} onOpen={openPane} selected={state.selected} label={t("explorer4.localTerminals")} />
+            <TerminalList leaves={node.terminals} canOpen={canOpen} onOpen={openPane} selected={state.selected} label={t("explorer4.localTerminals")} heading={t("explorer4.terminalsHeading")} />
           )}
         </>
       );
