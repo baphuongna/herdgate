@@ -7,7 +7,7 @@
 // without sending, the secret mask hides the text it still sends, a path lands in the draft, an OSC
 // 52 set from the program asks first and writes only on Allow (then the deny policy drops the next),
 // the shortcut recorder refuses a browser chord and records a free one, and the prefix moves panes.
-// On a phone (pointer forced coarse, `s3.inputMode` left at `auto`): copy is local in every scope
+// On a phone (pointer forced coarse, `auto` direct and explicitly selected `line`): copy is local in every scope
 // (B11 — a released drag, Ctrl+C, the live pane's own copy button), the composer's local row renders
 // behind the read banner with Quote enabled by a selection (B12/rule 2), and the Keyboard buttons
 // focus the draft in line mode (B05) — all with zero sends.
@@ -88,11 +88,15 @@ const setDraft = async (p, value) => {
   await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "draft", 6000, value);
 };
 const composerOpen = async (p) => {
-  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) await p.textClick("Prompt bar");
+  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) {
+    // Firefox 152: the composer is closed initially and opens from the pane tools menu.
+    await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]');
+    await p.textClick("Show prompt bar", '[role="menuitemradio"]');
+  }
   await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "composer open", 6000);
 };
 
-/** B21/B11: a phone's pointer, forced — `auto` then keeps the input line, and a released drag copies. */
+/** B21/B11: force a phone's coarse pointer while checking input modes and copy-on-release. */
 const coarsePointer = (p) => p.eval(() => {
   const real = window.matchMedia.bind(window);
   window.matchMedia = (query) => /pointer:\s*coarse|hover:\s*none/.test(query)
@@ -146,6 +150,8 @@ try {
   await fixture(browser, "tui", "read", 390, async (p, { fake, sends }) => {
     await coarsePointer(p);
     await p.until((bar) => !!document.querySelector(bar), "the key bar behind the read banner", 4000, BAR);
+    // Firefox 152 phone: the key bar is visible but the composer starts unmounted.
+    await composerOpen(p);
     assert.equal(await p.eval(() => document.querySelector("main").textContent.includes("Read-only session")), true,
       "the composer still says the session is read-only");
     const quote = () => p.eval(() => {
@@ -171,18 +177,32 @@ try {
     console.log("PASS read scope phone: the local row renders (Quote enabled by a selection, quote lands in the draft) and copy works with no right to type");
   });
 
-  // 1c. Act scope on a phone, `auto` on a coarse pointer = the input line (B21): copy is local
+  // 1c. Act scope on a phone: auto is direct; explicitly selected line mode keeps copy local
   // (B11) — a released drag and Ctrl+C both copy — and the Keyboard buttons focus the draft, not
   // the stdin-disabled mirror (B05), so a key typed after them lands in the draft and nowhere else.
   await fixture(browser, "tui", "act", 390, async (p, { fake, sends }) => {
     await coarsePointer(p);
+    await composerOpen(p);
+    // Firefox 152: auto leaves the phone mirror interactive; select line explicitly for
+    // the local draft/Keyboard checks below (auto changed in ba5eeaaf).
+    await p.until(() => document.querySelector('.xterm-helper-textarea')?.readOnly === false, 'auto allows direct input', 4000);
+    const directAt = sends().length;
+    await p.eval(() => document.querySelector('.xterm-helper-textarea').focus());
+    await p.key('x');
+    await until(() => sends().length > directAt, 6000);
+    assert.deepEqual(sends().slice(directAt), [['pane.send_text', { pane_id: 'p', text: 'x' }]], 'auto sends typed input directly to the pane');
+    await p.textClick('Input settings');
+    await p.until(() => !!document.querySelector('dialog[open] input[aria-label="Wheel speed"]'), 'input settings');
+    await p.textClick('Input line', 'dialog[open] button');
+    await p.until(() => localStorage.getItem('herdview.pref.s3.inputMode') === '"line"', 'line selected');
+    await p.eval(() => document.querySelector('dialog[open]')?.close());
+    await p.until(() => !document.querySelector('dialog'), 'settings closed');
     await p.eval(() => { window.copies = []; Object.defineProperty(navigator.clipboard, "writeText", { value: async (t) => window.copies.push(t) }); });
     const baseline = sends().length;
     await dragSelect(p);
     await p.until(() => !!document.querySelector(".xterm-selection div"), "a word is selected", 4000);
-    // The selection is also the re-render that re-reads the device: `auto` on the now-coarse
-    // pointer keeps the input line, which is what the mirror's stdin shows.
-    await p.until(() => document.querySelector(".xterm-helper-textarea")?.readOnly === true, "auto on a coarse pointer is the input line", 4000);
+    // The explicit line preference closes the mirror to keyboard input.
+    await p.until(() => document.querySelector(".xterm-helper-textarea")?.readOnly === true, "line mode disables the mirror", 4000);
     await releaseTouch(p);
     await p.until(() => window.copies.length === 1, "a released drag copies on a touch device", 4000);
     await ctrlC(p);
@@ -208,8 +228,10 @@ try {
 
   // 2. Act scope on a phone.
   await fixture(browser, "tui", "act", 390, async (p, { fake, keys, sends, hold, control }) => {
+    await composerOpen(p); // Queue status is rendered in the full composer, not the keys-only row.
     await p.until((bar) => !!document.querySelector(bar), "key bar", 4000, BAR);
-    assert.deepEqual(await barLabels(p), ["Esc", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"],
+    // Firefox 152 adds a dedicated Control C button immediately after Esc.
+    assert.deepEqual(await barLabels(p), ["Esc", "Control C", "Tab", "Ctrl", "Enter", "←", "↑", "↓", "→", "PgUp", "PgDn", "Home", "End"],
       "the default row is the brief's set, in scroll order");
 
     // 2a. Each key sends its Herdr name, in the order pressed (B01).
@@ -242,9 +264,9 @@ try {
     // 2c. Edit the row: add a key, move it, and the bar keeps the order (B02).
     await p.textClick("Edit key bar");
     await p.until(() => !!document.querySelector('dialog[open] input[type="checkbox"]'), "the key bar editor", 4000);
-    assert.equal(await p.eval(() => [...document.querySelectorAll("dialog[open] label")].map((l) => l.innerText.trim()).join("|")), "Esc|Tab|⇤|Ctrl|Alt|Enter|←|↑|↓|→|Home|End|PgUp|PgDn|⌫|Del", "the editor lists every key");
+    assert.equal(await p.eval(() => [...document.querySelectorAll("dialog[open] label")].map((l) => l.innerText.trim()).join("|")), "Esc|Tab|⇤|^C|Ctrl|Alt|Enter|←|↑|↓|→|Home|End|PgUp|PgDn|⌫|Del", "the editor lists every key");
     await p.textClick("⌫", 'dialog[open] label');
-    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc Tab Ctrl Enter ← ↑ ↓ → PgUp PgDn Home End ⌫", "the preview follows", 4000);
+    await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent === "Preview: Esc ^C Tab Ctrl Enter ← ↑ ↓ → PgUp PgDn Home End ⌫", "the preview follows", 4000);
     await p.eval(() => [...document.querySelectorAll("dialog[open] button")].find((b) => b.getAttribute("aria-label") === "Move Bksp left").click());
     await p.until(() => document.querySelector("dialog[open] .hv-keybar__preview")?.textContent?.endsWith("Home ⌫ End"), "moved left", 4000);
     await p.textClick("Done");
@@ -386,7 +408,15 @@ try {
     assert.equal(sends().length, before, "the keyboard toggle is not a key press");
     console.log("PASS keyboard toggle: it only moves the focus, it never sends a key");
 
-    // 2h2. On this phone `auto` already means the input line: the mirror takes no key at all (B21).
+    // 2h2. Auto permits direct input even on a phone; line mode explicitly disables the mirror.
+    await p.until(() => document.querySelector('.xterm-helper-textarea')?.readOnly === false, 'auto allows direct input on phone', 4000);
+    await p.textClick('Input settings');
+    await p.until(() => !!document.querySelector('dialog[open] input[aria-label="Wheel speed"]'), 'input settings');
+    await p.textClick('Input line', 'dialog[open] button');
+    await p.until(() => localStorage.getItem('herdview.pref.s3.inputMode') === '"line"', 'line selected');
+    await p.eval(() => document.querySelector('dialog[open]')?.close());
+    await p.until(() => !document.querySelector('dialog'), 'settings closed');
+    await p.until(() => document.querySelector('.xterm-helper-textarea')?.readOnly === true, 'line disables direct input');
     before = sends().length;
     const mirrorTyped = await p.eval(() => {
       const mirror = document.querySelector(".xterm-helper-textarea");
@@ -403,7 +433,7 @@ try {
     const pollsAt = fake.rpcCalls.filter(({ method }) => method === "pane.read").length;
     await until(() => fake.rpcCalls.filter(({ method }) => method === "pane.read").length > pollsAt, 8000);
     assert.equal(sends().length, before, `a phone's line mode sends nothing from the mirror (${mirrorTyped})`);
-    console.log("PASS input line mode (390×740, auto on a phone): the mirror takes no key; the composer is the only way in");
+    console.log("PASS input line mode (390×740, explicitly selected): the mirror takes no key; the composer is the only way in");
 
     // 2i. Input settings: the mode is stored per device and the sheet reports what this browser lacks (B21/B19).
     await p.textClick("Input settings");
@@ -521,8 +551,9 @@ try {
     await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "live frame", 8000, viewport);
     await p.eval(() => { window.copies = []; });
     await p.eval(() => { Object.defineProperty(navigator.clipboard, "writeText", { value: async (text) => window.copies.push(text) }); });
-    await p.textClick("Prompt bar");
-    await p.until(() => !!document.querySelector('[role="toolbar"][aria-label="Terminal keys"]'), "the key bar in the live composer", 4000);
+    await composerOpen(p);
+    // Firefox 152 desktop: the full composer opens without the touch-only key row.
+    assert.equal(await p.eval(() => !!document.querySelector('[role="toolbar"][aria-label="Terminal keys"]')), false, 'desktop does not need the touch key row');
     const payload = Buffer.from("copied from the pane", "utf8").toString("base64");
     stream.push(bytesOf(`\x1b]52;c;${payload}\x07`));
     await p.until(() => !!document.querySelector('[aria-label="Clipboard request"]'), "the OSC 52 chip", 6000);
@@ -552,7 +583,7 @@ try {
     console.log("PASS desktop (1280×800): the live pane mounts with the stored wheel speed and no console error");
   }, { firstFrame: false });
 
-  // 3b. The hc live pane on a phone (`auto` → line): copy is local here too (B11) — a released
+  // 3b. The hc live pane on a phone: copy is local here too (B11) — a released
   // drag, Ctrl+C, and the toolbar's own "Copy selection" button (which the live pane did not
   // have) — and the composer's Keyboard button focuses the draft (B05). Act and read both.
   for (const scope of ["act", "read"]) {
@@ -567,13 +598,15 @@ try {
       const inputsAt = fake.inputs.length;
       await dragSelect(p);
       await p.until(() => !!document.querySelector(".xterm-selection div"), "a word is selected on the live pane", 4000);
-      await p.until(() => !document.querySelector('[aria-label="Copy selection"]').disabled, "the live pane offers its own enabled copy button", 4000);
+      // Firefox 152 phone: Copy selection moved from the toolbar into Pane tools.
       await releaseTouch(p);
       await p.until(() => window.copies.length === 1, "a released drag copies on the live pane", 4000);
       await ctrlC(p);
       await p.until(() => window.copies.length === 2, "Ctrl+C copies with a selection on the live pane", 4000);
-      await p.textClick("Copy selection");
-      await p.until(() => window.copies.length === 3, "the toolbar's copy button copies too", 4000);
+      await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+      await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.innerText.trim() === 'Copy selection' && e.getAttribute('aria-disabled') !== 'true'), 'enabled copy selection menu item');
+      await p.textClick("Copy selection", '[role="menuitem"]');
+      await p.until(() => window.copies.length === 3, "the pane menu copy action copies too", 4000);
       assert.ok((await p.eval(() => window.copies.at(-1))).includes("PHONEHC"), "and it is the selected text");
       assert.equal(fake.inputs.length, inputsAt, "no copy path sends input to the live pane");
       if (scope === "read") {
@@ -583,7 +616,14 @@ try {
       if (scope === "act") {
         // B05: in line mode the composer's Keyboard button opens the draft, and the key typed
         // after it lands there — the live grid never sees a byte.
-        await p.textClick("Prompt bar");
+        await composerOpen(p);
+        // Auto is direct even on a phone; choose line to exercise draft focus.
+        await p.textClick('Input settings');
+        await p.until(() => !!document.querySelector('dialog[open] input[aria-label="Wheel speed"]'), 'input settings');
+        await p.textClick('Input line', 'dialog[open] button');
+        await p.until(() => localStorage.getItem('herdview.pref.s3.inputMode') === '"line"', 'line selected');
+        await p.eval(() => document.querySelector('dialog[open]')?.close());
+        await p.until(() => !document.querySelector('dialog'), 'settings closed');
         await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the composer opens", 4000);
         await p.eval(() => document.querySelector('[aria-label="Terminal input"] button[aria-label="Keyboard"]').click());
         await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the composer's Keyboard focused the draft", 4000);
@@ -591,7 +631,7 @@ try {
         assert.equal(await draftValue(p), "z", "the key typed after Keyboard lands in the draft");
         assert.equal(fake.inputs.length, inputsAt, "the typed key never reaches the live pane");
       }
-      console.log(`PASS hc phone (${scope}): copy-on-release, Ctrl+C and the toolbar's Copy selection are local${scope === "act" ? ", and Keyboard focuses the draft" : ""}`);
+      console.log(`PASS hc phone (${scope}): copy-on-release, Ctrl+C and the pane menu's Copy selection are local${scope === "act" ? ", and Keyboard focuses the draft" : ""}`);
     }, { firstFrame: false });
   }
 

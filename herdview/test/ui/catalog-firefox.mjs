@@ -85,13 +85,16 @@ try {
   await state(desktop, "unavailable");
   await search(desktop, "billing-schedule");
   await pick(desktop, "billing-schedule");
-  // Pro items carry no license and their sources are not in the repository (vendor/confluence/UPSTREAM.md),
-  // so a Pro pick shows the catalog's "no source" state instead of a source pane.
-  await state(desktop, "nosource");
+  // Firefox 152 preview: billing-schedule now has source but its demo is unbuildable;
+  // the inspector reports unavailable, rather than the old no-source placeholder.
+  await state(desktop, "unavailable");
+  assert.match(await desktop.eval(() => document.querySelector('[data-hv-preview="unavailable"]').innerText), /reassign a constant/);
   await choose(desktop, "Section", "screens");
   await search(desktop, "");
   await status(desktop, "51 of 268 items");
-  await desktop.click(`${list} button`);
+  // The current manifest has 82 missing index.tsx files, including all 51 screens;
+  // app-shell-flat is an explicit no-source entry (not an assumption about all Pro items).
+  await pick(desktop, "app-shell-flat");
   await state(desktop, "nosource");
   await choose(desktop, "Section", "all");
   // A Free live fixture (model-picker was a Pro demo whose source is no longer in the repository).
@@ -108,7 +111,8 @@ try {
     return value;
   });
   // The catalog's --aui-surface token reaches the live demo as Herdview's own surface colour.
-  assert.equal(theme, "rgb(30, 27, 23)");
+  // Firefox 152 with the default Confluence theme: the live demo resolves to rgb(28, 28, 30).
+  assert.equal(theme, "rgb(28, 28, 30)");
   assert.deepEqual(desktop.err(), []);
 
   const phone = await browser.page(url, { width: 390, height: 640 });

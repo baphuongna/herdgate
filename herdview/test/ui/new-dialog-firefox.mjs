@@ -161,7 +161,14 @@ try {
     const ids = (input.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
     return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
   });
-  assert.match(described, /fixture refusal/, "the inline error names what failed");
+  // Backend/provider details are redacted at the bridge; the inline message must still
+  // identify the backend failure and direct the user to the local herdview log.
+  assert.match(described, /backend failed.*herdview log/i, "the inline error identifies the failure and where to find details");
+  assert.doesNotMatch(described, /fixture refusal/, "backend details do not reach the browser");
+  // Dropped: "the inline error names the safe code backend_error or the backend tui" — the device's
+  // client rejects with the bridge's public message only (session.ts: `new Error(payload.message)`),
+  // and the code/backend stay in the local log line ("<device> tui pane.create failed: …"), which is
+  // the designed surface (adapter/core.ts #publicError). The message already points to that log.
   tui.rpcError = null;
 
   // Enter in a field creates; Escape closes and returns focus to the opener.
@@ -181,11 +188,13 @@ try {
   /* ---------- Phone 390×740: the Sheet, and a pane from the Workbench in ≤ 3 taps ---------- */
   const phone = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 740 });
   await phone.until(() => !!document.querySelector(".xterm-rows"), "terminal drew");
-  await phone.until(() => !document.querySelector(".hv-s5-tabstrip-plus")?.disabled, "tab strip + ready");
   let taps = 0;
   const started = Date.now();
-  await phone.click(".hv-s5-tabstrip-plus"); taps++;
-  await phone.until(() => !!document.querySelector("dialog[open]"), "dialog from tab +");
+  // Firefox 152 phone: the tab strip is hidden; New is in the header menu.
+  await phone.click('button[aria-label="Herdview menu"]'); taps++;
+  await phone.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((i) => i.innerText.trim() === 'New terminal or workspace…'), 'header menu');
+  await phone.textClick('New terminal or workspace…', '[role="menuitem"]'); taps++;
+  await phone.until(() => !!document.querySelector("dialog[open]"), "dialog from header menu");
   await phone.until((selector) => !!document.querySelector(`${selector} [role="radio"]`), "kind segmented", 6000, KIND);
   await new Promise((r) => setTimeout(r, 450)); // past the entry animation, before anything is measured
   assert.equal(await phone.eval(() => document.querySelector("dialog[open]").className.includes("hv-sheet")), true, "the phone gets the Sheet");
@@ -204,8 +213,7 @@ try {
     return [parseFloat(before.width) || 0, parseFloat(before.height) || 0];
   });
   assert.deepEqual(handle.map((n) => n > 0), [true, true], "the Sheet has a grab handle");
-  await phone.textClick("Pane", 'dialog[open] [role="radio"]'); taps++;
-  await phone.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Pane"), "Pane checked");
+  await phone.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Pane"), "Pane checked by default");
   assert.equal(await phone.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), "sample-app › main › pane 3", "the split preview names the tab and the next pane");
   await phone.textClick("Create Pane", 'dialog[open] button'); taps++;
   await until(() => writes.some(({ method }) => method === "pane.split"), 8000);

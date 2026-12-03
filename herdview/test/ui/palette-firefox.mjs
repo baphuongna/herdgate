@@ -141,10 +141,11 @@ try {
       await page.key(keys.pageUp);
       assert.equal(await activeIndex(page), 0);
       await page.key(">");
-      assert.deepEqual(await groupsIn(page), ["Actions", "Views"], "> shows actions and views");
+      // Firefox 152: > now also exposes eight Settings destinations alongside Actions and Views.
+      assert.deepEqual(await groupsIn(page), ["Actions", "Views", "Settings"], "> shows actions, views and settings");
       // The web build adds two web-only rows (Catalog view, connect a host); the operator has neither.
       const webOnly = await page.eval(() => !document.querySelector('form[action="/__operator/logout"]') ? 2 : 0);
-      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), (compact ? 7 : 8) + webOnly);
+      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), (compact ? 16 : 17) + webOnly);
       await page.key(keys.backspace);
       assert.deepEqual(await groupsIn(page), numbers.groups);
       await page.key("#");
@@ -217,7 +218,8 @@ try {
       await typeQuery(page, "local");
       assert.ok((await groupsIn(page)).includes("Hosts"), "unprefixed search includes the connected host");
       await typeQuery(page, "backup");
-      assert.deepEqual(await groupsIn(page), ["Hosts", "Last reported"]);
+      // Firefox 152: the Settings group also matches "backup".
+      assert.deepEqual(await groupsIn(page), ["Settings", "Hosts", "Last reported"]);
       assert.match((await measure(page)).text, /Archived pane Open host/);
       assert.doesNotMatch((await measure(page)).text, /127\.0\.0\.1|:\d{2,5}\b/);
       await typeQuery(page, "#arc");
