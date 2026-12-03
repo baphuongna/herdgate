@@ -12,6 +12,8 @@ import type { TerminalScroll } from "../src/lib/protocol/hv.ts";
 import { TuiTerminalControl } from "./tui-terminal.ts";
 import { tuiSocketPath } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
+import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
+import { createSubagents } from "./subagents.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { AdapterError, type BackendHandler, type EventFields, type Notify, type AttachParams, type AttachStream } from "./types.ts";
 
@@ -53,6 +55,8 @@ export interface TuiBackendOptions {
   log?: (line: string) => void;
   /** E15: hears every RPC this backend sends herdr, and whether it was refused. */
   observe?: RpcObserver;
+  /** Đợt 5: trả lời `agents.*` (thay được trong test). */
+  subagents?: { call(method: string, params: unknown): Promise<unknown> };
 }
 
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
@@ -119,6 +123,7 @@ export class TuiBackend implements BackendHandler {
   readonly #terminalBin?: string;
   readonly #controls = new Map<string, Map<string, TuiTerminalControl>>();
   readonly #children = new Set<TuiTerminalControl>();
+  readonly #subagents: { call(method: string, params: unknown): Promise<unknown> };
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
@@ -126,6 +131,7 @@ export class TuiBackend implements BackendHandler {
     this.#log = options.log ?? (() => {});
     this.#observe = options.observe ?? rpcObserver("tui");
     this.#terminalBin = options.terminalBin;
+    this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
   }
 
   get socketPath(): string | null {
@@ -168,6 +174,8 @@ export class TuiBackend implements BackendHandler {
   }
 
   async rpc(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
+    // `agents.*` không phải method của Herdr: adapter trả lời bằng code plugin Herdgate Agents (cùng session).
+    if (isSubagentMethod(method)) return this.#subagents.call(method, params ?? {});
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);

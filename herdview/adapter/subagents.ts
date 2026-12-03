@@ -1,0 +1,172 @@
+/*
+ * Herdgate Agents trong adapter (blueprint §13.9, đợt 5): đọc và điều khiển subagent của Herdr này
+ * qua chính code của bản plugin `dev.herdgate.agents` đang bật — y như panel người vận hành
+ * (`server/index.mjs panel`): `controller(herdr, store, dirs, selection)` không giới hạn theo terminal cha.
+ *
+ * Vì sao gọi code plugin mà không tự đọc SQLite: registry, khóa worker (`store.control`), kiểm tra
+ * an toàn trước khi đóng pane, luật request mới… đều nằm trong plugin. Viết lại ở đây sẽ lệch ngay
+ * khi plugin đổi. Bản được import là bản Herdr đang bật (`herdr plugin list`), giống CLI `herdgate
+ * agents`, không phải bản trong checkout này.
+ *
+ * Ví dụ một lượt: device gửi rpc tui `agents.close {id:"3f2a91c1", yes:false}`
+ *   → parseSubagentCall (kiểm tham số) → nạp plugin → mở Store → control.run("close", "3f2a91c1")
+ *   → plugin tự kiểm Pi rảnh, không focus… rồi đóng pane → { ok: true }.
+ */
+import { execFile } from "node:child_process";
+import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import {
+  parseSubagentCall, stripControls, SubagentParamError, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
+  type SubagentCall,
+} from "../src/lib/protocol/subagents.ts";
+import { AdapterError } from "./types.ts";
+
+const exec = promisify(execFile);
+const PLUGIN_ID = "dev.herdgate.agents";
+/** Thông điệp lỗi của plugin viết cho terminal; cắt ngắn trước khi tới thiết bị. */
+const MESSAGE_MAX = 300;
+
+/** Phần plugin mà adapter dùng (plugin/agents/server/*.mjs). Kiểu tối thiểu: plugin là JS. */
+interface PluginControl {
+  status(ref?: string): Promise<unknown>;
+  run(command: string, ref: string, value?: unknown, options?: Record<string, unknown>): Promise<unknown>;
+  report(ref: string, requestId?: string): Promise<unknown>;
+  history(ref: string, options?: Record<string, unknown>): Promise<unknown>;
+}
+interface PluginStore { close(): void }
+export interface PluginModules {
+  client(env: NodeJS.ProcessEnv): unknown;
+  paths(herdr: unknown, env: NodeJS.ProcessEnv): Promise<{ config: string; state: string }>;
+  Store: new (file: string) => PluginStore;
+  databasePath(state: string): string;
+  controller(herdr: unknown, store: PluginStore, dirs: { config: string; state: string }, selection: Record<string, unknown>): PluginControl;
+}
+export type LoadPlugin = (env: NodeJS.ProcessEnv) => Promise<PluginModules>;
+
+export interface SubagentsOptions {
+  /** Socket của Herdr TUI mà backend này nói chuyện (cùng session với registry). */
+  socketPath: string | null;
+  /** Lệnh `herdr` (HERDVIEW_HERDR_BIN); mặc định tìm trên PATH. */
+  herdrBin?: string;
+  /** Môi trường gốc; mặc định process.env. */
+  env?: NodeJS.ProcessEnv;
+  /** Thay cách nạp plugin (test). */
+  load?: LoadPlugin;
+  log?: (line: string) => void;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const messageOf = (error: unknown): string => stripControls(error instanceof Error ? error.message : String(error)).slice(0, MESSAGE_MAX);
+
+/** Thư mục của bản plugin Herdr đang bật, hỏi đúng session qua socket. */
+async function pluginRoot(env: NodeJS.ProcessEnv): Promise<string> {
+  const bin = env["HERDR_BIN_PATH"] || "herdr";
+  let raw: string;
+  try {
+    ({ stdout: raw } = await exec(bin, ["plugin", "list", "--plugin", PLUGIN_ID, "--json"], { env, encoding: "utf8", timeout: 5_000, windowsHide: true }));
+  } catch {
+    throw new AdapterError("subagents_unavailable", "Herdr did not list its plugins");
+  }
+  let plugins: unknown;
+  try { plugins = (JSON.parse(raw) as { result?: { plugins?: unknown } }).result?.plugins; } catch { /* không lộ output thô */ }
+  const found = Array.isArray(plugins) ? plugins.find((item) => isRecord(item) && item["plugin_id"] === PLUGIN_ID && item["enabled"] === true) : undefined;
+  if (!isRecord(found)) throw new AdapterError("subagents_unavailable", "Herdgate Agents is not installed and enabled in this Herdr");
+  const root = found["plugin_root"];
+  if (typeof root !== "string" || !isAbsolute(root)) throw new AdapterError("subagents_unavailable", "Herdgate Agents has no plugin root");
+  return root;
+}
+
+/** Nạp mặc định: các module của bản đang bật, nhớ theo thư mục (cài lại plugin đổi thư mục thì nạp lại). */
+const loaded = new Map<string, Promise<PluginModules>>();
+export const loadInstalledPlugin: LoadPlugin = async (env) => {
+  const root = await pluginRoot(env);
+  let modules = loaded.get(root);
+  if (!modules) {
+    const file = (name: string) => pathToFileURL(join(root, "server", name)).href;
+    modules = Promise.all([import(file("herdr.mjs")), import(file("state.mjs")), import(file("control.mjs"))])
+      .then(([herdr, state, control]) => ({ client: herdr.client, paths: herdr.paths, Store: state.Store, databasePath: state.databasePath, controller: control.controller }) as PluginModules);
+    modules.catch(() => loaded.delete(root));
+    loaded.set(root, modules);
+  }
+  try {
+    return await modules;
+  } catch {
+    throw new AdapterError("subagents_unavailable", "Could not load the installed Herdgate Agents plugin");
+  }
+};
+
+/** Môi trường plugin cần: đúng socket của session; không mang dấu "đang chạy như plugin". */
+export function pluginEnv(base: NodeJS.ProcessEnv, socketPath: string, herdrBin?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, HERDR_SOCKET_PATH: socketPath };
+  if (herdrBin) env["HERDR_BIN_PATH"] = herdrBin;
+  // Plugin coi HERDR_PLUGIN_ID + HERDR_ENV là "được Herdr chạy hộ" và tin thư mục state được tiêm;
+  // adapter không phải plugin, nên luôn đi đường tra `plugin config-dir` như CLI.
+  delete env["HERDR_PLUGIN_ID"];
+  delete env["HERDR_PLUGIN_STATE_DIR"];
+  delete env["HERDR_PLUGIN_CONFIG_DIR"];
+  return env;
+}
+
+/** Một lệnh đã kiểm tham số → lời gọi plugin → kết quả đã lọc. */
+async function dispatch(control: PluginControl, call: SubagentCall): Promise<unknown> {
+  const done = (result: unknown) => ({ ok: !(isRecord(result) && result["ok"] === false), worker: isRecord(result) ? toSubagent(result["worker"]) : null });
+  switch (call.method) {
+    case "agents.list": return toSubagentList(await control.status());
+    case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
+    case "agents.history": return { events: toSubagentHistory(await control.history(call.id)) };
+    case "agents.read": return { text: toSubagentScreen(await control.run("read", call.id)) };
+    case "agents.send": return done(await control.run("send", call.id, call.text, { replace: call.replace }));
+    case "agents.interrupt": return done(await control.run("interrupt", call.id));
+    case "agents.close": return done(await control.run("close", call.id, undefined, { yes: call.yes }));
+    case "agents.hold": return done(await control.run("hold", call.id, undefined, { args: call.mode === "until" ? ["until", call.until] : [call.mode] }));
+    case "agents.unhold": return done(await control.run("unhold", call.id));
+  }
+}
+
+export function createSubagents({ socketPath, herdrBin, env = process.env, load = loadInstalledPlugin, log = () => {} }: SubagentsOptions) {
+  // Một lời gọi một lúc: registry là SQLite có khóa riêng, nhưng mỗi lời gọi còn chạy vài lệnh
+  // `herdr`; xếp hàng giữ tải nhẹ khi nhiều thiết bị cùng mở màn Subagents.
+  let queue: Promise<unknown> = Promise.resolve();
+  async function run(call: SubagentCall): Promise<unknown> {
+    if (!socketPath) throw new AdapterError("subagents_unavailable", "No Herdr TUI socket");
+    const scoped = pluginEnv(env, socketPath, herdrBin);
+    const plugin = await load(scoped);
+    const herdr = plugin.client(scoped);
+    let dirs: { config: string; state: string };
+    try {
+      dirs = await plugin.paths(herdr, scoped);
+    } catch (error) {
+      log(`subagents paths: ${messageOf(error)}`);
+      throw new AdapterError("subagents_unavailable", "Herdgate Agents has no state for this Herdr session yet");
+    }
+    const store = new plugin.Store(plugin.databasePath(dirs.state));
+    try {
+      return await dispatch(plugin.controller(herdr, store, dirs, {}), call);
+    } finally {
+      store.close();
+    }
+  }
+  return {
+    /** Gọi một lệnh `agents.*`. Lỗi luôn là AdapterError có code: invalid_params / subagents_unavailable / subagents_refused. */
+    async call(method: string, params: unknown): Promise<unknown> {
+      let call: SubagentCall;
+      try {
+        call = parseSubagentCall(method, params);
+      } catch (error) {
+        if (error instanceof SubagentParamError) throw new AdapterError(error.code, error.message);
+        throw error;
+      }
+      const next = queue.then(() => run(call));
+      queue = next.catch(() => undefined);
+      try {
+        return await next;
+      } catch (error) {
+        if (error instanceof AdapterError) throw error;
+        // Lỗi của plugin là câu từ chối có lý do (worker không rảnh, pane đang focus…): đưa nguyên ý, đã lọc.
+        log(`subagents ${method}: ${messageOf(error)}`);
+        throw new AdapterError("subagents_refused", messageOf(error));
+      }
+    },
+  };
+}

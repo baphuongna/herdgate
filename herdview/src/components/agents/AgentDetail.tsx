@@ -43,7 +43,7 @@ export interface AgentDetailActions {
   onMarkUnread: () => void;
 }
 
-function useNarrow(): boolean {
+export function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches);
   useEffect(() => {
     const media = window.matchMedia(NARROW_QUERY);

@@ -24,7 +24,8 @@ import {
   type AgentBoardView, type MenuGroup,
 } from "@/components/kit";
 import { AlertChips } from "@/components/agents/s4-bits";
-import { AgentsToolbar } from "@/components/agents/AgentsToolbar";
+import { AgentsToolbar, type AgentsMode } from "@/components/agents/AgentsToolbar";
+import { SubagentsView } from "@/components/agents/SubagentsView";
 import { AgentDetailPanel, type AgentDetailActions, type AgentDetailModel, type ReplyDelivery } from "@/components/agents/AgentDetail";
 import { useSeenReceipts } from "@/components/agents/useSeenReceipts";
 import "@/styles/kit.css";
@@ -215,6 +216,8 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   const filter = useMemo(() => decodeFilter(storedFilter), [storedFilter]);
   const setFilter = (next: AgentsFilter): void => setStoredFilter(encodeFilter(next));
   const view: AgentBoardView = storedView === "list" ? "list" : "board";
+  // Đợt 5: "subagents" thay bảng bằng cây Herdgate Agents; bảng giữ lựa chọn board/list của nó.
+  const mode: AgentsMode = storedView === "subagents" ? "subagents" : view;
 
   // The durations count up between snapshots; an unmounted view stops the timer.
   useEffect(() => {
@@ -360,15 +363,21 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
     <section className="hv-s4 hv-a4" aria-label="Agents">
       <div className="hv-s4-inner hv-a4-inner" data-tick={tick}>
         <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery}
-          view={view} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} />
+          view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} />
 
-        {visibleAlerts.length > 0 && <AlertChips alerts={visibleAlerts} onDismiss={dismiss} />}
-        {summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
+        {mode === "subagents" ? (
+          <SubagentsView onOpenTerminal={onOpenTerminal} />
+        ) : (
+          <>
+            {visibleAlerts.length > 0 && <AlertChips alerts={visibleAlerts} onDismiss={dismiss} />}
+            {summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
 
-        <div className="hv-a4-body" data-has-detail={detail !== null || undefined}>
-          <div className="hv-a4-main" role="region" aria-label={t("agents4.title")} data-testid="s4-panel">{body}</div>
-          <AgentDetailPanel model={detail} actions={actions} onClose={() => setSelected(null)} />
-        </div>
+            <div className="hv-a4-body" data-has-detail={detail !== null || undefined}>
+              <div className="hv-a4-main" role="region" aria-label={t("agents4.title")} data-testid="s4-panel">{body}</div>
+              <AgentDetailPanel model={detail} actions={actions} onClose={() => setSelected(null)} />
+            </div>
+          </>
+        )}
 
         {/* The inventory Agents reads is the Machines view's own subject (§2.7): here it is one row. */}
         <div className="hv-s4-machines">

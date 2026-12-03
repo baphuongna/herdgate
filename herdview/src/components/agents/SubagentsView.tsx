@@ -1,0 +1,95 @@
+/*
+ * Màn Subagents trong Agents (blueprint §13.9 đợt 5): mỗi pane Pi đã giao việc qua Herdgate Agents
+ * là một cây (vendor `agent-tree` qua recipe SubagentTree); chọn một worker mở panel chi tiết.
+ *
+ * Luồng dữ liệu: useSubagents → `agents.list` (5 s/lần) → buildSubagentTrees → SubagentTree.
+ * Mọi thao tác đi qua `agents.*` (scope act); plugin là nơi giữ luật, màn này chỉ hỏi và hiển thị.
+ */
+import { useMemo, useState } from "react";
+import { useT, type MessageKey } from "@/lib/i18n";
+import { session, useSession } from "@/lib/client/session";
+import { Empty, ErrorState, Loading, SubagentTree } from "@/components/kit";
+import { buildSubagentTrees, subagentCounts, workerOfNode, type SubagentWords } from "@/lib/client/subagents";
+import type { Subagent } from "@/lib/protocol/subagents";
+import { useSubagents } from "./useSubagents";
+import { SubagentDetailPanel } from "./SubagentDetail";
+
+type Translate = ReturnType<typeof useT>["t"];
+
+const KNOWN_ROLES = new Set(["advisor", "rca", "critic", "handoff"]);
+const KNOWN_MODES = new Set(["committee", "advisor", "handoff"]);
+const KNOWN_PHASES = new Set(["dispatching", "submitted", "working", "blocked", "response_observed", "unverified", "scheduled"]);
+const KNOWN_ATTENTION = new Set(["parent_gone", "blocked_too_long", "request_too_long"]);
+
+/** Một dòng "đang ở đâu" cho worker: cờ cần chú ý > lỗi model > lỗi worker > phase request. */
+function taskLine(worker: Subagent, t: Translate): string | undefined {
+  if (worker.attention && KNOWN_ATTENTION.has(worker.attention)) return t(`agents5.attention.${worker.attention}` as MessageKey);
+  if (worker.request?.errorClass) return t("agents5.errorClass", { class: worker.request.errorClass });
+  if (worker.error) return worker.error;
+  const phase = worker.request?.phase;
+  if (!phase || worker.status === "closed") return undefined;
+  return KNOWN_PHASES.has(phase) ? t(`agents5.phase.${phase}` as MessageKey) : t("agents5.phase.other", { phase });
+}
+
+export function subagentWords(t: Translate): SubagentWords {
+  return {
+    parent: (pane) => pane,
+    role: (role) => (KNOWN_ROLES.has(role) ? t(`agents5.role.${role}` as MessageKey) : role),
+    mode: (mode) => (KNOWN_MODES.has(mode) ? t(`agents5.mode.${mode}` as MessageKey) : mode),
+    task: (worker) => taskLine(worker, t),
+  };
+}
+
+export function SubagentsView({ onOpenTerminal }: { onOpenTerminal: (key: string) => void }) {
+  const { t } = useT();
+  const state = useSession();
+  const online = state.status === "online";
+  const { load, refresh, act } = useSubagents(online);
+  const [selected, setSelected] = useState<string | null>(null);
+  const words = useMemo(() => subagentWords(t), [t]);
+
+  // Tên pane cha: tên terminal herdview đang biết, không thì ID pane của Herdr.
+  const paneLabel = (paneId: string | null): string => {
+    if (paneId == null) return t("agents5.parentGone");
+    const terminal = state.terminals.find((item) => item.key === `tui:${paneId}`);
+    return terminal && terminal.label !== paneId ? `${terminal.label} · ${paneId}` : t("agents5.parent", { pane: paneId });
+  };
+  const workers = load.phase === "ready" ? load.list.workers : [];
+  const trees = buildSubagentTrees(workers, words, paneLabel);
+  const worker = selected === null ? null : workerOfNode(selected, workers) ?? null;
+  const openable = (paneId: string | null): boolean => paneId != null && state.terminals.some((item) => item.key === `tui:${paneId}`);
+
+  if (!online) return <Empty art="offline" message={t("agents4.empty.offline")} text={t("agents4.empty.offlineText")} testId="subagents-offline" />;
+  if (load.phase === "loading") return <Loading rows={4} testId="subagents-loading" />;
+  if (load.phase === "unavailable") return <Empty art="quiet" message={t("agents5.unavailable")} text={t("agents5.unavailableText")} testId="subagents-unavailable" />;
+  if (load.phase === "error") {
+    return <ErrorState what={t("agents5.error")} why={load.message}
+      next={<button type="button" className="hv-a4-btn" onClick={() => void refresh()}>{t("agents5.retry")}</button>} testId="subagents-error" />;
+  }
+  if (trees.length === 0) return <Empty art="quiet" message={t("agents5.empty")} text={t("agents5.emptyText")} testId="subagents-empty" />;
+
+  const counts = subagentCounts(workers);
+  return (
+    <div className="hv-a4-body" data-has-detail={worker !== null || undefined}>
+      <div className="hv-a4-main hv-sa-main" role="region" aria-label={t("agents5.title")} data-testid="subagents-panel">
+        <p className="hv-a4-muted hv-sa-lead">{t("agents5.lead")}</p>
+        <p className="hv-sa-summary" role="status">{t("agents5.summary", counts)}</p>
+        {trees.map((tree) => (
+          <SubagentTree key={tree.root.id} root={tree.root} title={tree.root.name}
+            selected={selected ?? undefined}
+            onSelect={(id) => setSelected(workerOfNode(id, workers) ? id : null)}
+            testId="subagents-tree" />
+        ))}
+      </div>
+      <SubagentDetailPanel
+        worker={worker}
+        title={worker ? `${words.role(worker.role)} · ${worker.id.slice(0, 8)}` : t("agents5.title")}
+        task={worker ? words.task(worker) : undefined}
+        canAct={session.canAct}
+        onOpen={worker && openable(worker.paneId) ? () => onOpenTerminal(`tui:${worker.paneId}`) : undefined}
+        act={act}
+        onClose={() => setSelected(null)}
+      />
+    </div>
+  );
+}

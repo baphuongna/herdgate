@@ -1,0 +1,424 @@
+/*
+ * Subagent của Herdgate Agents (plugin `dev.herdgate.agents`, plugin/agents/README.md) trên giao thức hv.
+ *
+ * Plugin cho một Pi "cha" giao việc cho các Pi "con" (advisor / committee rca+critic / handoff) và giữ
+ * registry của chúng trong thư mục state của plugin, trên máy chạy Herdr. Herdview đọc và điều khiển
+ * registry đó như panel `dev.herdgate.agents.open` của người vận hành — qua chính code của bản plugin
+ * đang bật (adapter/subagents.ts), không tự đọc SQLite hay tự viết lại luật của plugin.
+ *
+ * File này là phần dùng chung server ↔ client: tên lệnh, kiểu tham số và bản ghi đã lọc. Bản ghi của
+ * plugin có đường dẫn tuyệt đối (cwd, worktree, report, transcript) và text tự do; `toSubagent` chỉ giữ
+ * những trường giao diện cần, theo danh sách trắng, để máy ghép đôi qua Gate không thấy thư mục nhà.
+ *
+ * Ví dụ: { id: "3f2a…", role: "rca", status: "working", request: { phase: "submitted", … } }
+ *   → hàng "rca · đang chạy · đã gửi" dưới workflow committee của pane cha w1:p1.
+ */
+
+/** Lệnh chỉ đọc (scope `read` dùng được). */
+export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read"] as const;
+/**
+ * Lệnh điều khiển (cần scope `act`). Đúng tập panel người vận hành có — không có `verdict`/`retire`
+ * (chỉ Pi cha gốc được làm), không có `restore`/`start` (cần chỗ đặt pane từ một pane cha cụ thể).
+ */
+export const SUBAGENT_WRITE_METHODS = ["agents.send", "agents.interrupt", "agents.close", "agents.hold", "agents.unhold"] as const;
+export type SubagentMethod = (typeof SUBAGENT_READ_METHODS)[number] | (typeof SUBAGENT_WRITE_METHODS)[number];
+
+const METHODS: ReadonlySet<string> = new Set([...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS]);
+export const isSubagentMethod = (method: string): method is SubagentMethod => METHODS.has(method);
+
+/** Giới hạn brief của plugin (control.mjs `MAX_BRIEF`): 12 KiB. */
+export const MAX_SUBAGENT_TEXT_BYTES = 12 * 1024;
+/** ID worker plugin nhận: tiền tố hex ≥ 4 ký tự của một UUID. */
+const WORKER_ID = /^[0-9a-f]{4}[0-9a-f-]{0,32}$/;
+const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
+export const HOLD_MODES = ["manual", "next-result", "until"] as const;
+export type HoldMode = (typeof HOLD_MODES)[number];
+/** `hold … until`: các dạng plugin nhận (`+90m`, `13:30`, `2026-12-03 13:30`), không có ký tự lạ. */
+const HOLD_UNTIL = /^(\+\d{1,4}[mhd]|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2} \d{1,2}:\d{2})$/;
+
+export class SubagentParamError extends Error {
+  readonly code = "invalid_params";
+}
+
+export type SubagentCall =
+  | { method: "agents.list" }
+  | { method: "agents.report"; id: string; requestId?: string }
+  | { method: "agents.history"; id: string }
+  | { method: "agents.read"; id: string }
+  | { method: "agents.send"; id: string; text: string; replace: boolean }
+  | { method: "agents.interrupt"; id: string }
+  | { method: "agents.close"; id: string; yes: boolean }
+  | { method: "agents.hold"; id: string; mode: HoldMode; until?: string }
+  | { method: "agents.unhold"; id: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function workerId(params: Record<string, unknown>): string {
+  const id = params["id"];
+  if (typeof id !== "string" || !WORKER_ID.test(id)) throw new SubagentParamError("id must be a worker ID (at least 4 hex characters)");
+  return id;
+}
+
+/** Kiểm tham số ở biên server, trước khi chạm plugin. Ném `SubagentParamError` với lý do ngắn. */
+export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
+  if (!isSubagentMethod(method)) throw new SubagentParamError(`unknown method ${method}`);
+  const params = isRecord(raw) ? raw : {};
+  switch (method) {
+    case "agents.list":
+      return { method };
+    case "agents.report": {
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}) };
+    }
+    case "agents.history":
+    case "agents.read":
+    case "agents.interrupt":
+    case "agents.unhold":
+      return { method, id: workerId(params) };
+    case "agents.send": {
+      const text = params["text"];
+      if (typeof text !== "string" || text.trim() === "") throw new SubagentParamError("text must be a nonempty brief");
+      if (new TextEncoder().encode(text).byteLength > MAX_SUBAGENT_TEXT_BYTES) throw new SubagentParamError("text is over 12 KiB");
+      return { method, id: workerId(params), text, replace: params["replace"] === true };
+    }
+    case "agents.close":
+      return { method, id: workerId(params), yes: params["yes"] === true };
+    case "agents.hold": {
+      const mode = params["mode"] ?? "manual";
+      if (typeof mode !== "string" || !(HOLD_MODES as readonly string[]).includes(mode)) throw new SubagentParamError("mode must be manual, next-result or until");
+      if (mode !== "until") return { method, id: workerId(params), mode: mode as HoldMode };
+      const until = params["until"];
+      if (typeof until !== "string" || !HOLD_UNTIL.test(until)) throw new SubagentParamError("until must be +<n>m|h|d, HH:MM or YYYY-MM-DD HH:MM");
+      return { method, id: workerId(params), mode, until };
+    }
+  }
+}
+
+// ---- bản ghi đã lọc ----
+
+export interface SubagentRequest {
+  id: string;
+  /** dispatching / submitted / settled / response_observed / unverified / rejected … (plugin) */
+  phase: string;
+  startedAt: number | null;
+  /** reply / provider_error / interrupted / unverified_reply … khi đã có kết quả */
+  outcome: string | null;
+  /** Lớp lỗi provider (rate_limit, usage_limit, …) và mốc reset nếu provider nêu. Không bao giờ có text lỗi gốc. */
+  errorClass: string | null;
+  resetAt: string | null;
+  /** Model đúng lượt này chạy, nếu Pi đã ghi. */
+  model: string | null;
+  delivery: string | null;
+  /** parent_gone / parent_session: kết quả đang chờ vì hội thoại cha không còn ở đó. */
+  waiting: string | null;
+  retirement: string | null;
+  retiredBy: string | null;
+  /** Hạn tự đóng (ms epoch) khi plugin đã tính; null khi không có hạn. */
+  autoRetireAt: number | null;
+  /** Lý do lần quét tự đóng bị giữ lại hoặc dừng hẳn. */
+  autoRetireHeld: string | null;
+  retry: { phase: string; n: number | null; of: number | null } | null;
+  verdict: string | null;
+}
+
+export interface Subagent {
+  id: string;
+  workflowId: string;
+  /** advisor / committee / handoff */
+  mode: string;
+  /** advisor / rca / critic / handoff */
+  role: string;
+  /** Trạng thái Herdr (idle, working, blocked, done, unknown) hoặc binding (gone, exited, closed, different_agent, planned…). */
+  status: string;
+  paneId: string | null;
+  tabId: string | null;
+  workspaceId: string | null;
+  parentPaneId: string | null;
+  parentTabId: string | null;
+  createdAt: number | null;
+  /** Model phiên đang dùng thật (đọc từ transcript), rồi model của profile. */
+  model: string | null;
+  thinking: string | null;
+  modelSource: string | null;
+  profileModel: string | null;
+  branch: string | null;
+  worktree: { branch: string | null; state: string | null } | null;
+  hold: { mode: string; until: number | null } | null;
+  keep: boolean;
+  /** blocked_too_long / request_too_long */
+  attention: string | null;
+  /** Lỗi của plugin khi bố trí (không phải lỗi provider) và bước hỏng. */
+  error: string | null;
+  errorStage: string | null;
+  /** Herdr không trả snapshot: trạng thái đang là bản cũ. */
+  stale: boolean;
+  evidence: { head: string | null; reportHash: string | null; exit: number | null } | null;
+  takesOver: string | null;
+  handedOff: string | null;
+  request: SubagentRequest | null;
+}
+
+export interface SubagentList {
+  online: boolean;
+  workers: Subagent[];
+}
+
+const text = (value: unknown, max = 200): string | null => (typeof value === "string" && value !== "" ? stripControls(value).slice(0, max) : null);
+const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+/** Ký tự điều khiển C0/C1 và bidi không bao giờ tới giao diện (giống `plain` của plugin). */
+export const stripControls = (value: string): string => value.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F‪-‮⁦-⁩]/g, "");
+
+function toRequest(raw: unknown): SubagentRequest | null {
+  if (!isRecord(raw) || typeof raw["id"] !== "string") return null;
+  const error = isRecord(raw["error"]) ? raw["error"] : null;
+  const delivery = isRecord(raw["delivery"]) ? raw["delivery"] : null;
+  const retirement = isRecord(raw["retirement"]) ? raw["retirement"] : null;
+  const auto = isRecord(raw["autoRetire"]) ? raw["autoRetire"] : null;
+  const retry = isRecord(raw["retry"]) ? raw["retry"] : null;
+  const verdict = isRecord(raw["verdict"]) ? raw["verdict"] : null;
+  const model = isRecord(raw["model"]) ? raw["model"] : null;
+  return {
+    id: raw["id"],
+    phase: text(raw["phase"], 40) ?? "unknown",
+    startedAt: num(raw["startedAt"]),
+    outcome: text(raw["outcome"], 40),
+    errorClass: text(error?.["class"], 40),
+    resetAt: text(error?.["resetAt"], 40),
+    model: text(model?.["model"], 160),
+    delivery: text(delivery?.["phase"], 40),
+    waiting: text(delivery?.["waiting"], 40),
+    retirement: text(retirement?.["phase"], 40),
+    retiredBy: text(retirement?.["by"], 40),
+    autoRetireAt: num(auto?.["dueAt"]),
+    autoRetireHeld: text(auto?.["stopped"] ?? auto?.["skipped"] ?? auto?.["waiting"], 80),
+    retry: retry ? { phase: text(retry["phase"], 40) ?? "unknown", n: num(retry["n"]), of: num(retry["of"]) } : null,
+    verdict: text(verdict?.["decision"], 40),
+  };
+}
+
+/** Bản ghi `publicWorker` của plugin → bản ghi giao diện, theo danh sách trắng. Trả null khi không phải worker. */
+export function toSubagent(raw: unknown): Subagent | null {
+  if (!isRecord(raw) || typeof raw["id"] !== "string" || typeof raw["role"] !== "string") return null;
+  const parent = isRecord(raw["parent"]) ? raw["parent"] : null;
+  const session = isRecord(raw["sessionModel"]) ? raw["sessionModel"] : null;
+  const profile = isRecord(raw["profile"]) ? raw["profile"] : null;
+  const worktree = isRecord(raw["worktree"]) ? raw["worktree"] : null;
+  const hold = isRecord(raw["hold"]) ? raw["hold"] : null;
+  const evidence = isRecord(raw["evidence"]) ? raw["evidence"] : null;
+  const takes = isRecord(raw["takesOver"]) ? raw["takesOver"] : null;
+  const handed = isRecord(raw["handedOff"]) ? raw["handedOff"] : null;
+  return {
+    id: raw["id"],
+    workflowId: text(raw["workflowId"], 64) ?? raw["id"],
+    mode: text(raw["mode"], 40) ?? raw["role"],
+    role: text(raw["role"], 40) ?? "worker",
+    status: text(raw["status"], 40) ?? "unknown",
+    paneId: text(raw["paneId"], 64),
+    tabId: text(raw["tabId"], 64),
+    workspaceId: text(raw["workspaceId"], 64),
+    parentPaneId: text(parent?.["paneId"], 64),
+    parentTabId: text(parent?.["tabId"], 64),
+    createdAt: num(raw["createdAt"]),
+    model: text(session?.["model"], 160),
+    thinking: text(session?.["thinking"], 40),
+    modelSource: text(session?.["source"], 40),
+    profileModel: text(profile?.["model"], 160),
+    branch: text(raw["branch"], 200),
+    worktree: worktree ? { branch: text(worktree["branch"], 200), state: text(worktree["state"], 40) } : null,
+    hold: hold ? { mode: text(hold["mode"], 40) ?? "manual", until: num(hold["until"]) } : null,
+    keep: raw["keep"] === true,
+    attention: text(raw["attention"], 40),
+    error: text(raw["error"], 200),
+    errorStage: text(raw["errorStage"], 40),
+    stale: raw["stale"] === true,
+    evidence: evidence ? { head: text(evidence["head"], 64), reportHash: text(evidence["reportHash"], 80), exit: num(evidence["exit"]) } : null,
+    takesOver: text(takes?.["id"], 64),
+    handedOff: text(handed?.["to"], 64),
+    request: toRequest(raw["request"]),
+  };
+}
+
+export function toSubagentList(raw: unknown): SubagentList {
+  const value = isRecord(raw) ? raw : {};
+  const workers = Array.isArray(value["workers"]) ? value["workers"].map(toSubagent).filter((item): item is Subagent => item !== null) : [];
+  return { online: value["online"] !== false, workers };
+}
+
+/** Câu trả lời của một request: đã xác minh thì có `reply`; Pi chết giữa chừng thì chỉ có `progress`. */
+export interface SubagentReport {
+  requestId: string | null;
+  phase: string | null;
+  outcome: string | null;
+  reply: string | null;
+  truncated: boolean;
+  errorClass: string | null;
+  /** Đoạn assistant cuối khi Pi dừng giữa chừng — không phải kết quả hoàn tất. */
+  progress: string | null;
+  verdict: { decision: string; note: string | null } | null;
+}
+
+/** Trần text hiển thị: reply của plugin tối đa 4.000 ký tự, progress 2.000. */
+const REPLY_MAX = 4_000;
+const PROGRESS_MAX = 2_000;
+
+export function toSubagentReport(raw: unknown): SubagentReport {
+  const value = isRecord(raw) ? raw : {};
+  const result = isRecord(value["result"]) ? value["result"] : null;
+  const progress = isRecord(value["progress"]) ? value["progress"] : null;
+  const verdict = isRecord(value["verdict"]) ? value["verdict"] : null;
+  const error = isRecord(result?.["error"]) ? (result!["error"] as Record<string, unknown>) : null;
+  return {
+    requestId: text(value["requestId"], 64),
+    phase: text(value["phase"], 40),
+    outcome: text(result?.["status"], 40),
+    reply: text(result?.["reply"], REPLY_MAX),
+    truncated: result?.["truncated"] === true,
+    errorClass: text(error?.["class"], 40),
+    progress: text(progress?.["lastAssistantText"], PROGRESS_MAX),
+    verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
+  };
+}
+
+/** Một mốc trên dòng thời gian `history` của plugin. */
+export interface SubagentEvent {
+  at: number;
+  /** spawn / request / model_change / thinking_level_change / hold / unhold / close / … */
+  kind: string;
+  phase: string | null;
+  outcome: string | null;
+  model: string | null;
+  verdict: string | null;
+  errorClass: string | null;
+  source: string | null;
+}
+
+export function toSubagentHistory(raw: unknown): SubagentEvent[] {
+  const value = isRecord(raw) ? raw : {};
+  if (!Array.isArray(value["events"])) return [];
+  return value["events"].flatMap((event): SubagentEvent[] => {
+    if (!isRecord(event) || num(event["at"]) === null || typeof event["kind"] !== "string") return [];
+    const error = isRecord(event["error"]) ? event["error"] : null;
+    return [{
+      at: event["at"] as number,
+      kind: text(event["kind"], 40)!,
+      phase: text(event["phase"], 40),
+      outcome: text(event["outcome"], 40),
+      model: text(event["model"], 160),
+      verdict: text(event["verdict"], 40),
+      errorClass: text(error?.["class"], 40),
+      source: text(event["source"], 40) ?? text(event["by"], 40),
+    }];
+  }).slice(-200);
+}
+
+/** `read`: phần terminal đang thấy của pane worker, đã bỏ ký tự điều khiển, tối đa 16 KiB. */
+export function toSubagentScreen(raw: unknown): string {
+  const value = isRecord(raw) ? raw : {};
+  return typeof value["text"] === "string" ? stripControls(value["text"]).slice(-16 * 1024) : "";
+}
+
+// ---- phía thiết bị: đọc lại bản ghi adapter đã lọc ----
+//
+// Adapter gửi dạng PHẲNG ở trên (`parentPaneId`, `reply`…), không phải dạng thô của plugin
+// (`parent.paneId`, `result.reply`). Thiết bị vẫn kiểm từng trường vì dữ liệu đi qua mạng, nhưng
+// theo đúng hình đã lọc — chạy lại `toSubagent` ở đây sẽ làm mất pane cha, model, câu trả lời.
+
+const flag = (value: unknown): boolean => value === true;
+const recordOr = <T>(value: unknown, read: (record: Record<string, unknown>) => T): T | null => (isRecord(value) ? read(value) : null);
+
+function readRequest(raw: unknown): SubagentRequest | null {
+  if (!isRecord(raw) || typeof raw["id"] !== "string") return null;
+  return {
+    id: text(raw["id"], 64) ?? "",
+    phase: text(raw["phase"], 40) ?? "unknown",
+    startedAt: num(raw["startedAt"]),
+    outcome: text(raw["outcome"], 40),
+    errorClass: text(raw["errorClass"], 40),
+    resetAt: text(raw["resetAt"], 40),
+    model: text(raw["model"], 160),
+    delivery: text(raw["delivery"], 40),
+    waiting: text(raw["waiting"], 40),
+    retirement: text(raw["retirement"], 40),
+    retiredBy: text(raw["retiredBy"], 40),
+    autoRetireAt: num(raw["autoRetireAt"]),
+    autoRetireHeld: text(raw["autoRetireHeld"], 80),
+    retry: recordOr(raw["retry"], (retry) => ({ phase: text(retry["phase"], 40) ?? "unknown", n: num(retry["n"]), of: num(retry["of"]) })),
+    verdict: text(raw["verdict"], 40),
+  };
+}
+
+/** Một `Subagent` adapter đã gửi; null khi không phải. */
+export function readSubagent(raw: unknown): Subagent | null {
+  if (!isRecord(raw) || typeof raw["id"] !== "string" || typeof raw["role"] !== "string") return null;
+  const id = text(raw["id"], 64);
+  if (id === null) return null;
+  return {
+    id,
+    workflowId: text(raw["workflowId"], 64) ?? id,
+    mode: text(raw["mode"], 40) ?? "advisor",
+    role: text(raw["role"], 40) ?? "worker",
+    status: text(raw["status"], 40) ?? "unknown",
+    paneId: text(raw["paneId"], 64),
+    tabId: text(raw["tabId"], 64),
+    workspaceId: text(raw["workspaceId"], 64),
+    parentPaneId: text(raw["parentPaneId"], 64),
+    parentTabId: text(raw["parentTabId"], 64),
+    createdAt: num(raw["createdAt"]),
+    model: text(raw["model"], 160),
+    thinking: text(raw["thinking"], 40),
+    modelSource: text(raw["modelSource"], 40),
+    profileModel: text(raw["profileModel"], 160),
+    branch: text(raw["branch"], 200),
+    worktree: recordOr(raw["worktree"], (tree) => ({ branch: text(tree["branch"], 200), state: text(tree["state"], 40) })),
+    hold: recordOr(raw["hold"], (hold) => ({ mode: text(hold["mode"], 40) ?? "manual", until: num(hold["until"]) })),
+    keep: flag(raw["keep"]),
+    attention: text(raw["attention"], 40),
+    error: text(raw["error"], 200),
+    errorStage: text(raw["errorStage"], 40),
+    stale: flag(raw["stale"]),
+    evidence: recordOr(raw["evidence"], (ev) => ({ head: text(ev["head"], 64), reportHash: text(ev["reportHash"], 80), exit: num(ev["exit"]) })),
+    takesOver: text(raw["takesOver"], 64),
+    handedOff: text(raw["handedOff"], 64),
+    request: readRequest(raw["request"]),
+  };
+}
+
+export function readSubagentList(raw: unknown): SubagentList {
+  const value = isRecord(raw) ? raw : {};
+  const workers = Array.isArray(value["workers"]) ? value["workers"].map(readSubagent).filter((item): item is Subagent => item !== null) : [];
+  return { online: value["online"] !== false, workers };
+}
+
+export function readSubagentReport(raw: unknown): SubagentReport {
+  const value = isRecord(raw) ? raw : {};
+  const verdict = isRecord(value["verdict"]) ? value["verdict"] : null;
+  return {
+    requestId: text(value["requestId"], 64),
+    phase: text(value["phase"], 40),
+    outcome: text(value["outcome"], 40),
+    reply: text(value["reply"], REPLY_MAX),
+    truncated: flag(value["truncated"]),
+    errorClass: text(value["errorClass"], 40),
+    progress: text(value["progress"], PROGRESS_MAX),
+    verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
+  };
+}
+
+export function readSubagentHistory(raw: unknown): SubagentEvent[] {
+  const value = isRecord(raw) ? raw : {};
+  if (!Array.isArray(value["events"])) return [];
+  return value["events"].flatMap((event): SubagentEvent[] => {
+    if (!isRecord(event) || num(event["at"]) === null || typeof event["kind"] !== "string") return [];
+    return [{
+      at: event["at"] as number,
+      kind: text(event["kind"], 40) ?? "event",
+      phase: text(event["phase"], 40),
+      outcome: text(event["outcome"], 40),
+      model: text(event["model"], 160),
+      verdict: text(event["verdict"], 40),
+      errorClass: text(event["errorClass"], 40),
+      source: text(event["source"], 40),
+    }];
+  }).slice(-200);
+}

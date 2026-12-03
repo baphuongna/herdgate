@@ -723,3 +723,16 @@
    token, 2.87:1 on the dark theme (measured); the view's muted tier clears 4.5:1 on both themes. The disabled
    "Clear all" shares that tier and is exempt while disabled. Scoped to the view; vendor/ untouched. */
 .hv-s4 .ui-fmc__group-count { color: var(--aui-muted); }
+/* Recipe SubagentTree (blueprint §13.9 đợt 5): vendor agent-tree, chữ của kit thay chữ tiếng Anh theo
+   data-status của nhãn trạng thái (biến --hv-agt-* do recipe đưa ra). Plugin không tính tiền: dòng tóm tắt
+   (đếm + tiền, tiếng Anh) ẩn đi, view tự viết tóm tắt bằng t(). Không sửa vendor/. */
+.hv-subagent-tree .ui-agtc__sum { display: none; }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status { font-size: 0; }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status::after { font-size: 11px; }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="queued"]::after { content: var(--hv-agt-queued); }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="running"]::after { content: var(--hv-agt-running); }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="waiting"]::after { content: var(--hv-agt-waiting); }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="done"]::after { content: var(--hv-agt-done); }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="failed"]::after { content: var(--hv-agt-failed); }
+.hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="stopped"]::after { content: var(--hv-agt-stopped); }
+.hv-subagent-tree .ui-agtc__cost:empty, .hv-subagent-tree .ui-agtc__amount:empty { display: none; }

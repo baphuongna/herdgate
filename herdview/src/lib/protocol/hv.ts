@@ -18,6 +18,7 @@
  */
 
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
+import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 
 export const HV = 1;
 
@@ -100,6 +101,8 @@ export const TUI_READ_METHODS = [
   // F27: which agent definitions this Herdr knows, their versions and warnings. Read-only: Herdr
   // probes its own agent catalog, never whether a command is installed on the machine.
   "server.agent_manifests",
+  // Đợt 5: subagent của Herdgate Agents — adapter tự trả lời bằng code plugin, không qua socket Herdr.
+  ...SUBAGENT_READ_METHODS,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",
@@ -134,6 +137,7 @@ export const TUI_WRITE_METHODS = [
   "agent.rename",
   "agent.focus",
   "agent.start",
+  ...SUBAGENT_WRITE_METHODS,
 ] as const;
 export type TuiMethod = (typeof TUI_READ_METHODS)[number] | (typeof TUI_WRITE_METHODS)[number];
 

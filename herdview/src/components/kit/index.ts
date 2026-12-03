@@ -31,4 +31,5 @@ export { FilterMenu, isFilterEmpty, pickedCount, type FilterMenuProps, type Filt
 export { Notices, type NoticesProps, type Notice } from "./Notices.tsx";
 export { AgentBoard, boardWords, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
+export { SubagentTree, treeWords, type SubagentTreeProps } from "./SubagentTree.tsx";
 export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";

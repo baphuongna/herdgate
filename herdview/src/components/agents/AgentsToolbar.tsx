@@ -3,6 +3,9 @@ import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue, type SegmentOption } from "@/components/kit";
 
+/** Bảng/danh sách của vendor, hoặc màn Subagents (Herdgate Agents, đợt 5). */
+export type AgentsMode = AgentBoardView | "subagents";
+
 /**
  * The board's one toolbar (§13.6): the filter menu (state · machine · space), a search field, the
  * board/list switch, how many rows the filter leaves, and the options menu at the end.
@@ -13,22 +16,25 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   onFilter: (next: FilterValue) => void;
   query: string;
   onQuery: (next: string) => void;
-  view: AgentBoardView;
-  onView: (next: AgentBoardView) => void;
+  view: AgentsMode;
+  onView: (next: AgentsMode) => void;
   shown: number;
   total: number;
   /** The options menu (alerts, chime) — owned by the view. */
   options: ReactNode;
 }) {
   const { t } = useT();
-  const views: SegmentOption<AgentBoardView>[] = [
+  const views: SegmentOption<AgentsMode>[] = [
     { value: "board", label: t("agents4.view.board") },
     { value: "list", label: t("agents4.view.list") },
+    { value: "subagents", label: t("agents5.view.subagents") },
   ];
+  // Bộ lọc và ô tìm áp cho các pane agent; cây subagent không dùng chúng.
+  const filters = view !== "subagents";
   return (
     <div className="hv-a4-toolbar" role="toolbar" aria-label={t("agents4.filter")}>
-      <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />
-      <div className="hv-a4-search">
+      {filters && <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />}
+      {filters && <div className="hv-a4-search">
         <TextField
           aria-label={t("agents4.search")}
           placeholder={t("agents4.searchPlaceholder")}
@@ -40,12 +46,12 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
           prefix={<Search size={13} aria-hidden="true" />}
           testId="agents4-search"
         />
-      </div>
-      <span className="hv-a4-count" aria-live="polite">{shown !== total ? t("agents4.shown", { shown, total }) : null}</span>
+      </div>}
+      <span className="hv-a4-count" aria-live="polite">{filters && shown !== total ? t("agents4.shown", { shown, total }) : null}</span>
       <span className="hv-a4-view">
         <Segmented label={t("agents4.view")} options={views} value={view} onChange={onView} testId="agents4-view" />
       </span>
-      {options}
+      {filters && options}
     </div>
   );
 }

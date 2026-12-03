@@ -244,3 +244,44 @@
 .hv-a4 .ui-aic[data-view="board"] .ui-aic__card:not([data-status="rechecking"]) .ui-aic__foot:has(.ui-aic__state[data-bare]):has(.ui-aic__meta:empty) { display: none; }
 /* Cột trống chỉ còn một dòng mờ, không phải một hộp rỗng to. */
 .hv-a4 .ui-aic[data-view="board"] .ui-aic__empty { padding-block: var(--hv-space-xs); opacity: 0.7; }
+
+/* ---------- Đợt 5: Subagents (Herdgate Agents) ---------- */
+
+/* Nút phá huỷ (đóng worker): viền và chữ đỏ, nền đỏ nhạt khi rê — vẫn cần hộp xác nhận. */
+.hv-a4-btn--danger { color: var(--aui-danger); border-color: var(--aui-danger); }
+.hv-a4-btn--danger:hover:not(:disabled) { background: var(--aui-danger-soft); border-color: var(--aui-danger); }
+
+/* Cột chính xếp các cây theo chiều dọc, cách đều; mỗi pane Pi là một cây. */
+.hv-sa-main { display: flex; flex-direction: column; gap: var(--hv-space-md); min-width: 0; }
+.hv-sa-lead { margin: 0; max-width: 60ch; }
+.hv-sa-summary { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--aui-ink); }
+
+/* Trả lời của worker: giữ xuống dòng, cắt từ dài để không tràn panel. */
+.hv-sa-reply {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Ảnh chụp màn pane: chữ đơn cách, cuộn trong khung thấp. */
+.hv-sa-screen {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  font-family: var(--aui-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: pre;
+}
+
+/* Lịch sử: mỗi dòng là mã sự kiện + giờ, giờ mờ và căn phải. */
+.hv-sa-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hv-space-3xs); font-size: 0.75rem; }
+.hv-sa-history li { display: flex; justify-content: space-between; gap: var(--hv-space-sm); min-width: 0; }
+.hv-sa-history code { font-family: var(--aui-font-mono); overflow-wrap: anywhere; }
+.hv-sa-history time { color: var(--aui-muted); flex: none; }
