@@ -1,0 +1,159 @@
+/*
+ * Tab Files của một pane (đợt 7): cây thư mục của worktree bên trái, editor bên phải. Mở từ menu ⋯
+ * của pane, cây mở sẵn tới thư mục của pane. Đọc/ghi qua adapter herdview (adapter/fs.ts), chỉ trong
+ * worktree Herdr liệt kê; cả đọc cũng cần scope act (xem protocol/fs.ts).
+ *
+ * Trạng thái (thư mục đang mở, file, chỗ sửa dở) sống trong filesMemory, nên về terminal rồi quay
+ * lại tab vẫn thấy y nguyên. Mọi việc làm mất chỗ sửa dở (mở file khác, tải lại) đều hỏi trước.
+ * Điện thoại: một cột — cây, hoặc editor có nút quay về cây.
+ */
+import { useEffect, useState } from "react";
+import { ArrowLeft, FilePlus, RefreshCw, RotateCcw, Save } from "lucide-react";
+import "@/styles/git.css";
+import "@/styles/files.css";
+import { ConfirmDialog, Empty, ErrorState, Loading } from "@/components/kit";
+import { useT } from "@/lib/i18n";
+import { ancestorsOf, isDirty, lineCount, parentOf } from "@/lib/client/files";
+import { Btn } from "@/components/git/shared";
+import { filesMemory } from "./filesMemory";
+import { FileTree, dirId, fileId } from "./FileTree";
+import { CodeEditor } from "./CodeEditor";
+import { NewFileForm } from "./NewFileForm";
+import { useOpenFile } from "./useOpenFile";
+import { fsFailureText, useListings } from "./useFiles";
+
+export interface FilesViewProps {
+  /** Gốc worktree (một hàng `worktree.list`). */
+  root: string;
+  /** Thư mục của pane, tương đối với gốc. */
+  startDir: string;
+  workspaceId: string;
+  /** Khoá bộ nhớ (thư mục của pane). */
+  cwd: string;
+}
+
+type Pending = { kind: "open"; file: string } | { kind: "reload" } | { kind: "close" };
+
+export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) {
+  const { t } = useT();
+  const remembered = filesMemory.get(workspaceId, cwd);
+  const [expanded, setExpanded] = useState<readonly string[]>(remembered?.expanded ?? ancestorsOf(startDir));
+  const [folder, setFolder] = useState(remembered?.folder ?? startDir);
+  const [version, setVersion] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const listings = useListings(root, expanded, version);
+  const editor = useOpenFile(root, remembered ?? { file: null, opened: null, text: "" });
+  const dirty = isDirty(editor.opened, editor.text);
+
+  useEffect(() => {
+    filesMemory.set(workspaceId, cwd, { expanded, folder, file: editor.file, opened: editor.opened, text: editor.text });
+  }, [workspaceId, cwd, expanded, folder, editor.file, editor.opened, editor.text]);
+
+  /** Mở file — hỏi trước nếu đang có chỗ sửa dở ở file khác. */
+  const request = (next: Pending): void => {
+    if (dirty) setPending(next);
+    else void run(next);
+  };
+  const run = async (next: Pending): Promise<void> => {
+    setPending(null);
+    if (next.kind === "open") {
+      setFolder(parentOf(next.file));
+      await editor.open(next.file);
+    } else if (next.kind === "close") {
+      editor.close();
+    } else if (editor.file !== null) {
+      await editor.open(editor.file);
+    }
+  };
+
+  const folderListing = listings[folder];
+  const taken = folderListing?.phase === "ready" ? folderListing.data.entries.map((entry) => entry.name) : [];
+  const rootName = root.replaceAll("\\", "/").split("/").filter(Boolean).pop() ?? root;
+
+  return (
+    <section className="hv-files" data-open={editor.file !== null || undefined} aria-label={t("files.title")} data-testid="files-view">
+      <aside className="hv-files__side">
+        <header className="hv-files__sidebar">
+          <span className="hv-files__root" title={root}>{rootName}</span>
+          <Btn aria-label={t("files.newFile")} title={t("files.newFile")} onClick={() => setCreating(true)} data-testid="files-new">
+            <FilePlus size={14} aria-hidden="true" />
+          </Btn>
+          <Btn aria-label={t("files.refresh")} title={t("files.refresh")} onClick={() => setVersion((n) => n + 1)} data-testid="files-refresh">
+            <RefreshCw size={14} aria-hidden="true" />
+          </Btn>
+        </header>
+        {creating && (
+          <NewFileForm
+            root={root}
+            folder={folder}
+            taken={taken}
+            onCancel={() => setCreating(false)}
+            onCreated={(file) => {
+              setCreating(false);
+              setVersion((n) => n + 1);
+              request({ kind: "open", file });
+            }}
+          />
+        )}
+        <div className="hv-files__tree" data-testid="files-tree">
+          <FileTree
+            rootLabel={rootName}
+            listings={listings}
+            expanded={expanded}
+            onExpandedChange={setExpanded}
+            selected={editor.file !== null ? fileId(editor.file) : folder !== "" ? dirId(folder) : null}
+            onPick={(kind, rel) => (kind === "dir" ? setFolder(rel) : rel !== editor.file && request({ kind: "open", file: rel }))}
+          />
+        </div>
+      </aside>
+      <div className="hv-files__main">
+        {editor.file === null ? (
+          <Empty message={t("files.pick")} text={t("files.pickHint")} testId="files-pick" />
+        ) : (
+          <>
+            <header className="hv-files__bar">
+              <Btn className="hv-files__back" onClick={() => request({ kind: "close" })} data-testid="files-back">
+                <ArrowLeft size={14} aria-hidden="true" />
+                {t("files.backToTree")}
+              </Btn>
+              <span className="hv-files__path" title={editor.file} data-testid="files-path">{editor.file}</span>
+              {dirty && <span className="hv-files__badge" data-testid="files-unsaved">{t("files.unsaved")}</span>}
+              {editor.opened && <span className="hv-git-dir">{t("files.lines", { n: lineCount(editor.text) })} · {editor.opened.eol === "\r\n" ? "CRLF" : "LF"}</span>}
+              <Btn aria-label={t("files.revert")} title={t("files.revert")} disabled={editor.loading} onClick={() => request({ kind: "reload" })} data-testid="files-reload">
+                <RotateCcw size={14} aria-hidden="true" />
+              </Btn>
+              <Btn tone="primary" busy={editor.saving} disabled={!dirty || editor.loading} onClick={() => void editor.save()} data-testid="files-save">
+                <Save size={14} aria-hidden="true" />
+                {t("files.save")}
+              </Btn>
+            </header>
+            {editor.loading ? <Loading rows={6} testId="files-loading" />
+              : editor.error ? <ErrorState what={t("files.loadFailed")} why={fsFailureText(t, editor.error)} testId="files-error" />
+              : <CodeEditor value={editor.text} onChange={editor.setText} onSave={() => void editor.save()} label={t("files.editor", { file: editor.file })} />}
+          </>
+        )}
+      </div>
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => { if (!open) setPending(null); }}
+        title={t("files.discardTitle")}
+        description={t("files.discardBody", { file: editor.file ?? "" })}
+        confirmLabel={t("files.discard")}
+        danger
+        onConfirm={() => { if (pending) void run(pending); }}
+        testId="files-discard"
+      />
+      <ConfirmDialog
+        open={editor.conflict}
+        onOpenChange={editor.setConflict}
+        title={t("files.conflictTitle")}
+        description={t("files.conflictBody", { file: editor.file ?? "" })}
+        confirmLabel={t("files.overwrite")}
+        danger
+        onConfirm={() => void editor.save(true)}
+        testId="files-conflict"
+      />
+    </section>
+  );
+}

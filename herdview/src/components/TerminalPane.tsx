@@ -41,7 +41,7 @@ import "@/styles/s5.css";
 import { TextField } from "@confluence/components/text-field/index";
 import type { Hello } from "@/lib/protocol";
 import { errorText } from "./terminal/shared";
-import { GitTabBody, gitPaneItems, useGitShown } from "@/components/git/gitTab";
+import { PaneToolBody, paneToolItems, usePaneToolShown } from "@/components/pane-tools/paneTools";
 
 /** Proportional clickable mini-map when a Herdr TUI tab contains multiple split panes. */
 function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; activePaneId: string }) {
@@ -126,8 +126,8 @@ function SingleTerminalFrame({
 }) {
   const meta = metaByKey[terminal.key];
   const title = displayTitle(terminal, meta);
-  // Đợt 6: tab Git của workspace đang chọn trên pane này thì Git phủ lên thân pane (terminal vẫn chạy bên dưới).
-  const gitShown = useGitShown(terminal);
+  // Đợt 6–7: tab công cụ (Git, Files) của workspace đang chọn trên pane này thì nó phủ lên thân pane (terminal vẫn chạy bên dưới).
+  const toolShown = usePaneToolShown(terminal);
   const closeLabel = terminal.backend === "hc" ? "Kill terminal" : "Close pane";
   const [confirmClose, setConfirmClose] = useState(false);
   const [rename, setRename] = useState<string | null>(null);
@@ -220,8 +220,8 @@ function SingleTerminalFrame({
           },
         ]
       : []),
-    // Đợt 6: Git của worktree chứa thư mục pane (chỉ pane TUI có cwd, chỉ bản thiết bị).
-    ...gitPaneItems(terminal, title),
+    // Đợt 6–7: Git và Files của worktree chứa thư mục pane (chỉ pane TUI có cwd, chỉ bản thiết bị).
+    ...paneToolItems(terminal, title),
     {
       label: "Refresh snapshot",
       divider: true,
@@ -421,7 +421,7 @@ function SingleTerminalFrame({
         ) : (
           <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} paneActions={actionItems} />
         )}
-        {gitShown && terminal.workspaceId && <GitTabBody target={gitShown} workspaceId={terminal.workspaceId} />}
+        {toolShown && terminal.workspaceId && <PaneToolBody tool={toolShown.tool} target={toolShown.target} workspaceId={terminal.workspaceId} />}
       </div>
       </PaneHeaderSlot.Provider>
     </div>

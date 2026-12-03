@@ -58,7 +58,7 @@ export function repoForCwd(trees: readonly RepoRef[], cwd: string): string | nul
 }
 
 /** Khoá so sánh thư mục: dấu `/`, bỏ `/` cuối; đường dẫn có ký tự ổ đĩa thì về chữ thường. */
-function folderKey(path: string): string {
+export function folderKey(path: string): string {
   const slashed = path.trim().replaceAll("\\", "/").replace(/\/+$/, "");
   return /^[A-Za-z]:/.test(slashed) ? slashed.toLowerCase() : slashed;
 }

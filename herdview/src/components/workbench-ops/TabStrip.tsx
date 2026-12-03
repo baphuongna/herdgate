@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GitBranch, MoreHorizontal, Plus, X } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -18,7 +18,8 @@ import { backendOnline, opAvailable } from "@/components/workbench/availability"
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { ConfirmDialog } from "@/components/kit";
 import { useT } from "@/lib/i18n";
-import { gitTabs, useGitTabs } from "@/components/git/gitTab";
+import { PaneToolTabs, paneTools, usePaneTabs } from "@/components/pane-tools/paneTools";
+import { paneTabShown } from "@/lib/client/pane-tabs";
 import "@/styles/s5.css";
 
 /**
@@ -44,11 +45,10 @@ export function TabStrip(): React.ReactNode {
     () => (workspaceId ? tabs.filter((tab) => tab.workspaceId === workspaceId).sort((a, b) => (a.number ?? 0) - (b.number ?? 0)) : []),
     [tabs, workspaceId],
   );
-  // Đợt 6: tab Git của workspace (mở từ menu ⋯ của pane) nằm cuối hàng; khi nó đang hiện,
-  // không tab Herdr nào được chọn.
-  const git = useGitTabs();
-  const gitTab = workspaceId ? git.open[workspaceId] : undefined;
-  const gitShown = gitTab !== undefined && terminal !== null && git.shownFor[workspaceId!] === terminal.key;
+  // Đợt 6–7: tab công cụ của workspace (Git, Files — mở từ menu ⋯ của pane) nằm cuối hàng; khi
+  // một tab công cụ đang hiện, không tab Herdr nào được chọn.
+  const paneTabs = usePaneTabs();
+  const toolShown = terminal !== null && paneTabShown(paneTabs, workspaceId, terminal.key) !== null;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,8 +90,8 @@ export function TabStrip(): React.ReactNode {
   const focusTab = useCallback((tabId: string) => {
     const pane = focusPaneOf(tabId);
     if (pane) session.select(pane.key);
-    // Bấm một tab Herdr luôn đưa terminal về, kể cả khi đó là tab đang có Git đè lên.
-    if (workspaceId) gitTabs.hide(workspaceId);
+    // Bấm một tab Herdr luôn đưa terminal về, kể cả khi đó là tab đang có công cụ đè lên.
+    if (workspaceId) paneTools.hide(workspaceId);
   }, [focusPaneOf, workspaceId]);
 
   const reorder = useCallback(async (tabId: string, delta: number) => {
@@ -192,7 +192,7 @@ export function TabStrip(): React.ReactNode {
       <div className="hv-s5-tabstrip" data-testid="s5-tabstrip">
         <div className="hv-s5-tabs" role="tablist" aria-label={t("tab.list", { space: workspace?.label ?? "Herdr" })}>
         {rows.map((tab, index) => {
-          const selectedTab = tab.id === currentTab && !gitShown;
+          const selectedTab = tab.id === currentTab && !toolShown;
           const isDrop = dropTarget === tab.id;
           const panes = panesOf(tab.id);
           const waits = panes.some((item) => item.status?.state === "blocked");
@@ -266,35 +266,7 @@ export function TabStrip(): React.ReactNode {
             </div>
           );
         })}
-        {gitTab && workspaceId && terminal && (
-          <div
-            role="tab"
-            tabIndex={gitShown ? 0 : -1}
-            aria-selected={gitShown}
-            aria-label={t("git.tabLabel", { cwd: gitTab.cwd })}
-            className="hv-s5-tabstrip-tab hv-git-tabstrip-tab"
-            title={gitTab.cwd}
-            data-testid="git-tab"
-            onClick={() => gitTabs.show(workspaceId, terminal.key)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" && event.key !== " ") return;
-              event.preventDefault();
-              gitTabs.show(workspaceId, terminal.key);
-            }}
-          >
-            <GitBranch className="size-3" aria-hidden="true" />
-            <span className="hv-s5-tabstrip-name truncate">Git</span>
-            <button
-              type="button"
-              className="hv-git-tabstrip-close"
-              aria-label={t("git.closeTab")}
-              title={t("git.closeTab")}
-              onClick={(event) => { event.stopPropagation(); gitTabs.close(workspaceId); }}
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        {workspaceId && terminal && <PaneToolTabs workspaceId={workspaceId} paneKey={terminal.key} />}
         </div>
         <IconButton
           size="sm"

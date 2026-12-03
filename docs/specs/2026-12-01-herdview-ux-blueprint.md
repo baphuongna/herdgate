@@ -683,11 +683,52 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 Đợt 6 (03/12) — **Git của pane**: không có màn hay route riêng. Trong Workbench, menu ⋯ của một pane có mục **Git…**. Mục này mở **tab Git** ở cuối hàng tab của workspace (không phải popup), hiện Git ở worktree chứa thư mục của pane. Chỉ bản thiết bị có, vì endpoint operator không mở `git.*`:
 - Backend: adapter herdview chạy git trên host (`adapter/git.ts`, `git-run.ts`, `git-parse.ts`), đi qua backend tui với tiền tố `git.*` (`lib/protocol/git.ts`). Lệnh đọc: status, diff, log, show, branches, stashes, remotes, prList. Lệnh ghi nằm trong `TUI_WRITE_METHODS` nên cần scope act: stage/unstage/discard, commit (có amend), mergeAbort, checkout, branchCreate/Delete, merge, stashPush/Apply/Pop/Drop, fetch/pull/push, prCreate (qua `gh`), worktreeRemove. Tạo worktree vẫn đi qua `worktree.create` của Herdr.
 - Quyền: `path` chỉ hợp lệ khi trùng một worktree trong `worktree.list` của Herdr (`git_forbidden` nếu không). Runner không dùng shell, file luôn sau `--`, bỏ mọi biến `GIT_*`, đặt `GIT_TERMINAL_PROMPT=0`; lệnh đọc thêm `core.hooksPath=` và `core.fsmonitor=false`; message commit đi qua stdin; credential trong URL/lỗi bị che. Lệnh mạng có timeout 120 s, lệnh khác ngắn hơn. Danh sách worktree dùng để kiểm quyền được cache 3 s. Lỗi trả về: `git_unavailable` (không có git), `git_tool_missing` (thiếu `gh`), `git_timeout`, `git_failed` (kèm câu của git đã che), `invalid_params`.
-- Tab Git (`lib/client/git-tabs.ts` thuần, có test; `components/git/gitTab.tsx` là kho dùng chung + mục menu + thân tab): mỗi workspace tối đa một tab Git, gắn với `cwd` của pane đã mở. Mục menu chỉ hiện cho pane Herdr TUI có `cwd` và `workspaceId`, và không có ở bản operator (`VITE_HERDVIEW_OPERATOR`). Tab nằm sau các tab Herdr trong `TabStrip`; khi được chọn, thân pane phủ Git lên trên, terminal vẫn gắn bên dưới (không mất kết nối). "Đang chọn" gắn với pane lúc bấm: bấm một tab Herdr hoặc chọn pane khác thì terminal quay lại, tab Git vẫn ở đó để bấm lại; ✕ đóng tab. Điện thoại ẩn hàng tab (khung phone giữ nguyên) nên thân tab có thanh riêng "Về terminal" + ✕, màn rộng ẩn thanh này. Không có mount nào trong App. `TerminalPane` chỉ thêm import, một dòng `useGitShown`, một dòng `...gitPaneItems(terminal, title)` trong menu và một dòng phủ `GitTabBody`; khung pane giữ nguyên. Worktree được chọn bằng `repoForCwd`: so theo từng đoạn thư mục và lấy worktree sâu nhất; đường dẫn Windows được so không phân biệt `\`/`/` và hoa thường. Thư mục không nằm trong worktree nào thì tab nói rõ, không đoán repo. Phần nặng (`PaneGit` → `GitView`) tải lười khi tab mở lần đầu.
+- Tab Git (từ đợt 7 là một "công cụ pane", dùng chung với Files: `lib/client/pane-tabs.ts` thuần, có test; `components/pane-tools/paneTools.tsx` là kho dùng chung + mục menu + thân tab; `styles/pane-tools.css`): mỗi workspace tối đa một tab Git, gắn với `cwd` của pane đã mở. Mục menu chỉ hiện cho pane Herdr TUI có `cwd` và `workspaceId`, và không có ở bản operator (`VITE_HERDVIEW_OPERATOR`). Tab nằm sau các tab Herdr trong `TabStrip`; khi được chọn, thân pane phủ Git lên trên, terminal vẫn gắn bên dưới (không mất kết nối). "Đang chọn" gắn với pane lúc bấm: bấm một tab Herdr hoặc chọn pane khác thì terminal quay lại, tab Git vẫn ở đó để bấm lại; ✕ đóng tab. Điện thoại ẩn hàng tab (khung phone giữ nguyên) nên thân tab có thanh riêng "Về terminal" + ✕, màn rộng ẩn thanh này. Không có mount nào trong App. `TerminalPane` chỉ thêm import, một dòng `usePaneToolShown`, một dòng `...paneToolItems(terminal, title)` trong menu và một dòng phủ `PaneToolBody`; khung pane giữ nguyên. Worktree được chọn bằng `repoForCwd`: so theo từng đoạn thư mục và lấy worktree sâu nhất; đường dẫn Windows được so không phân biệt `\`/`/` và hoa thường. Thư mục không nằm trong worktree nào thì tab nói rõ, không đoán repo. Phần nặng (`PaneGit` → `GitView`) tải lười khi tab mở lần đầu.
 - UI (`components/git/*`): mở ở worktree của pane; đổi sang worktree khác (ô chọn, tab Worktrees) chỉ có hiệu lực trong lần mở đó, dòng nhánh có ↑/↓, nút làm mới, 5 tab qua Segmented: **Changes** (cây Staged/Changes/Conflicts bằng `TreeView` của book, diff bằng `CodeBlock` language diff; stage/unstage/discard từng file hoặc tất cả, banner đang merge + Abort, ô commit + amend), **History** (50 commit/trang tới 200, `git show` của commit chọn), **Branches** (Local/Remote, switch/merge/delete có xác nhận và force, tạo nhánh, stash), **Remote** (upstream, fetch prune, pull rebase hoặc ff-only, push/publish, force-with-lease có xác nhận, danh sách và tạo PR qua `gh`), **Worktrees** (các worktree cùng repo, xoá worktree liên kết, tạo mới qua Herdr). `lib/client/git.ts` là phần thuần có test. Status poll 10 s; mỗi thao tác ghi làm mới mọi truy vấn của repo. Thiết bị chỉ đọc thấy ghi chú thay cho nút.
 - Lỗi đã gặp: đổi file trong Changes từng vẽ diff cũ dưới tên file mới trong lúc tải. `useGitQuery` nay gắn kết quả với khoá `[path, method, params]`; đọc lại cùng khoá thì giữ dữ liệu cũ, đổi khoá thì hiện trạng thái tải.
 - Đã thử trên repo thật (server giả + adapter thật): stage → commit, history/show, tạo/switch/merge/xoá nhánh, stash pop, push lên remote bare, xoá worktree liên kết; menu ⋯ → Git… trên pane trong repo và pane ngoài repo; tab Git: mở, về terminal qua tab Herdr, bấm lại tab Git, ✕ đóng; điện thoại 375 px: thanh "Về terminal" hiện, không tràn ngang.
 - Còn thiếu: chưa thử trên host Herdr thật; diff chưa tô theo từ và chưa stage từng hunk; PR chỉ hỗ trợ GitHub (`gh`); chưa có rebase tương tác, cherry-pick, tag.
+
+Đợt 7 (03/12) — **Files của pane**: cùng kiểu với Git. Menu ⋯ của pane có thêm mục **Files…**, mở **tab Files** ở cuối hàng tab (sau tab Git nếu có): cây thư mục của worktree bên trái, editor bên phải. Chỉ bản thiết bị có.
+- Công cụ pane: kho tab tổng quát hoá thành `PANE_TOOLS = git | files` (`pane-tabs.ts`). Mỗi workspace có tối đa một tab mỗi loại, thứ tự luôn Git rồi Files. Mỗi tab gắn với `cwd` của pane lúc mở. "Đang chọn" vẫn gắn với pane. `TabStrip` vẽ cả hai tab qua `PaneToolTabs`. `TerminalPane` vẫn chỉ có 4 dòng thêm như đợt 6, chỉ đổi tên.
+- Backend: `adapter/fs.ts` đi qua backend tui với tiền tố `fs.*` (`lib/protocol/fs.ts`):
+  - `fs.list {dir}`: thư mục trước, sắp theo tên có số; ẩn `.git`; tối đa 2000 mục, quá thì có `truncated`.
+  - `fs.read {file}`: trả `{text, size, mtimeMs}`; tối đa 1 MiB; có byte NUL hoặc không phải UTF-8 là `fs_binary`; giữ BOM.
+  - `fs.write {file, text, baseMtimeMs, force}`:
+    - Có `baseMtimeMs`: file đã đổi trên host thì trả `fs_conflict`. Nếu `force`, ghi đè.
+    - Không có `baseMtimeMs`: là tạo file mới. Tên đã có thì trả `fs_exists`, không bao giờ đè file cũ.
+- Quyền:
+  - `path` phải là một worktree trong `worktree.list` (cache 3 s, như Git).
+  - `dir`/`file` là đường dẫn tương đối, không có `..`, không đụng `.git`.
+  - Gốc và đích đều được realpath, nên symlink trỏ ra ngoài worktree bị chặn (`fs_forbidden`).
+  - Cả ba lệnh, kể cả đọc, nằm trong `TUI_WRITE_METHODS` (cần scope act), vì worktree có thể chứa bí mật. Thiết bị chỉ đọc thấy ghi chú.
+  - Endpoint operator không mở `fs.*`.
+  - Lỗi: `fs_not_found`, `fs_not_file`, `fs_too_large`, `fs_binary`, `fs_conflict`, `fs_exists`, `fs_forbidden`, `fs_failed` (chỉ log mã errno).
+- UI (`components/files/*`; tải lười `PaneFiles` → `FilesView`):
+  - Cây dùng `TreeView` của book; tải lười từng thư mục khi mở rộng; mở sẵn tới thư mục của pane.
+  - Nút tạo file mới trong thư mục đang chọn (kiểm tra tên trước) và nút tải lại cây.
+  - Editor là textarea có cột số dòng cuộn theo, không dùng dependency mới:
+    - Tab chèn thụt lề theo file (tab, hoặc 2 dấu cách); Ctrl/⌘+S lưu; Esc rời ô.
+    - Thanh trên có: đường dẫn, nhãn "Chưa lưu", số dòng · CRLF/LF, nút đọc lại, nút Lưu.
+  - Giữ kiểu xuống dòng: file CRLF được đổi sang LF khi mở và đổi lại khi lưu (`lib/client/files.ts`, có test).
+  - Hỏi trước mọi việc làm mất chỗ sửa dở: mở file khác, đọc lại, về cây, ✕ đóng tab.
+  - Lưu bị đụng (`fs_conflict`) thì hiện hộp "Tệp đã đổi trên host": Huỷ (mặc định) hoặc Ghi đè.
+  - Trạng thái (thư mục mở, file, chỗ sửa dở) nằm trong `filesMemory`, nên về terminal rồi quay lại tab vẫn còn; đóng tab thì xoá.
+  - Điện thoại (≤ 720 px) chỉ một cột: cây, hoặc editor có nút "Mọi tệp".
+- Đã thử (server giả + adapter thật, repo git thật):
+  - menu ⋯ → Files…, cây mở sẵn `src/`;
+  - sửa file CRLF, Tab, Ctrl+S, kiểm byte trên đĩa vẫn là CRLF;
+  - đổi file trên đĩa rồi lưu: hiện hộp conflict;
+  - mở file khác khi chưa lưu: hiện hộp hỏi bỏ;
+  - về terminal rồi quay lại tab Files;
+  - tạo `notes.md`;
+  - điện thoại 375 px: cây ↔ editor, không tràn ngang.
+  - Test: `fs-adapter` (symlink bỏ qua trên Windows), `files-model`, `pane-tabs`.
+- Còn thiếu:
+  - chưa thử trên host Herdr thật;
+  - chưa có tô màu cú pháp, tìm/thay, đổi tên, xoá, tạo thư mục;
+  - chưa có tự lưu;
+  - file > 1 MiB hoặc nhị phân chỉ báo lỗi, không mở.
 
 Phần còn lại: spec đầy đủ ở §14.
 

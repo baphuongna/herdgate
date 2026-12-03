@@ -1,5 +1,5 @@
 /*
- * Nội dung panel Git của một pane (tải lười từ gitPanel.tsx): tìm worktree Herdr chứa thư mục
+ * Nội dung panel Git của một pane (tải lười từ paneTools.tsx): tìm worktree Herdr chứa thư mục
  * của pane rồi mở GitView ở đó. Thư mục không nằm trong worktree nào thì nói rõ, không đoán repo.
  */
 import { Empty } from "@/components/kit";

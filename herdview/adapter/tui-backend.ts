@@ -16,6 +16,8 @@ import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
 import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
+import { isFsMethod } from "../src/lib/protocol/fs.ts";
+import { createFs } from "./fs.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { AdapterError, type BackendHandler, type EventFields, type Notify, type AttachParams, type AttachStream } from "./types.ts";
 
@@ -61,6 +63,8 @@ export interface TuiBackendOptions {
   subagents?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter git (test). Mặc định chạy git trên host, giới hạn trong `worktree.list` của Herdr này. */
   git?: { call(method: string, params: unknown): Promise<unknown> };
+  /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
+  fs?: { call(method: string, params: unknown): Promise<unknown> };
 }
 
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
@@ -129,6 +133,7 @@ export class TuiBackend implements BackendHandler {
   readonly #children = new Set<TuiTerminalControl>();
   readonly #subagents: { call(method: string, params: unknown): Promise<unknown> };
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
+  readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
@@ -138,6 +143,7 @@ export class TuiBackend implements BackendHandler {
     this.#terminalBin = options.terminalBin;
     this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
+    this.#fs = options.fs ?? createFs({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
   }
 
   get socketPath(): string | null {
@@ -184,6 +190,8 @@ export class TuiBackend implements BackendHandler {
     if (isSubagentMethod(method)) return this.#subagents.call(method, params ?? {});
     // `git.*` cũng không phải method của Herdr: adapter chạy git trong worktree Herdr liệt kê.
     if (isGitMethod(method)) return this.#git.call(method, params ?? {});
+    // `fs.*` (tab Files): adapter đọc/ghi file trong worktree Herdr liệt kê.
+    if (isFsMethod(method)) return this.#fs.call(method, params ?? {});
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);

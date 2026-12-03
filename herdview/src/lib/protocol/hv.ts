@@ -19,6 +19,7 @@
 
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
+import { FS_METHODS } from "./fs.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 
 export const HV = 1;
@@ -142,6 +143,8 @@ export const TUI_WRITE_METHODS = [
   "agent.start",
   ...SUBAGENT_WRITE_METHODS,
   ...GIT_WRITE_METHODS,
+  // Đợt 7: tab Files — đọc cũng cần `act` (worktree có thể chứa .env/khoá; xem protocol/fs.ts).
+  ...FS_METHODS,
 ] as const;
 export type TuiMethod = (typeof TUI_READ_METHODS)[number] | (typeof TUI_WRITE_METHODS)[number];
 

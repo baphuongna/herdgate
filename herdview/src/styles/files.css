@@ -1,0 +1,117 @@
+/*
+ * Tab Files (đợt 7): cây bên trái, editor bên phải; điện thoại một cột. Nút, ô nhập, ghi chú dùng
+ * chung kiểu của Git (git.css). Tải lười cùng FilesView.
+ */
+.hv-files {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+}
+
+.hv-files__side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--aui-border);
+}
+.hv-files__sidebar {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-files__root {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.hv-files__tree { flex: 1; min-height: 0; overflow: auto; padding: var(--hv-space-3xs) 0; }
+.hv-files__new {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-files__new-actions { display: flex; gap: var(--hv-space-3xs); }
+
+.hv-files__main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hv-files__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-xs);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-files__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* đường dẫn dài: cắt phần đầu, luôn thấy tên file */
+  text-align: left;
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+}
+.hv-files__badge {
+  padding: 0 var(--hv-space-3xs);
+  border-radius: var(--aui-radius);
+  background: var(--aui-warning-subtle, rgb(234 179 8 / 0.16));
+  color: var(--aui-warning, #a16207);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.hv-files__back { display: none; }
+
+/* Editor: textarea không ngắt dòng + cột số dòng cuộn theo. Hai bên cùng font và line-height. */
+.hv-code {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.hv-code__gutter {
+  margin: 0;
+  padding: var(--hv-space-xs) var(--hv-space-xs) var(--hv-space-xs) var(--hv-space-sm);
+  min-width: 3.5ch;
+  overflow: hidden;
+  text-align: right;
+  color: var(--aui-muted);
+  background: var(--aui-subtle, transparent);
+  border-right: 1px solid var(--aui-border);
+  user-select: none;
+  font: inherit;
+}
+.hv-code__input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border: 0;
+  resize: none;
+  overflow: auto;
+  white-space: pre;
+  tab-size: 4;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.hv-code__input:focus-visible { box-shadow: inset 0 0 0 2px var(--aui-focus); }
+
+/* Màn hẹp: một cột — cây khi chưa mở file, editor (có nút về cây) khi đã mở. */
+@media (max-width: 720px) {
+  .hv-files { grid-template-columns: minmax(0, 1fr); }
+  .hv-files__side { border-right: 0; }
+  .hv-files[data-open] .hv-files__side { display: none; }
+  .hv-files:not([data-open]) .hv-files__main { display: none; }
+  .hv-files__back { display: inline-flex; }
+}
