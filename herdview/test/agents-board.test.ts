@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  applyFilter, boardStateOf, decodeFilter, detailOf, encodeFilter, filterGroups, historyOf, isFilterActive,
+  applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, detailOf, encodeFilter, filterGroups, historyOf, isFilterActive,
   laneOf, sortRows, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
 } from "../src/lib/client/agents-board.ts";
 
 const LABELS: FilterLabels = {
   groups: { state: "State", machine: "Machine", space: "Space" },
   lanes: { needs: "Needs you", running: "Running", done: "Done" },
+  rechecking: "Re-checking",
 };
 
 function row(overrides: Partial<AgentRowInput> & { key: string }): AgentRowInput {
@@ -20,16 +21,18 @@ const ROWS: AgentRowInput[] = [
   row({ key: "hc:a", title: "builder", state: "working", since: 300 }),
   row({ key: "hc:b", title: "reviewer", state: "blocked", msg: "Apply the patch?", since: 200 }),
   row({ key: "hc:c", title: "docs", state: "done", machineId: "m2", machineLabel: "Server", space: "site", since: 100 }),
-  row({ key: "tui:d", title: "old wait", state: "blocked", rechecking: true, since: 50 }),
+  // Waiting in the last confirmed snapshot while its source is re-checked: it keeps the needs lane (§14 A5).
+  row({ key: "tui:d", title: "old wait", state: "blocked", rechecking: true, knownState: "blocked", since: 50 }),
 ];
 
 describe("state mapping", () => {
-  test("blocked and re-checking rows wait; working runs; everything else rests", () => {
+  test("blocked rows wait; working runs; everything else rests; a re-checking row is its own state", () => {
     assert.equal(boardStateOf("blocked"), "waiting");
-    assert.equal(boardStateOf("idle", true), "waiting");
     assert.equal(boardStateOf("working"), "working");
     assert.equal(boardStateOf("done"), "idle");
     assert.equal(boardStateOf(undefined), "idle");
+    assert.equal(boardStateOf("blocked", true), "rechecking");
+    assert.equal(boardStateOf("idle", true), "rechecking");
   });
 
   test("each board state falls in exactly one lane", () => {
@@ -37,6 +40,24 @@ describe("state mapping", () => {
     assert.equal(laneOf("error"), "needs");
     assert.equal(laneOf("working"), "running");
     assert.equal(laneOf("idle"), "done");
+  });
+
+  test("a re-checking row keeps the lane of its last confirmed state; one never confirmed runs (§14 A5)", () => {
+    assert.equal(laneOf("rechecking", "blocked"), "needs");
+    assert.equal(laneOf("rechecking", "working"), "running");
+    assert.equal(laneOf("rechecking", "done"), "done");
+    assert.equal(laneOf("rechecking", "idle"), "done");
+    assert.equal(laneOf("rechecking", null), "running");
+    assert.equal(laneOf("rechecking", undefined), "running");
+  });
+
+  test("blocked → re-checking keeps the row where it was, so the needs count does not move", () => {
+    const before = [row({ key: "a", state: "blocked" }), row({ key: "b", state: "blocked" }), row({ key: "c", state: "idle" })];
+    const during = [row({ key: "a", state: "blocked", rechecking: true, knownState: "blocked" }), row({ key: "b", state: "blocked" }), row({ key: "c", state: "idle" })];
+    const needs = (rows: AgentRowInput[]) => rows.filter((r) => laneOf(boardStateOf(r.state, r.rechecking), r.knownState) === "needs").length;
+    assert.equal(needs(before), 2);
+    assert.equal(needs(during), 2, "the re-checking row is still in the lane it was confirmed in");
+    assert.equal(boardStateOf(during[0]!.state, during[0]!.rechecking), "rechecking", "and is marked as re-checking, not as a fresh wait");
   });
 });
 
@@ -49,6 +70,17 @@ describe("toBoardItem", () => {
   test("a waiting row without a message gets the fallback; a resting one gets none", () => {
     assert.equal(toBoardItem(row({ key: "x", state: "blocked" }), { waitingFallback: "Waiting for input" }).detail, "Waiting for input");
     assert.equal(detailOf(row({ key: "y", state: "done" }), "Waiting for input"), undefined);
+  });
+
+  test("a re-checking row carries its last confirmed state, and the waiting fallback only while it keeps the needs lane", () => {
+    const kept = toBoardItem(row({ key: "r1", state: "blocked", rechecking: true, knownState: "blocked" }), { waitingFallback: "Waiting for input" });
+    assert.equal(kept.state, "rechecking");
+    assert.equal(kept.knownState, "blocked");
+    assert.equal(kept.detail, "Waiting for input");
+    const fresh = toBoardItem(row({ key: "r2", state: "blocked", rechecking: true }), { waitingFallback: "Waiting for input" });
+    assert.equal(fresh.knownState, null);
+    assert.equal(fresh.detail, undefined);
+    assert.equal(toBoardItem(row({ key: "n", state: "idle" })).knownState, undefined, "a confirmed row does not carry it");
   });
 
   test("history is attached only when there is some", () => {
@@ -79,7 +111,8 @@ describe("filterGroups", () => {
   test("state is always offered; machines and spaces come from the rows, unique and sorted", () => {
     const groups = filterGroups(ROWS, LABELS);
     assert.deepEqual(groups.map((group) => group.id), ["state", "machine", "space"]);
-    assert.deepEqual(groups[0]!.options.map((option) => option.id), ["needs", "running", "done"]);
+    assert.deepEqual(groups[0]!.options.map((option) => option.id), ["needs", "running", "done", "rechecking"]);
+    assert.equal(groups[0]!.options[3]!.label, "Re-checking");
     assert.deepEqual(groups[1]!.options, [{ id: "m1", label: "Laptop" }, { id: "m2", label: "Server" }]);
     assert.deepEqual(groups[2]!.options.map((option) => option.id), ["herdgate", "site"]);
   });
@@ -100,6 +133,18 @@ describe("applyFilter", () => {
     assert.deepEqual(applyFilter(ROWS, { state: ["needs"], machine: ["m1"] }).map((r) => r.key), ["hc:b", "tui:d"]);
     assert.deepEqual(applyFilter(ROWS, { space: ["site"], state: ["running"] }), []);
     assert.equal(isFilterActive({ space: ["site"] }), true);
+  });
+
+  test("the re-checking option matches re-checking rows in any lane, beside their lane's own option", () => {
+    const rows = [
+      row({ key: "a", state: "blocked", rechecking: true, knownState: "blocked" }),
+      row({ key: "b", state: "blocked", rechecking: true }),
+      row({ key: "c", state: "blocked" }),
+    ];
+    assert.deepEqual(applyFilter(rows, { state: ["rechecking"] }).map((r) => r.key), ["a", "b"]);
+    assert.deepEqual(applyFilter(rows, { state: ["needs"] }).map((r) => r.key), ["a", "c"], "the never-confirmed row is not in needs");
+    assert.deepEqual(applyFilter(rows, { state: ["running"] }).map((r) => r.key), ["b"]);
+    assert.deepEqual(applyFilter(rows, { state: ["rechecking", "done"] }).map((r) => r.key), ["a", "b"]);
   });
 
   test("the query searches title, question, machine and space, case-insensitively", () => {

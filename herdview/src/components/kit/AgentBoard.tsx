@@ -10,7 +10,7 @@
  */
 import AgentInbox, { type AgentTask, type AgentTaskStatus, type AgentInboxView } from "@confluence/components/agent-inbox/index";
 
-export type AgentBoardState = "waiting" | "working" | "idle" | "error";
+export type AgentBoardState = "waiting" | "working" | "idle" | "error" | "rechecking";
 export type AgentBoardView = AgentInboxView;
 
 export type AgentBoardItem = {
@@ -22,6 +22,8 @@ export type AgentBoardItem = {
   /** Machine › Space, shown where the vendor shows the model */
   where?: string;
   state: AgentBoardState;
+  /** For a `rechecking` item: the last state a current snapshot confirmed (null before any) */
+  knownState?: string | null;
   /** ms epoch the current state began */
   since?: number;
   /** Oldest first */
@@ -41,17 +43,25 @@ export type AgentBoardProps = {
   testId?: string;
 };
 
-const STATUS: Record<AgentBoardState, AgentTaskStatus> = { waiting: "waiting", working: "running", idle: "done", error: "failed" };
+const STATUS: Record<Exclude<AgentBoardState, "rechecking">, AgentTaskStatus> = { waiting: "waiting", working: "running", idle: "done", error: "failed" };
+
+/** The vendor status of a re-checking item (blueprint §14 A5): that of the last state a current
+ *  snapshot confirmed — a confirmed wait stays in "Needs you"; nothing confirmed yet runs. */
+export function recheckingStatus(knownState: string | null | undefined): AgentTaskStatus {
+  if (knownState == null) return "running";
+  return STATUS[knownState === "blocked" ? "waiting" : knownState === "working" ? "working" : "idle"];
+}
 
 /** herdview row → vendor task (pure; unit-tested). */
 export function toAgentTask(item: AgentBoardItem): AgentTask {
-  const live = item.state === "waiting" || item.state === "working";
+  const live = item.state === "waiting" || item.state === "working" || item.state === "rechecking";
+  const status = item.state === "rechecking" ? recheckingStatus(item.knownState) : STATUS[item.state];
   return {
     id: item.id,
     title: item.title,
     description: item.detail,
     agent: item.where,
-    status: STATUS[item.state],
+    status,
     ...(live && item.since != null ? { startedAt: item.since } : {}),
     steps: item.history,
   };

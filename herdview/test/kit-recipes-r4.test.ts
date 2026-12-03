@@ -70,6 +70,18 @@ describe("pure helpers", () => {
     assert.equal(idle.status, "done");
     assert.equal(idle.startedAt, undefined, "a finished task has no running clock");
   });
+
+  test("a re-checking item takes the status of its last confirmed state, or runs when nothing was confirmed (§14 A5)", () => {
+    assert.equal(kit.recheckingStatus("blocked"), "waiting");
+    assert.equal(kit.recheckingStatus("working"), "running");
+    assert.equal(kit.recheckingStatus("done"), "done");
+    assert.equal(kit.recheckingStatus(null), "running");
+    assert.equal(kit.toAgentTask({ id: "r1", title: "r1", state: "rechecking", knownState: "blocked", since: 50 }).status, "waiting");
+    const fresh = kit.toAgentTask({ id: "r2", title: "r2", state: "rechecking", knownState: null, since: 50 });
+    assert.equal(fresh.status, "running");
+    assert.equal(fresh.startedAt, 50, "an unconfirmed wait is still live on the clock");
+    assert.equal(kit.toAgentTask({ id: "r3", title: "r3", state: "rechecking", knownState: "done" }).status, "done");
+  });
 });
 
 describe("recipes render their contract", () => {
