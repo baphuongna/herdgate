@@ -37,11 +37,11 @@ function fakeHc() {
   hc.rpc = (method, params, scope) => {
     const row = (id) => {
       const known = hcState.get(id);
-      return { address: id, name: `hc ${id}`, turn: known.turn, labels: known.labels, state: known.state ?? "live", status: { state: known.status } };
+      return { address: id, name: `hc ${id}`, turn: known.turn, labels: known.labels, state: known.state ?? "live", status: { state: known.status, app: "pi" } };
     };
     hc.rpcResult = method === "terminal.list" ? {
       machines: [{ id: "local", name: "This PC", state: "connected", target: "local" }],
-      terminals: [...hcState.keys()].map((id) => ({ address: id, on: "local", name: `hc ${id}`, status: { state: hcState.get(id).status } })),
+      terminals: [...hcState.keys()].map((id) => ({ address: id, on: "local", name: `hc ${id}`, status: { state: hcState.get(id).status, app: "pi" } })),
     } : method === "terminal.get" ? row(String(params.terminal))
       : method === "doc.get" ? { version: 0, value: null } : {};
     if (method === "terminal.label") {
@@ -57,8 +57,11 @@ const fakeTui = () => {
   const tui = new FakeBackend("tui");
   const rpc = tui.rpc.bind(tui);
   tui.rpc = (method, params, scope) => {
+    // Đợt 4c (5479ce65): a Herdr pane is an agent only when `snapshot.agents[]` names it, and a herdr-core
+    // terminal only with `status.app`/a known argv — so the fixture says so for every pane it counts.
     tui.rpcResult = method === "session.snapshot" ? { snapshot: {
-      focused_pane_id: "start", panes, workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }],
+      focused_pane_id: "start", panes, agents: panes.map((pane) => ({ ...pane, agent: "pi", terminal_title: pane.label, terminal_title_stripped: pane.label })),
+      workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }],
     } } : method === "pane.read" ? { text: "Output from start\r\n$ " } : {};
     return rpc(method, params, scope);
   };
@@ -84,7 +87,8 @@ const text = (page, selector) => page.eval((sel) => document.querySelector(sel)?
 const BOARD = '[data-testid="agents4-board"]';
 /** Waits for the board to draw `count` cards (lane placement settles after a short delay). */
 const cards = (page, count, label, ms = 4000) => page.until((sel, n) => document.querySelectorAll(`${sel} li.ui-aic__card`).length === n, label, ms, BOARD, count);
-/** Picks the card whose title is `title`: its main button folds it open and selects it for the detail panel. */
+/** Picks the card whose title is `title`: its main button folds it open and selects it for the detail panel.
+ *  Titles are "program · name" since đợt 4c (5479ce65): "pi · hc same". */
 const pickCard = (page, title) => page.eval((sel, name) => {
   const card = [...document.querySelectorAll(`${sel} li.ui-aic__card`)]
     .find((li) => li.querySelector(".ui-aic__title")?.textContent.trim() === name);
@@ -247,14 +251,14 @@ try {
     // Counted from here: the Workbench's live mirror reads paced `pane.read` snapshots while a TUI
     // pane is on screen, so a read that was due when this view opened can still land after it.
     const readsBefore = tui.rpcCalls.filter(({ method }) => method === "pane.read").length;
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await detailOpen(page);
     const detail = await page.eval(() => {
       const body = document.querySelector('[data-testid="s4-detail"]');
       return {
         panel: !!document.querySelector('aside[data-testid="agents4-detail"]'),
         expanded: [...document.querySelectorAll('[data-testid="agents4-board"] li.ui-aic__card')]
-          .find((li) => li.querySelector(".ui-aic__title")?.textContent.trim() === "hc same")?.querySelector(".ui-aic__card-main")?.getAttribute("aria-expanded"),
+          .find((li) => li.querySelector(".ui-aic__title")?.textContent.trim() === "pi · hc same")?.querySelector(".ui-aic__card-main")?.getAttribute("aria-expanded"),
         word: body.querySelector(".hv-a4-state .hv-pill")?.innerText.trim() ?? "",
         held: body.querySelector(".hv-a4-state .hv-a4-muted")?.textContent.trim() ?? "",
         open: body.querySelector('[data-testid="s4-open-detail"]')?.getAttribute("aria-label") ?? "",
@@ -268,7 +272,7 @@ try {
     assert.equal(detail.expanded, "true", "the picked card folds open");
     assert.equal(detail.word, "Needs you", "the panel repeats the state word");
     assert.match(detail.held, /^Needs you for \d+[smhd]$/, `the wait time is in the panel: ${JSON.stringify(detail.held)}`);
-    assert.equal(detail.open, "Open hc same", "an Open action");
+    assert.equal(detail.open, "Open pi · hc same", "an Open action");
     assert.ok(detail.buttons.includes("Handled"), `a Handled action: ${JSON.stringify(detail.buttons)}`);
     assert.equal(detail.question, "Waiting for your input", "the decision card falls back to a plain question");
     assert.equal(detail.options, 0, "a read connection offers no reply options");
@@ -292,7 +296,7 @@ try {
       const real = holder.__realNow;
       Date.now = () => real.call(Date) + 120_000;
     });
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await page.until(() => document.querySelector('[data-testid="s4-detail"] .hv-a4-state .hv-a4-muted')?.textContent.trim() === "Needs you for 2m",
       "the wait time counts up on this page's clock", 6000);
     await page.eval(() => {
@@ -355,7 +359,7 @@ try {
     await openFilter(page);
     await toggleFilter(page, "Needs you");
     await cards(page, 3, "three waiting cards");
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await detailOpen(page);
     await page.textClick("Handled");
     await page.until((sel) => !/hc same/.test(document.querySelector(sel)?.innerText ?? ""), "handled hides the card", 6000, BOARD);
@@ -416,7 +420,7 @@ try {
     const { hc, tui, bridge, page } = await open(browser, "act");
     step("seen");
     await cards(page, 7, "every card", 8000);
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await detailOpen(page);
     await page.until(() => [...document.querySelectorAll('[data-testid="s4-detail"] button')].some((el) => el.innerText.trim() === "Mark seen" && !el.disabled), "a seen control", 8000);
     await page.textClick("Mark seen");
@@ -437,7 +441,7 @@ try {
     await page.until(() => !!document.querySelector("button"), "app ready again", 12_000);
     await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
     await cards(page, 7, "agents cards again", 8000);
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await detailOpen(page);
     await page.until(() => [...document.querySelectorAll('[data-testid="s4-detail"] button')].some((el) => el.innerText.trim() === "Mark unread" && !el.disabled), "an unread control", 8000);
     await page.until(() => document.querySelectorAll('[data-testid="s4-detail"][data-unread]').length === 1, "unread for a turn past the receipt", 8000);
@@ -445,7 +449,7 @@ try {
     await until(() => hc.rpcCalls.some(({ method, params }) => method === "terminal.label"
       && params.terminal === "same" && JSON.stringify(params.labels) === JSON.stringify({ "herdr.seen": "4" })), 6000);
     // A finished terminal keeps its turn but takes no label write: the guard reads the terminal's own state.
-    await pickCard(page, "hc expired");
+    await pickCard(page, "pi · hc expired");
     await page.until(() => /hc expired/.test(document.querySelector('[data-testid="agents4-detail"]')?.innerText ?? "")
       && [...document.querySelectorAll('[data-testid="s4-detail"] button')].some((el) => el.innerText.trim() === "Mark seen" && !el.disabled), "the finished card's control", 6000);
     await page.textClick("Mark seen");
@@ -456,7 +460,7 @@ try {
     step("reply option");
     // One option press on the waiting tui pane is exactly one `pane.send_input` — the reply text and
     // a distinct Enter — through the session this page already has. Nothing else is written.
-    await pickCard(page, "Hold pane");
+    await pickCard(page, "pi · Hold pane");
     await page.until(() => document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt').length === 3, "at most three reply options", 4000);
     assert.deepEqual(await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt')].map((el) => el.innerText.replace(/\s+/g, " ").trim())), ["1 yes", "2 no", "3 continue"]);
     await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt')]
@@ -475,7 +479,7 @@ try {
 
     step("retry");
     // Retry is one action and no write: the finished hc pane opens in the Workbench, nothing is sent.
-    await pickCard(page, "hc expired");
+    await pickCard(page, "pi · hc expired");
     await page.until(() => document.querySelectorAll('[data-testid="s4-retry"]').length === 1, "a Retry on the finished pane", 4000);
     const sendsBefore = tui.rpcCalls.filter(({ method }) => method === "pane.send_input").length;
     const hcSendsBefore = hc.rpcCalls.filter(({ method }) => method === "terminal.send").length;
@@ -511,10 +515,11 @@ try {
     await page.eval(() => { document.documentElement.dataset.touch = "1"; });
     const touch = await page.eval(() => {
       const options = document.querySelector('[data-testid="s4-options"]');
-      // The vendor card's state word carries its own " ·" separator (agent-inbox, not t()); it is
-      // left out so this still guards the app's own copy.
+      // The vendor card's state word carries its own " ·" separator (agent-inbox, not t()), and the card
+      // title is "program · name" by design (đợt 4c, agent-roster.ts); both are left out so this still
+      // guards the app's own copy.
       const own = [...document.querySelector("main").querySelectorAll("*")]
-        .filter((el) => !el.closest(".ui-aic__state-word"))
+        .filter((el) => !el.closest(".ui-aic__state-word") && !el.closest(".ui-aic__title"))
         .flatMap((el) => [...el.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent));
       return {
         height: Math.round(document.querySelector('[data-testid="s4-machines"]')?.getBoundingClientRect().height ?? 0),
@@ -530,7 +535,7 @@ try {
     assert.equal(touch.overflow, 0, "the phone board does not scroll sideways");
     assert.equal(touch.dots, 0, "no middle-dot string of the app's own on a phone either");
     // A picked card opens the detail as a sheet below 768 px, not a side panel.
-    await pickCard(page, "hc same");
+    await pickCard(page, "pi · hc same");
     await page.until(() => !!document.querySelector('[data-testid="agents4-detail-sheet"]') && !document.querySelector('aside[data-testid="agents4-detail"]'), "the phone detail is a sheet", 4000);
     assert.deepEqual(page.err(), []);
     await page.close();

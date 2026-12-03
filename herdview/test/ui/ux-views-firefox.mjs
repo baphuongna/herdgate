@@ -124,12 +124,21 @@ const audit = (page, theme) => page.eval(async (theme) => {
   const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const ratio = (a, b) => Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100;
+  // The first opaque background behind the leaf, with the translucent ones on the way composited over
+  // it (03/12: the confluence primary is rgba(255,255,255,.9); skipping it measured the on-primary ink
+  // against the page and called a white button 1.04:1).
   const bgOf = (el) => {
+    const stack = [];
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
       const c = parse(getComputedStyle(node).backgroundColor);
-      if (c && c.a >= 0.999) return c;
+      if (!c || c.a === 0) continue;
+      stack.push(c);
+      if (c.a >= 0.999) break;
     }
-    return parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 };
+    let base = parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 };
+    if (base.a < 0.999) base = { ...base, a: 1 };
+    for (const c of stack.reverse()) base = { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a), a: 1 };
+    return base;
   };
   const where = (el) => el.tagName.toLowerCase() + ((el.className || "").toString().trim().split(/\s+/)[0] ? "." + String(el.className).trim().split(/\s+/)[0] : "");
   const leaves = [];
@@ -148,7 +157,7 @@ const audit = (page, theme) => page.eval(async (theme) => {
     const size = parseFloat(drawn.fontSize);
     const large = size >= 24 || (size >= 18.66 && (Number(drawn.fontWeight) || 400) >= 700);
     const fg = parse(drawn.color), bg = bgOf(el);
-    leaves.push({ where: where(el) + (drawn === s ? "" : "::after"), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5 });
+    leaves.push({ where: where(el) + (drawn === s ? "" : "::after"), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5, text: el.textContent.trim().slice(0, 24), fg: drawn.color, bg: `rgb(${bg.r},${bg.g},${bg.b})` });
   }
   return {
     leaves: leaves.length,
@@ -175,6 +184,10 @@ const measure = (page, view) => page.eval((view) => {
     overflow: main.scrollWidth - main.clientWidth,
   };
 }, view);
+
+/** `·` count in the Machines Status column (the Name cell's subtitle is a " · " join by design, 03/12). */
+const statusColumnDots = (page) => page.eval(() => ([...document.querySelectorAll('section[aria-label="Machines"] tbody tr > td:nth-child(2)')]
+  .flatMap((td) => [...td.querySelectorAll("*")].flatMap((el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent))).join(" ").match(/·/g) ?? []).length);
 
 const CARDS = '[data-testid="agents4-board"] li.ui-aic__card';
 
@@ -243,11 +256,16 @@ try {
   assert.equal(await page.eval(() => location.hash), "#/machines", "⌘3 lands on #/machines");
   const machines = await measure(page, "machines");
   assert.deepEqual(machines.heads, ["col:Name", "col:Status", "col:Panes"], `three <th scope="col"> cells: ${JSON.stringify(machines.heads)}`);
-  assert.equal(machines.dots, 0, "no middle-dot string in the Machines view either");
+  // 03/12 (04e6ce55, a1f93dbc): the Name cell's second line is a " · "-joined subtitle by design
+  // ("backend · đường nối · phiên bản · quy mô"); the Status column stays one state phrase.
+  const statusDots = await statusColumnDots(page);
+  assert.equal(statusDots, 0, "no middle-dot string in the Machines Status column");
   assert.equal(machines.overflow, 0, "the table fits the frame");
   const status = await page.eval(() => [...document.querySelectorAll('section[aria-label="Machines"] tr[data-kind]')]
-    .map((row) => ({ kind: row.dataset.kind, text: row.innerText.replace(/\s+/g, " ") })));
-  assert.ok(status.length >= 1 && status.some((row) => row.kind === "active"), `the roster draws the connected host: ${JSON.stringify(status)}`);
+    .map((row) => ({ kind: row.dataset.kind, health: row.dataset.health, text: row.innerText.replace(/\s+/g, " ") })));
+  // 03/12 (04e6ce55): a row is a machine node — `herdr` (a Herdr machine, the local bridge here) or
+  // `fleet` (a herdr-core) — or `gate`; its trust is `data-health`.
+  assert.ok(status.length >= 1 && status.some((row) => (row.kind === "herdr" || row.kind === "fleet") && row.health === "online"), `the roster draws the connected host: ${JSON.stringify(status)}`);
   assert.ok(status.some((row) => /\b(Online|Unverified)\b/.test(row.text)), "a host's trust is a word, never a colour alone");
   // A machine's own page is a route too (#/machines/<id>), and its Back returns to the table.
   await page.click('[data-testid="s6-row-detail"]');
@@ -309,7 +327,7 @@ try {
   await phone.until((sel) => !!document.querySelector(`${sel} table`), "the phone table", 8000, 'section[aria-label="Machines"]');
   const phoneMachines = await measure(phone, "machines");
   assert.deepEqual(phoneMachines.heads, ["col:Name", "col:Status", "col:Panes"], "the phone table keeps its three column headers");
-  assert.equal(phoneMachines.dots, 0, "no middle dot in the phone table");
+  assert.equal(await statusColumnDots(phone), 0, "no middle dot in the phone table's Status column");
   assert.equal(phoneMachines.overflow, 0, "the phone table fits 390 px");
   assert.deepEqual(phone.err(), []);
   await phone.close();

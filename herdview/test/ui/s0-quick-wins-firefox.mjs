@@ -9,18 +9,22 @@ import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend } from "../helpers.ts";
 import { firefox, openSettings, SETTINGS_DOOR } from "./firefox.mjs";
 
-/** S1b: a tui pane keeps "Prompt bar" in Pane actions › Reading and input; an hc pane keeps its own button. */
+/** S1b: a tui pane keeps the prompt bar behind its pane ⋯ ("Show prompt bar" / "Hide prompt bar" since 03/12, b79f0c1c — the phone's header slot, else the pane header's one ⋯); an hc pane keeps its own button. */
 const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const openPromptBar = async (p, scope = null) => {
   const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
   if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
-  // The 12/03 chrome: the phone's pane ⋯ lives in the header slot and holds "Prompt bar" directly (no "Reading and input" group).
-  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-toolbar button[aria-label="Pane tools"]').click(); }, scope);
+  // The 12/03 chrome: the phone's pane ⋯ lives in the header slot; 03/12: wider frames keep the pane header's one ⋯.
+  await openPaneMenu(p, scope);
   await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
-  await p.textClick("Prompt bar", MENU_ROWS);
+  await p.textClick("Show prompt bar", MENU_ROWS);
 };
-/** The frame's pane ⋯: the phone's header slot, else the band. */
-const PANE_MENU = '#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-toolbar button[aria-label="Pane tools"]';
+/** The frame's pane ⋯: the phone's header slot, else the pane header's (03/12), else the old band. */
+const PANE_MENU = '#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"], .hv-pane-toolbar button[aria-label="Pane tools"]';
+const openPaneMenu = async (p, scope = null) => {
+  await p.eval((sel, menu) => { const root = sel ? document.querySelector(sel) : document; root.querySelector(menu).click(); }, scope, PANE_MENU);
+  await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+};
 
 const [build, flag] = process.argv.slice(2);
 if (!build) throw new Error("Pass a build directory");
@@ -219,7 +223,11 @@ async function controls(p, compact) {
       assert.ok(bar.scrolled >= 20, `keybar scrolled ${bar.scrolled}px`);
     }
   }
-  if (!compact) await p.textClick("Hide bar", "button");
+  if (!compact) {
+    // 03/12: a pane with its own band hides the bar by its "Hide bar" button; the one-row header by the ⋯'s row.
+    if (await p.eval(() => [...document.querySelectorAll("button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Hide bar"))) await p.textClick("Hide bar", "button");
+    else { await openPaneMenu(p); await p.textClick("Hide prompt bar", MENU_ROWS); }
+  }
   return bar;
 }
 

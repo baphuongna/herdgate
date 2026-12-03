@@ -301,15 +301,17 @@ try {
             if (!el) throw new Error(`no visible ${label || selector}`);
             const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           }, selector, label);
-          // Phones (≤ 560 px) keep the prompt bar behind the header slot's pane ⋯ (12/03 chrome); wider short frames
-          // keep the desktop band, whose "Prompt bar" button toggles it directly.
+          // 03/12 (b79f0c1c): the one-row pane header keeps the prompt bar behind the pane ⋯ — the header slot's on a
+          // phone (≤ 560 px), the pane header's on wider frames — "Show prompt bar", then "Hide prompt bar". A pane
+          // that still draws the reading toolbar as its own band (PaneToolbar's own row) toggles it directly.
+          const row = name.startsWith('Hide') ? 'Hide prompt bar' : 'Show prompt bar';
           const bandButton = name.startsWith('Hide') ? 'Hide bar' : 'Prompt bar';
           const band = await p.eval((label) => [...document.querySelectorAll('.hv-pane-toolbar button')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), bandButton);
           if (band) { await p.clickAt(await point('.hv-pane-toolbar button', bandButton)); return; }
-          await p.clickAt(await point(PANE_TOOLS.header));
-          await p.clickAt(await point('[role="menuitem"]', 'Reading and input'));
-          await p.until((label) => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), 'prompt menu item', 4000, name);
-          await p.clickAt(await point('[role="menuitem"]', name));
+          const trigger = await p.eval(() => [...document.querySelectorAll('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]')].find(e => e.getClientRects().length > 0)?.getAttribute('aria-label') ? 'button[aria-label="Pane tools"]' : null);
+          await p.clickAt(await point(trigger));
+          await p.until((label) => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), 'prompt menu item', 9000, row);
+          await p.clickAt(await point('[role="menuitem"]', row));
         };
         if (height < 500 && !await p.eval(() => !!document.querySelector('.hv-terminal-composer'))) {
           await toggleComposer('Prompt bar');
@@ -387,9 +389,9 @@ try {
           // popover — in the phone's header slot, or in the band on wider frames (the 03/12 chrome replaced the
           // composer's and the key row's <details> overlays).
           const readingTrigger = await p.eval(() => {
-            const el = ['#hv-landscape-pane-actions button[aria-label="Reading tools"]', '.hv-pane-toolbar button[aria-label="Reading tools"]']
+            const el = ['#hv-landscape-pane-actions button[aria-label="Reading tools"]', '.hv-pane-header button[aria-label="Reading tools"]']
               .flatMap((sel) => [...document.querySelectorAll(sel)]).find((e) => e.getClientRects().length > 0);
-            return el ? (el.closest('#hv-landscape-pane-actions') ? '#hv-landscape-pane-actions button[aria-label="Reading tools"]' : '.hv-pane-toolbar button[aria-label="Reading tools"]') : null;
+            return el ? (el.closest('#hv-landscape-pane-actions') ? '#hv-landscape-pane-actions button[aria-label="Reading tools"]' : '.hv-pane-header button[aria-label="Reading tools"]') : null;
           });
           const readingTarget = readingTrigger && await point(readingTrigger);
           if (!readingTarget) failures.push(`${name}: no reading-tools trigger`);
@@ -412,15 +414,15 @@ try {
             const restored = await p.eval(() => document.activeElement === document.querySelector('#hv-landscape-session button'));
             if (!opened || !restored) failures.push(`${name}: session/Escape/focus`);
           }
-          // The header slot's pane ⋯ is the phone's (≤ 560 px); wider frames keep the band's direct tools.
+          // The header slot's pane ⋯ is the phone's (≤ 560 px); wider frames keep the pane header's one ⋯ (03/12).
           const paneButton = width > 560 ? null : await p.eval(() => {
             const el = document.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
             const r = el?.getBoundingClientRect();
             return r && r.width && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           });
           if (width > 560) {
-            const tools = await p.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((e) => e.getClientRects().length).map((e) => e.getAttribute('aria-label') ?? e.textContent.trim()));
-            if (!(tools.includes('Find in pane') && (tools.includes('Prompt bar') || tools.includes('Hide bar')))) failures.push(`${name}: band pane tools ${JSON.stringify(tools)}`);
+            const tools = await p.eval(() => [...document.querySelectorAll('.hv-pane-header button')].filter((e) => e.getClientRects().length).map((e) => e.getAttribute('aria-label') ?? e.textContent.trim()));
+            if (!(tools.includes('Find in pane') && tools.includes('Pane tools'))) failures.push(`${name}: pane header tools ${JSON.stringify(tools)}`);
           } else if (!paneButton) failures.push(`${name}: no header pane actions`);
           else {
             await p.clickAt(paneButton);
@@ -493,10 +495,10 @@ try {
             await p.until(() => [...document.querySelectorAll('dialog[open] [role="option"]')].some(e => e.textContent.includes('pane 2')), 'compare pane chooser');
             await p.clickAt(await at('dialog[open] [role="option"]', 'pane 2'));
             await p.until(() => !!document.querySelector('[aria-label="Close split view"]'), 'side by side open');
-            // Phone: one pane ⋯ in the header slot; wider frames: the band's tools, so the count is its buttons.
+            // Phone: one pane ⋯ in the header slot; wider frames: the pane header's one ⋯ (at least one per pane).
             const count = await p.eval((phone) => phone
               ? document.querySelectorAll('#hv-landscape-pane-actions button[aria-label="Pane tools"]').length
-              : document.querySelectorAll('.hv-pane-toolbar button[aria-label="Find in pane"]').length, width <= 560);
+              : document.querySelectorAll('.hv-pane-header button[aria-label="Pane tools"]').length, width <= 560);
             if (width <= 560 ? count !== 1 : count < 1) failures.push(`${name}: compare has ${count} pane actions`);
             results.compare = { paneActions: count };
           } catch (e) { failures.push(`${name}: compare flow ${e.message}`); }

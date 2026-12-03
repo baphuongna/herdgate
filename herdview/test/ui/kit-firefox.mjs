@@ -53,12 +53,21 @@ try {
     const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
       return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
     const ratio = (a, b) => Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100;
+    // The first opaque background behind the leaf, with the translucent ones on the way composited over
+    // it (03/12: the confluence primary is rgba(255,255,255,.9); skipping it measured the on-primary ink
+    // against the page and called a white button 1.04:1).
     const bgOf = (el) => {
+      const stack = [];
       for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
         const c = parse(getComputedStyle(node).backgroundColor);
-        if (c && c.a >= 0.999) return c;
+        if (!c || c.a === 0) continue;
+        stack.push(c);
+        if (c.a >= 0.999) break;
       }
-      return parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 };
+      let base = parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 };
+      if (base.a < 0.999) base = { ...base, a: 1 };
+      for (const c of stack.reverse()) base = { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a), a: 1 };
+      return base;
     };
     const where = (el) => { const c = (el.className || "").toString().trim().split(/\s+/)[0];
       return el.tagName.toLowerCase() + (c ? "." + c : ""); };
@@ -76,7 +85,7 @@ try {
       const size = parseFloat(s.fontSize);
       const large = size >= 24 || (size >= 18.66 && (Number(s.fontWeight) || 400) >= 700);
       const fg = parse(s.color), bg = bgOf(el);
-      leaves.push({ where: where(el), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5 });
+      leaves.push({ where: where(el), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5, text: el.textContent.trim().slice(0, 24), fg: s.color, bg: `rgb(${Math.round(bg.r)},${Math.round(bg.g)},${Math.round(bg.b)})` });
     }
     return {
       leaves: leaves.length,

@@ -38,21 +38,25 @@ html[data-theme="light"] {
   --aui-on-primary: #fcfcfc;
   --aui-focus: rgba(0, 96, 226, 0.7);
 
-  --aui-info: #0070d6;
-  --aui-info-soft: color-mix(in srgb, #0070d6 12%, transparent);
+  /* 03/12: the four signal colours are each a step darker than the vendor's, so 11 px text clears 4.5:1
+     on the page (#f7f7f8), on the #f1f1f2 card, and on the colour's own 12 % `-soft` tint over either
+     (the Machines badges "Online" / "2 waiting" and the kit's "Needs you" pill measured 4.08 / 4.36 /
+     4.22:1). The Herdview style keeps its own darker pairs below. */
+  --aui-info: #005fb8;
+  --aui-info-soft: color-mix(in srgb, #005fb8 12%, transparent);
   --aui-blue: #0190fe;
 
-  --aui-success: #1e8a4f;
-  --aui-success-soft: color-mix(in srgb, #1e8a4f 12%, transparent);
+  --aui-success: #166f41;
+  --aui-success-soft: color-mix(in srgb, #166f41 12%, transparent);
   --aui-green: #5fc88a;
 
-  --aui-warning: #b25e00;
-  --aui-warning-soft: color-mix(in srgb, #b25e00 12%, transparent);
+  --aui-warning: #954d00;
+  --aui-warning-soft: color-mix(in srgb, #954d00 12%, transparent);
   --aui-amber: #e8b000;
   --aui-orange: #f28a2e;
 
-  --aui-danger: #c4320a;
-  --aui-danger-soft: color-mix(in srgb, #c4320a 12%, transparent);
+  --aui-danger: #b52f0a;
+  --aui-danger-soft: color-mix(in srgb, #b52f0a 12%, transparent);
   --aui-red: #f04438;
 
   --aui-purple: #a651f0;

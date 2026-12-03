@@ -52,9 +52,12 @@ const measureShell = () => {
   const height = (selector) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
   const row = document.querySelector('.hv-keybar__row');
   const scroll = row?.querySelector('.hv-keybar__scroll');
-  const band = document.querySelector('.hv-pane-toolbar');
+  // 03/12 (b79f0c1c): the toolbar joined the pane header — one `.hv-pane-header` row per pane holds the
+  // tools (Details, reading tools, Find, Copy, one ⋯); on a phone that row is `display: none` and the
+  // same tools live in the header slot (#hv-landscape-pane-actions), as the old band did.
+  const band = document.querySelector('.hv-pane-header');
   return {
-    tabs: height('.hv-s5-tabstrip'), band: height('.hv-pane-toolbar'),
+    tabs: height('.hv-s5-tabstrip'), band: height('.hv-pane-header'),
     bandDisplay: band ? getComputedStyle(band).display : null,
     wrap: getComputedStyle(band).flexWrap,
     keys: height('.hv-keybar'), rows: document.querySelectorAll('.hv-keybar__row').length,
@@ -63,7 +66,7 @@ const measureShell = () => {
     status: height('.hv-s5-statusbar'), chip: height('.hv-s5-statusbar-min'),
     terminal: Math.round(height('.hv-term-body') * 10) / 10,
     pills: document.querySelectorAll('.hv-workbench-header .hv-header-pill, .hv-workbench-header .ui-bdgc').length,
-    bandButtons: [...band.querySelectorAll('.hv-pane-toolbar-tools button, .ui-segc__opt')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') || b.textContent.trim()),
+    bandButtons: [...(band?.querySelectorAll('.hv-pane-header button') ?? [])].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') || b.textContent.trim()),
   };
 };
 // Report all unmet acceptance gates together, without skipping the legacy frame checks.
@@ -88,7 +91,7 @@ const auditTargets = async (page, frame) => {
       while (on(cx, bottom + 1)) bottom++;
       return [Math.round((right - left + 1) * 10) / 10, Math.round((bottom - top + 1) * 10) / 10];
     };
-    const bands = '.hv-workbench-header, .hv-s5-tabstrip, .hv-pane-toolbar, .hv-keybar__row, .hv-s5-footer';
+    const bands = '.hv-workbench-header, .hv-s5-tabstrip, .hv-pane-header, .hv-keybar__row, .hv-s5-footer';
     let scrolled = 0;
     const rows = [...document.querySelectorAll(bands)].flatMap((band) => [...band.querySelectorAll('button, [role="tab"]')])
       .filter((el) => !el.disabled && el.getClientRects().length > 0)
@@ -252,7 +255,7 @@ try {
     assert.equal(withChip.token, "44px", `${name}: the frame reads the --hv-frame token`);
     const shell = await page.eval(measureShell);
     assert.equal(shell.pills, 1);
-    const unnamedIcons = await page.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button, .hv-s5-tabstrip button, .hv-keybar__row button, .hv-workbench-header button, .hv-s5-footer button')]
+    const unnamedIcons = await page.eval(() => [...document.querySelectorAll('.hv-pane-header button, .hv-s5-tabstrip button, .hv-keybar__row button, .hv-workbench-header button, .hv-s5-footer button')]
       .filter((b) => b.getClientRects().length > 0 && !b.textContent.trim() && !b.hasAttribute('aria-label')).map((b) => b.className));
     assert.deepEqual(unnamedIcons, [], 'visible icon-only buttons in S1b bands have aria-label');
     if (compact) {
@@ -279,13 +282,15 @@ try {
       await page.until(() => document.querySelector('.hv-keybar__row [aria-label="Ctrl"]')?.getAttribute('aria-pressed') !== 'true', 'Esc consumes held Ctrl');
     } else {
       approx(shell.tabs, 28, `${name} tab strip`);
-      // The pane band is the signed-off terminal's (hv/redesign-apply keeps it): its toolbar wraps to its content,
-      // 37 px on a fine pointer (53 with the touch row's coarse sizing), not the shell's fixed 40/44 px band.
-      approx(shell.band, shell.coarse ? 53 : 37, `${name} pane band`);
-      assert.equal(shell.wrap, 'wrap');  // …and wraps as its content needs (the shell's band is nowrap)
-      assert.deepEqual(shell.bandButtons, ['Viewport', 'History (600)'], 'the band leads with the view switch');
-      assert.ok(shell.bandButtons.every(Boolean), 'every pane band button has a name');
-      approx(shell.status, 22, 'desktop status bar');
+      // The pane header is one row (03/12, b79f0c1c): 37 px on a fine pointer (53 with the touch row's coarse
+      // sizing) — the signed-off terminal frame's band height, kept — not the shell's fixed 40/44 px band.
+      approx(shell.band, shell.coarse ? 53 : 37, `${name} pane header row`);
+      assert.equal(shell.wrap, 'nowrap');  // …and never wraps: what does not fit goes into the ⋯ menu
+      assert.deepEqual(shell.bandButtons, ['Details: p', 'Reading tools', 'Find in pane', 'Copy visible output', 'Pane tools', 'Open second terminal side-by-side'], 'the pane header is one row: details, reading tools, Find, Copy, one ⋯, split');
+      assert.ok(shell.bandButtons.every(Boolean), 'every pane header button has a name');
+      // 03/12 (b79f0c1c): the status bar starts folded on every frame; the 20 px chip is its fold control.
+      approx(shell.status, 0, 'desktop status bar starts folded');
+      approx(shell.chip, 20, 'desktop status bar fold control');
     }
     if (shell.coarse && shell.status > 0) assert.equal(await page.eval(() => document.querySelector('.hv-s5-statusbar > .hv-s5-statusbar-fold')?.getBoundingClientRect().width), 44, 'coarse: the open status line widens its fold control to 44');
     console.log(`S1b ${size.width}×${size.height}: ${JSON.stringify(shell)}`);
@@ -316,8 +321,8 @@ try {
       await pick(page, 'Viewport');
       await page.until(() => !document.querySelector('#hv-landscape-pane-actions [role="menu"]'), 'selecting Viewport closes the pane ⋯');
     } else {
-      const direct = await page.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
-      assert.deepEqual(direct, ['Viewport', 'History (600)', 'Reading tools', 'Find in pane', 'Copy visible output', 'Re-read pane', 'Keyboard', 'Prompt bar'], `${name}: the band's tools are direct buttons`);
+      const direct = await page.eval(() => [...document.querySelectorAll('.hv-pane-header button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
+      assert.deepEqual(direct, ['Details: p', 'Reading tools', 'Find in pane', 'Copy visible output', 'Pane tools', 'Open second terminal side-by-side'], `${name}: the pane header's tools are direct buttons plus one ⋯`);
       const closeCalls = () => tui.rpcCalls.filter(({ method }) => method === 'pane.close' || method === 'tab.close').length;
       const closesBefore = closeCalls();
       const openTabMenu = async () => {
@@ -462,16 +467,21 @@ try {
     const land = await landscape.eval(measureShell);
     approx(land.tabs, 28, 'landscape tabs');
     assert.equal(land.bandDisplay, 'flex', 'landscape keeps the pane band');
-    assert.equal(land.wrap, 'wrap', 'landscape band wraps to its content');
+    assert.equal(land.wrap, 'nowrap', 'landscape pane header is one nowrap row');
     assert.equal(await landscape.eval(() => [...document.querySelectorAll('#hv-landscape-pane-actions button')].some((b) => b.getClientRects().length > 0)), false, 'no phone slot in a landscape frame');
     assert.ok(land.terminal >= height * 0.45, `${width}×${height}: terminal ${land.terminal}px keeps at least 45% of the frame`);
     if (land.coarse) await checkPhoneKeys(landscape);
     else { approx(land.keys, 0, 'no key row under a fine pointer'); }
-    const band = await landscape.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
-    assert.ok(band.includes('Prompt bar'), `${width}×${height}: the band keeps the prompt bar behind its button, got ${JSON.stringify(band)}`);
-    await landscape.textClick('Prompt bar', '.hv-pane-toolbar button');
-    await landscape.until(() => !!document.querySelector('.hv-terminal-composer'), 'the prompt bar opens from the band');
-    await landscape.textClick('Hide bar', '.hv-pane-toolbar button');
+    // 03/12 (b79f0c1c): the prompt bar is a row of the pane ⋯ ("Show prompt bar", then "Hide prompt bar").
+    const band = await landscape.eval(() => [...document.querySelectorAll('.hv-pane-header button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
+    assert.ok(band.includes('Pane tools'), `${width}×${height}: the pane header keeps one ⋯ — the prompt bar lives behind it, got ${JSON.stringify(band)}`);
+    await landscape.click('.hv-pane-header button[aria-label="Pane tools"]');
+    await landscape.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), 'the pane ⋯ opens');
+    await pick(landscape, 'Show prompt bar');
+    await landscape.until(() => !!document.querySelector('.hv-terminal-composer'), 'the prompt bar opens from the ⋯');
+    await landscape.click('.hv-pane-header button[aria-label="Pane tools"]');
+    await landscape.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), 'the pane ⋯ reopens');
+    await pick(landscape, 'Hide prompt bar');
     await landscape.until(() => !document.querySelector('.hv-terminal-composer'), 'the prompt bar closes again');
     console.log(`S4 ${width}×${height}: terminal ${land.terminal}px, band ${land.band}px, keys ${land.keys}px`);
     await auditTargets(landscape, `${width}×${height} with the band`);
