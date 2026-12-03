@@ -94,17 +94,21 @@ describe("AgentBoard words (blueprint §14 A3)", () => {
       "--hv-aic-word-waiting", "--hv-aic-word-working", "--hv-aic-word-idle", "--hv-aic-word-idle-in", "--hv-aic-word-error",
       "--hv-aic-view-board", "--hv-aic-view-list",
     ]);
+    // Every value is a CSS string token — `content: var(--…)` takes nothing else — that parses back
+    // to the plain word.
+    const plain = (value: string) => { assert.match(value, /^".*"$/s, `${value} is a quoted CSS string`); return JSON.parse(value) as string; };
+    for (const words of [en, vi]) for (const [key, value] of Object.entries(words) as [string, string][]) assert.equal(typeof plain(value), "string", `${key} parses back`);
     // The vendor's own words, so the swap is a swap and not a rewrite …
-    assert.equal(en["--hv-aic-lane-waiting"], "Needs you");
-    assert.equal(en["--hv-aic-lane-working"], "Running");
-    assert.equal(en["--hv-aic-lane-idle"], "Done");
-    assert.equal(en["--hv-aic-lane-empty"], "Nothing here");
-    assert.equal(en["--hv-aic-word-waiting"], "Waiting for you");
-    assert.equal(en["--hv-aic-word-idle-in"], "Done in");
+    assert.equal(plain(en["--hv-aic-lane-waiting"]), "Needs you");
+    assert.equal(plain(en["--hv-aic-lane-working"]), "Running");
+    assert.equal(plain(en["--hv-aic-lane-idle"]), "Done");
+    assert.equal(plain(en["--hv-aic-lane-empty"]), "Nothing here");
+    assert.equal(plain(en["--hv-aic-word-waiting"]), "Waiting for you");
+    assert.equal(plain(en["--hv-aic-word-idle-in"]), "Done in");
     // … and Vietnamese reads Vietnamese on every one of them.
     for (const key of Object.keys(en)) assert.ok(vi[key as keyof typeof vi] && vi[key as keyof typeof vi] !== en[key as keyof typeof en], `${key} reads Vietnamese, got ${vi[key as keyof typeof vi]}`);
-    assert.equal(vi["--hv-aic-lane-waiting"], "Cần bạn");
-    assert.equal(vi["--hv-aic-word-idle-in"], "Xong sau");
+    assert.equal(plain(vi["--hv-aic-lane-waiting"]), "Cần bạn");
+    assert.equal(plain(vi["--hv-aic-word-idle-in"]), "Xong sau");
   });
 
   test("the board's root carries the words as inline custom properties, and the vendor markup underneath is untouched", () => {

@@ -140,10 +140,15 @@ const audit = (page, theme) => page.eval(async (theme) => {
     if (r.width <= 0 || r.height <= 0 || s.visibility === "hidden" || s.display === "none" || s.opacity === "0") continue;
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0)) continue;
     if (!/\p{L}|\p{N}/u.test((el.textContent || "").trim())) continue; /* icon-only */
-    const size = parseFloat(s.fontSize);
-    const large = size >= 24 || (size >= 18.66 && (Number(s.fontWeight) || 400) >= 700);
-    const fg = parse(s.color), bg = bgOf(el);
-    leaves.push({ where: where(el), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5 });
+    // A word the kit swaps in through `::after` (blueprint §14 A3: the vendor's English is set at
+    // font-size 0 and the kit's word is the pseudo-element) is measured where it is drawn.
+    let drawn = s;
+    const after = parseFloat(s.fontSize) === 0 ? getComputedStyle(el, "::after") : null;
+    if (after && after.content && after.content !== "none" && after.content !== "normal") drawn = after;
+    const size = parseFloat(drawn.fontSize);
+    const large = size >= 24 || (size >= 18.66 && (Number(drawn.fontWeight) || 400) >= 700);
+    const fg = parse(drawn.color), bg = bgOf(el);
+    leaves.push({ where: where(el) + (drawn === s ? "" : "::after"), size, c: fg && bg ? ratio(fg, bg) : null, need: large ? 3 : 4.5 });
   }
   return {
     leaves: leaves.length,

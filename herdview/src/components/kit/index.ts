@@ -27,7 +27,7 @@ export { Switch, ToggleGroup, type SwitchProps, type ToggleGroupProps, type Choi
 export { NumberField, clampNumber, type NumberFieldProps } from "./NumberField.tsx";
 export { TagField, tagProblem, type TagFieldProps } from "./TagField.tsx";
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.tsx";
-export { FilterMenu, isFilterEmpty, type FilterMenuProps, type FilterGroup, type FilterValue } from "./FilterMenu.tsx";
+export { FilterMenu, isFilterEmpty, pickedCount, type FilterMenuProps, type FilterGroup, type FilterValue } from "./FilterMenu.tsx";
 export { Notices, type NoticesProps, type Notice } from "./Notices.tsx";
 export { AgentBoard, boardWords, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";

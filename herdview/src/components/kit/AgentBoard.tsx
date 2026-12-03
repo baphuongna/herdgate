@@ -76,20 +76,26 @@ export function toAgentTask(item: AgentBoardItem): AgentTask {
   };
 }
 
-/** The words kit.css shows in the vendor's places (blueprint §14 A3), in the screen's language (pure; unit-tested). */
+/**
+ * The words kit.css shows in the vendor's places (blueprint §14 A3), in the screen's language (pure;
+ * unit-tested). Each value is a CSS string token (quoted) because `content: var(--…)` only accepts
+ * a string: a bare word makes the declaration invalid at computed-value time, and the lane then
+ * shows nothing at all — the vendor's text is set at font-size 0 for the swap.
+ */
 export function boardWords(t: Translator["t"]): Record<`--hv-aic-${string}`, string> {
+  const word = (key: Parameters<Translator["t"]>[0]) => JSON.stringify(t(key)) as string;
   return {
-    "--hv-aic-lane-waiting": t("agents4.lane.waiting"),
-    "--hv-aic-lane-working": t("agents4.lane.working"),
-    "--hv-aic-lane-idle": t("agents4.lane.idle"),
-    "--hv-aic-lane-empty": t("agents4.lane.empty"),
-    "--hv-aic-word-waiting": t("agents4.word.waiting"),
-    "--hv-aic-word-working": t("agents4.word.working"),
-    "--hv-aic-word-idle": t("agents4.word.idle"),
-    "--hv-aic-word-idle-in": t("agents4.word.idleIn"),
-    "--hv-aic-word-error": t("agents4.word.error"),
-    "--hv-aic-view-board": t("agents4.view.board"),
-    "--hv-aic-view-list": t("agents4.view.list"),
+    "--hv-aic-lane-waiting": word("agents4.lane.waiting"),
+    "--hv-aic-lane-working": word("agents4.lane.working"),
+    "--hv-aic-lane-idle": word("agents4.lane.idle"),
+    "--hv-aic-lane-empty": word("agents4.lane.empty"),
+    "--hv-aic-word-waiting": word("agents4.word.waiting"),
+    "--hv-aic-word-working": word("agents4.word.working"),
+    "--hv-aic-word-idle": word("agents4.word.idle"),
+    "--hv-aic-word-idle-in": word("agents4.word.idleIn"),
+    "--hv-aic-word-error": word("agents4.word.error"),
+    "--hv-aic-view-board": word("agents4.view.board"),
+    "--hv-aic-view-list": word("agents4.view.list"),
   };
 }
 
