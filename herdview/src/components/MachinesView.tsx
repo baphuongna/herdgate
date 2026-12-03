@@ -12,7 +12,7 @@ import { notifyError } from "@/lib/client/notify";
 import { browserCredentialStorage, type CloudDevice } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import { cloudOpener } from "@/lib/client/cloudTransport";
-import { ConnectionDialog } from "@/components/ConnectionDialog";
+import { useDialogs } from "@/components/DialogHost";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, MACHINE_ORDER_KEY, PANE_FILTER_KEY,
   activeHealth, cacheSummary, decodeCaches, hostRows, isHidden,
@@ -109,8 +109,10 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
   const prefs = usePrefs(state.status);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // S2d: the view owns its own "Pair a device" entry so the stepper starts where the user is.
-  const [pairOpen, setPairOpen] = useState(false);
+  // S2d: the view's "Pair a device" entries open the one connection dialog (DialogHost, §14 A1) with the
+  // stepper starting where the user is; "Open Machines" lands back here.
+  const dialogs = useDialogs();
+  const pairHere = () => dialogs.open({ kind: "connection", pairFirst: true });
   const { saved } = prefs;
   // The saved hosts name the device this session runs as: the Gate hello carries the room, the
   // credential storage carries the id (a temporary device has no saved row and no identity).
@@ -186,7 +188,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
               onClick={() => void checkAgain()}>{t("machines.checkAgain")}</Button>
             {/* S2d: the pairing entry opens the stepper, not a notice (§8.5). */}
             {!OPERATOR && (
-              <Button variant="secondary" size="sm" icon={<Plug size={14} aria-hidden="true" />} onClick={() => setPairOpen(true)}>{t("machines.pairHost")}</Button>
+              <Button variant="secondary" size="sm" icon={<Plug size={14} aria-hidden="true" />} onClick={pairHere}>{t("machines.pairHost")}</Button>
             )}
           </div>
         </header>
@@ -197,7 +199,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
             action={{ label: t("openWorkbench"), onSelect: () => onSwitchView("workspaces") }} />
           <StatCard testId="s6-stat-saved" value={savedCount} label={t("machines.stat.saved")}
             action={savedCount === 0
-              ? (OPERATOR ? undefined : { label: t("machines.pairHost"), onSelect: () => setPairOpen(true) })
+              ? (OPERATOR ? undefined : { label: t("machines.pairHost"), onSelect: pairHere })
               : { label: t("machines.stat.openFirst"), disabled: !firstSaved, onSelect: () => {
                   if (!firstSaved || firstSaved.kind !== "saved") return;
                   openSaved(firstSaved.saved.gate, firstSaved.saved.deviceId);
@@ -243,7 +245,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
         ) : drawn.length === 0 ? (
           <Empty message={t("machines.empty")} testId="s6-empty" action={OPERATOR
             ? <button type="button" className="hv-s6-link" disabled={state.status !== "online" || busy} onClick={() => void checkAgain()}>{t("machines.checkAgain")}</button>
-            : <button type="button" className="hv-s6-link" onClick={() => setPairOpen(true)}>{t("machines.pairHost")}</button>} />
+            : <button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>} />
         ) : (
           <>
           <table className="hv-s6-table" aria-label={t("machines.tableAria")}>
@@ -377,11 +379,6 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: Machine
         </p>
         {state.detail && state.status !== "online" && <p className="hv-s6-note" role="status">{state.detail}</p>}
       </div>
-      {/* S2d: the view's own pairing entry — the Stepper starts in the Machines context, and
-          "Open Machines" lands back here. The operator build has no connection dialog at all. */}
-      {!OPERATOR && (
-        <ConnectionDialog open={pairOpen} onOpenChange={setPairOpen} pairFirst onOpenMachines={() => onSwitchView("machines")} />
-      )}
     </section>
   );
 }

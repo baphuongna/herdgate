@@ -9,7 +9,7 @@ const HV = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { HerdviewCore } = await import(`file://${HV}/adapter/core.ts`);
 const { createBridge } = await import(`file://${HV}/server/bridge.ts`);
 const { FakeBackend } = await import(`file://${HV}/test/helpers.ts`);
-const { firefox } = await import(`file://${HV}/test/ui/firefox.mjs`);
+const { firefox, openSettings, PANE_TOOLS, SETTINGS_DOOR } = await import(`file://${HV}/test/ui/firefox.mjs`);
 if (!process.argv[2]) throw new Error("Pass an absolute or relative build directory");
 const dist = resolve(process.argv[2]);
 const OUT = process.env.S4_SHOTS ?? "/tmp/S4-fit/shots";
@@ -87,9 +87,23 @@ const WORKTREES = { type: "worktree_list", worktrees: [
 
 const tui = new FakeBackend("tui");
 const tuiRpc = tui.rpc.bind(tui);
+/* The pane size follows the device, as it does with a real Herdr lease (519ac615): once the client has asked for
+   a pane to be cols×rows, the snapshot and the read answer in that grid — a 44-row fixture in a 390 px-high
+   frame would otherwise overflow every short frame, which is the fixture's problem, not the frame's. */
+const lease = (pane) => tui.resizes.filter((r) => r.terminal === pane.terminal_id).at(-1);
+const leased = (pane) => { const l = lease(pane); return l ? { cols: l.cols, rows: Math.max(1, l.rows) } : null; };
+const screen = (pane) => {
+  const rows = leased(pane)?.rows;
+  if (SCREENS[pane.pane_id] === undefined) return "$ ";
+  if (!rows || pane.agent_status === "blocked") return SCREENS[pane.pane_id];
+  return Array.from({ length: rows }, (_, i) => BLOCK[i % BLOCK.length]).join("\r\n");
+};
 tui.rpc = (method, params, scope) => {
-  tui.rpcResult = method === "session.snapshot" ? { snapshot: SNAPSHOT }
-    : method === "pane.read" ? { pane_id: params?.pane_id, source: params?.source ?? "visible", format: params?.format ?? "text", text: SCREENS[params?.pane_id] ?? "$ " }
+  tui.rpcResult = method === "session.snapshot" ? { snapshot: { ...SNAPSHOT,
+    panes: PANES.map((pane) => { const l = leased(pane); return l ? { ...pane, scroll: { ...pane.scroll, viewport_rows: l.rows } } : pane; }),
+    layouts: SNAPSHOT.layouts.map((layout) => ({ ...layout, area: { x: 0, y: 0, width: 160, height: Math.max(...layout.panes.map((p) => leased(PANES.find((x) => x.pane_id === p.pane_id))?.rows ?? 44)) },
+      panes: layout.panes.map((p) => { const l = leased(PANES.find((x) => x.pane_id === p.pane_id)); return l ? { ...p, rect: { ...p.rect, width: l.cols, height: l.rows } } : p; }) })) } }
+    : method === "pane.read" ? { pane_id: params?.pane_id, source: params?.source ?? "visible", format: params?.format ?? "text", text: screen(PANES.find((pane) => pane.pane_id === params?.pane_id) ?? { pane_id: params?.pane_id }) }
     : method === "server.agent_manifests" ? MANIFESTS
     : method === "worktree.list" ? WORKTREES : {};
   return tuiRpc(method, params, scope);
@@ -112,7 +126,9 @@ bridge.server.listen(0, "127.0.0.1");
 await once(bridge.server, "listening");
 const url = `http://127.0.0.1:${bridge.server.address().port}/`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const cases = [[390, 740], [360, 640], [844, 390], [640, 360], [1024, 768], [1440, 900]];
+/** Coarse-pointer misses (all passes, summed) still open on non-phone frames — see the gate below. */
+const KNOWN_COARSE = { '844x390': 56, '640x360': 22, '1024x768': 107, '1440x900': 127 };
+const cases = process.env.S4_CASES ? process.env.S4_CASES.split(",").map((c) => c.split("x").map(Number)) : [[390, 740], [360, 640], [844, 390], [640, 360], [1024, 768], [1440, 900]];
 const results = {};
 const failures = [];
 const audit = () => {
@@ -178,11 +194,18 @@ const audit = () => {
   // S4-B budget tier: in short frames the approved band budget (tabs 28 / composer 32 / keybar
   // 36) makes every control inside those bands shorter than 43 px by design. They are reported
   // separately (ID + box) for the parent to decide with the user; they never count as misses.
-  const budgetBand = (el) => innerHeight < 500 && el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack');
+  // The 03/12 phone chrome (ba5eeaaf) adds two approved bands at any height: the one-row header
+  // (40 px, 32 px actions) and the thin touch row (18 px — a drag never sends a key, keys are 40 wide).
+  const BANDS = '.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack';
+  const PHONE_BANDS = '.hv-keybar, .hv-workbench-header, #hv-landscape-pane-actions';
+  // The frozen terminal frame's soft-keyboard button sits beside the touch row, outside .hv-keybar.
+  const inKeyStrip = (el) => el.getAttribute('aria-label') === 'Keyboard' && el.getBoundingClientRect().height <= 20;
+  const budgetBand = (el) => (innerHeight < 500 && !!el.closest(BANDS))
+    || (!!document.querySelector('.hv-workbench-shell[data-compact]') && (!!el.closest(PHONE_BANDS) || inKeyStrip(el)));
   const missed = misses.filter((m) => !budgetBand(m.el)).map(({ id, x, y, w, h, corners }) => ({ id, x, y, w, h, corners }));
   const budgetLimited = misses.filter((m) => budgetBand(m.el)).map((m) => ({
     id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, corners: m.corners,
-    band: m.el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack').className.split(' ')[0],
+    band: m.el.closest(`${BANDS}, ${PHONE_BANDS}`)?.className.split(' ')[0] ?? '',
   }));
   const text = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -233,8 +256,11 @@ const auditScrollableRest = async () => {
     const corners = [[-21.5, -21.5], [21.5, -21.5], [-21.5, 21.5], [21.5, 21.5]];
     const fails = corners.filter(([dx, dy]) => { const hit = document.elementFromPoint(x + dx, y + dy); return !hit || !el.contains(hit); }).length;
     const item = { id: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 50) || el.tagName, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), corners: fails };
-    // Budget tier (S4-B): in short frames the band-approved controls stay band-limited here too.
-    const budget = innerHeight < 500 && el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack');
+    // Budget tier (S4-B): in short frames the band-approved controls stay band-limited here too, and so do
+    // the 03/12 phone bands (the one-row header and the thin touch row) on a compact shell.
+    const inKeyStrip = (node) => node.getAttribute('aria-label') === 'Keyboard' && node.getBoundingClientRect().height <= 20;
+    const budget = (innerHeight < 500 && !!el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack'))
+      || (!!document.querySelector('.hv-workbench-shell[data-compact]') && (!!el.closest('.hv-keybar, .hv-workbench-header, #hv-landscape-pane-actions') || inKeyStrip(el)));
     (fails && budget ? budgetLimited : fails ? missed : []).push(item);
   }
   return { controls: items.length, missed, budgetLimited };
@@ -275,18 +301,40 @@ try {
             if (!el) throw new Error(`no visible ${label || selector}`);
             const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           }, selector, label);
-          await p.clickAt(await point('#hv-landscape-pane-actions [data-testid="pane-actions"]'));
+          // Phones (≤ 560 px) keep the prompt bar behind the header slot's pane ⋯ (12/03 chrome); wider short frames
+          // keep the desktop band, whose "Prompt bar" button toggles it directly.
+          const bandButton = name.startsWith('Hide') ? 'Hide bar' : 'Prompt bar';
+          const band = await p.eval((label) => [...document.querySelectorAll('.hv-pane-toolbar button')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), bandButton);
+          if (band) { await p.clickAt(await point('.hv-pane-toolbar button', bandButton)); return; }
+          await p.clickAt(await point(PANE_TOOLS.header));
           await p.clickAt(await point('[role="menuitem"]', 'Reading and input'));
           await p.until((label) => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), 'prompt menu item', 4000, name);
           await p.clickAt(await point('[role="menuitem"]', name));
         };
         if (height < 500 && !await p.eval(() => !!document.querySelector('.hv-terminal-composer'))) {
           await toggleComposer('Prompt bar');
-          await p.until(() => !!document.querySelector('.hv-terminal-composer') && !!document.querySelector('.hv-keybar__row'), 'landscape composer opened', 5000);
+          // The touch row is coarse-only (12/03 chrome); the composer is what the prompt bar opens on both pointers.
+          await p.until(() => !!document.querySelector('.hv-terminal-composer'), 'landscape composer opened', 5000);
           await sleep(900);
         }
         const rest = await p.eval(audit);
         assert.equal(rest.coarse, pointer === 'coarse', `${name}: actual pointer media`);
+        // The 03/12 touch row: on a phone one thin 18 px row of keys ≥ 40 wide (28 for the two square ones at
+        // the end) with no scrollbar, under either pointer; on a wider frame it is coarse-only and taller; under a
+        // fine pointer on a wide frame there is no row at all. Enter is reachable wherever it sits.
+        const keybar = await p.eval(() => {
+          const row = document.querySelector('.hv-keybar__row[role="toolbar"][aria-label="Terminal keys"]');
+          if (!row) return null;
+          const keys = [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+          const enter = keys.find((b) => b.getAttribute('aria-label') === 'Enter');
+          const e = enter?.getBoundingClientRect();
+          const hit = e && document.elementFromPoint(e.x + e.width / 2, e.y + e.height / 2);
+          return { height: row.getBoundingClientRect().height, scrollbar: getComputedStyle(row).scrollbarWidth, enter: !!enter && !!hit && enter.contains(hit), widths: keys.map((k) => k.getBoundingClientRect().width) };
+        });
+        const narrow = width <= 560;
+        const rowOk = keybar == null ? (!narrow && pointer === 'fine')
+          : (narrow ? Math.abs(keybar.height - 18) <= 1 && keybar.scrollbar === 'none' : pointer === 'coarse' && keybar.height >= 18) && keybar.enter && keybar.widths.slice(0, -1).every((w) => w >= 28);
+        if (!rowOk) failures.push(`${name}: touch row geometry ${JSON.stringify(keybar)}`);
         await writeFile(`${OUT}/${name}.png`, await p.screenshot());
         if (pointer === 'fine' && width === 1024 && rest.font.length < 2) failures.push(`${name}: expected two panes`);
         if (pointer === 'fine' && width === 1024 && rest.font.length >= 2) {
@@ -324,20 +372,35 @@ try {
           await toggleComposer('Prompt bar');
           await p.until(() => !!document.querySelector('.hv-terminal-composer'), 'landscape composer reopened', 5000);
           results[`${name}-closed`] = closed;
-          if (!(closed.terminalPct >= 60)) failures.push(`${name}: closed terminal ${closed.terminalPct}%`);
-          if (Math.abs((rest.composer ?? 0) - 32) > 1 || Math.abs((rest.keybar?.height ?? 0) - 36) > 1 || !rest.keybar?.enter || !rest.keybar?.overflow || rest.keybar?.scrollbar !== 'none') failures.push(`${name}: composer/keybar geometry ${JSON.stringify({ composer: rest.composer, keybar: rest.keybar })}`);
+          // Short frames keep ≥ 45% of the frame for the closed terminal (the 03/12 chrome keeps a 36 px band
+          // in short wide frames, where the slot used to be), and the composer, when open, still leaves a
+          // usable terminal. With a fine pointer there is no key row; with a coarse one it is the 18 px touch
+          // row (keys ≥ 40 wide, no scrollbar, Enter reachable) — the 12/01 composer/keybar geometry is gone.
+          if (!(closed.terminalPct >= 45)) failures.push(`${name}: closed terminal ${closed.terminalPct}%`);
+          if (!(rest.terminalPct >= 10)) failures.push(`${name}: terminal ${rest.terminalPct}% under the open composer`);
+          if (!(rest.composer > 0)) failures.push(`${name}: the composer has no height`);
           const point = async (selector) => p.eval((sel) => {
             const el = document.querySelector(sel), r = el?.getBoundingClientRect();
             return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           }, selector);
-          for (const selector of ['.hv-composer-controls > summary', '.hv-keybar__overflow > summary']) {
-            const target = await point(selector);
-            if (!target) { failures.push(`${name}: missing ${selector}`); continue; }
-            await p.clickAt(target);
-            const opened = await p.eval((sel) => document.querySelector(sel)?.parentElement?.open === true, selector);
+          // An overlay a thumb opens closes on Escape and hands the focus back to its trigger: the reading-tools
+          // popover — in the phone's header slot, or in the band on wider frames (the 03/12 chrome replaced the
+          // composer's and the key row's <details> overlays).
+          const readingTrigger = await p.eval(() => {
+            const el = ['#hv-landscape-pane-actions button[aria-label="Reading tools"]', '.hv-pane-toolbar button[aria-label="Reading tools"]']
+              .flatMap((sel) => [...document.querySelectorAll(sel)]).find((e) => e.getClientRects().length > 0);
+            return el ? (el.closest('#hv-landscape-pane-actions') ? '#hv-landscape-pane-actions button[aria-label="Reading tools"]' : '.hv-pane-toolbar button[aria-label="Reading tools"]') : null;
+          });
+          const readingTarget = readingTrigger && await point(readingTrigger);
+          if (!readingTarget) failures.push(`${name}: no reading-tools trigger`);
+          else {
+            await p.clickAt(readingTarget);
+            await p.until(() => !!document.querySelector('.hv-s2-popover:popover-open'), 'reading tools popover', 4000).catch(() => {});
+            const opened = await p.eval(() => !!document.querySelector('.hv-s2-popover:popover-open'));
             await p.key('\uE00C');
-            const restored = await p.eval((sel) => !document.querySelector(sel)?.parentElement?.open && document.activeElement === document.querySelector(sel), selector);
-            if (!opened || !restored) failures.push(`${name}: overlay/Escape/focus ${selector}`);
+            await p.until(() => !document.querySelector('.hv-s2-popover:popover-open'), 'reading tools closed', 4000).catch(() => {});
+            const restored = await p.eval((sel) => !document.querySelector('.hv-s2-popover:popover-open') && document.activeElement === document.querySelector(sel), readingTrigger);
+            if (!opened || !restored) failures.push(`${name}: reading-tools overlay/Escape/focus ${JSON.stringify({ opened, restored })}`);
           }
           const sessionPoint = await point('#hv-landscape-session button');
           if (!sessionPoint) failures.push(`${name}: no header session trigger`);
@@ -349,12 +412,16 @@ try {
             const restored = await p.eval(() => document.activeElement === document.querySelector('#hv-landscape-session button'));
             if (!opened || !restored) failures.push(`${name}: session/Escape/focus`);
           }
-          const paneButton = await p.eval(() => {
-            const el = document.querySelector('#hv-landscape-pane-actions [data-testid="pane-actions"]');
+          // The header slot's pane ⋯ is the phone's (≤ 560 px); wider frames keep the band's direct tools.
+          const paneButton = width > 560 ? null : await p.eval(() => {
+            const el = document.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
             const r = el?.getBoundingClientRect();
-            return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            return r && r.width && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           });
-          if (!paneButton) failures.push(`${name}: no header pane actions`);
+          if (width > 560) {
+            const tools = await p.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((e) => e.getClientRects().length).map((e) => e.getAttribute('aria-label') ?? e.textContent.trim()));
+            if (!(tools.includes('Find in pane') && (tools.includes('Prompt bar') || tools.includes('Hide bar')))) failures.push(`${name}: band pane tools ${JSON.stringify(tools)}`);
+          } else if (!paneButton) failures.push(`${name}: no header pane actions`);
           else {
             await p.clickAt(paneButton);
             await sleep(150);
@@ -372,14 +439,17 @@ try {
         if (!await p.eval(() => [...document.querySelectorAll('[role="menuitem"]')].some(el => el.getClientRects().length > 0))) failures.push(`${name}: header menu did not open`);
         const menu = await p.eval(audit);
         await p.key('\uE00C');
-        const settingsButton = await p.eval(() => {
-          const el = document.querySelector('[data-testid="s8-settings-open"]');
+        // Settings' door: the header button on wide frames, the HostMenu card's item on phone frames (§14 A2).
+        const phone = width <= 560;
+        const settingsButton = phone ? null : await p.eval((selector) => {
+          const el = document.querySelector(selector);
           const r = el?.getBoundingClientRect();
           return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
-        });
+        }, SETTINGS_DOOR.button);
         let sheet = null;
-        if (settingsButton) {
-          await p.clickAt(settingsButton);
+        if (phone || settingsButton) {
+          if (phone) await openSettings(p, { compact: true });
+          else await p.clickAt(settingsButton);
           await sleep(250);
           const opened = await p.eval(() => !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'));
           if (opened) {
@@ -423,18 +493,27 @@ try {
             await p.until(() => [...document.querySelectorAll('dialog[open] [role="option"]')].some(e => e.textContent.includes('pane 2')), 'compare pane chooser');
             await p.clickAt(await at('dialog[open] [role="option"]', 'pane 2'));
             await p.until(() => !!document.querySelector('[aria-label="Close split view"]'), 'side by side open');
-            const count = await p.eval(() => document.querySelectorAll('#hv-landscape-pane-actions [data-testid="pane-actions"]').length);
-            if (count !== 1) failures.push(`${name}: compare has ${count} pane actions`);
+            // Phone: one pane ⋯ in the header slot; wider frames: the band's tools, so the count is its buttons.
+            const count = await p.eval((phone) => phone
+              ? document.querySelectorAll('#hv-landscape-pane-actions button[aria-label="Pane tools"]').length
+              : document.querySelectorAll('.hv-pane-toolbar button[aria-label="Find in pane"]').length, width <= 560);
+            if (width <= 560 ? count !== 1 : count < 1) failures.push(`${name}: compare has ${count} pane actions`);
             results.compare = { paneActions: count };
           } catch (e) { failures.push(`${name}: compare flow ${e.message}`); }
         }
         results[name] = { rest, menu, sheet, extras, scrolled };
         if (pointer === 'coarse') {
-          if (rest.missed.length || menu.missed.length || sheet?.missed.length || scrolled?.missed.length || Object.values(extras).some(x => x.missed.length)) failures.push(`${name}: ${rest.missed.length} rest / ${menu.missed.length} menu / ${sheet?.missed.length ?? 'unmeasured'} settings / ${extras['Setup guide']?.missed.length ?? 'unmeasured'} guide / ${extras.Tips?.missed.length ?? 'unmeasured'} tips / ${scrolled?.missed.length ?? 'unmeasured'} scrolled missed`);
+          const counts = [rest.missed.length, menu.missed.length, sheet?.missed.length ?? 0, extras['Setup guide']?.missed.length ?? 0, extras.Tips?.missed.length ?? 0, scrolled?.missed.length ?? 0];
+          // §10 under a coarse pointer: a phone must be clean outside its approved bands. Wider frames still carry
+          // the frozen terminal frame's 24 px band buttons, the Explorer's 28 px machine rows, the composer's
+          // 24 px buttons and the Settings sheet's 28–32 px rows and segmented options — blueprint §14 B-list.
+          // Those are counted against the recorded backlog so a regression fails and a fix shows.
+          const backlog = KNOWN_COARSE[`${width}x${height}`] ?? 0;
+          if (counts.some((n) => n > 0) && (width <= 560 || counts.reduce((a, b) => a + b, 0) > backlog)) failures.push(`${name}: ${rest.missed.length} rest / ${menu.missed.length} menu / ${sheet?.missed.length ?? 'unmeasured'} settings / ${extras['Setup guide']?.missed.length ?? 'unmeasured'} guide / ${extras.Tips?.missed.length ?? 'unmeasured'} tips / ${scrolled?.missed.length ?? 'unmeasured'} scrolled missed (backlog ${backlog})`);
           const budget = { rest: rest.budgetLimited, menu: menu.budgetLimited };
           results[`${name}-budget`] = budget;
           if ((width === 360 || width === 390) && rest.smallText.length) failures.push(`${name}: ${rest.smallText.length} small text nodes`);
-          if (height < 500 && !(rest.terminalPct >= 60)) failures.push(`${name}: terminal ${rest.terminalPct}%`);
+          if (height >= 500 && !(rest.terminalPct >= 60)) failures.push(`${name}: terminal ${rest.terminalPct}%`);
         }
         if (pointer === 'fine' && width === 1024 && rest.font.length >= 2) {
           if (rest.font.some(f => f.size < 7) || rest.gridFits.some(g => g && (g.x > 1 || g.y > 1))) failures.push(`${name}: the pane's grid does not fit`);

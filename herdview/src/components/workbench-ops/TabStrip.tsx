@@ -120,6 +120,9 @@ export function TabStrip(): React.ReactNode {
   if (!terminal || terminal.backend !== "tui" || rows.length === 0) return null;
 
   const confirmClose = (tabId: string, label: string) => {
+    // The dialog hands the focus back to whoever held it when it opened. The menu row that picked
+    // Close is gone by then, so park it on the ⋯ first: Cancel/Esc returns there, not to the page.
+    menuTrigger.current?.focus({ preventScroll: true });
     if (close !== "ok") {
       setError(typeof close === "object" ? close.reason : "Closing is unavailable.");
       return;

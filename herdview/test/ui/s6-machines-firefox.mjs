@@ -485,6 +485,9 @@ try {
     const tops = list.map((row) => Math.round(row.getBoundingClientRect().top));
     const pitch = tops.slice(1).map((top, index) => top - tops[index]);
     const actions = [...root.querySelectorAll(".hv-s6-rows .hv-row__action")].map((el) => Math.round(el.getBoundingClientRect().width));
+    // Blueprint §14 A4: on a touch frame a roster row's actions are on show without a hover, each a touch target.
+    const actionsBox = [...root.querySelectorAll(".hv-s6-rows .hv-row__actions")].filter((el) => el.getClientRects().length > 0)
+      .map((el) => ({ opacity: getComputedStyle(el).opacity, pointer: getComputedStyle(el).pointerEvents, buttons: [...el.querySelectorAll(".hv-row__action")].map((b) => Math.round(b.getBoundingClientRect().height)) }));
     return {
       visibleTr: tableRows.filter((tr) => tr.getClientRects().length > 0).length,
       tr: tableRows.length,
@@ -492,12 +495,19 @@ try {
       heights,
       pitch,
       actions,
+      actionsBox,
       states: list.map((row) => ({ glyph: !!row.querySelector(".hv-row__glyph"), meta: row.querySelector(".hv-row__meta")?.textContent ?? "" })),
     };
   }, machines);
   assert.equal(phoneRows.visibleTr, 0, "no table row is visible on a phone (CSS-hidden, not re-rendered)");
   assert.equal(phoneRows.tr, phoneRows.rowCount + phoneRows.visibleTr, "the same roster data is rendered once");
   assert.equal(phoneRows.rowCount, (await rows(phone)).length, "the phone draws one Row per roster row");
+  assert.ok(phoneRows.actionsBox.length > 0, "phone: the roster rows carry actions");
+  for (const box of phoneRows.actionsBox) {
+    assert.equal(box.opacity, "1", `phone (touch): a row's actions show without a hover, got ${JSON.stringify(box)}`);
+    assert.equal(box.pointer, "auto", `phone (touch): a row's actions take taps, got ${JSON.stringify(box)}`);
+    assert.ok(box.buttons.every((h) => h >= 40), `phone (touch): each row action is a touch-sized target, got ${JSON.stringify(box)}`);
+  }
   assert.ok(phoneRows.heights.length > 0 && phoneRows.heights.every((h) => h === 40),
     `phone rows sit on the 40 px line: ${JSON.stringify(phoneRows.heights)}`);
   assert.ok(phoneRows.pitch.length > 0 && phoneRows.pitch.every((value) => value >= 44),

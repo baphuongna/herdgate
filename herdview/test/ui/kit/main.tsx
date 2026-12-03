@@ -27,7 +27,7 @@ import "../../../src/styles.css";
 import "../../../src/styles/kit.css";
 import { applyLang, setLang, useT } from "../../../src/lib/i18n.ts";
 import {
-  Composer, ContextMenu, DecisionCard, Dialog, Empty, ErrorState, Loading, Menu, Peek, Row, RowAction,
+  Composer, ContextMenu, DecisionCard, Dialog, Empty, ErrorState, FilterMenu, Loading, Menu, Peek, Row, RowAction,
   SectionHeader, Segmented, Sheet, Spinner, StatusPill, Toaster, useToast,
 } from "../../../src/components/kit/index.ts";
 
@@ -43,6 +43,7 @@ function KitPage() {
   const [slash, setSlash] = useState({ count: 0, text: "" });
   const [sent, setSent] = useState(0);
   const [sending, setSending] = useState(false);
+  const [filter, setFilter] = useState<Record<string, string[]>>({ state: [] });
 
   const send = () => {
     if (sending) return;
@@ -194,8 +195,16 @@ function KitPage() {
       </div>
       <Toaster testId="kit-toaster" />
 
+      {/* 18 — FilterMenu: a trigger in the row, the card in the top layer */}
+      <div role="toolbar" aria-label="Filter" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <FilterMenu title="Filter panes" groups={[{ id: "state", label: "State", options: [{ id: "waiting", label: "Waiting for you" }, { id: "running", label: "Running" }, { id: "done", label: "Done" }] }]}
+          value={filter} onChange={setFilter} testId="kit-filter" />
+        <input aria-label="Name" placeholder="Search name" style={{ flex: "1 1 12rem", minWidth: 0 }} />
+      </div>
+
       {/* 12 — Feedback */}
       <Empty message="No panes match the filter." action={<button type="button" data-testid="kit-empty-action">New space</button>} testId="kit-empty" />
+      <Empty art="quiet" message="No agent is running." text="Start one from the Workbench; it shows up here on its own." testId="kit-empty-art" />
       <ErrorState
         testId="kit-error"
         what="The bridge is offline."

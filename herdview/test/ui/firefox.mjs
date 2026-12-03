@@ -219,3 +219,38 @@ export async function firefox({ pointer, preset } = {}) {
     throw error;
   }
 }
+
+/**
+ * Settings as the frame opens it (blueprint §14 A2): `phone-compact.css` hides the header's settings
+ * button at ≤560 px, and the HostMenu's Settings item is the door there; wide frames keep the button.
+ * Every selector exists in src/: `BackLayers.tsx` (s8-settings-open), `kit/HostMenu.tsx` (the trigger,
+ * its card's items), `App.tsx` (the `nav.settings` item). `until` sees the item before it is clicked,
+ * so a card that never opened fails here, not in the caller's next step.
+ */
+export const SETTINGS_DOOR = {
+  button: '[data-testid="s8-settings-open"]',
+  hostTrigger: '[data-testid="hv-host-menu"] .hv-host-menu__trigger',
+  item: { en: "Settings", vi: "Cài đặt" },
+};
+export async function openSettings(p, { compact, lang = "en" } = {}) {
+  if (!compact) { await p.click(SETTINGS_DOOR.button); return; }
+  const label = SETTINGS_DOOR.item[lang] ?? SETTINGS_DOOR.item.en;
+  await p.click(SETTINGS_DOOR.hostTrigger);
+  await p.until((text) => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.getClientRects().length && el.innerText?.trim() === text), "HostMenu Settings item", 4000, label);
+  await p.textClick(label, '[role="menuitem"]');
+}
+
+/**
+ * The pane's own ⋯ tools trigger (PaneToolbar, part of the frozen terminal frame). The frame carries
+ * no testid for it — the 2026-12-01 revert dropped `pane-actions` — so its accessible name is the
+ * stable hook. In short frames the toolbar is portalled into `#hv-landscape-pane-actions`.
+ */
+export const PANE_TOOLS = {
+  toolbar: '.hv-pane-toolbar button[aria-label="Pane tools"]',
+  header: '#hv-landscape-pane-actions button[aria-label="Pane tools"]',
+};
+
+/** Type text into whatever holds the focus, one key at a time (the palette's search, a rename field). */
+export async function typeText(p, text) {
+  for (const ch of text) await p.key(ch === " " ? "\uE00D" : ch);
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Settings as SettingsIcon, Terminal as PaneIcon } from "lucide-react";
 import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
+import { useDialogs } from "@/components/DialogHost";
 import { backendOnline } from "@/components/workbench/availability";
 import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
@@ -14,7 +15,7 @@ import {
 import { applyPrefix } from "@/lib/client/picker-search.ts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
-import { SECTION_META, settingsLink } from "@/lib/client/back-layers";
+import { SECTION_META, settingsLink, type SettingsSection } from "@/lib/client/back-layers";
 
 export type AppView = "workspaces" | "agents" | "machines" | "catalog";
 export type PaletteMode = "commands" | "panes";
@@ -32,10 +33,13 @@ type Props = {
   onClose: () => void;
   onOpenPane: (key: string) => void;
   onSwitchView: (view: AppView) => void;
-  onOpenConnection?: () => void;
+  /** Offer "Host connection…"; the operator build has no such action (its door is the Machines view). */
+  showConnection?: boolean;
   showCatalog?: boolean;
+  /** App computes the new terminal's default kind, then hands it to the dialog host. */
   onOpenNewTerminal: () => void;
-  onOpenDiagnostics: () => void;
+  /** Opens Settings through its route (one history entry, the layer's own); a deep link is the fallback. */
+  onOpenSettings?: (section: SettingsSection) => void;
   onToggleExplorer: () => void;
   /** E03: open a host; default is to connect from here with the saved device. */
   onOpenHost?: (gate: string, deviceId: string) => void;
@@ -63,7 +67,9 @@ function shortLabel(value: string | undefined, fallback = ""): string {
  * budget of §8.6) and become their own Views group, after Actions, once anything is typed.
  */
 export function CommandPalette(props: Props) {
-  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenConnection, showCatalog = true, onOpenNewTerminal, onOpenDiagnostics, onToggleExplorer, onOpenHost } = props;
+  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, showConnection = false, showCatalog = true, onOpenNewTerminal, onOpenSettings, onToggleExplorer, onOpenHost } = props;
+  // Blueprint §14 A1: the palette asks the one dialog host; the operator build turns "connection" into Machines.
+  const dialogs = useDialogs();
   const { t } = useT();
   const state = useSession();
   const { terminals, metaByKey, status, selected, splitKey, focusedKey, url } = state;
@@ -184,10 +190,10 @@ export function CommandPalette(props: Props) {
   const actions: PaletteItem[] = [
     ...(canCreate ? [{ id: "act:new", label: t("palette.new"), icon: <Plus size={16} />, run: onOpenNewTerminal, opensDialog: true }] : []),
     ...(status === "online" ? [{ id: "act:refresh", label: t("palette.refresh"), icon: <RefreshCw size={16} />, run: () => void session.refresh() }] : []),
-    { id: "act:diag", label: t("palette.diagnostics"), icon: <Activity size={16} />, run: onOpenDiagnostics, opensDialog: true },
+    { id: "act:diag", label: t("palette.diagnostics"), icon: <Activity size={16} />, run: () => dialogs.open({ kind: "diagnostics" }), opensDialog: true },
     { id: "ui:explorer", label: t(compact ? "palette.openExplorer" : "palette.toggleExplorer"), icon: <FolderTree size={16} />, run: onToggleExplorer, opensDialog: compact },
     ...(canSplit ? [{ id: "act:split", label: t("palette.sideBySide"), icon: <Columns2 size={16} />, run: () => setChoosingSplit(true) }] : []),
-    ...(onOpenConnection ? [{ id: "act:conn", label: t("palette.connection"), icon: <Plug size={16} />, run: onOpenConnection, opensDialog: true }] : []),
+    ...(showConnection ? [{ id: "act:conn", label: t("palette.connection"), icon: <Plug size={16} />, run: () => dialogs.open({ kind: "connection" }), opensDialog: true }] : []),
   ];
   const views: PaletteItem[] = [
     { id: "view:workspaces", label: t("palette.goToView", { view: t("view.workbench") }), icon: <PaneIcon size={16} />, keywords: t("view.workbench"), run: () => onSwitchView("workspaces") },
@@ -202,7 +208,7 @@ export function CommandPalette(props: Props) {
     label: t("palette.openSettings", { section: t(section.label) }),
     icon: <SettingsIcon size={16} />,
     keywords: [t(section.desc), ...section.keywords].join(" "),
-    run: () => { location.hash = settingsLink(section.id); },
+    run: () => { if (onOpenSettings) onOpenSettings(section.id); else location.hash = settingsLink(section.id); },
   }));
   const groups: PickerGroup[] = [
     { id: "waiting", label: t("palette.needsYou"), items: wantsPanes ? waiting : [] },

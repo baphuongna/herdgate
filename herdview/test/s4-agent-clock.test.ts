@@ -45,6 +45,19 @@ test("working time accrues only while a current snapshot says working, and only 
   assert.equal(clock.rows["hc:a"]?.workingMs, 21_999, "only the watched interval after the gap counts, not the gap");
 });
 
+test("confirmedState is the last state a current snapshot reported; a re-checking source leaves it (§14 A5)", () => {
+  let clock = advanceClock(emptyClock(), snapshot(1_000, [term("hc:a", "blocked"), term("tui:b", "working", "tui")], { hc: "current", tui: "revalidating" }), 1_000);
+  assert.equal(clock.rows["hc:a"]?.confirmedState, "blocked");
+  assert.equal(clock.rows["tui:b"]?.confirmedState, null, "a row first seen while its source re-checks is confirmed as nothing");
+  clock = advanceClock(clock, snapshot(2_000, [term("hc:a", "working"), term("tui:b", "idle", "tui")], { hc: "revalidating", tui: "current" }), 2_000);
+  assert.equal(clock.rows["hc:a"]?.state, "working", "the reported state moves");
+  assert.equal(clock.rows["hc:a"]?.current, false);
+  assert.equal(clock.rows["hc:a"]?.confirmedState, "blocked", "the confirmed state does not");
+  assert.equal(clock.rows["tui:b"]?.confirmedState, "idle", "a current snapshot confirms what it reports");
+  clock = advanceClock(clock, snapshot(3_000, [term("hc:a", "working"), term("tui:b", "idle", "tui")], { hc: "current", tui: "current" }), 3_000);
+  assert.equal(clock.rows["hc:a"]?.confirmedState, "working");
+});
+
 test("a turn is a confirmed working → at-rest edge, and nothing else", () => {
   assert.equal(isTurnEnd("working", "blocked"), true);
   assert.equal(isTurnEnd("working", "idle"), true);

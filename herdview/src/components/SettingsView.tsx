@@ -67,11 +67,9 @@ export interface SettingsViewProps {
   install?: InstallOffer;
   /** True when mounted inside the kit Dialog/Sheet, whose header already carries the title and ×. */
   inDialog?: boolean;
-  /** Opens the app's Diagnostics dialog. Optional: without it About mounts its own Diagnostics. */
-  onOpenDiagnostics?: () => void;
 }
 
-export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, install, inDialog = false, onOpenDiagnostics }: SettingsViewProps) {
+export function SettingsView({ open, onClose, section, onSection, onThrow, compact = false, install, inDialog = false }: SettingsViewProps) {
   const { t, lang } = useT();
   const [query, setQuery] = useState("");
   const narrow = useMediaQuery(NARROW_QUERY) || compact;
@@ -160,7 +158,7 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
             </div>
           </header>
           <div className="hv-set4-main__body" data-section-body={meta.id}>
-            <SectionBody id={meta.id} onThrow={onThrow} install={install} onOpenDiagnostics={onOpenDiagnostics} />
+            <SectionBody id={meta.id} onThrow={onThrow} install={install} />
           </div>
         </main>
       )}
@@ -168,8 +166,8 @@ export function SettingsView({ open, onClose, section, onSection, onThrow, compa
   );
 }
 
-function SectionBody({ id, onThrow, install, onOpenDiagnostics }: { id: SettingsSection } & Pick<SettingsViewProps, "onThrow" | "install" | "onOpenDiagnostics">) {
-  if (id === "about") return <AboutSection onThrow={onThrow} install={install} onOpenDiagnostics={onOpenDiagnostics} />;
+function SectionBody({ id, onThrow, install }: { id: SettingsSection } & Pick<SettingsViewProps, "onThrow" | "install">) {
+  if (id === "about") return <AboutSection onThrow={onThrow} install={install} />;
   const Body = SECTION_BODY[id];
   return <Body />;
 }

@@ -73,6 +73,8 @@ export interface RowClock {
   turns: number;
   /** The snapshot that set `state` was `current`: the row is confirmed, not merely remembered. */
   current: boolean;
+  /** The last state a `current` snapshot reported (blueprint §14 A5): what a re-checking row still is; null before the first confirmation. */
+  confirmedState: ClockState | null;
 }
 
 export interface Clock {
@@ -112,7 +114,7 @@ export function advanceClock(prev: Clock, snapshot: ClockSnapshot, now: number):
     const state = clockState(terminal.status?.state ?? null);
     const before = prev.rows[terminal.key];
     if (before === undefined) {
-      rows[terminal.key] = { state, since: now, workingMs: 0, turns: 0, current };
+      rows[terminal.key] = { state, since: now, workingMs: 0, turns: 0, current, confirmedState: current ? state : null };
       continue;
     }
     // The time since the last snapshot belongs to the state the row was in until now, and only when this
@@ -123,10 +125,10 @@ export function advanceClock(prev: Clock, snapshot: ClockSnapshot, now: number):
       // between two observations is one turn.
       const since = before.state === state ? before.since : now;
       const turns = before.turns + (current && isTurnEnd(before.state, state) ? 1 : 0);
-      rows[terminal.key] = { state, since, workingMs, turns, current };
+      rows[terminal.key] = { state, since, workingMs, turns, current, confirmedState: current ? state : before.confirmedState };
       continue;
     }
-    rows[terminal.key] = { ...before, workingMs, current };
+    rows[terminal.key] = { ...before, workingMs, current, confirmedState: state };
   }
   // A row the snapshot no longer lists is not carried forward as if it were still there.
   return { at: now, rows };

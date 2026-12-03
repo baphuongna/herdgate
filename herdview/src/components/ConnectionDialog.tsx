@@ -28,6 +28,9 @@ export function defaultUrl(): string {
 }
 
 type Preset = "bridge" | "gate";
+/** The tab the last connection was made from. The dialog is mounted per open (DialogHost), so this
+ *  is where "Host connection…" learns to reopen on the tab of the live connection. */
+let lastPreset: Preset | null = null;
 
 /** Every state of this dialog is a Sheet on a ≤ 560 px frame (blueprint §5.4, §7.3). */
 function useSheetFrame(): boolean {
@@ -54,7 +57,9 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const { t } = useT();
   const [preset, setPreset] = useState<Preset>("bridge");
   const [bridge, setBridge] = useState(() => activeUrl ?? defaultUrl());
-  const [gate, setGate] = useState("");
+  // Reopened on the Gate tab of a live cloud session, the field starts as that Gate, so the saved
+  // devices of the connection in use (and their Forget) are listed without typing it again.
+  const [gate, setGate] = useState(() => (lastPreset === "gate" && activeUrl) || "");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pairState, setPairState] = useState<PairState | null>(null);
@@ -98,8 +103,11 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     }
     // The pairing entries — the "Pair a device" menu item while no host is connected, and the
     // Machines view's own button — open the Gate preset so the stepper is the first thing shown.
-    // The preset is chosen once per open, not on every status change while the dialog is up.
-    if (pairFirst || status === "idle") setPreset("gate");
+    // The preset is chosen once per open, not on every status change while the dialog is up: the
+    // pairing entries and an idle session start on the Gate; otherwise the tab this browser last
+    // connected from (a paired host's "Host connection…" lands on its Gate tab, where Forget lives).
+    if (pairFirst || status === "idle") { lastPreset = "gate"; setPreset("gate"); }
+    else if (lastPreset) setPreset(lastPreset);
   }, [open]);
   useEffect(() => {
     if (status === "idle" || (activeDevice.current && activeUrl !== activeDevice.current.gate)) {
@@ -156,6 +164,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const pickPreset = (next: Preset) => {
     cancelPair();
     if (bridgeInput.current) bridgeInput.current.value = "";
+    lastPreset = next;
     setPreset(next);
     setCodeTouched(false);
     setError(null);
@@ -173,6 +182,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     const store = browserCredentialStorage();
     if (activeDevice.current !== device) activeDevice.current?.discard();
     activeDevice.current = device;
+    lastPreset = "gate";
     session.connect(device.gate, null, cloudOpener(device, {
       onInvalidated: () => {
         const removed = device.forget(store);
@@ -261,6 +271,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
       if (url.pathname === "/v1/device/ws") return setError("Use Cloud Gate to connect to the Gate device endpoint.");
     } catch { return setError("Enter a valid ws:// or wss:// bridge endpoint without URL credentials."); }
     disconnect();
+    lastPreset = "bridge";
     session.connect(target, token);
     changeOpen(false);
   };

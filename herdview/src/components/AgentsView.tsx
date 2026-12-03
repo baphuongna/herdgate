@@ -10,7 +10,7 @@ import {
 } from "@/lib/client/alerts";
 import { isUnread } from "@/lib/client/seen";
 import {
-  applyFilter, boardStateOf, decodeFilter, encodeFilter, filterGroups, historyOf, isFilterActive, sortRows, toBoardItem,
+  applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, encodeFilter, filterGroups, historyOf, isFilterActive, sortRows, toBoardItem,
   type AgentRowInput, type AgentsFilter,
 } from "@/lib/client/agents-board";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -83,6 +83,7 @@ function dismissalKey(terminal: Terminal): string {
 /** Flattens one terminal for the pure board helpers: machine from its roster group, space from meta. */
 function rowInput(terminal: Terminal, meta: TerminalMeta | undefined, groupOf: ReadonlyMap<string, Roster["groups"][number]>, clock: Clock, rechecking: boolean): AgentRowInput {
   const group = groupOf.get(terminal.key);
+  const row = clock.rows[terminal.key];
   return {
     key: terminal.key,
     title: displayTitle(terminal, meta),
@@ -91,8 +92,10 @@ function rowInput(terminal: Terminal, meta: TerminalMeta | undefined, groupOf: R
     machineId: group?.key ?? terminal.backend,
     machineLabel: group?.label ?? terminal.machine ?? terminal.backend,
     space: meta?.workspaceLabel ?? terminal.workspaceId ?? "",
-    since: clock.rows[terminal.key]?.since,
+    since: row?.since,
     rechecking,
+    // §14 A5: a re-checking row keeps the lane of what a current snapshot last confirmed for it.
+    knownState: row?.confirmedState ?? null,
   };
 }
 
@@ -233,6 +236,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   const filterMenuGroups = filterGroups(allRows, {
     groups: { state: t("agents4.filter.state"), machine: t("agents4.filter.machine"), space: t("agents4.filter.space") },
     lanes: { needs: t("agents.tab.needsYou"), running: t("agents.tab.running"), done: t("agents.tab.done") },
+    rechecking: t("agents4.filter.rechecking"),
   });
   const filtering = isFilterActive(filter) || query.trim() !== "";
   const clearFilters = (): void => { setFilter({}); setQuery(""); };
@@ -389,7 +393,11 @@ function buildDetail(terminal: Terminal, row: AgentRowInput, context: {
     machine: row.machineLabel,
     space: row.space,
     stateWord: word,
-    stateTone: boardState === "waiting" ? "waiting" : boardState === "working" ? "running" : "idle",
+    // A re-checking row reads as what it last was confirmed to be (nothing confirmed yet: running).
+    stateTone: (() => {
+      const shown = boardState === "rechecking" ? (row.knownState == null ? "working" : boardStateOfConfirmed(row.knownState)) : boardState;
+      return shown === "waiting" ? "waiting" : shown === "working" ? "running" : "idle";
+    })(),
     held: row.since === undefined ? null : formatSince(now - row.since),
     waiting: boardState === "waiting",
     rechecking: row.rechecking === true,

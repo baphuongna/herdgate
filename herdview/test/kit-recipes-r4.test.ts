@@ -70,6 +70,58 @@ describe("pure helpers", () => {
     assert.equal(idle.status, "done");
     assert.equal(idle.startedAt, undefined, "a finished task has no running clock");
   });
+
+  test("a re-checking item takes the status of its last confirmed state, or runs when nothing was confirmed (§14 A5)", () => {
+    assert.equal(kit.recheckingStatus("blocked"), "waiting");
+    assert.equal(kit.recheckingStatus("working"), "running");
+    assert.equal(kit.recheckingStatus("done"), "done");
+    assert.equal(kit.recheckingStatus(null), "running");
+    assert.equal(kit.toAgentTask({ id: "r1", title: "r1", state: "rechecking", knownState: "blocked", since: 50 }).status, "waiting");
+    const fresh = kit.toAgentTask({ id: "r2", title: "r2", state: "rechecking", knownState: null, since: 50 });
+    assert.equal(fresh.status, "running");
+    assert.equal(fresh.startedAt, 50, "an unconfirmed wait is still live on the clock");
+    assert.equal(kit.toAgentTask({ id: "r3", title: "r3", state: "rechecking", knownState: "done" }).status, "done");
+  });
+});
+
+describe("AgentBoard words (blueprint §14 A3)", () => {
+  test("boardWords names every vendor label the board replaces, in the screen's language", async () => {
+    const { translate } = await vite.ssrLoadModule("/src/lib/i18n.ts");
+    const words = (lang: "en" | "vi") => kit.boardWords((key: string, vars?: Record<string, string | number>) => translate(lang, key, vars));
+    const en = words("en"), vi = words("vi");
+    assert.deepEqual(Object.keys(en), [
+      "--hv-aic-lane-waiting", "--hv-aic-lane-working", "--hv-aic-lane-idle", "--hv-aic-lane-empty",
+      "--hv-aic-word-waiting", "--hv-aic-word-working", "--hv-aic-word-idle", "--hv-aic-word-idle-in", "--hv-aic-word-error",
+      "--hv-aic-view-board", "--hv-aic-view-list",
+    ]);
+    // Every value is a CSS string token — `content: var(--…)` takes nothing else — that parses back
+    // to the plain word.
+    const plain = (value: string) => { assert.match(value, /^".*"$/s, `${value} is a quoted CSS string`); return JSON.parse(value) as string; };
+    for (const words of [en, vi]) for (const [key, value] of Object.entries(words) as [string, string][]) assert.equal(typeof plain(value), "string", `${key} parses back`);
+    // The vendor's own words, so the swap is a swap and not a rewrite …
+    assert.equal(plain(en["--hv-aic-lane-waiting"]), "Needs you");
+    assert.equal(plain(en["--hv-aic-lane-working"]), "Running");
+    assert.equal(plain(en["--hv-aic-lane-idle"]), "Done");
+    assert.equal(plain(en["--hv-aic-lane-empty"]), "Nothing here");
+    assert.equal(plain(en["--hv-aic-word-waiting"]), "Waiting for you");
+    assert.equal(plain(en["--hv-aic-word-idle-in"]), "Done in");
+    // … and Vietnamese reads Vietnamese on every one of them.
+    for (const key of Object.keys(en)) assert.ok(vi[key as keyof typeof vi] && vi[key as keyof typeof vi] !== en[key as keyof typeof en], `${key} reads Vietnamese, got ${vi[key as keyof typeof vi]}`);
+    assert.equal(plain(vi["--hv-aic-lane-waiting"]), "Cần bạn");
+    assert.equal(plain(vi["--hv-aic-word-idle-in"]), "Xong sau");
+  });
+
+  test("the board's root carries the words as inline custom properties, and the vendor markup underneath is untouched", () => {
+    const html = render(createElement(kit.AgentBoard, { title: "Agents", items: [], onOpen: () => {} }));
+    const root = /<div class="hv-agent-board"[^>]*>/.exec(html)?.[0] ?? "";
+    assert.match(root, /data-answers="none"/);
+    assert.match(root, /style="--hv-aic-lane-waiting:/);
+    assert.match(html, /--hv-aic-view-list:/);
+    // The vendor still renders its English (kit.css swaps it out visually); nothing in vendor/ is edited for this.
+    assert.match(html, /<section class="ui-aic__lane" aria-label="Needs you">/);
+    assert.match(html, /<span class="ui-aic__lane-name">Needs you<\/span>/);
+    assert.match(html, /<li class="ui-aic__empty">Nothing here<\/li>/);
+  });
 });
 
 describe("recipes render their contract", () => {

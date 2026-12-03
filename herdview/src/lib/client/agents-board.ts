@@ -5,8 +5,10 @@
  * test/agents-board.test.ts.
  */
 
-/** The board's own four states (the kit `AgentBoardState`, repeated so this file stays pure). */
-export type BoardState = "waiting" | "working" | "idle" | "error";
+/** The board's own states (the kit `AgentBoardState`, repeated so this file stays pure). `rechecking`
+ *  is a wait a re-checking source reports that no current snapshot confirmed yet (blueprint §14 A5):
+ *  the card keeps the lane of its last confirmed state and is never counted as a fresh wait. */
+export type BoardState = "waiting" | "working" | "idle" | "error" | "rechecking";
 
 /** Structurally the kit `AgentBoardItem`: the view passes these straight to `AgentBoard`. */
 export interface BoardItem {
@@ -15,6 +17,8 @@ export interface BoardItem {
   detail?: string;
   where?: string;
   state: BoardState;
+  /** The last state a current snapshot confirmed (agent-clock), for a re-checking row */
+  knownState?: string | null;
   since?: number;
   history?: { label: string; time?: string }[];
 }
@@ -35,6 +39,8 @@ export interface AgentRowInput {
   since?: number;
   /** Waiting in the last confirmed snapshot while its source is re-checked: shown, never opened. */
   rechecking?: boolean;
+  /** The last state a current snapshot confirmed for this row (agent-clock `confirmedState`); null before any. */
+  knownState?: string | null;
 }
 
 /** One lane of the board, which is also the "state" filter's option id. */
@@ -57,21 +63,42 @@ export interface BoardFilterGroup {
 export interface FilterLabels {
   groups: Record<FilterGroupId, string>;
   lanes: Record<LaneId, string>;
+  /** The state filter's fourth option: rows whose source is being re-checked, whatever lane they keep. */
+  rechecking: string;
 }
+
+/** The state filter's option ids: the three lanes, plus `rechecking`. */
+export const STATE_OPTIONS = [...LANES, "rechecking"] as const;
 
 /** Separates a group id from an option id when the filter is stored as a flat string list. */
 const PREF_SEPARATOR = "\u0000";
 
 export function boardStateOf(state: string | null | undefined, rechecking = false): BoardState {
-  if (state === "blocked" || rechecking) return "waiting";
+  if (rechecking) return "rechecking";
+  return boardStateOfConfirmed(state);
+}
+
+/** The state of a row a current snapshot confirmed. */
+export function boardStateOfConfirmed(state: string | null | undefined): BoardState {
+  if (state === "blocked") return "waiting";
   if (state === "working") return "working";
   return "idle";
 }
 
-export function laneOf(state: BoardState): LaneId {
+/** The lane of a board state. A re-checking row keeps the lane of the last state a current snapshot
+ *  confirmed for it; one this page never saw confirmed runs (A5). */
+export function laneOf(state: BoardState, knownState?: string | null): LaneId {
+  if (state === "rechecking") return knownState == null ? "running" : laneOf(boardStateOfConfirmed(knownState));
   if (state === "waiting" || state === "error") return "needs";
   return state === "working" ? "running" : "done";
 }
+
+const laneOfRow = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState">): LaneId =>
+  laneOf(boardStateOf(row.state, row.rechecking), row.knownState);
+
+/** The state filter's option ids a row matches: its lane, and `rechecking` while its source is re-checked. */
+const stateIdsOf = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState">): string[] =>
+  [laneOfRow(row), ...(row.rechecking ? ["rechecking"] : [])];
 
 /** "Machine › Space", skipping an empty part and a space that only repeats the machine. */
 export function whereOf(row: Pick<AgentRowInput, "machineLabel" | "space">): string {
@@ -81,15 +108,16 @@ export function whereOf(row: Pick<AgentRowInput, "machineLabel" | "space">): str
 }
 
 /** The card's one line: the pane's own message, or the fallback a waiting pane gets without one. */
-export function detailOf(row: Pick<AgentRowInput, "msg" | "state" | "rechecking">, waitingFallback?: string): string | undefined {
+export function detailOf(row: Pick<AgentRowInput, "msg" | "state" | "rechecking" | "knownState">, waitingFallback?: string): string | undefined {
   const msg = row.msg?.trim();
   if (msg) return msg;
-  return boardStateOf(row.state, row.rechecking) === "waiting" ? waitingFallback : undefined;
+  // A re-checking row that last waited keeps the lane and the fallback; one this page never saw confirmed runs.
+  return laneOfRow(row) === "needs" ? waitingFallback : undefined;
 }
 
 /** Lane first (needs → running → done), then the longest-held state first; ties keep the title order. */
 export function sortRows(rows: readonly AgentRowInput[]): AgentRowInput[] {
-  const rank = (row: AgentRowInput): number => LANES.indexOf(laneOf(boardStateOf(row.state, row.rechecking)));
+  const rank = (row: AgentRowInput): number => LANES.indexOf(laneOfRow(row));
   return [...rows].sort((a, b) =>
     rank(a) - rank(b) ||
     (a.since ?? Number.MAX_SAFE_INTEGER) - (b.since ?? Number.MAX_SAFE_INTEGER) ||
@@ -103,6 +131,7 @@ export function toBoardItem(row: AgentRowInput, options: { waitingFallback?: str
     id: row.key,
     title: row.title,
     state: boardStateOf(row.state, row.rechecking),
+    ...(row.rechecking ? { knownState: row.knownState ?? null } : {}),
     ...(detail !== undefined ? { detail } : {}),
     ...(where !== "" ? { where } : {}),
     ...(row.since !== undefined ? { since: row.since } : {}),
@@ -119,7 +148,8 @@ function uniqueOptions(pairs: readonly { id: string; label: string }[]): { id: s
 /** The menu's groups, derived from the rows: a machine or space nobody runs on is never offered. */
 export function filterGroups(rows: readonly AgentRowInput[], labels: FilterLabels): BoardFilterGroup[] {
   const groups: BoardFilterGroup[] = [
-    { id: "state", label: labels.groups.state, options: LANES.map((lane) => ({ id: lane, label: labels.lanes[lane] })) },
+    { id: "state", label: labels.groups.state,
+      options: [...LANES.map((lane) => ({ id: lane, label: labels.lanes[lane] })), { id: "rechecking", label: labels.rechecking }] },
   ];
   const machines = uniqueOptions(rows.map((row) => ({ id: row.machineId, label: row.machineLabel || row.machineId })));
   if (machines.length > 0) groups.push({ id: "machine", label: labels.groups.machine, options: machines });
@@ -146,11 +176,14 @@ function matchesQuery(row: AgentRowInput, query: string): boolean {
 
 /** Within a group the options are OR'd; across groups (and with the query) they are AND'd. */
 export function applyFilter(rows: readonly AgentRowInput[], filter: AgentsFilter, query = ""): AgentRowInput[] {
-  return rows.filter((row) =>
-    matchesGroup(filter, "state", laneOf(boardStateOf(row.state, row.rechecking))) &&
+  return rows.filter((row) => {
+    const picked = filter.state ?? [];
+    const byState = picked.length === 0 || picked.some((id) => stateIdsOf(row).includes(id));
+    return byState &&
     matchesGroup(filter, "machine", row.machineId) &&
-    matchesGroup(filter, "space", row.space) &&
-    matchesQuery(row, query));
+      matchesGroup(filter, "space", row.space) &&
+      matchesQuery(row, query);
+  });
 }
 
 /** Preferences hold flat string lists, so a filter is stored as `group\0option` pairs. */

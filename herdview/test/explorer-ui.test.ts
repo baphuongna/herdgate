@@ -14,6 +14,7 @@ let vite: ViteDevServer;
 let explorer: Record<string, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
 let machines: Record<string, any>;
+let dialogHost: Record<string, any>;
 
 before(async () => {
   vite = await createServer({
@@ -32,6 +33,7 @@ before(async () => {
   });
   explorer = await vite.ssrLoadModule("/src/components/explorer/MachineExplorer.tsx");
   machines = await vite.ssrLoadModule("/src/components/MachinesView.tsx");
+  dialogHost = await vite.ssrLoadModule("/src/components/DialogHost.tsx");
 });
 
 after(async () => {
@@ -51,19 +53,23 @@ test("without onAddMachine the footer button is disabled rather than a dead clic
   assert.match(html, /<button[^>]*disabled=""[^>]*data-testid="x4-add-machine"/);
 });
 
+// The view's pairing entries open the one connection dialog (blueprint §14 A1), so it renders below the host.
+const inHost = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(dialogHost.DialogHostProvider,
+  { host: dialogHost.createDialogHost() }, createElement(machines.MachinesView, props)));
+
 test("MachinesView with an unknown machineId renders the detail page's not-found state and a back link", () => {
-  const html = renderToStaticMarkup(createElement(machines.MachinesView, {
+  const html = inHost({
     view: "machines", onSwitchView: () => {}, onOpenPane: () => {}, machineId: "host:missing", onBack: () => {},
-  }));
+  });
   assert.match(html, /data-testid="x4-detail"/);
   assert.match(html, /data-testid="x4-detail-missing"/);
   assert.match(html, /data-testid="x4-detail-back"/);
 });
 
 test("MachinesView without machineId keeps the list", () => {
-  const html = renderToStaticMarkup(createElement(machines.MachinesView, {
+  const html = inHost({
     view: "machines", onSwitchView: () => {}, onOpenPane: () => {}, onOpenMachine: () => {},
-  }));
+  });
   assert.match(html, /data-testid="s6-stat-connected"/);
   assert.doesNotMatch(html, /data-testid="x4-detail"/);
 });

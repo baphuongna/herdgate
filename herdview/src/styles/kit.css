@@ -124,6 +124,14 @@
   opacity: 1;
   pointer-events: auto;
 }
+/* Blueprint §14 A4: a thumb cannot hover to reveal a row's actions — on a touch frame they are always
+   on show (the pointer rule until the app marks touch, then the mark); a mouse keeps the quiet row.
+   `(pointer: coarse)` is the signal, not `(hover: none)`: a Firefox with no pointing device plugged in
+   also reports no hover, and it is still a mouse-and-keyboard session. */
+@media (pointer: coarse) {
+  :root:not([data-touch]) .hv-row__actions { opacity: 1; pointer-events: auto; }
+}
+:root[data-touch="1"] .hv-row__actions { opacity: 1; pointer-events: auto; }
 .hv-row__action {
   position: relative;
   display: grid;
@@ -590,17 +598,48 @@
 /* ---- recipes 14–16: choice, number and tag controls keep the row height */
 .hv-toggle-group,
 .hv-number-field,
-.hv-tag-field,
-.hv-filter-menu {
+.hv-tag-field {
   display: inline-flex;
   min-width: 0;
 }
+
+/* ---- recipe 18: FilterMenu — a trigger in the toolbar, the card in the top layer (see FilterMenu.tsx) */
+.hv-filter-menu { display: inline-flex; position: relative; min-width: 0; }
+.hv-filter-menu__trigger {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 2rem; padding: 0 10px;
+  border: 1px solid var(--aui-border); border-radius: 999px;
+  background: transparent; color: var(--aui-ink); font-size: 0.8125rem; line-height: 1; cursor: pointer;
+}
+.hv-filter-menu__trigger:hover, .hv-filter-menu__trigger[aria-expanded="true"] { background: var(--aui-subtle); }
+.hv-filter-menu__trigger:focus-visible { outline: 2px solid var(--aui-primary); outline-offset: 2px; }
+.hv-filter-menu__label { white-space: nowrap; }
+.hv-filter-menu__count {
+  display: inline-grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 4px;
+  border-radius: 999px; background: var(--aui-ink); color: var(--aui-surface); font-size: 0.6875rem; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* The card is the vendor's own column: no second frame from the popover, just room around it. */
+.hv-filter-menu__card.ui-popc { padding: 4px; }
+@media (pointer: coarse) {
+  :root:not([data-touch]) .hv-filter-menu__trigger { min-height: var(--hv-kit-touch); }
+}
+:root[data-touch="1"] .hv-filter-menu__trigger { min-height: var(--hv-kit-touch); }
 .hv-tag-field {
   display: block;
   width: 100%;
 }
 
-/* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence */
+/* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence.
+   The vendor's tile is a 42 px cell for an 18 px glyph; an illustration is not a glyph. The cell grows
+   to the picture and drops the tile — otherwise the art overflows the cell and lands on the sentence. */
+.hv-empty[data-art] .ui-estc__icon {
+  width: min(14rem, 60vw);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  background: none;
+  border-radius: 0;
+}
 .hv-empty__art {
   display: grid;
   place-items: center;
@@ -645,6 +684,42 @@
   border-radius: inherit; background: var(--aui-subtle); color: var(--aui-ink); font-weight: 600;
 }
 .hv-host-menu__avatar[data-tone="online"] { box-shadow: inset 0 0 0 2px var(--aui-success, #2f9e6a); }
+/* §10 (blueprint §14 A2): on a touch frame the trigger and every card item are 44 px targets — the
+   card is the phone's door to Settings, so its rows are walked with a thumb, not hovered. */
+@media (pointer: coarse) {
+  :root:not([data-touch]) .hv-host-menu__trigger { min-height: var(--hv-kit-touch); min-width: var(--hv-kit-touch); }
+  :root:not([data-touch]) .hv-host-menu .ui-pmc__item { height: var(--hv-kit-touch); }
+}
+:root[data-touch="1"] .hv-host-menu__trigger { min-height: var(--hv-kit-touch); min-width: var(--hv-kit-touch); }
+:root[data-touch="1"] .hv-host-menu .ui-pmc__item { height: var(--hv-kit-touch); }
 
 /* Recipe 20: no handler, no Approve/Reject (the vendor would fake the answer locally). */
 .hv-agent-board[data-answers="none"] .ui-aic__card[data-status="waiting"] .ui-aic__actions { display: none; }
+/* Recipe 20 (blueprint §14 A3): the vendor's English labels stay in its bundle; the board shows the kit's
+   words, published by AgentBoard as --hv-aic-* variables. Lane sections carry the vendor label as
+   aria-label — that is the hook; the state lines carry data-status. No uppercase lane names (§2). */
+.hv-agent-board .ui-aic__lane-name { font-size: 0; letter-spacing: 0; text-transform: none; }
+.hv-agent-board .ui-aic__lane-name::after { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.02em; }
+.hv-agent-board .ui-aic__lane[aria-label="Needs you"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-waiting); }
+.hv-agent-board .ui-aic__lane[aria-label="Running"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-working); }
+.hv-agent-board .ui-aic__lane[aria-label="Done"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-idle); }
+.hv-agent-board .ui-aic__empty { font-size: 0; }
+.hv-agent-board .ui-aic__empty::after { content: var(--hv-aic-lane-empty); font-size: 0.8125rem; }
+.hv-agent-board .ui-aic__state-word { min-width: 0; margin-right: 0; font-size: 0; }
+.hv-agent-board .ui-aic__state[data-status="waiting"] .ui-aic__state-word::after { content: var(--hv-aic-word-waiting) " ·"; }
+.hv-agent-board .ui-aic__state[data-status="waiting"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-waiting); }
+.hv-agent-board .ui-aic__state[data-status="running"] .ui-aic__state-word::after { content: var(--hv-aic-word-working) " ·"; }
+.hv-agent-board .ui-aic__state[data-status="running"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-working); }
+.hv-agent-board .ui-aic__state[data-status="done"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-idle); }
+.hv-agent-board .ui-aic__state[data-status="done"]:not([data-bare]) .ui-aic__state-word::after { content: var(--hv-aic-word-idle-in); }
+.hv-agent-board .ui-aic__state[data-status="failed"] .ui-aic__state-word::after { content: var(--hv-aic-word-error); }
+.hv-agent-board .ui-aic__state-word::after { font-size: 0.8125rem; }
+.hv-agent-board .ui-aic__view { font-size: 0; gap: 0; }
+.hv-agent-board .ui-aic__view::after { font-size: 0.78125rem; }
+.hv-agent-board .ui-aic__view:has(+ .ui-aic__view)::after { content: var(--hv-aic-view-board); }
+.hv-agent-board .ui-aic__view + .ui-aic__view::after { content: var(--hv-aic-view-list); }
+.hv-agent-board .ui-aic__view:has(svg)::after { margin-left: 0.375rem; }
+/* Blueprint §14 A6: the Agents filter menu's group counts take the vendor's "faint" tier — the placeholder
+   token, 2.87:1 on the dark theme (measured); the view's muted tier clears 4.5:1 on both themes. The disabled
+   "Clear all" shares that tier and is exempt while disabled. Scoped to the view; vendor/ untouched. */
+.hv-s4 .ui-fmc__group-count { color: var(--aui-muted); }

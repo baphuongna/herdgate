@@ -3,10 +3,9 @@
  * reported about its backends, Diagnostics, the setup guide, install, the Catalog (dev builds only)
  * and the error-page probe. Read-only: nothing here changes a preference.
  */
-import { useState } from "react";
 import { Activity, AlertTriangle, BookOpen } from "lucide-react";
 import { SettingRow, SettingsSection, StatusPill } from "@/components/kit";
-import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
+import { useDialogs } from "@/components/DialogHost";
 import { SetupGuide } from "@/components/SetupGuide";
 import { absoluteLink } from "@/lib/client/back-layers";
 import { hostOf } from "@/lib/client/machines";
@@ -32,14 +31,13 @@ const STATUS: Record<string, { label: MessageKey; tone: "success" | "info" | "da
 export type AboutSectionProps = {
   onThrow?: () => void;
   install?: InstallOffer;
-  /** Opens the app's Diagnostics dialog; without it, the section mounts its own copy. */
-  onOpenDiagnostics?: () => void;
 };
 
-export function AboutSection({ onThrow, install, onOpenDiagnostics }: AboutSectionProps) {
+export function AboutSection({ onThrow, install }: AboutSectionProps) {
   const { t } = useT();
   const state = useSession();
-  const [diagnostics, setDiagnostics] = useState(false);
+  // The one Diagnostics dialog (DialogHost, §14 A1) opens itself; the section mounts no copy.
+  const dialogs = useDialogs();
   const status = STATUS[state.status] ?? STATUS["idle"]!;
   const backends = state.hello?.backends ?? [];
 
@@ -76,7 +74,7 @@ export function AboutSection({ onThrow, install, onOpenDiagnostics }: AboutSecti
       <SettingsSection title={t("set4.about.tools")} testId="set4-about-tools">
         <SettingRow label={t("set4.about.diagnostics")} hint={t("set4.about.diagnosticsHint")}>
           <button type="button" className="hv-set4-btn" data-testid="set4-about-diagnostics"
-            onClick={() => (onOpenDiagnostics ? onOpenDiagnostics() : setDiagnostics(true))}>
+            onClick={() => dialogs.open({ kind: "diagnostics" })}>
             <Activity size={14} aria-hidden="true" /> {t("set4.about.openDiagnostics")}
           </button>
         </SettingRow>
@@ -99,7 +97,6 @@ export function AboutSection({ onThrow, install, onOpenDiagnostics }: AboutSecti
         <SetupGuide embedded />
       </SettingsSection>
 
-      {!onOpenDiagnostics && <DiagnosticsDialog open={diagnostics} onOpenChange={setDiagnostics} />}
     </>
   );
 }

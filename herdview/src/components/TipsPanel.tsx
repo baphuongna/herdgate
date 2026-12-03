@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { DialogSurface } from "@/components/kit";
 import { Kbd } from "@confluence/components/kbd/index";
 import "@/styles/kit.css";
-import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
+import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
 import "@/styles/s8.css";
@@ -48,9 +48,11 @@ export interface TipsPanelProps {
   onOpenPalette: (mode: "commands" | "panes") => void;
   /** "Open Agents" / "Open Workbench": the two views two tips point at. */
   onView: (view: "agents" | "workspaces") => void;
+  /** Opens a Settings section through its route (the address-bar link is the fallback). */
+  onOpenSettings?: (section: SettingsSection | LegacySettingsSection) => void;
 }
 
-export function TipsPanel({ open, onOpenChange, onOpenPalette, onView }: TipsPanelProps) {
+export function TipsPanel({ open, onOpenChange, onOpenPalette, onView, onOpenSettings }: TipsPanelProps) {
   const { t } = useT();
   const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
 
@@ -71,6 +73,7 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView }: TipsPan
     change(false);
     if (act.kind === "palette") onOpenPalette(act.mode);
     else if (act.kind === "view") onView(act.view);
+    else if (onOpenSettings) onOpenSettings(act.section);
     else location.hash = settingsLink(act.section);
   };
 

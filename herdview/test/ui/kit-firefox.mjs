@@ -70,6 +70,9 @@ try {
       if (r.width <= 0 || r.height <= 0 || s.visibility === "hidden" || s.display === "none" || s.opacity === "0") continue;
       if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0)) continue;
       if (!/\p{L}|\p{N}/u.test((el.textContent || "").trim())) continue; /* icon-only */
+      // An illustration's own lettering (the empty state's picture) is decoration the kit hides from
+      // assistive tech; its ghosted greys are the picture, not a label.
+      if (el.closest('[aria-hidden="true"]')) continue;
       const size = parseFloat(s.fontSize);
       const large = size >= 24 || (size >= 18.66 && (Number(s.fontWeight) || 400) >= 700);
       const fg = parse(s.color), bg = bgOf(el);
@@ -359,7 +362,35 @@ try {
   const icons = await iconAudit(page);
   assert.ok(icons.iconOnly > 0, "the audit saw icon-only buttons");
   assert.deepEqual(icons.unnamed, [], `every icon-only button names itself: ${JSON.stringify(icons.unnamed)}`);
-  const feedback = (frame) => frame.eval(() => ({
+  /** The FilterMenu: closed, no card; the trigger opens the card at the vendor column's width inside the frame; a pick shows on the trigger; Escape closes and refocuses. */
+const filterProbe = async (frame) => {
+  const closed = await frame.eval(() => ({ card: !!document.querySelector('[data-testid="kit-filter"] .ui-fmc'), expanded: document.querySelector('[data-testid="kit-filter"] .hv-filter-menu__trigger').getAttribute("aria-expanded") }));
+  await frame.click('[data-testid="kit-filter"] .hv-filter-menu__trigger');
+  await frame.until(() => document.querySelector('[data-testid="kit-filter"] .ui-fmc')?.getBoundingClientRect().width >= 240, "the filter card opens", 4000);
+  const opened = await frame.eval(() => {
+    const card = document.querySelector('[data-testid="kit-filter"] .ui-fmc').getBoundingClientRect();
+    const trigger = document.querySelector('[data-testid="kit-filter"] .hv-filter-menu__trigger');
+    return { width: Math.round(card.width), inside: card.left >= 0 && card.right <= window.innerWidth, expanded: trigger.getAttribute("aria-expanded"), topLayer: !!document.querySelector('[data-testid="kit-filter"] .ui-fmc').closest("[popover]") };
+  });
+  await frame.eval(() => document.querySelector('[data-testid="kit-filter"] .ui-fmc__group-head').click());
+  await frame.eval(() => [...document.querySelectorAll('[data-testid="kit-filter"] .ui-fmc__option')].find((el) => el.textContent.includes("Running"))?.click());
+  const picked = await frame.eval(() => ({ count: document.querySelector('[data-testid="kit-filter"] .hv-filter-menu__count')?.textContent ?? null, label: document.querySelector('[data-testid="kit-filter"] .hv-filter-menu__trigger').getAttribute("aria-label") }));
+  await frame.key("\uE00C");
+  await frame.until(() => !document.querySelector('[data-testid="kit-filter"] .ui-fmc') && document.activeElement?.matches('[data-testid="kit-filter"] .hv-filter-menu__trigger'), "Escape closed the filter card", 4000);
+  return { closed, opened, picked, refocused: true };
+};
+/** The illustrated Empty: the picture fills the vendor's icon cell (not overflowing its 42 px tile, which is dropped) and the sentence follows it. */
+const emptyArt = (frame) => frame.eval(() => {
+  const root = document.querySelector('[data-testid="kit-empty-art"]');
+  const cell = root.querySelector(".ui-estc__icon").getBoundingClientRect();
+  const art = root.querySelector(".hv-empty__art").getBoundingClientRect();
+  const title = root.querySelector(".ui-estc__title").getBoundingClientRect();
+  return { inCell: art.left >= cell.left - 1 && art.right <= cell.right + 1 && art.top >= cell.top - 1 && art.bottom <= cell.bottom + 1,
+    cellIsArt: Math.round(cell.width) === Math.round(art.width) && Math.round(cell.height) === Math.round(art.height),
+    titleBelowArt: title.top >= art.bottom, tile: getComputedStyle(root.querySelector(".ui-estc__icon")).backgroundColor };
+});
+const EMPTY_ART = { inCell: true, cellIsArt: true, titleBelowArt: true, tile: "rgba(0, 0, 0, 0)" };
+const feedback = (frame) => frame.eval(() => ({
     emptyActions: document.querySelectorAll('[data-testid="kit-empty"] button').length,
     errorParts: document.querySelector('[data-testid="kit-error"]').children.length,
     skeletons: [...document.querySelector('[data-testid="kit-loading"]').children].map((el) => el.offsetHeight),
@@ -368,6 +399,14 @@ try {
     nestedButtons: document.querySelectorAll("button button").length,
   }));
   assert.deepEqual(await feedback(page), { emptyActions: 1, errorParts: 3, skeletons: [26, 26, 26], spinner: "status", pageOverflow: 0, nestedButtons: 0 });
+  assert.deepEqual(await emptyArt(page), EMPTY_ART, "the illustration fills the icon cell and the sentence follows it");
+  {
+    const seen = await filterProbe(page);
+    assert.deepEqual(seen.closed, { card: false, expanded: "false" }, "the filter card is not in the DOM until opened");
+    assert.equal(seen.opened.inside && seen.opened.expanded === "true" && seen.opened.topLayer, true, `the card opens in the top layer inside the frame: ${JSON.stringify(seen.opened)}`);
+    assert.ok(seen.opened.width >= 240, `the card keeps the vendor column's width: ${seen.opened.width}`);
+    assert.deepEqual({ count: seen.picked.count, named: /1 active/.test(seen.picked.label ?? "") }, { count: "1", named: true }, `a pick shows on the trigger: ${JSON.stringify(seen.picked)}`);
+  }
   const desktopAudit = await audit(page);
   assert.ok(desktopAudit.leaves > 20, "the audit saw the page's text");
   assert.deepEqual(desktopAudit.belowFloor, [], `desktop dark: every text leaf is at least 11 px: ${JSON.stringify(desktopAudit.belowFloor)}`);
@@ -461,6 +500,13 @@ try {
   assert.ok(phoneIcons.iconOnly > 0, "the phone audit saw icon-only buttons");
   assert.deepEqual(phoneIcons.unnamed, [], `every phone icon-only button names itself: ${JSON.stringify(phoneIcons.unnamed)}`);
   assert.deepEqual(await feedback(phone), { emptyActions: 1, errorParts: 3, skeletons: [40, 40, 40], spinner: "status", pageOverflow: 0, nestedButtons: 0 });
+  assert.deepEqual(await emptyArt(phone), EMPTY_ART, "phone: the illustration fills the icon cell and the sentence follows it");
+  {
+    const seen = await filterProbe(phone);
+    assert.equal(seen.opened.inside && seen.opened.topLayer, true, `phone: the card opens in the top layer inside the frame: ${JSON.stringify(seen.opened)}`);
+    const h = await phone.eval(() => document.querySelector('[data-testid="kit-filter"] .hv-filter-menu__trigger').getBoundingClientRect().height);
+    assert.ok(h >= 40, `phone: the filter trigger is a touch target, got ${h}`);
+  }
   const phoneAuditData = await audit(phone);
   assert.deepEqual(phoneAuditData.belowFloor, [], `phone dark: every text leaf is at least 11 px: ${JSON.stringify(phoneAuditData.belowFloor)}`);
   assert.deepEqual(phoneAuditData.contrastFails, [], `phone dark: no contrast failure: ${JSON.stringify(phoneAuditData.contrastFails)}`);

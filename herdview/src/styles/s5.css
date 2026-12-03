@@ -459,10 +459,8 @@
   opacity: 0.55;
 }
 
-/* In short frames the same pane-actions menu is portalled into the header. */
+/* In short frames the strip keeps its budget and the header slot's controls take the frame's size. */
 @media (height < 500px) {
-  .hv-tab-band, .hv-pane-toolbar { height: 0 !important; min-height: 0; border: 0; padding: 0; }
-  .hv-pane-toolbar-crumb, .hv-pane-toolbar-tools { display: none; }
   .hv-s5-tabstrip { height: var(--hv-tabs) !important; }
   /* The strip keeps its 28 px budget in short frames: its buttons fit the band instead of
      overlapping the header row above. They stay band-limited for the 44 px audit. */
@@ -471,6 +469,14 @@
   #hv-landscape-pane-actions .ui-icbc { width: var(--hv-frame); height: var(--hv-frame); }
   #hv-landscape-status .hv-s5-statusbar-min { position: static; width: var(--hv-frame); height: var(--hv-frame); }
   #hv-landscape-status .hv-s5-statusbar-fold { width: var(--hv-frame); height: var(--hv-frame); opacity: 1; }
+}
+
+/* On a phone the pane tools live in the header slot (03/12 chrome), so a short phone's band folds. A short
+   wide frame — a phone on its side, 844×390 — has had no slot since 03/12: its band stays, or the tools
+   sit under the panes with nothing left to open them. */
+@media (height < 500px) and (width < 768px) {
+  .hv-tab-band, .hv-pane-toolbar:not([data-phone]) { height: 0 !important; min-height: 0; border: 0; padding: 0; }
+  .hv-pane-toolbar-crumb, .hv-pane-toolbar-tools { display: none; }
 }
 
 /* The hidden compare trigger is sr-only: on compact frames it leaves the flow so the pane
