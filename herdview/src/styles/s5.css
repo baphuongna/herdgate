@@ -115,12 +115,6 @@
   }
 }
 
-/* Herdr's branch marker: a Space opens and closes with one accent chevron. */
-.hv-explorer-surface .ui-tvc__row .ui-tvc__chev,
-.hv-explorer-surface .ui-tvc__row:hover .ui-tvc__chev {
-  color: var(--aui-primary);
-}
-
 .hv-x-count {
   font-size: var(--hv-text-micro);
   font-variant-numeric: tabular-nums;
@@ -146,12 +140,6 @@
 .hv-x-more:focus-visible {
   outline: 2px solid var(--aui-focus);
   outline-offset: -2px;
-}
-
-/* A Space's name carries the weight; a tab is just the level under it (its indent and guide). */
-.hv-explorer-surface .ui-tvc__item[data-id^="ws:"] > .ui-tvc__row .ui-tvc__label {
-  font-weight: 500;
-  color: var(--aui-ink);
 }
 
 /* With a mouse the ⋯ shows on the row under it, on the focused row and on the open row; a touch
@@ -986,4 +974,61 @@
   .hv-workbench-shell .ui-rszc[data-direction] > .ui-rszc__handle::after {
     inset-inline: -3px;
   }
+}
+
+/* ---------- Pane header, one row (03/12/2026, owner: fold what is rarely used into ⋯) ----------
+ * The reading toolbar draws in the header's tool slot: status dot, reading tools, find, copy, ⋯.
+ * When it does, that ⋯ carries the pane's actions too and the header's own ⋯ steps aside. */
+.hv-pane-header-tools {
+  display: contents;
+}
+
+.hv-pane-header-tools__set {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.hv-pane-header:has(.hv-pane-header-tools__set) > .hv-pane-header-more {
+  display: none;
+}
+
+.hv-pane-status {
+  width: 8px;
+  height: 8px;
+  margin-inline: 6px 4px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--aui-muted);
+  cursor: help;
+}
+
+.hv-pane-status:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+
+.hv-pane-status[data-tone="live"] { background: var(--aui-success); }
+.hv-pane-status[data-tone="working"] { background: var(--aui-info); animation: hv-x-breathe 1.6s ease-in-out infinite; }
+.hv-pane-status[data-tone="error"] { background: var(--aui-danger); }
+.hv-pane-status[data-tone="paused"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--aui-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-pane-status[data-tone="working"] { animation: none; }
+}
+
+/* History is a mode you leave: a small chip says it is on, and a click returns to the live view. */
+.hv-pane-header-tools__mode {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-warning-soft);
+  color: var(--aui-warning);
+  font-size: var(--hv-text-micro, 11px);
+}
+
+.hv-pane-header-tools__mode:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
 }

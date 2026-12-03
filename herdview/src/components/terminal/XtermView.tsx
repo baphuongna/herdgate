@@ -4,13 +4,9 @@ import { useTouchKeys } from "@/lib/client/use-phone";
 import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Copy, Keyboard, Search } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import { Button } from "@confluence/components/button/index";
 import { EmptyState } from "@confluence/components/empty-state/index";
-import { IconButton } from "@confluence/components/icon-button/index";
-import { ThinkingLoader } from "@confluence/components/thinking-loader/index";
-import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
@@ -18,7 +14,7 @@ import { clampFontSize, writeFontSize } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import type { Hello } from "@/lib/protocol";
-import { ReadingTools, useReadingOptions } from "./ReadingTools";
+import { useReadingOptions } from "./ReadingTools";
 import { errorText } from "./shared";
 import { PaneToolbar, type PaneToolbarBand, type PaneToolbarEntry } from "./PaneToolbar";
 
@@ -214,38 +210,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--hv-terminal)">
-      {native ? !band && <PaneToolbar {...nativeToolbar} paneActions={paneActions} /> : <div className="hv-pane-subbar flex items-center gap-2 border-b border-(--aui-border) bg-(--hv-rail)/60 px-3 py-1 text-[11.5px] text-(--aui-muted)">
-        <Badge size="sm" tone={live ? "success" : "neutral"} dot live={live}>
-          {ended ? "ended" : live ? (canAct ? "Live · interactive" : "Live · input paused") : "Opening live stream…"}
-        </Badge>
-        {terminal.cwd && <code className="truncate">{terminal.cwd}</code>}
-        {terminal.status?.state === "working" && (
-          <ThinkingLoader variant="plain" size="sm" phases={[terminal.status.msg ?? "Working…"]} />
-        )}
-        {live && (
-          <span className="ml-auto flex items-center gap-2">
-            <ReadingTools />
-            <IconButton label="Find in pane" size="sm" icon={<Search className="size-3.5" aria-hidden="true" />} onClick={openFind} />
-            <Tooltip content="Copy selection">
-              <IconButton
-                label="Copy selection"
-                size="sm"
-                icon={copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-                disabled={!selection}
-                onClick={() => void copySelection()}
-              />
-            </Tooltip>
-          </span>
-        )}
-        {live && canAct && (
-          <span className="flex items-center gap-2">
-            <IconButton label="Keyboard" size="sm" icon={<Keyboard className="size-3.5" aria-hidden="true" />} onClick={openKeyboard} />
-            <Button size="sm" variant="ghost" onClick={() => setShowComposer((v) => !v)}>
-              {showComposer ? "Hide bar" : "Prompt bar"}
-            </Button>
-          </span>
-        )}
-      </div>}
+      {/* One toolbar for a native Herdr pane and an hc stream alike (desktop: in the pane header). */}
+      {!band && <PaneToolbar {...nativeToolbar} paneActions={paneActions} />}
 
       {findOpen && <TerminalFindBar finder={finder} focusToken={findToken} onClose={() => { setFindOpen(false); focusTerminal.current?.(); }} />}
       <div className="hv-term-body relative min-h-0 flex-1" onKeyDownCapture={(event) => { if (isFindShortcut(event)) { event.preventDefault(); event.stopPropagation(); openFind(); } }}>

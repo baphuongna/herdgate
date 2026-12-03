@@ -180,8 +180,9 @@ export function ChatDock({ terminal, meta, drafts }: {
         aria-label={t("session.open")}
         onClick={() => openSheet()}
       >
-        <span className="hv-s7-collapsed__status" data-state={state ?? "none"}>{outcomeWordOf(terminal.status?.state)}</span>
-        {state === null && <span className="hv-s7-collapsed__idle">{t("nothingWaiting")}</span>}
+        {/* A pane with no reported state says nothing here: "No status yet · Nothing is waiting" was
+            two lines of noise on every idle shell (03/12/2026, owner: the footer is too busy). */}
+        {state !== null && <span className="hv-s7-collapsed__status" data-state={state}>{outcomeWordOf(terminal.status?.state)}</span>}
         <span className="hv-s7-collapsed__action">{t("session.open")}</span>
         <span className="hv-s7-collapsed__glyph">
           <ChevronUp className="size-3.5" aria-hidden="true" />

@@ -7,7 +7,7 @@
 //     opens, only a mouse opens it, after 400 ms, never for the selected pane, and one `pane.read`
 //     is issued (no watcher loops);
 //  B. the status bar is one line ≤ 24 px, folds to a 20 px corner button, remembers the choice in
-//     `s5.statusBar`, and defaults to hidden on `compact`;
+//     `s5.statusBar`, and defaults to hidden on every frame;
 //  C. Settings is a `dialog` (modal, Esc/backdrop/Back close it) capped at ~900×80vh — never a page —
 //     and closing it returns to the same pane.
 // FIX-U2, the three follow-ups, measured the same way: (A) the modal carries exactly one header and
@@ -246,8 +246,8 @@ try {
   });
 
   let bar = await barNow();
-  if (compact) {
-    assert.equal(bar.shown, false, "a compact frame starts with the bar folded");
+  {
+    assert.equal(bar.shown, false, "every frame starts with the bar folded");
     assert.equal(bar.folded, true, "…as a corner button");
     await page.click('[data-testid="s5-statusbar-min"] button');
     await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "one press opens the line");

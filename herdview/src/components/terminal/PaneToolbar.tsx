@@ -1,7 +1,7 @@
 /* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes. */
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, History, Keyboard, Monitor, MoreHorizontal, PanelBottom, RefreshCw, Search } from "lucide-react";
+import { Check, Copy, History, Keyboard, MessageSquare, Monitor, MoreHorizontal, PanelBottom, RefreshCw, Search } from "lucide-react";
 import { Button } from "@confluence/components/button/index";
 import { IconButton } from "@confluence/components/icon-button/index";
 import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
@@ -10,10 +10,11 @@ import { Tooltip } from "@confluence/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { useSession } from "@/lib/client/session";
 import { usePhone } from "@/lib/client/use-phone";
-import { Menu, type MenuItem } from "@/components/kit/Menu";
+import { Menu, type MenuGroup, type MenuItem } from "@/components/kit/Menu";
 import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import { writeFold } from "@/lib/client/read-options";
 import { ReadingTools, useReadingOptions } from "./ReadingTools";
+import { OPEN_SESSION_EVENT, type OpenPaneSession } from "@/components/chat/DecisionCard";
 
 /**
  * A15: the History label names the count in force, so a phone that asked for 2000 lines reads
@@ -23,6 +24,12 @@ const viewOptions = (historyLines: number): SegmentOption<"viewport" | "history"
   { value: "viewport", label: "Viewport" },
   { value: "history", label: `History (${historyLines})` },
 ];
+
+/**
+ * Desktop: the pane header's tool slot (TerminalPane). When a pane provides one, the reading toolbar
+ * is not a row of its own: a status dot, the reading tools, find, copy and one ⋯ join the header row.
+ */
+export const PaneHeaderSlot = createContext<HTMLElement | null>(null);
 
 export type PaneToolbarState = {
   key: string;
@@ -116,13 +123,31 @@ export function PaneToolbar({ s, a, paneActions }: PaneToolbarEntry & {
 }) {
   const reading = useReadingOptions();
   const { status, hello, syncStatus } = useSession();
-  const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === "tui" && b.online) && syncStatus !== "syncing";
+  // The pane's own backend decides: an hc stream reads on while the Herdr TUI is down.
+  const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === s.terminal.backend && b.online) && syncStatus !== "syncing";
   const copyLabel = !s.native && s.selection === "none" ? "Copy visible output" : "Copy selection";
   const phone = usePhone();
   const copyDisabled = s.native ? s.selection !== "selected" : !s.at;
   const keyboardDisabled = !s.mounted || s.mode !== "viewport" || !s.canAct;
   const statusText = s.error ? "update failed" : !canRead ? "paused" : s.mode === "history" ? (s.at ? "on demand" : "reading…") : s.at ? (s.lease === "control" ? "Live · size from web" : s.lease === "observe" ? "Live · size from Herdr" : "Live") : "opening…";
   const updatedAt = s.at ? `Last update ${new Date(s.at).toLocaleTimeString()}` : undefined;
+  const headerSlot = useContext(PaneHeaderSlot);
+  if (!phone && headerSlot) {
+    return createPortal(
+      <HeaderTools
+        s={s}
+        a={a}
+        paneActions={paneActions}
+        canRead={canRead}
+        statusText={statusText}
+        updatedAt={updatedAt}
+        copyLabel={copyLabel}
+        copyDisabled={copyDisabled}
+        keyboardDisabled={keyboardDisabled}
+      />,
+      headerSlot,
+    );
+  }
   if (phone) {
     return (
       <PhoneToolbar
@@ -221,22 +246,7 @@ function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyL
       />
       <Menu
         label="Pane tools"
-        groups={[
-          ...(!s.native ? [{ entries: [
-            { label: "Viewport", icon: <Monitor className="size-3.5" aria-hidden="true" />, checked: s.mode === "viewport", onSelect: () => a.setMode("viewport") },
-            { label: `History (${reading.historyLines})`, icon: <History className="size-3.5" aria-hidden="true" />, checked: s.mode === "history", onSelect: () => a.setMode("history") },
-          ] }] : []),
-          { entries: [
-            { label: "Find in pane", icon: <Search className="size-3.5" aria-hidden="true" />, disabled: !s.mounted, onSelect: a.openFind },
-            { label: copyLabel, icon: <Copy className="size-3.5" aria-hidden="true" />, disabled: copyDisabled, onSelect: () => void a.copyOutput() },
-            !s.native && { label: "Re-read pane", icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: a.reread },
-          ] },
-          { entries: [
-            { label: "Keyboard", icon: <Keyboard className="size-3.5" aria-hidden="true" />, disabled: keyboardDisabled, onSelect: a.openKeyboard },
-            { label: s.showComposer ? "Hide prompt bar" : "Show prompt bar", icon: <PanelBottom className="size-3.5" aria-hidden="true" />, checked: s.showComposer, onSelect: a.toggleComposer },
-          ] },
-          ...(paneActions?.length ? [{ entries: paneActions.map(toMenuItem) }] : []),
-        ]}
+        groups={toolGroups({ s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines: reading.historyLines, withFindCopy: true })}
         trigger={({ triggerProps }) => (
           <IconButton {...triggerProps} size="sm" label="Pane tools" icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <MoreHorizontal className="size-3.5" aria-hidden="true" />} />
         )}
@@ -248,6 +258,111 @@ function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyL
     <div className="hv-pane-toolbar" data-phone="" data-in-header={slot ? "" : undefined} data-pane-actions={paneActions ? "" : undefined}>
       {slot ? createPortal(tools, slot) : tools}
     </div>
+  );
+}
+
+type ToolProps = PaneToolbarEntry & {
+  paneActions?: readonly DropdownMenuItem[];
+  canRead: boolean;
+  copyLabel: string;
+  copyDisabled: boolean;
+  keyboardDisabled: boolean;
+};
+
+/** How the dock's Mod+J reads on this platform. */
+const MOD_J = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘J" : "Ctrl+J";
+
+/** The ⋯ of a pane: the view, reading again, keyboard and prompt bar, then the pane's own actions. */
+function toolGroups({ s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines, withFindCopy, openSession }: Omit<ToolProps, "a" | "s"> & Pick<PaneToolbarEntry, "s" | "a"> & {
+  historyLines: number;
+  /** Desktop: the chat dock's own row is gone, so its sheet opens from here (and Mod+J). */
+  openSession?: () => void;
+  /** Phone: find and copy live in the menu; the desktop header shows them as buttons. */
+  withFindCopy: boolean;
+}): MenuGroup[] {
+  return [
+    ...(!s.native ? [{ entries: [
+      { label: "Viewport", icon: <Monitor className="size-3.5" aria-hidden="true" />, checked: s.mode === "viewport", onSelect: () => a.setMode("viewport") },
+      { label: `History (${historyLines})`, icon: <History className="size-3.5" aria-hidden="true" />, checked: s.mode === "history", onSelect: () => a.setMode("history") },
+    ] }] : []),
+    { entries: [
+      withFindCopy && { label: "Find in pane", icon: <Search className="size-3.5" aria-hidden="true" />, disabled: !s.mounted, onSelect: a.openFind },
+      withFindCopy && { label: copyLabel, icon: <Copy className="size-3.5" aria-hidden="true" />, disabled: copyDisabled, onSelect: () => void a.copyOutput() },
+      !s.native && { label: "Re-read pane", icon: <RefreshCw className="size-3.5" aria-hidden="true" />, disabled: !canRead, onSelect: a.reread },
+    ] },
+    { entries: [
+      { label: "Keyboard", icon: <Keyboard className="size-3.5" aria-hidden="true" />, disabled: keyboardDisabled, onSelect: a.openKeyboard },
+      { label: s.showComposer ? "Hide prompt bar" : "Show prompt bar", icon: <PanelBottom className="size-3.5" aria-hidden="true" />, checked: s.showComposer, onSelect: a.toggleComposer },
+      openSession && { label: "Open session", icon: <MessageSquare className="size-3.5" aria-hidden="true" />, shortcut: MOD_J, onSelect: openSession },
+    ] },
+    ...(paneActions?.length ? [{ entries: paneActions.map(toMenuItem) }] : []),
+  ];
+}
+
+/**
+ * Desktop (03/12/2026, owner: "History tab is not needed, fold the rest into ⋯"): the toolbar joins
+ * the pane header row. What stays in sight: the status dot (its words, the grid and the last update
+ * are its tooltip), a working agent's loader, the reading tools, find and copy. Everything else —
+ * the Viewport/History switch, re-read, keyboard, the prompt bar and the pane's own actions — is
+ * one ⋯ menu.
+ */
+function HeaderTools({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled }: ToolProps & { statusText: string; updatedAt?: string }) {
+  const reading = useReadingOptions();
+  const set = useRef<HTMLSpanElement>(null);
+  // The dock serves the selected pane only; a split's other pane offers no item that would do nothing.
+  const { selected } = useSession();
+  // The dock listens on the terminal panel; the header sits inside that panel, so the event bubbles
+  // there from here (the menu itself renders in a portal, outside it). Focus returns to the ⋯.
+  const openSession = (): void => {
+    const host = set.current;
+    const opener = host?.querySelector<HTMLButtonElement>('button[aria-label="Pane tools"]');
+    if (!host || !opener) return;
+    host.dispatchEvent(new CustomEvent<OpenPaneSession>(OPEN_SESSION_EVENT, { bubbles: true, detail: { key: s.key, opener } }));
+  };
+  const tone = s.error ? "error" : !canRead ? "paused" : s.terminal.status?.state === "working" ? "working" : s.at ? "live" : "opening";
+  const history = s.mode === "history" ? ` · History (${reading.historyLines})` : "";
+  const tip = [`${statusText}${history}`, `${s.grid.cols}×${s.grid.rows}`, ...(s.folded && s.mode === "viewport" ? ["Folded to the screen"] : []), ...(updatedAt ? [updatedAt] : [])].join(" · ");
+  return (
+    <span ref={set} className="hv-pane-header-tools__set" data-pane={s.key} data-testid="pane-header-tools">
+      {s.terminal.status?.state === "working" && (
+        <ThinkingLoader variant="plain" size="sm" phases={[s.terminal.status.msg ?? `${s.meta?.agentName ?? "Agent"} working…`]} />
+      )}
+      {s.mode === "history" && !s.native && (
+        <button type="button" className="hv-pane-header-tools__mode" title="Back to the live viewport" onClick={() => a.setMode("viewport")}>
+          History
+        </button>
+      )}
+      <Tooltip content={tip}>
+        <span className="hv-pane-status" data-tone={tone} role="status" aria-label={tip} tabIndex={0} />
+      </Tooltip>
+      <ReadingTools
+        showHistory={!s.native}
+        fold={s.native ? undefined : s.folded}
+        onFold={s.native ? undefined : () => writeFold(s.folded ? "off" : "on")}
+        historyLines={reading.historyLines}
+        onHistoryLines={a.historyLines}
+      />
+      <Tooltip content="Find in pane (Mod+F)">
+        <IconButton size="sm" label="Find in pane" icon={<Search className="size-3.5" aria-hidden="true" />} disabled={!s.mounted} onClick={a.openFind} />
+      </Tooltip>
+      <Tooltip content={copyLabel}>
+        <IconButton
+          size="sm"
+          label={copyLabel}
+          icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+          onClick={() => void a.copyOutput()}
+          disabled={copyDisabled}
+        />
+      </Tooltip>
+      <Menu
+        label="Pane tools"
+        align="end"
+        groups={toolGroups({ s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines: reading.historyLines, withFindCopy: false, openSession: selected === s.key ? openSession : undefined })}
+        trigger={({ triggerProps }) => (
+          <IconButton {...triggerProps} size="sm" label="Pane tools" icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />} />
+        )}
+      />
+    </span>
   );
 }
 

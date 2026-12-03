@@ -186,7 +186,11 @@ try {
     }, "the lane counts", 6000, BOARD);
     assert.deepEqual(await laneCounts(page), { "Needs you": 2, Running: 1, Done: 4 }, "two waits (hc same + tui hold), one working, four done");
     // Dropped: "Needs you is the default tab" — there are no tabs; the Needs you lane always leads the board.
-    // The pill in the status bar reads the same waitingKeys the lane counts.
+    // The pill in the status bar reads the same waitingKeys the lane counts (the bar starts folded).
+    if (!(await page.eval(() => !!document.querySelector('[data-testid="s5-statusbar"]')))) {
+      await page.click('[data-testid="s5-statusbar-min"] button');
+      await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "status bar shown");
+    }
     assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"] .hv-s5-statusbar-waiting')?.innerText.trim()), "Needs you 2", "the status bar pill agrees with the Needs you lane");
     // The screen-reader line of the board says the same counts in words.
     assert.match(await page.eval((sel) => document.querySelector(`${sel} .ui-aic__sr`)?.textContent ?? "", BOARD), /^2 need you, 1 running$/, "the board announces its counts");

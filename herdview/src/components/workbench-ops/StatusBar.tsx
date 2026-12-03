@@ -13,26 +13,21 @@ import type { WorktreeRef } from "@/components/workbench/s5";
 import "@/styles/s5.css";
 
 /**
- * `s5.statusBar`: `"show" | "hide"`. Fold by default on compact and short screens without
- * persisting a choice on load or on resize.
+ * `s5.statusBar`: `"show" | "hide"`. Folded by default on every screen (03/12/2026, owner: the
+ * footer is not needed — the pane header already names the pane and its state); a device that
+ * opened the bar keeps it open. Nothing is persisted on load or on resize.
  */
 export const STATUS_BAR_KEY = "s5.statusBar";
 export type StatusBarPref = "show" | "hide";
 
 export const COMPACT_QUERY = "(width < 768px), (height < 500px)";
 
-function subscribeStatusBar(listener: () => void): () => void {
-  const unsubscribe = subscribePrefs(listener);
-  const media = window.matchMedia(COMPACT_QUERY);
-  media.addEventListener("change", listener);
-  return () => { unsubscribe(); media.removeEventListener("change", listener); };
-}
+/** The default no longer depends on the frame, so only a pref write changes the answer. */
+const subscribeStatusBar = (listener: () => void): (() => void) => subscribePrefs(listener);
 
 export function statusBarPref(): StatusBarPref {
   const stored = getPref<string>(STATUS_BAR_KEY, "");
-  if (stored === "show" || stored === "hide") return stored;
-  const compact = typeof window !== "undefined" && window.matchMedia(COMPACT_QUERY).matches;
-  return compact ? "hide" : "show";
+  return stored === "show" ? "show" : "hide";
 }
 
 export function setStatusBarPref(value: StatusBarPref): void {

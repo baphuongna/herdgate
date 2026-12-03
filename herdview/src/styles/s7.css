@@ -561,3 +561,10 @@
     padding-block: 0.1rem;
   }
 }
+
+/* Desktop (03/12/2026, owner: "the footer is not needed, move it into the header's ⋯"): with a
+   fine pointer and room for the pane header, the collapsed row goes; the sheet still opens from the
+   pane's ⋯ ("Open session") and Mod+J. Phones, landscape and coarse pointers keep the row. */
+@media (pointer: fine) and (min-width: 561px) and (height >= 500px) {
+  .hv-s7-dock-row { display: none; }
+}

@@ -922,7 +922,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                       onPicked?.();
                     }
                   }}
-                  guides={false}
+                  guides
                   aria-label={t("explorer.spacesAndPanesAria")}
                 />
               </div>

@@ -17,6 +17,7 @@ import type { Drafts } from "./terminal/shared";
 
 import { XtermView } from "./terminal/XtermView";
 import { TuiTerminalView } from "./terminal/TuiTerminalView";
+import { PaneHeaderSlot } from "./terminal/PaneToolbar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, BellOff, Columns2, Copy, Folder, Info, Lock, Maximize2, MoreHorizontal, RefreshCw, Pencil, Pin, Terminal as TerminalIcon, Unlock, X } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
@@ -129,6 +130,8 @@ function SingleTerminalFrame({
   const [rename, setRename] = useState<string | null>(null);
   // Device-local marks (C15/D02): no backend call, so they are read straight from the store.
   const [marks, setMarks] = useState(0);
+  /** Desktop: where the reading toolbar draws inside this header (PaneToolbar → HeaderTools). */
+  const [toolSlot, setToolSlot] = useState<HTMLElement | null>(null);
   void marks;
   const muted = readList(PREFS.muted).includes(terminal.key);
   const locked = readList(PREFS.locked).includes(terminal.key);
@@ -269,6 +272,7 @@ function SingleTerminalFrame({
         <span>{title}</span>
         <code>{terminal.id}</code>
       </div>
+      <div className="text-(--aui-muted)">Backend: {terminal.backend === "hc" ? "herdr-core" : "Herdr TUI"}</div>
       {meta?.terminalTitle && meta.terminalTitle !== title && (
         <div className="text-(--aui-muted)">Title: {meta.terminalTitle}</div>
       )}
@@ -302,13 +306,15 @@ function SingleTerminalFrame({
           <button
             type="button"
             className="inline-flex items-center gap-1 rounded-(--aui-radius-sm) px-1.5 py-0.5 text-xs text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+            aria-label={`Details: ${terminal.id}`}
           >
             <Info className="size-3.5" aria-hidden="true" />
-            <code className="hidden sm:inline">{terminal.id}</code>
           </button>
         </HoverCard>
 
-        <Badge tone={terminal.backend === "hc" ? "info" : "neutral"}>{terminal.backend}</Badge>
+        {/* The reading toolbar's set draws here on desktop; when it does, its ⋯ carries the pane's
+            actions and the header's own ⋯ below steps aside (s5.css). */}
+        <span ref={setToolSlot} className="hv-pane-header-tools" />
 
         {!compact && slot === "primary" && !hasSplit && splitChoices.length > 0 && (
           <DropdownMenu
@@ -353,6 +359,7 @@ function SingleTerminalFrame({
 
         <DropdownMenu
           align="end"
+          className="hv-pane-header-more"
           items={actionItems}
           trigger={({ triggerProps }) => (
             <IconButton
@@ -400,15 +407,17 @@ function SingleTerminalFrame({
         {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
         {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
       </Dialog>
+      <PaneHeaderSlot.Provider value={showTab && tabLayout ? null : toolSlot}>
       <div className="relative min-h-0 flex-1" ref={body}>
         {showTab && tabLayout ? (
           <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
         ) : (terminal.backend === "hc" && terminal.attachable) || (terminal.backend === "tui" && hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal)) ? (
-          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} paneActions={compact ? actionItems : undefined} />
+          <XtermView terminal={terminal} meta={meta} canAct={canAct} autoFocus={slot === "primary" && !compact} hello={hello} drafts={drafts} compact={compact} paneActions={actionItems} />
         ) : (
-          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} paneActions={compact ? actionItems : undefined} />
+          <TuiTerminalView terminal={terminal} meta={meta} canAct={canAct} drafts={drafts} autoFocus={slot === "primary"} compact={compact} grid={grid} onDrop={onDrop} paneActions={actionItems} />
         )}
       </div>
+      </PaneHeaderSlot.Provider>
     </div>
   );
 }

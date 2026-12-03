@@ -147,10 +147,6 @@ html, body { overflow-x: clip; }
   display: none;
 }
 
-.hv-explorer-surface [role="treeitem"][aria-selected="true"] > .ui-tvc__row {
-  background: var(--aui-warning-soft);
-}
-
 .hv-explorer-surface[data-compact] .ui-tvc__row {
   min-height: 42px;
 }
