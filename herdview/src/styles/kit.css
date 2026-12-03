@@ -124,6 +124,12 @@
   opacity: 1;
   pointer-events: auto;
 }
+/* Blueprint §14 A4: a thumb cannot hover to reveal a row's actions — on a touch frame they are always
+   on show (the media rule until the app marks touch, then the mark); a mouse keeps the quiet row. */
+@media (hover: none), (pointer: coarse) {
+  :root:not([data-touch]) .hv-row__actions { opacity: 1; pointer-events: auto; }
+}
+:root[data-touch="1"] .hv-row__actions { opacity: 1; pointer-events: auto; }
 .hv-row__action {
   position: relative;
   display: grid;
