@@ -1,5 +1,6 @@
 /* Herdr's own screen on xterm.js: the snapshot mirror, or the native stream's grid. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
+import { useDecisionInput } from "@/components/chat/DecisionCard";
 import { useTouchKeys } from "@/lib/client/use-phone";
 import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
@@ -363,6 +364,8 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   // The reading toolbar is this pane's state (mode, find, copy, composer) in one entry. Drawn
   // inline above the mirror, it is a child of this view; in a drawn tab layout the entry is
   // published to the tab's band, whose single toolbar serves whichever pane is focused.
+  useDecisionInput(key, mode, mounted, (text) =>
+    queue.current?.enqueue({ kind: "paste", text, submit: true }) ?? Promise.reject(new Error("Terminal input is closed")));
   const toolbarState = useMemo<PaneToolbarState>(() => ({
     key, paneId, terminal, meta, grid: { cols: grid.cols, rows: grid.rows },
     mode, at, error, folded, mounted, selection, copied, copyError, showComposer, canAct,

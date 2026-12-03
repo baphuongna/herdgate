@@ -25,15 +25,15 @@ import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
 
-/** S1b: a tui pane keeps "Prompt bar" in Pane actions › Reading and input; an hc pane keeps its own button. */
+/** Open the prompt bar from its own button or the current pane tools menu. */
 const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const openPromptBar = async (p, scope = null) => {
   const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
   if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
-  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-toolbar button[aria-label="Pane tools"]').click(); }, scope);
+  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-header button[aria-label="Pane tools"], #hv-landscape-pane-actions button[aria-label="Pane tools"]').click(); }, scope);
   await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
-  await p.textClick("Reading and input", MENU_ROWS);
-  await p.textClick("Prompt bar", MENU_ROWS);
+  // Firefox desktop menu has a direct Show prompt bar row, not the old submenu.
+  await p.textClick("Show prompt bar", MENU_ROWS);
 };
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
@@ -323,12 +323,11 @@ try {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       const bar = [...panes[1].querySelectorAll("button")].find((b) => b.textContent.trim() === "Prompt bar");
       if (bar) bar.click();
-      else panes[1].querySelector('.hv-pane-toolbar button[aria-label="Pane tools"]')?.click();
+      else panes[1].querySelector('.hv-pane-header button[aria-label="Pane tools"]')?.click();
     });
     if (!(await page.eval(() => [...document.querySelectorAll("textarea")].some((el) => el.getClientRects().length > 0 && (el.getAttribute("aria-label") ?? "").startsWith("Write to"))))) {
       await page.until(() => !!document.querySelector('[role="menu"]'), "the split pane's menu", 4000);
-      await page.textClick("Reading and input", MENU_ROWS);
-      await page.textClick("Prompt bar", MENU_ROWS);
+      await page.textClick("Show prompt bar", MENU_ROWS);
     }
     await page.until(() => {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];

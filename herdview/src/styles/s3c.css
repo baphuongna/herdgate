@@ -13,8 +13,9 @@
 }
 @media (max-width: 767px) {
   .hv-workbench-shell .hv-toaster {
-    /* The compact bottom stack: the dock strip (28), the composer (32), the key bar (44). */
-    bottom: calc(var(--hv-tabs) + var(--hv-composer) + var(--hv-keybar) + var(--hv-space-sm));
+    /* Keep the original compact gutter, or clear the measured variable-height input stack. */
+    bottom: max(calc(var(--hv-tabs) + var(--hv-composer) + var(--hv-keybar) + var(--hv-space-sm)),
+                calc(var(--hv-bottom-stack, 0px) + var(--hv-space-sm)));
   }
 }
 

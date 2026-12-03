@@ -369,7 +369,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   }
 
   return (
-    <div ref={root} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
+    <div ref={root} data-composer-pane={key} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
       {readOnly && (
         <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
           <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>

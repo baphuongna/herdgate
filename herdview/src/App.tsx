@@ -133,6 +133,45 @@ export function App() {
     return () => media.removeEventListener("change", onChange);
   }, []);
 
+  // S3c: the compact toast must clear the actual composer/key row, whose height changes with
+  // input controls and errors. The toaster is a sibling of the pane, so publish on the shell.
+  useEffect(() => {
+    const shell = root.current;
+    if (!shell) return;
+    let targets: Element[] = [];
+    const measure = () => {
+      const tops = targets.filter((el) => el.getClientRects().length > 0)
+        .map((el) => el.getBoundingClientRect().top);
+      const clearance = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops)) : 0;
+      shell.style.setProperty("--hv-bottom-stack", `${Math.ceil(clearance)}px`);
+    };
+    const resize = new ResizeObserver(measure);
+    resize.observe(shell);
+    const bind = () => {
+      const next = [...shell.querySelectorAll(".hv-terminal-composer, .hv-keybar")];
+      if (next.length !== targets.length || next.some((el, i) => el !== targets[i])) {
+        targets.forEach((el) => resize.unobserve(el));
+        targets = next;
+        targets.forEach((el) => resize.observe(el));
+      }
+      measure();
+    };
+    const mutations = new MutationObserver((records) => {
+      const containsInput = (node: Node) => node instanceof Element &&
+        (node.matches(".hv-terminal-composer, .hv-keybar") || !!node.querySelector(".hv-terminal-composer, .hv-keybar"));
+      if (records.some((record) => [...record.addedNodes, ...record.removedNodes].some(containsInput))) bind();
+    });
+    mutations.observe(shell, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    bind();
+    return () => {
+      mutations.disconnect();
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+      shell.style.removeProperty("--hv-bottom-stack");
+    };
+  }, []);
+
   // S3c: one toast sink for the whole app — every reporter pushes through notify.ts.
   useEffect(() => {
     setToastSink((next) => { toast(next); });

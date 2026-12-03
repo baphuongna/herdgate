@@ -13,6 +13,7 @@ import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, writeFontSize } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
+import { useDecisionInput } from "@/components/chat/DecisionCard";
 import type { Hello } from "@/lib/protocol";
 import { useReadingOptions } from "./ReadingTools";
 import { errorText } from "./shared";
@@ -203,6 +204,8 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
       openKeyboard, reread: () => {}, historyLines: () => {} },
   };
   useLayoutEffect(() => { if (native) band?.publish(nativeToolbar); });
+
+  useDecisionInput(key, nativeToolbar.s.mode, live, (text) => session.sendPromptOrText(terminal, text, { submit: true }));
 
   if (hello && !hello.attachStreamIds) {
     return <EmptyState title="Live stream unavailable" text="Update the Herdview adapter on this host to enable live streams. Inventory and other actions are still available." />;

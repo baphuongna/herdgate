@@ -67,7 +67,8 @@ const item = (page, label) => page.eval((text) => {
 }, label);
 
 const openPaneMenu = async (page) => {
-  await page.click('.hv-pane-toolbar button[aria-label="Pane tools"]');
+  await page.click('.hv-pane-header button[aria-label="Pane tools"], #hv-landscape-pane-actions button[aria-label="Pane tools"]');
+  // Firefox 1440px: tools live in the pane header; at 390px they live in the landscape slot.
   await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0), "the pane actions menu", 4000);
 };
 
@@ -103,17 +104,29 @@ try {
   const page = await browser.page(`${origin}/?w=s3c-a`, { width: 1440, height: 900 });
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output of p1"), "the workbench drew the pane");
 
-  // A failing rename: the inline line keeps the reason, the toast carries the sentence and Retry.
+  // A failing rename keeps its error inline in the dialog.
   await openPaneMenu(page);
-  await item(page, "Rename…");
+  await item(page, "Rename terminal…");
   await page.until(() => !!document.querySelector("dialog[open] input"), "the rename dialog", 4000);
   await page.eval(() => {
     const input = document.querySelector("dialog[open] input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Renamed pane");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await page.textClick("Save", "dialog button");
+  // Firefox rename dialog offers "Save label".
+  await page.textClick("Save label", "dialog button");
+  // Firefox: rename now keeps the backend failure inline in the open dialog (S2e).
+  await page.until(() => !!document.querySelector('dialog[open] [role="alert"]'), "the rename error", 4000);
+  const renameError = await page.eval(() => document.querySelector('dialog[open] [role="alert"]').textContent);
+  assert.match(renameError, /backend failed/i);
+  assert.equal(await page.eval(() => !!document.querySelector('dialog[open]')), true, "the failed rename keeps its dialog open");
+  await page.key("\uE00C");
+  await page.until(() => !document.querySelector('dialog[open]'), "rename dialog closes", 4000);
+  // S3c: split is the non-dialog failure with Retry; repeat it to test dedupe.
+  await openPaneMenu(page);
   const dangerStart = await page.eval(() => performance.now());
+  await item(page, "Split Herdr pane right");
+  await until(() => tui.rpcCalls.filter(({ method }) => method === "pane.split").length === 1, 4000);
   await page.until(() => !!document.querySelector('.hv-toast[data-tone="danger"]'), "the failure toast", 4000);
   await page.until(() => !document.querySelector(".hv-toast").getAnimations().some((a) => a.playState === "running"), "the toast settled", 4000);
   const first = await page.eval(() => {
@@ -124,21 +137,20 @@ try {
       role: region?.getAttribute("role"),
       message: toast.querySelector(".hv-toast__msg").textContent,
       retry: [...toast.querySelectorAll("button")].map((b) => b.textContent.trim()),
-      inline: document.querySelector(".hv-pane-toolbar-error")?.textContent ?? null,
+      inline: document.querySelector('.hv-pane > [role="alert"]')?.textContent ?? null,
     };
   });
   assert.equal(first.region, "polite", "the stack is a polite live region");
   assert.equal(first.role, "region", "…and one named region");
   assert.equal(first.message, "Could not do that", "the sentence, not the backend's raw text");
   assert.ok(first.retry.includes("Retry"), `the toast offers Retry (${JSON.stringify(first.retry)})`);
-  assert.match(first.inline, /the pane.rename call failed/, "the inline line still says why");
+  assert.match(first.inline, /backend failed/i, "the split error also remains inline");
   await writeFileSync(shot("after-desktop-error-toast.png"), await page.screenshot());
 
-  // The same sentence inside 10 s is one toast, not two: a failing split right after the rename.
+  // The same failing split inside 10 s is one toast, not two.
   await openPaneMenu(page);
-  await item(page, "Split and zoom");
-  await item(page, "Split right");
-  await until(() => tui.rpcCalls.some(({ method }) => method === "pane.split"), 4000);
+  await item(page, "Split Herdr pane right");
+  await until(() => tui.rpcCalls.filter(({ method }) => method === "pane.split").length === 2, 4000);
   await sleep(600);
   assert.equal(await toastCount(page), 1, "a second identical failure inside 10 s adds no toast");
 
@@ -148,11 +160,20 @@ try {
   assert.ok(dangerMs >= 7_400 && dangerMs <= 8_700, `the failure toast lasted ~8 s (got ${Math.round(dangerMs)} ms)`);
   assert.equal(await toastCount(page), 0);
 
+  // Past the 10s dedupe window, a fresh failure offers a Retry that really repeats the split.
+  await sleep(2_200);
+  await openPaneMenu(page);
+  await item(page, "Split Herdr pane right");
+  await until(() => tui.rpcCalls.filter(({ method }) => method === "pane.split").length === 3, 4000);
+  await page.until(() => !!document.querySelector('.hv-toast[data-tone="danger"]'), "fresh failure toast", 4000);
+  await page.textClick("Retry", ".hv-toast button");
+  await until(() => tui.rpcCalls.filter(({ method }) => method === "pane.split").length === 4, 4000);
+  await page.until(() => !document.querySelector('.hv-toast'), "Retry dismisses toast", 4000);
+
   // A success is short: Copy pane ID (the clipboard is stubbed) is a 3 s ok toast.
   await page.eval(() => { window.copies = []; Object.defineProperty(navigator.clipboard, "writeText", { value: async (t) => window.copies.push(t) }); });
   await openPaneMenu(page);
-  await item(page, "Copy");
-  await item(page, "Copy pane ID");
+  await item(page, "Copy terminal ID");
   const okStart = await page.eval(() => performance.now());
   await page.until(() => !!document.querySelector('.hv-toast[data-tone="ok"]'), "the copied toast", 4000);
   assert.equal(JSON.stringify(await page.eval(() => window.copies)), JSON.stringify(["p1"]), "the pane ID was written to the clipboard");
@@ -278,11 +299,22 @@ try {
 
   const phone = await browser.page(`${origin}/?w=s3c-b`, { width: 390, height: 740 });
   await phone.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output of p1"), "the phone workbench");
+  // Firefox phone starts with the prompt bar closed. Measure the same toast before and after
+  // opening it, so the resize-driven offset must work without waiting for another toast.
   await openPaneMenu(phone);
-  await item(phone, "Split and zoom");
-  await item(phone, "Split right");
+  await item(phone, "Split Herdr pane right");
   await phone.until(() => !!document.querySelector(".hv-toast"), "a phone toast", 4000);
   await phone.until(() => !document.querySelector(".hv-toast").getAnimations().some((a) => a.playState === "running"), "the phone toast settled", 4000);
+  const phoneClosed = await phone.eval(() => ({
+    bottom: Math.round(innerHeight - document.querySelector('.hv-toast').getBoundingClientRect().bottom),
+    composer: !!document.querySelector('.hv-terminal-composer'),
+  }));
+  assert.equal(phoneClosed.composer, false, "the phone composer starts closed");
+  assert.ok(phoneClosed.bottom >= 44, `closed stack clears the phone controls (${phoneClosed.bottom}px)`);
+  await openPaneMenu(phone);
+  await item(phone, "Show prompt bar");
+  await phone.until(() => !!document.querySelector('.hv-terminal-composer'), "the phone composer opens", 4000);
+  await phone.until(() => document.querySelector('.hv-toast').getBoundingClientRect().bottom <= document.querySelector('.hv-terminal-composer').getBoundingClientRect().top, "toast clears the expanded composer", 4000);
   const phoneToaster = await phone.eval(() => {
     const stack = document.querySelector('[data-testid="s3c-toaster"]');
     const r = stack.getBoundingClientRect();
@@ -295,7 +327,6 @@ try {
       z: getComputedStyle(stack).zIndex,
       token: getComputedStyle(document.documentElement).getPropertyValue("--hv-z-toast").trim(),
       bottom: Math.round(740 - r.bottom),
-      // The composer is the 32 px input row; the collapsed controls above it are not it.
       hitsComposer: overlaps(document.querySelector(".hv-terminal-composer")),
       hitsKeybar: overlaps(document.querySelector(".hv-keybar")),
       inside: r.left >= 0 && r.right <= 390,
@@ -314,6 +345,7 @@ try {
   assert.deepEqual(phone.err(), [], "no phone browser errors");
   await phone.close();
 
+  console.log(`Phone toast offset: closed ${phoneClosed.bottom}px; open ${phoneToaster.bottom}px; desktop ${desktopPlace.bottom}px`);
   console.log(`Firefox ${browser.ver}: S3c — one danger toast per failure (Retry, inline kept, ${Math.round(dangerMs)} ms), a repeat inside 10 s stays one toast, a copied ID is a ${Math.round(okGone - okStart)} ms ok toast above the status line (bottom ${desktopPlace.bottom}px), the phone stack clears composer + key bar (bottom ${phoneToaster.bottom}px, z ${phoneToaster.z}), the away card draws ≤ 3 lines with Escape/12 s/"Open Agents" all working, and the operator banner reads "Session ends in 5 min" at 28 px with Extend returning to the login`);
 } finally {
   await browser?.close();

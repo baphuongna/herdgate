@@ -18,6 +18,7 @@ import type { Drafts } from "./terminal/shared";
 import { XtermView } from "./terminal/XtermView";
 import { TuiTerminalView } from "./terminal/TuiTerminalView";
 import { PaneHeaderSlot } from "./terminal/PaneToolbar";
+import { DecisionInputContext, ViewportDecisionCard, type DecisionInput } from "./chat/DecisionCard";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, BellOff, Columns2, Copy, Folder, Info, Lock, Maximize2, MoreHorizontal, RefreshCw, Pencil, Pin, Terminal as TerminalIcon, Unlock, X } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
@@ -32,6 +33,8 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@confluenc
 import { Tooltip } from "@confluence/components/tooltip/index";
 import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { notifyError, notifyOk } from "@/lib/client/notify";
+import { useT } from "@/lib/i18n";
 import { opAvailable } from "@/components/workbench/availability";
 import { PREFS, readList, rememberPane, rememberedPane, toggleIn, windowNameOf } from "@/components/workbench/s5Prefs";
 import { restoredPane } from "@/components/workbench/s5";
@@ -124,6 +127,7 @@ function SingleTerminalFrame({
   drafts: Drafts;
   onDrop(message: string): void;
 }) {
+  const { t } = useT();
   const meta = metaByKey[terminal.key];
   const title = displayTitle(terminal, meta);
   // Đợt 6–7: tab công cụ (Git, Files) của workspace đang chọn trên pane này thì nó phủ lên thân pane (terminal vẫn chạy bên dưới).
@@ -161,6 +165,15 @@ function SingleTerminalFrame({
       setPending(false);
     }
   };
+  const splitPane = (direction: "right" | "down"): void => {
+    void runAction(async () => {
+      try { await session.splitTuiPane(terminal, direction); }
+      catch (error) {
+        notifyError(error, { action: { label: t("error.retry"), onSelect: () => splitPane(direction) } });
+        throw error;
+      }
+    });
+  };
   const tabLayout = useMemo(
     () => (terminal.backend === "tui" && terminal.tabId ? layouts.find((l) => l.tabId === terminal.tabId) ?? null : null),
     [terminal.backend, terminal.tabId, layouts],
@@ -173,6 +186,8 @@ function SingleTerminalFrame({
   // A tab with several panes is drawn whole, at Herdr's rectangles – unless Herdr zoomed one pane,
   // the operator compares two panes side by side, or this is a phone (one pane per screen).
   const showTab = drawnTabOf(terminal, layouts, hasSplit, compact) !== null;
+  const [decisionInput, setInput] = useState<DecisionInput | null>(null);
+  const decisionContext = useMemo(() => ({ pane: terminal.key, setInput }), [terminal.key]);
 
   const crumbs = useMemo((): BreadcrumbItem[] => {
     if (terminal.backend === "tui") {
@@ -208,7 +223,7 @@ function SingleTerminalFrame({
       label: "Copy terminal ID",
       description: terminal.id,
       icon: <Copy className="size-3.5" aria-hidden="true" />,
-      onSelect: () => void runAction(() => navigator.clipboard.writeText(terminal.id)),
+      onSelect: () => void runAction(async () => { await navigator.clipboard.writeText(terminal.id); notifyOk(t("notify.copied")); }),
     },
     ...(terminal.cwd
       ? [
@@ -253,9 +268,9 @@ function SingleTerminalFrame({
             label: "Split Herdr pane right",
             divider: true,
             icon: <Columns2 className="size-3.5" aria-hidden="true" />,
-            onSelect: () => void runAction(() => session.splitTuiPane(terminal, "right")),
+            onSelect: () => splitPane("right"),
           },
-          { label: "Split Herdr pane down", icon: <Columns2 size={14} aria-hidden="true" />, onSelect: () => void runAction(() => session.splitTuiPane(terminal, "down")) },
+          { label: "Split Herdr pane down", icon: <Columns2 size={14} aria-hidden="true" />, onSelect: () => splitPane("down") },
         ]
       : []),
     ...(canAct
@@ -412,7 +427,12 @@ function SingleTerminalFrame({
         {closeError && <p role="alert" className="m-0 text-(--aui-danger)">{closeError}</p>}
         {!canAct && <p className="m-0 text-(--aui-muted)">Closing is disabled until the session is synchronized and has write access.</p>}
       </Dialog>
+      {slot === "primary" && decisionInput?.key === terminal.key && decisionInput.mode === "viewport" && (
+        <ViewportDecisionCard terminal={terminal} meta={meta}
+          canAct={canAct && decisionInput.ready && !drafts.pending.has(terminal.key)} send={decisionInput.send} />
+      )}
       <PaneHeaderSlot.Provider value={showTab && tabLayout ? null : toolSlot}>
+      <DecisionInputContext.Provider value={slot === "primary" ? decisionContext : null}>
       <div className="relative min-h-0 flex-1" ref={body}>
         {showTab && tabLayout ? (
           <TabLayout layout={tabLayout} focused={terminal} canAct={canAct} hello={hello} drafts={drafts} metaByKey={metaByKey} onDrop={onDrop} />
@@ -423,6 +443,7 @@ function SingleTerminalFrame({
         )}
         {toolShown && terminal.workspaceId && <PaneToolBody tool={toolShown.tool} target={toolShown.target} workspaceId={terminal.workspaceId} />}
       </div>
+      </DecisionInputContext.Provider>
       </PaneHeaderSlot.Provider>
     </div>
   );

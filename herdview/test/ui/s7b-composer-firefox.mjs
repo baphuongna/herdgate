@@ -193,9 +193,10 @@ try {
   // ================= (a) (b) (c) (d): the dock on the herdr-core terminal =================
   {
     const { tui, hc, bridge, page } = await open(browser, "act", { hcDocked: true });
-    await page.until(() => [...document.querySelectorAll("button")].some((el) => el.textContent.trim() === "Prompt bar"),
-      "the live attach is ready for input");
-    await page.textClick("Prompt bar");
+    await page.click('.hv-pane-header button[aria-label="Pane tools"]');
+    await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
+    // Firefox 1440px: the live xterm is mounted and its header menu offers Show prompt bar.
+    await page.textClick("Show prompt bar", '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]');
     await composerOpen(page);
     await openDock(page);
 

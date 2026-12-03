@@ -233,7 +233,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
         <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>{t("common.cancel")}</Button>
           {/* S7b (F26): the agent wizard, beside the plain shell creation it builds on. */}
-          {!spaceId && <Button variant="secondary" size="sm" disabled={busy} onClick={() => { dismiss(); setWizard(true); }}>{t("create.agent")}</Button>}
+          {!spaceId && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setWizard(true)}>{t("create.agent")}</Button>}
         </>
       }
       footerPrimary={
