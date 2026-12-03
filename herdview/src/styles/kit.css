@@ -603,12 +603,17 @@
   display: inline-flex;
   min-width: 0;
 }
-.hv-tag-field {
-  display: block;
-  width: 100%;
-}
 
-/* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence */
+/* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence.
+   The vendor's tile is a 42 px cell for an 18 px glyph; an illustration is not a glyph. The cell grows
+   to the picture and drops the tile — otherwise the art overflows the cell and lands on the sentence. */
+.hv-empty[data-art] .ui-estc__icon {
+  width: min(14rem, 60vw);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  background: none;
+  border-radius: 0;
+}
 .hv-empty__art {
   display: grid;
   place-items: center;

@@ -196,6 +196,7 @@ function KitPage() {
 
       {/* 12 — Feedback */}
       <Empty message="No panes match the filter." action={<button type="button" data-testid="kit-empty-action">New space</button>} testId="kit-empty" />
+      <Empty art="quiet" message="No agent is running." text="Start one from the Workbench; it shows up here on its own." testId="kit-empty-art" />
       <ErrorState
         testId="kit-error"
         what="The bridge is offline."
