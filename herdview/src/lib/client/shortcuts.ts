@@ -40,6 +40,7 @@ export const SHORTCUTS: readonly ShortcutInfo[] = [
   { id: "view.workbench", labelKey: "kb.view.workbench", keys: ["mod", "1"], where: "global" },
   { id: "view.agents", labelKey: "kb.view.agents", keys: ["mod", "2"], where: "global" },
   { id: "view.machines", labelKey: "kb.view.machines", keys: ["mod", "3"], where: "global" },
+  { id: "view.insights", labelKey: "kb.view.insights", keys: ["mod", "4"], where: "global" },
 
   /* Terminal — the pane, its composer and its scroll. */
   { id: "pane.find", labelKey: "kb.pane.find", keys: ["mod", "f"], where: "terminal" },

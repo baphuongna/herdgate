@@ -1,0 +1,156 @@
+/*
+ * Insights view (blueprint §13.6). Layout only: the vendor components bring their own look, this
+ * file places them — a hero row, a narrow and a wide column, and the Lab's card grid.
+ */
+.hv-ins {
+  --hv-ins-accent: var(--aui-primary);
+  --hv-ins-col-min: 17rem;
+  --hv-lab-card-min: 20rem;
+  --hv-lab-card-max-h: 30rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+}
+
+.hv-ins__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-sm) var(--hv-space-md);
+  padding: var(--hv-space-sm) var(--hv-space-md);
+  border-bottom: 1px solid var(--aui-border);
+  background: var(--aui-surface);
+}
+.hv-ins__heading { margin: 0; font-size: 1rem; font-weight: 600; }
+.hv-ins__body { padding: var(--hv-space-md); }
+
+/* Overview / Activity / Notes: hero across, then a narrow and a wide column. */
+.hv-ins-grid {
+  display: grid;
+  grid-template-columns: minmax(var(--hv-ins-col-min), 1fr) minmax(0, 2fr);
+  gap: var(--hv-space-md);
+  align-items: start;
+}
+.hv-ins-hero {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-md);
+  padding-bottom: var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-ins-col { display: flex; flex-direction: column; gap: var(--hv-space-md); min-width: 0; }
+/* Activity and Notes have no hero and put their main list first: wide column on the left. */
+.hv-ins-grid:not(:has(.hv-ins-hero)) { grid-template-columns: minmax(0, 2fr) minmax(var(--hv-ins-col-min), 1fr); }
+
+.hv-ins-counters { display: flex; flex-wrap: wrap; gap: var(--hv-space-md); }
+.hv-ins-counter { display: flex; flex-direction: column; min-width: 4.5rem; }
+.hv-ins-counter__value { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.hv-ins-counter__label { font-size: 0.75rem; color: var(--aui-muted); }
+.hv-ins-title { margin: 0; font-size: 1.25rem; font-weight: 600; }
+
+.hv-ins-section { display: flex; flex-direction: column; gap: var(--hv-space-sm); min-width: 0; }
+.hv-ins-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--hv-space-sm); }
+.hv-ins-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--aui-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.hv-ins-link:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
+
+.hv-ins-notes { border-left: 3px solid var(--hv-ins-accent); padding-left: var(--hv-space-sm); }
+.hv-ins-report { display: flex; flex-direction: column; align-items: stretch; gap: var(--hv-space-xs); }
+.hv-ins-report__text {
+  min-width: 0;
+  margin: 0;
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hv-ins-rate, .hv-ins-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-xs);
+  padding: var(--hv-space-xs) 0;
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-ins-notice { flex-direction: column; align-items: stretch; }
+.hv-ins-rate__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Lab: one section per area, cards on a fluid grid; each card scrolls its own demo. */
+.hv-lab { display: flex; flex-direction: column; gap: var(--hv-space-lg); }
+.hv-lab__intro, .hv-lab__blurb { margin: 0; color: var(--aui-muted); font-size: 0.875rem; }
+.hv-lab__areas { overflow-x: auto; }
+.hv-lab__area { display: flex; flex-direction: column; gap: var(--hv-space-sm); }
+.hv-lab__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--hv-lab-card-min)), 1fr));
+  gap: var(--hv-space-md);
+}
+.hv-lab-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-lg);
+  background: var(--aui-surface);
+  box-shadow: var(--aui-shadow-card);
+  overflow: hidden;
+  transition: border-color 150ms ease;
+}
+.hv-lab-card:hover, .hv-lab-card:focus-within { border-color: var(--aui-border-strong); }
+.hv-lab-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-xs);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-lab-card__title { flex: 1; min-width: 0; margin: 0; font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-lab-card__link { font-size: 0.75rem; color: var(--aui-primary); white-space: nowrap; }
+.hv-lab-card__body { max-height: var(--hv-lab-card-max-h); overflow: auto; padding: var(--hv-space-sm); }
+.hv-lab-card__placeholder { min-height: 10rem; display: grid; place-items: center; color: var(--aui-muted); font-size: 0.8125rem; }
+.hv-lab-card__error { margin: 0; color: var(--aui-muted); font-size: 0.8125rem; }
+.hv-lab-badge {
+  flex: none;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: 999px;
+  color: var(--aui-muted);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .hv-ins-grid, .hv-ins-grid:not(:has(.hv-ins-hero)) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .hv-ins__body { padding: var(--hv-space-sm); }
+  .hv-ins-counter__value { font-size: 1.25rem; }
+  .hv-lab-card__body { max-height: none; }
+}
+
+/* agent-fleet always prints a cost and a sub-agent line; herdview has neither, so they would be invented. */
+.hv-ins .ui-agfc__amount, .hv-ins .ui-agfc__sum-cost, .hv-ins .ui-agfc__say { display: none; }
+/* grid-background is a backdrop: give its sample some room so the grid shows. */
+.hv-lab-card .ui-gb { min-height: 10rem; display: grid; place-items: center; font-weight: 600; }

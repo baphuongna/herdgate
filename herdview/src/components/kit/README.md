@@ -43,10 +43,19 @@ one, a screen may not (the `kit-conventions` gate). Items that are 0-byte placeh
 | 21 | `HostMenu.tsx` | Free `profile-menu` in `popover` | header: connection card (connection, Machines, Settings, Diagnostics, guide) |
 | 12+ | `Feedback.tsx` `Empty art=` | Free illustrations `frost-cloud`, `ghosted-chat`, `side-folder`, `tab-overload` | big empty states |
 
-Not wrapped, on purpose: Pro items with no props (46 demo-only stubs such as `running-now`, `toaster`,
-`setup-guide`, `stat-card` — they always show sample data) and Pro items whose data herdview does not have
-(token, cost, trace, model charts). Free `date-picker`, `email-draft`, `otp-input`, `rating`, `blocks/*` and
-decorative `motion/*` have no job in herdview. Tests: `test/kit-recipes-r4.test.ts`.
+Round 5 — `kit/insights/` (its own barrel, imported only by the lazy Insights view, so the vendor CSS
+stays out of the main chunk). Mappers are pure in `lib/client/insights-map.ts` (`test/insights-map.test.ts`).
+
+| Recipe (file) | Base | Fed by |
+|---|---|---|
+| `AgentPanels.tsx`: `FleetPanel`, `TimeSplitPanel`, `EventLedger`, `FindingsPanel`, `RecapPanel`, `DecisionPanel`, `PaneMonitor`, `EventCalls` | **Pro** `agent-fleet`, `agent-time-split`, `agent-ledger`, `agent-findings`, `agent-recap`, `decision-inbox`, `agent-monitor`, `tool-call-card` | session panes, the page's own clock, backend events, notices, restore errors. Cost and sub-agent lines are hidden (herdview has neither); the ledger has no undo |
+| `Everyday.tsx`: `Counter`, `RevealHeading`, `MachineAvatars`, `MetricChanges`, `SetupChecklist`, `NextSteps`, `Pager`, `DayField`, `TimeField`, `ColorField`, `ThumbsField`, `CopyAction`, `NoticeReactions`, `NoteThread`, `StatusDraft`, `PairingCode`, `ShortcutTips`, `OnboardingForm` | Free `number-ticker`, `text-reveal`, `avatar`, `change-summary`, `progress-tracker`, `smart-recommendation`, `pagination`, date/time/color pickers, `rating`, `message-actions`, `reaction-bar`, `comment-thread`, `email-draft`, `otp-input`, `tips-panel`, `stepper-form` | counts, setup state, events, prefs on this device. `StatusDraft` copies (never sends); `PairingCode` always answers "not available" |
+| `shelf.ts` + `Lab.tsx`: `ShelfCard`, `SampleScenes` | every other item with a demo (114) plus six visuals given sample props | their own sample data, each card badged **Sample data**, loaded when near the viewport, one error boundary per card |
+
+Not used: `components/billing-schedule` (its demo does not build) and 81 `screens/*`, `blocks/*`,
+`illustrations/*`, `motion/*` items whose `index.tsx` is a 0-byte placeholder in the book. Every
+other catalog item with source is in use (185/186). Tests: `test/kit-recipes-r4.test.ts`,
+`test/insights-map.test.ts`.
 
 For coarse rows, reserve a 4 px gap between rows so the 40 px row's extended hit area does
 not collide with its neighbours. A `Row` may be wrapped in `ContextMenu`; listbox rows should

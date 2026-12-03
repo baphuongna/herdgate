@@ -643,6 +643,14 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 - Palette có nhóm "Cài đặt" (chỉ hiện khi đã gõ), mỗi mục §13.5 một dòng; từ khoá có cả hai ngôn ngữ.
 - AgentBoard (kit 20) tự ẩn Approve/Reject khi không có handler (`data-answers="none"`, kit.css); bỏ `TimeBadge` cùng CSS thừa.
 
+Đợt 3 (03/12) — view **Insights** (`#/insights`, Ctrl/⌘+4, palette "Go to Insights"), chỉ FE:
+- **Overview**: đếm pane/máy, "đổi gì từ lúc mở", checklist thiết lập + bước tiếp theo, "Cần bạn" (DecisionInbox, mở pane thật), danh sách pane (12 đầu, "Show all"), thời gian theo trạng thái (đồng hồ của trang), recap, monitor một pane.
+- **Activity**: sự kiện backend trong phiên (lọc theo ngày, phân trang), findings (lỗi restore, pane chờ, notice).
+- **Notes**: ghi chú theo pane, đánh giá pane xong, reaction notice, giờ digest hằng ngày (toast), bản status update để copy — tất cả lưu pref trên máy này.
+- **Lab**: 122 card dữ liệu mẫu, gắn nhãn "Sample data", nạp khi cuộn tới; build operator bỏ tab này.
+- Không giả hành động backend: không undo, không approve, "Send email" chỉ copy, pairing luôn báo chưa hỗ trợ.
+- Catalog: 185/186 mục có mã nguồn đã dùng; `billing-schedule` hỏng; 81 mục screens/blocks/illustrations/motion là file rỗng trong book.
+
 Phần còn lại: spec đầy đủ ở §14.
 
 ---

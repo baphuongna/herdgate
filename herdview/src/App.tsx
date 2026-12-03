@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Settings as SettingsIcon, Terminal as TerminalIcon, Server } from "lucide-react";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Settings as SettingsIcon, Sparkles, Terminal as TerminalIcon, Server } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -49,6 +49,7 @@ import { ChatDock } from "@/components/chat/ChatDock";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
+const InsightsView = lazy(() => import("@/components/insights/InsightsView").then((m) => ({ default: m.InsightsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = COMPACT_QUERY;
 
@@ -252,9 +253,9 @@ export function App() {
       } else if (!event.shiftKey && key === "b") {
         event.preventDefault();
         toggleExplorer();
-      } else if (!event.shiftKey && (key === "1" || key === "2" || key === "3")) {
+      } else if (!event.shiftKey && (key === "1" || key === "2" || key === "3" || key === "4")) {
         event.preventDefault();
-        if (!OPERATOR || key !== "3") setView(key === "1" ? "workspaces" : key === "2" ? "agents" : key === "3" ? "machines" : "catalog");
+        if (!OPERATOR || key !== "3") setView(key === "1" ? "workspaces" : key === "2" ? "agents" : key === "3" ? "machines" : "insights");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -314,6 +315,7 @@ export function App() {
     { value: "agents", label: "Agents", icon: <Bot size={14} aria-hidden="true" /> },
     // §5.3: Machines sits with the other views (key 3 already went there); on phones that puts it one ⋯ tap away.
     { value: "machines", label: t("machinesTitle"), icon: <Server size={14} aria-hidden="true" /> },
+    { value: "insights", label: "Insights", icon: <Sparkles size={14} aria-hidden="true" /> },
     { value: "catalog", label: "Catalog", icon: <BookOpen size={14} aria-hidden="true" /> },
   ] satisfies { value: AppView; label: string; icon: ReactNode }[];
   const availableViews = OPERATOR ? viewItems.filter((item) => item.value !== "catalog") : viewItems;
@@ -517,7 +519,7 @@ export function App() {
             else session.notify({ badge: "Needs you", title: "Pane not confirmed",
               text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
-          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : CatalogView && <CatalogView />}
+          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : CatalogView && <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (

@@ -1,6 +1,6 @@
 /*
  * Top-level routes in the hash (blueprint §13.3): `#/w`, `#/agents`, `#/machines`, `#/machines/<id>`,
- * `#/catalog`. Back, refresh and a shared link land on the same view.
+ * `#/insights`, `#/catalog`. Back, refresh and a shared link land on the same view.
  *
  * The older deep links stay with back-layers.ts and are not routes here: `#pane=<key>` (opens a
  * pane in the Workbench) and `#settings/<section>` (the Settings layer over whatever view is open).
@@ -9,7 +9,7 @@
  * Pure and DOM-free so node:test covers it.
  */
 
-export type RouteView = "workspaces" | "agents" | "machines" | "catalog";
+export type RouteView = "workspaces" | "agents" | "machines" | "insights" | "catalog";
 
 export type Route = {
   view: RouteView;
@@ -17,8 +17,8 @@ export type Route = {
   machineId?: string;
 };
 
-const SEGMENT: Record<string, RouteView> = { w: "workspaces", agents: "agents", machines: "machines", catalog: "catalog" };
-const SLUG: Record<RouteView, string> = { workspaces: "w", agents: "agents", machines: "machines", catalog: "catalog" };
+const SEGMENT: Record<string, RouteView> = { w: "workspaces", agents: "agents", machines: "machines", insights: "insights", catalog: "catalog" };
+const SLUG: Record<RouteView, string> = { workspaces: "w", agents: "agents", machines: "machines", insights: "insights", catalog: "catalog" };
 
 /** A machine id becomes one URL segment; anything outside this set is encoded. */
 function decodeSegment(value: string): string | null {

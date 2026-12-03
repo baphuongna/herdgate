@@ -15,7 +15,7 @@ export type NewKind = "space" | "tab" | "pane" | "terminal";
 
 export type NewDialogContext = {
   /** The view the app is showing when "New…" opens. */
-  view: "workbench" | "agents" | "machines" | "catalog";
+  view: "workbench" | "agents" | "machines" | "insights" | "catalog";
   /** Spaces the host reports; 0 means the Explorer is empty. */
   spaces: number;
   /** The focused pane is a Herdr pane this host can split right now. */

@@ -8,6 +8,8 @@ describe("hash routes", () => {
     assert.deepEqual(parseRoute("#/agents"), { view: "agents" });
     assert.deepEqual(parseRoute("#/machines"), { view: "machines" });
     assert.deepEqual(parseRoute("#/catalog"), { view: "catalog" });
+    assert.deepEqual(parseRoute("#/insights"), { view: "insights" });
+    assert.equal(formatRoute({ view: "insights" }), "#/insights");
   });
 
   test("a machine id survives encoding both ways", () => {

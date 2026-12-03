@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Settings as SettingsIcon, Terminal as PaneIcon } from "lucide-react";
+import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Settings as SettingsIcon, Sparkles, Terminal as PaneIcon } from "lucide-react";
 import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
 import { useDialogs } from "@/components/DialogHost";
 import { backendOnline } from "@/components/workbench/availability";
@@ -17,7 +17,7 @@ import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 import { SECTION_META, settingsLink, type SettingsSection } from "@/lib/client/back-layers";
 
-export type AppView = "workspaces" | "agents" | "machines" | "catalog";
+export type AppView = "workspaces" | "agents" | "machines" | "insights" | "catalog";
 export type PaletteMode = "commands" | "panes";
 
 interface PaletteItem extends PickerItem {
@@ -199,6 +199,7 @@ export function CommandPalette(props: Props) {
     { id: "view:workspaces", label: t("palette.goToView", { view: t("view.workbench") }), icon: <PaneIcon size={16} />, keywords: t("view.workbench"), run: () => onSwitchView("workspaces") },
     { id: "view:agents", label: t("palette.goToView", { view: t("view.agents") }), icon: <Bot size={16} />, keywords: t("view.agents"), run: () => onSwitchView("agents") },
     { id: "view:machines", label: t("palette.goToView", { view: t("view.machines") }), icon: <Server size={16} />, keywords: t("view.machines"), run: () => onSwitchView("machines") },
+    { id: "view:insights", label: t("palette.goToView", { view: t("view.insights") }), icon: <Sparkles size={16} />, keywords: `${t("view.insights")} overview activity notes lab`, run: () => onSwitchView("insights") },
     ...(showCatalog ? [{ id: "view:catalog", label: t("palette.goToView", { view: t("view.catalog") }), icon: <BookOpen size={16} />, keywords: t("view.catalog"), run: () => onSwitchView("catalog") }] : []),
   ];
   // One row per Settings page (blueprint §13.5). Typed-only, like Views, so the opening preview
