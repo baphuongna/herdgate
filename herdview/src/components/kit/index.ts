@@ -1,6 +1,7 @@
 /*
- * The Herdview kit barrel (blueprint §6): the 12 recipes, one file each, wrapping Confluence
- * Free items only (the conventions test gates this against vendor/confluence/catalog.json).
+ * The Herdview kit barrel (blueprint §6, §13): one recipe per file, wrapping Confluence items —
+ * Free, and since f2f19d92 also Pro (the conventions test keeps Pro imports inside the kit and
+ * rejects the empty upstream placeholders).
  * Screens compose recipes; importing a vendor primitive outside src/components/kit/ is legacy
  * and shrinks from wave to wave (the kit-conventions test reports the count).
  */
@@ -18,6 +19,16 @@ export { Composer, type ComposerProps } from "./Composer.tsx";
 export { DecisionCard, type DecisionCardProps, type DecisionOption } from "./DecisionCard.tsx";
 export { Peek, type PeekSide, type PeekAlign } from "./Peek.tsx";
 export { Toaster, useToast, toast, dismissToast, type ToastTone, type Toast, type ToastOptions, type ToastAction } from "./Toaster.tsx";
-export { Empty, ErrorState, Loading, Spinner, type ErrorNext } from "./Feedback.tsx";
+export { Empty, ErrorState, Loading, Spinner, type ErrorNext, type EmptyArt } from "./Feedback.tsx";
 export { StatCard, type StatCardProps, type StatCardAction } from "./StatCard.tsx";
 export { Stepper, type StepperProps, type StepperStep } from "./Stepper.tsx";
+export { SettingsSection, SettingRow, type SettingsSectionProps, type SettingRowProps } from "./Settings.tsx";
+export { Switch, ToggleGroup, type SwitchProps, type ToggleGroupProps, type ChoiceOption } from "./Choice.tsx";
+export { NumberField, clampNumber, type NumberFieldProps } from "./NumberField.tsx";
+export { TagField, tagProblem, type TagFieldProps } from "./TagField.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.tsx";
+export { FilterMenu, isFilterEmpty, type FilterMenuProps, type FilterGroup, type FilterValue } from "./FilterMenu.tsx";
+export { Notices, type NoticesProps, type Notice } from "./Notices.tsx";
+export { AgentBoard, toAgentTask, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
+export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
+export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";

@@ -25,6 +25,29 @@ talks to a backend.
 | 9 | `Peek.tsx` | `hover-card`, `popover` | pane/agent peek |
 | 12 | `Feedback.tsx` + `Toaster.tsx` (`Empty`, `ErrorState`, `Loading`, `Spinner`, `useToast`) | `empty-state`, `skeleton`, `spinner`, `button` | every list, async surface and non-blocking result |
 
+
+**Round 4 (blueprint §13, 2026-12-03)** — Pro items are back in the branch (`f2f19d92`); a recipe may wrap
+one, a screen may not (the `kit-conventions` gate). Items that are 0-byte placeholders upstream are rejected.
+
+| # | Recipe (file) | Base | Used by |
+|---|---|---|---|
+| 13 | `Settings.tsx` (`SettingsSection`, `SettingRow`) | — (kit controls inside) | every Settings section |
+| 14 | `Choice.tsx` (`Switch`, `ToggleGroup`) | Free `switch`, `toggle-group` | Settings booleans and 2–5 option picks |
+| 15 | `NumberField.tsx` (`clampNumber`) | Free `number-input` | font size, line height, limits |
+| 16 | `TagField.tsx` (`tagProblem`) | Free `tag-input` | quick replies |
+| 17 | `ConfirmDialog.tsx` | Free `dialog` (AlertDialog) | close tab/space, reset, switch machine |
+| 18 | `FilterMenu.tsx` (`isFilterEmpty`) | Free `filter-menu` | Explorer and Agents filters |
+| 19 | `Notices.tsx` | Free `notification-stack` | lasting notices (offline summary, setup left) |
+| 20 | `AgentBoard.tsx` (`toAgentTask`) | **Pro** `agent-inbox` | Agents view |
+| 20b | `AgentBoardSelect.tsx` (`SelectableAgentBoard`) | **Pro** `agent-inbox` | Agents view: a card click selects (detail panel); `data-answers="none"` hides the vendor's Approve/Reject, which otherwise fakes a state change |
+| 21 | `HostMenu.tsx` | Free `profile-menu` in `popover` | header: connection card (connection, Machines, Settings, Diagnostics, guide) |
+| 12+ | `Feedback.tsx` `Empty art=` | Free illustrations `frost-cloud`, `ghosted-chat`, `side-folder`, `tab-overload` | big empty states |
+
+Not wrapped, on purpose: Pro items with no props (46 demo-only stubs such as `running-now`, `toaster`,
+`setup-guide`, `stat-card` — they always show sample data) and Pro items whose data herdview does not have
+(token, cost, trace, model charts). Free `date-picker`, `email-draft`, `otp-input`, `rating`, `blocks/*` and
+decorative `motion/*` have no job in herdview. Tests: `test/kit-recipes-r4.test.ts`.
+
 For coarse rows, reserve a 4 px gap between rows so the 40 px row's extended hit area does
 not collide with its neighbours. A `Row` may be wrapped in `ContextMenu`; listbox rows should
 use that menu rather than sibling actions. Choose `Sheet` at ≤ 560 px; it shares `Dialog` props.

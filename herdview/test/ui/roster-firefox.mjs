@@ -48,13 +48,13 @@ try {
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output from start"), "start pane");
   // §2.7: UX7 replaced the "Needs you · 2" header chip with the view itself, which opens from the
   // header's needs-you button (or ⌘2). The list is a `<ul>` of one-line rows, one row per wait.
-  // S3b: the inbox is tabbed; the default tab is Needs you while a confirmed wait exists, and one
-  // Open action per row is what the count reads (a re-checking row is shown, never opened).
+  // Agents v4: one board of lanes; a confirmed wait is a waiting card (data-status="waiting"), and
+  // the count reads those cards. Open lives in the picked card's detail (a sheet at this width).
   const openAgents = () => page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
   await openAgents();
   const needs = 'section[aria-label="Agents"]';
-  // One "Open" per waiting pane is what the count reads: the row button and its details are not writes.
-  const waitingButtons = (count) => page.until((selector, count) => document.querySelector(selector)?.querySelectorAll('[data-testid="s4-open"]').length === count, `waiting buttons = ${count}`, 5500, needs, count);
+  // One waiting card per confirmed wait is what the count reads: picking a card and its details are not writes.
+  const waitingButtons = (count) => page.until((selector, count) => document.querySelector(selector)?.querySelectorAll('[data-testid="agents4-board"] li.ui-aic__card[data-status="waiting"]').length === count, `waiting cards = ${count}`, 5500, needs, count);
   await waitingButtons(2);
   // The state mark is decoration (aria-hidden); the word beside it is the claim, so the glyph is
   // dropped before the text is compared.
@@ -86,6 +86,10 @@ try {
   hcCanRead = true;
   hcEvent();
   await waitingButtons(2);
+  // Pick the TUI card (its main button opens the detail sheet), then its Open — the exact pane, not hc's same ID.
+  await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-board"] li.ui-aic__card')]
+    .find((card) => card.querySelector(".ui-aic__title")?.textContent.trim() === "TUI target")?.querySelector(".ui-aic__card-main")?.click());
+  await page.until(() => [...document.querySelectorAll('[data-testid="s4-open-detail"]')].some((button) => button.getAttribute("aria-label") === "Open TUI target"), "the TUI card's Open", 5500);
   await page.eval(() => [...document.querySelectorAll('button')].find((button) => button.getAttribute("aria-label") === "Open TUI target")?.click());
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output from same"), "exact TUI target, not hc same ID");
   await until(() => tui.rpcCalls.some(({ method, params }) => method === "pane.read" && params.pane_id === "same"));

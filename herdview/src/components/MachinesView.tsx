@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpRight, Eye, EyeOff, Globe, Laptop, Plug, RefreshCw, Server, Terminal as TerminalIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Eye, EyeOff, Globe, Info, Laptop, Plug, RefreshCw, Terminal as TerminalIcon } from "lucide-react";
 import { Badge } from "@confluence/components/badge/index";
 import "@confluence/components/badge/index.css";
 import { Button } from "@confluence/components/button/index";
@@ -15,7 +15,7 @@ import { cloudOpener } from "@/lib/client/cloudTransport";
 import { ConnectionDialog } from "@/components/ConnectionDialog";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, HOST_CACHE_KEY, MACHINE_ORDER_KEY, PANE_FILTER_KEY,
-  activeHealth, cacheEntry, cacheSummary, decodeCaches, encodeCaches, hostRows, isHidden, mergeCache,
+  activeHealth, cacheSummary, decodeCaches, hostRows, isHidden,
   moveRow, openablePanes, orderRows, paneConfirmed, readDefaultBackend, readPaneFilter, rememberOpenedHost, resolveActive, toggleHidden, visibleRows, type DefaultBackend, type HostHealth, type PaneFilter,
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -25,6 +25,10 @@ import type { AppView } from "@/components/CommandPalette";
 import { ConnectionLine, ConnectionPathMark, Parts } from "@/components/machines/ConnectionLine";
 // S6c: the hc backend's own machine fleet (add/dial/rename/forget), drawn below the host roster.
 import { MachineDetail } from "@/components/machines/MachineDetail";
+// Round 4: the machine detail page and the cache writer it shares with the Explorer rail.
+import { MachinePage } from "@/components/machines/MachinePage";
+import { useHostCacheWriter } from "@/components/explorer/useMachineSources";
+import { hostNodeId } from "@/lib/client/explorer-model";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 
@@ -73,11 +77,33 @@ function usePrefs(revision: unknown) {
  * a saved host is `unverified` until this browser opens it, and the herdr-core fleet (S6c) keeps its
  * own `machine.*` flows.
  */
-export function MachinesView({ view, onSwitchView, onOpenPane }: {
+export interface MachinesViewProps {
   view: AppView;
   onSwitchView: (view: AppView) => void;
   onOpenPane: (key: string) => void;
-}) {
+  /** Round 4 (§13.3): one machine's detail page (`#/machines/<id>`); without it, the list. */
+  machineId?: string;
+  /** Opens a machine's detail page — the list's rows link to it. */
+  onOpenMachine?: (id: string) => void;
+  /** Leaves the detail page for the list. */
+  onBack?: () => void;
+}
+
+export function MachinesView(props: MachinesViewProps) {
+  if (props.machineId) {
+    return (
+      <MachinePage
+        machineId={props.machineId}
+        onOpenPane={props.onOpenPane}
+        onBack={props.onBack ?? (props.onOpenMachine ? undefined : () => props.onSwitchView("machines"))}
+        onOpenWorkbench={() => props.onSwitchView("workspaces")}
+      />
+    );
+  }
+  return <MachinesList {...props} />;
+}
+
+function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine }: MachinesViewProps) {
   const { t } = useT();
   const state = useSession();
   const prefs = usePrefs(state.status);
@@ -85,7 +111,6 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
   const [busy, setBusy] = useState(false);
   // S2d: the view owns its own "Pair a device" entry so the stepper starts where the user is.
   const [pairOpen, setPairOpen] = useState(false);
-  const cacheWrite = useRef<string>("");
   const { saved } = prefs;
   // The saved hosts name the device this session runs as: the Gate hello carries the room, the
   // credential storage carries the id (a temporary device has no saved row and no identity).
@@ -93,24 +118,7 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
   const rows = useMemo(() => hostRows({ active, state, saved, cached: prefs.caches }), [active, state, saved, prefs.caches]);
 
   // Remember the active host's confirmed inventory for the roster's "last reported" line (E02).
-  useEffect(() => {
-    if (state.status !== "online" || !state.hello || active.kind !== "cloud") return;
-    if (activeHealth(state) !== "online") return;
-    const entry = cacheEntry({
-      active, backends: state.hello.backends, machines: state.machines, terminals: state.terminals,
-      workspaces: state.workspaces, meta: state.metaByKey,
-    });
-    if (!entry) return;
-    const stamp = `${entry.key}:${entry.at}:${entry.panes.length}`;
-    // Coalesce a burst of snapshots into one write, and never write the same snapshot twice.
-    const timer = setTimeout(() => {
-      if (cacheWrite.current === stamp) return;
-      cacheWrite.current = stamp;
-      const current = decodeCaches(getPref<string[]>(HOST_CACHE_KEY, []));
-      setPref<string[]>(HOST_CACHE_KEY, encodeCaches(mergeCache(current, entry)));
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [state.status, state.hello, state.terminals, state.machines, state.workspaces, state.snapshotAt, active, state]);
+  useHostCacheWriter(active, state);
 
   const openSaved = (gate: string, deviceId: string) => {
     setNotice(null);
@@ -250,7 +258,13 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
                   <tr key={row.key} className="hv-s6-tr" data-kind={row.kind} data-health={row.health}>
                     <td className="hv-s6-td-name">
                       {row.kind === "active" ? <Laptop size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
-                      <h2 className="hv-s6-row-title">{label}</h2>
+                      <h2 className="hv-s6-row-title">
+                        {onOpenMachine ? (
+                          <button type="button" className="hv-s6-link" data-testid="s6-row-detail"
+                            aria-label={t("explorer4.detail.openDetail", { name: label })}
+                            onClick={() => onOpenMachine(hostNodeId(row.key))}>{label}</button>
+                        ) : label}
+                      </h2>
                       {row.kind === "active" && <ConnectionPathMark active={row.active} />}
                       {row.kind === "saved" && row.cache && <Badge size="sm" tone="neutral">{t("machines.cached")}</Badge>}
                       <span className="hv-s6-row-detail">
@@ -334,6 +348,9 @@ export function MachinesView({ view, onSwitchView, onOpenPane }: {
                   meta={t(HEALTH_KEY[row.health])}
                   onPick={openRow}
                   actions={row.kind === "saved" ? (<>
+                    {onOpenMachine && (
+                      <RowAction testId="s6-row-detail" label={t("explorer4.openDetails")} icon={<Info size={13} aria-hidden="true" />} onSelect={() => onOpenMachine(hostNodeId(row.key))} />
+                    )}
                     <RowAction testId="s6-row-open" label={t("machines.openHost")} icon={<ArrowUpRight size={13} aria-hidden="true" />} onSelect={openRow} />
                     <RowAction testId="s6-row-hide" label={hidden ? t("machines.showLabel") : t("machines.hide")}
                       icon={hidden ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}

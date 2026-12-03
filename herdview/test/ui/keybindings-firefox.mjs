@@ -4,7 +4,8 @@
 // labels, ≥ 14 Kbd rows in the four groups, every rebindable action listed with its live chord,
 // Change… refusing a browser chord and recording a free one, Reset, "hotkey"/"phím tắt" finding
 // the section, the #settings/shortcuts deep link) and the phone Settings surface (the kit Sheet:
-// 70dvh, grab handle, modal, one column, rail dropdown, open ≤ 700 ms, Escape returning focus).
+// 70dvh, grab handle, modal, one column, the section list first, open ≤ 700 ms, Escape returning focus).
+// Settings v4: the bindings live inside the Keyboard section (id `shortcuts`), under the touch key row.
 // --measure-only skips the new-section assertions so the same script measures the base build.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -31,16 +32,12 @@ tui.rpc = (method, params, scope) => {
 };
 const bridge = createBridge({ core: new HerdviewCore({ backends: [tui] }), dist, vendor, scope: "read", loopback: true, token: null });
 
+// Settings v4: one nav list on every frame (the compact dropdown is gone); a section is its nav row.
+const NAV_ROWS = ".hv-set4-nav .hv-set4-nav__item[data-section]";
 const pickSection = (page, id) => page.eval((section) => {
-  const row = document.querySelector(`[data-section="${section}"]`);
-  if (row) {
-    row.click();
-    return;
-  }
-  const select = document.querySelector('[data-testid="s8-settings-sections"]');
-  if (!select) throw new Error(`no section ${section}`);
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, section);
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const row = document.querySelector(`.hv-set4-nav [data-section="${section}"]`);
+  if (!row) throw new Error(`no section ${section}`);
+  row.click();
 }, id);
 const setQuery = (page, text) => page.eval((value) => {
   const input = document.querySelector('[data-testid="s8-settings-search"]');
@@ -62,14 +59,14 @@ try {
   await page.click('[data-testid="s8-settings-open"]');
   await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings opened");
 
-  measure.sections = await page.eval(() => document.querySelectorAll(".hv-s8-rail .hv-s8-item[data-section]").length);
-  measure.keyBindingsSections = await page.eval(() => document.querySelectorAll('.hv-s8-rail .hv-s8-item[data-section="shortcuts"]').length);
+  measure.sections = await page.eval((sel) => document.querySelectorAll(sel).length, NAV_ROWS);
+  measure.keyBindingsSections = await page.eval((sel) => document.querySelectorAll(`${sel}[data-section="shortcuts"]`).length, NAV_ROWS);
   if (measureOnly) {
     // The base build has no Key bindings section: the count is the before side of the table.
     measure.shortcutRows = 0;
     measure.shortcutKbd = 0;
   } else {
-    assert.equal(measure.keyBindingsSections, 1, "exactly one Key bindings section in the rail");
+    assert.equal(measure.keyBindingsSections, 1, "exactly one Keyboard section in the nav");
     await pickSection(page, "shortcuts");
     await page.until(() => !!document.querySelector('[data-testid="s8-kb-section"]'), "the Key bindings page opened", 4000);
 
@@ -90,7 +87,7 @@ try {
         chord: row.querySelector(".hv-s8-kb-chord")?.textContent ?? "",
       })),
       // The content column repeats no section row, and no action label appears twice.
-      mainSectionRows: document.querySelectorAll(".hv-s8-main .hv-s8-item").length,
+      mainSectionRows: document.querySelectorAll(".hv-set4-main .hv-set4-nav__item").length,
       duplicateLabels: rows.length - new Set(rows.map((row) => row.querySelector(".hv-s8-kb-label")?.textContent)).size,
     };
   });
@@ -110,7 +107,7 @@ try {
     const next = bound.get("pane.next")?.chord.toLowerCase() ?? "";
     assert.ok(next.includes("ctrl") && next.includes("b") && next.includes("n"), `pane.next shows its live chord (got ${next})`);
     assert.equal(bound.get("input.settings")?.chord, "Not set", "an action with no default reads Not set");
-    assert.equal(kb.mainSectionRows, 0, "the content column repeats no section row from the rail");
+    assert.equal(kb.mainSectionRows, 0, "the content column repeats no section row from the nav");
     assert.equal(kb.duplicateLabels, 0, "no duplicate action label");
   }
 
@@ -129,10 +126,10 @@ try {
     /* The section is findable from the Settings search, in both languages' words. */
     for (const word of ["hotkey", "phím tắt"]) {
       await setQuery(page, word);
-      await page.until(() => {
-        const ids = [...document.querySelectorAll(".hv-s8-rail .hv-s8-item[data-section]")].map((el) => el.dataset.section);
+      await page.until((sel) => {
+        const ids = [...document.querySelectorAll(sel)].map((el) => el.dataset.section);
         return ids.length === 1 && ids[0] === "shortcuts";
-      }, `"${word}" finds the Key bindings section`, 4000);
+      }, `"${word}" finds the Keyboard section`, 4000, NAV_ROWS);
     }
     await setQuery(page, "");
 
@@ -151,8 +148,12 @@ try {
 
   const phone = await browser.page(`${origin}/`, { width: 390, height: 740 });
   await phone.until(() => !!document.querySelector(".xterm-rows"), "phone workbench");
+  // The header gear is hidden on a compact phone (phone-compact.css); Settings opens from the host
+  // menu, so the clock starts at the menu's Settings item.
+  await phone.click('[data-testid="hv-host-menu"] .hv-host-menu__trigger');
+  await phone.until(() => [...document.querySelectorAll("button.ui-pmc__item")].some((el) => el.innerText.trim() === "Settings"), "the host menu lists Settings", 4000);
   measure.phoneOpenMs = await phone.eval(async () => {
-    const opener = document.querySelector('[data-testid="s8-settings-open"]');
+    const opener = [...document.querySelectorAll("button.ui-pmc__item")].find((el) => el.innerText.trim() === "Settings");
     const t0 = performance.now();
     opener.click();
     await new Promise((done) => {
@@ -177,6 +178,7 @@ try {
       bottom: Math.round(r?.bottom ?? 0),
       handle: panel ? getComputedStyle(panel, "::before").height : "none",
       dropdown: !!document.querySelector('[data-testid="s8-settings-sections"]'),
+      listRows: document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length,
       single: getComputedStyle(document.querySelector('[data-testid="s8-settings"]')).gridTemplateColumns.split(" ").length === 1,
       focus: document.activeElement?.dataset.testid ?? null,
     };
@@ -189,18 +191,20 @@ try {
     assert.ok(Math.abs(sheet.h - 518) <= 2, `sheet height 70dvh ± 2 of 740 (got ${sheet.h})`);
     assert.equal(sheet.bottom, 740, `the sheet docks to the bottom edge (got ${sheet.bottom})`);
     assert.equal(sheet.handle, "4px", `the grab handle is drawn (got ${sheet.handle})`);
-    assert.equal(sheet.dropdown, true, "the rail is a dropdown inside the sheet");
+    assert.equal(sheet.dropdown, false, "no section dropdown any more");
+    assert.equal(sheet.listRows, 8, "the sheet opens on the list of every section");
     assert.equal(sheet.single, true, "one column inside the sheet");
     assert.equal(sheet.focus, "s8-settings-search", "the sheet focuses the search");
 
-    /* The section opens from the sheet's dropdown and lists the same registry. */
+    /* The section opens from the sheet's list and lists the same registry. */
     await pickSection(phone, "shortcuts");
     await phone.until(() => !!document.querySelector('[data-testid="s8-kb-section"]'), "the Key bindings page inside the sheet", 4000);
     measure.phoneShortcutRows = await phone.eval(() => document.querySelectorAll(".hv-s8-kb-row").length);
     assert.equal(measure.phoneShortcutRows, measure.shortcutRows, "the sheet lists the same shortcuts as the desktop");
     await phone.key(esc);
     await phone.until(() => !document.querySelector('[data-testid="s8-settings-layer"]')?.open, "Escape closed the sheet");
-    assert.equal(await phone.eval(() => document.activeElement?.dataset.testid), "s8-settings-open", "Escape returns the focus to the opener");
+    // The opener on a phone is the host menu (its menu closes on the pick), so focus lands back in it.
+    assert.equal(await phone.eval(() => !!document.activeElement?.closest('[data-testid="hv-host-menu"]')), true, "Escape returns the focus to the opener");
   }
   assert.deepEqual(phone.err(), []);
   await phone.close();

@@ -1,0 +1,373 @@
+/*
+ * Round 4 (§13.3): the Machine → Space → Tab → Pane explorer rail and the machine detail page.
+ * Tokens only (--aui-*, --hv-space-*, --aui-radius*). Never touches the terminal frame.
+ */
+
+/* ---------- rail ---------- */
+.hv-x4 {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--hv-rail);
+}
+
+.hv-x4-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--hv-space-2xs) 0;
+}
+
+.hv-x4-machines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A machine is the root level: a quiet separator above every one but the first. */
+.hv-x4-node + .hv-x4-node {
+  border-top: 1px solid var(--aui-border);
+  padding-top: var(--hv-space-3xs);
+}
+
+.hv-x4-machine {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-height: 32px;
+  padding: 0 var(--hv-space-xs) 0 var(--hv-space-2xs);
+}
+
+.hv-x4-machine__toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--hv-space-2xs);
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-ink);
+  text-align: start;
+}
+
+.hv-x4-machine__toggle:hover {
+  background: var(--aui-subtle);
+}
+
+.hv-x4-machine__toggle:focus-visible,
+.hv-x4-more:focus-visible,
+.hv-x4-button:focus-visible,
+.hv-x4-add:focus-visible,
+.hv-x4-link:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+
+.hv-x4-machine__name {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-x4-machine[data-last-known] .hv-x4-machine__name {
+  color: var(--aui-muted);
+}
+
+.hv-x4-machine__seen {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--hv-text-micro, 11px);
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+
+/* The state never rests on colour alone: the dot carries its word (aria-label + title). */
+.hv-x4-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--aui-muted);
+}
+.hv-x4-dot[data-state="online"] { background: var(--aui-success); }
+.hv-x4-dot[data-state="connecting"] { background: var(--aui-warning); animation: hv-x4-pulse 1.2s ease-in-out infinite; }
+.hv-x4-dot[data-state="offline"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--aui-danger); }
+.hv-x4-dot[data-state="saved"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--aui-muted); }
+
+@keyframes hv-x4-pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-x4-dot[data-state="connecting"] { animation: none; }
+}
+
+.hv-x4-badge {
+  flex: none;
+  min-width: 18px;
+  padding: 0 var(--hv-space-2xs);
+  border-radius: 999px;
+  background: var(--aui-warning);
+  color: var(--aui-on, #fff);
+  font-size: var(--hv-text-micro, 11px);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.hv-x4-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-muted);
+}
+.hv-x4-more:hover { background: var(--aui-subtle); color: var(--aui-ink); }
+
+.hv-x4-body {
+  padding: 0 0 var(--hv-space-2xs) var(--hv-space-sm);
+}
+
+.hv-x4-body[data-last-known] > :not(.hv-x4-banner, .hv-x4-saved, .hv-empty) {
+  opacity: 0.72;
+}
+
+/* The embedded Herdr tree keeps its own header as the spaces toolbar, quieter under a machine. */
+.hv-x4-body .hv-explorer-surface[data-embedded] .hv-x-bar {
+  min-height: 28px;
+  border-bottom: 0;
+}
+
+.hv-x4-note {
+  margin: var(--hv-space-3xs) var(--hv-space-xs);
+  font-size: var(--hv-text-micro, 11px);
+  color: var(--aui-muted);
+}
+
+.hv-x4-terminals {
+  display: flex;
+  flex-direction: column;
+  padding-inline-end: var(--hv-space-2xs);
+}
+.hv-x4-saved .hv-x4-spaces { opacity: 0.72; }
+.hv-x4-leaf[aria-disabled="true"] { cursor: default; }
+
+.hv-x4-spaces,
+.hv-x4-space__panes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-x4-space {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--hv-space-2xs);
+  padding: var(--hv-space-3xs) var(--hv-space-xs);
+}
+
+.hv-x4-space__name {
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--aui-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-x4-space__count {
+  font-size: var(--hv-text-micro, 11px);
+  color: var(--aui-muted);
+}
+
+.hv-x4-space__panes {
+  grid-column: 1 / -1;
+  padding-inline-start: var(--hv-space-sm);
+}
+
+.hv-x4-space__pane {
+  overflow: hidden;
+  font-size: var(--hv-text-micro, 11px);
+  color: var(--aui-muted);
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-x4-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  margin: var(--hv-space-2xs) var(--hv-space-xs) var(--hv-space-2xs) 0;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border: 1px solid color-mix(in oklab, var(--aui-warning) 45%, var(--aui-border));
+  border-radius: var(--aui-radius-sm);
+  background: color-mix(in oklab, var(--aui-warning) 10%, var(--aui-surface));
+  color: var(--aui-ink);
+  font-size: var(--hv-text-micro, 11px);
+}
+
+.hv-x4-banner__text { flex: 1 1 auto; min-width: 0; }
+
+.hv-x4-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-primary);
+  font-weight: 600;
+}
+.hv-x4-link:hover { text-decoration: underline; }
+
+.hv-x4-saved {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-x4-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  min-height: 28px;
+  margin-inline-start: var(--hv-space-xs);
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font-weight: 500;
+}
+.hv-x4-button:hover { background: var(--aui-subtle); }
+.hv-x4-button[data-tone="primary"] { border-color: var(--aui-primary); background: var(--aui-primary); color: var(--aui-on, #fff); }
+.hv-x4-button[data-tone="danger"] { border-color: var(--aui-danger); color: var(--aui-danger); }
+.hv-x4-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.hv-x4-footer {
+  flex: none;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-top: 1px solid var(--aui-border);
+}
+
+.hv-x4-add {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--hv-space-2xs);
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-muted);
+}
+.hv-x4-add:hover:not(:disabled) { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-x4-add:disabled { opacity: 0.5; }
+
+/* Phone/compact: touch targets of at least 36–40 px (§13.2 a11y). */
+.hv-x4[data-compact] .hv-x4-machine { min-height: 44px; }
+.hv-x4[data-compact] .hv-x4-machine__toggle,
+.hv-x4[data-compact] .hv-x4-add,
+.hv-x4[data-compact] .hv-x4-button { min-height: 40px; }
+.hv-x4[data-compact] .hv-x4-more { width: 40px; height: 40px; }
+
+/* ---------- machine detail page (MachinesView machineId=…) ---------- */
+.hv-x4-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-md);
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--hv-space-lg) var(--hv-space-md);
+}
+
+.hv-x4-page__back {
+  align-self: flex-start;
+  margin: 0;
+}
+
+.hv-x4-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+
+.hv-x4-page__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--aui-ink);
+}
+
+.hv-x4-page__kind {
+  font-size: var(--hv-text-micro, 11px);
+  color: var(--aui-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hv-x4-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-2xs);
+  margin-inline-start: auto;
+}
+.hv-x4-page__actions .hv-x4-button { margin: 0; }
+
+.hv-x4-facts {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) 1fr;
+  gap: var(--hv-space-2xs) var(--hv-space-md);
+  margin: 0;
+  padding: var(--hv-space-sm) var(--hv-space-md);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-lg);
+  background: var(--aui-surface);
+}
+.hv-x4-facts dt { color: var(--aui-muted); }
+.hv-x4-facts dd { margin: 0; color: var(--aui-ink); overflow-wrap: anywhere; }
+
+.hv-x4-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-x4-section__title {
+  margin: 0;
+  font-size: var(--hv-text-micro, 11px);
+  font-weight: 600;
+  color: var(--aui-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hv-x4-page .hv-x4-terminals,
+.hv-x4-page .hv-x4-spaces {
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  padding: var(--hv-space-2xs);
+}
+
+.hv-x4-page__error {
+  margin: 0;
+  color: var(--aui-danger);
+}
+
+@media (max-width: 560px) {
+  .hv-x4-page { padding: var(--hv-space-sm); }
+  .hv-x4-facts { grid-template-columns: 1fr; }
+  .hv-x4-page .hv-x4-button { min-height: 40px; }
+}

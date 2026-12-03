@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Terminal as PaneIcon } from "lucide-react";
+import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, RefreshCw, Server, Settings as SettingsIcon, Terminal as PaneIcon } from "lucide-react";
 import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
 import { backendOnline } from "@/components/workbench/availability";
 import { displayTitle } from "@/lib/model";
@@ -14,6 +14,7 @@ import {
 import { applyPrefix } from "@/lib/client/picker-search.ts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
+import { SECTION_META, settingsLink } from "@/lib/client/back-layers";
 
 export type AppView = "workspaces" | "agents" | "machines" | "catalog";
 export type PaletteMode = "commands" | "panes";
@@ -194,6 +195,15 @@ export function CommandPalette(props: Props) {
     { id: "view:machines", label: t("palette.goToView", { view: t("view.machines") }), icon: <Server size={16} />, keywords: t("view.machines"), run: () => onSwitchView("machines") },
     ...(showCatalog ? [{ id: "view:catalog", label: t("palette.goToView", { view: t("view.catalog") }), icon: <BookOpen size={16} />, keywords: t("view.catalog"), run: () => onSwitchView("catalog") }] : []),
   ];
+  // One row per Settings page (blueprint §13.5). Typed-only, like Views, so the opening preview
+  // keeps its budget; the keywords carry both languages, so "phím" finds Keyboard in English too.
+  const settingsItems: PaletteItem[] = SECTION_META.map((section) => ({
+    id: `settings:${section.id}`,
+    label: t("palette.openSettings", { section: t(section.label) }),
+    icon: <SettingsIcon size={16} />,
+    keywords: [t(section.desc), ...section.keywords].join(" "),
+    run: () => { location.hash = settingsLink(section.id); },
+  }));
   const groups: PickerGroup[] = [
     { id: "waiting", label: t("palette.needsYou"), items: wantsPanes ? waiting : [] },
     { id: "panes", label: t("palette.panes"), items: wantsPanes ? visiblePanes : [] },
@@ -202,6 +212,7 @@ export function CommandPalette(props: Props) {
     // Actions (blueprint §8.6), so "go" surfaces exactly the views.
     { id: "actions", label: t("palette.actions"), items: wantsActions ? (needle ? actions : typed ? actions : [...actions, ...views].slice(0, PREVIEW_ACTIONS)) : [] },
     { id: "views", label: t("palette.views"), items: showViews ? views : [] },
+    { id: "settings", label: t("palette.settings"), items: showViews ? settingsItems : [] },
     { id: "hosts", label: t("palette.hosts"), items: hostItems },
     { id: "cached", label: t("palette.lastReported"), items: cachedItems },
   ].filter((group) => group.items.length > 0);

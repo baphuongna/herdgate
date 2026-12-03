@@ -14,6 +14,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@confluenc
 import "@confluence/components/resizable/index.css";
 import { SegmentedControl } from "@confluence/components/segmented-control/index";
 import "@confluence/components/segmented-control/index.css";
+import { useNotifier } from "@/components/useNotifier";
 import { CommandPalette, type AppView, type PaletteMode } from "@/components/CommandPalette";
 import { ConnectionDialog, defaultUrl } from "@/components/ConnectionDialog";
 import { DiagnosticsDialog } from "@/components/DiagnosticsDialog";
@@ -23,13 +24,14 @@ import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
 import { TipsPanel } from "@/components/TipsPanel";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
-import { WorkspaceTree } from "@/components/WorkspaceTree";
+import { MachineExplorer } from "@/components/explorer/MachineExplorer";
 import { StatusBar } from "@/components/workbench-ops/StatusBar";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
-import { toast, Toaster } from "@/components/kit";
+import { HostMenu, Notices, toast, Toaster, type HostMenuItem } from "@/components/kit";
+import { formatRoute, parseRoute, sameRoute } from "@/lib/client/route";
 import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
 import { notifyError, setToastSink } from "./lib/client/notify.ts";
@@ -42,13 +44,24 @@ import { buildRoster } from "@/lib/client/roster";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { TIPS_KEY, settingsLink } from "@/lib/client/back-layers";
 import { useT } from "./lib/i18n.ts";
+import { COMPACT_QUERY } from "@/lib/client/breakpoints";
 import { BackLayers, explorerSize } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
 const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
-const PHONE = "(width < 768px)";
+const PHONE = COMPACT_QUERY;
+
+/** "wss://gate-01.lan:7480/hv" → "gate-01.lan"; anything unparsable is shown as given. */
+function hostLabel(url: string | null | undefined): string {
+  if (!url) return "Herdview";
+  try {
+    return new URL(url).hostname || url;
+  } catch {
+    return url;
+  }
+}
 
 /** Below this share of the keyboard-less height, a focused field means a soft keyboard is up. */
 const KEYBOARD_SHARE = 0.8;
@@ -61,7 +74,12 @@ function isTextEntry(element: Element | null): boolean {
 
 export function App() {
   const state = useSession();
-  const [view, setView] = useState<AppView>("workspaces");
+  // §13.3: the hash is the route — Back, refresh and a shared link land on the same view.
+  const [view, setView] = useState<AppView>(() => {
+    const route = parseRoute(location.hash);
+    return route && (!OPERATOR || route.view !== "catalog") ? route.view : "workspaces";
+  });
+  const [machineId, setMachineId] = useState<string | undefined>(() => parseRoute(location.hash)?.machineId);
   const [, updateDrafts] = useState(0);
   // Separate maps on host change: a late reply from the previous host cannot clear this host's draft.
   const [draftHost, setDraftHost] = useState(state.url);
@@ -71,7 +89,12 @@ export function App() {
     setDrafts({ values: new Map(), pending: new Map(), changed: drafts.changed });
   }
   const logout = useRef<HTMLFormElement>(null);
-  const switchView = (next: AppView) => { if (!OPERATOR || next !== "catalog") setView(next); };
+  const switchView = (next: AppView) => {
+    if (OPERATOR && next === "catalog") return;
+    // A view tab opens the view's top: Machines is the list, not the last machine page.
+    setMachineId(undefined);
+    setView(next);
+  };
   const [compact, setCompact] = useState(() => window.matchMedia(PHONE).matches);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [explorerOpen, setExplorerOpen] = useState(false);
@@ -163,6 +186,30 @@ export function App() {
       delete el.dataset.keyboard;
     };
   }, [compact]);
+
+  // Route ← hash: Back/Forward and a pasted link. Legacy `#pane=` / `#settings/` links are not
+  // routes (parseRoute → null), so the view under a Settings layer stays as it was.
+  useEffect(() => {
+    const onHash = () => {
+      const route = parseRoute(location.hash);
+      if (route === null || (OPERATOR && route.view === "catalog")) return;
+      setView(route.view);
+      setMachineId(route.machineId);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Route → hash: one history entry per real move. pushState fires no hashchange, so no loop;
+  // the first render never writes, so an incoming `#pane=` link is left for BackLayers to read.
+  const routed = useRef(false);
+  useEffect(() => {
+    if (!routed.current) { routed.current = true; return; }
+    if (location.hash.startsWith("#settings")) return;
+    const next = { view, machineId: view === "machines" ? machineId : undefined };
+    if (sameRoute(parseRoute(location.hash), next)) return;
+    history.pushState(history.state, "", formatRoute(next));
+  }, [view, machineId]);
 
   const toggleExplorer = useCallback(() => {
     setView("workspaces");
@@ -303,12 +350,34 @@ export function App() {
     ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => setConnectionOpen(true)) }]),
   ];
 
+  // The header's connection card (§13.3): the account-ish actions, one tap from anywhere.
+  const hostItems: HostMenuItem[] = [
+    ...(OPERATOR ? [] : [{ id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => setConnectionOpen(true) }]),
+    { id: "machines", label: t("machinesTitle"), icon: <Server size={15} />, onSelect: () => switchView("machines") },
+    { id: "settings", label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => { location.hash = settingsLink(null); } },
+    { id: "diagnostics", label: t("shell4.host.diagnostics"), icon: <Activity size={15} />, onSelect: () => setDiagnosticsOpen(true) },
+    { id: "guide", label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: () => setGuideOpen(true) },
+    ...(OPERATOR ? [{ id: "signout", label: t("shell4.host.signOut"), icon: <DoorOpen size={15} />, onSelect: () => logout.current?.requestSubmit() }] : []),
+  ];
+
+  // Explorer → machine detail page (#/machines/<id>); "+ Add machine" is the connection dialog.
+  const openMachine = (id: string) => {
+    setMachineId(id);
+    setView("machines");
+  };
+  const addMachine = () => {
+    if (OPERATOR) switchView("machines");
+    else setConnectionOpen(true);
+  };
+
   const openPane = (key: string) => {
     if (!session.terminal(key)) return;
     session.select(key);
     if (view !== "workspaces" && !palette) focusView.current = true;
     setView("workspaces");
   };
+  // App-wide OS notifications and chime (Settings → Notifications); the Agents view chimes itself.
+  useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane });
 
   return (
     <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined} data-frame={getPref("ux.frame", "44")}>
@@ -339,7 +408,7 @@ export function App() {
               <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-(--aui-radius-sm) bg-(--aui-primary)/18 text-(--aui-primary)">
                 <TerminalIcon size={14} aria-hidden="true" />
               </span>
-              <span className="truncate">{compact ? view === "agents" ? "Agents" : "Catalog" : "Herdview"}</span>
+              <span className="truncate">{compact ? viewItems.find((item) => item.value === view)?.label ?? "Herdview" : "Herdview"}</span>
             </span>
           )}
           {!compact && (
@@ -396,6 +465,15 @@ export function App() {
           ) : !compact && (
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => setConnectionOpen(true)}>Connect</Button>
           ))}
+          <HostMenu
+            testId="hv-host-menu"
+            compact={compact}
+            name={hostLabel(state.url)}
+            detail={t(status === "online" ? "shell4.host.online" : status === "offline" || status === "idle" ? "shell4.host.offline" : "shell4.host.connecting", { url: hostLabel(state.url) })}
+            tone={status === "online" ? "online" : status === "offline" || status === "idle" ? "offline" : "connecting"}
+            label={t("shell4.host.menu")}
+            items={hostItems}
+          />
           <BackLayers />
           <span id="hv-landscape-pane-actions" />
           <span id="hv-landscape-session" />
@@ -419,7 +497,7 @@ export function App() {
           {view === "workspaces" ? (
             <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1" data-explorer-hidden={compact || !sidebarOpen || undefined}>
               <ResizablePanel id="hv-explorer" defaultSize={explorerSize()} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
-                <WorkspaceTree compact={compact} visible={!compact && sidebarOpen} waitingKeys={roster.waitingKeys} />
+                <MachineExplorer compact={compact} visible={!compact && sidebarOpen} waitingKeys={roster.waitingKeys} onOpenMachine={openMachine} onAddMachine={addMachine} />
               </ResizablePanel>
               <ResizableHandle withHandle className="hv-explorer-handle" aria-label="Resize explorer sidebar" />
               {/* Keep this panel and its primary terminal in place when the Explorer or viewport changes. */}
@@ -434,7 +512,7 @@ export function App() {
             else session.notify({ badge: "Needs you", title: "Pane not confirmed",
               text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
-          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} /> : CatalogView && <CatalogView />}
+          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : CatalogView && <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (
@@ -449,21 +527,17 @@ export function App() {
 
       <Dialog open={explorerOpen} onOpenChange={setExplorerOpen} title="Workspace Explorer" size="sm" className="hv-workbench-dialog">
         <div className="h-[min(78dvh,34rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
-          <WorkspaceTree compact waitingKeys={roster.waitingKeys} onPicked={() => setExplorerOpen(false)} />
+          <MachineExplorer compact waitingKeys={roster.waitingKeys} onPicked={() => setExplorerOpen(false)} onOpenMachine={(id) => { setExplorerOpen(false); openMachine(id); }} onAddMachine={() => { setExplorerOpen(false); addMachine(); }} />
         </div>
       </Dialog>
       <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen} title="Notifications" size="sm" className="hv-workbench-dialog">
         {notices.length === 0 ? <p className="text-sm text-(--aui-muted)">No connection notices.</p> : (
-          <ul className="flex flex-col gap-3">
-            {notices.map((notice) => (
-              <li key={notice.id} className="rounded-(--aui-radius) border border-(--aui-border) p-3 text-sm">
-                <Badge size="sm">{notice.badge}</Badge>
-                <h3 className="mt-1 font-medium">{notice.title}</h3>
-                <p className="mb-2 wrap-anywhere text-(--aui-muted)">{notice.text}</p>
-                <Button variant="secondary" size="sm" onClick={() => session.dismissNotice(notice.id)}>Dismiss</Button>
-              </li>
-            ))}
-          </ul>
+          // Kit Notices (notification-stack): lasting notices wait here until dismissed.
+          <Notices
+            testId="hv-notices"
+            notices={notices.map(({ id, badge, title, text }) => ({ id, badge, title, text }))}
+            onDismiss={(id) => session.dismissNotice(id)}
+          />
         )}
       </Dialog>
       <CommandPalette

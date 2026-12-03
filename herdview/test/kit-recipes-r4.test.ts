@@ -1,0 +1,145 @@
+// Kit recipes 13–20 (blueprint §13): the pure helpers, and one static render per recipe through
+// Vite's SSR transform (the app's aliases, the vendored Free and Pro sources), so each recipe's
+// contract — names, values, the vendor it wraps — is checked without a browser.
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+
+const appRoot = fileURLToPath(new URL("..", import.meta.url));
+let vite: ViteDevServer;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- modules loaded through Vite SSR are untyped here
+let kit: Record<string, any>;
+
+before(async () => {
+  vite = await createServer({
+    root: appRoot,
+    configFile: false,
+    plugins: [react()],
+    logLevel: "error",
+    server: { middlewareMode: true, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+    resolve: {
+      alias: [
+        { find: /^@confluence\//, replacement: `${appRoot}vendor/confluence/code/` },
+        { find: /^@\//, replacement: `${appRoot}src/` },
+      ],
+    },
+  });
+  kit = await vite.ssrLoadModule("/src/components/kit/index.ts");
+});
+
+after(async () => {
+  await vite?.close();
+});
+
+const render = (element: ReactElement) => renderToStaticMarkup(element);
+
+describe("pure helpers", () => {
+  test("clampNumber keeps values inside the range and never returns NaN", () => {
+    assert.equal(kit.clampNumber(5, 7, 22), 7);
+    assert.equal(kit.clampNumber(30, 7, 22), 22);
+    assert.equal(kit.clampNumber(12, 7, 22), 12);
+    assert.equal(kit.clampNumber(Number.NaN, 7, 22), 7);
+  });
+
+  test("tagProblem rejects empty and duplicate tags", () => {
+    assert.equal(kit.tagProblem("", ["yes"]), "empty");
+    assert.equal(kit.tagProblem("yes", ["yes"]), "duplicate");
+    assert.equal(kit.tagProblem("no", ["yes"]), null);
+  });
+
+  test("isFilterEmpty is true only when no group has a pick", () => {
+    assert.equal(kit.isFilterEmpty({}), true);
+    assert.equal(kit.isFilterEmpty({ state: [], machine: [] }), true);
+    assert.equal(kit.isFilterEmpty({ state: ["waiting"] }), false);
+  });
+
+  test("toAgentTask maps herdview states to the inbox lanes and keeps the clock only while live", () => {
+    const waiting = kit.toAgentTask({ id: "w1:p2", title: "pi-worker", detail: "Run migration?", where: "gate-01 › api", state: "waiting", since: 1000 });
+    assert.deepEqual(
+      { id: waiting.id, status: waiting.status, agent: waiting.agent, startedAt: waiting.startedAt },
+      { id: "w1:p2", status: "waiting", agent: "gate-01 › api", startedAt: 1000 },
+    );
+    assert.equal(kit.toAgentTask({ id: "a", title: "a", state: "working", since: 5 }).status, "running");
+    assert.equal(kit.toAgentTask({ id: "b", title: "b", state: "error" }).status, "failed");
+    const idle = kit.toAgentTask({ id: "c", title: "c", state: "idle", since: 5 });
+    assert.equal(idle.status, "done");
+    assert.equal(idle.startedAt, undefined, "a finished task has no running clock");
+  });
+});
+
+describe("recipes render their contract", () => {
+  test("SettingsSection + SettingRow: a labelled section, the label bound to its control", () => {
+    const html = render(createElement(kit.SettingsSection, { title: "Terminal", description: "Font and scrollback" },
+      createElement(kit.SettingRow, { label: "Font size", htmlFor: "font", hint: "Per screen" }, createElement("input", { id: "font" }))));
+    assert.match(html, /<section[^>]*aria-labelledby="([^"]+)"/);
+    const id = /aria-labelledby="([^"]+)"/.exec(html)![1];
+    assert.match(html, new RegExp(`<h3 id="${id}"[^>]*>Terminal</h3>`));
+    assert.match(html, /<label for="font"[^>]*>Font size<\/label>/);
+    assert.match(html, /Per screen/);
+  });
+
+  test("Switch names itself and reflects its state", () => {
+    const html = render(createElement(kit.Switch, { label: "Sound", checked: true, onChange: () => {} }));
+    assert.match(html, /aria-label="Sound"/);
+    assert.match(html, /checked=""/);
+  });
+
+  test("ToggleGroup marks the selected option pressed", () => {
+    const html = render(createElement(kit.ToggleGroup, {
+      label: "Theme",
+      options: [{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
+      value: "dark",
+      onChange: () => {},
+    }));
+    assert.match(html, /aria-label="Theme"/);
+    assert.match(html, /aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Dark/s);
+  });
+
+  test("NumberField shows the value with its accessible name", () => {
+    const html = render(createElement(kit.NumberField, { label: "Font size", value: 12, min: 7, max: 22, onChange: () => {} }));
+    assert.match(html, /aria-label="Font size"/);
+    assert.match(html, /value="12"/);
+  });
+
+  test("Empty with art draws the illustration hidden from assistive tech", () => {
+    const html = render(createElement(kit.Empty, { message: "No connection", art: "offline" }));
+    assert.match(html, /data-art="offline"/);
+    assert.match(html, /class="hv-empty__art" aria-hidden="true"/);
+    assert.match(html, /No connection/);
+  });
+
+  test("AgentBoard renders the Pro inbox with herdview's rows", () => {
+    const html = render(createElement(kit.AgentBoard, {
+      title: "Agents",
+      items: [
+        { id: "w1:p2", title: "pi-worker", detail: "Run migration?", where: "gate-01 › api", state: "waiting", since: Date.now() },
+        { id: "w1:p3", title: "builder", state: "working", since: Date.now() },
+      ],
+      onOpen: () => {},
+    }));
+    assert.match(html, /pi-worker/);
+    assert.match(html, /Run migration\?/);
+    assert.match(html, /builder/);
+    assert.match(html, /ui-aic__/, "the vendor inbox markup is used, not a hand-made list");
+  });
+
+  test("HostMenu shows a named trigger with the connection tone, card closed", () => {
+    const html = render(createElement(kit.HostMenu, {
+      name: "gate-01", detail: "Connected", tone: "online", label: "Connection and app menu",
+      items: [{ id: "settings", label: "Settings", onSelect: () => {} }],
+    }));
+    assert.match(html, /aria-label="Connection and app menu"/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /data-tone="online"/);
+    assert.match(html, />gate-01</);
+  });
+
+  test("Notices renders nothing when there is nothing to say", () => {
+    assert.equal(render(createElement(kit.Notices, { notices: [], onDismiss: () => {} })), "");
+  });
+});

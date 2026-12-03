@@ -1,0 +1,303 @@
+/*
+ * Vòng 4 (§13.3): mô hình của Explorer Machine → Space → Tab → Pane. Hàm thuần — không socket,
+ * không React — nên `node --test` chạy thẳng (test/explorer-model.test.ts).
+ *
+ * Bốn nguồn gộp thành một `MachineNode[]`:
+ *   1. host Herdr đang kết nối (session: hello + snapshot) — spaces → tabs (chỉ khi > 1) → panes,
+ *      kèm terminal herdr-core chạy ngay trên host đó (không có `machineId`);
+ *   2. máy trong fleet hc (`MachineSummary` + terminal có `machineId`), nhóm theo machineId;
+ *   3. host đã lưu nhưng chưa kết nối (`SavedHost` + cache `s6.cachedHosts`): thu gọn, tóm tắt
+ *      last-known kèm thời điểm đọc.
+ * Quy tắc tin cậy giữ nguyên như machines.ts: cache không bao giờ được vẽ là "online".
+ */
+
+import type { Hello } from "../protocol/hv.ts";
+import type { TransportStatus } from "./transport.ts";
+import { displayTitle, type MachineSummary, type TabSummary, type Terminal, type TerminalMeta, type WorkspaceSummary } from "../model.ts";
+import type { SavedHost } from "./cloudHosts.ts";
+import { activeHostKey, hostKey, type ActiveHost, type HostCacheEntry } from "./machines.ts";
+
+/** online · connecting · offline (mất kết nối, còn last-known) · saved (đã lưu, chưa mở). */
+export type MachineNodeState = "online" | "connecting" | "offline" | "saved";
+/** herdr: host đang là subject của session; fleet: máy hc; saved: host đã ghép đôi khác. */
+export type MachineNodeKind = "herdr" | "fleet" | "saved";
+
+export interface PaneLeaf {
+  key: string;
+  label: string;
+  backend: Terminal["backend"];
+  /** Trạng thái agent như backend báo; null khi là shell trơn. */
+  state: string | null;
+  waiting: boolean;
+}
+
+export interface TabNode {
+  id: string;
+  label: string;
+  panes: PaneLeaf[];
+  waiting: number;
+}
+
+export interface SpaceNode {
+  id: string;
+  label: string;
+  /** Chỉ có khi Space có > 1 tab (ngữ pháp Herdr: tab đơn lẻ là tầng người đọc không cần). */
+  tabs: TabNode[];
+  /** Mọi pane của Space, phẳng — dùng khi `tabs` rỗng và để đếm. */
+  panes: PaneLeaf[];
+  waiting: number;
+}
+
+export interface MachineSummaryCounts {
+  spaces: number;
+  panes: number;
+  waiting: number;
+}
+
+export interface MachineNode {
+  /** Ổn định qua kết nối/ngắt: `host:<key>` cho host, `fleet:<machineId>` cho máy hc. */
+  id: string;
+  kind: MachineNodeKind;
+  /** Tên thô (UI tự dịch nhãn mặc định khi `name` rỗng). */
+  name: string;
+  /** local | cloud cho host; null cho máy fleet. */
+  transport: "local" | "cloud" | null;
+  /** Địa chỉ hiển thị được, không bao giờ chứa token. */
+  address: string | null;
+  state: MachineNodeState;
+  /** Dữ liệu là bản last-known (offline hoặc cache), UI vẽ mờ. */
+  lastKnown: boolean;
+  /** Khi đọc bản last-known (ms); null khi dữ liệu là trực tiếp hoặc chưa từng đọc. */
+  lastSeenAt: number | null;
+  waiting: number;
+  spaces: SpaceNode[];
+  /** Terminal herdr-core (fleet, hoặc hc cục bộ trên host Herdr). */
+  terminals: PaneLeaf[];
+  summary: MachineSummaryCounts;
+  /** Phiên bản backend như nó tự báo (hello.backends[].detail, hc version). */
+  versions: Array<{ backend: string; online: boolean; detail: string | null }>;
+  /** Host đã lưu tương ứng (để Connect/Forget); null nếu không có. */
+  saved: SavedHost | null;
+  /** Tên hc gọi máy này (`machine.connect{machine}`); chỉ có ở fleet. */
+  fleetName: string | null;
+}
+
+export interface ExplorerInput {
+  status: TransportStatus;
+  hello: Hello | null;
+  terminals: readonly Terminal[];
+  workspaces: readonly WorkspaceSummary[];
+  tabs: readonly TabSummary[];
+  machines: readonly MachineSummary[];
+  metaByKey: Readonly<Record<string, TerminalMeta>>;
+  waitingKeys: ReadonlySet<string>;
+  active: ActiveHost;
+  saved: readonly SavedHost[];
+  cached: readonly HostCacheEntry[];
+}
+
+const HC_CONNECTED = new Set(["connected"]);
+const HC_CONNECTING = new Set(["connecting"]);
+
+/** Id URL-safe cho một host (khớp `HostRow.key` của machines.ts), dùng cho `#/machines/<id>`. */
+export function hostNodeId(rowKey: string): string {
+  return `host:${encodeURIComponent(rowKey)}`;
+}
+
+export function fleetNodeId(machineId: string): string {
+  return `fleet:${encodeURIComponent(machineId)}`;
+}
+
+/** Key của host đang hoạt động, cùng quy ước với `hostRows` (machines.ts). */
+export function activeRowKey(active: ActiveHost): string {
+  return activeHostKey(active) ?? `active:${active.where}`;
+}
+
+function leafOf(term: Terminal, meta: TerminalMeta | undefined, waitingKeys: ReadonlySet<string>): PaneLeaf {
+  return {
+    key: term.key,
+    label: displayTitle(term, meta),
+    backend: term.backend,
+    state: term.status?.state ?? null,
+    waiting: waitingKeys.has(term.key),
+  };
+}
+
+const countWaiting = (panes: readonly PaneLeaf[]): number => panes.filter((pane) => pane.waiting).length;
+
+/** Spaces → tabs → panes của host Herdr; tab chỉ giữ lại khi Space có > 1 tab. */
+export function buildSpaces(input: Pick<ExplorerInput, "terminals" | "workspaces" | "tabs" | "metaByKey" | "waitingKeys">): SpaceNode[] {
+  const tuiPanes = input.terminals.filter((term) => term.backend === "tui");
+  return input.workspaces.map((workspace) => {
+    const panes = tuiPanes
+      .filter((term) => term.workspaceId === workspace.id)
+      .map((term) => leafOf(term, input.metaByKey[term.key], input.waitingKeys));
+    const ownTabs = input.tabs.filter((tab) => tab.workspaceId === workspace.id);
+    const tabs: TabNode[] = ownTabs.length > 1
+      ? ownTabs.map((tab) => {
+          const tabPanes = tuiPanes
+            .filter((term) => term.tabId === tab.id)
+            .map((term) => leafOf(term, input.metaByKey[term.key], input.waitingKeys));
+          return { id: tab.id, label: tab.label, panes: tabPanes, waiting: countWaiting(tabPanes) };
+        })
+      : [];
+    return { id: workspace.id, label: workspace.label, tabs, panes, waiting: countWaiting(panes) };
+  });
+}
+
+function fleetState(machineState: string | undefined, sessionOnline: boolean): MachineNodeState {
+  if (!sessionOnline) return "offline";
+  if (machineState && HC_CONNECTED.has(machineState)) return "online";
+  if (machineState && HC_CONNECTING.has(machineState)) return "connecting";
+  return "offline";
+}
+
+function herdrState(status: TransportStatus): MachineNodeState {
+  if (status === "online") return "online";
+  if (status === "connecting" || status === "reconnecting") return "connecting";
+  return "offline";
+}
+
+function summaryOf(spaces: readonly SpaceNode[], terminals: readonly PaneLeaf[]): MachineSummaryCounts {
+  const spacePanes = spaces.reduce((sum, space) => sum + space.panes.length, 0);
+  const waiting = spaces.reduce((sum, space) => sum + space.waiting, 0) + countWaiting(terminals);
+  return { spaces: spaces.length, panes: spacePanes + terminals.length, waiting };
+}
+
+function herdrNode(input: ExplorerInput): MachineNode | null {
+  const { active, status } = input;
+  // Giống hostRows: `idle` nghĩa là chưa mở gì, hoặc đã chủ động đóng.
+  if (active.kind === "none" || status === "idle") return null;
+  const key = activeRowKey(active);
+  const savedMatch = input.saved.find((host) => hostKey(host) === key) ?? null;
+  const spaces = buildSpaces(input);
+  const terminals = input.terminals
+    .filter((term) => term.backend === "hc" && !term.machineId)
+    .map((term) => leafOf(term, input.metaByKey[term.key], input.waitingKeys));
+  const summary = summaryOf(spaces, terminals);
+  const state = herdrState(status);
+  return {
+    id: hostNodeId(key),
+    kind: "herdr",
+    name: active.kind === "cloud" && active.identity && active.device ? active.device : "",
+    transport: active.kind,
+    address: active.where,
+    state,
+    lastKnown: state !== "online",
+    lastSeenAt: null,
+    waiting: summary.waiting,
+    spaces,
+    terminals,
+    summary,
+    versions: (input.hello?.backends ?? []).map((backend) => ({ backend: backend.backend, online: backend.online, detail: backend.detail ?? null })),
+    saved: savedMatch,
+    fleetName: null,
+  };
+}
+
+function fleetNodes(input: ExplorerInput): MachineNode[] {
+  const sessionOnline = input.status === "online";
+  const byId = new Map<string, Terminal[]>();
+  for (const term of input.terminals) {
+    if (term.backend !== "hc" || !term.machineId) continue;
+    const list = byId.get(term.machineId) ?? [];
+    list.push(term);
+    byId.set(term.machineId, list);
+  }
+  const ids = [...input.machines.map((machine) => machine.id), ...byId.keys()];
+  const seen = new Set<string>();
+  const nodes: MachineNode[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const summaryRow = input.machines.find((machine) => machine.id === id);
+    const own = byId.get(id) ?? [];
+    const terminals = own.map((term) => leafOf(term, input.metaByKey[term.key], input.waitingKeys));
+    const summary = summaryOf([], terminals);
+    const state = fleetState(summaryRow?.state, sessionOnline);
+    nodes.push({
+      id: fleetNodeId(id),
+      kind: "fleet",
+      name: summaryRow?.name ?? own[0]?.machine ?? id,
+      transport: null,
+      address: summaryRow?.target ?? summaryRow?.host ?? null,
+      state,
+      lastKnown: !sessionOnline,
+      lastSeenAt: null,
+      waiting: summary.waiting,
+      spaces: [],
+      terminals,
+      summary,
+      versions: summaryRow?.version ? [{ backend: "hc", online: state === "online", detail: summaryRow.version }] : [],
+      saved: null,
+      fleetName: summaryRow?.name ?? own[0]?.machine ?? null,
+    });
+  }
+  return nodes;
+}
+
+/** Spaces last-known từ cache: chỉ tên + số pane, không tab (cache không lưu cấu trúc tab). */
+function cachedSpaces(entry: HostCacheEntry): SpaceNode[] {
+  return entry.workspaces.map((workspace) => {
+    const panes: PaneLeaf[] = entry.panes
+      .filter((pane) => pane.backend === "tui" && (pane.workspace === workspace.label || pane.workspace === workspace.id))
+      .map((pane) => ({ key: pane.key, label: pane.label, backend: pane.backend, state: pane.status ?? null, waiting: pane.status === "blocked" }));
+    return { id: workspace.id, label: workspace.label, tabs: [], panes, waiting: countWaiting(panes) };
+  });
+}
+
+function savedNodes(input: ExplorerInput, skipKey: string | null): MachineNode[] {
+  const cacheByKey = new Map(input.cached.map((entry) => [entry.key, entry]));
+  const nodes: MachineNode[] = [];
+  for (const host of input.saved) {
+    const key = hostKey(host);
+    if (key === skipKey) continue;
+    const cache = cacheByKey.get(key) ?? null;
+    const spaces = cache ? cachedSpaces(cache) : [];
+    const terminals: PaneLeaf[] = cache
+      ? cache.panes.filter((pane) => pane.backend === "hc").map((pane) => ({ key: pane.key, label: pane.label, backend: pane.backend, state: pane.status ?? null, waiting: pane.status === "blocked" }))
+      : [];
+    const summary = cache
+      ? { spaces: cache.workspaces.length, panes: cache.panes.length, waiting: cache.panes.filter((pane) => pane.status === "blocked").length }
+      : { spaces: 0, panes: 0, waiting: 0 };
+    nodes.push({
+      id: hostNodeId(key),
+      kind: "saved",
+      name: host.deviceName || host.roomId,
+      transport: "cloud",
+      address: host.gateHost,
+      state: "saved",
+      lastKnown: true,
+      lastSeenAt: cache?.at ?? null,
+      // Số đang chờ từ cache không phải sự thật hiện tại: không đưa lên huy hiệu "đang chờ".
+      waiting: 0,
+      spaces,
+      terminals,
+      summary,
+      versions: (cache?.backendStates ?? []).map((backend) => ({ backend: backend.backend, online: false, detail: backend.detail ?? null })),
+      saved: host,
+      fleetName: null,
+    });
+  }
+  return nodes;
+}
+
+/**
+ * Gộp mọi nguồn thành danh sách máy cho Explorer. Thứ tự: host đang kết nối, fleet hc, host đã lưu.
+ * Host đã lưu trùng với host đang kết nối không bị vẽ hai lần (giống `hostRows`).
+ */
+export function buildMachineNodes(input: ExplorerInput): MachineNode[] {
+  const herdr = herdrNode(input);
+  const skip = herdr ? activeRowKey(input.active) : null;
+  return [...(herdr ? [herdr] : []), ...fleetNodes(input), ...savedNodes(input, skip)];
+}
+
+/** Tổng pane đang chờ trên mọi máy trực tiếp (bỏ qua cache). */
+export function totalWaiting(nodes: readonly MachineNode[]): number {
+  return nodes.reduce((sum, node) => sum + (node.lastKnown && node.kind === "saved" ? 0 : node.waiting), 0);
+}
+
+export function findMachineNode(nodes: readonly MachineNode[], id: string | null | undefined): MachineNode | null {
+  if (!id) return null;
+  return nodes.find((node) => node.id === id) ?? null;
+}

@@ -1,0 +1,189 @@
+/*
+ * Agents board (blueprint §13.6): the pure half of the Agents view — roster rows become board
+ * items, the filter menu's groups are derived from the rows themselves (state, machine, space),
+ * and a filter plus a search query narrows the rows. No React, no session: unit-tested by
+ * test/agents-board.test.ts.
+ */
+
+/** The board's own four states (the kit `AgentBoardState`, repeated so this file stays pure). */
+export type BoardState = "waiting" | "working" | "idle" | "error";
+
+/** Structurally the kit `AgentBoardItem`: the view passes these straight to `AgentBoard`. */
+export interface BoardItem {
+  id: string;
+  title: string;
+  detail?: string;
+  where?: string;
+  state: BoardState;
+  since?: number;
+  history?: { label: string; time?: string }[];
+}
+
+/** One roster row, already flattened by the view (title, machine and space resolved). */
+export interface AgentRowInput {
+  /** The terminal key — also the board item id and the `onOpenTerminal` argument. */
+  key: string;
+  title: string;
+  /** The terminal's own status word (`blocked` | `working` | `done` | `idle` | …), if reported. */
+  state: string | null | undefined;
+  /** The status message — for a waiting pane, its question. */
+  msg?: string;
+  machineId: string;
+  machineLabel: string;
+  space: string;
+  /** ms epoch this page first saw the row in its current state. */
+  since?: number;
+  /** Waiting in the last confirmed snapshot while its source is re-checked: shown, never opened. */
+  rechecking?: boolean;
+}
+
+/** One lane of the board, which is also the "state" filter's option id. */
+export type LaneId = "needs" | "running" | "done";
+export const LANES: readonly LaneId[] = ["needs", "running", "done"];
+
+export const FILTER_GROUPS = ["state", "machine", "space"] as const;
+export type FilterGroupId = (typeof FILTER_GROUPS)[number];
+
+/** Picked option ids per group id (the kit `FilterValue`). */
+export type AgentsFilter = Record<string, string[]>;
+
+/** Structurally the kit `FilterGroup`. */
+export interface BoardFilterGroup {
+  id: string;
+  label: string;
+  options: { id: string; label: string }[];
+}
+
+export interface FilterLabels {
+  groups: Record<FilterGroupId, string>;
+  lanes: Record<LaneId, string>;
+}
+
+/** Separates a group id from an option id when the filter is stored as a flat string list. */
+const PREF_SEPARATOR = "\u0000";
+
+export function boardStateOf(state: string | null | undefined, rechecking = false): BoardState {
+  if (state === "blocked" || rechecking) return "waiting";
+  if (state === "working") return "working";
+  return "idle";
+}
+
+export function laneOf(state: BoardState): LaneId {
+  if (state === "waiting" || state === "error") return "needs";
+  return state === "working" ? "running" : "done";
+}
+
+/** "Machine › Space", skipping an empty part and a space that only repeats the machine. */
+export function whereOf(row: Pick<AgentRowInput, "machineLabel" | "space">): string {
+  const parts = [row.machineLabel.trim(), row.space.trim()].filter((part) => part !== "");
+  if (parts.length === 2 && parts[0] === parts[1]) return parts[0]!;
+  return parts.join(" › ");
+}
+
+/** The card's one line: the pane's own message, or the fallback a waiting pane gets without one. */
+export function detailOf(row: Pick<AgentRowInput, "msg" | "state" | "rechecking">, waitingFallback?: string): string | undefined {
+  const msg = row.msg?.trim();
+  if (msg) return msg;
+  return boardStateOf(row.state, row.rechecking) === "waiting" ? waitingFallback : undefined;
+}
+
+/** Lane first (needs → running → done), then the longest-held state first; ties keep the title order. */
+export function sortRows(rows: readonly AgentRowInput[]): AgentRowInput[] {
+  const rank = (row: AgentRowInput): number => LANES.indexOf(laneOf(boardStateOf(row.state, row.rechecking)));
+  return [...rows].sort((a, b) =>
+    rank(a) - rank(b) ||
+    (a.since ?? Number.MAX_SAFE_INTEGER) - (b.since ?? Number.MAX_SAFE_INTEGER) ||
+    a.title.localeCompare(b.title));
+}
+
+export function toBoardItem(row: AgentRowInput, options: { waitingFallback?: string; history?: BoardItem["history"] } = {}): BoardItem {
+  const detail = detailOf(row, options.waitingFallback);
+  const where = whereOf(row);
+  return {
+    id: row.key,
+    title: row.title,
+    state: boardStateOf(row.state, row.rechecking),
+    ...(detail !== undefined ? { detail } : {}),
+    ...(where !== "" ? { where } : {}),
+    ...(row.since !== undefined ? { since: row.since } : {}),
+    ...(options.history !== undefined && options.history.length > 0 ? { history: options.history } : {}),
+  };
+}
+
+function uniqueOptions(pairs: readonly { id: string; label: string }[]): { id: string; label: string }[] {
+  const byId = new Map<string, string>();
+  for (const pair of pairs) if (pair.id !== "" && !byId.has(pair.id)) byId.set(pair.id, pair.label);
+  return [...byId].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The menu's groups, derived from the rows: a machine or space nobody runs on is never offered. */
+export function filterGroups(rows: readonly AgentRowInput[], labels: FilterLabels): BoardFilterGroup[] {
+  const groups: BoardFilterGroup[] = [
+    { id: "state", label: labels.groups.state, options: LANES.map((lane) => ({ id: lane, label: labels.lanes[lane] })) },
+  ];
+  const machines = uniqueOptions(rows.map((row) => ({ id: row.machineId, label: row.machineLabel || row.machineId })));
+  if (machines.length > 0) groups.push({ id: "machine", label: labels.groups.machine, options: machines });
+  const spaces = uniqueOptions(rows.map((row) => ({ id: row.space, label: row.space })));
+  if (spaces.length > 0) groups.push({ id: "space", label: labels.groups.space, options: spaces });
+  return groups;
+}
+
+export function isFilterActive(filter: AgentsFilter): boolean {
+  return Object.values(filter).some((ids) => ids.length > 0);
+}
+
+function matchesGroup(filter: AgentsFilter, group: FilterGroupId, value: string): boolean {
+  const picked = filter[group] ?? [];
+  return picked.length === 0 || picked.includes(value);
+}
+
+function matchesQuery(row: AgentRowInput, query: string): boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  if (needle === "") return true;
+  return [row.title, row.msg ?? "", row.machineLabel, row.space, row.key]
+    .some((text) => text.toLocaleLowerCase().includes(needle));
+}
+
+/** Within a group the options are OR'd; across groups (and with the query) they are AND'd. */
+export function applyFilter(rows: readonly AgentRowInput[], filter: AgentsFilter, query = ""): AgentRowInput[] {
+  return rows.filter((row) =>
+    matchesGroup(filter, "state", laneOf(boardStateOf(row.state, row.rechecking))) &&
+    matchesGroup(filter, "machine", row.machineId) &&
+    matchesGroup(filter, "space", row.space) &&
+    matchesQuery(row, query));
+}
+
+/** Preferences hold flat string lists, so a filter is stored as `group\0option` pairs. */
+export function encodeFilter(filter: AgentsFilter): string[] {
+  return FILTER_GROUPS.flatMap((group) => (filter[group] ?? []).map((id) => `${group}${PREF_SEPARATOR}${id}`));
+}
+
+/** Reads a stored filter back; unknown groups and malformed entries are dropped, never guessed. */
+export function decodeFilter(stored: readonly unknown[]): AgentsFilter {
+  const filter: AgentsFilter = {};
+  for (const entry of stored) {
+    if (typeof entry !== "string") continue;
+    const at = entry.indexOf(PREF_SEPARATOR);
+    if (at <= 0) continue;
+    const group = entry.slice(0, at);
+    const id = entry.slice(at + 1);
+    if (!(FILTER_GROUPS as readonly string[]).includes(group) || id === "") continue;
+    const ids = filter[group] ?? [];
+    if (!ids.includes(id)) filter[group] = [...ids, id];
+  }
+  return filter;
+}
+
+/** What this page saw happen to one pane (the alert log), oldest first, at most `limit` entries. */
+export interface HistoryEvent {
+  kind: string;
+  at: number;
+}
+
+export function historyOf(key: string, events: readonly (HistoryEvent & { terminalKey: string })[], limit = 4): HistoryEvent[] {
+  return events
+    .filter((event) => event.terminalKey === key)
+    .map(({ kind, at }) => ({ kind, at }))
+    .sort((a, b) => a.at - b.at)
+    .slice(-limit);
+}

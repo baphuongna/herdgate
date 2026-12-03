@@ -216,24 +216,8 @@
   margin-top: var(--hv-space-2xs);
 }
 
-/* ---------- the alert chips and the time badge (s4-bits) ---------- */
+/* ---------- the alert chips (s4-bits) ---------- */
 
-.hv-s4-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hv-space-3xs);
-  border: 1px solid var(--aui-border);
-  border-radius: 999px;
-  background: var(--aui-subtle);
-  padding: 0 var(--hv-space-2xs);
-  font-size: var(--hv-text-micro);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.6;
-  color: var(--aui-muted);
-  white-space: nowrap;
-}
-
-.hv-s4-time { font-variant-numeric: tabular-nums; }
 
 .hv-s4-chips {
   display: flex;

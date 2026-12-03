@@ -16,6 +16,7 @@ import { displayTitle, type Terminal } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
+import { ConfirmDialog } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import "@/styles/s5.css";
 
@@ -58,6 +59,8 @@ export function TabStrip(): React.ReactNode {
   const [renaming, setRenaming] = useState<{ id: string; label: string; hello: typeof state.hello } | null>(null);
   // S2e: the strip's "+" opens the one New… dialog on Tab in this Space — it never creates blind.
   const [creating, setCreating] = useState(false);
+  // Kit ConfirmDialog replaces window.confirm (§13.6): same question, focus on the safe button.
+  const [closing, setClosing] = useState<{ id: string; label: string } | null>(null);
   const move = opAvailable(state, "tab.move", session.canAct, "tui");
   const close = opAvailable(state, "tab.close", session.canAct, "tui");
 
@@ -125,8 +128,7 @@ export function TabStrip(): React.ReactNode {
       setError("This is the workspace's only tab. Close the workspace instead.");
       return;
     }
-    if (!window.confirm(t("tab.closeConfirm", { tab: label }))) return;
-    void session.closeTuiTab(tabId).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    setClosing({ id: tabId, label });
   };
 
   const split = opAvailable(state, "pane.split", session.canAct, "tui");
@@ -318,6 +320,23 @@ export function TabStrip(): React.ReactNode {
           <Button type="submit" variant="primary" disabled={!renaming?.label.trim() || renaming.hello !== state.hello || !session.canAct}>{t("shell.save")}</Button>
         </form>
       </Dialog>
+      <ConfirmDialog
+        open={closing !== null}
+        onOpenChange={(open) => { if (!open) setClosing(null); }}
+        title={t("tab.close")}
+        description={closing ? t("tab.closeConfirm", { tab: closing.label }) : undefined}
+        confirmLabel={t("tab.close")}
+        danger
+        testId="s5-tab-close-confirm"
+        onConfirm={async () => {
+          if (!closing) return;
+          try {
+            await session.closeTuiTab(closing.id);
+          } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+      />
       <NewTerminalDialog open={creating} kind="tab" spaceId={workspaceId} onOpenChange={(open) => { if (!open) setCreating(false); }} />
     </div>
   );
