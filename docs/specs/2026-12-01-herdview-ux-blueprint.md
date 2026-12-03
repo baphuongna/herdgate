@@ -702,7 +702,7 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
   - `dir`/`file` là đường dẫn tương đối, không có `..`, không đụng `.git`.
   - Gốc và đích đều được realpath, nên symlink trỏ ra ngoài worktree bị chặn (`fs_forbidden`).
   - Cả ba lệnh, kể cả đọc, nằm trong `TUI_WRITE_METHODS` (cần scope act), vì worktree có thể chứa bí mật. Thiết bị chỉ đọc thấy ghi chú.
-  - Endpoint operator không mở `fs.*`.
+  - Endpoint operator: 03/12 **mở** `fs.*` (cùng quyết định với `git.*`, `agents.*`, `worktree.*` — xem §14.E); trước đó không mở.
   - Lỗi: `fs_not_found`, `fs_not_file`, `fs_too_large`, `fs_binary`, `fs_conflict`, `fs_exists`, `fs_forbidden`, `fs_failed` (chỉ log mã errno).
 - UI (`components/files/*`; tải lười `PaneFiles` → `FilesView`):
   - Cây dùng `TreeView` của book; tải lười từng thư mục khi mở rộng; mở sẵn tới thư mục của pane.
@@ -1101,6 +1101,16 @@ Mỗi mục một commit, kiểm chứng ghi trong thông điệp commit. Suite 
 **C2 — kiểm bằng mắt (03/12).** Chụp bằng fixture giả (tui + hc có máy) ở 375×740 (con trỏ coarse), 768, 1024, 1440; tối/en và sáng/vi; `#/w`, `#/agents`, `#/machines`, `#/machines/fleet:<id>`, `#/machines/<không có>`, `#settings`. Đã nhìn: 18 ảnh. Thấy và sửa ở trên (Empty có hình; bộ lọc Agents). Thấy, có từ baseline, chưa sửa: chip thông báo "Waiting pi-worker is waiting" chỉ có tiếng Anh (chuỗi từ model, nhóm B); hàng thẻ thống kê Machines trên phone cuộn ngang theo thiết kế (3 × 168 px trong 359 px) nhưng không có gợi ý cuộn; vùng dưới xterm khi screen ngắn hơn hộp lấy nền trang (chỉ thấy ở theme sáng, fixture không fit đủ dòng — suite `fit` với fixture theo lease vẽ đầy). Artifact của Firefox headless: với preset `pointer: coarse` ở khổ phone, ảnh chụp có 10 px trắng bên phải ở mọi trang (DOM: `innerWidth` = `clientWidth` = 375, không overflow, `overflow: hidden` không đổi gì; preset fine cùng khổ và coarse ở 1024/1440 không có) — đã có trong ảnh của suite `fit` từ trước; cần nhìn lại trên máy thật.
 
 **Còn ngỏ:** S0 mirror scroll-to-bottom (cổng `S0_SCROLL_GATE=1`, chờ chủ dự án); `KNOWN_COARSE` trong `fit-firefox.mjs`; A4 ghi chú thiết kế: gom hành động hàng vào một menu ⋯ trên màn cảm ứng; C2 kiểm bằng mắt (375/768/1024/1440, hai theme, hai ngôn ngữ) chưa làm.
+
+### 14.E — Endpoint operator mở Git / Files / Subagents / worktree (03/12, quyết định của chủ repo)
+
+Sự cố: 10 commit đợt 3–7 (`40442534`…`f613a77b`) lên `herdview` và được deploy lên herdview.phuongnb.io.vn, nhưng `METHODS` trong `server/operator.ts` vẫn là danh sách ngày 01/12 — đo trên cửa sổ public: **27/52 method frontend gọi trả `operator_method_denied`** (cả `agents.*`, `git.*`, `fs.*`, `worktree.list`), chế độ Subagents hiện câu chữ thô của endpoint, còn Git/Files bị ẩn ở build operator (`paneTools.tsx`). Chủ repo chọn **mở** (phương án B) thay vì ẩn cho nhất quán.
+
+| Mục | Tôi đã làm | Bằng chứng |
+|---|---|---|
+| Mở method | `METHODS.tui` thêm `worktree.list/create/open`, `agent.get`, `agent.start`, cả `agents.*` (4 đọc + 5 điều khiển), cả `git.*` (đọc + ghi, kể cả `fetch/pull/push`, `gh prs`), `fs.*` (3, adapter đã giới hạn trong worktree); `METHODS.hc` thêm `machine.list` (MachineDetail). Vẫn từ chối: `machine.exec`, `terminal.run`/`file.*` chỉ định máy khác, `layout.apply`, `server.reload_agent_manifests`, mọi tên không có trong danh sách. | `operator.test` 7/7: các method mới tới backend; test mới **giữ danh sách chính xác**: mọi method protocol định nghĩa hoặc được phép, hoặc được nêu tên là từ chối — thêm method mới là test đỏ cho tới khi quyết định |
+| Build operator | `paneTools.tsx` bỏ cổng `VITE_HERDVIEW_OPERATOR` → Git/Files hiện ở bản operator; `useSubagents` coi `operator_method_denied` là "unavailable" (không bao giờ hiện câu của endpoint) | `tsc` sạch; `npm test` herdview |
+| Probe public sau deploy | `agents.*`, `git.*`, `fs.*`, `worktree.list` không còn `operator_method_denied` | xem commit |
 
 ---
 

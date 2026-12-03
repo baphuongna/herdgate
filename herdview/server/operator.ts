@@ -2,14 +2,17 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { HerdviewCore } from "../adapter/core.ts";
 import { Pacer } from "../adapter/pacer.ts";
+import { FS_METHODS } from "../src/lib/protocol/fs.ts";
+import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "../src/lib/protocol/git.ts";
 import { isDevicePayload } from "../src/lib/protocol/hv.ts";
+import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "../src/lib/protocol/subagents.ts";
 import { createBridge } from "./bridge.ts";
 
 /** The build's top-level files the page's <head> links to; everything else outside /assets is 404. */
 export const SHELL_FILES: ReadonlySet<string> = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/offline.html", "/favicon.svg", "/favicon.ico"]);
 
 const COOKIE = "__Host-herdview_operator";
-const METHODS = {
+export const METHODS = {
   // 01/12: the operator decision allows the five methods the composer needs (F16/F17/F26) —
   // `templates.list` reads, `file.read` reads but is gated as a write (any host path), and
   // `terminal.put`/`file.write`/`file.edit` write on herdr-core.
@@ -23,9 +26,13 @@ const METHODS = {
     // forget. The browser asks again before a removal; `machine.exec` (running programs there)
     // and `terminal.run --on` stay refused, here and below.
     "machine.add", "machine.connect", "machine.rename", "machine.rm",
+    // 03/12: the core's machine list, which the Machines detail reads (MachineDetail); the list
+    // only names machines — `terminal.run --on` and `machine.exec` are still refused below.
+    "machine.list",
     // 01/12 (S7b): the composer's five methods (all reached at scope `act` here).
     "templates.list", "file.read", "terminal.put", "file.write", "file.edit"]),
-  // Terminal and layout operations only: no worktree.* (it writes the filesystem) and no machine.exec.
+  // Terminal and layout operations only; no machine.exec. (Until 03/12 also "no worktree.* — it
+  // writes the filesystem"; see the note at the end of this list.)
   tui: new Set([
     "session.snapshot", "pane.read", "pane.layout", "layout.export",
     // F27: the agent manifests Herdr reports. Read-only and parameterless, so the endpoint learns
@@ -36,6 +43,28 @@ const METHODS = {
     "pane.split", "pane.swap", "pane.move", "pane.zoom", "pane.rename", "pane.resize", "pane.close",
     "layout.set_split_ratio",
     "pane.send_text", "pane.send_keys", "pane.send_input", "agent.prompt",
+    // 03/12 (owner's decision, blueprint §13 đợt 5–7): the methods the Git tab, the Files tab, the
+    // Subagents view and the worktree picker were built on, opened on this endpoint as a whole —
+    // the views were shipped, and a view whose every call is refused is worse than none.
+    //   worktree.list/create/open  Herdr's own worktree API: list, create, open as a tab.
+    //   agent.get / agent.start     the chat's session ref; starting a defined agent in a pane
+    //                                (like agent.prompt, which was already here).
+    //   agents.*                    Herdgate Agents subagents: four reads, five controls. The adapter
+    //                                answers from the installed plugin (adapter/subagents.ts); the
+    //                                plugin's own checks (Pi idle, not focused, …) still run.
+    //   git.*                       every command of the pane's repo, reads and writes alike (stage,
+    //                                commit, checkout, merge, stash, fetch/pull/push, gh prs), run on
+    //                                this host in a cwd Herdr vouched for.
+    //   fs.*                        files inside the pane's worktree only (adapter/fs.ts resolves
+    //                                symlinks and refuses anything outside the root or under .git);
+    //                                reads need `act` too, since a worktree can hold secrets.
+    // Still refused: machine.exec, terminal.run/file.* naming another machine, layout.apply, the
+    // manifest reload, and every method not named here (test/operator.test.ts keeps the list exact).
+    "worktree.list", "worktree.create", "worktree.open",
+    "agent.get", "agent.start",
+    ...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS,
+    ...GIT_READ_METHODS, ...GIT_WRITE_METHODS,
+    ...FS_METHODS,
   ]),
 };
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();

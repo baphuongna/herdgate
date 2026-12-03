@@ -7,7 +7,8 @@
  * và được chọn → thân pane hiện công cụ ở worktree chứa thư mục của pane. Bấm tab Herdr để về
  * terminal, bấm lại tab công cụ để quay lại, ✕ để đóng (Files còn chỗ sửa dở thì hỏi trước).
  *
- * Bản operator không có hai công cụ này (endpoint operator không mở `git.*` / `fs.*`).
+ * Từ 03/12 endpoint operator mở `git.*` / `fs.*` (quyết định của chủ repo, blueprint §13 đợt 6–7),
+ * nên bản operator cũng có hai công cụ này.
  */
 import { Suspense, lazy, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, FileText, GitBranch, X } from "lucide-react";
@@ -24,7 +25,6 @@ import { filesMemory } from "@/components/files/filesMemory";
 
 const PaneGit = lazy(() => import("@/components/git/PaneGit").then((m) => ({ default: m.PaneGit })));
 const PaneFiles = lazy(() => import("@/components/files/PaneFiles").then((m) => ({ default: m.PaneFiles })));
-const TOOLS_ENABLED = import.meta.env.VITE_HERDVIEW_OPERATOR !== "1";
 
 const ICONS: Record<PaneTool, (size: number) => ReactNode> = {
   git: (size) => <GitBranch size={size} aria-hidden="true" />,
@@ -69,7 +69,7 @@ export function usePaneToolShown(terminal: Terminal): { tool: PaneTool; target: 
  */
 export function paneToolItems(terminal: Terminal, title: string): DropdownMenuItem[] {
   const { cwd, workspaceId } = terminal;
-  if (!TOOLS_ENABLED || terminal.backend !== "tui" || !cwd || !workspaceId) return [];
+  if (terminal.backend !== "tui" || !cwd || !workspaceId) return [];
   const lang = currentLang();
   const item = (tool: PaneTool, label: string): DropdownMenuItem => ({
     label,

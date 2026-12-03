@@ -8,8 +8,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import WebSocket from "ws";
 import { HerdviewCore } from "../adapter/core.ts";
-import { createOperator } from "../server/operator.ts";
+import { createOperator, METHODS } from "../server/operator.ts";
 import { decode, encode } from "../src/lib/protocol/envelope.ts";
+import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "../src/lib/protocol/git.ts";
+import { HC_READ_METHODS, HC_WRITE_METHODS, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
+import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "../src/lib/protocol/subagents.ts";
 import { FakeBackend } from "./helpers.ts";
 
 const origin = "https://operator.example.test";
@@ -120,9 +123,16 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
     assert.equal(tui.rpcCalls.length, seen + 1, `${method} reached the backend`);
     assert.equal(tui.rpcCalls[seen]?.method, method);
   }
-  // worktree.* writes the filesystem, so the operator endpoint never reaches it.
-  for (const method of ["worktree.create", "worktree.open", "worktree.remove", "machine.exec"] as const) {
-    const backend = method === "machine.exec" ? "hc" : "tui";
+  // 03/12: the Git tab, the Files tab, the Subagents view and the worktree picker reach the backend
+  // through this endpoint — every method of those namespaces, reads and writes alike.
+  for (const method of [...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS, ...GIT_READ_METHODS, ...GIT_WRITE_METHODS, "fs.list", "fs.read", "fs.write", "worktree.list", "worktree.create", "worktree.open", "agent.get", "agent.start"] as const) {
+    const before: number = tui.rpcCalls.length;
+    assert.deepEqual((await rpc(client, method, "tui", method, {})).payload, { hv: 1, kind: "rpc.result", id: method, ok: true, result: null }, `${method} is allowed`);
+    assert.equal(tui.rpcCalls.at(-1)?.method, method, `${method} reached the backend`);
+    assert.equal(tui.rpcCalls.length, before + 1);
+  }
+  // A name the protocol does not define is still refused before any backend, and machine.exec stays out.
+  for (const [backend, method] of [["tui", "worktree.remove"], ["hc", "machine.exec"], ["tui", "layout.apply"]] as const) {
     const before: number = tui.rpcCalls.length;
     assert.deepEqual((await rpc(client, method, backend, method, {})).payload, { hv: 1, kind: "rpc.result", id: method, ok: false, error: { backend, code: "operator_method_denied", message: "This endpoint does not allow this method." } });
     assert.equal(tui.rpcCalls.length, before, `${method} never reached a backend`);
@@ -385,4 +395,26 @@ test("one client's failed logins do not lock the operator out: the budget is per
   for (let i = 0; i < 12; i += 1) assert.equal(await login("198.51.100.9", "wrong-password"), 403);
   assert.equal(await login("198.51.100.9", "wrong-password"), 429);
   assert.equal(await login("203.0.113.7", password), 303);
+});
+
+// The operator's list is a decision per method. This keeps it exact: a method the protocol defines
+// is either allowed or named here as refused, so a new method fails this test until it is decided.
+test("every method the protocol defines is either allowed by the operator or named as refused", () => {
+  const REFUSED_TUI = new Set([
+    "ping",
+    "workspace.list", "workspace.get", "tab.list", "tab.get", "pane.list", "pane.current", "pane.get", "pane.process_info", "pane.wait_for_output",
+    "agent.list", "agent.read", "agent.explain", "workspace.focus", "tab.focus", "pane.focus_direction", "pane.clear_agent_authority", "pane.release_agent",
+    "layout.apply", "agent.send_keys", "agent.rename", "agent.focus",
+  ]);
+  const REFUSED_HC = new Set(["hello", "server.status", "doc.set", "terminal.rm", "machine.exec"]);
+  const defined = (names: readonly string[]) => new Set<string>(names);
+  const tui = defined([...TUI_READ_METHODS, ...TUI_WRITE_METHODS]);
+  const hc = defined([...HC_READ_METHODS, ...HC_WRITE_METHODS]);
+  for (const m of [...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS, ...GIT_READ_METHODS, ...GIT_WRITE_METHODS]) assert.ok(tui.has(m), `${m} is a tui method`);
+  assert.deepEqual([...tui].filter(m => !METHODS.tui.has(m)).sort(), [...REFUSED_TUI].sort(), "tui: allowed ∪ refused = defined");
+  assert.deepEqual([...hc].filter(m => !METHODS.hc.has(m)).sort(), [...REFUSED_HC].sort(), "hc: allowed ∪ refused = defined");
+  for (const m of METHODS.tui) assert.ok(tui.has(m), `${m} is allowed but not defined by the protocol`);
+  for (const m of METHODS.hc) assert.ok(hc.has(m), `${m} is allowed but not defined by the protocol`);
+  assert.equal([...METHODS.tui].filter(m => REFUSED_TUI.has(m)).length, 0);
+  assert.equal([...METHODS.hc].filter(m => REFUSED_HC.has(m)).length, 0);
 });
