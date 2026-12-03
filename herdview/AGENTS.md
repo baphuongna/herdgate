@@ -111,9 +111,15 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ```sh
 npm install
 npm run typecheck
+npm test                                            # node --test "test/*.test.ts"
+# The browser gates in one command (manifest: test/ui/manifest.json): builds what the
+# selected suites need into <dir>/build, runs each suite on its own lane with a timeout,
+# reruns once on a known quirk, refuses a real suite beside leftover tabs, writes
+# report.json + report.md + report.hash. --changed selects suites by input, --at <sha>
+# measures a detached checkout, --real runs the disposable Herdr fixture suites.
+npm run verify -- --out /tmp/hv-verify/<name> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator] [--real]
 out=$(mktemp -d)
 ./node_modules/.bin/vite build --outDir "$out/build"  # do not overwrite active dist/
-npm test                                            # node --test "test/*.test.ts"
 node test/ui/workbench-firefox.mjs "$out/build"      # isolated bridge + fake TUI
 node test/ui/roster-firefox.mjs "$out/build"         # read-only roster, stale/recovery, exact pane
 node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + host + fake TUI
