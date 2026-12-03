@@ -122,18 +122,20 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   };
   const dry = await deploy({ expiry: "2h", share, cwd, dryRun: true, run, log: line => calls.push(line) });
   assert.ok("dryRun" in dry && dry.dryRun === true);
-  assert.match(calls.join("\n"), new RegExp(`^would build the operator app into ${share}/dist\\.new-\\d+ \\(VITE_HERDVIEW_OPERATOR=1 vite build\\)\\nwould swap it into ${share}/dist\\nwould write ${share}/window = 2 hours and ${share}/checkout = ${cwd}\\nwould install ${share}/run\\.sh from scripts/operator-run\\.sh\\nwould systemctl --user restart herdview-operator\\.service\\nwould verify https://herdview\\.phuongnb\\.io\\.vn against ${share}/dist \\(scripts/verify-public\\.mjs\\) and print the window's deadline$`));
+  assert.match(calls.join("\n"), new RegExp(`^would build the operator app into ${share}/dist\\.new-\\d+ \\(VITE_HERDVIEW_OPERATOR=1 vite build\\)\\nwould swap it into ${share}/dist\\nwould write ${share}/window = 2 hours, ${share}/checkout = ${cwd} and ${share}/node = ${process.execPath}\\nwould install ${share}/run\\.sh from scripts/operator-run\\.sh\\nwould systemctl --user restart herdview-operator\\.service\\nwould verify https://herdview\\.phuongnb\\.io\\.vn against ${share}/dist \\(scripts/verify-public\\.mjs\\) and print the window's deadline$`));
   assert.ok(!existsSync(share) || readdirSync(share).length === 0, "a dry run writes nothing");
   const result = await deploy({ expiry: "90m", share, cwd, run, log: () => {} });
   assert.ok(!("dryRun" in result) && result.ok === true);
   assert.equal(readFileSync(join(share, "window"), "utf8"), "90 minutes\n", "the length run.sh reads back with date -d");
   assert.equal(readFileSync(join(share, "checkout"), "utf8"), `${cwd}\n`);
+  assert.equal(readFileSync(join(share, "node"), "utf8"), `${process.execPath}\n`, "the Node the checkout was built with");
+  assert.equal(statSync(join(share, "node")).mode & 0o777, 0o600);
   assert.equal(readFileSync(join(share, "dist", "index.html"), "utf8"), '<script type="module" src="/assets/x.js">');
   assert.equal(readFileSync(join(share, "run.sh"), "utf8"), readFileSync(runScript, "utf8"));
   assert.equal(statSync(join(share, "run.sh")).mode & 0o777, 0o700);
   assert.equal(statSync(join(share, "window")).mode & 0o777, 0o600, "the window file is private");
   assert.equal(statSync(share).mode & 0o777, 0o700);
-  assert.deepEqual(readdirSync(share).sort(), ["checkout", "dist", "run.sh", "window"]);
+  assert.deepEqual(readdirSync(share).sort(), ["checkout", "dist", "node", "run.sh", "window"]);
   const real = calls.filter(c => !c.startsWith("would")).map(c => c.replace(/dist\.new-\d+/, "dist.new-N"));
   assert.deepEqual(real, [`vite build --outDir ${share}/dist.new-N`, "systemctl --user restart herdview-operator.service",
     `${process.execPath} ${cwd}/scripts/verify-public.mjs --origin https://herdview.phuongnb.io.vn --dist ${share}/dist`]);
@@ -148,6 +150,7 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   const script = readFileSync(join(share, "run.sh"), "utf8");
   assert.match(script, /cat "\$share\/window"/);
   assert.match(script, /cat "\$share\/checkout"/);
+  assert.match(script, /cat "\$share\/node"/);
   assert.match(script, /server\/operator-main\.ts$/m);
   assert.doesNotMatch(script, /^exec /m, "the tunnel dies with the server, so the server is not exec'd");
 });

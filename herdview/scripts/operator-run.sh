@@ -2,8 +2,9 @@
 # One Herdview operator window: the origin server (refuses a lifetime over 2 h, by design) plus the
 # dedicated Cloudflare tunnel that exposes it. Both die with this script. The systemd unit
 # (~/.config/systemd/user/herdview-operator.service) starts it; `node scripts/deploy.mjs` installs
-# this file and writes the two facts it reads: `window` (how long this window stays open) and
-# `checkout` (the herdview/ whose build the window serves).
+# this file and writes the three facts it reads: `window` (how long this window stays open),
+# `checkout` (the herdview/ whose build the window serves) and `node` (the Node that checkout was
+# built with — the unit's PATH has no nvm, and the system node may not run a .ts entry at all).
 set -euo pipefail
 share="${HERDVIEW_OPERATOR_SHARE:-$HOME/.local/share/herdview-operator}"
 window="$(cat "$share/window" 2>/dev/null || echo "2 hours")"
@@ -14,7 +15,17 @@ mkdir -p "$share"
 /usr/local/bin/cloudflared --no-autoupdate --config "$HOME/.cloudflared/herdview-operator.yml" tunnel run herdview-operator >>"$share/tunnel.log" 2>&1 &
 tunnel=$!
 trap 'kill "$tunnel" 2>/dev/null || true' EXIT
-# The unit's PATH has no nvm; the server runs on the same Node the checkout was built with.
-node_bin="${HERDVIEW_NODE:-$(command -v node || true)}"
-[ -x "$node_bin" ] || node_bin="$HOME/.nvm/versions/node/v22.23.1/bin/node"
+# The server runs on the Node the checkout was built with; HERDVIEW_NODE overrides, and without
+# either, the first node on PATH, nvm's newest or the system's that reports a major >= 22 (the
+# server is a .ts entry — Node 18 cannot run it).
+node_major() { "$1" --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
+node_bin="${HERDVIEW_NODE:-$(cat "$share/node" 2>/dev/null || true)}"
+if [ ! -x "$node_bin" ]; then
+  node_bin=""
+  for candidate in "$(command -v node 2>/dev/null || true)" $(ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -rV) /usr/bin/node; do
+    [ -x "$candidate" ] || continue
+    if [ "$(node_major "$candidate")" -ge 22 ] 2>/dev/null; then node_bin="$candidate"; break; fi
+  done
+fi
+[ -n "$node_bin" ] || { echo "no Node >= 22 to run server/operator-main.ts (set HERDVIEW_NODE)" >&2; exit 1; }
 "$node_bin" server/operator-main.ts

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // One command for an operator window: build the operator app, swap it into place atomically, write
-// the window length and the checkout for run.sh, restart the systemd unit (the only way a window
+// the window length, the checkout and the Node for run.sh, restart the systemd unit (the only way a window
 // starts), then verify the public site against the build and print the deadline.
 //
 //   node scripts/deploy.mjs --expiry 2h [--share <dir>] [--origin <url>] [--no-verify] [--dry-run]
@@ -49,7 +49,7 @@ export function plan({ expiry, share, dist, cwd, origin, verify }) {
   return { window, steps: [
     `build the operator app into ${dist}.new-${process.pid} (VITE_HERDVIEW_OPERATOR=1 vite build)`,
     `swap it into ${dist}`,
-    `write ${join(share, "window")} = ${window.text} and ${join(share, "checkout")} = ${cwd}`,
+    `write ${join(share, "window")} = ${window.text}, ${join(share, "checkout")} = ${cwd} and ${join(share, "node")} = ${process.execPath}`,
     `install ${join(share, "run.sh")} from scripts/operator-run.sh`,
     `systemctl --user restart ${UNIT}`,
     ...(verify ? [`verify ${origin} against ${dist} (scripts/verify-public.mjs) and print the window's deadline`] : []),
@@ -75,6 +75,9 @@ export async function deploy({ expiry, share = DEFAULT_SHARE, dist = join(share,
   swapDist(dist, staging);
   writeFileSync(join(share, "window"), `${window.text}\n`, { mode: 0o600 });
   writeFileSync(join(share, "checkout"), `${cwd}\n`, { mode: 0o600 });
+  // The server runs on the Node this checkout was built and verified with: the unit's PATH has no nvm,
+  // and the system node may be one that cannot run a .ts entry at all (measured: /usr/bin/node 18).
+  writeFileSync(join(share, "node"), `${process.execPath}\n`, { mode: 0o600 });
   copyFileSync(join(cwd, "scripts", "operator-run.sh"), join(share, "run.sh"));
   chmodSync(join(share, "run.sh"), 0o700);
   run("systemctl", ["--user", "restart", UNIT]);
