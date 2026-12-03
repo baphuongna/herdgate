@@ -519,7 +519,7 @@ export function App() {
             else session.notify({ badge: "Needs you", title: "Pane not confirmed",
               text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
                 : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
-          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : CatalogView && <CatalogView />}
+          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} waitingKeys={roster.waitingKeys} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : CatalogView && <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (

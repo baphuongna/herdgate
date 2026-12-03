@@ -666,6 +666,12 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 - Machines là **host đăng ký trên herdgate**, không phải "Herdr TUI qua bridge" (`lib/client/gateRoster.ts` + `components/machines/useGateRoster.ts`, có test). Với mỗi Gate có device đã lưu, trang dò bằng một device: mở socket, gửi hello, đọc `hello.agents` (mọi host của tài khoản, kèm online), rồi đóng. Dò lúc mở màn, mỗi 60 giây (Gate chỉ đẩy presence của room mình), và khi bấm "Kiểm tra lại". `hostRows(… gate)`: hàng đã lưu lấy tên host và online/offline từ Gate, kèm "trình duyệt này: act/read"; host Gate liệt kê mà trình duyệt chưa có device là hàng `gate` ("Chưa ghép ở trình duyệt này", nút Ghép). Herdr TUI và herdr-core là backend trong host đang mở; bridge local chỉ là đường kết nối. Dò lỗi thì không thêm hàng nào, chỉ một dòng lý do. Chưa có device nào thì một dòng mời ghép.
 - Còn thiếu: version của host (Gate không gửi `hostInfo` trong hello của device, chỉ có trong `/v1/admin/overview`); bridge local chưa biết mình là room nào trên Gate.
 
+Đợt 4d (03/12) — Machines dùng chung danh sách máy với sidebar:
+- Bảng Machines vẽ đúng `buildMachineNodes` của sidebar (`lib/client/machines-table.ts`, có test): mỗi máy một hàng cùng kiểu — host Herdr đang kết nối, từng máy herdr-core, host đã lưu — rồi các host chỉ Gate liệt kê (hàng `gate`). Trước đây host đang mở là một hàng gom mọi pane của session, còn máy herdr-core nằm trong khối "herdr-core machines" gập riêng; nhìn như hai loại máy khác nhau.
+- `hostRows` chỉ còn là nguồn tên herdgate, presence Gate và cache cho hàng host. Key hàng host giữ key cũ, nên thứ tự và ẩn đã lưu vẫn áp dụng; máy herdr-core dùng id node (`fleet:…`). Host đang kết nối không ẩn được.
+- Dòng phụ: backend · đường nối · phiên bản · quy mô (`Herdr TUI + herdr-core · local bridge · 3 space · 6 pane`, `herdr-core · ssh://… · hc 0.1.21 · 8 pane`). Cột Panes chỉ có pane của chính máy đó (`nodePaneKeys`). Tình trạng: host theo inventory session / presence Gate, máy herdr-core theo trạng thái hc báo.
+- Khối gập "herdr-core machines" bỏ khỏi màn Machines. Thao tác của nó vào menu ⋯ từng hàng như sidebar: Mở chi tiết · Kết nối ngay / Thử lại · Đổi tên · Sao chép địa chỉ · Ẩn · Xoá (đỏ, cuối, MachineDialog xác nhận). "Thêm máy SSH" là một nút dưới bảng, chỉ hiện khi herdr-core đang online. Trang chi tiết host vẫn mở được hộp thoại fleet cũ.
+
 Phần còn lại: spec đầy đủ ở §14.
 
 ---

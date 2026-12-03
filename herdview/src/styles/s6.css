@@ -206,6 +206,19 @@
 .hv-s6-state[data-health="unknown"] { color: var(--aui-warning); }
 .hv-s6-state[data-health="offline"] { color: var(--aui-danger); }
 
+/* Đợt 4d: nút ⋯ của mỗi hàng máy — cùng thao tác với menu máy ở sidebar. */
+.hv-s6-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-muted);
+}
+.hv-s6-more:hover { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-s6-more:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+
 .hv-s6-row-actions {
   display: flex;
   flex-wrap: wrap;
