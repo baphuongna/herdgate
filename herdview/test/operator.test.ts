@@ -23,6 +23,10 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "index.html"), "<title>Private fixture</title>");
   writeFileSync(join(dir, "assets/index-abcdefgh.js"), "console.log('fixture');");
+  // The shell files the page's <head> names, and a worker the window must not hand out.
+  writeFileSync(join(dir, "manifest.webmanifest"), '{"name":"fixture"}');
+  writeFileSync(join(dir, "icon-192.png"), "png");
+  writeFileSync(join(dir, "sw.js"), "self.addEventListener('fetch', () => {});");
   const operator = createOperator({ core: new HerdviewCore({ backends: [tui] }), dist: dir, origin, password, expiresAt: Date.now() + 60_000 });
   const clients: WebSocket[] = [];
   t.after(() => { for (const ws of clients) ws.terminate(); operator.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -73,6 +77,12 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.match((await http("/assets/index-abcdefgh.js", { cookie })).cache!, /no-store/);
   assert.equal((await http("/herdview/vendor/confluence/catalog.json", { cookie })).status, 404);
   assert.equal((await http("/herdview/health", { cookie })).status, 404);
+  // The shell files the page's <head> links to are served (verify-public compares them with the
+  // build); a service worker never is — it would keep serving this window after its lease.
+  assert.equal((await http("/manifest.webmanifest")).status, 401, "behind the gate like the rest");
+  assert.equal((await http("/manifest.webmanifest", { cookie })).status, 200);
+  assert.equal((await http("/icon-192.png", { cookie })).status, 200);
+  assert.equal((await http("/sw.js", { cookie })).status, 404, "no service worker for a window");
   await rejected(ws({ origin: "https://unrelated.example", cookie }));
   await rejected(ws({ cookie }));
   assert.equal(tui.rpcCalls.length, 0);

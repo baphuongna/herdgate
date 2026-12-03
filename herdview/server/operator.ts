@@ -5,6 +5,9 @@ import { Pacer } from "../adapter/pacer.ts";
 import { isDevicePayload } from "../src/lib/protocol/hv.ts";
 import { createBridge } from "./bridge.ts";
 
+/** The build's top-level files the page's <head> links to; everything else outside /assets is 404. */
+export const SHELL_FILES: ReadonlySet<string> = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/offline.html", "/favicon.svg", "/favicon.ico"]);
+
 const COOKIE = "__Host-herdview_operator";
 const METHODS = {
   // 01/12: the operator decision allows the five methods the composer needs (F16/F17/F26) —
@@ -169,7 +172,11 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
       res.setHeader("content-type", "text/html; charset=utf-8");
       return end(200, HTML);
     }
-    if (pathname !== "/" && !/^\/assets\/[\w.-]+\.[a-z0-9]+$/.test(pathname ?? "")) return end(404);
+    // Behind the gate: the page, its hashed assets, and the shell files its <head> names (manifest and
+    // icons — verify-public compares every href of the page with the build, byte for byte). No vendor
+    // tree, no health route, and no service worker: a window is not installed, and a worker would
+    // keep serving a two-hour build after its lease ended.
+    if (pathname !== "/" && !SHELL_FILES.has(pathname ?? "") && !/^\/assets\/[\w.-]+\.[a-z0-9]+$/.test(pathname ?? "")) return end(404);
     if (!lease(req).valid()) {
       if (pathname !== "/") return end(401);
       res.setHeader("content-type", "text/html; charset=utf-8");
