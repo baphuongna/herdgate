@@ -3,13 +3,20 @@
  * nhúng). Terminal của fleet, space last-known (mờ), tóm tắt host đã lưu, banner mất kết nối.
  */
 import { CloudOff, PlugZap, RefreshCw } from "lucide-react";
-import { Empty, Row } from "@/components/kit";
+import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
+import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode, PaneLeaf, SpaceNode } from "@/lib/client/explorer-model";
 import { lastSeenLine, paneRowState } from "./labels";
 
 /** Số terminal hiện trong rail trước khi gom thành "+N nữa" (trang chi tiết hiện đủ). */
 export const RAIL_TERMINAL_LIMIT = 12;
+
+type LeafState = NonNullable<ReturnType<typeof paneRowState>>;
+/* Glyph của Herdr (ui/status.rs): ◉ đang chờ, ● đang chạy, ○ rảnh. */
+const LEAF_GLYPH: Record<LeafState, string> = { waiting: "◉", running: "●", idle: "○", off: "·" };
+const LEAF_TONE: Record<LeafState, string> = { waiting: "warning", running: "info", idle: "neutral", off: "muted" };
+const LEAF_STATE_KEY = { waiting: "kit.needsYou", running: "kit.running", idle: "kit.idle", off: "kit.off" } as const satisfies Record<LeafState, string>;
 
 export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false, label }: {
   leaves: readonly PaneLeaf[];
@@ -23,23 +30,31 @@ export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false
   if (leaves.length === 0) return <p className="hv-x4-note">{t("explorer4.noTerminals")}</p>;
   const shown = leaves.slice(0, RAIL_TERMINAL_LIMIT);
   const rest = leaves.length - shown.length;
+  const openable = (key: string): boolean => !dimmed && canOpen(key);
+  // Cùng TreeView của book như cây Spaces: một cấp, glyph trạng thái của Herdr dẫn đầu mỗi dòng.
+  const items: TreeNode[] = shown.map((leaf) => {
+    const state = paneRowState(leaf);
+    const word = state ? t(LEAF_STATE_KEY[state]) : null;
+    return {
+      id: leaf.key,
+      label: leaf.label,
+      disabled: !openable(leaf.key),
+      icon: (
+        <span className="hv-x-glyph" data-tone={state ? LEAF_TONE[state] : "muted"} role="img" aria-label={word ?? undefined} title={word ?? undefined}>
+          {state ? LEAF_GLYPH[state] : "·"}
+        </span>
+      ),
+    };
+  });
   return (
-    <div className="hv-x4-terminals" data-dimmed={dimmed || undefined} role="group" aria-label={label}>
-      {shown.map((leaf) => {
-        const openable = !dimmed && canOpen(leaf.key);
-        return (
-          <Row
-            key={leaf.key}
-            className="hv-x4-leaf"
-            testId="x4-terminal"
-            state={paneRowState(leaf)}
-            label={leaf.label}
-            selected={selected === leaf.key}
-            aria-disabled={!openable || undefined}
-            onPick={openable ? () => onOpen(leaf.key) : undefined}
-          />
-        );
-      })}
+    <div className="hv-x4-terminals" data-dimmed={dimmed || undefined} data-testid="x4-terminals">
+      <TreeView
+        items={items}
+        selected={selected}
+        guides={false}
+        aria-label={label}
+        onSelect={(key) => { if (openable(key)) onOpen(key); }}
+      />
       {rest > 0 && <p className="hv-x4-note">{t("explorer4.moreTerminals", { n: rest })}</p>}
     </div>
   );

@@ -17,7 +17,8 @@ function world(t: TestContext) {
     writeFileSync(file, value);
     return file;
   };
-  return { root, options: { home, env, runtimeRoot }, home, env, runtimeRoot, touch };
+  // No live pipe leaks in: the host running the tests may have a real hc listening.
+  return { root, options: { home, env, runtimeRoot, pipes: () => [] as string[] }, home, env, runtimeRoot, touch };
 }
 
 test("hc: explicit path, runtime, state, then config; missing candidates are skipped", (t) => {
@@ -68,4 +69,43 @@ test("tui: explicit path, named session, then default; missing candidates are sk
     rmSync(expected);
   }
   assert.equal(tuiSocketPath(options), null);
+});
+
+test("hc on Windows: the per-user named pipe, found by listing the pipe namespace", (t) => {
+  const { options, env } = world(t);
+  const win = { ...options, platform: "win32" as const, user: "bom" };
+  const pipeRoot = String.raw`\\.\pipe\ `.trim();
+  assert.equal(hcSocketPath({ ...win, pipes: () => ["herdr-core-bom-default.sock", "other"] }), `${pipeRoot}herdr-core-bom-default.sock`);
+  assert.equal(hcSocketPath({ ...win, pipes: () => ["herdr-core-someone-default.sock"] }), null, "another account's pipe is not ours");
+  env.HC_SESSION = "work";
+  assert.equal(hcSocketPath({ ...win, pipes: () => ["herdr-core-bom-work.sock"] }), `${pipeRoot}herdr-core-bom-work.sock`);
+  env.HC_SOCKET = `${pipeRoot}custom.sock`;
+  assert.equal(hcSocketPath({ ...win, pipes: () => ["custom.sock", "herdr-core-bom-work.sock"] }), `${pipeRoot}custom.sock`);
+});
+
+test("hc off Windows never looks for a pipe", (t) => {
+  const { options } = world(t);
+  assert.equal(hcSocketPath({ ...options, platform: "linux", user: "bom", pipes: () => ["herdr-core-bom-default.sock"] }), null);
+});
+
+test("tui on Windows: %APPDATA%\herdr before the Unix layout", (t) => {
+  const { root, options, env, touch } = world(t);
+  env.APPDATA = join(root, "AppData", "Roaming");
+  const win = { ...options, platform: "win32" as const };
+  const fallback = touch(join(env.APPDATA, "herdr", "herdr.sock"));
+  assert.equal(tuiSocketPath(win), fallback);
+  env.HERDR_SESSION = "work";
+  const session = touch(join(env.APPDATA, "herdr", "sessions", "work", "herdr.sock"));
+  assert.equal(tuiSocketPath(win), session);
+  assert.equal(tuiSocketPath({ ...options, platform: "linux" }), null, "APPDATA means nothing off Windows");
+});
+
+test("tui on Windows: the pipe named after the socket path wins over the marker file", (t) => {
+  const { root, options, env, touch } = world(t);
+  env.APPDATA = join(root, "AppData", "Roaming");
+  const marker = touch(join(env.APPDATA, "herdr", "herdr.sock"), "7632:1795531950217107500");
+  const pipeRoot = String.raw`\\.\pipe\ `.trim();
+  const win = { ...options, platform: "win32" as const };
+  assert.equal(tuiSocketPath({ ...win, pipes: () => [marker] }), `${pipeRoot}${marker}`);
+  assert.equal(tuiSocketPath({ ...win, pipes: () => [] }), marker, "no live pipe: the file as before");
 });

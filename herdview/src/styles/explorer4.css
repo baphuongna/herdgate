@@ -40,7 +40,7 @@
   display: flex;
   align-items: center;
   gap: var(--hv-space-2xs);
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 var(--hv-space-xs) 0 var(--hv-space-2xs);
 }
 
@@ -54,7 +54,18 @@
   padding: 0 var(--hv-space-2xs);
   border-radius: var(--aui-radius-sm);
   color: var(--aui-ink);
+  /* The book's TreeView row: 13 px text, a faint chevron that only darkens on hover. */
+  font-size: 13px;
+  line-height: 20px;
   text-align: start;
+}
+
+.hv-x4-machine__toggle > svg:first-child {
+  color: var(--aui-placeholder);
+}
+
+.hv-x4-machine__toggle:hover > svg:first-child {
+  color: var(--aui-muted);
 }
 
 .hv-x4-machine__toggle:hover {
@@ -73,7 +84,7 @@
 .hv-x4-machine__name {
   overflow: hidden;
   min-width: 0;
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

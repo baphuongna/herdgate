@@ -66,6 +66,41 @@ test("fromHcList rows out herdr-core's terminals, machines resolved and labels p
   ] satisfies Terminal[]);
 });
 
+/*
+ * What herdr-core 0.1.21 actually sends for a remote machine's terminal (read live off its pipe on
+ * 2026-12-03): no `on`/`machine` field — the machine is the address prefix `<machine name>/`.
+ */
+test("fromHcList puts a remote terminal on its machine by the address prefix", () => {
+  const live = {
+    hidden_finished: 0,
+    machines: [
+      { host: "home-tui-control", id: "c0f0", name: "home-tui", state: "connected", target: "ssh://u@h:2299", version: "0.1.21" },
+      { host: "laptop", id: "4541", name: "laptop-tui", state: "connected", target: "ssh://u@h:2299", version: "0.1.21" },
+    ],
+    terminals: [
+      { address: "t1", labels: {}, cwd: "C:\Users\bom", state: "live" },
+      { address: "home-tui/t0952bf20bbf2", labels: {}, cwd: "/home/bom/source", state: "live" },
+      { address: "laptop-tui/t77", labels: {}, state: "live" },
+      { address: "gone-box/t9", labels: {}, state: "live" },
+    ],
+  };
+  const rows = fromHcList(live);
+  assert.deepEqual(rows.map((row) => [row.id, row.machineId ?? null, row.machine ?? null]), [
+    ["t1", null, null],
+    ["home-tui/t0952bf20bbf2", "c0f0", "home-tui"],
+    ["laptop-tui/t77", "4541", "laptop-tui"],
+    ["gone-box/t9", null, null],
+  ]);
+});
+
+test("fromHcList names a terminal by its address when hc sends an empty title", () => {
+  const rows = fromHcList({ terminals: [
+    { address: "t1", labels: {}, title: "", state: "live" },
+    { address: "t2", labels: { name: "  " }, name: "build", state: "live" },
+  ] });
+  assert.deepEqual(rows.map((row) => row.label), ["t1", "build"]);
+});
+
 test("fromHcList is nothing without a terminal array", () => {
   assert.deepEqual(fromHcList(null), []);
   assert.deepEqual(fromHcList("nope"), []);

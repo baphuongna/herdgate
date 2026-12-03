@@ -47,6 +47,8 @@ export interface TreeNode {
 type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null;
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+/** A string with something in it after trimming, else undefined. */
+const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 export function statusOf(value: unknown): Status | null {
   if (!isRec(value)) return null;
@@ -66,20 +68,39 @@ export function statusOf(value: unknown): Status | null {
 export function fromHcList(result: unknown): Terminal[] {
   if (!isRec(result) || !Array.isArray(result["terminals"])) return [];
   const machines = new Map<string, string>();
+  const idByName = new Map<string, string>();
   if (Array.isArray(result["machines"])) {
-    for (const machine of result["machines"]) if (isRec(machine) && str(machine["id"])) machines.set(str(machine["id"])!, str(machine["name"]) ?? str(machine["id"])!);
+    for (const machine of result["machines"]) {
+      if (!isRec(machine) || !str(machine["id"])) continue;
+      const machineId = str(machine["id"])!;
+      const name = str(machine["name"]) ?? machineId;
+      machines.set(machineId, name);
+      idByName.set(name, machineId);
+    }
   }
+  /*
+   * herdr-core 0.1.21 names a remote terminal `<machine name>/<id>` and sends no `on` field (read
+   * live 2026-12-03). An explicit `on`/`machine` still wins; a prefix no listed machine owns stays
+   * local rather than inventing a machine.
+   */
+  const machineOf = (row: Rec, address: string): string | undefined => {
+    const explicit = str(row["on"]) ?? str(row["machine"]);
+    if (explicit) return explicit;
+    const slash = address.indexOf("/");
+    return slash > 0 ? idByName.get(address.slice(0, slash)) : undefined;
+  };
   const rows: Terminal[] = [];
   for (const row of result["terminals"]) {
     if (!isRec(row) || !str(row["address"])) continue;
     const id = str(row["address"])!;
     const labels = isRec(row["labels"]) ? row["labels"] : {};
-    const machineId = str(row["on"]) ?? str(row["machine"]);
+    const machineId = machineOf(row, id);
     rows.push({
       key: `hc:${id}`,
       backend: "hc",
       id,
-      label: str(labels["name"]) ?? str(row["name"]) ?? str(row["title"]) ?? id,
+      // An empty name or title says nothing: the address stays the fallback (hc sends title "").
+      label: text(labels["name"]) ?? text(row["name"]) ?? text(row["title"]) ?? id,
       status: statusOf(row["status"] ?? (str(row["state"]) ? { state: row["state"] } : null)),
       attachable: true,
       ...(machineId ? { machineId, machine: machines.get(machineId) ?? machineId } : {}),

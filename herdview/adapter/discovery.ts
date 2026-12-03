@@ -8,11 +8,16 @@
  *
  * Herdr TUI server: `HERDR_SOCKET_PATH`, else `~/.config/herdr/sessions/<HERDR_SESSION>/herdr.sock`
  * for a named session, else `~/.config/herdr/herdr.sock` (herdr 0.9.5, "Socket API": Socket paths).
- * On Windows the server is a named pipe: not resolved here yet.
+ *
+ * Windows (observed on herdr-core 0.1.21 and Herdr 0.9.x):
+ *   - hc listens on the named pipe `\\.\pipe\herdr-core-<user>-<session>.sock`. Node's `existsSync`
+ *     cannot see a pipe (stat answers EBUSY), so pipes are found by listing `\\.\pipe\`.
+ *   - Herdr's socket file lives under `%APPDATA%\herdr\` instead of `~/.config/herdr/`, and is only a
+ *     marker: Herdr listens on the named pipe `\\.\pipe\<that file's full path>`.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 
 type Env = Record<string, string | undefined>;
@@ -22,6 +27,38 @@ export interface DiscoverOptions {
   home?: string;
   /** `/run/user/<uid>` when that folder exists, else null */
   runtimeRoot?: string | null;
+  /** Defaults to `process.platform`; tests pass "win32" to exercise the Windows paths anywhere. */
+  platform?: NodeJS.Platform;
+  /** Windows: the names under `\\.\pipe\` (injected by tests; listed live otherwise). */
+  pipes?: () => readonly string[];
+  /** Windows: the account name in hc's pipe name; defaults to the OS user. */
+  user?: string;
+}
+
+/** `\\.\pipe\` — the Windows named-pipe namespace. */
+const PIPE_ROOT = "\\\\.\\pipe\\";
+
+function livePipes(): readonly string[] {
+  try {
+    return readdirSync(PIPE_ROOT);
+  } catch {
+    // Not Windows, or the pipe namespace is not listable here: no pipe can be found.
+    return [];
+  }
+}
+
+function osUser(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
+}
+
+/** The pipe path when `name` is a live pipe, else null. */
+function pipeIfListed(name: string, options: DiscoverOptions): string | null {
+  const names = (options.pipes ?? livePipes)();
+  return names.includes(name) ? `${PIPE_ROOT}${name}` : null;
 }
 
 const firstExisting = (candidates: string[]): string | null => candidates.find((path) => existsSync(path)) ?? null;
@@ -49,6 +86,15 @@ export function hcSocketPath(options: DiscoverOptions = {}): string | null {
   };
   const runtime = env["XDG_RUNTIME_DIR"] ?? (options.runtimeRoot !== undefined ? options.runtimeRoot : defaultRuntimeRoot());
   const configured = fromConfig();
+  if ((options.platform ?? process.platform) === "win32") {
+    // An explicit HC_SOCKET still wins; a pipe it names is checked by listing, like the default one.
+    const explicit = env["HC_SOCKET"];
+    if (explicit?.startsWith(PIPE_ROOT) && pipeIfListed(explicit.slice(PIPE_ROOT.length), options)) return explicit;
+    if (!explicit || !existsSync(explicit)) {
+      const pipe = pipeIfListed(`herdr-core-${options.user ?? osUser()}-${session}.sock`, options);
+      if (pipe) return pipe;
+    }
+  }
   return firstExisting([
     ...(env["HC_SOCKET"] ? [env["HC_SOCKET"]] : []),
     ...(runtime ? [join(runtime, "herdr-core", `${session}.sock`)] : []),
@@ -61,9 +107,17 @@ export function tuiSocketPath(options: DiscoverOptions = {}): string | null {
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();
   const session = env["HERDR_SESSION"];
-  return firstExisting([
+  const isWindows = (options.platform ?? process.platform) === "win32";
+  const appData = isWindows ? env["APPDATA"] : undefined;
+  const found = firstExisting([
     ...(env["HERDR_SOCKET_PATH"] ? [env["HERDR_SOCKET_PATH"]] : []),
+    ...(appData && session ? [join(appData, "herdr", "sessions", session, "herdr.sock")] : []),
+    ...(appData ? [join(appData, "herdr", "herdr.sock")] : []),
     ...(session ? [join(home, ".config", "herdr", "sessions", session, "herdr.sock")] : []),
     join(home, ".config", "herdr", "herdr.sock"),
   ]);
+  if (!found || !isWindows) return found;
+  // On Windows the file is only a marker (`<pid>:<nonce>`); Herdr listens on a named pipe whose name
+  // is the file's full path, so a client connects to `\\.\pipe\<path>`.
+  return pipeIfListed(found, options) ?? found;
 }
