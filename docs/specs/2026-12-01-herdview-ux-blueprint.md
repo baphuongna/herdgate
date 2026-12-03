@@ -991,6 +991,25 @@ Thứ tự làm đề xuất:
 - Nhóm A và C: A2 → A5 → A4 → A1 → A3 → A6 → C1/C2.
 - Nhóm B đi theo tiến độ của core, ưu tiên B1 và B8.
 
+### 14.D — Nhật ký làm nhóm A và C1 (03/12, nhánh `hv/blueprint-a`, gốc `4444b839`)
+
+Mỗi mục một commit, kiểm chứng ghi trong thông điệp commit. Suite đỏ so với baseline (`/tmp/hv-bpa/r-base/logs`) trước khi quy kết; suite đã sửa phải xanh trên build mới.
+
+| Mục | Commit | Tôi đã làm | Bằng chứng |
+|---|---|---|---|
+| A5 | `7052cf5f` | `agent-clock.ts` giữ `confirmedState`; `boardStateOf` trả `rechecking` khi nguồn đang kiểm tra lại, `laneOf(state, knownState)` giữ làn cũ; `AgentBoard` hiện chữ *Đang kiểm tra lại*, bộ lọc có mục riêng | unit xanh, tsc sạch |
+| A3 | `d10fe10e` | `boardWords(t)` đẩy chữ của kit vào `--hv-aic-*`; `kit.css` thay chữ vendor qua `::after` theo `aria-label`/`data-status` của làn. Không đụng `vendor/`. Chữ cho screen reader vẫn là tiếng Anh cho tới khi vendor có prop nhãn | `kit-recipes-r4` 15/15 |
+| Sửa lỗi lộ ra khi sửa suite | `f19918e4` | (1) `s5.css` gập band ở mọi khung cao < 500 px — từ hồi tool gộp vào header; từ 12/03 slot đó chỉ có trên phone, nên khung ngắn-rộng (844×390) vẽ band 37 px trong hộp 0 px và bị pane che: giờ chỉ gập khi `height < 500 and width < 768`. (2) `TabStrip` trả focus về ⋯ trước khi mở ConfirmDialog (dialog trả focus về opener, mà dòng menu đã biến mất) | `ux-frame`, `fit` xanh |
+| A2, C1 | `cbf48e59` | Suite Firefox theo chrome 12/03 (`ba5eeaaf`): phone mở Settings qua HostMenu (`SETTINGS_DOOR`, `openSettings`), `pane-actions` testid thay bằng tên truy cập (`PANE_TOOLS`), `typeText`; `ux-frame` viết lại; `fit` có ngân sách band, cổng 45 % cho khung ngắn, `KNOWN_COARSE`; `s0` mở prompt bar qua menu pane; HostMenu trigger ≥ 44 px khi coarse | `ux-frame`, `fit`, `s0-quick-wins` xanh; report `68e3b5a0…` |
+| A4 | `01703cfa`, `01ed12a6` | Hành động hàng máy hiện luôn khi `(pointer: coarse)` hoặc `data-touch="1"`; bản sửa second chuyển từ `(hover: none)` sang `(pointer: coarse)` vì Firefox không gắn chuột cũng báo không hover mà vẫn là phiên chuột+bàn phím (kit suite đo được) | `s6-machines` (390×740 coarse) và `kit` xanh |
+| A6 | `7bd6ef0e` | `.hv-s4 .ui-fmc__group-count` dùng `--aui-muted` (tầng *faint* của vendor đo 2.87:1 trên dark); nút Clear all đang disabled miễn theo WCAG 1.4.3; s4-agents có cổng `contrast()` | `s4-agents` xanh; `ux-views` qua được bước tương phản, dừng ở bước 11 px có từ baseline |
+| A1 | `42662971` | `DialogHost.tsx`: store + provider, một dialog một lúc (`open` khi đang có dialog khác thì đóng cái cũ, chờ exit, rồi mở cái mới); App bỏ 4 state; MachinesView, About, palette, HostMenu đều gọi host; operator mở *connection* thì sang Machines. Kèm một lỗi thứ hai lộ ra khi `ux-overlay` chạy hết nửa phone: mọi cửa mở Settings bằng cách ghi `#settings` vào thanh địa chỉ tạo thêm một entry lịch sử *dưới* entry của layer, nên Escape (đóng qua layer) rơi về `#settings` và mở lại trang vừa đóng; giờ các cửa đó mở qua route của `BackLayers`. Connection dialog mount theo lần mở nên nhớ làn của kết nối trước và điền Gate của phiên đang sống (Forget của máy đã lưu hiện lại không cần gõ) | `dialog-host.test` 7/7; `ux-overlay` xanh; report `393f102b…` |
+| Ổn định test | `dc32d125` | s6c chờ cả nhật ký RPC của hc giả lẫn DOM | 2/2 |
+
+**Còn đỏ, đã đỏ ở baseline, chưa sửa (cùng bước thất bại ở cả hai build):** `catalog-preview` (nosource), `decision-card` (reply chip enabled), `feedback` (cửa pane tools), `guide` (Done opens the Tips sheet), `new-dialog` (inline error names what failed), `palette` (">" shows actions and views), `s2-reading` (History tab names the chosen count), `s5-workbench` (band names the focused pane), `s7-chat` (split pane's menu), `s7b-composer` (mention row follows the caret), `s8-shell` (no paired device in an isolated profile), `ux-chat-sheet` (row 28 px, got 32), `ux-views` (text leaf 11 px), `workbench` (Open Waiting pane). Đây là backlog của C1, không phải hồi quy.
+
+**Còn ngỏ:** S0 mirror scroll-to-bottom (cổng `S0_SCROLL_GATE=1`, chờ chủ dự án); `KNOWN_COARSE` trong `fit-firefox.mjs`; A4 ghi chú thiết kế: gom hành động hàng vào một menu ⋯ trên màn cảm ứng; C2 kiểm bằng mắt (375/768/1024/1440, hai theme, hai ngôn ngữ) chưa làm.
+
 ---
 
 ## Phụ lục A — Chỉ số bằng chứng (khoá → giá trị)
