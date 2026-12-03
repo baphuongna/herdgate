@@ -686,3 +686,7 @@
 .hv-agent-board .ui-aic__view:has(+ .ui-aic__view)::after { content: var(--hv-aic-view-board); }
 .hv-agent-board .ui-aic__view + .ui-aic__view::after { content: var(--hv-aic-view-list); }
 .hv-agent-board .ui-aic__view:has(svg)::after { margin-left: 0.375rem; }
+/* Blueprint §14 A6: the Agents filter menu's group counts take the vendor's "faint" tier — the placeholder
+   token, 2.87:1 on the dark theme (measured); the view's muted tier clears 4.5:1 on both themes. The disabled
+   "Clear all" shares that tier and is exempt while disabled. Scoped to the view; vendor/ untouched. */
+.hv-s4 .ui-fmc__group-count { color: var(--aui-muted); }

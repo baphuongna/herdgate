@@ -91,6 +91,42 @@ const pickCard = (page, title) => page.eval((sel, name) => {
   if (!card) throw new Error(`No card ${name}`);
   card.querySelector(".ui-aic__card-main").click();
 }, BOARD, title);
+/** Blueprint §14 A6: the view's text leaves under WCAG contrast, measured in one theme (the same audit
+ *  ux-views and s8-shell run: first opaque ancestor background; disabled controls skipped). */
+const contrast = (page, theme) => page.eval(async (theme) => {
+  const root = document.documentElement, before = root.dataset.theme;
+  root.dataset.theme = theme;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await new Promise((done) => setTimeout(done, 250));
+  const parse = (c) => {
+    if (!c) return null;
+    const box = (parse.box ??= document.createElement("canvas").getContext("2d"));
+    box.fillStyle = "#000"; box.fillStyle = c;
+    const out = String(box.fillStyle);
+    if (out.startsWith("#")) { const h = out.length === 4 ? out.slice(1).split("").map((x) => x + x).join("") : out.slice(1, 7); return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 }; }
+    const m = out.match(/^rgba?\(([^)]+)\)$/); if (!m) return null;
+    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const bgOf = (el) => { for (let node = el; node && node !== root; node = node.parentElement) { const c = parse(getComputedStyle(node).backgroundColor); if (c && c.a >= 0.999) return c; } return parse(getComputedStyle(document.body).backgroundColor) ?? { r: 17, g: 15, b: 13, a: 1 }; };
+  const fails = [];
+  for (const el of document.querySelector(".hv-s4").querySelectorAll("*")) {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    if (r.width <= 0 || r.height <= 0 || s.visibility === "hidden" || s.display === "none" || s.opacity === "0") continue;
+    if (el.closest(":disabled, [aria-disabled=\"true\"]")) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0)) continue;
+    if (!/\p{L}|\p{N}/u.test(el.textContent.trim())) continue;
+    const size = parseFloat(s.fontSize);
+    const large = size >= 24 || (size >= 18.66 && (Number(s.fontWeight) || 400) >= 700);
+    const fg = parse(s.color), bg = bgOf(el);
+    const c = fg && bg ? Math.round(ratio(fg, bg) * 100) / 100 : null;
+    if (c == null || c < (large ? 3 : 4.5)) fails.push({ where: el.tagName.toLowerCase() + "." + String(el.className).split(/\s+/)[0], text: el.textContent.trim().slice(0, 30), c });
+  }
+  root.dataset.theme = before;
+  return fails;
+}, theme);
 /** Toggles one option of the filter menu ("Needs you", "Running", "Done" in the State group). */
 const toggleFilter = (page, label) => page.eval((word) => {
   const option = [...document.querySelectorAll('[data-testid="agents4-filter"] .ui-fmc__option')]
@@ -171,6 +207,14 @@ try {
     assert.equal(await text(page, ".hv-a4-count"), "2 of 7", "the toolbar says how many are shown");
     await clearFilter(page);
     await cards(page, 7, "Clear all shows every card again");
+
+    step("contrast (blueprint §14 A6)");
+    // Every visible text leaf of the view, both themes, against its first opaque background: ≥4.5:1 (3:1 large).
+    // Disabled controls are exempt (WCAG 1.4.3) — the menu's "Clear all" with nothing picked.
+    for (const theme of ["light", "dark"]) {
+      const fails = await contrast(page, theme);
+      assert.deepEqual(fails, [], `${theme}: no text under 4.5:1 on the Agents view`);
+    }
 
     step("open card");
     // Counted from here: the Workbench's live mirror reads paced `pane.read` snapshots while a TUI
