@@ -260,7 +260,11 @@ try {
   assert.equal(phoneStructure.steps.length, 4, "the phone guide keeps the four steps");
 
   await phone.click('[data-testid="s3e-guide-done"]');
-  await phone.until((sel) => !!document.querySelector(sel), "Done opens the Tips sheet", 5000, TIPS);
+  // Firefox phone: Done closes the guide and offers Show tips in a toast, just like desktop.
+  await phone.until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Show tips'), "Done offers Tips", 5000);
+  assert.equal(await phone.eval((sel) => !!document.querySelector(sel), TIPS), false, "Done does not stack dialogs");
+  await phone.textClick("Show tips");
+  await phone.until((sel) => !!document.querySelector(sel), "Show tips opens the Tips sheet", 5000, TIPS);
   const phoneTips = await phone.eval((sel) => [...document.querySelectorAll(`${sel} [data-testid="s3e-tip"]`)].length, TIPS);
   assert.equal(phoneTips, 6, "the phone Tips sheet keeps six tips");
   height = await panelHeight(phone, TIPS);

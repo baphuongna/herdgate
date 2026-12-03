@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { wait, until, FakeBackend } from "../helpers.ts";
-import { firefox } from "./firefox.mjs";
+import { firefox, PANE_TOOLS } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass the production build directory.");
 const dist = resolve(process.argv[2]);
@@ -42,11 +42,19 @@ try {
   const p = await browser.page(`http://127.0.0.1:${server.address().port}/`, { width: 390, height: 740 });
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "TUI terminal (xterm) drew the pane");
   await p.textClick("Needs you 1");
-  // UX7/S3b: the Agents view is its section now (the two-mode heading is gone); the row's
-  // Open label is the slice's own copy.
-  await p.until(() => !!document.querySelector('section[aria-label="Agents"]'), "waiting queue");
-  await p.textClick("Open Waiting pane");
+  // Firefox phone: the visible agent card itself is the open action, labelled pi · Waiting pane.
+  await p.until(() => !!document.querySelector('section[aria-label="Agents"] .ui-aic__card-main'), "waiting queue");
+  const card = await p.eval(() => [...document.querySelectorAll('section[aria-label="Agents"] .ui-aic__card-main')].find((el) => el.innerText.includes('pi · Waiting pane'))?.innerText ?? '');
+  assert.match(card, /Waiting for your input/, "the card identifies the waiting agent");
+  await p.eval(() => [...document.querySelectorAll('section[aria-label="Agents"] .ui-aic__card-main')].find((el) => el.innerText.includes('pi · Waiting pane')).click());
+  // The card opens the agent detail sheet; its Open pane action navigates to the terminal.
+  await p.until(() => !!document.querySelector('[data-testid="s4-open-detail"]'), "agent detail opens");
+  await p.click('[data-testid="s4-open-detail"]');
   await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Inspect this synthetic prompt"), "waiting pane");
+  // Firefox phone: the prompt bar starts folded; its pane menu opens it.
+  await p.click(PANE_TOOLS.header);
+  await p.textClick('Show prompt bar', '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]');
+  await p.until((field) => !!document.querySelector(field), 'prompt bar open', 4000, FIELD);
   await draft(p, "Trả lời thử");
   assert.equal(await sendDisabled(p), true);
   assert.equal(await p.eval(() => !!document.querySelector('[role="radiogroup"][aria-label="Input delivery mode"] [role="radio"][aria-checked="true"]')), false);
@@ -54,7 +62,7 @@ try {
   await enter(p, { ctrlKey: true });
   await wait(100);
   assert.deepEqual(actions(), []);
-  await p.click(".hv-composer-controls summary");
+  // Firefox: delivery modes are now directly visible in the composer, not behind a disclosure.
   await p.textClick("Shell Text", '[role="radio"]');
   assert.equal(await sendDisabled(p), false);
   await enter(p, { isComposing: true, ctrlKey: true });
@@ -78,7 +86,8 @@ try {
     assert.deepEqual(await p.eval(() => [...document.querySelectorAll('dialog[open] [role="option"]')].map((row) => row.innerText)), ["Refresh"]);
     await p.key("\uE007");
     await p.until(() => !document.querySelector("dialog[open]"), "refresh closes the palette");
-    await p.until((blocked) => !!document.querySelector('[data-testid="decision-card"]') === blocked, next, 5000, next === "blocked");
+    // The inline composer warning replaces the old decision-card surface.
+    await p.until((blocked) => (document.querySelector('.hv-terminal-composer')?.textContent.includes('Agent waiting ·')) === blocked, next, 5000, next === "blocked");
   }
   await draft(p, "Another decision");
   assert.equal(await sendDisabled(p), true, "reply mode resets when the agent becomes blocked again");

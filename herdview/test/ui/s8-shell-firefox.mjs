@@ -244,7 +244,11 @@ try {
   // `devices` is a v3 section id; the link still lands, on the section that took it over.
   await page.navigate(`${origin}/#settings/devices`);
   await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Machines & connection", "a legacy settings deep link opens its v4 section");
-  await page.until(() => !!document.querySelector('[data-testid="s8-devices-empty"]'), "no paired device in an isolated profile");
+  // Firefox: this list now includes the local connection even in an isolated profile.
+  await page.until(() => document.querySelectorAll('[data-testid="set4-machine-row"]').length === 1, "only the current machine is listed");
+  const machines = await page.eval(() => ({ rows: [...document.querySelectorAll('[data-testid="set4-machine-row"]')].map((row) => row.innerText), forget: document.querySelectorAll('[data-testid="s8-device-forget"]').length }));
+  assert.match(machines.rows[0], /Local host · 127\.0\.0\.1:\d+[\s\S]*Current connection/);
+  assert.equal(machines.forget, 0, "there are no paired devices to forget");
 
   /* ---------- Error page and Retry ---------- */
 
@@ -324,7 +328,9 @@ try {
     "--hv-z-base": "1", "--hv-z-raised": "10", "--hv-z-dropdown": "100", "--hv-z-sticky": "200",
     "--hv-z-modal": "400", "--hv-z-toast": "500", "--hv-z-tooltip": "600",
   };
-  const SIGNAL = { dark: "oklch(89% 0.13 82)", light: "oklch(37% 0.125 70)" };
+  // Firefox computed default signals are #ffffffe6 / #000000e0; the oklch amber
+  // pair belongs to the herdview style (themes.css).
+  const SIGNAL = { dark: "#ffffffe6", light: "#000000e0" };
   const SCRIM = { dark: "oklch(10% 0.01 250 / 0.6)", light: "oklch(45% 0.02 250 / 0.35)" };
   // Firefox's computed style keeps oklch() but collapses whitespace and drops a redundant leading
   // zero (0.13 → .13, "250 / 0.6" → "250/.6"), so both sides go through the same normalizer.
@@ -385,9 +391,23 @@ try {
     };
   }, theme);
 
+  // The earlier density test persists compact (22px); restore default before auditing default tokens.
+  await page.eval(() => { localStorage.removeItem('herdview.pref.s8.density'); localStorage.removeItem('herdview.pref.s8.uiScale'); });
   for (const [frame, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 740 }]]) {
     const p = await browser.page(`${origin}/`, size);
     await p.until(() => document.querySelector(".xterm-rows")?.textContent.includes("shell fixture ready"), `${frame} workbench`);
+    if (frame === "desktop") {
+      // The Space badge was 10px; its 11px text must still fit the 16px box.
+      const badge = await p.eval(() => {
+        const el = document.querySelector('.hv-x-space');
+        const range = document.createRange(); range.selectNodeContents(el);
+        const box = el.getBoundingClientRect(), text = range.getBoundingClientRect(), style = getComputedStyle(el);
+        return { width: box.width, height: box.height, textWidth: text.width, textHeight: text.height, size: parseFloat(style.fontSize) };
+      });
+      assert.equal(badge.size, 11, "Space badge text meets the 11px floor");
+      assert.ok(badge.textWidth <= badge.width && badge.textHeight <= badge.height, `Space badge text fits: ${JSON.stringify(badge)}`);
+      console.log(`Space badge: ${JSON.stringify(badge)}`);
+    }
     const tokens = async (want) => p.eval((want) => {
       const s = getComputedStyle(document.documentElement);
       return Object.fromEntries([...Object.keys(want), "--aui-signal-on", "--aui-scrim"].map((n) => [n, s.getPropertyValue(n).trim()]));

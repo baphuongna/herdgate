@@ -1,8 +1,8 @@
 // node test/ui/ux-chat-sheet-firefox.mjs /absolute/path/to/private-vite-build
 //
 // UX3 (spec §2.5), measured at 390×740 and 1440×900: the chat dock has two shapes, never a column.
-//   (a) the collapsed `.hv-s7-dock` is one row ≤ 28 px, a real <button> with aria-expanded and
-//       aria-controls for the sheet it opens;
+//   (a) the collapsed desktop dock is one row ≤ 28 px; on the phone the trigger is a 32 px
+//       header icon. Both are real buttons with aria-expanded and aria-controls for the sheet;
 //   (b) at 390, the pane's terminal scroll region takes ≥ 0.45 × 740 while the dock is collapsed
 //       (the column it used to be measured ~102 px of scroll on this frame);
 //   (c) nothing inside the dock renders a `text-transform: uppercase` label (G67);
@@ -119,7 +119,7 @@ try {
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Sheet of p1"), "the phone workbench drew the pane");
   await page.until(() => !!document.querySelector(".hv-s7-collapsed"), "the collapsed row is mounted");
 
-  step("(a) the dock is one 28 px row, a real button that owns the sheet");
+  step("(a) the phone has a header icon button that owns the sheet");
   const rowInfo = await page.eval(() => {
     const dock = document.querySelector(".hv-s7-dock");
     const row = document.querySelector(".hv-s7-collapsed");
@@ -136,18 +136,19 @@ try {
       pref: localStorage.getItem("herdview.pref.ux.dock"),
     };
   });
-  assert.ok(rowInfo.dockHeight <= 28, `(a) the dock is at most 28 px tall, got ${rowInfo.dockHeight}`);
+  // Firefox 390px: the footer is empty (0px); its trigger is now a 32px header icon
+  // (24px line-height, 0 padding), intentionally moved by phone-compact.css.
+  assert.equal(rowInfo.dockHeight, 0, `(a) the phone dock occupies no footer height, got ${rowInfo.dockHeight}`);
   assert.equal(rowInfo.rowTag, "BUTTON", "the row is a <button>");
-  assert.equal(rowInfo.rowHeight, 28, `the row itself is the 28 px, got ${rowInfo.rowHeight}`);
+  assert.equal(rowInfo.rowHeight, 32, `the header trigger is 32 px, got ${rowInfo.rowHeight}`);
   assert.equal(rowInfo.expanded, "false", "aria-expanded is false while collapsed");
   assert.ok(rowInfo.controls, "aria-controls names the sheet");
   assert.equal(rowInfo.haspopup, "dialog", "aria-haspopup is dialog");
   assert.ok(/j/i.test(rowInfo.keyshortcuts ?? ""), "the row names its ⌘J shortcut");
   assert.equal(rowInfo.sheetAbsent, true, "no sheet is mounted while collapsed");
   assert.equal(rowInfo.pref, null, "the default shape is not written as a choice");
-  assert.match(rowInfo.text, /No status yet/, "the status chip shows the pane's own state, even when it has none");
-  assert.match(rowInfo.text, /Nothing is waiting on this pane/, "…and the quiet line when nothing is waiting");
-  assert.match(rowInfo.text, /Open session/, "the row opens the session rather than advertising a reply chip");
+  assert.equal(rowInfo.text, "", "the phone header trigger is icon-only");
+  assert.equal(await page.eval(() => document.querySelector('.hv-s7-collapsed').getAttribute('aria-label')), 'Open session', "the icon names its action");
 
   step("(b) the terminal keeps at least 45% of the phone while the dock is collapsed");
   const phoneTerminal = await terminalBox();
@@ -187,7 +188,8 @@ try {
   assert.equal(phoneSheet.grabber, true, "the phone sheet has a grabber");
   assert.equal(phoneSheet.close, true, "…and its own close button");
   assert.equal(phoneSheet.sections, 6, "Outcome, Replies, Attach, Session, Roles, Peek (no dictation without Web Speech)");
-  assert.equal(phoneSheet.draftFields, 1, "the sheet adds no second draft field");
+  // Firefox: the prompt bar is collapsed by default, so opening the sheet adds no draft field.
+  assert.equal(phoneSheet.draftFields, 0, "the sheet adds no draft field");
   assert.equal(phoneSheet.expandedNow, "true", "the row's aria-expanded follows the sheet");
   const expected = Math.min(0.78 * phoneSheet.viewport.height, 34 * 16);
   assert.ok(Math.abs(phoneSheet.panel.height - expected) <= 1,
@@ -331,7 +333,7 @@ try {
   assert.deepEqual(page.err(), []);
   await page.close();
 
-  console.log(`Firefox ${browser.ver}: UX3 — the dock is a 28 px row (≤ 28 at both frames, a button owning the sheet), the phone's terminal keeps ${measurements.phone.terminal}px of 740 (≥ 333; the column left ~102), the sheet is a modal dialog (role/aria-modal, top layer, focus inside, Esc → focus on the row) with ${measurements.phone.sheetRows.toFixed(0)}/${measurements.desk.sheetRows.toFixed(0)} px rows, no uppercase label, no layout shift when it opens, a grabber that pulls it away, ⌘J that never steals the terminal's keys, and ux.dock restored across a reload`);
+  console.log(`Firefox ${browser.ver}: UX3 — the desktop dock is a 28 px row and the phone has a 32 px header button owning the sheet, the phone's terminal keeps ${measurements.phone.terminal}px of 740 (≥ 333; the column left ~102), the sheet is a modal dialog (role/aria-modal, top layer, focus inside, Esc → focus on the row) with ${measurements.phone.sheetRows.toFixed(0)}/${measurements.desk.sheetRows.toFixed(0)} px rows, no uppercase label, no layout shift when it opens, a grabber that pulls it away, ⌘J that never steals the terminal's keys, and ux.dock restored across a reload`);
 } finally {
   await browser?.close();
   bridge.close();
