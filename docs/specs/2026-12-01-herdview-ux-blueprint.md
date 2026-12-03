@@ -643,10 +643,353 @@ Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước,
 - Palette có nhóm "Cài đặt" (chỉ hiện khi đã gõ), mỗi mục §13.5 một dòng; từ khoá có cả hai ngôn ngữ.
 - AgentBoard (kit 20) tự ẩn Approve/Reject khi không có handler (`data-answers="none"`, kit.css); bỏ `TimeBadge` cùng CSS thừa.
 
-Còn lại:
-- DialogHost.
-- Chữ cứng tiếng Anh trong Pro `agent-inbox` ("Needs you", "Nothing here", tên làn) chưa dịch được.
-- Suite Firefox đã sửa theo DOM mới nhưng chưa chạy: máy dev chưa có Firefox.
+Phần còn lại: spec đầy đủ ở §14.
+
+---
+
+## 14. Spec phần còn lại (2026-12-03)
+
+Bản redesign vòng 4 đã vào nhánh `herdview` (commit `9d656c0d`). Mục này là spec cho mọi việc còn lại, chia ba nhóm:
+
+- **A**: phía UI, làm được ngay.
+- **B**: cần core/backend.
+- **C**: kiểm thử và phát hành.
+
+Mỗi việc ghi:
+
+- **Mục tiêu**
+- **Hiện trạng**: đo trên code ngày 03/12.
+- **Thiết kế**
+- **File**: các file sẽ sửa.
+- **Xong khi**: tiêu chí nghiệm thu.
+
+Ràng buộc chung:
+
+- Không sửa terminal frame:
+  - `TerminalPane.tsx`
+  - `components/terminal/*`
+  - `styles/terminal-frame.css`
+  - `styles/phone-compact.css`
+  - `lib/client/{attach,session}.ts`
+  - rule `.hv-key` trong s3.css
+- Việc nào buộc phải đụng frame thì đánh dấu **[cần chủ dự án duyệt]**.
+- Không thêm npm dep mới.
+- Component Pro chỉ được import trong `components/kit/`.
+- Mọi chữ hiển thị phải đi qua `t()` và có đủ EN + VI.
+
+### 14.0 Cách đã thiết kế lại (vòng 4, nhìn lại)
+
+Mục này ghi lại cách vòng 4 được dựng, để ai làm tiếp vẫn giữ đúng hướng.
+
+**1. Nguyên tắc nền.**
+- **Terminal frame là ranh giới cứng.** Mọi thay đổi chỉ nằm ở phần vỏ bao quanh (shell, Explorer, Settings, Agents, Machines), không đụng vào phần vẽ và nhập liệu của terminal.
+- **Dùng thẳng component Confluence Free và Pro, không dựng lại.** Mỗi component vendor được bọc đúng một lần thành một "kit recipe" trong `src/components/kit/`:
+  - Màn hình chỉ import từ `@/components/kit`, không bao giờ gọi vendor trực tiếp.
+  - Component Pro chỉ được import trong `kit/`; `test/kit-conventions.test.ts` kiểm luật này.
+  - Recipe nhận dữ liệu theo kiểu của herdview và tự map sang kiểu của vendor, ví dụ `toAgentTask`. Nhờ vậy, khi vendor đổi, chỉ phải sửa một file.
+  - Danh sách recipe nằm trong `kit/README.md`:
+    - 13–19: Settings, Switch, ToggleGroup, NumberField, TagField, Choice, Empty có hình
+    - 20 / 20b: AgentBoard / SelectableAgentBoard
+    - 21: HostMenu
+    - và các recipe khác: ConfirmDialog, FilterMenu, Notices.
+- **Logic thuần tách khỏi React.** Mỗi màn có một module trong `lib/client/` không đụng DOM, nên `node:test` chạy trực tiếp được:
+  - `route.ts`, `explorer-model.ts`, `agents-board.ts`, `settings-data.ts`, `notifier.ts`
+  - Component chỉ lo đọc state và vẽ.
+- **Dựng UI trước, làm core sau.** Chủ dự án chốt hướng này. Phần nào chưa có dữ liệu thật:
+  - vẫn có UI đầy đủ, chỉ lưu pref;
+  - được ghi `// UI-only (core later)` trong code;
+  - được liệt kê ở §13.9 và nhóm 14.B.
+- **Chỉ báo sự thật đã được xác nhận.** Trạng thái chỉ lấy từ snapshot đang current. Nguồn đang kiểm tra lại thì giữ giá trị cũ. Không bao giờ suy đoán từ text trong terminal. Không có cách xử lý thật thì không hiện nút: ví dụ AgentBoard ẩn Approve/Reject bằng `data-answers="none"`.
+
+**2. Kiến trúc thông tin.**
+- **Bốn view cấp cao**, mỗi view có route hash riêng (`lib/client/route.ts`): Workbench `#/w`, Agents `#/agents`, Machines `#/machines[/<id>]`, Catalog `#/catalog`.
+  - Back, refresh và link chia sẻ đều quay về đúng chỗ.
+  - App đẩy route bằng `history.pushState`, và nghe `hashchange` để cập nhật lại view.
+  - Link cũ không bị gãy: `#pane=` và `#settings/<mục>` vẫn do `back-layers.ts` xử lý. `parseRoute` trả `null` cho các link đó nên view hiện tại được giữ nguyên.
+- **Explorer theo cây Máy → Space → Tab → Pane** (`explorer-model.ts`, `components/explorer/*`):
+  - Có ba loại máy: host đang kết nối, máy hc trong fleet, và host đã lưu. Host đã lưu thu gọn mặc định và hiện dữ liệu lần cuối.
+  - Mỗi máy có trang chi tiết `machines/MachinePage.tsx` (`#/machines/<id>`).
+  - Chuyển sang host khác phải xác nhận trước.
+  - `WorkspaceTree` cũ được nhúng vào làm phần thân của máy đang kết nối (prop `embedded`).
+- **Header gọn lại thành HostMenu** (kit 21: Free `profile-menu` trong `popover`):
+  - Chấm trạng thái kết nối kèm tên host.
+  - Menu gồm: Kết nối, Máy, Cài đặt, Chẩn đoán, Hướng dẫn, Đăng xuất (operator).
+  - Trên phone chỉ còn chấm trạng thái.
+- **Một bộ breakpoint dùng chung** (`breakpoints.ts`):
+  - Phone ≤560px, khớp với `use-phone.ts` của frame.
+  - Compact <768px: Explorer chuyển thành dialog, nút đổi view chui vào menu ⋯.
+  - Wide ≥1024px: panel phụ nằm cạnh nội dung.
+
+**3. Settings: một trang, mục bên trái, nội dung bên phải; trên phone dùng sheet.**
+- **Tám mục.** Mỗi mục là một file trong `components/settings/`; `SettingsView.tsx` chỉ còn khung và thanh điều hướng.
+  - Chung: ngôn ngữ, theme, màu nhấn, cỡ, mật độ
+  - Terminal
+  - Thông báo
+  - Máy & kết nối
+  - Bàn phím
+  - Trả lời nhanh
+  - Dữ liệu: xuất, nhập, reset, xoá cache
+  - Giới thiệu
+- **Tìm kiếm** theo `SECTION_META.keywords`, có từ khoá cả hai ngôn ngữ. Palette dùng chung dữ liệu này cho nhóm "Cài đặt".
+- **Mọi lựa chọn lưu qua `prefs.ts`.**
+  - Key theo namespace: `s8.*` là có từ trước, `s9.*` là mới ở vòng 4.
+  - Import chỉ nhận đúng định dạng `herdview.prefs/1`, key phải khớp `IMPORTABLE_KEY`, file ≤512KB, và giá trị phải là kiểu đơn giản.
+- **Link cũ có alias**: `language→appearance`, `keybar→shortcuts`, `devices→machines`, `setup→about`.
+
+**4. Agents: một board thay cho danh sách tab.**
+- **Ba làn: Cần bạn / Đang chạy / Xong**, dựng từ Pro `agent-inbox` qua kit 20/20b.
+  - `agents-board.ts` quyết định làn, thứ tự và dòng mô tả của mỗi card.
+- **Thanh công cụ:**
+  - FilterMenu lọc theo trạng thái và máy (`s9.agents.filter`).
+  - Ô tìm kiếm.
+  - Chuyển Board/List (`s9.agents.view`).
+- **Panel chi tiết**: nằm bên cạnh khi màn rộng, thành Sheet trên phone.
+  - Trả lời nhanh bằng DecisionCard, gửi thật vào pane qua `sendPromptOrText`.
+  - Có nút Mở pane và biên nhận đã xem (`useSeenReceipts`).
+
+**5. Thông báo.**
+- **Trong app**: dùng kit `Notices`.
+- **Toàn app**: `notifier.ts` (thuần) quyết định *khi nào* báo, `useNotifier.ts` quyết định *báo thế nào*.
+  - Báo khi một pane bắt đầu chờ bạn và khi mất kết nối.
+  - Theo các pref `s9.notify.*`, giờ yên lặng và danh sách pane bị mute.
+  - Không chime khi đang ở view Agents, vì view đó đã tự chime.
+  - Thông báo hệ điều hành chỉ hiện khi tab bị ẩn.
+- **Thao tác nguy hiểm** hỏi lại bằng `ConfirmDialog`, không dùng `window.confirm`.
+
+**6. Cách làm việc.**
+- **Chia theo màn.** Shell do một người làm. Ba màn Explorer, Settings, Agents được ba subagent dựng song song, mỗi subagent chỉ sửa file của màn mình.
+- **i18n.** Mỗi màn có tiền tố khoá riêng trong `i18n.ts` (`shell4.`, `explorer4.`, `set4.`, `agents4.`) để tránh ghi đè lẫn nhau. Mọi khoá đều có EN và VI.
+- **CSS.** Mỗi màn có một file riêng (`explorer4.css`, `settings4.css`, `agents4.css`). Rule chung của kit để trong `kit.css`.
+- **Kiểm chứng mỗi đợt:**
+  - typecheck;
+  - `npm test`: 510/536 pass, 25 fail là lỗi môi trường socket/lease đã có từ trước;
+  - build và thử trên server giả `127.0.0.1:7480`, kiểm tra DOM qua trình duyệt trong app;
+  - suite Firefox đã sửa theo DOM mới nhưng chưa chạy (xem C1).
+
+### 14.A — UI
+
+#### A1. DialogHost: mỗi dialog toàn cục chỉ mount một chỗ
+
+**Mục tiêu.** Diagnostics, Connection và New terminal mỗi thứ chỉ có một bản. Mọi nơi muốn mở chúng đều gọi qua một API chung.
+
+**Hiện trạng.**
+- `App.tsx` mount `ConnectionDialog`, `NewTerminalDialog`, `DiagnosticsDialog`.
+- `MachinesView.tsx` mount thêm một `ConnectionDialog pairFirst`.
+- `settings/AboutSection.tsx` mount thêm một `DiagnosticsDialog` khi không được truyền `onOpenDiagnostics`.
+- Hệ quả: hai bản có thể cùng mở, focus và lớp Back có thể chồng nhau.
+
+**Thiết kế.**
+- Thêm `src/components/DialogHost.tsx` (context + provider):
+  - `type GlobalDialog = { kind: "connection"; pairFirst?: boolean } | { kind: "diagnostics" } | { kind: "newTerminal"; terminalKind?: NewTermKind }`
+  - `useDialogs(): { open(d: GlobalDialog): void; close(): void; current: GlobalDialog | null }`
+- Tại một thời điểm chỉ mở một dialog. Gọi `open` khi đang có dialog khác thì dialog mới thay dialog cũ, không chồng lên: đóng dialog cũ, chờ animation exit xong rồi mới mở (giống cơ chế `followUp` trong CommandPalette).
+- Provider bọc nội dung `App`. Ba dialog chỉ render bên trong provider.
+- `MachinesView`, `AboutSection`, `CommandPalette` và các mục HostMenu đều gọi `useDialogs().open(...)`. Bỏ các state `connectionOpen`, `diagnosticsOpen`, `newTermOpen` khỏi App.
+- Chế độ operator vẫn không có ConnectionDialog: `open({kind:"connection"})` chuyển sang view Machines.
+
+**File.** `DialogHost.tsx` (mới), `App.tsx`, `MachinesView.tsx`, `settings/AboutSection.tsx`, `CommandPalette.tsx`.
+
+**Xong khi.**
+- DOM không bao giờ có hai `[role=dialog]` cùng tên.
+- Back đóng đúng một lớp.
+- Có `test/dialog-host.test.ts` (SSR, theo kiểu kit-recipes): gọi `open` hai lần liên tiếp thì chỉ render dialog sau.
+
+#### A2. Suite Firefox còn bấm nút bánh răng ở khổ 390px
+
+**Hiện trạng.**
+- `phone-compact.css` (frozen) ẩn `[data-testid=s8-settings-open]` khi ≤560px. Từ vòng 4, trên phone Settings mở qua HostMenu.
+- Ba suite vẫn bấm nút này ở khổ 390px:
+  - `ux-frame-firefox.mjs` (~308: kiểm target ≥44px; ~362: click)
+  - `fit-firefox.mjs` (~376)
+  - `s0-quick-wins-firefox.mjs` (~258, ~286, ~326)
+
+**Thiết kế.**
+- Ở frame phone, thay bước bấm bánh răng bằng: mở `[data-testid=hv-host-menu] .hv-host-menu__trigger`, rồi chọn mục có tên `t("nav.settings")`.
+- Phép đo target ≥44px chuyển sang trigger của HostMenu và các mục trong profile-menu.
+- Frame rộng giữ nguyên.
+- Không sửa `phone-compact.css`.
+
+**File.** Ba suite trên.
+
+**Xong khi.** Cả ba qua `node --check`, mọi selector đều có trong `src/`, và chạy xanh khi có Firefox (xem C1).
+
+#### A3. Dịch chữ cứng trong Pro `agent-inbox`
+
+**Hiện trạng.**
+- Vendor in sẵn tiếng Anh: tên làn ("Needs you", "Running", "Done"), "Nothing here", chữ trạng thái có "·" (vi phạm G63: không dùng chấm giữa), dòng `.ui-aic__sr`.
+- `AgentBoard` (kit 20) không có chỗ truyền nhãn vào.
+
+**Thiết kế.**
+1. Đọc API của `vendor/confluence/code/components/agent-inbox`. Nếu có prop `labels`, `strings` hoặc render-prop cho làn, trạng thái rỗng và chữ trạng thái: kit 20 nhận thêm `labels?: Partial<AgentBoardLabels>`, và AgentsView truyền các chuỗi đã qua `t()`.
+2. Nếu vendor không có prop đó thì **không sửa vendor**. Làm trong kit:
+   - Làn và trạng thái rỗng: ẩn tiêu đề của vendor bằng kit.css. Kit tự vẽ tiêu đề làn (`agents4.lane.*`) đặt lên trên bằng grid, số đếm tính từ `items`.
+   - Chữ trạng thái: ẩn `.ui-aic__state-word`, thay bằng `<span>` của kit (`agents4.state.*`). Không dùng "·"; dùng khoảng cách hoặc pill.
+   - Dòng sr: kit thêm một vùng `aria-live` riêng với câu đã dịch; dòng của vendor đặt `aria-hidden`.
+
+**File.** `kit/AgentBoard.tsx`, `styles/kit.css`, `i18n.ts`, `AgentsView.tsx`, `test/kit-recipes-r4.test.ts`.
+
+**Xong khi.**
+- Ở chế độ `vi`, trang `#/agents` không còn chuỗi tiếng Anh nào của vendor.
+- Không còn ký tự "·".
+- Có test SSR kiểm tra nhãn tiếng Việt.
+
+#### A4. Hàng máy trên màn cảm ứng
+
+**Hiện trạng.** RowActions của hàng máy (Machines view, `s4-machines`) chỉ hiện khi `:hover`. Trên màn cảm ứng không cách nào bấm tới.
+
+**Thiết kế.**
+- Với `@media (hover: none), (pointer: coarse)`: RowActions luôn hiện, gom thành một nút ⋯ cao 44px (kit `Row` / `RowActions` đã có sẵn menu).
+- Trên màn có hover, giữ hành vi cũ và thêm `:focus-within` để dùng được bằng bàn phím.
+
+**File.** `MachinesView.tsx` (nếu phải đổi kiểu RowActions), `styles/explorer4.css` hoặc `kit.css` (nếu là rule chung của `Row`).
+
+**Xong khi.**
+- Ở pointer coarse (profile Firefox `pointer: "coarse"`), mỗi hàng có một nút ⋯ ≥44px nhìn thấy được.
+- Tab vào hàng thì actions hiện ra.
+
+#### A5. Hàng đang kiểm tra lại không bị tính là "đang chờ"
+
+**Hiện trạng.** `boardStateOf(state, rechecking)` trả `"waiting"` khi `rechecking`. Card vì thế rơi vào làn Cần bạn, làm lệch số đếm "N need you" và roster.
+
+**Thiết kế.**
+- Thêm `BoardState = "rechecking"`.
+- Card giữ làn theo trạng thái đã biết gần nhất (lưu ở agent-clock), kèm pill "Đang kiểm tra lại" (`agents4.rechecking`), và không được tính vào làn Cần bạn.
+- Bộ lọc trạng thái có thêm lựa chọn "Đang kiểm tra lại".
+- `toAgentTask` map `rechecking` sang status của trạng thái đã biết. Nếu chưa biết gì thì map sang `"running"`.
+
+**File.** `lib/client/agents-board.ts`, `kit/AgentBoard.tsx`, `AgentsView.tsx`, `test/agents-board.test.ts`, `i18n.ts`.
+
+**Xong khi.** Có test:
+- Pane đi từ `blocked` sang rechecking vẫn ở làn cũ, số đếm "need you" không đổi.
+- Pane chưa từng có trạng thái mà đang re-check thì vào làn Running.
+
+#### A6. Kiểm tương phản của board vendor
+
+**Hiện trạng.** Chữ phụ của `agent-inbox` (`--aui-muted` trên nền card) có thể dưới 4.5:1 ở theme sáng.
+
+**Thiết kế.** Đo bằng audit tương phản có sẵn trong `ux-views-firefox.mjs`. Nếu thiếu thì ghi đè token trong kit.css, chỉ trong phạm vi `.hv-agent-board`. Không sửa vendor.
+
+**Xong khi.** Chữ thường đạt ≥4.5:1 ở cả hai theme.
+
+### 14.B — Cần core/backend
+
+Nguyên tắc: UI đã có và pref đã được lưu. Core chỉ cần cung cấp dữ liệu hoặc hành vi, rồi bỏ ghi chú `// UI-only (core later)` tương ứng.
+
+#### B1. Báo khi agent lỗi (`s9.notify.error`)
+
+**Hiện trạng.**
+- `Status.state` chỉ có `working | idle | blocked | done | unknown`.
+- hc có `exit_code` trên terminal (trong `hc-api.generated.ts`), nhưng model chưa đọc.
+
+**Thiết kế.**
+- **Adapter/model:**
+  - `Terminal` thêm `exitCode?: number | null`, đọc từ hc.
+  - Herdr TUI: nếu `agent_status` có giá trị lỗi thì map sang; nếu không thì chỉ dùng hc.
+- **Notifier:**
+  - `notifier.ts` thêm kind `"error"`.
+  - Cạnh kích hoạt: `exitCode` chuyển từ null hoặc 0 sang khác 0, và chỉ khi nguồn đang current.
+  - `deliverable` lọc theo `prefs.error`.
+- **UI:**
+  - `agents-board` map sang `BoardState "error"` (kit đã có, nằm ở làn Cần bạn).
+  - Bỏ dòng gợi ý "Có hiệu lực khi…" trong Settings.
+
+**Xong khi.**
+- Có test `watchStep` cho cạnh lỗi.
+- Một terminal hc thoát với mã 1 thì card lên làn Cần bạn và có thông báo (nếu đã bật).
+
+#### B2. Hàng phím cảm ứng (`s9.terminal.touchKeys`) [cần chủ dự án duyệt]
+
+**Hiện trạng.**
+- Switch đã có trong Settings → Terminal.
+- Hàng phím nằm ở `components/terminal/KeyBar.tsx`, thuộc frame frozen.
+
+**Thiết kế.** `KeyBar` đọc pref; nếu `false` thì không render. Chỉ là một dòng `getPref`, layout không đổi khi pref bật.
+
+**Xong khi.**
+- Tắt switch thì hàng phím biến mất ngay; bật lại thì trở về như cũ.
+- Chỉ làm khi chủ dự án cho sửa `KeyBar.tsx`. Nếu không được, bỏ switch này khỏi Settings.
+
+#### B3. Máy mặc định (`s9.machines.default`)
+
+**Thiết kế.**
+- Lúc khởi động, nếu `session` chưa có URL và pref khác `""`: mở host đã lưu có key khớp, dùng `rememberOpenedHost` + `cloudOpener` giống palette E03.
+- Pref bằng `""`: giữ hành vi cũ (mở máy dùng gần nhất).
+- Host trong pref đã bị xoá: bỏ qua và xoá pref.
+
+**File.** `App.tsx` hoặc hook mới `useStartupHost.ts`, `lib/client/machines.ts`.
+
+**Xong khi.** Có test thuần cho hàm chọn host lúc khởi động, đủ ba trường hợp: có pref, không có pref, pref trỏ tới host đã xoá.
+
+#### B4. Tự kết nối lại (`s9.machines.autoReconnect`)
+
+**Hiện trạng.** `transport.ts` và `cloudTransport.ts` luôn thử lại, backoff 500ms·2ⁿ, tối đa 30s.
+
+**Thiết kế.**
+- Cả hai transport nhận thêm option `shouldRetry(): boolean`. Session truyền vào `() => getPref(autoReconnect, true)`.
+- Khi `false`: sau khi rớt kết nối thì chuyển sang `offline` và không đặt timer. Banner offline có nút "Kết nối lại".
+- Nếu nơi tạo transport nằm trong `lib/client/session.ts` (frozen) thì **[cần chủ dự án duyệt]**.
+
+**Xong khi.** Có test transport với socket giả: khi `shouldRetry=false` thì không có lần kết nối thứ hai.
+
+#### B5. Thử lại khi kết nối cloud tạm mất
+
+**Thiết kế.**
+- Explorer và MachinePage hiện trạng thái `reconnecting` của host cloud, kèm số lần thử, thời điểm thử tiếp, và nút "Thử ngay".
+- Cần `cloudTransport` báo ra `nextRetryAt`, qua `detail` hoặc một field state mới.
+
+**Xong khi.**
+- Rút mạng thì hàng máy hiện "Đang thử lại (lần 3, sau 4 giây)".
+- Bấm "Thử ngay" thì kết nối ngay.
+
+#### B6. Dữ liệu lần cuối của bridge cục bộ
+
+**Hiện trạng.** Host cloud có cache trong `s6.cachedHosts`. Bridge cục bộ (`127.0.0.1`) khi offline thì Explorer trống trơn.
+
+**Thiết kế.** Mỗi khi nhận một snapshot current, ghi tóm tắt (tên space, số pane, trạng thái agent) vào `s6.cachedHosts` dưới key của host cục bộ. `explorer-model` đã hỗ trợ sẵn nhánh cached.
+
+**Xong khi.** Tắt bridge thì Explorer hiện cây mờ kèm dòng "Báo lần cuối lúc HH:MM".
+
+#### B7. Lịch sử đầy đủ của agent
+
+**Hiện trạng.** Panel chi tiết chỉ thấy các lần đổi trạng thái kể từ lúc mở trang (agent-clock).
+
+**Thiết kế.**
+- **Core:** hc lưu một ring buffer N=50 sự kiện trạng thái cho mỗi terminal, trả qua `terminal.get` dưới dạng `history: {state, at}[]`.
+- **UI:** `AgentDetail` ghép lịch sử từ core với lịch sử của phiên hiện tại, bỏ trùng theo `at`.
+
+**Xong khi.** Tải lại trang vẫn thấy các lần đổi trạng thái trước đó.
+
+#### B8. Approve/Reject thật
+
+**Thiết kế.**
+- **Core:** thêm RPC `terminal.answer {terminal, decision: "approve"|"reject"}`.
+  - Chỉ hợp lệ khi pane đang `blocked` và có lựa chọn kèm theo.
+  - Cần scope `act`.
+- **UI:**
+  - `AgentsView` truyền `onApprove` / `onReject` vào board; khi đó `data-answers` tự được bỏ.
+  - Hỏi lại bằng `ConfirmDialog` trước khi gửi.
+  - Báo kết quả bằng toast. Nếu lỗi, card giữ nguyên trạng thái.
+- Không bao giờ suy ra quyết định từ text trong terminal.
+
+**Xong khi.** Có test adapter cho `terminal.answer`: từ chối khi pane không blocked, từ chối khi scope là read.
+
+### 14.C — Kiểm thử và phát hành
+
+- **C1. Chạy suite Firefox.**
+  - Cài Firefox hoặc đặt `FIREFOX_BIN`.
+  - Chạy `node test/ui/<suite>.mjs <build>` trên build mới.
+  - Thứ tự:
+    1. Sáu suite đã sửa: `s4-agents`, `ux-views`, `s8-shell`, `ux-overlay`, `roster`, `keybindings`.
+    2. Ba suite ở A2.
+- **C2. Kiểm tra bằng mắt.**
+  - Khổ màn: 375, 768, 1024, 1440.
+  - Hai theme, hai ngôn ngữ.
+  - Các trang: `#/w`, `#/agents`, `#/machines`, `#/machines/<id>`, `#settings/*`.
+- **C3. Phát hành.** Merge vào `herdview`. Không merge vào `main`.
+
+Thứ tự làm đề xuất:
+- Nhóm A và C: A2 → A5 → A4 → A1 → A3 → A6 → C1/C2.
+- Nhóm B đi theo tiến độ của core, ưu tiên B1 và B8.
 
 ---
 
