@@ -127,6 +127,22 @@ const contrast = (page, theme) => page.eval(async (theme) => {
   root.dataset.theme = before;
   return fails;
 }, theme);
+const FILTER = '[data-testid="agents4-filter"]';
+/** Opens the filter card from its trigger the way a person does: the card is a popover in the top layer. */
+const openFilter = async (page) => {
+  await page.click(`${FILTER} .hv-filter-menu__trigger`);
+  await page.until((sel) => {
+    const card = document.querySelector(`${sel} .ui-fmc`);
+    if (!card) return false;
+    const r = card.getBoundingClientRect();
+    return r.width >= 240 && r.left >= 0 && r.right <= window.innerWidth && document.querySelector(`${sel} .hv-filter-menu__trigger`).getAttribute("aria-expanded") === "true";
+  }, "the filter card opens at its own width, inside the frame", 4000, FILTER);
+};
+/** Escape closes the card and the focus returns to the trigger (the vendor popover's rule). */
+const closeFilter = async (page) => {
+  await page.key("\uE00C");
+  await page.until((sel) => !document.querySelector(`${sel} .ui-fmc`) && document.activeElement?.matches(`${sel} .hv-filter-menu__trigger`), "Escape closed the filter card and returned the focus to its trigger", 4000, FILTER);
+};
 /** Toggles one option of the filter menu ("Needs you", "Running", "Done" in the State group). */
 const toggleFilter = (page, label) => page.eval((word) => {
   const option = [...document.querySelectorAll('[data-testid="agents4-filter"] .ui-fmc__option')]
@@ -196,6 +212,11 @@ try {
     // Dropped: the 26 px row height — cards are the vendor board's, not kit rows (the Machines row keeps it, below).
 
     step("filter keyboard");
+    // The card opens from the toolbar's trigger at the vendor card's own width (it used to collapse to
+    // 0 px inline, 285 px tall: unreachable, and it pushed the board down — blueprint §14 C2).
+    assert.equal(await page.eval(() => !!document.querySelector('[data-testid="agents4-filter"] .ui-fmc')), false, "the card is not in the DOM until it is opened");
+    assert.ok((await page.eval(() => document.querySelector('[data-testid="agents4-filter"] .hv-filter-menu__trigger').getBoundingClientRect().height)) >= 28, "the trigger is a real target");
+    await openFilter(page);
     // The filter menu is a keyboard list: ↓ from the State group's head reaches "Needs you", Enter picks it.
     await page.eval(() => document.querySelector('[data-testid="agents4-filter"] .ui-fmc__group-head')?.focus());
     await page.eval(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
@@ -207,6 +228,8 @@ try {
     assert.equal(await text(page, ".hv-a4-count"), "2 of 7", "the toolbar says how many are shown");
     await clearFilter(page);
     await cards(page, 7, "Clear all shows every card again");
+    await closeFilter(page);
+    assert.equal(await page.eval(() => document.querySelector(".hv-a4-toolbar").getBoundingClientRect().height <= 120), true, "the toolbar is a toolbar: no hidden card stretches it");
 
     step("contrast (blueprint §14 A6)");
     // Every visible text leaf of the view, both themes, against its first opaque background: ≥4.5:1 (3:1 large).
@@ -275,11 +298,13 @@ try {
     await page.textClick("Close details");
 
     step("filters and empties");
+    await openFilter(page);
     await toggleFilter(page, "Running");
     await cards(page, 1, "the running card");
     assert.match(await text(page, BOARD), /hc busy/, "the Running filter holds the working card");
     assert.equal(await text(page, ".hv-a4-count"), "1 of 7", "the toolbar counts what the filter keeps");
     await clearFilter(page);
+    await closeFilter(page);
     await cards(page, 7, "every card again");
     // Dropped: the Done tab's own empty state — Done is a lane now (4 cards here); a search that
     // matches nothing is this board's empty state, one sentence and one action.
@@ -323,6 +348,7 @@ try {
     await page.until(() => !document.querySelector(".ui-dmc__panel"), "Escape closed the menu", 4000);
 
     step("handled");
+    await openFilter(page);
     await toggleFilter(page, "Needs you");
     await cards(page, 3, "three waiting cards");
     await pickCard(page, "hc same");
@@ -342,6 +368,7 @@ try {
     statusEvent("blocked");
     await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a new wait is shown again", 8000, BOARD);
     await clearFilter(page);
+    await closeFilter(page);
 
     step("machines row");
     // The machine inventory left this view: one row, one action, no host:port anywhere.

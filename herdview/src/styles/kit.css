@@ -598,10 +598,36 @@
 /* ---- recipes 14–16: choice, number and tag controls keep the row height */
 .hv-toggle-group,
 .hv-number-field,
-.hv-tag-field,
-.hv-filter-menu {
+.hv-tag-field {
   display: inline-flex;
   min-width: 0;
+}
+
+/* ---- recipe 18: FilterMenu — a trigger in the toolbar, the card in the top layer (see FilterMenu.tsx) */
+.hv-filter-menu { display: inline-flex; position: relative; min-width: 0; }
+.hv-filter-menu__trigger {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 2rem; padding: 0 10px;
+  border: 1px solid var(--aui-border); border-radius: 999px;
+  background: transparent; color: var(--aui-ink); font-size: 0.8125rem; line-height: 1; cursor: pointer;
+}
+.hv-filter-menu__trigger:hover, .hv-filter-menu__trigger[aria-expanded="true"] { background: var(--aui-subtle); }
+.hv-filter-menu__trigger:focus-visible { outline: 2px solid var(--aui-primary); outline-offset: 2px; }
+.hv-filter-menu__label { white-space: nowrap; }
+.hv-filter-menu__count {
+  display: inline-grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 4px;
+  border-radius: 999px; background: var(--aui-ink); color: var(--aui-surface); font-size: 0.6875rem; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* The card is the vendor's own column: no second frame from the popover, just room around it. */
+.hv-filter-menu__card.ui-popc { padding: 4px; }
+@media (pointer: coarse) {
+  :root:not([data-touch]) .hv-filter-menu__trigger { min-height: var(--hv-kit-touch); }
+}
+:root[data-touch="1"] .hv-filter-menu__trigger { min-height: var(--hv-kit-touch); }
+.hv-tag-field {
+  display: block;
+  width: 100%;
 }
 
 /* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence.

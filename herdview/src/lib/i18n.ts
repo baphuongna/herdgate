@@ -515,6 +515,8 @@ const EN = {
   "kit.toaster.dismiss": "Dismiss",
   "kit.loading": "Loading",
   "kit.dialog.close": "Close",
+  "kit.filter.label": "Filter",
+  "kit.filter.withCount": "{title}, {n} active",
   "kit.picker.noMatches": "No matches.",
   /* S1b shell grid (blueprint §9.3): the pane band menu, the tab menu and the needs-you pill. */
   "nav.needsYou": "Needs you {n}",
@@ -1596,6 +1598,8 @@ const VI: Messages = {
   "kit.toaster.dismiss": "Đóng",
   "kit.loading": "Đang tải",
   "kit.dialog.close": "Đóng",
+  "kit.filter.label": "Lọc",
+  "kit.filter.withCount": "{title}, {n} đang lọc",
   "kit.picker.noMatches": "Không có kết quả.",
   "nav.needsYou": "Cần bạn {n}",
   "nav.needsYouLabel": "Cần bạn",
