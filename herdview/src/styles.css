@@ -121,54 +121,61 @@
 :root {
   color-scheme: dark;
 
+  /*
+   * Colour style "confluence" (the default, Settings → General → Colour style): the vendor kit's own
+   * dark tokens, so every component renders as the Catalog shows it. The light pair and the
+   * "herdview" amber style live in styles/themes.css, keyed off data-theme / data-style on <html>.
+   */
+
   /* surfaces and hairlines */
-  --hv-page: #110f0d;
-  --hv-rail: #161411;
+  --hv-page: #111113;
+  --hv-rail: #161618;
+  /* The terminal canvas keeps its own colour in every style (the frame is out of scope). */
   --hv-terminal: #151310;
-  --aui-page: #110f0d;
-  --aui-surface: #1e1b17;
-  --aui-subtle: color-mix(in srgb, #f5efe6 7%, transparent);
+  --aui-page: #111113;
+  --aui-surface: #1c1c1e;
+  --aui-subtle: rgba(255, 255, 255, 0.06);
   /* P0-2 (r2-A): `--aui-overlay` is the catalogs' name for an *elevated surface* — the vendored
    * dropdown-menu, popover, hover-card, context-menu and dialog panels all read it — so it must be
    * opaque. The translucent modal tint belongs to `--aui-scrim`, not this token. */
-  --aui-overlay: var(--aui-surface);
-  --aui-border: #2c2722;
-  --aui-border-strong: #3f3830;
+  --aui-overlay: #232326;
+  --aui-border: rgba(255, 255, 255, 0.08);
+  --aui-border-strong: rgba(255, 255, 255, 0.16);
 
   /* typography & ink */
-  --aui-ink: #f3ece1;
-  --aui-muted: #9e9384;
-  --aui-placeholder: #6b6258;
+  --aui-ink: rgba(255, 255, 255, 0.9);
+  --aui-muted: rgba(255, 255, 255, 0.62);
+  --aui-placeholder: rgba(255, 255, 255, 0.46);
 
-  /* amber-phosphor brand accent + distinct agent semantic states */
-  --aui-primary: #f0a830;
-  --aui-on-primary: #1a1205;
-  --aui-focus: #f0a830;
+  /* monochrome primary, blue focus ring — the vendor's own accents */
+  --aui-primary: rgba(255, 255, 255, 0.9);
+  --aui-on-primary: #161618;
+  --aui-focus: rgba(77, 141, 255, 0.8);
 
-  --aui-info: #6cb8d6;
-  --aui-info-soft: rgb(108 184 212 / 0.14);
-  --aui-blue: #6cb8d6;
+  --aui-info: #4fb0fe;
+  --aui-info-soft: color-mix(in srgb, #4fb0fe 14%, transparent);
+  --aui-blue: #4fb0fe;
 
-  --aui-success: #93c36b;
-  --aui-success-soft: rgb(147 195 107 / 0.14);
-  --aui-green: #93c36b;
+  --aui-success: #7dcf9f;
+  --aui-success-soft: color-mix(in srgb, #7dcf9f 14%, transparent);
+  --aui-green: #7dcf9f;
 
-  --aui-warning: #e8c55c;
-  --aui-warning-soft: rgb(232 197 92 / 0.14);
-  --aui-amber: #e8c55c;
-  --aui-orange: #f0a830;
+  --aui-warning: #ffb35c;
+  --aui-warning-soft: color-mix(in srgb, #ffb35c 14%, transparent);
+  --aui-amber: #e6c24d;
+  --aui-orange: #f2a15c;
 
-  --aui-danger: #ff7b70;
-  --aui-danger-soft: rgb(255 123 112 / 0.14);
-  --aui-red: #ff7b70;
+  --aui-danger: #ff8a7a;
+  --aui-danger-soft: color-mix(in srgb, #ff8a7a 14%, transparent);
+  --aui-red: #ff6b5f;
 
-  --aui-purple: #b49dd6;
+  --aui-purple: #b98af0;
 
-  --aui-radius-sm: 6px;
-  --aui-radius: 8px;
-  --aui-radius-lg: 12px;
-  --aui-shadow-card: 0 4px 18px rgb(0 0 0 / 0.36), 0 0 0 1px #2c2722;
-  --aui-shadow-popover: 0 18px 52px rgb(0 0 0 / 0.62), 0 0 0 1px #363029;
+  --aui-radius-sm: 5px;
+  --aui-radius: 7px;
+  --aui-radius-lg: 10px;
+  --aui-shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -10px rgba(0, 0, 0, 0.6);
 
   --aui-font: "Inter", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --aui-font-mono: "JetBrains Mono Web", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -226,8 +233,8 @@
   --hv-z-tooltip: 600;
 
   /* the two colours §3.5 adds; the scrim is now read by every modal backdrop (r2-A) */
-  /* text on a `--aui-*-soft` fill — reads: soft signal chips (§3.5; 4.22:1 before) */
-  --aui-signal-on: oklch(89% 0.13 82);
+  /* text on a `--aui-*-soft` fill — reads: soft signal chips (§3.5); the herdview style sets its amber */
+  --aui-signal-on: rgba(255, 255, 255, 0.9);
   /* modal backdrop — reads: overlay backdrops (§3.5): the dialog layer and the s7 sheet */
   --aui-scrim: oklch(10% 0.01 250 / 0.6);
 }

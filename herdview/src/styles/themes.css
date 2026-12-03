@@ -1,16 +1,120 @@
 /*
- * Slice S8 chrome: light/dark token pairs (I05). `src/styles.css` keeps the dark palette as the
- * defaults; this file only supplies the other side of the pair, keyed off `data-theme` on <html>,
- * so a component that reads `--aui-*` re-themes without being edited.
+ * Chrome colours: two colour styles × two themes, keyed off `data-style` and `data-theme` on <html>
+ * (back-layers.ts `applyChrome`). A component that reads `--aui-*` re-themes without being edited.
  *
- * Contrast: the dark side is unchanged (its pairs were reviewed with the workbench). Every light
- * value below is picked to clear 4.5:1 for ink on surface/page and 3:1 for the accent against the
- * page, which the s8-shell Firefox check measures on the rendered page.
+ *   style "confluence" (default) — the vendor kit's own neutral tokens, as the Catalog shows them.
+ *       dark  → `:root` in src/styles.css
+ *       light → `html[data-theme="light"]` below
+ *   style "herdview" — the warm amber palette the app shipped with until round 4, values unchanged.
+ *       dark  → `html[data-style="herdview"]:not([data-theme="light"])`
+ *       light → `html[data-style="herdview"][data-theme="light"]`
+ * The herdview selectors are (0,2,1), so they win over both confluence blocks without !important.
+ *
+ * Contrast: every ink/surface pair clears 4.5:1 and every accent 3:1 against its page; the
+ * s8-shell Firefox check measures the rendered page. `--hv-terminal` and `.xterm` stay the same in
+ * every style — the terminal frame is out of scope for colour styles.
  */
 
+/* ---------- confluence · light ---------- */
 html[data-theme="light"] {
   color-scheme: light;
 
+  --hv-page: #f7f7f8;
+  --hv-rail: #f0f0f2;
+  --hv-terminal: #fbf9f5;
+
+  --aui-page: #f7f7f8;
+  --aui-surface: #ffffff;
+  --aui-subtle: rgba(0, 0, 0, 0.04);
+  --aui-overlay: #ffffff;
+  --aui-border: rgba(0, 0, 0, 0.06);
+  --aui-border-strong: rgba(0, 0, 0, 0.1);
+
+  --aui-ink: rgba(0, 0, 0, 0.88);
+  --aui-muted: rgba(0, 0, 0, 0.61);
+  --aui-placeholder: rgba(0, 0, 0, 0.45);
+
+  --aui-primary: rgba(0, 0, 0, 0.88);
+  --aui-on-primary: #fcfcfc;
+  --aui-focus: rgba(0, 96, 226, 0.7);
+
+  --aui-info: #0070d6;
+  --aui-info-soft: color-mix(in srgb, #0070d6 12%, transparent);
+  --aui-blue: #0190fe;
+
+  --aui-success: #1e8a4f;
+  --aui-success-soft: color-mix(in srgb, #1e8a4f 12%, transparent);
+  --aui-green: #5fc88a;
+
+  --aui-warning: #b25e00;
+  --aui-warning-soft: color-mix(in srgb, #b25e00 12%, transparent);
+  --aui-amber: #e8b000;
+  --aui-orange: #f28a2e;
+
+  --aui-danger: #c4320a;
+  --aui-danger-soft: color-mix(in srgb, #c4320a 12%, transparent);
+  --aui-red: #f04438;
+
+  --aui-purple: #a651f0;
+
+  --aui-signal-on: rgba(0, 0, 0, 0.88);
+  --aui-scrim: oklch(45% 0.02 250 / 0.35);
+
+  --aui-shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.16), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* ---------- herdview · dark (the pre-round-4 `:root` palette) ---------- */
+html[data-style="herdview"]:not([data-theme="light"]) {
+  --hv-page: #110f0d;
+  --hv-rail: #161411;
+  --hv-terminal: #151310;
+  --aui-page: #110f0d;
+  --aui-surface: #1e1b17;
+  --aui-subtle: color-mix(in srgb, #f5efe6 7%, transparent);
+  --aui-overlay: var(--aui-surface);
+  --aui-border: #2c2722;
+  --aui-border-strong: #3f3830;
+
+  --aui-ink: #f3ece1;
+  --aui-muted: #9e9384;
+  --aui-placeholder: #6b6258;
+
+  /* amber-phosphor brand accent + distinct agent semantic states */
+  --aui-primary: #f0a830;
+  --aui-on-primary: #1a1205;
+  --aui-focus: #f0a830;
+
+  --aui-info: #6cb8d6;
+  --aui-info-soft: rgb(108 184 212 / 0.14);
+  --aui-blue: #6cb8d6;
+
+  --aui-success: #93c36b;
+  --aui-success-soft: rgb(147 195 107 / 0.14);
+  --aui-green: #93c36b;
+
+  --aui-warning: #e8c55c;
+  --aui-warning-soft: rgb(232 197 92 / 0.14);
+  --aui-amber: #e8c55c;
+  --aui-orange: #f0a830;
+
+  --aui-danger: #ff7b70;
+  --aui-danger-soft: rgb(255 123 112 / 0.14);
+  --aui-red: #ff7b70;
+
+  --aui-purple: #b49dd6;
+
+  --aui-signal-on: oklch(89% 0.13 82);
+
+  --aui-radius-sm: 6px;
+  --aui-radius: 8px;
+  --aui-radius-lg: 12px;
+  --aui-shadow-card: 0 4px 18px rgb(0 0 0 / 0.36), 0 0 0 1px #2c2722;
+  --aui-shadow-popover: 0 18px 52px rgb(0 0 0 / 0.62), 0 0 0 1px #363029;
+}
+
+/* ---------- herdview · light (the pre-round-4 light pair) ---------- */
+html[data-style="herdview"][data-theme="light"] {
   --hv-page: #f7f4ef;
   --hv-rail: #efeae1;
   --hv-terminal: #fbf9f5;
@@ -18,6 +122,7 @@ html[data-theme="light"] {
   --aui-page: #f7f4ef;
   --aui-surface: #fffdfa;
   --aui-subtle: color-mix(in srgb, #1b1710 6%, transparent);
+  --aui-overlay: var(--aui-surface);
   --aui-border: #ded5c6;
   --aui-border-strong: #c2b6a2;
 
@@ -49,10 +154,11 @@ html[data-theme="light"] {
 
   --aui-purple: #5b3f8c;
 
-  /* §3.5 additions, light side: soft-fill text and the modal backdrop. */
   --aui-signal-on: oklch(37% 0.125 70);
-  --aui-scrim: oklch(45% 0.02 250 / 0.35);
 
+  --aui-radius-sm: 6px;
+  --aui-radius: 8px;
+  --aui-radius-lg: 12px;
   --aui-shadow-card: 0 4px 18px rgb(60 48 30 / 0.12), 0 0 0 1px #ded5c6;
   --aui-shadow-popover: 0 18px 52px rgb(60 48 30 / 0.22), 0 0 0 1px #d3c9b8;
 }

@@ -28,6 +28,8 @@ export const THEME_KEY = "s8.theme";
 export const DENSITY_KEY = "s8.density";
 export const UI_SCALE_KEY = "s8.uiScale";
 export const PALETTE_KEY = "s8.palette";
+/** Round 4: which colour family paints the chrome (Settings → General → Colour style). */
+export const STYLE_KEY = "s9.style";
 export const EXPLORER_WIDTH_KEY = "s8.explorerWidth";
 /** Written by the Settings page; other pages read it to keep their "first run" hints quiet. */
 export const GUIDE_KEY = "s8.guideDone";
@@ -36,6 +38,18 @@ export const TIPS_KEY = "s8.tipsDone";
 
 export const THEME_PREFS: readonly ThemePref[] = ["system", "light", "dark"];
 export const DENSITIES: readonly Density[] = ["compact", "cozy"];
+
+/**
+ * `confluence` = the vendor's own neutral tokens (what the Catalog shows); `herdview` = the warm
+ * amber palette the app shipped with until round 4. Both work in light and dark.
+ */
+export type ColourStyle = "confluence" | "herdview";
+export const COLOUR_STYLES: readonly ColourStyle[] = ["confluence", "herdview"];
+
+/** Anything unknown falls back to the vendor look, so a stale or hand-edited pref cannot break paint. */
+export function styleOf(value: unknown): ColourStyle {
+  return value === "herdview" ? "herdview" : "confluence";
+}
 /** Percent. Wider than this overflows the desktop rail at 1280 px. */
 export const UI_SCALE_MIN = 90;
 export const UI_SCALE_MAX = 120;
@@ -166,6 +180,7 @@ export interface Chrome {
   density: Density;
   uiScale: number;
   palette: Palette | null;
+  style: ColourStyle;
 }
 
 /** The chrome as stored right now; `prefs.ts` stays the one source of truth. */
@@ -175,6 +190,7 @@ export function readChrome(): Chrome {
     density: densityOf(getPref<string>(DENSITY_KEY, "cozy")),
     uiScale: uiScaleOf(getPref<number>(UI_SCALE_KEY, 100)),
     palette: storedPalette(),
+    style: styleOf(getPref<string>(STYLE_KEY, "confluence")),
   };
 }
 
@@ -183,13 +199,15 @@ type ChromeRoot = {
   style: { fontSize: string; setProperty(k: string, v: string): void; removeProperty(k: string): void; readonly length: number; item(i: number): string };
 };
 
-/** Writes theme/density/scale/palette on <html>. The terminal's own font size is an s2.* pref. */
+/** Writes theme/style/density/scale/palette on <html>. The terminal's own font size is an s2.* pref. */
 export function applyChrome(chrome: Chrome, systemPrefersDark: boolean, root?: ChromeRoot | null): ThemeName {
   const el = root ?? (typeof document === "undefined" ? null : (document.documentElement as unknown as ChromeRoot));
   const resolved = resolveTheme(chrome.theme, systemPrefersDark);
   if (el) {
     el.dataset["theme"] = resolved;
     el.dataset["density"] = chrome.density;
+    // The stylesheets key the colour family on this (styles/themes.css); the theme picks light/dark within it.
+    el.dataset["style"] = chrome.style;
     el.style.setProperty("--hv-ui-scale", String(chrome.uiScale / 100));
     el.style.fontSize = `${(16 * chrome.uiScale) / 100}px`;
     applyPalette(el, chrome.palette);
@@ -347,7 +365,7 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: readonly SectionMeta[] = [
-  { id: "appearance", label: "set4.section.general", desc: "set4.section.general.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "accent", "language", "english", "vietnamese", "chung", "giao diện", "sáng", "tối", "mật độ", "bảng màu", "ngôn ngữ", "tiếng việt"] },
+  { id: "appearance", label: "set4.section.general", desc: "set4.section.general.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "accent", "style", "colour", "color", "confluence", "amber", "language", "english", "vietnamese", "chung", "giao diện", "sáng", "tối", "mật độ", "bảng màu", "phong cách", "màu", "ngôn ngữ", "tiếng việt"] },
   { id: "terminal", label: "section.terminal", desc: "set4.section.terminal.desc", keywords: ["font", "size", "line height", "scrollback", "cursor", "chữ", "phông", "dòng", "con trỏ", "cuộn"] },
   { id: "alerts", label: "set4.section.notify", desc: "set4.section.notify.desc", keywords: ["alert", "notify", "notification", "sound", "chime", "quiet", "thông báo", "âm báo", "giờ yên lặng", "cảnh báo"] },
   { id: "machines", label: "set4.section.machines", desc: "set4.section.machines.desc", keywords: ["host", "pc", "connect", "gate", "device", "paired", "reconnect", "máy", "kết nối", "thiết bị", "ghép"] },

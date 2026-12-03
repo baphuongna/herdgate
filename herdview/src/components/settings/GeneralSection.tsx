@@ -1,13 +1,13 @@
 /*
- * Settings → General (§13.5): language, theme, accent palette, interface size and density. Every
+ * Settings → General (§13.5): language, theme, colour style, accent palette, interface size and density. Every
  * value lives in `prefs.ts` (`s8.*`); `paintChrome` applies it to <html> at once, and `watchChrome`
  * (mounted by the shell) keeps it applied app-wide on later loads.
  */
 import { useRef } from "react";
 import { NumberField, SettingRow, SettingsSection, ToggleGroup, toast } from "@/components/kit";
 import {
-  DENSITY_KEY, EXPLORER_DEFAULT, EXPLORER_MAX, EXPLORER_MIN, EXPLORER_WIDTH_KEY, THEME_KEY, UI_SCALE_KEY, UI_SCALE_MAX, UI_SCALE_MIN,
-  densityOf, explorerWidthOf, parsePalette, readChrome, savePalette, themeOf, uiScaleOf, type Density, type ThemePref,
+  DENSITY_KEY, EXPLORER_DEFAULT, STYLE_KEY, EXPLORER_MAX, EXPLORER_MIN, EXPLORER_WIDTH_KEY, THEME_KEY, UI_SCALE_KEY, UI_SCALE_MAX, UI_SCALE_MIN,
+  densityOf, explorerWidthOf, parsePalette, readChrome, savePalette, styleOf, themeOf, uiScaleOf, type ColourStyle, type Density, type ThemePref,
 } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
 import { LANG_KEY, setLang, useT, type LangPref } from "@/lib/i18n";
@@ -28,6 +28,7 @@ export function GeneralSection() {
   const write = (key: string, value: string | number) => {
     // Each value passes its own validator before it is stored and painted.
     if (key === THEME_KEY) setPref(key, themeOf(value));
+    else if (key === STYLE_KEY) setPref(key, styleOf(value));
     else if (key === DENSITY_KEY) setPref(key, densityOf(value));
     else setPref(key, uiScaleOf(value));
     paintChrome();
@@ -73,6 +74,18 @@ export function GeneralSection() {
               { value: "system", label: t("theme.system"), testId: "s8-theme-system" },
               { value: "light", label: t("theme.light"), testId: "s8-theme-light" },
               { value: "dark", label: t("theme.dark"), testId: "s8-theme-dark" },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label={t("set4.style.label")} hint={t("set4.style.hint")}>
+          <ToggleGroup<ColourStyle>
+            label={t("set4.style.label")}
+            value={chrome.style}
+            onChange={(next) => write(STYLE_KEY, next)}
+            testId="s9-style"
+            options={[
+              { value: "confluence", label: t("set4.style.confluence"), testId: "s9-style-confluence" },
+              { value: "herdview", label: t("set4.style.herdview"), testId: "s9-style-herdview" },
             ]}
           />
         </SettingRow>

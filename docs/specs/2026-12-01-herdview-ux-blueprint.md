@@ -722,7 +722,7 @@ Mục này ghi lại cách vòng 4 được dựng, để ai làm tiếp vẫn g
 
 **3. Settings: một trang, mục bên trái, nội dung bên phải; trên phone dùng sheet.**
 - **Tám mục.** Mỗi mục là một file trong `components/settings/`; `SettingsView.tsx` chỉ còn khung và thanh điều hướng.
-  - Chung: ngôn ngữ, theme, màu nhấn, cỡ, mật độ
+  - Chung: ngôn ngữ, theme, phong cách màu (`s9.style`: Confluence gốc — mặc định — hoặc Herdview amber; `data-style` trên `<html>`, token trong `styles.css` + `styles/themes.css`), màu nhấn, cỡ, mật độ
   - Terminal
   - Thông báo
   - Máy & kết nối
