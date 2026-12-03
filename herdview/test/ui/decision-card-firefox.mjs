@@ -18,7 +18,7 @@ const setView = async (page, pattern) => {
     if (!b) return false; b.click(); return true;
   }, pattern.source);
   if (picked) return;
-  await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+  await page.click('.hv-pane-toolbar button[aria-label="Pane tools"]');
   await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
   await page.textClick("Reading and input", '[role="menuitem"], [role="menuitemradio"]');
   await page.eval((src) => [...document.querySelectorAll('[role="menuitemradio"]')].find((el) => new RegExp(src).test(el.innerText.trim()))?.click(), pattern.source);
@@ -298,7 +298,7 @@ try {
 
   await run("act", "pi", desktop, async (page, fx) => {
     // S1b: Keyboard lives in Pane actions › Reading and input.
-    await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+    await page.click('.hv-pane-toolbar button[aria-label="Pane tools"]');
     await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
     await page.textClick("Reading and input", '[role="menuitem"], [role="menuitemradio"]');
     await page.textClick("Keyboard", '[role="menuitem"]');

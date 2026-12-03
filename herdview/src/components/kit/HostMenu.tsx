@@ -61,6 +61,7 @@ export function HostMenu({ name, detail, tone, label, items, compact, testId }: 
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        data-testid="hv-host-menu-trigger"
         title={`${name} · ${detail}`}
         onClick={() => setOpen((shown) => !shown)}
       >

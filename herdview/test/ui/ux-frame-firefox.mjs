@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until } from "../helpers.ts";
-import { firefox } from "./firefox.mjs";
+import { firefox, openSettings, PANE_TOOLS, SETTINGS_DOOR, typeText } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
@@ -25,14 +25,16 @@ const dist = resolve(process.argv[2]);
 const tui = new FakeBackend("tui");
 let agentStatus = "blocked";
 const pane = { workspace_id: "w", tab_id: "t", pane_id: "p", label: "Fixture pane", agent: "pi" };
+/** A second tab: the tab ⋯'s Move… and Close tab are disabled while a space holds one tab. */
+const other = { workspace_id: "w", tab_id: "t2", pane_id: "p2", label: "Second pane", agent: "none" };
 const rpc = tui.rpc.bind(tui);
 tui.rpc = (method, params, scope) => {
   tui.rpcResult = method === "session.snapshot" ? { snapshot: {
     focused_pane_id: "p",
-    panes: [{ ...pane, focused: true }],
+    panes: [{ ...pane, focused: true }, { ...other, focused: false }],
     agents: [{ ...pane, agent_status: agentStatus }],
     workspaces: [{ workspace_id: "w", label: "Fixture" }],
-    tabs: [{ ...pane, label: "Fixture" }],
+    tabs: [{ ...pane, label: "Fixture" }, { ...other }],
     layouts: [{ workspace_id: "w", tab_id: "t", area: { x: 0, y: 0, width: 100, height: 30 }, panes: [{ pane_id: "p", focused: true, rect: { x: 0, y: 0, width: 100, height: 30 } }] }],
   } } : method === "pane.read" ? { text: "$ fixture ready" } : method === "worktree.list" ? { worktrees: [] } : {};
   return rpc(method, params, scope);
@@ -53,6 +55,7 @@ const measureShell = () => {
   const band = document.querySelector('.hv-pane-toolbar');
   return {
     tabs: height('.hv-s5-tabstrip'), band: height('.hv-pane-toolbar'),
+    bandDisplay: band ? getComputedStyle(band).display : null,
     wrap: getComputedStyle(band).flexWrap,
     keys: height('.hv-keybar'), rows: document.querySelectorAll('.hv-keybar__row').length,
     scrollbar: scroll ? getComputedStyle(scroll).scrollbarWidth : null,
@@ -122,7 +125,8 @@ const chipCorners = (page) => page.eval(() => {
 const checkTerminal = (height, min, frame) => {
   if (height < min) console.warn(`S1b integration gate (needs S3a's composer): ${frame} terminal ${height}px < ${min}px`);
 };
-const openPaneMenu = (page) => page.click('[data-testid="pane-actions"]');
+/** The landscape phone keeps one pane ⋯ in the header slot (the 12/03 phone chrome). */
+const openPaneMenu = (page) => page.click(PANE_TOOLS.header);
 const menuRows = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
 const pick = (page, text) => page.textClick(text, menuRows);
 const approx = (actual, expected, label) => assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} ≉ ${expected}`);
@@ -143,6 +147,38 @@ const checkKeys = async (page, band, key) => {
     return { moved, pinned };
   }), { moved: true, pinned: true }, 'key track scrolls; Enter stays put');
 };
+/** The 12/03 touch row (ba5eeaaf): one thin toolbar row of named keys, no scrollbar, keys ≥ 40 px wide. */
+const PHONE_KEYS = ['Esc', 'Control C', 'Tab', 'Ctrl', 'Enter', '←', '↑', '↓', '→', 'PgUp', 'PgDn', 'Home', 'End'];
+const checkPhoneKeys = async (page) => {
+  const row = await page.eval(() => {
+    const el = document.querySelector('.hv-keybar__row[role="toolbar"]');
+    if (!el) return null;
+    return {
+      keys: [...el.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0).map((b) => ({ name: b.getAttribute('aria-label'), width: b.getBoundingClientRect().width, height: b.getBoundingClientRect().height })),
+      scrollbar: getComputedStyle(el).scrollbarWidth, height: el.getBoundingClientRect().height,
+    };
+  });
+  assert.ok(row, 'the touch row is drawn');
+  assert.deepEqual(row.keys.map(({ name }) => name).slice(0, PHONE_KEYS.length), PHONE_KEYS, 'the touch row lists the 12/03 keys');
+  assert.ok(row.keys.slice(0, PHONE_KEYS.length).every(({ width, height }) => width >= 40 && height >= 18), `touch keys are ≥40×18, got ${JSON.stringify(row.keys)}`);
+  assert.equal(row.scrollbar, 'none', 'the touch row shows no scrollbar');
+  approx(row.height, 18, 'touch row height');
+  assert.equal(await page.eval(() => document.querySelectorAll('.hv-keybar__row').length), 1, 'one key row');
+};
+/** The box and the hit box (pointer-walked out from the centre) of each selector's first visible element. */
+const hitOf = (selectors) => selectors.map((selector) => {
+  const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+  const on = (x, y) => { const hit = document.elementFromPoint(x, y); return hit === el || el.contains(hit); };
+  let left = cx, right = cx, top = cy, bottom = cy;
+  while (on(left - 1, cy)) left--;
+  while (on(right + 1, cy)) right++;
+  while (on(cx, top - 1)) top--;
+  while (on(cx, bottom + 1)) bottom++;
+  return { width: r.width, height: r.height, hitWidth: right - left + 1, hitHeight: bottom - top + 1 };
+});
 const headerBox = () => {
   const header = document.querySelector(".hv-workbench-header");
   const r = header.getBoundingClientRect();
@@ -209,83 +245,106 @@ try {
     // ---- (a) exact frame height, with the needs-you chip present ----
     await page.until(hasChip, "the needs-you chip appears");
     const withChip = await page.eval(headerBox);
-    assert.equal(withChip.height, 44, `${name}: the frame is exactly 44 px with the chip, got ${JSON.stringify(withChip)}`);
+    // The 12/03 phone chrome (ba5eeaaf) makes the compact header one 2.5 rem row: it follows the interface
+    // size, not --hv-frame; every other frame is exactly --hv-frame.
+    const frame = compact ? 40 : 44;
+    assert.equal(withChip.height, frame, `${name}: the frame is exactly ${frame} px with the chip, got ${JSON.stringify(withChip)}`);
     assert.equal(withChip.token, "44px", `${name}: the frame reads the --hv-frame token`);
     const shell = await page.eval(measureShell);
-    approx(shell.tabs, shell.coarse ? 44 : 28, `${name} tab strip`);
-    // The pane band is the signed-off terminal's (hv/redesign-apply keeps it): its toolbar wraps to its content,
-    // 37 px on a fine pointer and 93 px on a 390 phone, not the shell's fixed 40/44 px band.
-    approx(shell.band, shell.coarse ? 93 : 37, `${name} pane band`);
-    assert.equal(shell.wrap, 'wrap');  // …and wraps as its content needs (the shell's band is nowrap)
     assert.equal(shell.pills, 1);
-    assert.ok(shell.bandButtons.every(Boolean), 'every pane band button has a name');
     const unnamedIcons = await page.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button, .hv-s5-tabstrip button, .hv-keybar__row button, .hv-workbench-header button, .hv-s5-footer button')]
       .filter((b) => b.getClientRects().length > 0 && !b.textContent.trim() && !b.hasAttribute('aria-label')).map((b) => b.className));
     assert.deepEqual(unnamedIcons, [], 'visible icon-only buttons in S1b bands have aria-label');
     if (compact) {
-      approx(shell.chip, 20, 'folded status chip');
-      assert.equal(shell.status, 0);
-      assert.deepEqual(shell.bandButtons, ['Reading tools', 'Find in pane', 'Pane actions']);
-      await checkKeys(page, 44, shell.coarse ? 44 : 36);
-      checkTerminal(shell.terminal, 444, '390×740');
-      if (shell.coarse) assert.deepEqual(await chipCorners(page), [true, true, true, true], 'coarse: the folded chip is a 44×44 target around its 20 px face');
-      await page.click('.hv-keybar__row [data-key="Ctrl"]');
-      await page.until(() => document.querySelector('.hv-keybar__row [data-key="Ctrl"]')?.getAttribute('aria-pressed') === 'true', 'Ctrl reads as held');
-      await page.click('.hv-keybar__row [data-key="Esc"]');
-      await page.until(() => document.querySelector('.hv-keybar__row [data-key="Ctrl"]')?.getAttribute('aria-pressed') === 'false', 'Esc consumes held Ctrl');
+      approx(shell.tabs, 0, 'phone tab strip folds away');
+      assert.equal(shell.bandDisplay, 'none', 'phone pane band lives in the header slot');
+      approx(shell.band, 0, 'phone pane band leaves no band of its own');
+      const slot = await page.eval(() => [...document.querySelectorAll('#hv-landscape-pane-actions button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label')));
+      assert.deepEqual(slot, ['Reading tools', 'Pane tools'], 'the header slot holds reading tools and one pane ⋯');
+      const unnamed = await page.eval(() => [...document.querySelectorAll('.hv-workbench-header button, #hv-landscape-pane-actions button, .hv-keybar__row button')].filter((b) => b.getClientRects().length > 0 && !b.textContent.trim() && !b.hasAttribute('aria-label')).length);
+      assert.equal(unnamed, 0, 'phone header and key row icon buttons are named');
+      await checkPhoneKeys(page);
+      checkTerminal(shell.terminal, 600, '390×740');
+      if (shell.coarse) {
+        // §10: the needs-you chip and the HostMenu trigger (settings' phone door, §14 A2) are 44 px targets;
+        // the row itself is 40 px tall, so the vertical hit stops at its edge.
+        const [chip, door] = await page.eval(hitOf, ['.hv-workbench-header .hv-header-pill[aria-label="Needs you 1"]', SETTINGS_DOOR.hostTrigger]);
+        for (const [label, target] of [['needs-you chip', chip], ['HostMenu trigger', door]]) {
+          assert.ok(target && target.width >= 44 && target.height >= 44 && target.hitWidth >= 44, `${name}: the ${label} is a ≥44 px target, got ${JSON.stringify(target)}`);
+        }
+      }
+      await page.click('.hv-keybar__row [aria-label="Ctrl"]');
+      await page.until(() => document.querySelector('.hv-keybar__row [aria-label="Ctrl"]')?.getAttribute('aria-pressed') === 'true', 'Ctrl reads as held');
+      await page.click('.hv-keybar__row [aria-label="Esc"]');
+      await page.until(() => document.querySelector('.hv-keybar__row [aria-label="Ctrl"]')?.getAttribute('aria-pressed') !== 'true', 'Esc consumes held Ctrl');
     } else {
+      approx(shell.tabs, 28, `${name} tab strip`);
+      // The pane band is the signed-off terminal's (hv/redesign-apply keeps it): its toolbar wraps to its content,
+      // 37 px on a fine pointer (53 with the touch row's coarse sizing), not the shell's fixed 40/44 px band.
+      approx(shell.band, shell.coarse ? 53 : 37, `${name} pane band`);
+      assert.equal(shell.wrap, 'wrap');  // …and wraps as its content needs (the shell's band is nowrap)
+      assert.deepEqual(shell.bandButtons, ['Viewport', 'History (600)'], 'the band leads with the view switch');
+      assert.ok(shell.bandButtons.every(Boolean), 'every pane band button has a name');
       approx(shell.status, 22, 'desktop status bar');
     }
     if (shell.coarse && shell.status > 0) assert.equal(await page.eval(() => document.querySelector('.hv-s5-statusbar > .hv-s5-statusbar-fold')?.getBoundingClientRect().width), 44, 'coarse: the open status line widens its fold control to 44');
     console.log(`S1b ${size.width}×${size.height}: ${JSON.stringify(shell)}`);
     await auditTargets(page, `${size.width}×${size.height}`);
-    await openPaneMenu(page);
-    const actions = await page.eval(() => {
-      const menu = document.querySelector('.hv-pane-toolbar .hv-shell-menu [role="menu"]');
-      return {
-        sections: [...menu.querySelectorAll(':scope > [role="menuitem"]')].map((row) => row.querySelector('.ui-dmc__text').textContent),
-        separators: menu.querySelectorAll('[role="separator"]').length,
-        danger: [...menu.querySelectorAll('[role="menuitem"]')].at(-1).hasAttribute('data-danger'),
-        rowHeights: [...menu.querySelectorAll('[role="menuitem"]')].map((row) => row.offsetHeight),
-        focus: document.activeElement.matches('[role="menuitem"]'),
-      };
-    });
-    assert.deepEqual(actions.sections, ['Copy', 'Refresh', 'Rename…', 'Reading and input', 'Options on this device', 'Split and zoom', 'Close pane']);
-    assert.equal(actions.separators, 2);
-    assert.equal(actions.danger, true);
-    assert.ok(actions.rowHeights.every((h) => shell.coarse ? h === 44 : h >= 32 && h <= 36));
-    assert.equal(actions.focus, true);
-    for (const [group, labels] of [
-      ['Copy', ['Copy pane ID', 'Copy path', ...(compact ? ['Copy visible output'] : [])]],
-      ['Options on this device', ['Mute this pane here', 'Lock']],
-      ['Split and zoom', ['Zoom', 'Split right', 'Split down']],
-    ]) {
-      await pick(page, group);
-      await page.until(() => document.activeElement.matches('[role="menuitem"]') && !!document.activeElement.closest('.ui-dmc__panel[data-sub]'), `${group} focuses its submenu`);
-      const children = await page.eval(() => [...document.activeElement.closest('[role="menu"]').querySelectorAll(':scope > [role="menuitem"]')]
-        .map((row) => ({ label: row.querySelector('.ui-dmc__text').textContent, height: row.offsetHeight })));
-      assert.deepEqual(children.map(({ label }) => label), labels);
-      assert.ok(children.every(({ height }) => shell.coarse ? height === 44 : height >= 32 && height <= 36));
-      await page.key('\uE00C');
-      await page.until((label) => document.activeElement.querySelector('.ui-dmc__text')?.textContent === label, `Esc returns to ${group}`, 6000, group);
-    }
-    await page.key('\uE00C');
-    await page.until(() => document.activeElement === document.querySelector('.hv-pane-toolbar [data-testid="pane-actions"]') && !document.querySelector('.hv-pane-toolbar .hv-shell-menu'), 'Esc restores the pane trigger');
-    await openPaneMenu(page);
-    await pick(page, 'Close pane');
-    await page.until(() => document.activeElement.closest('dialog[open]') && document.activeElement.textContent.trim() === 'Cancel', 'close confirmation starts on Cancel');
-    await page.key('\uE00C');
-    await page.until(() => !document.querySelector('dialog[open]') && document.activeElement.matches('.hv-pane-toolbar [data-testid="pane-actions"]') && getComputedStyle(document.documentElement).overflowX === 'clip', 'Esc cancels close, restores the trigger and releases scroll lock');
-    assert.ok(!tui.rpcCalls.some(({ method }) => method === 'pane.close'), 'opening and cancelling close sends no close');
     if (compact) {
-      await openPaneMenu(page);
-      await pick(page, 'Reading and input');
+      // The signed-off terminal frame (12/01) has no pane ⋯ on a fine pointer: the band's tools are direct buttons and
+      // the tab strip's ⋯ owns rename/split/move/close (checked below on the desktop frame). A phone keeps one ⋯ in the
+      // header slot — the frozen frame's own groups, then the pane header's actions — and no tab strip.
+      const direct = await page.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button, #hv-landscape-pane-actions button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
+      assert.deepEqual(direct, ['Reading tools', 'Pane tools']);
+      assert.equal(await page.eval(() => [...document.querySelectorAll('.hv-s5-tabstrip button[aria-label="Tab actions"]')].some((b) => b.getClientRects().length > 0)), false, `${name}: no tab ⋯ on a phone`);
+      await page.click(PANE_TOOLS.header);
+      await page.until(() => !!document.querySelector('#hv-landscape-pane-actions [role="menu"] [role="menuitem"]'), 'the pane ⋯ opens');
+      const menu = await page.eval(() => ({
+        rows: [...document.querySelectorAll('#hv-landscape-pane-actions [role="menu"] [role="menuitem"], #hv-landscape-pane-actions [role="menu"] [role="menuitemradio"]')].map((row) => row.textContent.trim()),
+        focus: document.activeElement.matches('[role="menuitem"], [role="menuitemradio"]'),
+        rowHeights: [...document.querySelectorAll('#hv-landscape-pane-actions [role="menu"] [role="menuitem"], #hv-landscape-pane-actions [role="menu"] [role="menuitemradio"]')].map((row) => row.offsetHeight),
+      }));
+      assert.deepEqual(menu.rows.slice(0, 7), ['Viewport', 'History (600)', 'Find in pane', 'Copy visible output', 'Re-read pane', 'Keyboard', 'Show prompt bar'], `${name}: the frame's reading tools lead the pane ⋯`);
+      assert.equal(menu.rows.at(-1), 'Close pane', `${name}: Close pane closes the pane ⋯`);
+      assert.equal(menu.focus, true, `${name}: the pane ⋯ takes focus`);
+      assert.ok(menu.rowHeights.every((h) => h >= 28), `${name}: the pane ⋯ rows are ≥28 px, got ${JSON.stringify(menu.rowHeights)}`);
       await pick(page, 'History (600)');
-      await page.until(() => !document.querySelector('.hv-pane-toolbar .hv-shell-menu'), 'selecting History closes overflow');
-      await openPaneMenu(page);
-      await pick(page, 'Reading and input');
-      assert.equal(await page.eval(() => [...document.querySelectorAll('[role="menuitemradio"]')].find((row) => row.textContent === 'History (600)')?.getAttribute('aria-checked')), 'true');
+      await page.until(() => !document.querySelector('#hv-landscape-pane-actions [role="menu"]'), 'selecting History closes the pane ⋯');
+      await page.click(PANE_TOOLS.header);
+      await page.until(() => !!document.querySelector('#hv-landscape-pane-actions [role="menu"] [role="menuitemradio"]'), 'the pane ⋯ reopens');
+      assert.equal(await page.eval(() => [...document.querySelectorAll('[role="menuitemradio"]')].find((row) => row.textContent.trim() === 'History (600)')?.getAttribute('aria-checked')), 'true');
       await pick(page, 'Viewport');
+      await page.until(() => !document.querySelector('#hv-landscape-pane-actions [role="menu"]'), 'selecting Viewport closes the pane ⋯');
+    } else {
+      const direct = await page.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
+      assert.deepEqual(direct, ['Viewport', 'History (600)', 'Reading tools', 'Find in pane', 'Copy visible output', 'Re-read pane', 'Keyboard', 'Prompt bar'], `${name}: the band's tools are direct buttons`);
+      const closeCalls = () => tui.rpcCalls.filter(({ method }) => method === 'pane.close' || method === 'tab.close').length;
+      const closesBefore = closeCalls();
+      const openTabMenu = async () => {
+        await page.click('.hv-s5-tabstrip button[aria-label="Tab actions"]');
+        await page.until(() => document.activeElement.matches('[role="menuitem"]') && document.activeElement.textContent.trim() === 'Rename…', 'the tab ⋯ starts on Rename');
+      };
+      await openTabMenu();
+      const rows = await page.eval(() => [...document.querySelectorAll('.hv-s5-tabstrip [role="menu"] [role="menuitem"]')].map((row) => ({ label: row.textContent.trim(), height: row.offsetHeight, danger: row.hasAttribute('data-danger') })));
+      assert.deepEqual(rows.map(({ label }) => label), ['Rename…', 'Split right', 'Split down', 'Move…', 'Close tab']);
+      assert.equal(rows.at(-1).danger, true, `${name}: Close tab reads as the danger row`);
+      assert.ok(rows.every(({ height }) => height >= 28), `${name}: the tab ⋯ rows are ≥28 px, got ${JSON.stringify(rows.map(({ height }) => height))}`);
+      // Move… opens its submenu with → (a click on a hovered trigger closes the submenu again — the vendor menu's rule).
+      for (let i = 0; i < 3; i++) await page.key('\uE015');
+      await page.until(() => document.activeElement.textContent.trim() === 'Move…' && document.activeElement.getAttribute('aria-disabled') !== 'true', '↓ walks to an enabled Move…');
+      await page.key('\uE014');
+      await page.until(() => document.activeElement.matches('[role="menuitem"]') && document.activeElement.textContent.trim() === 'Move right' && !!document.activeElement.closest('[role="menu"][id$="-sub-list"]'), '→ moves focus into the Move submenu, on its first enabled row');
+      assert.deepEqual(await page.eval(() => [...document.activeElement.closest('[role="menu"]').querySelectorAll(':scope > [role="menuitem"]')].map((row) => ({ label: row.textContent.trim(), disabled: row.getAttribute('aria-disabled') === 'true' }))), [{ label: 'Move left', disabled: true }, { label: 'Move right', disabled: false }], 'the first tab can only move right');
+      await page.key('\uE00C');
+      await page.until(() => document.activeElement.matches('[role="menuitem"]') && document.activeElement.textContent.trim() === 'Move…', 'Esc returns to Move…', 6000);
+      await page.key('\uE00C');
+      await page.until(() => document.activeElement === document.querySelector('.hv-s5-tabstrip button[aria-label="Tab actions"]') && !document.querySelector('.hv-s5-tabstrip [role="menu"]'), 'Esc restores the tab trigger');
+      await openTabMenu();
+      await pick(page, 'Close tab');
+      await page.until(() => document.activeElement.closest('dialog[open]') && document.activeElement.textContent.trim() === 'Cancel', 'close confirmation starts on Cancel');
+      await page.key('\uE00C');
+      await page.until(() => !document.querySelector('dialog[open]') && document.activeElement === document.querySelector('.hv-s5-tabstrip button[aria-label="Tab actions"]') && getComputedStyle(document.documentElement).overflowX === 'clip', 'Esc cancels close, restores the trigger and releases scroll lock');
+      assert.equal(closeCalls(), closesBefore, `${name}: opening and cancelling close sends no close`);
     }
 
     // ---- (b) no horizontal overflow in the workbench view ----
@@ -304,16 +363,26 @@ try {
       assert.equal(control.ring, true, `${name}: ${control.label} shows the 2 px ring, got ${JSON.stringify(control)}`);
     }
     if (compact) {
-      // §2.1: settings and ⋮ are 44×44 targets on the phone; icons keep their size.
-      for (const selector of ['[data-testid="s8-settings-open"]', '[aria-label="Herdview menu"]']) {
+      // §2.1: the HostMenu trigger (settings' door on a phone, §14 A2) and ⋮ are 44×44 targets under a coarse pointer
+      // (the kit's touch floor), and keep the compact 28 px floor under a fine one; icons keep their size.
+      const minTarget = shell.coarse ? 44 : 28;
+      for (const selector of [SETTINGS_DOOR.hostTrigger, '[aria-label="Herdview menu"]']) {
         const target = await page.eval((sel) => {
           const el = document.querySelector(`.hv-workbench-header ${sel}`);
           if (!el) throw new Error(`no ${sel} in the frame`);
           const r = el.getBoundingClientRect();
           return { width: r.width, height: r.height };
         }, selector);
-        assert.ok(target.width >= 44 && target.height >= 44, `${name}: the ${selector} control is a ≥44×44 target, got ${JSON.stringify(target)}`);
+        assert.ok(target.width >= minTarget && target.height >= minTarget, `${name}: the ${selector} control is a ≥${minTarget}×${minTarget} target, got ${JSON.stringify(target)}`);
       }
+      // The card's items are the menu a thumb walks: each one a touch row.
+      await page.click(SETTINGS_DOOR.hostTrigger);
+      await page.until(() => [...document.querySelectorAll('.hv-host-menu [role="menuitem"]')].some((el) => el.getClientRects().length > 0), "HostMenu card");
+      const items = await page.eval(() => [...document.querySelectorAll('.hv-host-menu [role="menuitem"]')].map((el) => ({ label: el.innerText?.trim(), height: el.getBoundingClientRect().height })));
+      assert.ok(items.length >= 3, `${name}: the HostMenu card lists its items, got ${JSON.stringify(items)}`);
+      for (const item of items) assert.ok(item.height >= minTarget, `${name}: the HostMenu item "${item.label}" is a ≥${minTarget} px target, got ${item.height}`);
+      await page.key("\uE00C");
+      await page.until(() => ![...document.querySelectorAll('.hv-host-menu [role="menuitem"]')].some((el) => el.getClientRects().length > 0), "HostMenu card closed");
     }
 
     // ---- (a) again, chip gone (agent idle): the band must not move a pixel ----
@@ -321,7 +390,7 @@ try {
     await refresh(page);
     await page.until(() => ![...document.querySelectorAll(".hv-workbench-header button")].some((b) => /Needs you/.test(b.textContent ?? "")), "the needs-you chip disappears");
     const withoutChip = await page.eval(headerBox);
-    assert.equal(withoutChip.height, 44, `${name}: the frame is exactly 44 px without the chip, got ${JSON.stringify(withoutChip)}`);
+    assert.equal(withoutChip.height, frame, `${name}: the frame is exactly ${frame} px without the chip, got ${JSON.stringify(withoutChip)}`);
 
     // ---- (b/c) the other views: agents and machines, then settings open over the workbench.
     // While a modal is open the vendored Dialog scroll-lock takes over (`overflow: hidden !important`
@@ -354,12 +423,14 @@ try {
       await page.textClick("Workbench", ".ui-segc__opt");
       await page.click('[aria-label="Open command palette"]');
     }
+    // The empty palette previews a capped Actions group (§8.6); the rest of the views come once something is typed.
+    await typeText(page, "Machines");
     await page.textClick("Go to Machines", 'dialog[open] [role="option"]');
     await page.until(() => !!document.querySelector('main section[aria-label="Machines"]'), "machines view");
     await page.until(() => !document.querySelector("dialog[open]"), "the palette dialog closed");
     await assertNoOverflow("the machines view");
 
-    await page.click('[data-testid="s8-settings-open"]');
+    await openSettings(page, { compact });
     await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings opened");
     await assertNoOverflow("open settings", true);
     await page.textClick("Close", "dialog button");
@@ -371,7 +442,7 @@ try {
     await page.navigate(`${origin}/`);
     await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("fixture ready"), "workbench drew the pane again");
     const at48 = await page.eval(headerBox);
-    assert.equal(at48.height, 48, `${name}: ux.frame=48 renders a 48 px frame after reload, got ${JSON.stringify(at48)}`);
+    assert.equal(at48.height, compact ? 40 : 48, `${name}: ux.frame=48 ${compact ? 'leaves the 2.5 rem phone row alone' : 'renders a 48 px frame'} after reload, got ${JSON.stringify(at48)}`);
     assert.equal(at48.token, "48px", `${name}: the token follows the pref`);
     const overflow48 = await page.eval(overflowState);
     assert.ok(overflow48.scrollWidth <= overflow48.innerWidth, `${name}: still no horizontal overflow at 48`);
@@ -382,39 +453,35 @@ try {
   }
 
   agentStatus = 'blocked';
+  // Short wide frames (a phone on its side, a small tablet) keep the desktop frame under the 12/03 chrome: the tab
+  // strip, the pane band with its direct tools (the prompt bar behind its "Prompt bar" button), and — under a
+  // coarse pointer — the thin touch row. The old landscape slot (`#hv-landscape-pane-actions`) is the phone's only.
   for (const [width, height] of [[844, 390], [640, 360]]) {
     const landscape = await browser.page(`${origin}/`, { width, height });
     await landscape.until(() => document.querySelector('.xterm-rows')?.textContent.includes('fixture ready'), 'landscape pane drew');
-    if (await landscape.eval(() => !!document.querySelector('.hv-keybar__row'))) {
-      await openPaneMenu(landscape);
-      await pick(landscape, 'Reading and input');
-      await pick(landscape, 'Hide prompt bar');
-      await landscape.until(() => !document.querySelector('.hv-keybar__row'), 'landscape prompt bar closed');
-    }
     const land = await landscape.eval(measureShell);
     approx(land.tabs, 28, 'landscape tabs');
-    approx(land.band, 0, 'landscape pane band');
-    assert.equal(await landscape.eval(() => document.querySelectorAll('#hv-landscape-pane-actions [data-testid="pane-actions"]').length), 1, 'one selected pane action in header');
-    assert.ok(land.terminal >= height * 0.6, `${width}×${height}: closed terminal ${land.terminal}px`);
-    await openPaneMenu(landscape);
-    await pick(landscape, 'Reading and input');
-    await pick(landscape, 'Prompt bar');
-    await landscape.until(() => !!document.querySelector('.hv-keybar__row'), 'landscape keybar opened via prompt bar');
-    const landKeys = await landscape.eval(measureShell);
-    approx(landKeys.keys, 36, 'landscape keybar band');
-    assert.equal(landKeys.rows, 1);
-    assert.equal(landKeys.scrollbar, 'none');
-    assert.ok(landKeys.terminal >= height * 0.6, `${width}×${height}: open terminal ${landKeys.terminal}px`);
-    assert.ok(await landscape.eval(() => !!document.querySelector('.hv-keybar__overflow summary') && !!document.querySelector('.hv-keybar__row > [data-key="Enter"]')), 'overflow and Enter remain reachable');
-    console.log(`S4 ${width}×${height} closed/open: ${land.terminal}/${landKeys.terminal}px`);
-    await auditTargets(landscape, `${width}×${height} with prompt bar open`);
+    assert.equal(land.bandDisplay, 'flex', 'landscape keeps the pane band');
+    assert.equal(land.wrap, 'wrap', 'landscape band wraps to its content');
+    assert.equal(await landscape.eval(() => [...document.querySelectorAll('#hv-landscape-pane-actions button')].some((b) => b.getClientRects().length > 0)), false, 'no phone slot in a landscape frame');
+    assert.ok(land.terminal >= height * 0.45, `${width}×${height}: terminal ${land.terminal}px keeps at least 45% of the frame`);
+    if (land.coarse) await checkPhoneKeys(landscape);
+    else { approx(land.keys, 0, 'no key row under a fine pointer'); }
+    const band = await landscape.eval(() => [...document.querySelectorAll('.hv-pane-toolbar button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()));
+    assert.ok(band.includes('Prompt bar'), `${width}×${height}: the band keeps the prompt bar behind its button, got ${JSON.stringify(band)}`);
+    await landscape.textClick('Prompt bar', '.hv-pane-toolbar button');
+    await landscape.until(() => !!document.querySelector('.hv-terminal-composer'), 'the prompt bar opens from the band');
+    await landscape.textClick('Hide bar', '.hv-pane-toolbar button');
+    await landscape.until(() => !document.querySelector('.hv-terminal-composer'), 'the prompt bar closes again');
+    console.log(`S4 ${width}×${height}: terminal ${land.terminal}px, band ${land.band}px, keys ${land.keys}px`);
+    await auditTargets(landscape, `${width}×${height} with the band`);
     await landscape.close();
   }
   for (const gap of layoutGaps) console.warn(`S1b open gate: ${gap}`);
   for (const note of bandLimited) console.warn(`S1b band-limited (22 px status line): ${note}`);
   if (process.env.S1B_ACCEPTANCE === '1') assert.deepEqual(layoutGaps, [], 'S1b layout acceptance');
 
-  console.log(`Firefox ${browser.ver}: frame is exactly --hv-frame (44) at both widths with and without the needs-you chip, overflow-x is clip everywhere, no uppercase leaves, every frame control carries the ring, ux.frame=48 moves the band after reload`);
+  console.log(`Firefox ${browser.ver}: the frame is exactly --hv-frame (44) on desktop and landscape and one 2.5 rem row on the phone, with and without the needs-you chip; overflow-x is clip everywhere, no uppercase leaves, every frame control carries the ring, ux.frame=48 moves the desktop band after reload`);
 } finally {
   await browser?.close();
   bridge.close();

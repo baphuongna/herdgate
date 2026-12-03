@@ -67,7 +67,7 @@ const item = (page, label) => page.eval((text) => {
 }, label);
 
 const openPaneMenu = async (page) => {
-  await page.click('.hv-pane-toolbar [data-testid="pane-actions"]');
+  await page.click('.hv-pane-toolbar button[aria-label="Pane tools"]');
   await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0), "the pane actions menu", 4000);
 };
 
