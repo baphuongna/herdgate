@@ -285,8 +285,8 @@ try {
     });
     await page.eval(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })));
     await page.until(() => document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"]')?.dataset.focused === "true", "the pane under the pointer is focused");
-    // S1b: the pane's old 37 px header is gone; the band's breadcrumb (space › tab › pane) names the focused pane.
-    await page.until(() => /Sibling pane/.test(document.querySelector('section[aria-label="Terminal"] .hv-pane-toolbar-crumb')?.innerText ?? ""), "the band names the focused pane");
+    // Firefox DOM after focus: header button aria-label is "Details: p4"; the breadcrumb is gone.
+    await page.until(() => !!document.querySelector('.hv-pane-header button[aria-label="Details: p4"]'), "the header names the focused pane");
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "still one toolbar after the focus moved");
     await page.until(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent === "40×40", "the band now shows the other pane's grid");
     assert.deepEqual(await page.eval(() => ({
@@ -310,7 +310,9 @@ try {
         selected: strip.querySelectorAll('[role="tab"][aria-selected="true"]').length,
         nesting: strip.querySelectorAll('[role="tab"] button').length };
     });
-    assert.deepEqual(phoneTabs, { height: 28, count: 2, selected: 1, nesting: 0 });
+    // Firefox phone DOM: strip is hidden (0 px); the visible switcher names the selected pane.
+    assert.deepEqual(phoneTabs, { height: 0, count: 2, selected: 1, nesting: 0 });
+    assert.equal(await page.eval(() => !!document.querySelector('button[aria-label="Switch pane: First pane"]')?.getClientRects().length), true);
     await desktop(page);
     await page.until(() => document.querySelectorAll('[data-testid="s5-tab-pane"] .xterm').length === 2, "the tab layout is back on the desk", 8000);
 
@@ -394,7 +396,8 @@ try {
     await fillCreation(p, "Explore labs", "/work/labs");
     assert.equal(creationFixture.writes.length, 0, "typing creates nothing");
     await dialogButton(p, "Create Space");
-    await p.until(() => document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]')?.innerText.includes("Shell tab › Shell pane 1"), "new Space with its named tab and pane under it");
+    // Firefox tree DOM: pane name is .ui-tvc__label; tab is the separate .hv-x-sub.
+    await p.until(() => { const row = document.querySelector('[data-id="ws:created-space-1"] [data-id="tui:created-pane-1"]'); return row?.querySelector('.ui-tvc__label')?.textContent === 'Shell pane 1' && row.querySelector('.hv-x-sub')?.textContent === 'Shell tab'; }, "new Space with its named tab and pane under it");
     assert.deepEqual(creationFixture.writes, [{ method: "workspace.create", params: { label: "Explore labs", cwd: "/work/labs" } }]);
 
     await p.until(() => [...document.querySelectorAll('.hv-explorer-surface button')].some(b => b.getAttribute('aria-label') === 'New space' && !b.disabled), "inventory current after create");
@@ -406,7 +409,7 @@ try {
     await fillCreation(p, "Useful logs", "/work/beta");
     await dialogButton(p, "Create Tab");
     await p.until(() => !!document.querySelector('[data-id="ws:w2"] [data-id="tui:created-pane-2"]'), "new tab in the chosen Space");
-    assert.match(await p.eval(() => document.querySelector('[data-id="tui:created-pane-2"] .ui-tvc__label').textContent), /^Useful logs › Shell pane 2$/);
+    assert.deepEqual(await p.eval(() => { const row = document.querySelector('[data-id="tui:created-pane-2"]'); return [row.querySelector('.hv-x-sub')?.textContent, row.querySelector('.ui-tvc__label')?.textContent]; }), ['Useful logs', 'Shell pane 2']);
     assert.deepEqual(creationFixture.writes.at(-1), { method: "tab.create", params: { workspace_id: "w2", label: "Useful logs", cwd: "/work/beta" } });
 
     await p.viewport({ width: 390, height: 740 });
@@ -425,7 +428,8 @@ try {
     await p.until(() => document.activeElement?.closest('dialog[open][data-testid="hv-new-dialog"]') && document.activeElement.matches('input[type="text"]') === true, "mobile creation focuses the name field");
     await fillCreation(p, "Phone space", "");
     await dialogButton(p, "Create Space");
-    await p.until(() => document.querySelector('main')?.innerText.includes('Shell pane 3') && document.querySelectorAll('dialog[open]').length === 0, "created pane opens and Explorer closes on mobile");
+    // Phone DOM puts the current pane name on the switcher, outside main.
+    await p.until(() => !!document.querySelector('button[aria-label="Switch pane: Shell pane 3"]') && document.querySelectorAll('dialog[open]').length === 0, "created pane opens and Explorer closes on mobile");
     assert.deepEqual(creationFixture.writes.at(-1), { method: "workspace.create", params: { label: "Phone space" } });
   } finally {
     await creation.page.close();

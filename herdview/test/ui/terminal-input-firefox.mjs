@@ -92,7 +92,11 @@ async function compose(p, keyCode) {
   await key(p, "Enter", 13);
 }
 
-const view = (p, name) => p.textClick(name, '[role="radiogroup"][aria-label="Pane view"] [role="radio"]');
+// Firefox desktop native menu exposes Keyboard as menuitem and prompt as menuitemradio;
+// mirror view choices are menuitemradio rows in the same Pane tools menu.
+const rows = '[role="menuitem"], [role="menuitemradio"]';
+const pick = async (p, name) => { await p.textClick("Pane tools"); await p.textClick(name, rows); };
+const view = (p, name) => pick(p, name);
 const text = (value) => ["pane.send_text", { pane_id: "p", text: value }];
 const keys = (...keys) => ["pane.send_keys", { pane_id: "p", keys }];
 const paste = (value, keys = []) => ["pane.send_input", { pane_id: "p", text: value, keys }];
@@ -101,7 +105,7 @@ async function typeAndClick(p, value, label) {
   await p.eval((sel, value, label) => {
     const textarea = document.querySelector(sel);
     for (const data of value) textarea.dispatchEvent(new InputEvent("input", { data, inputType: "insertText", bubbles: true }));
-    const button = [...document.querySelectorAll("main button")].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label);
+    const button = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && (b.textContent.trim() === label || b.getAttribute("aria-label") === label));
     if (!button || button.disabled) throw new Error(`Missing enabled ${label} control`);
     button.click();
   }, input, value, label);
@@ -139,7 +143,7 @@ try {
     await compose(p, 229);
     await until(() => fake.inputs.length >= 4);
     assert.deepEqual(fake.inputs.map(({ bytes }) => decoder.decode(bytes)), ["x", "\r", "x", "\r"]);
-    await p.textClick("Keyboard");
+    await pick(p, "Keyboard");
     assert.equal(await p.eval(terminalFocused), true);
     console.log("PASS hc IME: candidate Enter suppressed, then one text and one real Enter (13 and 229)");
   });
@@ -149,8 +153,11 @@ try {
     assert.deepEqual(actions(), [text("x"), keys("enter"), text("x"), keys("enter")]);
     console.log("PASS TUI IME: candidate Enter suppressed, then one text and one real Enter (13 and 229)");
 
-    await p.textClick("Prompt bar");
+    await p.viewport({ width: 390, height: 640 });
+    await p.until(() => document.querySelector('.hv-workbench-shell')?.hasAttribute('data-compact'), 'compact key bar');
+    await pick(p, "Show prompt bar");
     let start = actions().length;
+    // Firefox desktop: the visible Enter quick key is in the global key bar, outside main.
     await typeAndClick(p, "abc", "Enter");
     await until(() => actions().length >= start + 2);
     assert.deepEqual(actions().slice(start), [text("abc"), keys("Enter")]);
@@ -184,6 +191,8 @@ try {
     assert.equal(await p.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]').value), "preserve this draft");
     assert.deepEqual(actions().slice(start), [text("bad")]);
     console.log("PASS TUI queue: quick key, Send and Paste without Enter follow typed text; failure drops Enter and preserves unsent draft");
+    await p.viewport({ width: 1440, height: 900 });
+    await p.until(() => !document.querySelector('.hv-workbench-shell')?.hasAttribute('data-compact'), 'desktop layout');
 
     start = actions().length;
     for (const kind of ["missing", "empty", "non-text"]) {
@@ -234,21 +243,21 @@ try {
     assert.equal(await p.eval(() => window.copies.length), copies);
     console.log("PASS TUI copy: current source markers, copy selection, and no fallback after redraw");
 
-    await p.eval(() => document.querySelector('[aria-label="Re-read pane"]').focus());
+    await p.eval(() => document.querySelector('button[aria-label="Pane tools"]').focus());
     const before = polls();
     await until(() => polls() >= before + 3, 5000);
-    assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Re-read pane");
+    assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Pane tools");
     await view(p, "History (600)");
     await p.until(terminalFocused, "desktop History auto-focus");
     await view(p, "Viewport");
     await p.until(terminalFocused, "desktop Viewport auto-focus");
     await p.viewport({ width: 390, height: 640 });
     await p.until(() => document.querySelector(".hv-workbench-shell").hasAttribute("data-compact"), "compact layout");
-    await p.eval(() => document.querySelector('[aria-label="Re-read pane"]').focus());
+    await p.eval(() => document.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"]').focus());
     await view(p, "History (600)");
     await view(p, "Viewport");
     assert.equal(await p.eval(terminalFocused), false);
-    await p.textClick("Keyboard");
+    await pick(p, "Keyboard");
     assert.equal(await p.eval(terminalFocused), true);
     console.log("PASS TUI focus: 3+ polls keep toolbar focus, desktop view changes focus, compact requires Keyboard");
   });

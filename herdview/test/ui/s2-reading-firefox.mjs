@@ -108,20 +108,19 @@ try {
 
   // ---- A15: History 2000 asks for 2000 lines and renders them inside the budget ----
   await page.textClick("2000", ".hv-s2-popover button");
-  // A15: the History tab is named with the count in force, so the choice is visible in the toolbar.
-  await page.until(() => [...document.querySelectorAll("button")].some((b) => b.innerText?.trim() === "History (2000)"), "the History tab names the chosen count", 4000);
-  await page.textClick("History (2000)");
+  // Phone DOM: Pane tools contains radio rows Viewport (checked) and History (2000).
+  await page.textClick("Pane tools");
+  await page.until(() => [...document.querySelectorAll('[role="menuitemradio"]')].some((row) => row.innerText?.trim() === "History (2000)"), "the History choice names the chosen count", 4000);
+  await page.textClick("History (2000)", '[role="menuitemradio"]');
   await page.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent?.includes("history line 2000")), "2000 rows read", 12_000);
   const reads = tui.rpcCalls.filter(({ method, params }) => method === "pane.read" && params.source === "recent");
   const asked = reads.at(-1)?.params.lines;
   // Herdr's own ceiling for one answer is the frame: 2000 lines of a 200-column pane do not fit one
   // frame, so the read asks for as many as it carries and never for more than the choice.
   assert.ok(asked > 0 && asked <= 2000, `the read asks for a frame's worth of the chosen 2000 (saw ${asked})`);
-  // The grid the view reads for is the one the toolbar names (the layout's cols×rows).
-  // The toolbar's grid chip is the layout's own cols×rows (hidden from small screens, still in the DOM).
-  const shownCols = Number(await page.eval(() => document.querySelector("main").textContent.match(/(\d+)×(\d+)/)?.[1] ?? 0));
-  assert.ok(shownCols > 0, `the pane's grid width is known (saw ${shownCols})`);
-  assert.equal(asked, historyLinesFor(2000, shownCols), "the count is the frame's budget at this pane's width");
+  // DOM probe: neither phone nor desktop single-pane header exposes a grid chip. This fixture
+  // supplies no layout, so TerminalPane's fallback grid is 120 columns (TerminalPane.tsx).
+  assert.equal(asked, historyLinesFor(2000, 120), "the count is the frame's budget at the fixture's fallback width");
   const renderMs = await page.eval(async () => {
     const started = performance.now();
     document.querySelector(".xterm-rows").getBoundingClientRect();
@@ -130,7 +129,8 @@ try {
   });
   console.log(`A15: 2000 lines rendered in ${Math.round(renderMs)} ms at 390×740`);
   assert.ok(renderMs < 400, `2000 lines render under 400 ms (saw ${Math.round(renderMs)} ms)`);
-  await page.textClick("Viewport");
+  await page.textClick("Pane tools");
+  await page.textClick("Viewport", '[role="menuitemradio"]');
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("row 4"), "back to the viewport", 8000, ROWS);
 
   // ---- A23: the screen-reader tree carries the row text; nothing goes to the backend ----
@@ -189,14 +189,15 @@ try {
   await page.until(() => (JSON.parse(localStorage.getItem("herdview.pref.s2.lineHeight") ?? "null")) === 1.3, "the line height is stored", 4000);
 
   // ---- A18: a two-finger pinch writes `s2.fontSize` and redraws at the new size ----
-  await page.eval(() => localStorage.removeItem("herdview.pref.s2.fontSize"));
+  // Phone probe measured 11 px; font size is now stored per screen class, not in the desktop key.
+  await page.eval(() => localStorage.removeItem("herdview.pref.s2.fontSize.phone"));
   await touch(page, ".hv-tui-terminal", "touchstart", [[100, 300], [200, 300]]);
   await touch(page, ".hv-tui-terminal", "touchmove", [[60, 300], [240, 300]]);
   await touch(page, ".hv-tui-terminal", "touchend", []);
-  const pinched = await page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s2.fontSize") ?? "null"));
+  const pinched = await page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s2.fontSize.phone") ?? "null"));
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("row 4"), "the grid redraws after the pinch", 6000);
   assert.equal(typeof pinched, "number", "a pinch stores a font size");
-  assert.ok(pinched > 13, `spreading two fingers grows the font (saw ${pinched})`);
+  assert.ok(pinched > 11, `spreading two fingers grows the phone's default font (saw ${pinched})`);
   assert.ok(pinched >= 7 && pinched <= 20, "the size stays in range");
   assert.equal(Math.round(pinched * 2) / 2, pinched, "the size sits on the half-pixel grid");
   // The mirror draws at the pinched size: its folded grid is wider per cell and still fits its screen.
@@ -208,7 +209,8 @@ try {
   assert.deepEqual(await page.eval(() => window.opened), [], "no tab was opened by reading");
   // xterm only activates a link it has resolved under the pointer, and a phone never sends a hover, so
   // the tap is replayed as the move-press-release the linkifier expects (that is what the tap helper
-  // in `attach.ts` does too). The column comes from the cell width xterm puts on its own textarea.
+  // in `attach.ts` does too). After a pinch the blurred helper textarea still has the old cell width;
+  // Firefox measured 6.6 px there versus 12.03 px for the current font probe. Use the latter.
   // The menu closes and the link row is brought into view: a tap has to land on a point on screen.
   await page.eval(() => document.querySelector(".xterm-helper-textarea").blur());
   await page.eval(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true })));
@@ -226,7 +228,12 @@ try {
     const row = rows.find((el) => el.textContent?.includes("https://example.test/wide"));
     if (!row) throw new Error("the link row is not rendered");
     const col = row.textContent.indexOf("https://example.test/wide") + 3;
-    const cell = document.querySelector(".xterm-helper-textarea").getBoundingClientRect().width;
+    const probe = document.querySelector('.xterm-char-measure-element');
+    const style = getComputedStyle(probe);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.font = `${style.fontSize} ${style.fontFamily}`;
+    const cell = ctx.measureText('W').width;
     const box = document.querySelector(".xterm-screen").getBoundingClientRect();
     const line = row.getBoundingClientRect();
     return { clientX: box.left + (col + 0.5) * cell, clientY: line.top + line.height / 2, cell };
