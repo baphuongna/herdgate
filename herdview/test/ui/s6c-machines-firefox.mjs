@@ -79,6 +79,17 @@ const rowButton = async (p, machine, label) => {
   }, machine, label);
 };
 const writeCalls = (hc) => hc.rpcCalls.filter(({ method }) => /^machine\.(add|connect|rename|rm)$/.test(method));
+/** The DOM and the fake hc's RPC log settle independently: wait for both before reading either. */
+const settled = async (ready, label, ms = 8000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await ready()) return;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  throw new Error(`Timeout: ${label}`);
+};
+const showsMachine = (p, name) => p.eval((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
+  .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), name);
 
 let browser;
 try {
@@ -147,8 +158,7 @@ try {
   await p.until(() => !!document.querySelector("dialog[open]"), "rename dialog");
   await set(p, "New name", "vault");
   await press(p, "Rename machine");
-  await p.until((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
-    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "renamed in the re-read fleet", 8000, "vault");
+  await settled(async () => writeCalls(hc).at(-1)?.method === "machine.rename" && await showsMachine(p, "vault"), "renamed in the re-read fleet");
   assert.equal(writeCalls(hc).at(-1).method, "machine.rename");
   assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.7", new_name: "vault" });
 
@@ -158,8 +168,8 @@ try {
   assert.match(await p.eval(() => document.querySelector("dialog[open]")?.innerText ?? ""), /terminals keep running there/,
     "the ask says what hc's schema says: its terminals keep running there");
   await press(p, null, "s6c-remove-confirm");
-  await p.until((name) => ![...document.querySelectorAll('[data-testid="s6c-machine"]')]
-    .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), "gone after hc confirms", 8000, "vault");
+  // A fleet that is briefly empty mid-re-read is not "gone": the row is gone once hc's rm is on record.
+  await settled(async () => writeCalls(hc).at(-1)?.method === "machine.rm" && !(await showsMachine(p, "vault")), "gone after hc confirms");
   assert.equal(writeCalls(hc).at(-1).method, "machine.rm");
   assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "vault" });
   assert.equal(writeCalls(hc).filter(({ method }) => method === "machine.exec").length, 0, "no exec path exists in this UI");
