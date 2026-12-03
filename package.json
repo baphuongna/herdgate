@@ -1,6 +1,6 @@
 {
   "name": "@bom0792/herdgate",
-  "version": "0.15.3",
+  "version": "0.16.0",
   "description": "Cloud relay hub for herdr-core: every machine dials out, phones and browsers follow (PWA + SSH leg, E2E payloads).",
   "type": "module",
   "engines": {
@@ -49,6 +49,8 @@
     "src/web/icons/icon-192.png",
     "src/web/icons/icon-512.png",
     "dist/cloud-runtime/**/*.js",
+    "herdview/adapter/**/*.ts",
+    "herdview/src/lib/protocol/*.ts",
     "app-mod/herdgate/main.js",
     "app-mod/herdgate/mod.json",
     "app-mod/herdgate/herdgate.svg",

@@ -6,6 +6,9 @@
  *   HERDGATE_HOST_NAME   label shown to devices    (default: os hostname)
  *   HERDGATE_HERDR_POLL_MS  snapshot poll interval (default 5000)
  *   HERDGATE_ALLOW_ACT   "1" to auto-approve `act` devices (default: deny)
+ *   HERDGATE_HOST_ADAPTER  `herdr` (default: metadata, read-only) or `herdview` (herdr-core and a Herdr TUI
+ *                         server through herdview/adapter; see host/herdview.ts)
+ *   HERDGATE_HERDVIEW_BACKENDS  for herdview: comma list hc,tui (default both)
  *   HERDGATE_HERDR_BIN   path to the herdr binary  (default: `herdr` on PATH)
  *
  * Read-only: this process only ever runs `herdr api snapshot`.
@@ -14,6 +17,7 @@ import { hostname } from "node:os";
 import { HerdGateAgent, provision } from "../agent/index.ts";
 import { pairingQrPayload, printPairingQr } from "../agent/qr.ts";
 import { HerdrAdapter } from "./herdr.ts";
+import { HerdviewAdapter } from "./herdview.ts";
 import { createSshBridge } from "./ssh.ts";
 import type { AgentAdapter, PairAsk } from "../agent/adapter.ts";
 import type { DeviceView } from "../protocol/agent.ts";
@@ -56,12 +60,27 @@ if (!roomToken) {
   console.error(`herdgate-host: store this token: HERDGATE_ROOM_TOKEN=${paired.roomToken}`);
 }
 
-const adapter = new HerdrAdapter({
-  name,
-  pollMs: Number(env.HERDGATE_HERDR_POLL_MS ?? 5_000),
-  allowAct: env.HERDGATE_ALLOW_ACT === "1",
-  log,
-});
+// Which host adapter answers a device's payloads: `herdr` (metadata, read-only, the default) or
+// `herdview` (herdr-core and a Herdr TUI server through herdview/adapter, selected with
+// HERDGATE_HOST_ADAPTER=herdview). Both take the same link; nothing else below knows the difference.
+const adapterKind = env.HERDGATE_HOST_ADAPTER ?? "herdr";
+if (adapterKind !== "herdr" && adapterKind !== "herdview") {
+  console.error(`herdgate-host: HERDGATE_HOST_ADAPTER must be herdr or herdview, not ${adapterKind}`);
+  process.exit(1);
+}
+const adapter: AgentAdapter & { attach(link: { send(device: string, payload: unknown): void; readonly devices: readonly DeviceView[]; scopeOf(device: string): "read" | "act" | null }): void; start(): void; stop(): void } =
+  adapterKind === "herdview"
+    ? new HerdviewAdapter({
+        backends: (env.HERDGATE_HERDVIEW_BACKENDS ?? "hc,tui").split(",").filter((b): b is "hc" | "tui" => b === "hc" || b === "tui"),
+        allowAct: env.HERDGATE_ALLOW_ACT === "1",
+        log,
+      })
+    : new HerdrAdapter({
+        name,
+        pollMs: Number(env.HERDGATE_HERDR_POLL_MS ?? 5_000),
+        allowAct: env.HERDGATE_ALLOW_ACT === "1",
+        log,
+      });
 
 // The SSH leg (phones → herdr-core through the gate). The bridge owns every `ssh.*`
 // op; the Herdr adapter never sees them. Scope is enforced inside the bridge.
@@ -107,7 +126,7 @@ adapter.attach({
 agent.start();
 adapter.start();
 await agent.firstHello;
-log(`connected; serving Herdr metadata read-only (${name})`);
+log(`connected; serving ${adapterKind === "herdview" ? "herdr-core and the Herdr server through herdview" : `Herdr metadata read-only (${name})`}`);
 
 const bye = (): void => {
   log("shutting down");
