@@ -176,7 +176,7 @@ pane*, *nối máy*. Bảng: cách làm hôm nay (đo) → điểm gãy → đí
 
 ## 5. Kiến trúc thông tin & điều hướng
 
-### 5.1 Một ngữ pháp: Space → Tab → Pane (Herdr)
+### 5.1 Một ngữ pháp: Space → Tab → Pane (Herdr) — vòng 4 thêm tầng gốc **Machine** (§13.3)
 Bảng thuật ngữ (chi tiết §9.1): **Space** (workspace Herdr) › **Tab** › **Pane** (một terminal). Từ "terminal" chỉ dùng cho *loại đối tượng* ("New
 terminal" = pane chạy hc); "target" không bao giờ hiện ra UI; mã `wR:p2` chỉ trong "Copy pane ID".
 
@@ -487,6 +487,166 @@ deploy → kiểm byte công khai → ghi learning-log. Không slice nào chạm
 - **C5** Agents = Agent Inbox pattern (thay view hiện tại, giữ dữ liệu/roster).
 - **C6** sàn chữ terminal 11 px + auto-zoom pane focus; ship font (≈ 60 KB woff2 Inter + JetBrains Mono subset) hay bỏ tên font khỏi token.
 - **C7** (nhỏ) bỏ "Interactive / Current" khỏi status 22 hay giữ với tooltip — đề nghị giữ, tooltip.
+
+---
+
+## 13. Vòng 4 — thiết kế lại toàn bộ (2026-12-03)
+
+- Yêu cầu: *"thiết kế lại toàn bộ herdview một cách hoàn chỉnh hơn, hiện quá chắp vá; tận dụng toàn bộ catalog; các component phải đồng bộ;
+  tính năng thực sự có ích, settings chuẩn; tree phải đủ Machines rồi mới đến Space… terminal frame là ổn, đừng động đến nó"*.
+- Nhánh làm việc `feat/hv-redesign` (tách từ `herdview` @ `2c3fa221`), chỉ merge về `herdview`.
+- **Ngoài phạm vi, cấm sửa**: terminal frame. Gồm `TerminalPane.tsx`, `terminal/*`, `lib/client/{attach,session}.ts`,
+  `styles/{terminal-frame,phone-compact}.css`, cùng chrome phone/input đã chốt 03/12: nhập trực tiếp, hàng phím kéo được, header phone một hàng,
+  cỡ chữ theo màn hình. Token toàn cục mà frame đọc thì không được đổi giá trị. Nếu một phase cần chạm frame thì dừng lại và hỏi.
+
+### 13.1 Hiện trạng đo lại (audit 03/12, ba hướng: shell/tree, settings/tính năng, catalog)
+
+| Vùng | Vấn đề [code] | Hệ quả |
+|---|---|---|
+| Tree | Gốc của tree là Space. Không có tầng Machine. Terminal hc có `machineId` nhưng không được nhóm. Host đã lưu và thiết bị chỉ nằm ở MachinesView. `WorkspaceTree.tsx` dài 1190 dòng | Không biết mình đang ở máy nào. Có hai nơi xem máy |
+| Shell | View là state React, không có route. Compact hiện tiêu đề "Catalog" cho Machines (`App.tsx:342`). ConnectionDialog mount ×2, NewTerminalDialog ×3, đổi tên tab ×2. TabStrip dùng `window.confirm`, tree lại dùng AlertDialog. Ba breakpoint khác nhau (560/768/1024). Khi offline chỉ còn skeleton | Back/refresh mất vị trí. Hành vi lệch nhau giữa các nơi |
+| Settings | "Highlight waiting panes" là control chết. Density chỉ ảnh hưởng chính trang Settings. Mục Key bar và Machines chỉ có nút đóng Settings. Reset chỉ xoá `s8`; Export báo sai. Tuỳ chọn terminal nằm ở 3 nơi. Không dùng kit/Confluence nào (button thô, select native) | Settings "có cho có" |
+| Tính năng | Wizard "Agent…" trong NewTerminalDialog tự unmount. Nút SessionRef luôn bị disabled. Agents mở hàng ra thì rỗng. Chime chỉ kêu khi đang mở view Agents. Thông báo chỉ báo kết nối, không có thông báo OS. Chat dock đọc như tài liệu giao thức. Còn nhiều chuỗi tiếng Anh viết cứng (menu app, ConnectionDialog, chat/*, Agents) | Tính năng có nhưng không giúp được việc |
+| Catalog | Confluence dùng 28/51 component. Chưa dùng: avatar, change-summary, color-picker, comment-thread, date-picker, decision-inbox, email-draft, filter-menu, message-actions, notification-stack, number-input, otp-input, pagination, profile-menu, progress-tracker, rating, reaction-bar, smart-recommendation, tag-input, time-picker, tips-panel, toggle-group, tool-call-card. Cả `blocks/`, `illustrations/`, `motion/` đều 0. Kit có StatusPill, Composer, DecisionCard, Peek, Spinner, useToast nhưng không dùng | Mỗi màn tự chế menu, dialog, empty, pill, row |
+| Token/CSS | Token dùng mà chưa định nghĩa: `--aui-fg`, `--aui-accent`, `--aui-surface-2`, `--aui-fill-2`, `--hv-usable-height`, `--hv-statcard-min`. Có px lệch thang trong s5/s7/s8. CSS chia theo đợt phát hành (s2–s8) thay vì theo component | Lệch màu và khoảng cách giữa các màn |
+
+### 13.2 Nguyên tắc
+
+1. **Một kit, một lần.** Mỗi loại bề mặt có một recipe trong `src/components/kit`, dựng trên Confluence. Màn hình chỉ import từ `kit`; chỉ kit
+   import `@confluence/*` (sẽ có lint rule chặn). Recipe bổ sung: `SettingsSection/SettingRow`, `Switch`, `ToggleGroup`, `NumberField`,
+   `TagField`, `ConfirmDialog`, `EmptyState` (có illustration), `FilterMenu`, `Notice` (notification-stack), `EntityRow` (avatar + status +
+   hành động).
+2. **Một ngữ pháp điều hướng: Machine → Space → Tab → Pane** (thay §5.1). Machine là tầng gốc ở mọi nơi: tree, picker, palette, breadcrumb.
+3. **Tính năng phải phục vụ một việc**: trả lời agent, chuyển máy/space, tạo terminal, đọc lại. Control nào không đổi hành vi thật thì bỏ.
+4. **Không chạm frame.** Shell mới bao quanh `#hv-terminal`; slot header phone (`#hv-landscape-pane-actions`) giữ nguyên hợp đồng.
+5. **i18n và a11y là cửa ngang**: không thêm chuỗi viết cứng; mọi control có nhãn; đích chạm ≥ 36 px trên phone.
+
+### 13.3 Kiến trúc thông tin
+
+```
+Header: brand · [Workbench | Agents | Machines] · "N đang chờ" · ⌘K · profile-menu (kết nối, theme, ngôn ngữ, Settings, About)
+Rail (Explorer):
+  ▾ ● gate-01 (đang kết nối)              ← Machine: host Herdr hiện tại
+      ▾ Space "api"   ▸ Tab 1 · Tab 2      ← Tab chỉ hiện khi Space có > 1 tab
+          ● pane main  ◌ pane logs
+  ▾ ● hc fleet · build-box                 ← Machine trong fleet hc (machine.list)
+      ● terminal pi-worker · ◌ shell
+  ▸ ○ laptop-home (đã lưu · 2 giờ trước)   ← host đã lưu: thu gọn, tóm tắt cache, nút "Kết nối"
+  ＋ Thêm máy
+```
+
+- **Nguồn dữ liệu**:
+  - Host Herdr đang kết nối, lấy từ `hello` + snapshot.
+  - Terminal hc nhóm theo `machineId`, kèm `MachineSummary`.
+  - Host đã lưu và thiết bị bridge, lấy từ `lib/client/machines.ts` (`hostRows`, `s6.cachedHosts`).
+  - Gộp thành một `MachineNode[]` trong `lib/client/explorer-model.ts`. Đây là hàm thuần, có unit test.
+- **Một kết nối tại một thời điểm**: bấm một máy khác sẽ mở xác nhận chuyển kết nối; tóm tắt cache giữ dạng *last-known* (hiện mờ, có giờ).
+- **Offline** hiện dữ liệu last-known kèm banner "Mất kết nối · thử lại", không chỉ có skeleton.
+- **Machines view** trở thành trang chi tiết máy: tình trạng, phiên, thiết bị, hành động. Nó không còn là bảng phẳng thứ hai. Bấm vào máy trên tree sẽ mở trang này.
+- **Route hash**: `#/w/<machine>/<space>/<tab>/<pane>`, `#/agents`, `#/machines/<id>`, `#/settings/<section>`. Back, refresh và link chia sẻ được đều giữ đúng vị trí.
+- **Breakpoint thống nhất** (một file `lib/client/breakpoints.ts`): phone ≤ 560 (giữ `PHONE_QUERY` của frame), compact < 768, wide ≥ 1024.
+
+### 13.4 Bản đồ catalog → chỗ dùng (mục tiêu: 51/51 có chủ, hoặc ghi rõ lý do bỏ)
+
+| Component Confluence | Dùng ở |
+|---|---|
+| tree-view, filter-menu, badge, avatar, context-menu | Explorer: Machine/Space/Tab/Pane; lọc "đang chờ / đang chạy / máy" |
+| decision-inbox, tool-call-card, message-actions, reaction-bar | Agents = hộp quyết định; kết quả lệnh và tool trong chat dock; hành động theo tin nhắn |
+| notification-stack | Toast/thông báo thống nhất (thay `useToast` lẻ); thông báo OS chỉ là bản sao |
+| profile-menu | Menu kết nối/tài khoản ở header (thay menu "Herdview" tự chế) |
+| tips-panel, progress-tracker | Setup guide và lần chạy đầu; mẹo theo ngữ cảnh |
+| empty-state + `illustrations/*` | Mọi trạng thái rỗng: không có máy (`integration-grid`), không có agent (`agent-team`), offline (`frost-cloud`), không tìm thấy (`ghosted-chat`), quá nhiều tab (`tab-overload`) |
+| toggle-group, segmented-control, switch, number-input, select, color-picker | Settings (density, theme, cỡ chữ UI, màu nhấn) |
+| tag-input | Settings → Quick replies; lọc Agents theo nhãn |
+| time-picker | Settings → Notifications → giờ yên lặng |
+| change-summary | Trang máy: "thay đổi từ lần kết nối trước" (space/pane mới, pane mất) |
+| smart-recommendation | Palette: gợi ý "trả lời pi-worker", "kết nối lại gate-01" |
+| comment-thread | Ghi chú theo pane/agent (lưu local) — phase sau, ưu tiên thấp |
+| pagination | Agents và lịch sử thông báo khi > 50 dòng |
+| `motion/number-ticker`, `shimmer-loader` | Bộ đếm "N đang chờ"; skeleton |
+| breadcrumb, kbd, hover-card, popover, tooltip, card, dialog, dropdown-menu, scroll-area, resizable, separator, skeleton, spinner, thinking-loader, code-block, checkbox, form-field, text-field, text-area, button, icon-button | Giữ nguyên vai trò, nhưng chỉ đi qua kit |
+| **Không dùng, có chủ đích** | date-picker, email-draft, otp-input, rating: không có việc nào trong herdview cần. `blocks/*` (logo-marquee, testimonial-wall) là component marketing. `motion/grid-background`, `text-reveal` là trang trí. Ghi vào kit/README |
+
+**Bổ sung sau khi Pro về lại (`f2f19d92`)** — phân loại 111 component Pro theo việc dùng được thật:
+
+| Nhóm | Số | Component | Dùng ở herdview |
+|---|---|---|---|
+| Có API props, khớp dữ liệu herdview | 13 | agent-inbox, decision-card, approval-card, away-summary, agent-recap, command-menu, combobox, integration-settings, integration-picker, comments-panel, agent-trail, agent-tree, data-table | Agents = `agent-inbox` (board/list, Approve/Reject/Open); câu hỏi pane = `decision-card`; "Trong lúc bạn vắng" khi kết nối lại = `away-summary`/`agent-recap`; palette = `command-menu`; chọn máy/space = `combobox`; cấu hình máy trong Settings = `integration-settings`; thêm máy = `integration-picker`; ghi chú pane = `comments-panel`; lịch sử pane = `agent-trail`; trang máy = `agent-tree` (Machine → Space → Pane có trạng thái) |
+| Có API, nhưng herdview không có dữ liệu | 52 | token/cost/trace/context/model-*: `context-window`, `cost-waterfall`, `trace-waterfall`, `agent-flame-graph`, `model-router`, `guardrail-funnel`, `judge-bracket`… | Chỉ dùng khi backend có số liệu tương ứng (token, chi phí, trace). Hiện herdview chỉ biết pane/agent/trạng thái, nên các mục này chưa có chỗ dùng; ghi trong kit/README |
+| Chỉ là demo cứng, không props (≤ 30 dòng, dữ liệu viết sẵn) | 46 | `running-now`, `toaster`, `setup-guide`, `stat-card`, `permission-request`, `model-picker`, `usage-meter`… | Không nhúng được nguyên trạng (luôn hiện dữ liệu mẫu). Dùng bản Free/kit cùng chức năng (`Toaster`, `Stepper`, `StatCard`) |
+
+### 13.5 Settings chuẩn (một trang, mục trái / nội dung phải; phone dùng sheet)
+
+| Mục | Nội dung | Lưu |
+|---|---|---|
+| Chung | Ngôn ngữ, theme (sáng/tối/hệ thống), màu nhấn, cỡ chữ UI, **density áp dụng toàn app** | `herdview.pref.*` |
+| Terminal | **Một chỗ duy nhất** cho cỡ chữ theo màn hình (đọc/ghi `read-options`, không đổi frame), line height, cuộn, con trỏ, hàng phím trên thiết bị cảm ứng | đã có (`s2.*`) |
+| Thông báo | Bật thông báo OS (xin quyền), âm báo toàn cục, loại sự kiện (agent chờ / lỗi / mất kết nối), giờ yên lặng | mới |
+| Máy & kết nối | Danh sách máy (host đã lưu + thiết bị gộp), máy mặc định, tự kết nối lại, xoá cache máy | gộp từ MachinesView |
+| Bàn phím | Danh sách phím tắt tìm được (`kbd`); sửa thứ tự hàng phím cảm ứng (chỉ dữ liệu, không đổi frame) | mới |
+| Trả lời nhanh | Mẫu trả lời (`tag-input`) dùng ở DecisionCard/composer | mới |
+| Dữ liệu | Xuất/Nhập JSON mọi `herdview.pref.*`, **Reset tất cả**, xoá cache (có ConfirmDialog) | sửa |
+| Giới thiệu | Phiên bản herdview/gate/backend, trạng thái kết nối, mở Diagnostics, link Catalog (dev) | mới |
+
+Gỡ: "Highlight waiting panes" (chết) và các nút stub chỉ đóng Settings.
+
+### 13.6 Tính năng sửa/sâu thêm
+
+- Wizard Agent trong NewTerminalDialog: sửa lỗi tự unmount, gộp ba luồng tạo (space / tab / terminal hc) thành **một dialog "Tạo"** có toggle-group.
+- Nút SessionRef bật đúng điều kiện. Chat dock dùng tool-call-card / message-actions; viết lại copy cho người dùng, không phải giao thức.
+- Agents: hàng mở ra có nội dung thật (câu hỏi, đáp án, "Mở pane", lịch sử ngắn); lọc bằng filter-menu.
+- Âm báo và thông báo OS chạy toàn cục, không phụ thuộc view đang mở; tôn trọng giờ yên lặng.
+- Palette: lệnh cho settings, theme, ngôn ngữ, chuyển máy; gợi ý bằng smart-recommendation; vẫn ≤ 20 dòng khi mở (C4).
+- Một host dialog: mỗi dialog (Connection, Tạo, Đổi tên, Confirm) mount **một lần** ở `DialogHost`, gọi qua hook.
+- Sửa tiêu đề compact; bỏ so sánh side-by-side cũ (`splitKey`) nếu được duyệt (Q3).
+
+### 13.7 Lộ trình
+
+| Phase | Nội dung | Cửa ra (verify) |
+|---|---|---|
+| **P0 Nền** | Định nghĩa token thiếu, thang rem; recipe kit mới (§13.2); lint chặn import `@confluence` ngoài kit; CSS theo component cho shell (giữ nguyên file frame) | typecheck sạch; unit pass; frame-diff = 0 |
+| **P1 Shell** | Route hash; `breakpoints.ts`; `DialogHost`; ConfirmDialog thay `window.confirm`; profile-menu ở header; notification-stack | Back/refresh giữ vị trí; mỗi dialog mount 1 lần |
+| **P2 Explorer** | `explorer-model.ts` (Machine→Space→Tab→Pane, test); tách WorkspaceTree thành `explorer/*` (< 400 dòng/file); trang chi tiết máy; offline last-known | Tree hiển thị đủ máy (host + fleet + đã lưu); chuyển máy có xác nhận |
+| **P3 Settings** | Dựng lại theo §13.5 bằng kit; density toàn app; xuất/nhập/reset tất cả | 0 control chết; mọi pref đi qua một store |
+| **P4 Tính năng** | §13.6 | Wizard tạo agent chạy hết; thông báo OS + giờ yên lặng |
+| **P5 Hoàn thiện** | i18n toàn app (vi/en), dọn CSS theo đợt, cập nhật suite Firefox (testid giữ nếu được), tài liệu kit/README, chụp 375/768/1440 sáng/tối | 0 chuỗi cứng mới; suite xanh; ảnh so sánh |
+
+Mỗi phase là một hoặc vài commit trên `feat/hv-redesign`. Mỗi phase build và test riêng, rồi kiểm trong trình duyệt ở 375, 768 và 1440 trước khi sang phase tiếp theo.
+
+### 13.8 Quyết định cần duyệt
+
+| # | Câu hỏi | Đề xuất |
+|---|---|---|
+| Q1 | Thư viện UI | **Đã chốt 03/12: không thêm deps; dùng thẳng toàn bộ Confluence (Free + Pro), không dựng lại.** Commit `f2f19d92` đã đưa 193 mục Pro trở lại nhánh (C1 đảo ngược). Có mã dùng được: 162 components (51 Free + 111 Pro), 2 blocks, 18 illustrations, 4 motion; 82 mục Pro (51 screens, 14 blocks, 13 illustrations, 4 motion) là file 0 byte ở cả upstream nên không dùng được — màn hình ghép từ components. Bảng §13.4 sẽ mở rộng sang các component Pro (agent-inbox, away-summary, running-now, decision-card, toaster, command-menu, setup-guide, data-table, model-picker…) |
+| Q2 | Catalog còn là view cấp cao hay chuyển vào Giới thiệu (dev)? | **Chuyển vào Giới thiệu**: người vận hành không cần |
+| Q3 | Gỡ so sánh side-by-side cũ (`splitKey`)? | **Gỡ**: TabLayout của Herdr đã thay thế |
+| Q4 | Giữ testid/selector cũ cho suite Firefox, hay viết lại suite? | **Giữ testid** nếu phần tử còn tồn tại; viết lại phần Explorer/Settings |
+
+### 13.9 Trạng thái 03/12 — UI dựng trước, core làm sau
+
+Chủ dự án chốt: phần nào chưa có thì dựng UI chi tiết trước, backend/core làm sau. Chỗ nào UI chưa có dữ liệu thật đều ghi `// UI-only (core later)` trong code.
+
+| Phase | Đã có UI | Chỉ UI (chờ core) |
+|---|---|---|
+| P1 Shell | Route hash `lib/client/route.ts` (`#/w`, `#/agents`, `#/machines[/<id>]`, `#/catalog`; `#pane=`/`#settings/` giữ nguyên ở back-layers); `breakpoints.ts`; HostMenu (kit 21) ở header; Notices trong hộp Thông báo; ConfirmDialog thay `window.confirm` ở TabStrip; sửa tiêu đề compact | DialogHost (gộp dialog mount nhiều lần) chưa làm |
+| P2 Explorer | `explorer-model.ts` (Machine → Space → Tab → Pane, test); `components/explorer/*` (MachineExplorer thay WorkspaceTree ở App, WorkspaceTree nhúng `embedded`); chuyển host đã lưu có xác nhận; trang chi tiết máy `machines/MachinePage.tsx` | Thử lại kết nối cloud tạm; cache last-known cho bridge cục bộ; Làm mới host đã lưu chưa nối; trạng thái thu/mở máy chưa lưu pref |
+| P3 Settings | 8 mục §13.5 trong `components/settings/*`, `settings-data.ts` (xuất/nhập/reset, `isQuietNow`), density toàn app, alias link cũ (`language→appearance`, `keybar→shortcuts`, `devices→machines`, `setup→about`) | `s9.notify.error` (chưa backend nào báo agent lỗi), `s9.terminal.touchKeys`, `s9.machines.default`, `s9.machines.autoReconnect` — mới lưu pref, chưa có nơi đọc |
+| P4 Agents | Board 3 làn (kit 20b), FilterMenu + tìm kiếm + Board/List (`s9.agents.filter`, `s9.agents.view`), panel chi tiết (side/Sheet) với DecisionCard trả lời thật qua `sendPromptOrText`, Empty có hình | Lịch sử đầy đủ (hiện chỉ đổi trạng thái thấy từ lúc mở trang); Approve/Reject chưa có đường thật nên ẩn |
+
+Đợt 2 (03/12):
+- Notifier toàn app: `lib/client/notifier.ts` (thuần, có test) + `components/useNotifier.ts` gắn ở App.
+  - Đọc `s9.notify.{os,waiting,disconnected,quiet*}` và `s4.sound`.
+  - Báo hai sự kiện có nguồn thật: pane chuyển sang `blocked` và mất kết nối.
+  - Snapshot đầu tiên chỉ ghi nhận, không báo; nguồn đang re-check thì không báo; pane đã mute (`s5.muted`) thì không báo; trong giờ yên lặng thì im.
+  - Âm báo không phát khi đang ở Agents, vì view này đã tự chime.
+  - Thông báo OS chỉ hiện khi tab bị ẩn; bấm vào sẽ mở đúng pane.
+- Palette có nhóm "Cài đặt" (chỉ hiện khi đã gõ), mỗi mục §13.5 một dòng; từ khoá có cả hai ngôn ngữ.
+- AgentBoard (kit 20) tự ẩn Approve/Reject khi không có handler (`data-answers="none"`, kit.css); bỏ `TimeBadge` cùng CSS thừa.
+
+Còn lại:
+- DialogHost.
+- Chữ cứng tiếng Anh trong Pro `agent-inbox` ("Needs you", "Nothing here", tên làn) chưa dịch được.
+- Suite Firefox đã sửa theo DOM mới nhưng chưa chạy: máy dev chưa có Firefox.
 
 ---
 

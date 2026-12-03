@@ -1,0 +1,122 @@
+/*
+ * Vòng 4: phần thân dưới mỗi hàng máy (trừ cây Herdr trực tiếp — phần đó là `WorkspaceTree`
+ * nhúng). Terminal của fleet, space last-known (mờ), tóm tắt host đã lưu, banner mất kết nối.
+ */
+import { CloudOff, PlugZap, RefreshCw } from "lucide-react";
+import { Empty, Row } from "@/components/kit";
+import { useT } from "@/lib/i18n";
+import type { MachineNode, PaneLeaf, SpaceNode } from "@/lib/client/explorer-model";
+import { lastSeenLine, paneRowState } from "./labels";
+
+/** Số terminal hiện trong rail trước khi gom thành "+N nữa" (trang chi tiết hiện đủ). */
+export const RAIL_TERMINAL_LIMIT = 12;
+
+export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false, label }: {
+  leaves: readonly PaneLeaf[];
+  canOpen: (key: string) => boolean;
+  onOpen: (key: string) => void;
+  selected: string | null;
+  dimmed?: boolean;
+  label?: string;
+}) {
+  const { t } = useT();
+  if (leaves.length === 0) return <p className="hv-x4-note">{t("explorer4.noTerminals")}</p>;
+  const shown = leaves.slice(0, RAIL_TERMINAL_LIMIT);
+  const rest = leaves.length - shown.length;
+  return (
+    <div className="hv-x4-terminals" data-dimmed={dimmed || undefined} role="group" aria-label={label}>
+      {shown.map((leaf) => {
+        const openable = !dimmed && canOpen(leaf.key);
+        return (
+          <Row
+            key={leaf.key}
+            className="hv-x4-leaf"
+            testId="x4-terminal"
+            state={paneRowState(leaf)}
+            label={leaf.label}
+            selected={selected === leaf.key}
+            aria-disabled={!openable || undefined}
+            onPick={openable ? () => onOpen(leaf.key) : undefined}
+          />
+        );
+      })}
+      {rest > 0 && <p className="hv-x4-note">{t("explorer4.moreTerminals", { n: rest })}</p>}
+    </div>
+  );
+}
+
+/** Space đã thấy lần cuối: chỉ đọc, vẽ mờ — không mở được pane nào từ bản này. */
+export function LastKnownSpaces({ spaces }: { spaces: readonly SpaceNode[] }) {
+  const { t } = useT();
+  if (spaces.length === 0) return null;
+  return (
+    <ul className="hv-x4-spaces" data-dimmed="true" aria-label={t("explorer4.lastKnownAria")}>
+      {spaces.map((space) => (
+        <li key={space.id} className="hv-x4-space">
+          <span className="hv-x4-space__name">{space.label}</span>
+          <span className="hv-x4-space__count">{space.panes.length}</span>
+          {space.panes.length > 0 && (
+            <ul className="hv-x4-space__panes">
+              {(space.tabs.length > 0 ? space.tabs.flatMap((tab) => tab.panes.map((pane) => ({ pane, tab: tab.label }))) : space.panes.map((pane) => ({ pane, tab: null })))
+                .slice(0, RAIL_TERMINAL_LIMIT)
+                .map(({ pane, tab }) => (
+                  <li key={pane.key} className="hv-x4-space__pane">{tab ? `${tab} › ${pane.label}` : pane.label}</li>
+                ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Banner "Mất kết nối · Thử lại" trên dữ liệu last-known của host đang là subject. */
+export function OfflineBanner({ onRetry, connecting }: { onRetry?: () => void; connecting: boolean }) {
+  const { t } = useT();
+  return (
+    <div className="hv-x4-banner" role="status" data-testid="x4-offline-banner">
+      <CloudOff className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="hv-x4-banner__text">
+        <strong>{connecting ? t("explorer4.state.connecting") : t("explorer4.disconnected")}</strong>
+        {" · "}
+        {t("explorer4.disconnectedBody")}
+      </span>
+      {onRetry && !connecting && (
+        <button type="button" className="hv-x4-link" onClick={onRetry}>
+          <RefreshCw className="size-3" aria-hidden="true" /> {t("explorer4.retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Host đã lưu: dòng "thấy lần cuối", tóm tắt mờ và nút Kết nối (mở xác nhận). */
+export function SavedSummary({ node, onConnect }: { node: MachineNode; onConnect: () => void }) {
+  const { t } = useT();
+  return (
+    <div className="hv-x4-saved" data-testid="x4-saved-summary">
+      <p className="hv-x4-note">
+        {lastSeenLine(node, t)}
+        {node.lastSeenAt !== null && ` · ${t("explorer4.summary", { spaces: node.summary.spaces, panes: node.summary.panes })}`}
+      </p>
+      <LastKnownSpaces spaces={node.spaces} />
+      <button type="button" className="hv-x4-button" onClick={onConnect} data-testid="x4-connect">
+        <PlugZap className="size-3.5" aria-hidden="true" /> {t("explorer4.connect")}
+      </button>
+    </div>
+  );
+}
+
+/** Host mất kết nối mà trình duyệt chưa giữ gì: minh hoạ "offline" thay cho skeleton trống. */
+export function OfflineEmpty({ onRetry }: { onRetry?: () => void }) {
+  const { t } = useT();
+  return (
+    <Empty
+      art="offline"
+      message={t("explorer4.offlineTitle")}
+      text={t("explorer4.offlineBody")}
+      testId="x4-offline-empty"
+      action={onRetry && <button type="button" className="hv-x4-button" onClick={onRetry}>{t("explorer4.retry")}</button>}
+    />
+  );
+}

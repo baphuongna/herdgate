@@ -157,6 +157,11 @@ function RowMenu({ label, buildItems }: { label: string; buildItems: (opener: HT
 
 const PinIcon = Pin;
 
+/** Embedded under a Machine row, the rail's own scroll area scrolls; standalone, the tree does. */
+function ScrollBody({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  return embedded ? <>{children}</> : <ScrollArea className="min-h-0 flex-1">{children}</ScrollArea>;
+}
+
 /** How many panes under a tab carry a device mute (C15); 0 draws nothing. */
 function mutedPanes(kids: readonly CatalogTreeNode[], muted: readonly string[]): number {
   const marks = new Set(muted);
@@ -195,7 +200,11 @@ function collectBranchIds(nodes: readonly CatalogTreeNode[]): string[] {
   return out;
 }
 
-export function WorkspaceTree({ onPicked, compact = false, visible = true, waitingKeys }: { onPicked?: () => void; compact?: boolean; visible?: boolean; waitingKeys: ReadonlySet<string> }) {
+/**
+ * `embedded` (round 4, §13.3): the tree sits under its Machine row in `explorer/MachineExplorer` —
+ * the outer rail scrolls, and herdr-core's terminals are drawn under their own machines there.
+ */
+export function WorkspaceTree({ onPicked, compact = false, visible = true, waitingKeys, embedded = false }: { onPicked?: () => void; compact?: boolean; visible?: boolean; waitingKeys: ReadonlySet<string>; embedded?: boolean }) {
   const { t } = useT();
   const state = useSession();
   const { tree, hcDocTree, selected, splitKey, status, terminals, metaByKey, inventory, restoreErrors } = state;
@@ -679,7 +688,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     };
 
     // C11 order (device-local), D02 pins first, D16 background workspaces split into their own branch.
-    const ordered = orderWithPins(decorate(tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
+    const ordered = orderWithPins(decorate(embedded ? tree.filter((node) => node.id !== "hc") : tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
     const orderedById = new Map<string, CatalogTreeNode>(ordered.map((node) => [node.id, node]));
     const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
       .map((id) => orderedById.get(id))
@@ -687,7 +696,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
     const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
     return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
-  }, [tree, hcDocTree, mode, query, filter, state.tabs, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, t]);
+  }, [tree, hcDocTree, mode, query, filter, state.tabs, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, embedded, t]);
 
   const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
   const expanded = useMemo(
@@ -817,7 +826,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   ];
 
   return (
-    <section ref={surface} data-compact={compact || undefined} className="hv-explorer-surface flex h-full min-h-0 flex-1 flex-col bg-(--hv-rail)" aria-label={t("explorer.spacesAria")}>
+    <section ref={surface} data-compact={compact || undefined} data-embedded={embedded || undefined} className={embedded ? "hv-explorer-surface flex flex-col" : "hv-explorer-surface flex h-full min-h-0 flex-1 flex-col bg-(--hv-rail)"} aria-label={t("explorer.spacesAria")}>
       <header className="hv-x-bar">
         {mode === "sessions" && searchOpen ? (
           <TextField
@@ -878,7 +887,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         </p>
       )}
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollBody embedded={embedded}>
         <div className="p-1.5">
           {status !== "online" ? (
             <div className="space-y-2 p-2">
@@ -920,7 +929,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             </ContextMenu>
           )}
         </div>
-      </ScrollArea>
+      </ScrollBody>
 
       {peekTerminal && peek && (
         <PeekPopover

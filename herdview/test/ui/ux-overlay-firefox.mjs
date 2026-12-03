@@ -326,8 +326,9 @@ try {
   assert.equal(modal.paneBehind, true, "the pane under it is still mounted");
   assert.ok(modal.bodyScroll <= modal.viewport.h + 1, "the app behind it does not become a scrollable page");
 
-  // FIX-U2 (A): the dialog's header is the only header — one Close, no Back at the index, and no
-  // second title or × from the page's own rail. FIX-U2 (B): every surface of the modal is opaque.
+  // FIX-U2 (A): the dialog's header is the only header — one Close, no Back on a wide frame (v4 shows
+  // the nav and the first section side by side; there is no index), and no second title or × from
+  // the nav. FIX-U2 (B): every surface of the modal is opaque.
   const headerChrome = (browserPage) => browserPage.eval(() => {
     const layer = document.querySelector('[data-testid="s8-settings-layer"]');
     return {
@@ -343,50 +344,57 @@ try {
       const c = el ? getComputedStyle(el).backgroundColor : "transparent";
       return c === "transparent" ? 0 : /rgba\(/.test(c) ? Number(/,\s*([\d.]+)\)$/.exec(c)?.[1] ?? 1) : 1;
     };
-    return {
+    // Settings v4's nav and content columns paint no fill of their own: they sit on the dialog's
+    // opaque body. What a person sees through them is the first filled surface inside the layer, so
+    // that is what is measured (a translucent fill on the way is reported as its own alpha).
+    const seen = (el) => {
+      if (!el) return null;
+      for (let node = el; node && node !== layer.parentElement; node = node.parentElement) {
+        const a = alpha(node);
+        if (a > 0) return a;
+      }
+      return 0;
+    };
+    const present = {
       panel: alpha(layer.querySelector(".ui-dlgc__panel")),
       body: alpha(layer.querySelector(".ui-dlgc__body")),
-      rail: alpha(layer.querySelector(".hv-s8-rail")),
-      main: alpha(layer.querySelector(".hv-s8-main")),
+      nav: seen(layer.querySelector(".hv-set4-nav")),
+      main: seen(layer.querySelector(".hv-set4-main")),
     };
+    // A narrow frame shows the list or a section, never both: only what is on screen is reported.
+    return Object.fromEntries(Object.entries(present).filter(([, value]) => value !== null));
   });
   const indexChrome = await headerChrome(page);
-  assert.equal(indexChrome.close, 1, "exactly one close button at the index: the dialog's ×");
-  assert.equal(indexChrome.inContent, 0, "the rail's own × is gone inside the dialog");
-  assert.equal(indexChrome.back, 0, "no Back at the index: Esc, the × and the backdrop close it");
-  assert.deepEqual(indexChrome.titles, ["Settings", "All settings"], "the dialog's title and the index heading are the only two");
-  assert.deepEqual(await surfaceAlpha(page), { panel: 1, body: 1, rail: 1, main: 1 },
-    "panel, body, rail and content are all opaque on a wide frame");
+  assert.equal(indexChrome.close, 1, "exactly one close button on open: the dialog's ×");
+  assert.equal(indexChrome.inContent, 0, "the nav's own × is gone inside the dialog");
+  assert.equal(indexChrome.back, 0, "no Back on a wide frame: Esc, the × and the backdrop close it");
+  assert.deepEqual(indexChrome.titles, ["Settings", "General"], "the dialog's title and the first section's heading are the only two");
+  assert.deepEqual(await surfaceAlpha(page), { panel: 1, body: 1, nav: 1, main: 1 },
+    "panel, body, nav and content are all opaque on a wide frame");
 
-  // The section list is a column of rows on a wide frame and a dropdown on a compact one.
+  // The section list is one nav of rows on every frame (v4 dropped the compact dropdown).
   const pickSection = (id) => page.eval((section) => {
-    const row = document.querySelector(`.hv-s8-rail [data-section="${section}"]`);
-    if (row) {
-      row.click();
-      return "row";
-    }
-    const select = document.querySelector('[data-testid="s8-settings-sections"]');
-    if (!select) throw new Error(`no section ${section}`);
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, section);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    return "dropdown";
+    const row = document.querySelector(`.hv-set4-nav [data-section="${section}"]`);
+    if (!row) throw new Error(`no section ${section}`);
+    row.click();
+    return "row";
   }, id);
-  assert.equal(await pickSection("appearance"), compact ? "dropdown" : "row", "the section list fits the frame");
+  assert.equal(await pickSection("appearance"), "row", "the section list is a list of rows");
   await page.until(() => location.hash === "#settings/appearance", "a section stays linkable");
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "the content pane shows the section");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "General", "the content pane shows the section");
   const columns = await page.eval(() => {
     const root = document.querySelector('[data-testid="s8-settings"]');
     return {
       grid: getComputedStyle(root).gridTemplateColumns.split(" ").length,
-      rail: !!root.querySelector(".hv-s8-rail"),
-      main: !!root.querySelector(".hv-s8-main"),
+      nav: !!root.querySelector(".hv-set4-nav"),
+      main: !!root.querySelector(".hv-set4-main"),
     };
   });
-  assert.equal(columns.grid, compact ? 1 : 2, compact ? "one column on a compact frame" : "a rail and a content column on desktop");
-  assert.equal(columns.rail, true, "…the rail exists");
+  assert.equal(columns.grid, compact ? 1 : 2, compact ? "one column on a compact frame" : "a nav and a content column on desktop");
+  assert.equal(columns.nav, !compact, compact ? "…a narrow section hides the nav" : "…the nav exists");
   assert.equal(columns.main, true, "…and the content column");
   const sectionChrome = await headerChrome(page);
-  assert.equal(sectionChrome.back, 1, "inside a section there is exactly one Back");
+  assert.equal(sectionChrome.back, compact ? 1 : 0, compact ? "inside a narrow section there is exactly one Back" : "a wide section needs no Back: the nav stays beside it");
   assert.equal(sectionChrome.close, 1, "…and still exactly one close button");
   assert.equal(sectionChrome.inContent, 0, "…and still no second ×");
 
@@ -436,24 +444,24 @@ try {
 
   /* ---------- FIX-U2 (A+B) on the compact frame: one header, one close, opaque surfaces ---------- */
 
-  await phone.click('[data-testid="s8-settings-open"]');
+  // The header gear is hidden on a compact phone (phone-compact.css); Settings opens from the host menu.
+  await phone.click('[data-testid="hv-host-menu"] .hv-host-menu__trigger');
+  await phone.until(() => [...document.querySelectorAll("button.ui-pmc__item")].some((el) => el.innerText.trim() === "Settings"), "the host menu lists Settings", 4000);
+  await phone.eval(() => [...document.querySelectorAll("button.ui-pmc__item")].find((el) => el.innerText.trim() === "Settings")?.click());
   await phone.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "phone settings opens (the lazy content mounts)");
   const phoneIndex = await headerChrome(phone);
-  assert.equal(phoneIndex.close, 1, "390×740: exactly one close button at the index");
-  assert.equal(phoneIndex.inContent, 0, "…no second × from the rail");
-  assert.equal(phoneIndex.back, 0, "…and no Back at the index");
-  assert.deepEqual(await surfaceAlpha(phone), { panel: 1, body: 1, rail: 1, main: 1 },
-    "the sheet's panel, body, rail and content are opaque on a compact frame");
-  // A section on the compact dropdown still gets its one in-page Back.
-  await phone.eval(() => {
-    const select = document.querySelector('[data-testid="s8-settings-sections"]');
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "appearance");
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await phone.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "the phone enters a section");
+  assert.equal(phoneIndex.close, 1, "390×740: exactly one close button on the section list");
+  assert.equal(phoneIndex.inContent, 0, "…no second × from the nav");
+  assert.equal(phoneIndex.back, 0, "…and no Back on the list");
+  assert.deepEqual(await surfaceAlpha(phone), { panel: 1, body: 1, nav: 1 },
+    "the sheet's panel, body and section list are opaque on a compact frame");
+  // A section picked from the list gets its one in-page Back, and is opaque as well.
+  await phone.eval(() => document.querySelector('.hv-set4-nav [data-section="appearance"]')?.click());
+  await phone.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "General", "the phone enters a section");
   const phoneSection = await headerChrome(phone);
   assert.equal(phoneSection.back, 1, "390×740: one Back inside a section");
   assert.equal(phoneSection.close, 1, "…still exactly one close button");
+  assert.deepEqual(await surfaceAlpha(phone), { panel: 1, body: 1, main: 1 }, "…and the section is opaque too");
   await phone.eval(() => document.querySelector('[data-testid="s8-settings"]').closest("dialog").dispatchEvent(new Event("cancel", { cancelable: true })));
   await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "Escape closes the phone modal too");
   await phone.until(() => !!document.querySelector(".xterm-rows"), "the pane under it is still mounted");
@@ -461,7 +469,7 @@ try {
   await checkPaletteHandoff(phone, true);
   assert.deepEqual(page.err(), []);
   assert.deepEqual(phone.err(), []);
-  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar 22 ± 1 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone); FIX-U2 — the modal has one header, one × and Back only in a section, its surfaces are opaque at both frames, and the peek wrapper is transparent, card-sized and shadow-free (a hugging shadow on the card)`);
+  console.log(`Firefox ${browser.ver}: FIX-U1 — peek is an overlay (sidebar box unchanged, mouse-only, 400 ms, one read), status bar 22 ± 1 px + fold to 20 px with a stored pref (folded by default on compact), Settings is a dialog (Esc/backdrop/Back, ≤ 900×80vh, one column on a phone); FIX-U2 — the modal has one header, one × and Back only in a narrow section, its surfaces are opaque at both frames, and the peek wrapper is transparent, card-sized and shadow-free (a hugging shadow on the card)`);
 } finally {
   await browser?.close();
   bridge.close();

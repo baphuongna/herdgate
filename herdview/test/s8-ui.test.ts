@@ -53,10 +53,10 @@ test("an empty query lists every section once", () => {
 test("search matches section names, ids and the other language's words", () => {
   assert.deepEqual(matchSections("theme"), ["appearance"]);
   assert.deepEqual(matchSections("giao diện"), ["appearance"], "a Vietnamese word finds it in English too");
-  assert.deepEqual(matchSections("thiết bị"), ["devices"]);
+  assert.deepEqual(matchSections("thiết bị"), ["machines"]);
   assert.deepEqual(matchSections("font"), ["terminal"]);
-  assert.deepEqual(matchSections("DEVICE"), ["devices"], "case is ignored");
-  assert.ok(matchSections("language").includes("language"));
+  assert.deepEqual(matchSections("DEVICE"), ["machines"], "case is ignored");
+  assert.ok(matchSections("language").includes("appearance"));
   // Several matches stay in section order.
   const both = matchSections("s");
   assert.ok(both.length > 1);
@@ -69,8 +69,8 @@ test("search matches section names, ids and the other language's words", () => {
 test("every section has a label, a description and at least one searchable word", () => {
   assert.deepEqual(SECTION_META.map((section) => section.id), [...SETTINGS_SECTIONS]);
   for (const section of SECTION_META) {
-    assert.ok(section.label.startsWith("section."), `${section.id} owns a message key`);
-    assert.ok(section.desc.startsWith("section.") && section.desc.endsWith(".desc"));
+    assert.ok(/^(?:set4\.)?section\./.test(section.label), `${section.id} owns a message key`);
+    assert.ok(/^(?:set4\.)?section\./.test(section.desc) && section.desc.endsWith(".desc"));
     assert.ok(section.keywords.length >= 3, `${section.id} is findable by more than its id`);
     assert.equal(new Set(section.keywords).size, section.keywords.length, `${section.id} has no duplicate keyword`);
   }

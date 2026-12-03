@@ -513,3 +513,138 @@
   font-size: var(--hv-text-sm);
   color: var(--aui-primary);
 }
+
+/* ---- recipe 13: Settings (§13.5) — section = title + rows; row = text left, control right,
+ * stacked on phone. Rows share one hairline rhythm so every settings page reads the same. */
+.hv-settings-section {
+  display: grid;
+  gap: var(--hv-space-xs);
+}
+.hv-settings-section + .hv-settings-section {
+  margin-block-start: var(--hv-space-lg);
+}
+.hv-settings-section__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--hv-space-sm);
+}
+.hv-settings-section__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--aui-ink);
+}
+.hv-settings-section__text {
+  margin: var(--hv-space-3xs) 0 0;
+  font-size: 0.8125rem;
+  color: var(--aui-muted);
+}
+.hv-settings-section__rows {
+  display: grid;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+}
+.hv-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-md);
+  min-height: var(--hv-kit-touch);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+}
+.hv-setting-row + .hv-setting-row {
+  border-top: 1px solid var(--aui-border);
+}
+.hv-setting-row__text {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+}
+.hv-setting-row__label {
+  font-size: 0.8125rem;
+  color: var(--aui-ink);
+}
+.hv-setting-row__hint {
+  font-size: 0.75rem;
+  color: var(--aui-muted);
+}
+.hv-setting-row__control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+@media (max-width: 560px) {
+  .hv-setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--hv-space-xs);
+  }
+  .hv-setting-row__control {
+    justify-content: flex-start;
+  }
+}
+
+/* ---- recipes 14–16: choice, number and tag controls keep the row height */
+.hv-toggle-group,
+.hv-number-field,
+.hv-tag-field,
+.hv-filter-menu {
+  display: inline-flex;
+  min-width: 0;
+}
+.hv-tag-field {
+  display: block;
+  width: 100%;
+}
+
+/* ---- recipe 12: illustrated empty state — the picture stays small next to the sentence */
+.hv-empty__art {
+  display: grid;
+  place-items: center;
+  width: min(14rem, 60vw);
+  aspect-ratio: 4 / 3;
+  margin-inline: auto;
+  overflow: hidden;
+}
+.hv-empty__art > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ---- recipe 19: Notices sit above content, never over the terminal */
+.hv-notices {
+  position: relative;
+  max-width: 24rem;
+}
+
+/* ---- recipe 20: AgentBoard fills its view and scrolls inside it */
+.hv-agent-board {
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Kit recipe 21 — HostMenu: the header's connection card trigger (§13.3). */
+.hv-host-menu { display: inline-flex; }
+.hv-host-menu__trigger {
+  display: inline-flex; align-items: center; gap: var(--hv-space-xs);
+  min-height: 2rem; max-width: 12rem; padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border); border-radius: 999px;
+  background: transparent; color: var(--aui-ink); font-size: 0.8125rem; cursor: pointer;
+}
+.hv-host-menu__trigger:hover { background: var(--aui-subtle); }
+.hv-host-menu__trigger:focus-visible { outline: 2px solid var(--aui-primary); outline-offset: 2px; }
+.hv-host-menu__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-host-menu__dot { width: 0.5rem; height: 0.5rem; flex: none; border-radius: 999px; background: var(--aui-muted); }
+.hv-host-menu__dot[data-tone="online"] { background: var(--aui-success, #2f9e6a); }
+.hv-host-menu__dot[data-tone="connecting"] { background: var(--aui-warning, #d39a2c); }
+.hv-host-menu__avatar {
+  display: inline-flex; width: 100%; height: 100%; align-items: center; justify-content: center;
+  border-radius: inherit; background: var(--aui-subtle); color: var(--aui-ink); font-weight: 600;
+}
+.hv-host-menu__avatar[data-tone="online"] { box-shadow: inset 0 0 0 2px var(--aui-success, #2f9e6a); }
+
+/* Recipe 20: no handler, no Approve/Reject (the vendor would fake the answer locally). */
+.hv-agent-board[data-answers="none"] .ui-aic__card[data-status="waiting"] .ui-aic__actions { display: none; }

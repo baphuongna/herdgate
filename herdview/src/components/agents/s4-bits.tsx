@@ -1,15 +1,5 @@
 import { X } from "lucide-react";
 import { ALERT_WORDS, type Alert } from "@/lib/client/alerts";
-import { formatSince } from "@/lib/client/agent-clock";
-
-/** "2m": how long a reported row has held its state. No stamp prints a dash, never a guess. */
-export function TimeBadge({ since, label }: { since: number | null; label: string }) {
-  return (
-    <span className="hv-s4-badge hv-s4-time" title={`${label} for ${since === null ? "an unknown time" : formatSince(since)}`}>
-      {since === null ? "—" : formatSince(since)}
-    </span>
-  );
-}
 
 /**
  * One chip per alert (S3b): what changed, and which pane — nothing else. The kinds a device wants

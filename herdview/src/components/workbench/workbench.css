@@ -100,7 +100,7 @@ html, body { overflow-x: clip; }
 }
 
 .hv-header-pill:hover {
-  background: var(--aui-surface-2, var(--aui-subtle));
+  background: var(--aui-subtle);
 }
 
 .hv-header-pill__dot {

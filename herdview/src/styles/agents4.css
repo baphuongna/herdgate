@@ -1,0 +1,240 @@
+/*
+ * Agents board (blueprint §13.6): toolbar (filter menu · search · board/list · options), the kit
+ * AgentBoard, and the detail panel (side panel ≥ 768 px, kit Sheet below). Only `.hv-a4-*` and
+ * the board wrapper are styled here; sizes and colours come from the --aui- and --hv- tokens.
+ */
+
+.hv-a4-inner {
+  max-width: 80rem;
+}
+
+/* ---------- toolbar ---------- */
+
+.hv-a4-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+
+.hv-a4-search {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 22rem;
+}
+
+.hv-a4-count {
+  color: var(--aui-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hv-a4-count:empty { display: none; }
+
+.hv-a4-view { margin-inline-start: auto; }
+
+@media (width < 768px) {
+  .hv-a4-search { flex-basis: 100%; max-width: none; order: 3; }
+  .hv-a4-view { display: none; }
+}
+
+/* ---------- body: board + side panel ---------- */
+
+.hv-a4-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hv-space-sm);
+  align-items: start;
+}
+
+@media (width >= 768px) {
+  .hv-a4-body[data-has-detail] { grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); }
+}
+
+.hv-a4-main { min-width: 0; }
+
+/* The picked card reads as picked, not only by its neighbours fading. */
+.hv-agent-board-select .ui-aic__card:not([data-faded]) { transition: box-shadow 160ms ease; }
+
+/* ---------- detail panel ---------- */
+
+.hv-a4-panel {
+  position: sticky;
+  top: var(--hv-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-sm);
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  padding: var(--hv-space-md);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-lg, var(--aui-radius));
+  background: var(--aui-surface);
+  box-shadow: var(--aui-shadow-card);
+}
+
+.hv-a4-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-xs);
+}
+
+.hv-a4-panel__title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--aui-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hv-a4-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+
+.hv-a4-icon:hover { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-a4-icon:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+
+.hv-a4-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-md);
+  min-width: 0;
+}
+
+.hv-a4-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+
+.hv-a4-section { display: grid; gap: var(--hv-space-2xs); }
+
+.hv-a4-label {
+  margin: 0;
+  color: var(--aui-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hv-a4-message {
+  margin: 0;
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.hv-a4-muted,
+.hv-a4-note {
+  margin: 0;
+  color: var(--aui-muted);
+  font-size: 0.75rem;
+}
+
+.hv-a4-later { font-style: italic; }
+
+.hv-a4-answer { display: grid; gap: var(--hv-space-2xs); }
+.hv-a4-answer[aria-busy="true"] .hv-decision__opts { opacity: 0.6; pointer-events: none; }
+
+.hv-a4-delivery {
+  min-height: 1rem;
+  margin: 0;
+  color: var(--aui-success);
+  font-size: 0.75rem;
+}
+
+.hv-a4-delivery:empty { min-height: 0; }
+
+.hv-a4-where {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--hv-space-3xs) var(--hv-space-sm);
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.hv-a4-where dt { color: var(--aui-muted); }
+.hv-a4-where dd { margin: 0; overflow: hidden; color: var(--aui-ink); text-overflow: ellipsis; white-space: nowrap; }
+
+.hv-a4-history {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  padding: 0 0 0 var(--hv-space-sm);
+  border-inline-start: 1px solid var(--aui-border);
+  list-style: none;
+  font-size: 0.75rem;
+}
+
+.hv-a4-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--hv-space-sm);
+  color: var(--aui-ink);
+}
+
+.hv-a4-history li:last-child { font-weight: 500; }
+.hv-a4-history time { flex: none; color: var(--aui-muted); font-variant-numeric: tabular-nums; }
+
+.hv-a4-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-xs);
+}
+
+/* ---------- buttons (detail actions, empty-state actions) ---------- */
+
+.hv-a4-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-height: 1.75rem;
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.hv-a4-btn:hover:not(:disabled) { background: var(--aui-subtle); border-color: var(--aui-border-strong); }
+.hv-a4-btn:active:not(:disabled) { transform: translateY(1px); }
+.hv-a4-btn:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.hv-a4-btn:disabled { opacity: 0.5; cursor: default; }
+
+.hv-a4-btn--primary {
+  border-color: transparent;
+  background: var(--aui-primary);
+  color: var(--aui-on-primary);
+}
+
+.hv-a4-btn--primary:hover:not(:disabled) { background: var(--aui-primary); border-color: transparent; filter: brightness(1.08); }
+
+@media (pointer: coarse) {
+  .hv-a4-btn { min-height: 2.75rem; padding: 0 var(--hv-space-md); }
+  .hv-a4-icon { width: 2.75rem; height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-a4-btn { transition: none; }
+  .hv-a4-btn:active:not(:disabled) { transform: none; }
+}

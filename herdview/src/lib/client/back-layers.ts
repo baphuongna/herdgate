@@ -40,6 +40,9 @@ export const DENSITIES: readonly Density[] = ["compact", "cozy"];
 export const UI_SCALE_MIN = 90;
 export const UI_SCALE_MAX = 120;
 /** Explorer sidebar width in percent of the workbench, matching App's panel bounds. */
+/** Desktop row height under the compact density (the cozy default lives in styles.css, 26 px). */
+export const COMPACT_ROW_PX = 22;
+
 export const EXPLORER_DEFAULT = 24;
 export const EXPLORER_MIN = 19;
 export const EXPLORER_MAX = 42;
@@ -190,6 +193,11 @@ export function applyChrome(chrome: Chrome, systemPrefersDark: boolean, root?: C
     el.style.setProperty("--hv-ui-scale", String(chrome.uiScale / 100));
     el.style.fontSize = `${(16 * chrome.uiScale) / 100}px`;
     applyPalette(el, chrome.palette);
+    // Round 4 (§13.5): density is app-wide — every row that reads `--hv-row` (explorer, kit rows,
+    // settings) tightens with it. Set after the palette, whose token reset clears `--hv-*` names.
+    // Touch rows (`--hv-row-touch`) never shrink: the 36 px target floor stays.
+    if (chrome.density === "compact") el.style.setProperty("--hv-row", `${COMPACT_ROW_PX}px`);
+    else el.style.removeProperty("--hv-row");
   }
   return resolved;
 }
@@ -313,12 +321,22 @@ export function useBackLayer(open: boolean, onClose: () => void): void {
 
 /* ---------- Deep links (D12) ---------- */
 
-export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "keybar", "shortcuts", "machines", "devices", "language", "setup", "data", "about"] as const;
+/*
+ * Settings round 4 (blueprint §13.5): eight sections. The ids keep the S8 spellings where a section
+ * survived ("appearance" is now *General*, "alerts" is *Notifications*, "shortcuts" is *Keyboard*),
+ * so old deep links and tests keep working; the sections that were folded into another one are
+ * accepted as aliases by `parseDeepLink`.
+ */
+export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "machines", "shortcuts", "replies", "data", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** Pre-round-4 section ids, and where their contents live now. */
+export const LEGACY_SECTIONS = { language: "appearance", keybar: "shortcuts", devices: "machines", setup: "about" } as const satisfies Record<string, SettingsSection>;
+export type LegacySettingsSection = keyof typeof LEGACY_SECTIONS;
 
 /**
  * One Settings page: its id, the i18n keys for its label and one-line description, and the words a
- * search can find it by. The keywords carry both languages, so "giao diện" finds Appearance and
+ * search can find it by. The keywords carry both languages, so "giao diện" finds General and
  * "font" finds Terminal no matter which language the page is rendering in.
  */
 export interface SectionMeta {
@@ -329,17 +347,14 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: readonly SectionMeta[] = [
-  { id: "appearance", label: "section.appearance", desc: "section.appearance.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "giao diện", "sáng", "tối", "mật độ", "bảng màu"] },
-  { id: "terminal", label: "section.terminal", desc: "section.terminal.desc", keywords: ["font", "size", "line height", "chữ", "phông", "dòng"] },
-  { id: "alerts", label: "section.alerts", desc: "section.alerts.desc", keywords: ["alert", "notify", "sound", "waiting", "cảnh báo", "âm thanh"] },
-  { id: "keybar", label: "section.keybar", desc: "section.keybar.desc", keywords: ["keys", "quick keys", "phím", "thanh phím"] },
-  { id: "shortcuts", label: "section.shortcuts", desc: "section.shortcuts.desc", keywords: ["shortcuts", "keys", "bindings", "hotkey", "phím tắt", "tổ hợp"] },
-  { id: "machines", label: "section.machines", desc: "section.machines.desc", keywords: ["host", "pc", "connect", "gate", "máy", "kết nối"] },
-  { id: "devices", label: "section.devices", desc: "section.devices.desc", keywords: ["paired", "device", "forget", "credential", "thiết bị", "ghép"] },
-  { id: "language", label: "section.language", desc: "section.language.desc", keywords: ["language", "english", "vietnamese", "ngôn ngữ", "tiếng việt"] },
-  { id: "setup", label: "section.setup", desc: "section.setup.desc", keywords: ["setup", "guide", "first run", "hướng dẫn", "thiết lập"] },
-  { id: "data", label: "section.data", desc: "section.data.desc", keywords: ["export", "import", "reset", "sync", "xuất", "nhập", "đặt lại"] },
-  { id: "about", label: "section.about", desc: "section.about.desc", keywords: ["about", "version", "build", "deep link", "giới thiệu", "phiên bản"] },
+  { id: "appearance", label: "set4.section.general", desc: "set4.section.general.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "accent", "language", "english", "vietnamese", "chung", "giao diện", "sáng", "tối", "mật độ", "bảng màu", "ngôn ngữ", "tiếng việt"] },
+  { id: "terminal", label: "section.terminal", desc: "set4.section.terminal.desc", keywords: ["font", "size", "line height", "scrollback", "cursor", "chữ", "phông", "dòng", "con trỏ", "cuộn"] },
+  { id: "alerts", label: "set4.section.notify", desc: "set4.section.notify.desc", keywords: ["alert", "notify", "notification", "sound", "chime", "quiet", "thông báo", "âm báo", "giờ yên lặng", "cảnh báo"] },
+  { id: "machines", label: "set4.section.machines", desc: "set4.section.machines.desc", keywords: ["host", "pc", "connect", "gate", "device", "paired", "reconnect", "máy", "kết nối", "thiết bị", "ghép"] },
+  { id: "shortcuts", label: "set4.section.keyboard", desc: "set4.section.keyboard.desc", keywords: ["shortcuts", "keys", "bindings", "hotkey", "key bar", "touch", "phím tắt", "bàn phím", "thanh phím", "tổ hợp"] },
+  { id: "replies", label: "set4.section.replies", desc: "set4.section.replies.desc", keywords: ["quick reply", "replies", "template", "trả lời nhanh", "mẫu", "câu trả lời"] },
+  { id: "data", label: "section.data", desc: "set4.section.data.desc", keywords: ["export", "import", "reset", "cache", "backup", "xuất", "nhập", "đặt lại", "bộ nhớ đệm"] },
+  { id: "about", label: "section.about", desc: "set4.section.about.desc", keywords: ["about", "version", "build", "diagnostics", "setup", "giới thiệu", "phiên bản", "chẩn đoán", "hướng dẫn"] },
 ];
 
 /** Sections whose id, label key, description key or keywords contain `query` (case-insensitive). */
@@ -393,6 +408,12 @@ export function isSettingsSection(value: string): value is SettingsSection {
   return (SETTINGS_SECTIONS as readonly string[]).includes(value);
 }
 
+/** A current section id, or the section a pre-round-4 id was folded into, or null. */
+export function canonicalSection(value: string): SettingsSection | null {
+  if (isSettingsSection(value)) return value;
+  return Object.hasOwn(LEGACY_SECTIONS, value) ? LEGACY_SECTIONS[value as LegacySettingsSection] : null;
+}
+
 /** `#pane=<key|id>`, `#settings`, `#settings/<section>`. Anything else is not a deep link. */
 export function parseDeepLink(hash: string): DeepLink {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash;
@@ -403,7 +424,7 @@ export function parseDeepLink(hash: string): DeepLink {
     // deeper path is not a page at all (it would silently render something the URL does not say).
     if (rest.length > 1) return null;
     const section = (rest[0] ?? "").trim();
-    return { kind: "settings", section: section && isSettingsSection(section) ? section : null };
+    return { kind: "settings", section: section ? canonicalSection(section) : null };
   }
   const pane = /^pane=(.*)$/.exec(raw);
   if (pane) {
@@ -422,7 +443,7 @@ export function paneLink(keyOrId: string): string {
   return `#pane=${encodeURIComponent(keyOrId)}`;
 }
 
-export function settingsLink(section?: SettingsSection | null): string {
+export function settingsLink(section?: SettingsSection | LegacySettingsSection | null): string {
   return section ? `#settings/${section}` : "#settings";
 }
 

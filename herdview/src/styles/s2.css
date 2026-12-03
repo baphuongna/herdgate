@@ -56,7 +56,7 @@
 /* The toolbar's "Fold" marker: a quiet chip, not a second control. */
 .hv-s2-badge {
   align-items: center;
-  background: var(--aui-fill-2, rgb(0 0 0 / 6%));
+  background: var(--aui-subtle);
   border-radius: 999px;
   color: var(--aui-muted);
   display: inline-flex;

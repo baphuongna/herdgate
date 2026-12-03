@@ -59,33 +59,17 @@ try {
   // Settings opens from the header, one history entry, and the search spans sections.
   await page.click('[data-testid="s8-settings-open"]');
   await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "settings opened");
-  // FIX-U1: the modal's section list is a column of rows on a wide frame and a dropdown on a
-  // compact one, so the count is read from whichever of the two this frame renders.
-  // One way to reach a section on either frame: the rail row, or the compact dropdown's option.
+  // Settings v4: one nav list of eight sections on every frame (a column beside the section on a
+  // wide frame, the whole screen first on a narrow one) — the "All settings" index and the compact
+  // dropdown are gone. A section is reached by its nav row.
   const pickSection = (id) => page.eval((section) => {
-    const row = document.querySelector(`[data-section="${section}"]`);
-    if (row) {
-      row.click();
-      return;
-    }
-    const select = document.querySelector('[data-testid="s8-settings-sections"]');
-    if (!select) throw new Error(`no section ${section}`);
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, section);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const row = document.querySelector(`.hv-set4-nav [data-section="${section}"]`);
+    if (!row) throw new Error(`no section ${section}`);
+    row.click();
   }, id);
-  const sectionCount = () => page.eval(() => {
-    const rail = document.querySelectorAll(".hv-s8-rail .hv-s8-item[data-section]").length;
-    const select = document.querySelector('[data-testid="s8-settings-sections"]');
-    return rail > 0 ? rail : select ? select.querySelectorAll("option").length - 1 : 0;
-  });
-  // Twelve rows on a wide frame (the index plus eleven sections, S2f added Key bindings);
-  // eleven options on a compact one.
-  for (let i = 0; i < 80; i++) {
-    const n = await sectionCount();
-    if (n === 12 || n === 11) break;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  assert.ok([11, 12].includes(await sectionCount()), "the section list holds every section");
+  const sectionCount = () => page.eval(() => document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length);
+  await page.until(() => document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length === 8, "the nav lists every section", 4000);
+  assert.equal(await sectionCount(), 8, "the section list holds every section");
   await page.click('[data-testid="s8-settings-search"]');
   await page.eval(() => {
     const input = document.querySelector('[data-testid="s8-settings-search"]');
@@ -93,15 +77,14 @@ try {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await page.until(() => {
-    const ids = [...document.querySelectorAll(".hv-s8-rail .hv-s8-item[data-section]")].map((el) => el.dataset.section);
-    if (ids.length > 0) return ids.length === 1 && ids[0] === "devices";
-    // Compact: the search filters the dropdown's own options.
-    const options = [...document.querySelectorAll('[data-testid="s8-settings-sections"] option')].map((el) => el.value).filter(Boolean);
-    return options.length === 1 && options[0] === "devices";
-  }, "a Vietnamese word finds the Devices section");
+    const ids = [...document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]")].map((el) => el.dataset.section);
+    return ids.length === 1 && ids[0] === "machines";
+  }, "a Vietnamese word finds the Machines & connection section");
 
   // Theme: dark → light repaints the document and survives a navigation entry (one history entry).
   await page.until(() => location.hash === "#settings", "the address bar follows the open page");
+  // A wide frame always shows a section: General (appearance) is the first one, before any pick.
+  assert.equal(await page.eval(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent), "General", "the wide frame opens on the first section");
   await page.eval(() => {
     const input = document.querySelector('[data-testid="s8-settings-search"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
@@ -167,26 +150,27 @@ try {
   // Density and interface scale land on <html>, which is what the S8 stylesheet reads.
   await page.click('[data-testid="s8-density-compact"]');
   await page.until(() => document.documentElement.dataset.density === "compact", "compact density applies");
+  // The scale is a kit NumberField: its spinbutton commits on blur, as a typed value does.
   await page.eval(() => {
-    const input = document.querySelector('[data-testid="s8-ui-scale"]');
+    const input = document.querySelector('[data-testid="s8-ui-scale"] input');
+    input.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "110");
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.blur();
   });
   await page.until(() => document.documentElement.style.fontSize === "17.6px", "the 110% interface scale is applied", 4000);
 
-  // Language: the page's own strings switch, and <html lang> follows.
-  await pickSection("language");
+  // Language lives in General now: the page's own strings switch, and <html lang> follows.
   await page.click('[data-testid="s8-lang-vi"]');
   await page.until(() => document.documentElement.lang === "vi", "the document language switches to vi");
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Ngôn ngữ", "the heading is translated");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Chung", "the heading is translated");
   await page.click('[data-testid="s8-lang-en"]');
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Language", "back to English");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "General", "back to English");
 
-  // Back: a section returns to the index. FIX-U2: the index itself has no Back any more (the
-  // dialog header already carries the ×, and Esc/backdrop close the modal), so the header's own ×
-  // is what ends the layer — exactly the one-close-button rule the fix added.
-  await page.click('[data-testid="s8-settings-back"]');
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "All settings", "in-page Back returns to the index");
+  // Dropped: the wide frame's in-page Back to the "All settings" index — v4 has no index on a wide
+  // frame (Back exists only on a narrow one, checked in the phone block). The dialog's own × ends
+  // the layer — the one-close-button rule.
+  assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s8-settings-back"]').length), 0, "no in-page Back on a wide frame");
   await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the dialog's own × closes the page");
   await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench is still mounted");
@@ -222,7 +206,7 @@ try {
 
   // A pasted #settings link, then leave: Back must not land on a `#settings` entry and re-open it.
   await page.navigate(`${origin}/#settings/appearance`);
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Appearance", "a pasted section link opens");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "General", "a pasted section link opens");
   await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the pasted link's page closes");
   await page.eval(() => history.back());
@@ -257,8 +241,9 @@ try {
 
   /* ---------- Settings deep link opens the page directly ---------- */
 
+  // `devices` is a v3 section id; the link still lands, on the section that took it over.
   await page.navigate(`${origin}/#settings/devices`);
-  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Paired devices", "a settings deep link opens that page");
+  await page.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "Machines & connection", "a legacy settings deep link opens its v4 section");
   await page.until(() => !!document.querySelector('[data-testid="s8-devices-empty"]'), "no paired device in an isolated profile");
 
   /* ---------- Error page and Retry ---------- */
@@ -282,33 +267,45 @@ try {
   await page.until(() => !!document.querySelector(".xterm-rows"), "the workbench renders again after Retry");
   assert.deepEqual(page.err().filter((text) => !/Herdview test error/.test(text)), [], "the only console error is the deliberate one");
 
-  /* ---------- Phone: Settings is the same modal, one column, rail as a dropdown ---------- */
+  /* ---------- Phone: Settings is the same modal, one column, the list first then a section ---------- */
 
   const phone = await browser.page(`${origin}/`, { width: 390, height: 740 });
   await phone.until(() => !!document.querySelector(".xterm-rows"), "phone workbench");
-  await phone.click('[data-testid="s8-settings-open"]');
+  // The header gear is hidden on a compact phone (phone-compact.css); Settings opens from the host menu.
+  await phone.click('[data-testid="hv-host-menu"] .hv-host-menu__trigger');
+  await phone.until(() => [...document.querySelectorAll("button.ui-pmc__item")].some((el) => el.innerText.trim() === "Settings"), "the host menu lists Settings", 4000);
+  await phone.eval(() => [...document.querySelectorAll("button.ui-pmc__item")].find((el) => el.innerText.trim() === "Settings")?.click());
   await phone.until((sel) => !!document.querySelector(sel), "phone settings", 4000, '[data-testid="s8-settings"]');
   const compact = await phone.eval(() => {
     const root = document.querySelector('[data-testid="s8-settings"]');
-    const rail = root.querySelector(".hv-s8-rail");
     const sheet = root.closest("dialog");
     return {
+      narrow: root.hasAttribute("data-narrow"),
       single: getComputedStyle(root).gridTemplateColumns.split(" ").length === 1,
-      // The section list is a dropdown on a phone, not a column of rows.
-      dropdown: !!rail.querySelector('[data-testid="s8-settings-sections"]'),
-      rows: rail.querySelectorAll(".hv-s8-item").length,
+      // The section list is the whole screen first (no dropdown, no section beside it).
+      dropdown: !!root.querySelector('[data-testid="s8-settings-sections"]'),
+      rows: root.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length,
+      main: !!root.querySelector(".hv-set4-main"),
       focusable: root.querySelectorAll("button, input, select").length,
       // Still a modal over the same workbench: the pane behind it stays mounted and keeps drawing.
       modal: sheet?.tagName === "DIALOG" && sheet.open === true,
       paneBehind: !!document.querySelector(".xterm-rows"),
     };
   });
+  assert.equal(compact.narrow, true, "the settings frame knows it is narrow");
   assert.equal(compact.single, true, "the modal stacks its one column on a phone");
-  assert.equal(compact.dropdown, true, "the section list is a dropdown on a phone");
-  assert.equal(compact.rows, 0, "no section rail on a phone");
+  assert.equal(compact.dropdown, false, "no section dropdown any more");
+  assert.equal(compact.rows, 8, "the phone opens on the list of every section");
+  assert.equal(compact.main, false, "no section beside the list on a phone");
   assert.ok(compact.focusable > 6, "the phone modal keeps every control reachable");
   assert.equal(compact.modal, true, "Settings is a fixed modal layer, not a page");
   assert.equal(compact.paneBehind, true, "the modal overlays the pane instead of replacing the page");
+  // A row opens its section full width with a Back; Back returns to the list.
+  await phone.eval(() => document.querySelector('.hv-set4-nav [data-section="appearance"]')?.click());
+  await phone.until(() => document.querySelector('[data-testid="s8-settings-heading"]')?.textContent === "General"
+    && !!document.querySelector('[data-testid="s8-settings-back"]') && !document.querySelector(".hv-set4-nav"), "a row opens its section full width", 4000);
+  await phone.click('[data-testid="s8-settings-back"]');
+  await phone.until(() => document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length === 8 && !document.querySelector(".hv-set4-main"), "Back returns to the list", 4000);
   await phone.textClick("Close", 'dialog button');
   await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the phone modal closes");
   assert.deepEqual(phone.err(), []);
@@ -439,7 +436,7 @@ try {
   const unexpected = page.err().filter((text) => !/Herdview (?:test error|render error)/.test(text));
   assert.deepEqual(unexpected, [], "no console error other than the deliberate crash");
 
-  console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, UX1 tokens/11 px floor/contrast, read-scope only`);
+  console.log(`Firefox ${browser.ver}: S8 shell — Settings search/sections (v4 nav)/Back layers, theme, density, scale, en/vi, pane and settings deep links, error page + Retry, shell worker + manifest, phone layout, UX1 tokens/11 px floor/contrast, read-scope only`);
 } finally {
   await browser?.close();
   bridge.close();

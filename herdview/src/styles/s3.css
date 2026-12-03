@@ -266,7 +266,7 @@
   padding: 0 0.6rem;
   font-family: var(--aui-font-mono);
   font-size: 0.8rem;
-  color: var(--aui-fg);
+  color: var(--aui-ink);
   pointer-events: none;
   overflow: hidden;
   white-space: nowrap;
@@ -274,7 +274,7 @@
 
 .hv-secret[data-on] textarea {
   color: transparent;
-  caret-color: var(--aui-fg);
+  caret-color: var(--aui-ink);
 }
 
 /* B14: the insert-path row. */

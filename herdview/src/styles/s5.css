@@ -491,7 +491,7 @@
   .hv-workbench-header .hv-header-pill::before {
     z-index: -1; border: 1px solid var(--aui-border-strong); border-radius: 999px; background: var(--aui-subtle);
   }
-  .hv-workbench-header .hv-header-pill:hover::before { background: var(--aui-surface-2, var(--aui-subtle)); }
+  .hv-workbench-header .hv-header-pill:hover::before { background: var(--aui-subtle); }
 }
 
 /* One pane band: 40 px, or 36 px in compact/short frames. Overflow goes in the menu. */

@@ -5,14 +5,14 @@
 // suites already cover:
 //   (a) Agents costs ≤ 300 words of `main` at 1440 (it was 786 before this slice);
 //   (b) 0 `·` characters in `main` on either view — the model's join is drawn as a hairline (G63);
-//   (c) one Agents row is 26 ± 1 px on a fine pointer and 40 ± 1 px once the frame is a touch
-//       one (S3b composes the kit Row, whose density switches carry 26/40 and the 44 px targets);
+//   (c) the Agents view's kit Row (the Machines row) is 26 ± 1 px on a fine pointer and 40 ± 1 px
+//       once the frame is a touch one; the panes themselves are v4 board cards;
 //   (d) the Machines table carries three real `<th scope="col">` cells;
 //   (e) contrast: no text leaf under 4.5:1 in either view, in both themes;
 //   (f) the states §3.8 names: five skeleton rows while loading, one line + Open Workbench when
 //       empty, a danger line + Check again when the host is down;
-//   (g) the access contract: `<ul>`/`<li>` with one whole-row `<button>` whose aria-label reads
-//       "pane, workspace, state", a 2 px focus ring, and `⌘2`/`⌘3` reaching both views.
+//   (g) the access contract: `<ul>`/`<li>` cards with one main `<button>` that folds the card and
+//       opens its detail, a 2 px focus ring, and `⌘2`/`⌘3` reaching both views as hash routes.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -156,17 +156,22 @@ const audit = (page, theme) => page.eval(async (theme) => {
 const measure = (page, view) => page.eval((view) => {
   const main = document.querySelector("main");
   const root = document.querySelector(view === "agents" ? 'section[aria-label="Agents"]' : 'section[aria-label="Machines"]');
-  const rows = view === "agents" ? [...root.querySelectorAll(".hv-s4-rows .hv-row")] : [];
+  // Agents v4: the panes are vendor board cards; the one kit Row left in this view is the Machines row.
+  const rows = view === "agents" ? [...root.querySelectorAll('[data-testid="s4-machines"]')] : [];
   return {
     words: main.innerText.trim().split(/\s+/).filter(Boolean).length,
-    dots: (main.innerText.match(/·/g) ?? []).length,
+    // The vendor board's own state word ("Waiting for you ·") is not t() copy; it is left out.
+    dots: ([...main.querySelectorAll("*")].filter((el) => !el.closest(".ui-aic__state-word"))
+      .flatMap((el) => [...el.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent))
+      .join(" ").match(/·/g) ?? []).length,
     rowHeights: rows.map((row) => Math.round(row.getBoundingClientRect().height)),
-    rowButtons: rows.map((row) => row.querySelectorAll("button").length),
-    rowList: root.querySelector("ul.hv-s4-rows") ? root.querySelector("ul.hv-s4-rows").tagName : null,
+    rowList: root.querySelector('[data-testid="agents4-board"] ul.ui-aic__cards')?.tagName ?? null,
     heads: [...document.querySelectorAll('section[aria-label="Machines"] th')].map((th) => `${th.getAttribute("scope")}:${th.textContent}`),
     overflow: main.scrollWidth - main.clientWidth,
   };
 }, view);
+
+const CARDS = '[data-testid="agents4-board"] li.ui-aic__card';
 
 let browser;
 try {
@@ -176,61 +181,61 @@ try {
   const needs = 'section[aria-label="Agents"]';
 
   await openAgents(page);
-  await page.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-item`).length >= 2, "the waiting rows", 8000, needs);
+  await page.until((sel, cards) => document.querySelectorAll(`${sel} ${cards}[data-status="waiting"]`).length >= 2, "the waiting cards", 8000, needs, CARDS);
+  // §13.3: each view is a route of its own, so Back and a shared link land on it.
+  assert.equal(await page.eval(() => location.hash), "#/agents", "⌘2 lands on #/agents");
 
   // ---- (a)(b)(c) the desktop frame ----
   const desktop = await measure(page, "agents");
   assert.ok(desktop.words <= 300, `Agents costs ≤ 300 words of main at 1440, got ${desktop.words}`);
-  assert.equal(desktop.dots, 0, "no middle-dot string survives in main (G63)");
-  assert.deepEqual(desktop.rowHeights.filter((h) => Math.abs(h - 26) > 1), [], `every Agents row is 26 ± 1 px (kit Row), got ${JSON.stringify(desktop.rowHeights)}`);
-  assert.equal(desktop.rowList, "UL", "the pane list is a <ul>");
+  assert.equal(desktop.dots, 0, "no middle-dot string of the app's own survives in main (G63)");
+  assert.equal(desktop.rowHeights.length, 1, "the Machines row is the view's one kit Row");
+  assert.deepEqual(desktop.rowHeights.filter((h) => Math.abs(h - 26) > 1), [], `the Machines row is 26 ± 1 px (kit Row), got ${JSON.stringify(desktop.rowHeights)}`);
+  assert.equal(desktop.rowList, "UL", "each lane's cards are a <ul>");
   assert.equal(desktop.overflow, 0, "the view never scrolls sideways");
 
-  // A row is one whole-row button whose label reads pane, path, state — plus its own Open.
-  const rowFacts = await page.eval((sel) => [...document.querySelectorAll(`${sel} li.hv-s4-item`)].map((row) => {
-    const button = row.querySelector(".hv-row__pick");
+  // A card is one main button inside its <li>; a waiting card says its word, not only its colour.
+  const cardFacts = await page.eval((sel, cards) => [...document.querySelectorAll(`${sel} ${cards}[data-status="waiting"]`)].map((card) => {
+    const button = card.querySelector(".ui-aic__card-main");
     return {
-      label: button?.getAttribute("aria-label") ?? "",
-      insideLi: button?.closest("li") === row,
-      buttons: row.querySelectorAll("button").length,
-      open: row.querySelectorAll('[data-testid="s4-open"]').length,
-      word: row.querySelector(".hv-s4-word")?.textContent ?? "",
-      text: row.innerText.replace(/\s+/g, " "),
+      insideLi: button?.closest("li") === card,
+      title: card.querySelector(".ui-aic__title")?.textContent.trim() ?? "",
+      word: card.querySelector(".ui-aic__state-word")?.textContent ?? "",
+      expanded: button?.getAttribute("aria-expanded"),
     };
-  }), needs);
-  for (const row of rowFacts) {
-    assert.match(row.label, /^[\w .›-]+, [\w .›-]+, (Needs you|Running|Idle|Done|Re-checking)$/, `the row's aria-label reads pane, path, state: ${row.label}`);
-    assert.equal(row.insideLi, true, "the whole-row button sits inside its <li>");
-    assert.equal(row.open, 1, "each row offers exactly one Open");
-    assert.ok(/Needs you/.test(row.label), `a waiting row's name says the word, not only the colour: ${row.label}`);
+  }), needs, CARDS);
+  for (const card of cardFacts) {
+    assert.equal(card.insideLi, true, "the card's main button sits inside its <li>");
+    assert.ok(card.title.length > 0, "every card has a title");
+    assert.match(card.word, /Waiting for you/, `a waiting card says the word, not only the colour: ${card.word}`);
+    assert.equal(card.expanded, "false", "cards start folded");
   }
-  // Clicking the row itself expands it instead of opening a pane (the "Open" button is the write).
-  await page.eval((sel) => document.querySelector(`${sel} li.hv-s4-item .hv-row__pick`)?.click(), needs);
-  await page.until((sel) => !!document.querySelector(`${sel} li.hv-s4-item[data-expanded] .hv-s4-detail`), "the row expands", 4000, needs);
-  const detail = await page.eval((sel) => document.querySelector(`${sel} li.hv-s4-item[data-expanded]`)?.innerText.replace(/\s+/g, " ") ?? "", needs);
-  assert.match(detail, /Open session to read|Needs you/, `the expanded row is where the last steps and the wait live: ${detail}`);
-  assert.equal(await page.eval((sel) => /·/.test(document.querySelector(sel)?.innerText ?? ""), needs), false, "the expanded row prints no middle dot either");
-  await page.eval((sel) => document.querySelector(`${sel} li.hv-s4-item .hv-row__pick`)?.click(), needs);
-  await page.until((sel) => !document.querySelector(`${sel} li.hv-s4-item[data-expanded]`), "the row collapses", 4000, needs);
+  // Pressing a card folds it open and opens the detail panel instead of opening a pane (Open is the write).
+  await page.eval((sel, cards) => document.querySelector(`${sel} ${cards}[data-status="waiting"] .ui-aic__card-main`)?.click(), needs, CARDS);
+  await page.until((sel, cards) => document.querySelector(`${sel} ${cards}[data-status="waiting"] .ui-aic__card-main`)?.getAttribute("aria-expanded") === "true"
+    && !!document.querySelector('[data-testid="agents4-detail"] [data-testid="s4-detail"]'), "the card opens its detail", 4000, needs, CARDS);
+  const detail = await page.eval(() => document.querySelector('[data-testid="s4-detail"]')?.innerText.replace(/\s+/g, " ") ?? "");
+  assert.match(detail, /Needs you/, `the detail is where the state and the wait live: ${detail}`);
+  assert.equal(/·/.test(detail), false, "the detail panel prints no middle dot either");
+  await page.textClick("Close details");
+  await page.until(() => !document.querySelector('[data-testid="s4-detail"]'), "Close details closes the panel", 4000);
 
-  // ↑↓ walk the row buttons of one list instead of leaving it (Enter opens, a click expands).
-  const walked = await page.eval((sel) => {
-    const list = [...document.querySelectorAll(`${sel} ul.hv-s4-rows`)]
-      .find((ul) => ul.querySelectorAll(".hv-row__pick").length >= 2);
-    if (!list) return { skipped: true };
-    const buttons = [...list.querySelectorAll(".hv-row__pick")];
-    buttons[0].focus();
-    const fire = (key) => buttons[0].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    fire("ArrowDown");
-    const after = document.activeElement === buttons[1];
-    buttons[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
-    return { skipped: false, after, back: document.activeElement === buttons[0] };
-  }, needs);
-  assert.deepEqual(walked, { skipped: false, after: true, back: true }, "↑↓ move between the rows of one list");
+  // Dropped: ↑↓ between rows — the vendor board has no arrow-key walk between cards. What it does
+  // own: Escape on an open card folds it and leaves the focus on that card's main button.
+  await page.eval((sel, cards) => {
+    const main = document.querySelector(`${sel} ${cards}[data-status="waiting"] .ui-aic__card-main`);
+    main.focus();
+    main.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  }, needs, CARDS);
+  await page.until((sel, cards) => {
+    const main = document.querySelector(`${sel} ${cards}[data-status="waiting"] .ui-aic__card-main`);
+    return main?.getAttribute("aria-expanded") === "false" && document.activeElement === main;
+  }, "Escape folds the card and keeps the focus on it", 4000, needs, CARDS);
 
   // (d) the Machines table: three real column headers, no sideways scroll.
   await openMachines(page);
   await page.until((sel) => !!document.querySelector(`${sel} table`), "the Machines table", 8000, 'section[aria-label="Machines"]');
+  assert.equal(await page.eval(() => location.hash), "#/machines", "⌘3 lands on #/machines");
   const machines = await measure(page, "machines");
   assert.deepEqual(machines.heads, ["col:Name", "col:Status", "col:Panes"], `three <th scope="col"> cells: ${JSON.stringify(machines.heads)}`);
   assert.equal(machines.dots, 0, "no middle-dot string in the Machines view either");
@@ -239,6 +244,11 @@ try {
     .map((row) => ({ kind: row.dataset.kind, text: row.innerText.replace(/\s+/g, " ") })));
   assert.ok(status.length >= 1 && status.some((row) => row.kind === "active"), `the roster draws the connected host: ${JSON.stringify(status)}`);
   assert.ok(status.some((row) => /\b(Online|Unverified)\b/.test(row.text)), "a host's trust is a word, never a colour alone");
+  // A machine's own page is a route too (#/machines/<id>), and its Back returns to the table.
+  await page.click('[data-testid="s6-row-detail"]');
+  await page.until(() => !!document.querySelector('[data-testid="x4-detail"]') && location.hash.startsWith("#/machines/"), "the machine page and its route", 6000);
+  await page.click('[data-testid="x4-detail-back"]');
+  await page.until(() => !!document.querySelector('section[aria-label="Machines"] table') && location.hash === "#/machines", "Back returns to the table", 6000);
   // An inventory this browser has not confirmed is "Unverified" in words: the hc machine that
   // `unrecognized` as its target has no confirmed group until the source is current.
   await openAgents(page);
@@ -268,26 +278,26 @@ try {
   }
   await page.eval(() => { delete document.documentElement.dataset.theme; });
 
-  // (g) the focus ring is the 2 px recipe, on the row button and on the row's Open.
+  // (g) the focus ring is the 2 px recipe, on the card's main button.
   await openAgents(page);
   const ring = await page.eval((sel) => {
-    const button = document.querySelector(`${sel} .hv-row__pick`);
+    const button = document.querySelector(`${sel} .ui-aic__card-main`);
     button.focus();
     const s = getComputedStyle(button);
     return { width: s.outlineWidth, style: s.outlineStyle, color: s.outlineColor };
   }, needs);
-  assert.equal(ring.width, "2px", `the row's ring is 2 px, got ${ring.width}`);
+  assert.equal(ring.width, "2px", `the card's ring is 2 px, got ${ring.width}`);
   assert.equal(ring.style, "solid", "the ring is a solid rule");
 
-  // ---- (c) the phone frame: 40 px rows on a touch frame, still no middle dot, no sideways scroll ----
+  // ---- (c) the phone frame: a 40 px Machines row on a touch frame, still no middle dot, no sideways scroll ----
   const phone = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 390, height: 740 });
   await phone.until(() => !!document.querySelector("main"), "phone app", 12_000);
   await openAgents(phone);
-  await phone.until((sel) => document.querySelectorAll(`${sel} li.hv-s4-item`).length >= 2, "phone rows", 8000, needs);
+  await phone.until((sel, cards) => document.querySelectorAll(`${sel} ${cards}[data-status="waiting"]`).length >= 2, "phone cards", 8000, needs, CARDS);
   // The row density follows the pointer, not the width: force the touch density the app will.
   await phone.eval(() => { document.documentElement.dataset.touch = "1"; });
   const mobile = await measure(phone, "agents");
-  assert.deepEqual(mobile.rowHeights.filter((h) => Math.abs(h - 40) > 1), [], `every touch row is 40 ± 1 px, got ${JSON.stringify(mobile.rowHeights)}`);
+  assert.deepEqual(mobile.rowHeights.filter((h) => Math.abs(h - 40) > 1), [], `the touch Machines row is 40 ± 1 px, got ${JSON.stringify(mobile.rowHeights)}`);
   assert.equal(mobile.dots, 0, "no middle dot on a phone either");
   assert.equal(mobile.overflow, 0, "the phone view never scrolls sideways");
   await openMachines(phone);
@@ -314,7 +324,7 @@ try {
   assert.equal(skeleton.rows, 5, `§3.8 names five skeleton rows, got ${skeleton.rows}`);
   assert.deepEqual(skeleton.heights.filter((h) => Math.abs(h - 26) > 1), [], `each skeleton row is Row-sized: ${JSON.stringify(skeleton.heights)}`);
   assert.equal(skeleton.busy, true, "the list says it is busy while it loads");
-  assert.equal(await slow.eval(() => document.querySelectorAll('.hv-s4-rowline[data-waiting]').length), 0, "a skeleton is never a made-up waiting row");
+  assert.equal(await slow.eval((cards) => document.querySelectorAll(`${cards}[data-status="waiting"]`).length, CARDS), 0, "a skeleton is never a made-up waiting card");
   assert.deepEqual(slow.err(), []);
   await slow.close();
   stalled.bridge.close();
@@ -328,9 +338,9 @@ try {
   await openAgents(page);
   await page.until((sel) => !!document.querySelector(`${sel} [data-testid="s4-empty"]`), "the empty line", 10_000, needs);
   const emptyLine = await page.eval((sel) => document.querySelector(`${sel} [data-testid="s4-empty"]`)?.innerText.replace(/\s+/g, " ") ?? "", needs);
-  assert.match(emptyLine, /No pane/, `the empty state is one line: ${emptyLine}`);
+  assert.match(emptyLine, /No agent is running/, `the empty state is one line: ${emptyLine}`);
   assert.match(emptyLine, /Open Workbench/, "with its one action");
-  assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} li.hv-s4-item`).length, needs), 0, "and no made-up row beside it");
+  assert.equal(await page.eval((sel, cards) => document.querySelectorAll(`${sel} ${cards}`).length, needs, CARDS), 0, "and no made-up card beside it");
 
   // The empty state's one action goes somewhere: the Workbench.
   await page.eval((sel) => document.querySelector(`${sel} [data-testid="s4-empty"] button`)?.click(), needs);
@@ -347,10 +357,11 @@ try {
   await openAgents(page);
   await page.until((sel) => !!document.querySelector(`${sel} [data-testid="s4-error"]`), "the error line", 25_000, needs);
   const errorLine = await page.eval((sel) => document.querySelector(`${sel} [data-testid="s4-error"]`)?.innerText.replace(/\s+/g, " ") ?? "", needs);
-  assert.match(errorLine, /nothing below is a current claim/i, `the error is three lines, the middle one the claim: ${errorLine}`);
+  assert.match(errorLine, /Not connected|Reconnecting/, `the error names the connection: ${errorLine}`);
+  assert.match(errorLine, /Agents come back when the connection does/, `and says nothing below is a current claim: ${errorLine}`);
   assert.match(errorLine, /Check again/, "and one action: Check again");
   assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} [data-testid="s4-error"] button`).length, needs), 1, "exactly one action");
-  assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} li.hv-s4-item`).length, needs), 0, "no row survives a dead connection");
+  assert.equal(await page.eval((sel, cards) => document.querySelectorAll(`${sel} ${cards}`).length, needs, CARDS), 0, "no card survives a dead connection");
   assert.deepEqual(page.err(), []);
 
   await page.close();
@@ -363,7 +374,7 @@ try {
     assert.deepEqual(backend.resizes, []);
     assert.deepEqual(backend.focuses, []);
   }
-  console.log(`Firefox ${browser.ver}: UX7 views — Agents ≤ 300 words, 0 middle dots, 26/40 px rows, one button per row, three scoped columns, contrast dark+light, the §3.8 states, Open Workbench`);
+  console.log(`Firefox ${browser.ver}: UX7 views — Agents ≤ 300 words, 0 middle dots, 26/40 px Machines row, one main button per card, three scoped columns, contrast dark+light, the §3.8 states, Open Workbench`);
 } finally {
   await browser?.close();
 }

@@ -1,8 +1,8 @@
-// C1 gate: check actual Confluence module specifiers (including CSS side effects and type imports)
+// Catalog gate: check actual Confluence module specifiers (including CSS side effects and type imports)
 // against the read-only catalog. Legacy primitive imports are measured, not yet forbidden.
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -50,9 +50,25 @@ const sources = [...walk(srcRoot)].flatMap((path) => imports(path, readFileSync(
   return match ? [{ file: relative(srcRoot, path), key: `${match[1]}/${match[2]}`, section: match[1], id: match[2] }] : [];
 }));
 
-test("C1: no Pro or uncatalogued Confluence imports under src", () => {
+test("every Confluence import under src is catalogued and has a real source", () => {
   assert.ok(sources.length > 0, "the gate actually read imports");
-  assert.deepEqual(sources.filter(({ key }) => access.get(key) !== "free"), []);
+  assert.deepEqual(sources.filter(({ key }) => !access.has(key)), [], "no uncatalogued item");
+  // 82 Pro items are 0-byte placeholders upstream too (UPSTREAM.md): importing one renders nothing.
+  const empty = sources.filter(({ section, id }) => {
+    try {
+      return statSync(join(here, "vendor/confluence/code", section, id, "index.tsx")).size === 0;
+    } catch {
+      return true;
+    }
+  });
+  assert.deepEqual(empty, [], "no empty placeholder item");
+});
+
+// 2026-12-03 (blueprint §13.4): Pro items are usable again, but only a kit recipe may import one —
+// screens get a herdview-shaped API and never the vendor's (often minified) types.
+test("Pro Confluence items are imported only inside src/components/kit/", () => {
+  const prefix = join("components", "kit") + sep;
+  assert.deepEqual(sources.filter(({ key, file }) => access.get(key) === "pro" && !file.startsWith(prefix)), []);
 });
 
 // 2026-12-03: the operator reversed the 2026-12-01 removal and committed the Pro directories to
