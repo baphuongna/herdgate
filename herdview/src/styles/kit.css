@@ -648,3 +648,27 @@
 
 /* Recipe 20: no handler, no Approve/Reject (the vendor would fake the answer locally). */
 .hv-agent-board[data-answers="none"] .ui-aic__card[data-status="waiting"] .ui-aic__actions { display: none; }
+/* Recipe 20 (blueprint §14 A3): the vendor's English labels stay in its bundle; the board shows the kit's
+   words, published by AgentBoard as --hv-aic-* variables. Lane sections carry the vendor label as
+   aria-label — that is the hook; the state lines carry data-status. No uppercase lane names (§2). */
+.hv-agent-board .ui-aic__lane-name { font-size: 0; letter-spacing: 0; text-transform: none; }
+.hv-agent-board .ui-aic__lane-name::after { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.02em; }
+.hv-agent-board .ui-aic__lane[aria-label="Needs you"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-waiting); }
+.hv-agent-board .ui-aic__lane[aria-label="Running"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-working); }
+.hv-agent-board .ui-aic__lane[aria-label="Done"] .ui-aic__lane-name::after { content: var(--hv-aic-lane-idle); }
+.hv-agent-board .ui-aic__empty { font-size: 0; }
+.hv-agent-board .ui-aic__empty::after { content: var(--hv-aic-lane-empty); font-size: 0.8125rem; }
+.hv-agent-board .ui-aic__state-word { min-width: 0; margin-right: 0; font-size: 0; }
+.hv-agent-board .ui-aic__state[data-status="waiting"] .ui-aic__state-word::after { content: var(--hv-aic-word-waiting) " ·"; }
+.hv-agent-board .ui-aic__state[data-status="waiting"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-waiting); }
+.hv-agent-board .ui-aic__state[data-status="running"] .ui-aic__state-word::after { content: var(--hv-aic-word-working) " ·"; }
+.hv-agent-board .ui-aic__state[data-status="running"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-working); }
+.hv-agent-board .ui-aic__state[data-status="done"][data-bare] .ui-aic__state-word::after { content: var(--hv-aic-word-idle); }
+.hv-agent-board .ui-aic__state[data-status="done"]:not([data-bare]) .ui-aic__state-word::after { content: var(--hv-aic-word-idle-in); }
+.hv-agent-board .ui-aic__state[data-status="failed"] .ui-aic__state-word::after { content: var(--hv-aic-word-error); }
+.hv-agent-board .ui-aic__state-word::after { font-size: 0.8125rem; }
+.hv-agent-board .ui-aic__view { font-size: 0; gap: 0; }
+.hv-agent-board .ui-aic__view::after { font-size: 0.78125rem; }
+.hv-agent-board .ui-aic__view:has(+ .ui-aic__view)::after { content: var(--hv-aic-view-board); }
+.hv-agent-board .ui-aic__view + .ui-aic__view::after { content: var(--hv-aic-view-list); }
+.hv-agent-board .ui-aic__view:has(svg)::after { margin-left: 0.375rem; }

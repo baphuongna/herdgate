@@ -84,6 +84,42 @@ describe("pure helpers", () => {
   });
 });
 
+describe("AgentBoard words (blueprint §14 A3)", () => {
+  test("boardWords names every vendor label the board replaces, in the screen's language", async () => {
+    const { translate } = await vite.ssrLoadModule("/src/lib/i18n.ts");
+    const words = (lang: "en" | "vi") => kit.boardWords((key: string, vars?: Record<string, string | number>) => translate(lang, key, vars));
+    const en = words("en"), vi = words("vi");
+    assert.deepEqual(Object.keys(en), [
+      "--hv-aic-lane-waiting", "--hv-aic-lane-working", "--hv-aic-lane-idle", "--hv-aic-lane-empty",
+      "--hv-aic-word-waiting", "--hv-aic-word-working", "--hv-aic-word-idle", "--hv-aic-word-idle-in", "--hv-aic-word-error",
+      "--hv-aic-view-board", "--hv-aic-view-list",
+    ]);
+    // The vendor's own words, so the swap is a swap and not a rewrite …
+    assert.equal(en["--hv-aic-lane-waiting"], "Needs you");
+    assert.equal(en["--hv-aic-lane-working"], "Running");
+    assert.equal(en["--hv-aic-lane-idle"], "Done");
+    assert.equal(en["--hv-aic-lane-empty"], "Nothing here");
+    assert.equal(en["--hv-aic-word-waiting"], "Waiting for you");
+    assert.equal(en["--hv-aic-word-idle-in"], "Done in");
+    // … and Vietnamese reads Vietnamese on every one of them.
+    for (const key of Object.keys(en)) assert.ok(vi[key as keyof typeof vi] && vi[key as keyof typeof vi] !== en[key as keyof typeof en], `${key} reads Vietnamese, got ${vi[key as keyof typeof vi]}`);
+    assert.equal(vi["--hv-aic-lane-waiting"], "Cần bạn");
+    assert.equal(vi["--hv-aic-word-idle-in"], "Xong sau");
+  });
+
+  test("the board's root carries the words as inline custom properties, and the vendor markup underneath is untouched", () => {
+    const html = render(createElement(kit.AgentBoard, { title: "Agents", items: [], onOpen: () => {} }));
+    const root = /<div class="hv-agent-board"[^>]*>/.exec(html)?.[0] ?? "";
+    assert.match(root, /data-answers="none"/);
+    assert.match(root, /style="--hv-aic-lane-waiting:/);
+    assert.match(html, /--hv-aic-view-list:/);
+    // The vendor still renders its English (kit.css swaps it out visually); nothing in vendor/ is edited for this.
+    assert.match(html, /<section class="ui-aic__lane" aria-label="Needs you">/);
+    assert.match(html, /<span class="ui-aic__lane-name">Needs you<\/span>/);
+    assert.match(html, /<li class="ui-aic__empty">Nothing here<\/li>/);
+  });
+});
+
 describe("recipes render their contract", () => {
   test("SettingsSection + SettingRow: a labelled section, the label bound to its control", () => {
     const html = render(createElement(kit.SettingsSection, { title: "Terminal", description: "Font and scrollback" },

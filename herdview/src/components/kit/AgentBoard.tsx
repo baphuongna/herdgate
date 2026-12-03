@@ -7,8 +7,17 @@
  * The vendor always draws Approve/Reject on a waiting card and, with no handler, fakes the new
  * state locally. Without `onApprove`/`onReject` the board is marked `data-answers="none"` and
  * kit.css hides those buttons, so no fake approval ever reaches a person.
+ *
+ * The vendor takes no labels: its lane names, empty line, state words and view names are English
+ * in its bundle (blueprint §14 A3). The board publishes the kit's own words as CSS variables
+ * (`boardWords`) and kit.css shows those in place of the vendor's text — keyed on the vendor's
+ * `aria-label="Needs you"` lane sections and `data-status` state lines, so nothing in vendor/
+ * is edited. The screen-reader strings the vendor sets (the radiogroup's "Layout", the live
+ * region) stay English until the vendor grows a labels prop.
  */
+import type { CSSProperties } from "react";
 import AgentInbox, { type AgentTask, type AgentTaskStatus, type AgentInboxView } from "@confluence/components/agent-inbox/index";
+import { useT, type Translator } from "@/lib/i18n";
 
 export type AgentBoardState = "waiting" | "working" | "idle" | "error" | "rechecking";
 export type AgentBoardView = AgentInboxView;
@@ -67,13 +76,31 @@ export function toAgentTask(item: AgentBoardItem): AgentTask {
   };
 }
 
+/** The words kit.css shows in the vendor's places (blueprint §14 A3), in the screen's language (pure; unit-tested). */
+export function boardWords(t: Translator["t"]): Record<`--hv-aic-${string}`, string> {
+  return {
+    "--hv-aic-lane-waiting": t("agents4.lane.waiting"),
+    "--hv-aic-lane-working": t("agents4.lane.working"),
+    "--hv-aic-lane-idle": t("agents4.lane.idle"),
+    "--hv-aic-lane-empty": t("agents4.lane.empty"),
+    "--hv-aic-word-waiting": t("agents4.word.waiting"),
+    "--hv-aic-word-working": t("agents4.word.working"),
+    "--hv-aic-word-idle": t("agents4.word.idle"),
+    "--hv-aic-word-idle-in": t("agents4.word.idleIn"),
+    "--hv-aic-word-error": t("agents4.word.error"),
+    "--hv-aic-view-board": t("agents4.view.board"),
+    "--hv-aic-view-list": t("agents4.view.list"),
+  };
+}
+
 export function AgentBoard({ title, items, onOpen, onApprove, onReject, view, onViewChange, highlight, testId }: AgentBoardProps) {
+  const { t } = useT();
   const byTask = (handler?: (id: string) => void) =>
     handler == null ? undefined : (task: AgentTask) => {
       if (task.id != null) handler(task.id);
     };
   return (
-    <div className="hv-agent-board" data-testid={testId} data-answers={onApprove != null || onReject != null ? undefined : "none"}>
+    <div className="hv-agent-board" data-testid={testId} data-answers={onApprove != null || onReject != null ? undefined : "none"} style={boardWords(t) as CSSProperties}>
       <AgentInbox
         title={title}
         tasks={items.map(toAgentTask)}

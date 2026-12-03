@@ -29,6 +29,6 @@ export { TagField, tagProblem, type TagFieldProps } from "./TagField.tsx";
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.tsx";
 export { FilterMenu, isFilterEmpty, type FilterMenuProps, type FilterGroup, type FilterValue } from "./FilterMenu.tsx";
 export { Notices, type NoticesProps, type Notice } from "./Notices.tsx";
-export { AgentBoard, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
+export { AgentBoard, boardWords, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
 export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";
