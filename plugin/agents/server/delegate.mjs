@@ -44,6 +44,11 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
   log <id> [n]                The branch's own commits since its base (last n; default 50)
+  verify <id> [-- <verify command>]
+                               Run the project's verification in the worker's checkout while no request
+                               is in flight (default: npm run verify -- --out <dir>; {out} in your own
+                               command is its report directory). The report's hash is pinned on the
+                               worker and travels with its next result and callback
   gc [--dry-run | --yes]      Checkouts no pane uses: clean ones go with --yes (ignored directories
                               cached for the next restore), dirty ones stay with their patch saved
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
@@ -186,13 +191,14 @@ const text = (command, result, args) => {
       const shown = args.all ? result.workers : open;
       return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
     }
-    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}`).join("\n");
+    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
     case "results": {
       const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
         const r = x.request;
         const paths = [r.reportPath ? `report     ${r.reportPath}` : "", r.transcriptPath ? `transcript ${r.transcriptPath}` : "",
-          r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : ""].filter(Boolean).map(p => `   ${p}`);
+          r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : "",
+          r.result.evidence ? `evidence   ${r.result.evidence.head ? short(r.result.evidence.head) : "head unknown"}${r.result.evidence.dirty ? " (dirty working tree)" : ""} · ${r.result.evidence.reportHash} · ${r.result.evidence.path}` : ""].filter(Boolean).map(p => `   ${p}`);
         const progress = p => `saved progress: ${p.toolResults ?? 0} tool result(s)${p.lastAssistantText ? `\n${indent(p.lastAssistantText)}` : ""}`;
         let body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; ${progress(r.progress)}` : ""}`;
         if (r.verify) {
@@ -246,6 +252,7 @@ const text = (command, result, args) => {
           : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
           : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
           : e.kind === "handoff" ? `handed off to ${short(e.to)}`
+          : e.kind === "verify" ? `verify ${e.exit ?? "timed out"}${e.reportHash ? ` · ${e.reportHash}` : ""}${e.head ? ` @ ${short(e.head)}` : ""}`
           : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
           : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
@@ -255,6 +262,12 @@ const text = (command, result, args) => {
     }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
     case "hold": case "unhold": return `${line(result.worker)}${result.changed ? "" : "\n(not held)"}`;
+    case "verify": {
+      const e = result.evidence;
+      const head = `${line(result.worker)}\n   verify exit ${result.exit ?? "unknown"}${result.timedOut ? " (timed out after 30 min)" : ""} in ${Math.round((result.durationMs ?? 0) / 1000)} s · ${result.out}`;
+      return e ? `${head}\n   evidence ${e.head ? short(e.head) : "head unknown"}${e.dirty ? " (dirty working tree)" : ""} · ${e.reportHash}\n   report ${e.path}${e.summary ? ` · ${e.summary.pass ?? 0} pass, ${e.summary.fail ?? 0} fail, ${e.summary.timeout ?? 0} timeout, ${e.summary.refused ?? 0} refused, ${e.summary.skipped ?? 0} skipped` : ""}\n   travels with the next result and callback`
+        : `${head}\n   command ${result.command}\n   no evidence: the command wrote no report.json and report.hash${result.outputTail ? `\n${indent(result.outputTail)}` : ""}`;
+    }
     case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
     case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
     case "gc": {
@@ -352,6 +365,7 @@ export async function delegate(command, args, env) {
       if (count !== undefined && !Number.isInteger(count)) throw new Error("log takes the number of commits to show (1 to 500)");
       return show(await control.view(command, target, { n: count, base: values.base }));
     }
+    if (command === "verify") { if (!target) throw new Error("Use verify <id> [-- <verify command>]"); return show(await control.verify(target, brief === undefined ? rest : [brief, ...rest])); }
     if (command === "gc") {
       if (target || (values.yes && values["dry-run"])) throw new Error("Use gc [--dry-run | --yes]");
       return show(await control.gc({ dryRun: values.yes !== true }));

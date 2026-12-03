@@ -376,6 +376,32 @@ là tách thư mục checkout. Cả hai vẫn chạy cùng quyền user, không 
   (mặc định chỉ báo; `gc --yes` mới gỡ), bẩn thì giữ và ghi đường dẫn patch/
   untracked đã lưu. Không đụng checkout của worker còn mở hay của cha.
 
+### Kiểm chuẩn của dự án: `verify <id>`
+
+Khai báo bộ kiểm chuẩn trong chính repo dự án (với herdview:
+`herdview/test/ui/manifest.json` + `npm run verify`), rồi gọi nó từ cha trong
+checkout của worker:
+
+```
+herdgate agents verify <id>                                                 # npm run verify -- --out <dir>
+herdgate agents verify <id> -- npm --prefix herdview run verify -- --out {out}
+```
+
+- Chỉ chạy khi worker **rảnh** (không có request đang gửi); đang làm thì từ
+  chối `verify runs between requests`, không chen vào checkout.
+- Lệnh là của cha (như `--setup`), chạy qua shell đúng như đã viết; `{out}` là
+  thư mục báo cáo của lần chạy (cũng ở `$HV_VERIFY_OUT`). Mặc định là
+  `npm run verify -- --out <dir>`; herdgate không có script `verify` ở gốc repo
+  nên dùng dạng `--` với `--prefix herdview`. Tối đa 30 phút.
+- Runner ghi `report.json` + `report.hash` (sha256) vào `{out}`; plugin ghim
+  `evidence { head, dirty, reportHash, path, exit, summary }` vào worker,
+  `status` hiện `verified <head> · <hash>`, `history` có dòng
+  `verify <exit> · <hash> @ <head>`. **Request kế tiếp** mang evidence đó vào
+  report, `results` và callback (`evidence` trong payload). Chạy xong mà không
+  có báo cáo thì là một lần chạy thất bại (CLI exit 1), không phải bằng chứng.
+- Cha tái kiểm theo rủi ro trước khi push: `verify --at <sha>` với các suite có
+  `reportHash` thiếu hoặc input đổi so với báo cáo của worker.
+
 `status` có `spaceId` là Space lúc bố trí; `workspaceId` là Space hiện tại của
 pane. `worktree` ghi `path`, `branch`, `base` yêu cầu và SHA `commit` đã chốt (nếu
 có). Lệnh `focus <id>` của panel tới pane thật, kể cả sau khi pane đổi Space.

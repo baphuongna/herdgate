@@ -14,7 +14,7 @@ import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, to
 import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./lifecycle.mjs";
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
-import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
+import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
@@ -288,6 +288,20 @@ function publicWorker(worker, { parentSession, live = true, autoRetire, sessionM
 // A bounded log of what the parent did to a worker through this CLI, so
 // `history` can tell a change made by the parent from one made in the pane.
 const LOG_MAX = 60;
+// What a verification run leaves behind: the report's hash, the tree it measured
+// and where it is. A run that wrote no report (or no hash) is a run, not evidence.
+function readEvidence(out) {
+  const file = join(out, "report.json"), hashFile = join(out, "report.hash");
+  if (!existsSync(file) || !existsSync(hashFile)) return null;
+  try {
+    const report = JSON.parse(readFileSync(file, "utf8"));
+    const reportHash = readFileSync(hashFile, "utf8").trim();
+    if (!/^sha256:[0-9a-f]{64}$/.test(reportHash) || !report || typeof report !== "object") return null;
+    return { head: typeof report.head === "string" ? report.head : null, dirty: report.dirty === true, reportHash, path: file,
+      exit: Number.isInteger(report.exit) ? report.exit : null, ...(report.summary && typeof report.summary === "object" ? { summary: report.summary } : {}) };
+  } catch { return null; }
+}
+
 function noted(worker, entry) {
   const log = [...(worker.log ?? []), entry];
   return log.length > LOG_MAX ? log.slice(log.length - LOG_MAX) : log;
@@ -573,6 +587,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const at = Date.now();
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
       reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
+      ...(worker.evidence ? { evidence: worker.evidence } : {}),
       ...(attachments.length ? { attachments: attachments.map(({ name, bytes }) => ({ name, bytes: bytes.length })) } : {}),
       ...(policy ? { policy } : {}), ...(retry ? { retry: { ...retry, phase: "attempt" } } : {}),
       ...(session ? { delivery: { session, phase: "pending" } } : {}) };
@@ -1665,6 +1680,37 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: since, text };
   }
 
+  // The project's own verification (its verify command), run in the worker's
+  // checkout while no request is in flight. The report's hash, the tree it
+  // measured and its path are pinned on the worker and travel with its next
+  // result and callback; the command is the parent's, run as the parent wrote it.
+  async function verify(ref, command = []) {
+    const row = resolve(ref);
+    const worker = row.worker;
+    const worktree = worker.worktree;
+    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to verify");
+    if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
+    if (worker.request && !worker.request.result && PENDING.has(worker.request.phase)) throw new Error(`Worker ${worker.id.slice(0, 8)} is still on request ${worker.request.id.slice(0, 8)}; verify runs between requests`);
+    if (row.token) throw new Error("another operation holds this worker; try again in a moment");
+    if (command.some(part => typeof part !== "string" || !part)) throw new Error("Use verify <id> [-- <verify command>] — the command as the shell would read it, {out} for its report directory");
+    const out = join(dirs.state, "verify", worker.id, String(Date.now()));
+    mkdirSync(out, { recursive: true });
+    const argv = command.length ? command.map(part => part.replaceAll("{out}", out)) : ["npm", "run", "verify", "--", "--out", out];
+    const run = await runVerify(worktree.path, argv, { env: { HV_VERIFY_OUT: out } });
+    const found = readEvidence(out);
+    const evidence = found ? { ...found, at: Date.now(), command: run.command } : null;
+    let next;
+    await store.control(row.id, (current, save) => {
+      next = { ...current,
+        log: noted(current, { at: Date.now(), kind: "verify", exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(evidence ? { reportHash: evidence.reportHash, head: evidence.head } : {}) }),
+        ...(evidence ? { evidence } : {}) };
+      save(next);
+    });
+    // `ok` is the CLI's exit: a failed or report-less run is a failure the parent can branch on.
+    return { ok: evidence !== null && run.exitCode === 0, worker: publicWorker(next), evidence, exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), out, command: run.command, durationMs: run.durationMs,
+      ...(run.outputTail && (!evidence || run.exitCode !== 0) ? { outputTail: run.outputTail } : {}) };
+  }
+
   // Checkouts of this session's workers that no pane uses any more. A clean
   // one goes only with --yes (its ignored directories cached); a dirty one is
   // kept, its uncommitted work saved as a patch; one still in use is named.
@@ -1747,5 +1793,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, view, gc, reconcile };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, view, verify, gc, reconcile };
 }

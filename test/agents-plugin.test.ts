@@ -30,7 +30,9 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string }
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; evidence?: Evidence; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string;
+  evidence?: Evidence }
+type Evidence = { head: string | null; dirty: boolean; reportHash: string; path: string; exit: number | null; summary?: Record<string, number>; at: number; command: string };
 
 function activeRequest(worker: Worker) {
   assert.ok(worker.request, `worker ${worker.id} must have a request`);
@@ -2992,4 +2994,58 @@ test("panel render: offline banner, empty session, and the row cap with its foot
   assert.ok(!lines.some(l => l.includes("bbbb0009")), "the tenth group is cut whole, never split");
   assert.equal(lines.at(-1), " … 2 older workers not shown");
   assert.match(lines[3]!, / · working \/ interrupt sent$/);
+});
+
+test("verify <id> runs the project's verification in the worker's checkout while no request is in flight, pins the report hash on the worker and sends it with the next result; a busy worker is refused", { skip }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const text = (args: string[]) => call(args).stdout;
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, env: f.env, encoding: "utf8" });
+  const [wip] = f.start("handoff", "--worktree", "task/verify");
+  writeOutcome(f, wip, [{ type: "text", text: "STARTED" }]);
+  parent.wakeEvent(wip.paneId);
+  assert.equal(activeRequest((parent.agents(["status", wip.id]) as { workers: Worker[] }).workers[0]).phase, "settled", "the opening brief is answered; the worker is idle");
+  const head = gitIn(wip.cwd, "rev-parse", "HEAD").stdout.trim();
+  const record = () => registry(f, t).get(wip.id).worker;
+  // A worker without a checkout of its own has nothing to verify.
+  const [plain] = f.start("advisor");
+  assert.match(call(["verify", plain.id]).stderr, /no checkout of its own/);
+  assert.match(call(["verify"]).stderr, /Use verify <id>/);
+  // The default command is the project's own `npm run verify`; a repository without it runs and
+  // fails, and a failed run is a run, not evidence.
+  const failed = call(["verify", wip.id]);
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, new RegExp(`${wip.id.slice(0, 8)} handoff\\s+\\S+\\s+.*\\n   verify exit 254 in \\d+ s · \\S+/verify/${wip.id}/\\d+\\n   command npm run verify -- --out \\S+\\n   no evidence: the command wrote no report\\.json and report\\.hash\\n   npm error code ENOENT\\n`), "npm's own exit and the tail of its output; the CLI exits 1");
+  assert.equal(record().evidence, undefined);
+  assert.match(text(["history", wip.id]), /verify 254\s*$/, "the history says it ran and how it ended");
+  // The parent's own command writes the report as the runner does: its hash is the evidence.
+  const script = `printf '{\"v\":1,\"head\":\"%s\",\"dirty\":true,\"exit\":0,\"summary\":{\"pass\":2,\"fail\":0,\"timeout\":0,\"refused\":0,\"skipped\":0}}' \"$(git rev-parse HEAD)\" > {out}/report.json; printf 'sha256:%064d' 7 > {out}/report.hash; echo done in $(pwd)`;
+  const ok = call(["verify", wip.id, "--", "sh", "-c", script]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const out = ok.stdout.match(/verify exit 0 in \d+ s · (\S+)\n/)?.[1]!;
+  assert.match(ok.stdout, new RegExp(`verify exit 0 in \\d+ s · ${out}\\n   evidence ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7\\n   report ${out}/report\\.json · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback`));
+  const evidence = record().evidence!;
+  assert.deepEqual({ head: evidence.head, dirty: evidence.dirty, reportHash: evidence.reportHash, exit: evidence.exit, path: evidence.path },
+    { head, dirty: true, reportHash: `sha256:${"0".repeat(63)}7`, exit: 0, path: join(out, "report.json") });
+  assert.match(text(["status", wip.id]), new RegExp(`verified ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7 · ${join(out, "report\\.json")}`));
+  assert.match(text(["history", wip.id]), new RegExp(`verify 0 · sha256:${"0".repeat(63)}7 @ ${head.slice(0, 8)}`));
+  // While a request is in flight the checkout is the worker's; verify waits.
+  const sent = parent.agents(["send", wip.id, "Look at the report and answer"]) as { ok: boolean; worker: Worker };
+  assert.equal(sent.ok, true);
+  const request = activeRequest(sent.worker);
+  assert.equal(request.evidence?.reportHash, `sha256:${"0".repeat(63)}7`, "the request records the evidence the checkout carried when it left");
+  assert.match(call(["verify", wip.id, "--", "true"]).stderr, /still on request .*; verify runs between requests/);
+  // The answer carries it to the parent's callback and to the result's record.
+  appendExchange(f, wip, "EVIDENCE SEEN");
+  parent.wakeEvent(wip.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.some(c => c.content.includes(request.id)));
+  const callback = parent.callbacks.find(c => c.content.includes(request.id))!;
+  const payload = JSON.parse(callback.content.slice(callback.content.indexOf("{")));
+  assert.deepEqual({ status: payload.status, evidence: payload.evidence.reportHash, head: payload.evidence.head }, { status: "reply", evidence: `sha256:${"0".repeat(63)}7`, head });
+  assert.match(text(["results"]), new RegExp(`evidence\\s+${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7`), "results names the evidence with the answer");
+  assert.match(text(["status", wip.id]), new RegExp(`request ${request.id}`));
 });

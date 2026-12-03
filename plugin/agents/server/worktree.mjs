@@ -180,6 +180,22 @@ export async function runSetup(path, command) {
   return { command, at: started, durationMs: Date.now() - started, exitCode: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(run.output ? { outputTail: run.output } : {}) };
 }
 
+export const VERIFY_TIMEOUT_MS = 30 * 60_000;
+
+// One argument as the shell reads it back: bare when it is plain, quoted otherwise.
+const shellWord = word => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+
+// The project's verification, as the parent wrote it, in the checkout. The
+// output is kept short; the report the command writes is the evidence.
+export async function runVerify(path, argv, { env = {} } = {}) {
+  const started = Date.now();
+  const command = argv.map(shellWord).join(" ");
+  const shell = process.platform === "win32" ? [process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", argv.join(" ")]] : ["/bin/sh", ["-c", command]];
+  const run = await new Promise(resolve => execFile(shell[0], shell[1], { cwd: path, env: { ...gitEnv(), ...env }, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+    (error, stdout, stderr) => resolve({ exitCode: error ? (error.killed ? null : Number(error.code) || 1) : 0, timedOut: Boolean(error?.killed), output: plain(`${stdout ?? ""}\n${stderr ?? ""}`).trim().slice(-4000) })));
+  return { command, at: started, durationMs: Date.now() - started, exitCode: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(run.output ? { outputTail: run.output } : {}) };
+}
+
 const bounded = text => {
   const value = plain(text);
   if (Buffer.byteLength(value) <= MAX_VIEW_BYTES) return value;
