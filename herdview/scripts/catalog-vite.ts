@@ -143,3 +143,61 @@ export function catalogIndexPlugin(root: string): Plugin {
     },
   };
 }
+
+/*
+ * TavrixUI (the 2026-12-04 overwrite of the free Confluence UI items) keeps some items' styles in a
+ * React-hoisted `<style href precedence>` element inside index.tsx / demo.tsx, with an index.css that
+ * is only a comment. A <style> element is an inline style: the cloud Gateway serves the app under
+ * `style-src 'self'` (src/cloud/static.ts), which blocks it, so those items would lose every rule there.
+ * The vendored files stay byte-identical to upstream; the build moves the hoisted text into a CSS
+ * chunk instead — the same rules, loaded as a file, which every CSP in the product allows.
+ */
+const HOISTED_STYLE = /<style href="[^"]+" precedence="default">\s*\{(\w+)\}\s*<\/style>/g;
+const STYLE_VIRTUAL = "/@hv-vendor-style";
+const VENDOR_KEYS = "(?:components|blocks|screens|illustrations|motion)/[a-z0-9-]+";
+
+/** One vendored file: its hoisted styles as CSS, and the file without the <style> element and its text. */
+export function vendorHoistedStyles(source: string, key: string): { css: string; code: string } | null {
+  let css = "";
+  let code = source;
+  for (const match of [...source.matchAll(HOISTED_STYLE)]) {
+    const declaration = new RegExp(`const ${match[1]}\\s*=\\s*(?:/\\*\\s*css\\s*\\*/\\s*)?\`([^\`]*)\`;?`);
+    const found = declaration.exec(code);
+    // A style the file does not carry as plain text (built elsewhere, or interpolated at runtime)
+    // is left alone: the three such files are Catalog-only items, never on the app's path.
+    if (!found?.[1]?.trim() || /\$\{/.test(found[1])) return null;
+    css += `${found[1].trim()}\n`;
+    // A fragment stands in for the element: valid both as a JSX child and as a component's only return value.
+    code = code.replace(declaration, "").replace(match[0], "<></>");
+  }
+  if (!css) return null;
+  return { css, code: `import "${STYLE_VIRTUAL}/${key}.css";\n${code}` };
+}
+
+export function vendorHoistedStylePlugin(root: string): Plugin {
+  const vendor = `${join(root, "vendor/confluence/code")}/`;
+  const styles = new Map<string, string>();
+  return {
+    name: "herdview-vendor-hoisted-styles",
+    enforce: "pre",
+    resolveId(id) {
+      const match = id.startsWith(`${STYLE_VIRTUAL}/`) ? /^\/@hv-vendor-style\/(.+\.css)$/.exec(id) : null;
+      return match ? `\0hv-vendor-style/${match[1]}` : null;
+    },
+    load(id) {
+      const match = /^\0hv-vendor-style\/(.+)\.css$/.exec(id);
+      return match ? (styles.get(match[1]) ?? "") : null;
+    },
+    transform(source, id) {
+      const file = id.split("?")[0];
+      if (!file.startsWith(vendor)) return null;
+      const match = new RegExp(`(?:^|/)(${VENDOR_KEYS})/(index|demo)\\.tsx$`).exec(file);
+      if (!match) return null;
+      const key = `${match[1]}/${match[2]}`;
+      const moved = vendorHoistedStyles(source, key);
+      if (!moved) return null;
+      styles.set(key, moved.css);
+      return { code: moved.code, map: null };
+    },
+  };
+}

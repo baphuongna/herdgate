@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { catalogIndexPlugin } from "./scripts/catalog-vite.ts";
+import { catalogIndexPlugin, vendorHoistedStylePlugin } from "./scripts/catalog-vite.ts";
 
 /** herdview/ (the repository root's child, beside frontend/ and src/) */
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -112,7 +112,7 @@ function shellPlugin(root: string, operator: boolean): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorSourcePlugin, shellPlugin(here.replace(/\/$/, ""), process.env["VITE_HERDVIEW_OPERATOR"] === "1")],
+  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, shellPlugin(here.replace(/\/$/, ""), process.env["VITE_HERDVIEW_OPERATOR"] === "1")],
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },
