@@ -47,7 +47,11 @@ folder to browse its files (`fs.list`), its branches, changes and history (`git.
 there.
 
 **Machines.** Every Herdr, fleet and gate the runtimes report (`machine.list`), with health, version,
-panes summary, connect/disconnect, and the pairing dialog for a Gate.
+panes summary, connect/disconnect, and the pairing dialog for a Gate. Below the roster, a section of
+its own lists the **Herdr TUI's saved SSH machines** (`herdr machine list` — a separate list from the
+herdr-core fleet): Herdr's own reachability and the copyable `herdr --machine <label>` command. Listed
+only: opening a terminal there stays in Herdr TUI (see `adapter/herdr-machines.ts` for the measured
+reason: ~1 s per `herdr --machine` call even on Herdr's shared SSH connection).
 
 **Agents.** The workers `herdgate agents` started (`agents.list`, read every 5 s) as a tree per pane
 and space; selecting one opens its detail — model and thinking profile, state, phase, the attention

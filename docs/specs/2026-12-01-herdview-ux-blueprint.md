@@ -1193,6 +1193,16 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 | components | 45 file 10.296 dòng; import 24 distinct / 212 (all Free) | code |
 | vendor | tavrix 268 (75 free / 193 pro-labeled: 144 có source, 49 placeholder); app import 75 free + 110 pro-labeled; 8 thư viện khác 0 import | code (14.H) |
 
+### 14.K — Máy SSH của Herdr TUI trên màn Machines (04/12, chủ repo: "Herdr TUI đang có machine Laptop sao trên web lại không thấy")
+
+- **Hai hệ thống "machine".** Fleet của herdr-core (`machine.list` của hc) là các hàng `fleet` trong bảng; Herdr TUI tự quản một danh sách SSH khác (`herdr machine list`, lưu ở `~/.local/state/herdr/client`). Socket API của Herdr (protocol 22, 102 method) không mở danh sách này; chỉ lệnh CLI có. Herdview chỉ đọc nguồn thứ nhất nên không thấy `laptop`.
+- **Làm gì.** Thêm một lệnh đọc `server.machines` trên backend `tui` (namespace của adapter, như `server.agent_manifests`): adapter chạy đúng hai lệnh read-only mà TUI dùng — `herdr machine list --json` và `herdr machine status --json` (`status` không bao giờ hỏi mật khẩu) — và trả một danh sách đã ghép. Màn Machines vẽ chúng ở một khối riêng dưới bảng, với **đúng lời của Herdr** cho từng máy (`reachable` / `unreachable` / `error` / `disabled`) và nút copy `herdr --machine <label>`. Không shell, có timeout và trần output, bỏ `HERDR_SESSION`, lỗi thô chỉ vào log host.
+- **Chỉ liệt kê, không mở.** Đo trên `laptop` (Herdr server thật, 45 pane): mỗi lệnh `herdr --machine` mất **0,9–2,1 s** kể cả khi Herdr đã giữ sẵn ControlMaster — chi phí cố định của mỗi lần chạy CLI (kiểm tra tương thích, discovery, một vòng qua Gate), không phải chi phí dựng hầm. Gõ phím theo mô hình này không dùng được. Mục tiêu đi qua `herdgate` forced-command (không có shell từ xa), và tài liệu "Connecting machines" của Herdr 0.9.5 không có giao thức dòng lệnh dài hạn cho bên thứ ba. Mở terminal trên máy đó vẫn là việc của Herdr TUI.
+- **Phát hiện khi nghiệm thu.** Unit systemd không có `SSH_AUTH_SOCK` thì Herdr trả `status: "error"` ("remote platform detection failed: Connection closed by UNKNOWN port 65535"). Giữ nguyên là lời của Herdr, giải thích trên hàng; service chỉ kế thừa agent từ môi trường của lần `systemctl --user restart`.
+- **Bằng chứng.** `test/herdr-machines.test.ts` 13/13 (gồm live test với Herdr của chủ repo, chỉ đọc); suite `herdr-machines` (Firefox) 4 hàng, không lẫn vào bảng, refresh, lỗi được nói ra không lộ path; herdview unit 757/760 (2 lỗi hc-live có sẵn); verify-public 12/12; trên tên miền: `laptop herdgate-laptop reachable`. Commit `31159720`.
+
+---
+
 ## Phụ lục B — Ghi chú probe r3
 - `probes/r3-probe4.mjs <operator-dist>` (tự chứa: head + fixture + body). `FLOWS_ONLY=1` bỏ ma trận viewport. Luôn đặt
   `HV_ROOT=/home/bom/source/herdgate/herdview`.
