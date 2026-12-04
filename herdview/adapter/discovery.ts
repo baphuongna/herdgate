@@ -13,12 +13,13 @@
  *   - hc listens on the named pipe `\\.\pipe\herdr-core-<user>-<session>.sock`. Node's `existsSync`
  *     cannot see a pipe (stat answers EBUSY), so pipes are found by listing `\\.\pipe\`.
  *   - Herdr's socket file lives under `%APPDATA%\herdr\` instead of `~/.config/herdr/`, and is only a
- *     marker: Herdr listens on the named pipe `\\.\pipe\<that file's full path>`.
+ *     marker: Herdr listens on the named pipe `\\.\pipe\<that file's full path>`. The same goes for the
+ *     client socket Herdr names `<socket>-client.sock` beside it (`socketListed`).
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 type Env = Record<string, string | undefined>;
 
@@ -62,6 +63,37 @@ function pipeIfListed(name: string, options: DiscoverOptions): string | null {
 }
 
 const firstExisting = (candidates: string[]): string | null => candidates.find((path) => existsSync(path)) ?? null;
+
+/** The pipe a Windows socket path denotes: a pipe path keeps only its name; any other path is the name. */
+const pipeName = (path: string): string => path.startsWith(PIPE_ROOT) ? path.slice(PIPE_ROOT.length) : path;
+
+/**
+ * Whether a Herdr socket is live at `path`. A Unix socket is a file of that kind. On Windows Herdr
+ * writes only a marker file and listens on `\\.\pipe\<that file's full path>`, so there the pipe is
+ * looked up by name (pipe names ignore case), whichever form the path takes.
+ */
+export function socketListed(path: string, options: DiscoverOptions = {}): boolean {
+  if ((options.platform ?? process.platform) !== "win32") return statSync(path).isSocket();
+  const name = pipeName(path).toLowerCase();
+  return (options.pipes ?? livePipes)().some((listed) => listed.toLowerCase() === name);
+}
+
+/**
+ * Where Herdr's client socket listens: `<socket>-client.sock` beside the API socket (herdr 0.9.5,
+ * `derive_client_socket_from_api_socket`), read with the platform's own path rules.
+ */
+export function clientSocketPath(socket: string, platform: NodeJS.Platform = process.platform): string {
+  const { basename, dirname, join } = platform === "win32" ? win32 : posix;
+  return join(dirname(socket), `${basename(socket, ".sock")}-client.sock`);
+}
+
+/**
+ * The socket Herdr's own client is told about (`HERDR_SOCKET_PATH`). Herdr maps a Windows marker file
+ * to its pipe itself, so a pipe path this side connected to is given back as the file it came from.
+ */
+export function herdrSocketPath(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? pipeName(path) : path;
+}
 
 function defaultRuntimeRoot(): string | null {
   const uid = process.getuid?.();
@@ -119,5 +151,5 @@ export function tuiSocketPath(options: DiscoverOptions = {}): string | null {
   if (!found || !isWindows) return found;
   // On Windows the file is only a marker (`<pid>:<nonce>`); Herdr listens on a named pipe whose name
   // is the file's full path, so a client connects to `\\.\pipe\<path>`.
-  return pipeIfListed(found, options) ?? found;
+  return pipeIfListed(found, options) ? `${PIPE_ROOT}${found}` : found;
 }

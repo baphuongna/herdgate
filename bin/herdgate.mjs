@@ -13,7 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { listClouds, manageCloud, resolveCloud } from "./cloud-config.mjs";
 import { syncPiSkills, trySyncPiSkills } from "./pi-skills.mjs";
-import { readConfig } from "../plugin/server/common.mjs";
+import { pkgVersion, readConfig } from "../plugin/server/common.mjs";
 import { withLatest } from "../windows/npm-update.mjs";
 import { windowsNode } from "../windows/node-runtime.mjs";
 
@@ -22,6 +22,7 @@ const ROOT = dirname(HERE); // <pkg>
 
 const help = `herdgate — every machine, one herd
 
+  herdgate --version                  Print the version of this herdgate (the one first on PATH).
   herdgate install [--no-path]        Install the persistent Windows command (no publisher restart).
   herdgate pi-skills                   Sync the bundled skills into your Pi profile.
   herdgate agents install [--disabled] [--with-pi] | uninstall
@@ -605,6 +606,10 @@ try {
     const r = spawnSync(node, [fileURLToPath(import.meta.url), cmd, ...args], { stdio: "inherit", shell: false, windowsHide: true });
     if (r.error) throw r.error;
     process.exitCode = r.status ?? 1;
+  } else if (cmd === "--version" || cmd === "-v" || cmd === "version") {
+    // Which herdgate answered matters on a machine with more than one install (npm -g beside the per-user one).
+    if (args.length) throw new Error("usage: herdgate --version");
+    console.log(pkgVersion());
   } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);

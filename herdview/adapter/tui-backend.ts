@@ -6,11 +6,10 @@
  */
 
 import { accessSync, constants, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
 import { Buffer } from "node:buffer";
 import type { TerminalScroll } from "../src/lib/protocol/hv.ts";
 import { TuiTerminalControl } from "./tui-terminal.ts";
-import { tuiSocketPath } from "./discovery.ts";
+import { clientSocketPath, socketListed, tuiSocketPath, type DiscoverOptions } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
 import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
@@ -65,6 +64,10 @@ export interface TuiBackendOptions {
   git?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
   fs?: { call(method: string, params: unknown): Promise<unknown> };
+  /** Nền tảng để tìm socket client của Herdr (Windows: pipe theo tên); test truyền `win32` để chạy nhánh đó ở đâu cũng được. */
+  platform?: NodeJS.Platform;
+  /** Windows: tên dưới `\\.\pipe\` (test bơm vào; mặc định liệt kê trực tiếp). */
+  pipes?: () => readonly string[];
 }
 
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
@@ -129,6 +132,7 @@ export class TuiBackend implements BackendHandler {
   readonly #log: (line: string) => void;
   readonly #observe: RpcObserver;
   readonly #terminalBin?: string;
+  readonly #socketOptions: Pick<DiscoverOptions, "platform" | "pipes">;
   readonly #controls = new Map<string, Map<string, TuiTerminalControl>>();
   readonly #children = new Set<TuiTerminalControl>();
   readonly #subagents: { call(method: string, params: unknown): Promise<unknown> };
@@ -141,6 +145,7 @@ export class TuiBackend implements BackendHandler {
     this.#log = options.log ?? (() => {});
     this.#observe = options.observe ?? rpcObserver("tui");
     this.#terminalBin = options.terminalBin;
+    this.#socketOptions = { platform: options.platform ?? process.platform, pipes: options.pipes };
     this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#fs = options.fs ?? createFs({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
@@ -159,10 +164,11 @@ export class TuiBackend implements BackendHandler {
 
   #hasNativeTerminal(): boolean {
     if (!this.#socketPath || !this.#terminalBin) return false;
-    const client = join(dirname(this.#socketPath), `${basename(this.#socketPath, ".sock")}-client.sock`);
+    const client = clientSocketPath(this.#socketPath, this.#socketOptions.platform);
     try {
       accessSync(this.#terminalBin, constants.X_OK);
-      return statSync(this.#terminalBin).isFile() && statSync(client).isSocket();
+      // Windows has no socket file to stat: Herdr's client pipe is found by name there.
+      return statSync(this.#terminalBin).isFile() && socketListed(client, this.#socketOptions);
     } catch {
       return false;
     }

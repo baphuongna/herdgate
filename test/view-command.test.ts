@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createServer as socketServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, win32 } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
+import { findHerdr } from "../src/host/view.mjs";
 
 const cli = join(import.meta.dirname, "../bin/herdgate.mjs");
 const fixture = () => {
@@ -165,6 +166,113 @@ test("view gives full access to the same-origin WebSocket and nothing to other o
       } finally { await terminate(child); }
     }
   } finally { fake.close(); f.close(); }
+});
+
+test("findHerdr: an explicit path decides, then the Windows pilot install (newest first), then PATH", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "hg-view-bin-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const sep = process.platform === "win32" ? "\\" : "/";
+  const at = (...parts: string[]) => parts.join(sep);
+  const exe = (rel: string, mode = 0o755) => { const file = at(home, rel); mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, "#!/bin/sh\n"); chmodSync(file, mode); return file; };
+  const asked = (answer: (file: string) => boolean) => { const seen: string[] = []; const runnable = (file: string) => { seen.push(file); return answer(file); }; return { seen, runnable }; };
+
+  // On this host the real check runs: a non-executable file is skipped, a runnable one is found.
+  const a = exe("a/herdr"), b = exe("b/herdr", 0o644), c = exe("c/herdr");
+  assert.equal(findHerdr({ PATH: [at(home, "x"), join(home, "b"), join(home, "c")].join(delimiter) }), c);
+  assert.equal(findHerdr({ PATH: [at(home, "a"), at(home, "b"), at(home, "c")].join(delimiter) }), a);
+  assert.equal(findHerdr({ PATH: at(home, "b") }), null, "present but not runnable is not found");
+  assert.equal(findHerdr({ PATH: "" }), null);
+  assert.equal(findHerdr({ HERDVIEW_HERDR_BIN: c, HERDGATE_HERDR_BIN: a, PATH: at(home, "a") }), c, "Herdview's own variable first");
+  assert.equal(findHerdr({ HERDGATE_HERDR_BIN: a, PATH: at(home, "c") }), a);
+  assert.equal(findHerdr({ HERDVIEW_HERDR_BIN: join(home, "missing"), PATH: at(home, "a") }), null, "an explicit path is never second-guessed");
+
+  // Windows: the order only (the check is injected, the host may not be Windows; the pilot folder is read
+  // with this host's rules, which on Windows are the same).
+  const local = join(home, "Local");
+  for (const v of ["v0.9.5", "v0.9.10", "v0.9.9", "notes"]) mkdirSync(join(local, "HerdrPilot", v), { recursive: true });
+  const pilot = (v: string) => join(local, "HerdrPilot", v, "herdr.exe");
+  const order = asked(() => false);
+  assert.equal(findHerdr({ LOCALAPPDATA: local, PATH: "D:\\tools;D:\\bin" }, "win32", order.runnable), null);
+  assert.deepEqual(order.seen, [pilot("v0.9.10"), pilot("v0.9.9"), pilot("v0.9.5"), "D:\\tools\\herdr.exe", "D:\\bin\\herdr.exe"]);
+  assert.equal(findHerdr({ LOCALAPPDATA: local, PATH: "D:\\bin" }, "win32", (file) => file === pilot("v0.9.5")), pilot("v0.9.5"));
+  assert.equal(findHerdr({ PATH: "D:\\bin" }, "win32", (file) => file === "D:\\bin\\herdr.exe"), "D:\\bin\\herdr.exe", "no LOCALAPPDATA: PATH");
+  assert.equal(findHerdr({ LOCALAPPDATA: join(home, "no-pilot"), PATH: "" }, "win32", () => true), null, "a missing pilot folder is not an error");
+});
+
+test("view offers the live native terminal when Herdr's executable is found, and says which it is", { skip: process.platform === "win32", timeout: 20_000 }, async () => {
+  const f = fixture();
+  const socket = join(f.home, "fake.sock");
+  const fake = socketServer((conn) => {
+    const lines = createInterface({ input: conn });
+    lines.once("line", (line) => {
+      const { id } = JSON.parse(line);
+      conn.end(JSON.stringify({ id, result: { accepted: true } }) + "\n");
+    });
+  });
+  const client = socketServer((conn) => conn.end()); // what the native check looks for beside the API socket
+  const bin = join(f.home, "herdr"); // the fixture home is the whole PATH: nothing real can be found
+  writeFileSync(bin, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+  Object.assign(f.env, { HERDR_SOCKET_PATH: socket, HERDGATE_HERDVIEW_BACKENDS: "tui", PATH: f.home });
+  const backendsOf = async (child: ChildProcess) => {
+    const url = new URL(await ready(child));
+    const ws = new WebSocket(`ws://${url.host}/ws`, { origin: url.origin, handshakeTimeout: 2000 });
+    try {
+      await once(ws, "open", { signal: AbortSignal.timeout(3000) });
+      return (await reply(ws, { v: 1, t: "hello" })).backends as Array<{ backend: string; nativeTerminal?: true }>;
+    } finally { ws.terminate(); }
+  };
+  try {
+    fake.listen(socket);
+    client.listen(join(f.home, "fake-client.sock"));
+    await Promise.all([once(fake, "listening"), once(client, "listening")]);
+    {
+      const child = f.start("--foreground", "--port", "0", "--no-open");
+      try {
+        assert.deepEqual((await backendsOf(child)).map((b) => b.backend === "tui" ? { ...b } : b), [{ backend: "tui", online: true, nativeTerminal: true }]);
+      } finally { await terminate(child); }
+      assert.ok(readFileSync(join(f.home, "state", "view.log"), "utf8").includes(`Herdr: ${bin} (live terminals)`));
+    }
+    // The executable alone is not enough: Herdr's client socket must be listening beside the session's.
+    await new Promise<void>((done) => client.close(() => done())); // Node unlinks the socket file with it
+    assert.equal(existsSync(join(f.home, "fake-client.sock")), false);
+    {
+      const child = f.start("--foreground", "--port", "0", "--no-open");
+      try {
+        assert.deepEqual(await backendsOf(child), [{ backend: "tui", online: true }]);
+      } finally { await terminate(child); }
+      assert.ok(f.run("log").stdout.includes(`Herdr: ${bin}, but nothing answers on ${join(f.home, "fake-client.sock")} (Herdr's client socket) — panes are mirrors (no live stream, no resize on focus) until it does`));
+    }
+    rmSync(bin);
+    {
+      const child = f.start("--foreground", "--port", "0", "--no-open");
+      try {
+        assert.deepEqual(await backendsOf(child), [{ backend: "tui", online: true }], "no executable anywhere: the mirror, as before");
+      } finally { await terminate(child); }
+      const log = f.run("log").stdout;
+      assert.match(log, /Herdr: not found — panes are mirrors \(no live stream, no resize on focus\); set HERDVIEW_HERDR_BIN to the Herdr TUI executable/);
+    }
+    writeFileSync(bin, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+    Object.assign(f.env, { HERDVIEW_HERDR_BIN: join(f.home, "nowhere") });
+    {
+      const launched = f.run("--background", "--port", "0", "--no-open");
+      assert.equal(launched.status, 0, launched.stderr);
+      assert.match(launched.stdout, /Herdr: not found .* HERDVIEW_HERDR_BIN names no executable/);
+      assert.match(f.run("status").stdout, /Herdr: not found .* HERDVIEW_HERDR_BIN names no executable/, "status repeats what the panes are");
+      assert.equal(f.run("stop").status, 0);
+    }
+  } finally { fake.close(); client.close(); f.close(); }
+});
+
+test("herdgate --version prints the version of the herdgate that answered", () => {
+  const version = JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")).version as string;
+  for (const flag of ["--version", "-v", "version"]) {
+    const result = spawnSync(process.execPath, [cli, flag], { encoding: "utf8", timeout: 10_000 });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), version);
+  }
+  const extra = spawnSync(process.execPath, [cli, "--version", "now"], { encoding: "utf8", timeout: 10_000 });
+  assert.equal(extra.status, 1);
+  assert.match(extra.stderr, /usage: herdgate --version/);
 });
 
 // npm-pack-boot supplies the actual extracted package so the suite only builds one tarball.

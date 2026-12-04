@@ -101,6 +101,18 @@ read from disk; `log` shows the lifecycle of the last run. `--port 0` picks a te
 the default 7474 is fixed on purpose — it is the PWA's origin. The web build is served from
 `herdview/dist`: after pulling new code, run the build again before `view`.
 
+**Live terminals need the Herdr TUI executable.** A Herdr pane you focus is Herdr's own render stream,
+and the focus leases the PTY size (the terminal follows your frame, the cursor is the pane's own) through
+`herdr terminal session …` run beside the session's client socket. `view` looks for it in this order:
+`HERDVIEW_HERDR_BIN`, `HERDGATE_HERDR_BIN`, then on Windows `%LOCALAPPDATA%\HerdrPilot\v*\herdr.exe`
+(newest first — where the Windows TUI publisher looks) and `herdr.exe` on PATH, elsewhere `herdr` on PATH.
+The second line it prints says what it found — `Herdr: <path> (live terminals)`, or `Herdr: not found —
+panes are mirrors …` with the variable to set — and `herdgate view status` repeats it. Without the
+executable every pane is the polled mirror: readable and typable, but set at a small size to fit the whole
+grid, never resized on focus. That is what `herdgate view` 0.16.1 looked like on a machine where `herdr`
+is not on PATH (found on Windows, 2026-12-04; 0.16.2 fixed the lookup). The operator unit sets
+`HERDVIEW_HERDR_BIN` for the same reason (`DEPLOY.md`, operator window).
+
 For development: `npm --prefix herdview run dev` (Vite) or `npm --prefix herdview start` (build + the
 plain bridge `server/main.ts`, `HERDVIEW_PORT`, default 7474).
 

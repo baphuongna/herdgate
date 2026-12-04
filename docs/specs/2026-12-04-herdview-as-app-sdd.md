@@ -113,3 +113,23 @@ Câu hỏi V1 đặt ra (giữ nguyên để đối chiếu):
 | 3 | Phone dùng `https://herdview.phuongnb.io.vn/` (sau khi chủ repo bổ sung cấu hình Cloudflare cần thiết). | Không đầu tư flow local riêng cho phone; S3 thu hẹp về tài liệu launcher cho desktop. |
 
 **Chưa xác minh:** máy Win/macOS, Edge/Safari, cài icon thật, Android/iOS, khởi động lại OS, update/rollback, chạy against backend thật hoặc native TUI lease bằng CLI, review quyền từng asset. Test nền dùng profile/browser/socket giả; bản chạy thực tế đang chỉ giao prototype trong checkout. Rủi ro còn lại: `view` là loopback không token nên mọi tiến trình cùng user đọc được nội dung terminal (thiết kế chấp nhận cho máy local); crash giữ lock; tab/PWA offline không đồng nghĩa backend chạy; những path Catalog chưa ship không thể thành sản phẩm chỉ bằng thay `files[]`.
+
+## 8. Sửa 0.16.2 — terminal live trong `herdgate view` (2026-12-04, sau khi chủ repo chạy 0.16.1 trên Windows)
+
+**Triệu chứng (máy Windows, 0.16.1):** "không như bản deploy trên herdview — không tự resize khi focus, con trỏ hiển thị cũng sai".
+
+**Nguyên nhân (đo được, không phải khác biệt build):** mã terminal không đổi giữa bản deploy (`17016d9a`) và 0.16.1 (`git diff --stat` chỉ có catalog/i18n/packaging); khác ở chỗ **core không được cho biết `herdr` ở đâu**. `src/host/view.mjs` gọi `buildCore({ backends })` mà không truyền `tuiTerminalBin`, nên `TuiBackend.#hasNativeTerminal()` trả `false`, `hello` không có `nativeTerminal`, app từ chối live attach (`session.ts`: "Live attach is not available for this terminal") và rơi về `TuiTerminalView` — mirror poll: chữ nhỏ để vừa cả grid (thước đo trên Linux: mirror 118×89, row 10 px; live 87×41, row 17 px), không lease PTY khi focus, con trỏ do mirror vẽ. Bản deploy chỉ cần vì unit systemd có drop-in `HERDVIEW_HERDR_BIN`; `verify --real` xanh vì runner tự set biến đó. Mô phỏng trên Linux: `hello` không có `nativeTerminal` khi thiếu biến, có khi set — cùng runtime đã compile của 0.16.1 (`/tmp/hv-native-probe.mjs`).
+
+**Sửa:**
+
+| File | Thay đổi |
+|---|---|
+| `src/host/view.mjs` | `findHerdr()`: `HERDVIEW_HERDR_BIN` → `HERDGATE_HERDR_BIN` → Windows `%LOCALAPPDATA%\HerdrPilot\v*\herdr.exe` (mới nhất trước, cùng chỗ `windows/cli.mjs` tìm) → PATH; truyền `tuiTerminalBin` vào `buildCore`; in dòng thứ hai theo trạng thái thật — `Herdr: <path> (live terminals)` (hello có `nativeTerminal`), `Herdr: <path>, but nothing answers on <client socket> — panes are mirrors … until it does` (có exe nhưng Herdr không mở client socket), hoặc `Herdr: not found — panes are mirrors …` (ghi cả `view.log`, `status` nhắc lại; chờ hello tối đa 1,5 s). |
+| `herdview/adapter/discovery.ts` | `clientSocketPath`, `socketListed` (Windows: pipe `\\.\pipe\<marker>` tra theo tên, không phân biệt hoa/thường), `herdrSocketPath` (client Windows nhận đường dẫn marker, không nhận pipe). |
+| `herdview/adapter/tui-backend.ts` | `#hasNativeTerminal()` dùng `socketListed`; option `platform`/`pipes` cho test. |
+| `herdview/adapter/tui-terminal.ts` | `herdrClientEnv()`: Windows truyền các biến profile (APPDATA, LOCALAPPDATA, USERPROFILE, PATH, SystemRoot…) + `HERDR_SOCKET_PATH` là file marker; POSIX giữ nguyên tập cũ; không mang biến plugin. |
+| `bin/herdgate.mjs` | `herdgate --version` / `-v` / `version` (chủ repo gặp hai bản cài trên một máy, không có cách xem bản nào trả lời). |
+
+**Bằng chứng:** `herdview/test/native-terminal.test.ts` 8/8 (kèm nhánh Windows chạy nhờ `platform`/`pipes`); `test/view-command.test.ts` 8/8 (hello có `nativeTerminal` khi `herdr` trên PATH + client socket; dòng `Herdr:` ở console/log/status); herdview `npm test` 747: 745 pass / 2 fail đúng hai test cần `herdr-core` sống. Trên Linux với Herdr thật qua `herdgate view` (checkout): Firefox headless thấy `[data-native-lease="observe"]` ở cả 2 pane (live), mirror khi cố `HERDVIEW_HERDR_BIN` sai — `/tmp/hv-view-{native,mirror}.png`.
+
+**Chưa kiểm:** Windows thật — (1) `findHerdr` có tìm thấy `herdr.exe` máy chủ repo không (nếu không: `HERDVIEW_HERDR_BIN`), (2) Herdr 0.9.5 Windows có mở pipe client tên `\\.\pipe\<APPDATA>\herdr\herdr-client.sock` không (Herdr dùng `interprocess` `to_ns_name` — suy ra từ nguồn, chưa thấy pipe thật), (3) `herdr.exe terminal session observe` với `HERDR_SOCKET_PATH` là file marker có kết nối được không. Khi (2) sai, `view` ở lại mirror — đúng như hiện tại, không hồi quy.

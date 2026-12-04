@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { Buffer } from "node:buffer";
 import type { AttachParams, AttachStream } from "./types.ts";
+import { herdrSocketPath } from "./discovery.ts";
 
 const MAX_LINE = 4 * 1024 * 1024;
 const CREDIT = 256 * 1024;
@@ -16,6 +17,21 @@ export interface SessionSink {
 }
 
 const WRITING = new Set(["terminal.input", "terminal.scroll", "terminal.mouse"]);
+
+/** The Windows folders a `herdr` child reads its session and config from; nothing of the caller's plugin environment. */
+const WINDOWS_ENV = ["PATH", "PATHEXT", "SystemRoot", "COMSPEC", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH"];
+
+/**
+ * What a `herdr terminal session` child is given: only what finds its session, never the caller's
+ * plugin variables (those say "Herdr is running this"). On Windows the socket is named by its marker
+ * file — Herdr maps that path to its pipe itself, and would map a pipe path a second time.
+ */
+export function herdrClientEnv(socket: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const keys = platform === "win32" ? WINDOWS_ENV : ["HOME", "PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME"];
+  const out: NodeJS.ProcessEnv = {};
+  for (const key of keys) if (env[key] !== undefined) out[key] = env[key];
+  return { ...out, HERDR_SOCKET_PATH: herdrSocketPath(socket, platform) };
+}
 const resizeCommand = (cols: number, rows: number) => JSON.stringify({ type: "terminal.resize", cols, rows });
 
 /** One `herdr terminal session <mode>` child. `control` owns the PTY size and Herdr's resize lock until it exits; `observe` only renders. */
@@ -32,7 +48,7 @@ class SessionChild {
   constructor(bin: string, socket: string, mode: TerminalMode, pane: string, cols: number, rows: number, sink: SessionSink, onClose: () => void) {
     this.mode = mode;
     this.#child = spawn(bin, ["terminal", "session", mode, pane, "--cols", String(terminalSize(cols, 80)), "--rows", String(terminalSize(rows, 24))], {
-      env: { HOME: process.env.HOME, PATH: process.env.PATH, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME, HERDR_SOCKET_PATH: socket },
+      env: herdrClientEnv(socket),
       stdio: ["pipe", "pipe", "pipe"],
     });
     const { promise, resolve, reject } = Promise.withResolvers<void>();

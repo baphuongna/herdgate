@@ -52,7 +52,7 @@ app-mod/        the Herdr app mod: mods/herdgate/ (what `herdr-app check` valida
 src/web/        the PWA a device opens — served by the cloud, same origin as the WS legs
 herdview/      Herdview: the web terminal for Herdr (React + xterm PWA, adapter → core → bridge,
                 two backends: Herdr TUI server and herd-core; its own tests and suite runner) — herdview/README.md
-test/           93 files / 601 tests (581 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
+test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
                 wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
 ```
 

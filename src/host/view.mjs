@@ -3,9 +3,9 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, posix, resolve, sep, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -53,6 +53,45 @@ function openBrowser(url) {
 }
 
 const isFile = (file) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+/** A regular file this user may run. Windows has no execute bit: there the check is existence only. */
+const executable = (file) => {
+  try { return statSync(file).isFile() && (process.platform === "win32" || accessSync(file, constants.X_OK) === undefined); }
+  catch { return false; }
+};
+const versionNumbers = (dir) => /^v(\d+)\.(\d+)\.(\d+)$/.exec(dir)?.slice(1).map(Number);
+const byVersionDesc = (a, b) => {
+  const left = versionNumbers(a), right = versionNumbers(b);
+  for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return right[i] - left[i];
+  return 0;
+};
+const wantedVariable = (env) => env.HERDVIEW_HERDR_BIN ? "HERDVIEW_HERDR_BIN" : env.HERDGATE_HERDR_BIN ? "HERDGATE_HERDR_BIN" : null;
+
+/**
+ * The Herdr TUI executable, or null. The live terminal (Herdr's own frames, the PTY size a focus
+ * leases, the pane's own cursor) is `herdr terminal session …`, which the adapter runs beside the
+ * session's client socket; without the executable every pane is a polled mirror: readable and
+ * typable, never resized. Order: HERDVIEW_HERDR_BIN (Herdview's own; the operator unit sets it) or
+ * HERDGATE_HERDR_BIN (the Windows TUI publisher's), then the publisher's default
+ * `%LOCALAPPDATA%\HerdrPilot\v*\herdr.exe` (newest first, where windows/cli.mjs looks), then PATH.
+ */
+export function findHerdr(env = process.env, platform = process.platform, runnable = executable) {
+  const explicit = env.HERDVIEW_HERDR_BIN || env.HERDGATE_HERDR_BIN;
+  // An explicit path is the user's decision: when it names nothing runnable the answer is "not found", not a guess.
+  if (explicit) return runnable(explicit) ? explicit : null;
+  const name = platform === "win32" ? "herdr.exe" : "herdr";
+  const delimiter = platform === "win32" ? win32.delimiter : posix.delimiter;
+  const pilot = platform === "win32" && env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "HerdrPilot") : null; // read with this host's rules
+  let pilots = [];
+  if (pilot) {
+    try {
+      pilots = readdirSync(pilot, { withFileTypes: true }).filter((entry) => entry.isDirectory() && versionNumbers(entry.name))
+        .sort((a, b) => byVersionDesc(a.name, b.name)).map((entry) => join(pilot, entry.name, name));
+    } catch { /* no pilot install: PATH is next */ }
+  }
+  const onPath = (env.PATH ?? "").split(delimiter).filter(Boolean).map((dir) => (platform === "win32" ? win32.join(dir, name) : posix.join(dir, name)));
+  return [...pilots, ...onPath].find(runnable) ?? null;
+}
+
 async function localHost() {
   const source = join(root, "herdview");
   const checkout = !root.toLowerCase().split(sep).includes("node_modules") && isFile(join(source, "server", "bridge.ts"));
@@ -67,12 +106,18 @@ async function localHost() {
   if (!useCompiled && !checkout) throw new Error(`missing compiled Herdview runtime; ${update}`);
   const runtime = useCompiled ? compiled : source;
   const ext = useCompiled ? "js" : "ts";
-  const [{ buildCore }, { createBridge }] = await Promise.all(["adapter/index", "server/bridge"].map((name) =>
+  const [{ buildCore }, { createBridge }, { clientSocketPath, tuiSocketPath }] = await Promise.all(["adapter/index", "server/bridge", "adapter/discovery"].map((name) =>
     import(pathToFileURL(join(runtime, `${name}.${ext}`)).href)));
   const backends = (process.env.HERDGATE_HERDVIEW_BACKENDS ?? process.env.HERDVIEW_BACKENDS ?? "hc,tui").split(",").filter(Boolean);
   if (backends.some((name) => name !== "hc" && name !== "tui")) throw new Error("HERDGATE_HERDVIEW_BACKENDS must be a comma list of hc,tui (or empty)");
-  const core = buildCore({ backends });
-  return createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true });
+  // Found before the bridge exists so the first hello can offer the live terminal.
+  const tui = backends.includes("tui");
+  const herdr = tui ? findHerdr() : null;
+  const core = buildCore({ backends, tuiTerminalBin: herdr ?? undefined });
+  const bridge = await createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true });
+  // The socket the live terminal also needs (Herdr's client socket beside the session's), for the line below.
+  const session = tui ? tuiSocketPath() : null;
+  return { ...bridge, herdr: tui ? { path: herdr, wanted: wantedVariable(process.env), client: session ? clientSocketPath(session) : null } : null };
 }
 
 function statePaths() {
@@ -96,6 +141,26 @@ function checkState(dir) {
 
 const address = ({ port }) => `http://${host}:${port}/`;
 const summary = (info) => `${address(info)} (scope ${info.scope})`;
+const MIRROR = "panes are mirrors (no live stream, no resize on focus)";
+/**
+ * One line on what the panes will be, so a mirror is never mistaken for the live terminal; empty when
+ * the view has no TUI backend (nothing to say). `native` is null when the first hello had not answered yet.
+ */
+const herdrLine = ({ path, wanted, client, native }) => {
+  if (!path) return `Herdr: not found — ${MIRROR}; ${wanted ? `${wanted} names no executable` : "set HERDVIEW_HERDR_BIN to the Herdr TUI executable"}`;
+  if (native !== false) return `Herdr: ${path} (${native ? "live terminals" : "live terminals not confirmed yet; see herdgate view status"})`;
+  return `Herdr: ${path}, but ${client ? `nothing answers on ${client} (Herdr's client socket)` : "no Herdr session socket was found"} — ${MIRROR} until it does`;
+};
+/** The instance file is read back by `status`; whatever an older or hand-edited one lacks counts as unknown. */
+const text = (value) => (typeof value === "string" ? value : null);
+const herdrFacts = (info) => ({
+  path: text(info.herdr?.path), wanted: text(info.herdr?.wanted), client: text(info.herdr?.client),
+  native: info.native === true ? true : info.native === false ? false : null,
+});
+/** The line, or nothing when there is no TUI backend to describe (or an older instance file kept no facts). */
+const herdrText = (info) => (info.herdr == null ? "" : herdrLine(herdrFacts(info)));
+/** How long the start waits for the first hello before printing the Herdr line without it. */
+const HERDR_PROBE_MS = 1500;
 const stale = (run) => new Error(`cannot confirm a running view (starting, stopping or stale state at ${run}); after confirming it has exited, remove that run directory`);
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
 
@@ -130,11 +195,16 @@ async function serve(options, ready) {
     const listening = once(server, "listening");
     server.listen(options.port, host);
     await listening;
-    const info = { id, port: server.address().port, scope: "act", pid: process.pid };
+    // What the first hello offers decides the wording; a backend that is down must not hold the start.
+    const hello = bridge.herdr === null ? null : await Promise.race([bridge.status().catch(() => null), delay(HERDR_PROBE_MS, undefined, { ref: false })]);
+    const native = hello ? hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal) : null;
+    const info = { id, port: server.address().port, scope: "act", pid: process.pid, herdr: bridge.herdr, native }; // what `status` repeats later
     const pending = join(paths.run, "starting.json");
     writeFileSync(pending, JSON.stringify(info), { mode: 0o600 });
     renameSync(pending, paths.info);
     log(`Herdview: ${summary(info)}`);
+    const herdrNote = herdrText(info);
+    if (herdrNote) log(herdrNote);
     for (const signal of signals) process.once(signal, stop);
     // A local file is the stop channel, not a browser-accessible API or a PID to signal.
     // The per-run ID prevents a delayed stop from taking down a replacement instance.
@@ -172,7 +242,7 @@ async function manage(command) {
     // Presence of the instance, not health of the app's static files (an update can move them).
     if (res.headers.get("x-herdgate-view-instance") !== info.id) throw stale(paths.run);
   } catch { throw stale(paths.run); }
-  if (command === "status") { console.log(`Herdview running: ${summary(info)}`); return; }
+  if (command === "status") { console.log([`Herdview running: ${summary(info)}`, herdrText(info)].filter(Boolean).join("\n")); return; }
   writeFileSync(join(paths.run, `stop-${info.id}`), "", { mode: 0o600 });
   for (let i = 0; i < 50; i++) {
     let current;
@@ -216,6 +286,8 @@ export async function runView(args) {
   const options = parse(args);
   const announce = (info) => {
     console.log(`Herdview: ${summary(info)}`);
+    const herdrNote = herdrText(info);
+    if (herdrNote) console.log(herdrNote);
     if (options.open) openBrowser(address(info));
   };
   if (options.background) announce(await launch(options));
