@@ -30,6 +30,8 @@ const help = `herdgate — every machine, one herd
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
+  herdgate view [--no-open] [--port <port>] [--scope read|act] [--foreground|--background]
+  herdgate view status | stop | log   Manage the local Herdview bridge, without pairing.
   herdgate connect [--cloud <name>] [--room <id|name>]... [--scope read|act]
       Pair THIS machine as a controller of machines already in the herd: one SSH
       key per cloud, one ~/.ssh/config Host per machine. Asks for the owner token
@@ -596,14 +598,15 @@ try {
   else if (cmd === "connect") await connectController();
   else if (cmd === "pair") pairHost(args);
   else if (process.platform === "win32" && (
-    ["install", "setup", "migrate", "start", "update", "install-tui", "connect"].includes(cmd) ||
+    ["install", "setup", "migrate", "start", "update", "install-tui", "connect", "view"].includes(cmd) ||
     (cmd === "tui" && ["setup", "migrate", "start", "update"].includes(args[0]))
   ) && (Number(process.versions.node.split(".")[0]) < 22 || typeof globalThis.WebSocket !== "function")) {
     const node = windowsNode();
     const r = spawnSync(node, [fileURLToPath(import.meta.url), cmd, ...args], { stdio: "inherit", shell: false, windowsHide: true });
     if (r.error) throw r.error;
     process.exitCode = r.status ?? 1;
-  } else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
+  } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
+  else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);
   else if (cmd === "install") {
     if (args.length && !(args.length === 1 && args[0] === "--no-path") && !(args.length === 2 && args[0] === "--root" && args[1])) {
