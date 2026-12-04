@@ -42,7 +42,9 @@ src/host/       standalone host CLI (no Herdr needed) + two adapters behind one 
                 `herdr api snapshot` (metadata, default) or Herdview's core (`HERDGATE_HOST_ADAPTER=herdview`:
                 herd-core + the Herdr TUI server, read and act over the Gate)
 plugin/         the Herdr TUI plugin: herdr-plugin.toml + server/ (what `herdr plugin link` loads)
-                — op table, wake-event hooks, receipts/observers/attachments modules
+                — op table, wake-event hooks, receipts/observers/attachments modules; its publisher also
+                answers Herdview pages paired into the room (server/herdview-relay.mjs: the same adapter
+                core as `herdgate view`, `HERDGATE_HERDVIEW=0` turns it off)
 experiments/    host-local CLIs + SDK pieces the controller drives by hand:
                 pi-spawn (task.mjs lifecycle, registry, pipeline, dag),
                 pi-receipt (observer that runs INSIDE children, query/search/usage/gc),
@@ -66,8 +68,9 @@ host. Full guide — features, install, use, security model, verification: **[he
 - **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, no pairing,
   full `act` access); the same app via an authenticated HTTPS share such as
   `https://herdview.phuongnb.io.vn/` (same features and `act` access after login, at most 2 hours,
-  no inbound port; see [DEPLOY.md](DEPLOY.md)); or the Gate, where `HERDGATE_HOST_ADAPTER=herdview`
-  makes the app available to paired devices at `read` or at `act` after host approval.
+  no inbound port; see [DEPLOY.md](DEPLOY.md)); or the Gate — a paired device reaches the app through
+  the room's host, which is the Herdr plugin's publisher or the standalone host started with
+  `HERDGATE_HOST_ADAPTER=herdview` — at `read`, or at `act` after host approval.
 - **What it does**: one Herdr tab per workbench tab with splits; every pane either mirrors the TUI's
   text grid or takes it over with Herdr's native render stream and PTY lease; composer, find bar,
   command palette, pane tools; an Explorer for files, branches, changes and history; the machine list;
@@ -253,6 +256,10 @@ that leg smooth the publisher now:
 
 - pushes view snapshots every `HERDGATE_PUBLISH_MS` (default 30s; the home unit sets
   5s — a settle is visible on the phone within seconds, not half a minute);
+- answers a Herdview page paired into the room (host capability `herdview`): its `hv` frames go to
+  the Herdview adapter, the same core `herdgate view` runs, with the device's room scope — the page
+  lists and drives this machine's Herdr panes. `HERDGATE_HERDVIEW=0` turns it off;
+  `HERDGATE_HERDVIEW_BACKENDS` is the comma list `hc,tui` (default both);
 - pings the cloud every `HERDGATE_KEEPALIVE_MS` (default 20s) and redials after three
   silent intervals — a path that died without a reset used to leave the socket "open"
   for the 15–30 minutes TCP keeps retransmitting, the room offline at the gate throughout;

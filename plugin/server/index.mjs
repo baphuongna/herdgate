@@ -27,6 +27,7 @@ import { openWatchStore } from "./pi-receipt-watch.mjs";
 import { JOB_ID, MAX_PENDING, MAX_PROMPT, WORKSPACE_NAME, appendJob, jobsFile, publicJob, queueDepth, readHeartbeat, readJobs, workerBase } from "./pi-worker.mjs";
 import { registerPublisher } from "./publisher-tui-lifecycle.mjs";
 import { HostChannel, b64d, b64e, fingerprint, generateKeyPair } from "./e2e.mjs";
+import { createHerdviewRelay, isHerdviewFrame } from "./herdview-relay.mjs";
 
 const D = dirs();
 // C24 — this file, resolvable as a plain path on every platform:
@@ -553,6 +554,25 @@ async function publisherLoop() {
     scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
     log,
   });
+  // Herdview pages paired into this room speak `hv` frames: they get the Herdview adapter (the one `herdgate
+  // host` selects with HERDGATE_HOST_ADAPTER=herdview). 04/12, real domain: without it the page said "The host
+  // did not answer with a Herdview adapter hello". No relay never stops the publisher; the reason is logged.
+  let allowAct = false;
+  try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
+  const herdview = await createHerdviewRelay({
+    self: SELF,
+    send: (device, frame) => {
+      // Like the ssh bridge: the adapter's frames go on the current socket, never sealed by a PWA e2e session.
+      if (wsRef?.readyState === 1) wsRef.send(JSON.stringify({ v: 1, t: "frame", device, payload: frame }));
+    },
+    scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
+    devices: () => devices,
+    log,
+    allowAct,
+  }).catch((e) => {
+    log(`herdview: relay not started: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  });
   const publish = async (ws) => {
     if (ws.readyState !== 1 || devices.length === 0) return;
     const payload = await snapshotOnce();
@@ -670,6 +690,7 @@ async function publisherLoop() {
   };
 
   const shutdown = () => {
+    herdview?.stop();
     ssh.closeAll();
     if (wsRef?.readyState === 1) wsRef.close();
     process.exit(0);
@@ -689,7 +710,7 @@ async function publisherLoop() {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only"] } }));
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only", ...(herdview ? ["herdview"] : [])] } }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
@@ -705,6 +726,7 @@ async function publisherLoop() {
         helloed = true;
         backoff = 1_000;
         devices = m.devices ?? [];
+        herdview?.onDevices(devices);
         lifecycle?.setConnected(true);
         log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms)`);
         // A gate that names its stream budget is told no more than that; an older one keeps the
@@ -736,12 +758,18 @@ async function publisherLoop() {
           e2eSessions.delete(d.id);
         }
         devices = next;
+        herdview?.onDevices(devices);
         for (const d of devices) flushWatches(d.id);
         void publish(ws);
         scheduleNext(); // device churn is activity — reschedule now
         return;
       }
       if (m.t === "frame") {
+        if (herdview && isHerdviewFrame(m.payload)) {
+          // Herdview's frames meet neither e2e nor the op handlers; the adapter answers on this socket.
+          void herdview.onFrame(m.device, m.payload).catch((e) => log(`herdview: frame from ${m.device} failed: ${e instanceof Error ? e.message : String(e)}`));
+          return;
+        }
         // SSH-leg ops are the bridge's; e2e ops are the crypto bridge's; everything
         // else: only `view` and `ping` exist. Encrypted devices unwrap first.
         const rawOp = m.payload && typeof m.payload === "object" ? m.payload.op : undefined;
@@ -1529,6 +1557,7 @@ async function publisherLoop() {
       ssh.closeAll();
       e2eSessions.clear();
       devices = [];
+      herdview?.onDevices([]);
       const wait = Math.min(30_000, backoff) + Math.random() * 500;
       backoff *= 2;
       log(`${why}; retrying in ${Math.round(wait)}ms`);

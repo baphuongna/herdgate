@@ -30,7 +30,7 @@ browser / phone (PWA) ──HTTPS/WSS──▶ Herdview bridge ──NDJSON over
 |---|---|---|---|
 | **Local — `herdgate view`** | processes on your own machine (loopback, no token by design) | full (`act`) | checkout build, one command (below) |
 | **Operator window** — `https://herdview.phuongnb.io.vn/` (or your own hostname) | whoever has the operator password, for at most 2 hours | full (`act`), limited to the methods on the operator's allow-list | `npm run deploy`, a Cloudflare Tunnel and a systemd user unit — see [DEPLOY.md](../DEPLOY.md) |
-| **Cloud (Gate)** | devices paired into your room | `read` at once; `act` after the host approves the device | the host publisher started with `HERDGATE_HOST_ADAPTER=herdview` (the default `herdr` adapter is metadata-only), then pair from the connection dialog — [README Quickstart](../README.md#quickstart) |
+| **Cloud (Gate)** | devices paired into your room | `read` at once; `act` after the host approves the device | any herdgate host publisher — the Herdr plugin's publisher (answers Herdview in its room; `HERDGATE_HERDVIEW=0` turns it off) or the standalone host with `HERDGATE_HOST_ADAPTER=herdview` (its default `herdr` adapter is metadata-only) — then pair from the connection dialog — [README Quickstart](../README.md#quickstart) |
 
 ## Features
 

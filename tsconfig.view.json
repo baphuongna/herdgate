@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "files": ["herdview/server/bridge.ts", "herdview/adapter/index.ts"]
+  "files": ["herdview/server/bridge.ts", "herdview/adapter/index.ts", "src/host/herdview.ts"]
 }
