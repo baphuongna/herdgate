@@ -17,8 +17,7 @@ import { InstallRow, type InstallOffer } from "./InstallRow";
 /** Replaced at build time by `define` in vite.config.ts (package version, no network read). */
 declare const __HV_VERSION__: string;
 
-export const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
-const SHOW_CATALOG = import.meta.env.DEV && !OPERATOR;
+const SHOW_CATALOG = import.meta.env.DEV;
 
 const STATUS: Record<string, { label: MessageKey; tone: "success" | "info" | "danger" | "neutral" }> = {
   online: { label: "machines.online", tone: "success" },
@@ -46,7 +45,7 @@ export function AboutSection({ onThrow, install }: AboutSectionProps) {
       <SettingsSection title={t("set4.about.build")} testId="set4-about-build">
         <SettingRow label={t("set4.about.herdview")}>
           <span className="hv-set4-value" data-testid="s8-about-version">
-            {__HV_VERSION__} · {OPERATOR ? t("about.operator") : t("about.web")}
+            {__HV_VERSION__} · {t("about.web")}
           </span>
         </SettingRow>
       </SettingsSection>

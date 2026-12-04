@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // The public operator window, checked end to end against the build on disk: the login gate, the
-// __Host- cookie, an `act` hello with the native terminal, denied methods, every asset the page
-// names byte-identical to <dist>, and the window's deadline printed. Prints no secret: the
+// __Host- cookie, an `act` hello with the native terminal, shared read RPCs, the page, shell and
+// Catalog/Lab entries byte-identical to <dist>, and the window's deadline printed. Prints no secret: the
 // password stays in memory, the cookie is never logged.
 //
 //   node scripts/verify-public.mjs [--origin https://herdview.phuongnb.io.vn] [--dist <dir>] [--password-file <file>]
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,11 +76,18 @@ export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIS
     if (!built.equals(served)) mismatches.push({ path, reason: "bytes differ", public: sha256(served).slice(0, 12), dist: sha256(built).slice(0, 12) });
   };
   await compare("/", page.bytes);
-  assets = page.status === 200 ? assetsOf(page.text) : [];
-  for (const path of assets) await compare(path, (await http(path, { cookie })).bytes);
+  const chunks = readdirSync(join(dist, "assets"), { withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name);
+  const demos = ["CatalogView", "LabTab"].map(stem => chunks.find(name => name.startsWith(`${stem}-`) && name.endsWith(".js")));
+  check("the build includes Catalog and Lab", demos.every(Boolean));
+  assets = page.status === 200 ? [...new Set([...assetsOf(page.text), "/shell.json", "/sw.js", ...demos.filter(Boolean).map(file => `/assets/${file}`)])] : [];
+  for (const path of assets) {
+    const asset = await http(path, { cookie });
+    if (asset.status !== 200) mismatches.push({ path, reason: `GET → ${asset.status}` });
+    else await compare(path, asset.bytes);
+  }
   check(`public bytes match ${dist}`, page.status === 200 && assets.length > 0 && mismatches.length === 0,
     mismatches.map(m => `${m.path}: ${m.reason}${m.public ? ` (public ${m.public}, dist ${m.dist})` : ""}`).join("; ") || `${assets.length + 1} file(s)`);
-  // The socket: the act scope, the native terminal, and the methods a window never runs.
+  // The socket: verify the act scope and shared read behavior without executing a write.
   const s = new WebSocketImpl(origin.replace("https", "wss") + "/ws", { headers: { origin, cookie } });
   try { await new Promise((ok, fail) => { s.once("open", ok); s.once("error", fail); }); }
   catch (error) { check("the socket upgrades through the tunnel", false, String(error.message)); return finish({ tail: ` — socket: ${error.message}` }); }
@@ -96,9 +103,9 @@ export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIS
   check("the native Herdr terminal is offered", native, native ? "" : "start the window with systemctl --user start herdview-operator.service");
   const snap = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "snap", method: "session.snapshot" } });
   const panes = snap.payload?.ok ? ((snap.payload.result.snapshot ?? snap.payload.result).panes ?? []).length : `error ${snap.payload?.error?.code}`;
-  const denied = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "hc", id: "x", method: "machine.exec", params: { line: "true" } } });
-  const denied2 = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "y", method: "layout.apply", params: {} } });
-  check("machine.exec and layout.apply are denied", denied.payload?.error?.code === "operator_method_denied" && denied2.payload?.error?.code === "operator_method_denied");
+  const spaces = await send({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "spaces", method: "workspace.list" } });
+  check("the shared Herdr read RPCs answer", snap.payload?.ok === true && spaces.payload?.ok === true,
+    [snap.payload?.error?.code, spaces.payload?.error?.code].filter(Boolean).join(", "));
   // The deadline: the one number the banner shows, so the reviewer knows when the window closes.
   const session = await http("/__operator/session", { cookie });
   let expiresAt = null;

@@ -4,7 +4,7 @@
 // real fixture suite beside leftover tabs, stop its own fixture children, and write report.json + report.md with a hash
 // the parent (or `herdgate agents verify`) can pin as evidence.
 //
-//   npm run verify -- --out <dir> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator]
+//   npm run verify -- --out <dir> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,preview,kit]
 //                            [--real] [--concurrency n] [--include-known-fail] [--dry-run]
 //
 // `--at <sha>` checks out that commit detached under <dir>/checkout with node_modules linked,
@@ -307,7 +307,12 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
     report.jobs = select(manifest, { changed: report.changed, only, builds, real, includeKnownFail });
     const queued = report.jobs.filter(job => job.status === "queued");
     const byName = name => manifest.suites.find(suite => suite.name === name);
-    for (const job of queued) Object.assign(job, { exclusive: Boolean(byName(job.suite).exclusive), timeoutSec: byName(job.suite).timeoutSec ?? manifest.defaults?.timeoutSec ?? 900 });
+    for (const job of queued) {
+      const suite = byName(job.suite);
+      // There is only one real Herdr fixture. Parallel jobs could both see an empty snapshot and
+      // then change its focus and PTY sizes under each other, despite the leftover-tabs check.
+      Object.assign(job, { exclusive: suite.fixture === "real" || Boolean(suite.exclusive), timeoutSec: suite.timeoutSec ?? manifest.defaults?.timeoutSec ?? 900 });
+    }
     report.order = plan(queued, concurrency).order;
     if (dryRun) { report.exit = queued.length ? 0 : 1; report.dryRun = true; return finish(report, out); }
 
@@ -422,7 +427,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (arg === "--real") options.real = true;
     else if (arg === "--include-known-fail") options.includeKnownFail = true;
     else if (arg === "--dry-run") options.dryRun = true;
-    else if (arg === "--help" || arg === "-h") { console.log("npm run verify -- --out <dir> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator] [--real] [--concurrency n] [--include-known-fail] [--dry-run]"); process.exit(0); }
+    else if (arg === "--help" || arg === "-h") { console.log("npm run verify -- --out <dir> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,preview,kit] [--real] [--concurrency n] [--include-known-fail] [--dry-run]"); process.exit(0); }
     else if (ARGS[arg]) {
       const value = argv[++i];
       if (value === undefined) { console.error(`${arg} needs a value`); process.exit(2); }

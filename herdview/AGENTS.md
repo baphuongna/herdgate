@@ -95,13 +95,16 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   `input-queue.ts`: ordered, one send in flight, no retry). xterm must get a spelled-out
   `fontFamily`: its cell probe is a canvas `ctx.font`, which cannot resolve `var()`. The cursor
   is drawn at the end of the last row; the API exposes no cursor position.
-- **A remote operator endpoint is separate from the local bridge.** `server/operator.ts` (entry
-  `server/operator-main.ts`) serves only the built app behind a password on an exact HTTPS origin
-  through Cloudflare Tunnel, with `VITE_HERDVIEW_OPERATOR=1` (no Catalog, no connection dialog). Its
-  allow-list covers terminal operations only (no `machine.exec`, `doc.set`, `layout.apply`, remote `--on`),
-  the cookie is `__Host-`/`Secure`/`HttpOnly`/`SameSite=Strict`, every login revokes older sockets, and
-  logout or expiry (≤ 2 h) does too. It never reuses the read-only review password and never binds the
-  `act` bridge itself. CSP blocks third-party scripts, including Cloudflare's analytics beacon. Later the same day: on a phone the reading toolbar has no row of its own — its tools (status dot, reading tools, one ⋯ with the view switch) portal into the header's `#hv-landscape-pane-actions` slot, so the header is one 40 px row; the key row pans sideways (`touch-action: pan-x`); and the font size is stored per screen class (`s2.fontSize.phone` / `.tablet`, desk keeps `s2.fontSize`) with per-class floors 9/8/7 px (`read-options.ts` `FONT_MIN_BY_SCREEN`), which `attach.ts` uses as the fitting floor.
+- **One local app, optionally shared over HTTPS.** No operator build or origin-based feature flags.
+  The passwordless `herdgate view` is loopback-only and has full `act` access. A tunnel points to
+  the authenticated listener (`server/operator-main.ts`), not to the passwordless port. After login
+  it serves the normal build and the same bridge/RPC contract, including Catalog, Lab and pairing.
+  Keep the `__Host-`/`Secure`/`HttpOnly`/`SameSite=Strict` cookie, exact HTTPS origin, revocation on
+  logout/expiry (≤ 2 h), same-origin scripts and `no-store`. The shared service worker respects the
+  cache policy; adding a view or RPC must not require adjusting a second product profile.
+- **Phone reading tools** portal into the header's `#hv-landscape-pane-actions` slot, the key row
+  pans sideways (`touch-action: pan-x`), and font size is per screen class (`s2.fontSize.phone` /
+  `.tablet`, desk keeps `s2.fontSize`) with fitting floors 9/8/7 px (`read-options.ts`).
 
 ## Checks (from `herdview/`)
 
@@ -114,7 +117,7 @@ npm test                                            # node --test "test/*.test.t
 # reruns once on a known quirk, refuses a real suite beside leftover tabs, writes
 # report.json + report.md + report.hash. --changed selects suites by input, --at <sha>
 # measures a detached checkout, --real runs the disposable Herdr fixture suites.
-npm run verify -- --out /tmp/hv-verify/<name> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator] [--real]
+npm run verify -- --out /tmp/hv-verify/<name> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,preview,kit] [--real]
 out=$(mktemp -d)
 ./node_modules/.bin/vite build --outDir "$out/build"  # do not overwrite active dist/
 node test/ui/workbench-firefox.mjs "$out/build"      # isolated bridge + fake TUI
@@ -124,7 +127,7 @@ node test/ui/cloud-firefox.mjs "$out/build"          # isolated loopback Gate + 
 # session under /tmp/hv-real.* per run, refuses a real suite beside leftover tabs and stops what it
 # started. HV_HERDR_BIN, HV_HC_BIN and HV_PI_TUI_DIST name the binaries when they are not at
 # ~/.local/bin/herdr, herdr-core and the global pi-coding-agent's pi-tui.
-npm run verify -- --real --only terminal-real,terminal-native,terminal-pi --builds web,operator --out /tmp/hv-verify/real
+npm run verify -- --real --only terminal-real,terminal-native,terminal-pi --out /tmp/hv-verify/real
 ```
 
 For Catalog, run `./node_modules/.bin/vite preview --host 127.0.0.1 --outDir "$out/build"`, then
@@ -134,16 +137,14 @@ browser checks use a private Firefox profile; set `FIREFOX_BIN` if Firefox is no
 serves the built `dist/`; do not restart an active bridge for a check. Use a separate loopback port
 for review, and don't expose an `act` bridge.
 
-Not built: editing `ovis-layout` via `doc.set`, service worker, and Windows named-pipe discovery.
-Live hc terminal and public Gate sign-off are separate from the loopback fixture checks.
+Editing `ovis-layout` has no UI. Live backends and deployed tunnel sign-off are separate from
+fixture checks. `--only share` uses one `dist` on HTTP loopback and authenticated HTTPS.
 
-## Operator window
+## Sharing the app
 
-`npm run deploy -- --expiry 2h` is the whole public window: it builds the operator app
-(`VITE_HERDVIEW_OPERATOR=1`) into a staging directory, swaps it into
-`~/.local/share/herdview-operator/dist`, writes the window length and the checkout for
-`scripts/operator-run.sh` (installed as the unit's run script), restarts
-`herdview-operator.service` (the only way a window starts) and runs `npm run verify-public`: the
-login gate, the `__Host-` cookie, an `act` hello with the native terminal, denied methods, every
-public asset byte-identical to the build, and the deadline printed. A public byte that differs
-from the build fails the deploy; a window never stays open past 2 h.
+`npm run deploy -- --expiry 2h` builds the normal Herdview app into a staging directory, swaps it
+into `~/.local/share/herdview-operator/dist`, writes the window length and checkout, and restarts
+`herdview-operator.service`. `npm run verify-public` then checks the login gate, the `__Host-`
+cookie, an `act` hello with native terminal, the read RPCs, matching shell/Catalog/Lab assets and
+the deadline. It never sends terminal input or a write RPC. The gate's window is not a limit on
+`herdgate view` or a separate build.

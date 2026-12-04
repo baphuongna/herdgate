@@ -1,6 +1,6 @@
-// node test/ui/feedback-firefox.mjs /absolute/path/to/private-operator-build
+// node test/ui/feedback-firefox.mjs /absolute/path/to/herdview-build
 //
-// S3c (§8.8) — feedback, measured in Firefox against a fake backend on the operator build at
+// S3c (§8.8) — feedback, measured in Firefox against a fake backend at
 // 1440×900 and 390×740:
 //  A. a failing pane action raises exactly one danger toast (Retry offered, the inline line kept)
 //     that leaves on its own after ~8 s; two identical failures inside 10 s stay one toast;
@@ -258,15 +258,17 @@ try {
   const autoGone = await page.until(() => !document.querySelector('[data-testid="s3c-away"]') && performance.now(), "the card auto-hid", 20_000);
   assert.ok(autoGone - autoStart >= 11_500, `the card stayed past a glance (auto-hid after ${Math.round(autoGone - autoStart)} ms)`);
 
-  // Section D is operator-only (the web build never asks /__operator/session): skip it there.
-  const operator = await page.eval(() => !!document.querySelector('form[action="/__operator/logout"]'));
-  if (!operator) console.log("D skipped: the web build has no operator session");
-  else {
+  // No share session is detected on loopback until the fixture supplies an expiry.
+  assert.equal(await page.eval(() => !!document.querySelector('form[action="/__operator/logout"]')), false);
+  {
     /* ---------- D: the operator session banner, five minutes out ---------- */
 
     // The endpoint answer is faked five minutes ahead; a visibilitychange re-asks the endpoint.
     await page.eval(() => {
-      window.fetch = async () => ({ ok: true, json: async () => ({ expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }) });
+      const real = window.fetch.bind(window);
+      window.fetch = (url, init) => String(url) === "/__operator/session"
+        ? Promise.resolve(Response.json({ expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }))
+        : real(url, init);
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await page.until(() => !!document.querySelector('[data-testid="s3c-expiry"]'), "the expiry banner", 6000);

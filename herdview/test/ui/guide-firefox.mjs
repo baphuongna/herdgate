@@ -1,7 +1,7 @@
 // node test/ui/guide-firefox.mjs /absolute/path/to/build [/absolute/path/to/shots]
 //
 // S3e (§8.10) — the first-run guide, the Tips panel and the Diagnostics report, measured in
-// Firefox against a fake backend on the operator build at 1440×900 and 390×740:
+// Firefox against a fake backend at 1440×900 and 390×740:
 //  A. the guide opens itself exactly once after the session's first hello (empty pref): the kit
 //     Stepper carries aria-current="step", the two work groups hold the four detected steps, each
 //     step row shows a ✓/○ glyph and its label; Skip and Done both write `s8.guideDone`, so a
@@ -16,7 +16,7 @@
 //  E. on a 390 px frame all three surfaces are the Sheet recipe: the panel is 70dvh ± 2.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -27,7 +27,6 @@ import { firefox } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
-const operator = !existsSync(join(dist, "shell.json"));
 const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
 const shots = resolve(process.argv[3] ?? "/tmp/S3e-guide/shots");
 mkdirSync(shots, { recursive: true });
@@ -150,7 +149,7 @@ try {
   await page.textClick("Setup guide", '[role="menuitem"]');
   await page.until((sel) => !!document.querySelector(sel), "the guide reopens from ⋯", 4000, GUIDE);
   const labels = await page.eval(() => [...document.querySelectorAll('[data-testid="s3e-guide-action"]')].map((b) => b.textContent.trim()));
-  assert.deepEqual(labels, ["Open Workbench"], "the one pending step offers one action; done steps offer none (this operator build pairs no device)");
+  assert.deepEqual(labels, ["Open Workbench"], "the one pending step offers one action; done steps offer none");
   await page.textClick("Open Workbench", '[data-testid="s3e-guide-action"]');
   await page.until((sel) => !document.querySelector(sel), "the action closed the guide", 4000, GUIDE);
   assert.equal(await page.eval(() => document.querySelector('[aria-label="Primary view"] [aria-checked="true"]')?.textContent), "Workbench", "the pane step's action returned to the Workbench view");
@@ -184,13 +183,11 @@ try {
 
   /* ---------- Diagnostics: report contents via clipboard and download sinks ---------- */
 
-  await page.eval((hasOperatorSession) => {
+  await page.eval(() => {
     const real = window.fetch.bind(window);
-    if (hasOperatorSession) {
-      window.fetch = (url, init) => String(url).includes("/__operator/session")
-        ? Promise.resolve({ ok: true, json: async () => ({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }) })
-        : real(url, init);
-    }
+    window.fetch = (url, init) => String(url) === "/__operator/session"
+      ? Promise.resolve(Response.json({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }))
+      : real(url, init);
     const writes = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { writes.push(text); return Promise.resolve(); } } });
     window.__reportWrites = writes;
@@ -210,7 +207,7 @@ try {
       void blob.text().then((text) => { window.__reportDownload = { filename, text }; });
     };
     return true;
-  }, operator);
+  });
   const menu = await openMenu(page);
   assert.ok(menu.indexOf("Setup guide") < menu.indexOf("Diagnostics…"), "Setup guide sits before Diagnostics…");
   assert.ok(menu.indexOf("Tips") < menu.indexOf("Diagnostics…"), "Tips sits before Diagnostics…");
@@ -222,7 +219,7 @@ try {
   const report = await page.eval(() => window.__reportWrites[0]);
   assert.match(report, /^- version: \S+$/m, "the report carries a version");
   assert.match(report, /^- backend: online, scope: act/m, "the report carries the backend and scope");
-  assert.match(report, operator ? /^- expiresAt: 20\d\d-/m : /^- expiresAt: n\/a$/m, "expiry is available only on the operator build");
+  assert.match(report, /^- expiresAt: 20\d\d-/m, "diagnostics reads an available share expiry at runtime");
   assert.match(report, /^- panes: 0$/m, "the report carries the pane count");
   for (const word of ["password", "cookie", "secret", "token"]) {
     assert.equal(report.toLowerCase().includes(word), false, `${word} never reaches the report`);
@@ -284,7 +281,7 @@ try {
   assert.deepEqual(phone.err(), [], "no phone browser errors");
   await phone.close();
 
-  console.log(`Firefox ${browser.ver}: S3e — the guide opens itself once after hello (3/4 detected, aria-current, 2 groups × 2 steps, ✓/○ glyphs), Skip/Done write s8.guideDone and a pref'd reload stays quiet, Escape neither writes nor re-opens, ⋯ offers Setup guide + Tips before Diagnostics…, Done hands over to 6 one-button tips, Copy report puts ${report.length} bytes on the clipboard (version, backend, ${operator ? "operator expiry" : "expiry n/a"}, no password/cookie/secret) with a toast, Download uses the same Markdown, and all three surfaces are 70dvh sheets at 390 px`);
+  console.log(`Firefox ${browser.ver}: S3e — the guide opens itself once after hello (3/4 detected, aria-current, 2 groups × 2 steps, ✓/○ glyphs), Skip/Done write s8.guideDone and a pref'd reload stays quiet, Escape neither writes nor re-opens, ⋯ offers Setup guide + Tips before Diagnostics…, Done hands over to 6 one-button tips, Copy report puts ${report.length} bytes on the clipboard (version, backend, share expiry, no password/cookie/secret) with a toast, Download uses the same Markdown, and all three surfaces are 70dvh sheets at 390 px`);
 } finally {
   await browser?.close();
   bridge.close();

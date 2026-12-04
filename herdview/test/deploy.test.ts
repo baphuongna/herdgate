@@ -40,15 +40,20 @@ test("assetsOf names what an index.html pulls — scripts, styles, fonts, icons,
   ["/assets/index-B0Ed_8It.js", "/assets/index-D1x.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/favicon.ico"]);
 });
 
-// A public operator window in memory: the gate, the cookie, the two builds it could serve, the
-// socket's answers and the deadline. `stale` serves a build that is not the one on disk.
+// An authenticated share in memory. `stale` serves bytes that do not match the build on disk.
 function publicWindow(dist: string, { stale = false, native = true, expiresAt = new Date(Date.now() + 90 * 60_000).toISOString() } = {}) {
   const index = '<!doctype html><script type="module" crossorigin src="/assets/index-abc.js"></script><link rel="stylesheet" crossorigin href="/assets/index-abc.css">';
   writeFileSync(join(dist, "index.html"), index);
   mkdirSync(join(dist, "assets"), { recursive: true });
   writeFileSync(join(dist, "assets", "index-abc.js"), 'console.log("the build on disk")');
   writeFileSync(join(dist, "assets", "index-abc.css"), "body{margin:0}");
+  const files = {
+    "/shell.json": '{"version":"fixture"}', "/sw.js": "// shell worker",
+    "/assets/CatalogView-fixture.js": "// Catalog", "/assets/LabTab-fixture.js": "// Lab",
+  } as const;
+  for (const [path, body] of Object.entries(files)) writeFileSync(join(dist, path), body);
   const calls: string[] = [];
+  const methods: string[] = [];
   let cookie = "";
   const sockets: FakeSocket[] = [];
   const res = (status: number, body = "", headers: Record<string, string> = {}) => ({ status, headers: new Map(Object.entries(headers)), arrayBuffer: async () => new TextEncoder().encode(body).buffer });
@@ -66,6 +71,7 @@ function publicWindow(dist: string, { stale = false, native = true, expiresAt = 
     if (path === "/") return res(200, index);
     if (path === "/assets/index-abc.js") return res(200, stale ? 'console.log("an older build still public")' : 'console.log("the build on disk")');
     if (path === "/assets/index-abc.css") return res(200, "body{margin:0}");
+    if (Object.hasOwn(files, path)) return res(200, files[path as keyof typeof files]);
     return res(404);
   }) as unknown as typeof fetch;
   class FakeSocket extends EventEmitter {
@@ -73,29 +79,30 @@ function publicWindow(dist: string, { stale = false, native = true, expiresAt = 
     constructor(url: string, options: object) { super(); this.url = url; this.options = options; sockets.push(this); queueMicrotask(() => this.emit("open")); }
     send(text: string) {
       const m = JSON.parse(text);
+      if (m.t !== "hello") methods.push(m.payload.method);
       const reply = m.t === "hello"
         ? { t: "hello", scope: "act", attachStreamIds: true, backends: [{ backend: "tui", online: true, nativeTerminal: native }, { backend: "hc", online: true }] }
-        : /machine\.exec|layout\.apply/.test(m.payload.method)
-          ? { t: "frame", payload: { ...m.payload, ok: false, error: { code: "operator_method_denied" } } }
-          : { t: "frame", payload: { ...m.payload, ok: true, result: { snapshot: { panes: [{ pane_id: "a" }, { pane_id: "b" }] } } } };
+        : { t: "frame", payload: { ...m.payload, ok: true, result: { snapshot: { panes: [{ pane_id: "a" }, { pane_id: "b" }] } } } };
       queueMicrotask(() => this.emit("message", Buffer.from(JSON.stringify(reply))));
     }
     shutdown() { this.emit("close"); }
   }
-  return { calls, fetchImpl, WebSocketImpl: FakeSocket };
+  return { calls, methods, fetchImpl, WebSocketImpl: FakeSocket };
 }
 
 test("verify-public checks the gate, the cookie, the socket and the deadline against the build on disk, and fails on a public byte that differs", async () => {
   const dist = mkdtempSync(join(tmpdir(), "hv-dist-"));
   const lines: string[] = [];
   const log = (line: string) => { lines.push(line); };
-  const good = await verifyPublic({ origin: "https://herdview.example", dist, password: "the password", ...publicWindow(dist), log });
+  const window = publicWindow(dist);
+  const good = await verifyPublic({ origin: "https://herdview.example", dist, password: "the password", ...window, log });
   assert.equal(good.ok, true, lines.join("\n"));
-  assert.deepEqual(good.assets, ["/assets/index-abc.js", "/assets/index-abc.css"]);
+  assert.deepEqual(good.assets, ["/assets/index-abc.js", "/assets/index-abc.css", "/shell.json", "/sw.js", "/assets/CatalogView-fixture.js", "/assets/LabTab-fixture.js"]);
+  assert.deepEqual(window.methods, ["session.snapshot", "workspace.list"], "verification never runs a write");
   assert.equal(good.panes, 2);
   assert.match(good.expiresAt!, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(good.checks.filter(c => !c.ok), []);
-  assert.match(lines.join("\n"), new RegExp(`^ok   login gate — GET / → 200\\nok   assets sit behind the gate\\nok   a wrong password is refused — → 403\\nok   login sets a __Host- session cookie — → 303\\nok   public bytes match ${dist} — 3 file\\(s\\)\\nok   act hello with stream attach\\nok   the native Herdr terminal is offered\\nok   machine\\.exec and layout\\.apply are denied\\nok   the window names its deadline — .+ \\(in (89|90) min\\)\\nok   logout — → 303\\nok   a logged-out cookie opens nothing\\nPUBLIC operator OK — https://herdview\\.example, backends \\{"tui":true,"hc":true\\}, 2 TUI panes, window ends .+: review before then$`));
+  assert.match(lines.join("\n"), new RegExp(`^ok   login gate — GET / → 200\\nok   assets sit behind the gate\\nok   a wrong password is refused — → 403\\nok   login sets a __Host- session cookie — → 303\\nok   the build includes Catalog and Lab\nok   public bytes match ${dist} — 7 file\\(s\\)\\nok   act hello with stream attach\\nok   the native Herdr terminal is offered\\nok   the shared Herdr read RPCs answer\\nok   the window names its deadline — .+ \\(in (89|90) min\\)\\nok   logout — → 303\\nok   a logged-out cookie opens nothing\\nPUBLIC operator OK — https://herdview\\.example, backends \\{"tui":true,"hc":true\\}, 2 TUI panes, window ends .+: review before then$`));
   // A public build that is not the one on disk is the failure this command exists to name.
   const stale = await verifyPublic({ origin: "https://herdview.example", dist, password: "the password", ...publicWindow(dist, { stale: true }), log: () => {} });
   assert.equal(stale.ok, false);
@@ -134,13 +141,17 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   mkdirSync(join(cwd, "scripts"));
   writeFileSync(join(cwd, "scripts", "operator-run.sh"), readFileSync(runScript));
   const calls: string[] = [];
-  const run = (command: string, args: string[], options: { cwd: string }) => {
+  const run = (command: string, args: string[], options: { cwd: string; env?: unknown }) => {
     calls.push(`${command} ${args.join(" ")}`);
-    if (args[0] === "build") { assert.equal(options.cwd, cwd, "the build runs in the checkout"); mkdirSync(args[2]!, { recursive: true }); writeFileSync(join(args[2]!, "index.html"), '<script type="module" src="/assets/x.js">'); }
+    if (args[0] === "build") {
+      assert.deepEqual(options, { cwd }, "build normal Herdview in the checkout, with no profile override");
+      mkdirSync(args[2]!, { recursive: true });
+      writeFileSync(join(args[2]!, "index.html"), '<script type="module" src="/assets/x.js">');
+    }
   };
   const dry = await deploy({ expiry: "2h", share, cwd, dryRun: true, run, log: line => calls.push(line) });
   assert.ok("dryRun" in dry && dry.dryRun === true);
-  assert.match(calls.join("\n"), new RegExp(`^would build the operator app into ${share}/dist\\.new-\\d+ \\(VITE_HERDVIEW_OPERATOR=1 vite build\\)\\nwould swap it into ${share}/dist\\nwould write ${share}/window = 2 hours, ${share}/checkout = ${cwd} and ${share}/node = ${process.execPath}\\nwould install ${share}/run\\.sh from scripts/operator-run\\.sh\\nwould systemctl --user restart herdview-operator\\.service\\nwould verify https://herdview\\.phuongnb\\.io\\.vn against ${share}/dist \\(scripts/verify-public\\.mjs\\) and print the window's deadline$`));
+  assert.match(calls.join("\n"), new RegExp(`^would build Herdview into ${share}/dist\\.new-\\d+ \\(vite build\\)\\nwould swap it into ${share}/dist\\nwould write ${share}/window = 2 hours, ${share}/checkout = ${cwd} and ${share}/node = ${process.execPath}\\nwould install ${share}/run\\.sh from scripts/operator-run\\.sh\\nwould systemctl --user restart herdview-operator\\.service\\nwould verify https://herdview\\.phuongnb\\.io\\.vn against ${share}/dist \\(scripts/verify-public\\.mjs\\) and print the window's deadline$`));
   assert.ok(!existsSync(share) || readdirSync(share).length === 0, "a dry run writes nothing");
   const result = await deploy({ expiry: "90m", share, cwd, run, log: () => {} });
   assert.ok(!("dryRun" in result) && result.ok === true);

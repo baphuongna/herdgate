@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildCore } from "../adapter/index.ts";
 import { createOperator } from "./operator.ts";
 
@@ -18,7 +19,8 @@ if (!statSync(resolve(dist, "index.html")).isFile()) throw new Error("Build the 
 const port = Number(required("HERDVIEW_OPERATOR_PORT"));
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535 || port === 7474) throw new Error("Use a separate loopback port");
 const expiresAt = Date.parse(required("HERDVIEW_OPERATOR_EXPIRES_AT"));
-const operator = createOperator({ core: buildCore(), dist, origin: required("HERDVIEW_OPERATOR_ORIGIN"), password: readFileSync(path, "utf8").trim(), expiresAt });
+const vendor = fileURLToPath(new URL("../vendor", import.meta.url));
+const operator = createOperator({ core: buildCore(), dist, vendor, origin: required("HERDVIEW_OPERATOR_ORIGIN"), password: readFileSync(path, "utf8").trim(), expiresAt });
 const stop = (): void => {
   clearTimeout(timer);
   setTimeout(() => process.exit(0), 1_500).unref();

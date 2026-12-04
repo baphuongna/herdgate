@@ -51,7 +51,8 @@ test("globs: ** crosses directories, * stays in one name, dots are literal", () 
   assert.ok(!globToRegExp("herdview/vite.config.ts").test("herdview/viteXconfig.ts"));
 });
 
-test("selection: a docs change runs nothing, a src change runs the default suites on their first lane, --builds adds lanes, --real gates the fixture", () => {
+test("selection: a docs change runs nothing, the app and share use one build, --builds filters lanes, --real gates the fixture", () => {
+  assert.deepEqual(Object.keys(manifest.builds).sort(), ["kit", "web"], "the app and authenticated share have no separate build profiles");
   const none = select(manifest, { changed: ["docs/specs/x.md"] });
   assert.ok(none.every(job => job.status === "skipped" && job.reason === "no input changed"));
   const src = select(manifest, { changed: ["herdview/src/App.tsx"] });
@@ -59,14 +60,13 @@ test("selection: a docs change runs nothing, a src change runs the default suite
   assert.ok(queued.includes("workbench:web") && queued.includes("cloud:web"), "a src change reaches every default suite");
   assert.equal(src.find(job => job.suite === "kit")?.reason, "no input changed", "the kit page reads only its own inputs");
   assert.equal(src.find(job => job.suite === "catalog")?.reason, "no input changed");
-  assert.ok(!queued.includes("workbench:operator"), "the first lane only, unless --builds asks for more");
-  assert.ok(!queued.includes("terminal-real:operator"), "real fixtures wait for --real");
+  assert.ok(!queued.includes("terminal-real:web"), "real fixtures wait for --real");
   assert.equal(src.find(job => job.suite === "terminal-real")?.reason, "real fixture: give --real");
-  assert.ok(queued.includes("decision-card:operator"), "a suite's own first lane is honoured");
-  const both = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"], builds: ["web", "operator"] });
-  assert.ok(both.some(job => job.suite === "workbench" && job.build === "operator"));
-  assert.ok(!both.some(job => job.suite === "kit" && job.status === "queued"), "kit is not in --builds");
-  assert.equal(both.find(job => job.suite === "kit")?.reason, "builds kit not in --builds");
+  assert.ok(queued.includes("decision-card:web") && queued.includes("share:web"), "the share exercises the ordinary build");
+  const narrowed = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"], builds: ["web", "preview"] });
+  assert.ok(narrowed.some(job => job.suite === "catalog" && job.build === "preview"), "preview serves the web build");
+  assert.ok(!narrowed.some(job => job.suite === "kit" && job.status === "queued"), "kit is not in --builds");
+  assert.equal(narrowed.find(job => job.suite === "kit")?.reason, "builds kit not in --builds");
   const real = select(manifest, { changed: ["herdview/adapter/tui-backend.ts"], real: true });
   assert.deepEqual(real.filter(job => job.status === "queued" && ["terminal-pi", "terminal-native", "terminal-real"].includes(job.suite)).map(job => job.suite), ["terminal-pi", "terminal-native", "terminal-real"]);
   assert.ok(real.some(job => job.suite === "terminal-find" && job.status === "queued"), "the fake terminal suites run without --real");
@@ -213,6 +213,15 @@ function stubRepo(t: TestContext) {
   git("add", "."); git("commit", "-qm", "base");
   return { repo, manifest, commit: git("rev-parse", "HEAD").trim(), out: join(repo, "out") };
 }
+test("real terminal suites never share a fixture concurrently", async t => {
+  const { repo, out } = stubRepo(t);
+  const names = ["terminal-pi", "terminal-native", "terminal-real"];
+  const report = await verify({ manifest, root: repo, out, real: true, only: names, dryRun: true, concurrency: 3, log: () => {} });
+  assert.equal(report.exit, 0);
+  const real = report.jobs.filter(job => job.status === "queued");
+  assert.deepEqual(real.map(job => [job.suite, job.exclusive]), names.map(name => [name, true]));
+});
+
 test("real dependencies resolve executable PATH entries and the newest usable Pi release", { skip: process.platform === "win32" }, t => {
   const dir = mkdtempSync(join(tmpdir(), "hv-real-deps "));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

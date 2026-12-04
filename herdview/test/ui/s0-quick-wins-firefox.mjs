@@ -1,4 +1,4 @@
-// node test/ui/s0-quick-wins-firefox.mjs <operator-build> [--measure-only]
+// node test/ui/s0-quick-wins-firefox.mjs <herdview-build> [--measure-only]
 // The same loopback fixture runs on the base build for before/after measurements.
 import assert from "node:assert/strict";
 import { once } from "node:events";

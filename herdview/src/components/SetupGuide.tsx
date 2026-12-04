@@ -141,8 +141,7 @@ function useSheetFrame(): boolean {
 export interface SetupGuideDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** "Pair a device": the host-connection dialog's door. The operator build has none, so the
-   * step shows no action there. */
+  /** "Pair a device": the host-connection dialog's door. */
   onPairDevice?: () => void;
   /** "Open Machines" / "Open Workbench": the views two steps point at. */
   onView: (view: "machines" | "workspaces") => void;

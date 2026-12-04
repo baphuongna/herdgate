@@ -24,7 +24,6 @@ import "@/styles/kit.css";
 import "@/styles/settings4.css";
 
 export { PREFS_EXPORT } from "@/lib/client/settings-data";
-export { OPERATOR } from "@/components/settings/AboutSection";
 
 /** Below this width the list and the section take turns (blueprint §13.3 "compact < 768"). */
 const NARROW_QUERY = "(max-width: 767px)";

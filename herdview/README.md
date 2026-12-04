@@ -67,8 +67,9 @@ menu away.
 **Phone.** A 390×740 layout of its own: the pane's actions live in a "Pane tools" slot, the composer is
 a door you open, the key bar and toasts stack above the keyboard, touch targets are 44 px.
 
-**PWA.** Manifest, icons, a service worker that precaches the shell listed in `shell.json` and shows
-`offline.html` when the bridge is gone; install from the browser and run it as a window.
+**PWA.** Install from the browser and run as a window. The worker precaches the shell listed in
+`shell.json` on cacheable origins. An authenticated share uses the same worker, but serves the
+app `no-store` so offline storage cannot outlive the session.
 
 ## Install
 
@@ -82,7 +83,7 @@ Requirements: Node.js 22+, and on the machine Herdr runs: `herdr` 0.9.5 or newer
 ```sh
 npm ci --ignore-scripts            # repo root: the herdgate package
 npm --prefix herdview ci            # Herdview's own dependencies
-npm --prefix herdview run build     # web app → herdview/dist (the operator build is made by deploy)
+npm --prefix herdview run build     # the Herdview app → herdview/dist
 
 node bin/herdgate.mjs view          # foreground, port 7474, opens the browser
 ```
@@ -130,17 +131,17 @@ new PowerShell and run `herdgate view`. Use Node 22+ and a running Herdr session
 `herdr` on PATH) and/or herd-core. Catalog live previews are bundled; Catalog **Source** requires a
 checkout build.
 
-### A public operator window
+### Share the same app over HTTPS
 
 ```sh
 npm --prefix herdview run deploy -- --expiry 2h
 ```
 
-Builds the operator app, swaps it into `~/.local/share/herdview-operator/dist`, records the window
-length, the checkout and the Node to use, restarts `herdview-operator.service` (a systemd user unit
-behind a Cloudflare Tunnel), verifies the public site against the build and prints the deadline. The
-window closes by itself after at most two hours. Prerequisites, the password file, the security model
-and the read-only probe: [DEPLOY.md — Herdview operator window](../DEPLOY.md).
+Stages the normal Herdview build in `~/.local/share/herdview-operator/dist`, records the window
+length, checkout and Node to use, restarts the authenticated listener and verifies the URL against
+the build. The Cloudflare Tunnel points to that listener, not to the passwordless loopback port.
+After login it is the full local app, not a different edition; only the share ends after at most two
+hours. Setup and the read-only probe: [DEPLOY.md — Share the local Herdview over HTTPS](../DEPLOY.md#share-the-local-herdview-over-https-act-up-to-2-h).
 
 ## Use
 
@@ -160,13 +161,11 @@ key bar sits above the keyboard.
 - **Scopes.** `read` observes; `act` also sends input, resizes, renames, splits, writes files and Git.
   The bridge tells every client its scope in the `hello` frame and answers `act_required` for a write
   under `read`. The cloud host grants `read` to a paired device and `act` only after the host approves.
-- **Operator window.** Password login (form POST, `303`, `Secure`/`HttpOnly`/`SameSite=Strict` cookie
-  over HTTPS), the cookie plus an Origin check on the WebSocket, a method allow-list
-  (`server/operator.ts` — terminal input, panes, files, Git, subagents; not `layout.apply` or
-  `machine.exec`), a Content-Security-Policy with scripts only from the same origin (styles may be inline
-  there; the cloud Gateway's is stricter, `style-src 'self'` — which is why the vendored components'
-  hoisted styles are built into CSS chunks), a 2-hour ceiling, and no effect on the local `act` bridge or
-  on `herdgate view`.
+- **HTTPS share.** Password login with a `Secure`/`HttpOnly`/`SameSite=Strict` cookie, exact-origin
+  checks for the session and WebSocket, same-origin scripts, and a two-hour ceiling. The gate
+  controls who reaches the app; after login, the bridge and RPC checks are the same as local
+  `act`. Share only with someone you trust with the host's shell. This does not stop or restrict
+  `herdgate view`.
 - **Local `view`.** Loopback only, no token: any process of your user can open it. That is the design —
   it is the same trust as your shell — not an oversight.
 - **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `76878b70`; the 75 Free

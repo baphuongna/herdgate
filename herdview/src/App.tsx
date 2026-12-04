@@ -35,7 +35,7 @@ import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
 import { notifyError, setToastSink } from "./lib/client/notify.ts";
 import { useAwaySummary } from "./lib/client/use-away-summary.ts";
-import { expiryView, parseExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
+import { expiryView, readShareExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
 import "@/styles/kit.css";
 import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
@@ -47,10 +47,9 @@ import { COMPACT_QUERY } from "@/lib/client/breakpoints";
 import { BackLayers, explorerSize, type SettingsRouteApi } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
 
-const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const InsightsView = lazy(() => import("@/components/insights/InsightsView").then((m) => ({ default: m.InsightsView })));
-const CatalogView = OPERATOR ? null : lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
+const CatalogView = lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
 const PHONE = COMPACT_QUERY;
 
 /** "wss://gate-01.lan:7480/hv" → "gate-01.lan"; anything unparsable is shown as given. */
@@ -77,7 +76,7 @@ export function App() {
   // §13.3: the hash is the route — Back, refresh and a shared link land on the same view.
   const [view, setView] = useState<AppView>(() => {
     const route = parseRoute(location.hash);
-    return route && (!OPERATOR || route.view !== "catalog") ? route.view : "workspaces";
+    return route?.view ?? "workspaces";
   });
   const [machineId, setMachineId] = useState<string | undefined>(() => parseRoute(location.hash)?.machineId);
   const [, updateDrafts] = useState(0);
@@ -90,7 +89,6 @@ export function App() {
   }
   const logout = useRef<HTMLFormElement>(null);
   const switchView = (next: AppView) => {
-    if (OPERATOR && next === "catalog") return;
     // A view tab opens the view's top: Machines is the list, not the last machine page.
     setMachineId(undefined);
     setView(next);
@@ -121,7 +119,7 @@ export function App() {
   const focusView = useRef(false);
 
   useEffect(() => {
-    if ((OPERATOR || !new URLSearchParams(location.search).has("offline")) && session.state.status === "idle") {
+    if (!new URLSearchParams(location.search).has("offline") && session.state.status === "idle") {
       session.connect(defaultUrl(), null);
     }
     const media = window.matchMedia(PHONE);
@@ -237,7 +235,7 @@ export function App() {
   useEffect(() => {
     const onHash = () => {
       const route = parseRoute(location.hash);
-      if (route === null || (OPERATOR && route.view === "catalog")) return;
+      if (route === null) return;
       setView(route.view);
       setMachineId(route.machineId);
     };
@@ -294,7 +292,7 @@ export function App() {
         toggleExplorer();
       } else if (!event.shiftKey && (key === "1" || key === "2" || key === "3" || key === "4")) {
         event.preventDefault();
-        if (!OPERATOR || key !== "3") setView(key === "1" ? "workspaces" : key === "2" ? "agents" : key === "3" ? "machines" : "insights");
+        setView(key === "1" ? "workspaces" : key === "2" ? "agents" : key === "3" ? "machines" : "insights");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -321,31 +319,27 @@ export function App() {
     notices: state.notices,
   });
 
-  // S3c (operator): the cookie is HttpOnly, so the page asks the endpoint for the one number it
-  // needs — once after hello, every 60 s, and whenever the tab returns (a hidden page ages).
-  const [sessionPoll, setSessionPoll] = useState<{ at: number; expiresAt: number | null } | null>(null);
+  // An authenticated share adds session controls, not a different app. The expiry belongs to
+  // the current web origin, not to whichever terminal host the user connects to in the app.
+  const [sessionPoll, setSessionPoll] = useState<{ at: number; expiresAt: number } | null>(null);
   useEffect(() => {
-    if (!OPERATOR || hello === null || status !== "online") return;
     let stopped = false;
-    const poll = () => {
-      fetch("/__operator/session")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((payload: unknown) => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: parseExpiry(payload) }); })
-        .catch(() => { if (!stopped) setSessionPoll({ at: Date.now(), expiresAt: null }); });
-    };
+    const poll = () => { void readShareExpiry().then((expiresAt) => {
+      if (stopped) return;
+      const at = Date.now();
+      // Keep the sign-in controls if a known share is temporarily down or its session just ended.
+      setSessionPoll((prior) => expiresAt === null ? prior && { ...prior, at } : { at, expiresAt });
+    }); };
     poll();
     const every = window.setInterval(poll, SESSION_POLL_MS);
-    const onVisibility = () => poll();
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       stopped = true;
       window.clearInterval(every);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [hello, status]);
-  const expiry = OPERATOR && sessionPoll !== null && status === "online"
-    ? expiryView(sessionPoll.at, sessionPoll.expiresAt)
-    : { phase: "off" as const, minutes: 0 };
+  }, []);
+  const expiry = sessionPoll ? expiryView(sessionPoll.at, sessionPoll.expiresAt) : { phase: "off" as const, minutes: 0 };
   // Waiting panes are driven by the current snapshot in Agents, not retained as historical toasts.
   const notices = state.notices.filter((n) => !n.terminalKey);
   const canCreate = session.canAct && (backendOnline(state, "hc") || backendOnline(state, "tui"));
@@ -357,7 +351,6 @@ export function App() {
     { value: "insights", label: "Insights", icon: <Sparkles size={14} aria-hidden="true" /> },
     { value: "catalog", label: "Catalog", icon: <BookOpen size={14} aria-hidden="true" /> },
   ] satisfies { value: AppView; label: string; icon: ReactNode }[];
-  const availableViews = OPERATOR ? viewItems.filter((item) => item.value !== "catalog") : viewItems;
   // Focus the persistent trigger before a menu item opens another dialog.
   const fromMenu = (fn: () => void) => () => {
     more.current?.focus({ preventScroll: true });
@@ -375,7 +368,7 @@ export function App() {
     }) });
   };
   const menu: DropdownMenuItem[] = [
-    ...(compact ? availableViews.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
+    ...(compact ? viewItems.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
     {
       label: compact ? "Open workspace explorer…" : sidebarOpen && view === "workspaces" ? "Hide Explorer sidebar" : "Show Explorer sidebar",
       icon: <FolderTree size={15} />,
@@ -389,20 +382,21 @@ export function App() {
     { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
     { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
     { label: "Diagnostics…", icon: <Activity size={15} />, onSelect: fromMenu(() => dialogs.open({ kind: "diagnostics" })) },
-    ...(OPERATOR ? [
+    { label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => dialogs.open({ kind: "connection" })) },
+    ...(sessionPoll ? [
       { label: "Reload / sign in again", onSelect: () => location.reload() },
       { label: "Sign out", onSelect: () => logout.current?.requestSubmit() },
-    ] : [{ label: status === "online" ? "Host connection…" : t("machines.pairHost"), icon: <Plug size={15} />, onSelect: fromMenu(() => dialogs.open({ kind: "connection" })) }]),
+    ] : []),
   ];
 
   // The header's connection card (§13.3): the account-ish actions, one tap from anywhere.
   const hostItems: HostMenuItem[] = [
-    ...(OPERATOR ? [] : [{ id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => dialogs.open({ kind: "connection" }) }]),
+    { id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => dialogs.open({ kind: "connection" }) },
     { id: "machines", label: t("machinesTitle"), icon: <Server size={15} />, onSelect: () => switchView("machines") },
     { id: "settings", label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => openSettings() },
     { id: "diagnostics", label: t("shell4.host.diagnostics"), icon: <Activity size={15} />, onSelect: () => dialogs.open({ kind: "diagnostics" }) },
     { id: "guide", label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: () => setGuideOpen(true) },
-    ...(OPERATOR ? [{ id: "signout", label: t("shell4.host.signOut"), icon: <DoorOpen size={15} />, onSelect: () => logout.current?.requestSubmit() }] : []),
+    ...(sessionPoll ? [{ id: "signout", label: t("shell4.host.signOut"), icon: <DoorOpen size={15} />, onSelect: () => logout.current?.requestSubmit() }] : []),
   ];
 
   // Explorer → machine detail page (#/machines/<id>); "+ Add machine" is the connection dialog.
@@ -410,10 +404,7 @@ export function App() {
     setMachineId(id);
     setView("machines");
   };
-  const addMachine = () => {
-    // The operator build has no connection dialog; the host sends that door to Machines.
-    dialogs.open({ kind: "connection" });
-  };
+  const addMachine = () => dialogs.open({ kind: "connection" });
 
   const openPane = (key: string) => {
     if (!session.terminal(key)) return;
@@ -425,7 +416,7 @@ export function App() {
   useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane });
 
   return (
-    <DialogHostProvider host={dialogs} operator={OPERATOR} onSwitchView={switchView} onCreated={() => setView("workspaces")}>
+    <DialogHostProvider host={dialogs} onSwitchView={switchView} onCreated={() => setView("workspaces")}>
     <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined} data-frame={getPref("ux.frame", "44")}>
       <header className="hv-workbench-header">
         <div className="flex min-w-0 items-center gap-2">
@@ -462,7 +453,7 @@ export function App() {
               aria-label="Primary view"
               size="sm"
               variant="tray"
-              options={availableViews}
+              options={viewItems}
               value={view}
               onChange={switchView}
             />
@@ -506,11 +497,9 @@ export function App() {
               <span className="hidden xl:inline">Command</span><Kbd keys={["mod", "k"]} />
             </Button>
           )}
-          {(status === "offline" || status === "idle") && (OPERATOR ? (
-            <Button variant="secondary" size="sm" onClick={() => location.reload()}>Reload / sign in</Button>
-          ) : !compact && (
+          {(status === "offline" || status === "idle") && !compact && (
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => dialogs.open({ kind: "connection" })}>Connect</Button>
-          ))}
+          )}
           <HostMenu
             testId="hv-host-menu"
             compact={compact}
@@ -552,13 +541,13 @@ export function App() {
                 {primary && <ChatDock terminal={primary} meta={metaByKey[primary.key]} drafts={drafts} />}
               </ResizablePanel>
             </ResizablePanelGroup>
-          ) : view === "agents" ? <AgentsView roster={roster} onOpenTerminal={(key) => {
+          ) : view === "agents" ? <AgentsView roster={roster} onSwitchView={switchView} onOpenTerminal={(key) => {
             const live = session.state;
             if (live.hello === hello && live.status === "online" && buildRoster(live).openableKeys.has(key)) openPane(key);
             else session.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
               text: live.hello !== hello || live.status !== "online" ? t("agents4.open.connectionChanged")
                 : t("agents4.open.noLongerWaiting") });
-          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} waitingKeys={roster.waitingKeys} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : CatalogView && <CatalogView />}
+          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} waitingKeys={roster.waitingKeys} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (
@@ -593,18 +582,16 @@ export function App() {
         onClose={() => setPalette(null)}
         onOpenPane={openPane}
         onSwitchView={switchView}
-        showConnection={!OPERATOR}
-        showCatalog={!OPERATOR}
         onOpenNewTerminal={openNew}
         onOpenSettings={openSettings}
         onToggleExplorer={toggleExplorer}
       />
-      {OPERATOR && <form ref={logout} method="post" action="/__operator/logout" hidden />}
+      {sessionPoll && <form ref={logout} method="post" action="/__operator/logout" hidden />}
       {/* S3e (§8.10): the guide dialog (first hello, ⋯) and the Tips panel (offered by a toast on guide Done, ⋯). */}
       <SetupGuideDialog
         open={guideOpen}
         onOpenChange={setGuideOpen}
-        onPairDevice={OPERATOR ? undefined : () => dialogs.open({ kind: "connection" })}
+        onPairDevice={() => dialogs.open({ kind: "connection" })}
         onView={(next) => setView(next)}
         onOpenSettings={openSettings}
         onFinished={() => {

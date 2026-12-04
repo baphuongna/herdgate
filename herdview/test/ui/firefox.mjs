@@ -13,9 +13,9 @@ export { PRESETS } from "./presets.ts";
 /**
  * One headless Firefox on WebDriver BiDi. `preset` (see presets.ts) sets the pointer and the default
  * page frame; `pointer` alone still works for a lane that iterates sizes.
- * @param {{ pointer?: "coarse" | "fine", preset?: string }} [options]
+ * @param {{ pointer?: "coarse" | "fine", preset?: string, acceptInsecureCerts?: boolean }} [options]
  */
-export async function firefox({ pointer, preset } = {}) {
+export async function firefox({ pointer, preset, acceptInsecureCerts = false } = {}) {
   const device = preset === undefined ? undefined : PRESETS[preset];
   if (preset !== undefined && !device) throw new Error(`Unknown device preset "${preset}"; known: ${Object.keys(PRESETS).join(", ")}`);
   pointer ??= device?.pointer;
@@ -90,7 +90,7 @@ export async function firefox({ pointer, preset } = {}) {
       pending.set(seq, { resolve, reject, timer });
       ws.send(JSON.stringify({ id: seq, method, params }));
     });
-    const { capabilities } = await command("session.new", { capabilities: {} });
+    const { capabilities } = await command("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts } } });
     await command("session.subscribe", { events: ["log.entryAdded"] });
     // S3e: a new device opens the Setup guide itself after the first hello. Every suite but the
     // first-run one measures a settled device, so the two prefs are seeded on the app origin before

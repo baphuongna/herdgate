@@ -49,7 +49,6 @@ type Translate = ReturnType<typeof useT>["t"];
 /** How long "Sent" stays under the answers before the card is ready again. */
 const SENT_RESET_MS = 2_000;
 const TICK_MS = 15_000;
-const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 
 /** The row's own word for its state (§9.1): the glyph is never the only signal. */
 const STATE_KEY: Record<string, MessageKey> = {
@@ -184,12 +183,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   onOpenTerminal: (key: string) => void;
   /** The empty board's one action: the Workbench is where a pane is chosen. */
   onOpenWorkbench: () => void;
-  /**
-   * App owns the view switch; it does not pass this prop to this view yet. While it is absent, the
-   * Machines row falls back to the app's own ⌘3 chord, which the app gates on its operator builds —
-   * there the header menu stays the route, so the action hides rather than no-op.
-   */
-  onSwitchView?: (view: "machines") => void;
+  onSwitchView: (view: "machines") => void;
 }) {
   const { t } = useT();
   const state = useSession();
@@ -293,14 +287,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
 
   const summary = summaryKey(state, roster, visibleAlerts.length > 0);
   const machineOnline = groups.filter((group) => group.reachability === "Online").length;
-  const openMachines = (): void => {
-    if (onSwitchView != null) {
-      onSwitchView("machines");
-      return;
-    }
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", metaKey: true, bubbles: true }));
-  };
-  const machinesAction = onSwitchView != null || !OPERATOR;
+  const openMachines = (): void => onSwitchView("machines");
   const offline = status === "offline" || status === "reconnecting";
 
   const optionsMenu = (
@@ -385,10 +372,8 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
             label={t("machinesTitle")}
             meta={t("agents.machinesOnline", { n: machineOnline })}
             state={machineOnline > 0 ? "running" : "off"}
-            actions={machinesAction ? (
-              <RowAction label={t("agents.openMachines")} icon={<Server size={13} aria-hidden="true" />} onSelect={openMachines} testId="s4-open-machines" />
-            ) : undefined}
-            onPick={machinesAction ? openMachines : undefined}
+            actions={<RowAction label={t("agents.openMachines")} icon={<Server size={13} aria-hidden="true" />} onSelect={openMachines} testId="s4-open-machines" />}
+            onPick={openMachines}
             testId="s4-machines"
           />
         </div>

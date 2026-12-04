@@ -28,7 +28,6 @@ import { useGateRoster } from "@/components/machines/useGateRoster";
 import { useHostCacheWriter, useMachineSources } from "@/components/explorer/useMachineSources";
 import { machineTableRows, rowHealth, tableRowHidden, toggleTableHidden, visibleTableRows } from "@/lib/client/machines-table";
 
-const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
 
 const FILTERS: Array<{ value: PaneFilter; label: MessageKey }> = [
   { value: "all", label: "machines.filterAllPanes" },
@@ -177,9 +176,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
             <Button variant="secondary" size="sm" icon={<RefreshCw size={14} aria-hidden="true" />} disabled={!canCheck || busy}
               onClick={() => void checkAgain()}>{t("machines.checkAgain")}</Button>
             {/* S2d: the pairing entry opens the stepper, not a notice (§8.5). */}
-            {!OPERATOR && (
-              <Button variant="secondary" size="sm" icon={<Plug size={14} aria-hidden="true" />} onClick={pairHere}>{t("machines.pairHost")}</Button>
-            )}
+            <Button variant="secondary" size="sm" icon={<Plug size={14} aria-hidden="true" />} onClick={pairHere}>{t("machines.pairHost")}</Button>
           </div>
         </header>
 
@@ -189,7 +186,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
             action={{ label: t("openWorkbench"), onSelect: () => onSwitchView("workspaces") }} />
           <StatCard testId="s6-stat-saved" value={savedCount} label={t("machines.stat.saved")}
             action={savedCount === 0
-              ? (OPERATOR ? undefined : { label: t("machines.pairHost"), onSelect: pairHere })
+              ? { label: t("machines.pairHost"), onSelect: pairHere }
               : { label: t("machines.stat.openFirst"), disabled: !firstSaved, onSelect: () => {
                   const host = firstSaved?.kind === "node" ? firstSaved.node.saved : null;
                   if (host) openSaved(host.gate, host.deviceId);
@@ -220,7 +217,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
         </div>
 
         {notice && <p role="status" className="hv-s6-notice">{notice}</p>}
-        {saved.length === 0 && !OPERATOR && (
+        {saved.length === 0 && (
           <p className="hv-s6-note" data-testid="s6-gate-none">
             {t("machines.gate.none")}{" "}
             <button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>
@@ -244,16 +241,15 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
             <div className="hv-s6-rows"><Loading rows={3} testId="s6-rows-loading" /></div>
           </>
         ) : drawn.length === 0 ? (
-          <Empty message={t("machines.empty")} testId="s6-empty" action={OPERATOR
-            ? <button type="button" className="hv-s6-link" disabled={!canCheck || busy} onClick={() => void checkAgain()}>{t("machines.checkAgain")}</button>
-            : <button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>} />
+          <Empty message={t("machines.empty")} testId="s6-empty"
+            action={<button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>} />
         ) : (
           // Đợt 4d: cùng danh sách máy với sidebar — mỗi máy một hàng, thao tác herdr-core trong menu ⋯.
           <MachinesTable rows={rows} drawn={drawn} active={active} order={prefs.order} hidden={prefs.hidden} paneFilter={prefs.paneFilter}
             onSetOrder={(order) => setPref(MACHINE_ORDER_KEY, order)}
             onToggleHidden={(key) => setPref(HIDDEN_MACHINES_KEY, toggleTableHidden(rows, prefs.hidden, key))}
             onOpenPane={onOpenPane} onOpenWorkbench={() => onSwitchView("workspaces")} onOpenMachine={onOpenMachine}
-            onOpenSaved={openSaved} onPair={OPERATOR ? undefined : pairHere} onNotice={setNotice} />
+            onOpenSaved={openSaved} onPair={pairHere} onNotice={setNotice} />
         )}
         {hiddenShown > 0 && (
           <p className="hv-s6-note">

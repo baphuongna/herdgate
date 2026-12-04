@@ -1,4 +1,4 @@
-// node test/ui/palette-firefox.mjs /absolute/path/to/operator-build
+// node test/ui/palette-firefox.mjs /absolute/path/to/herdview-build
 // PALETTE_BASELINE=1 captures the same fixture's pre-slice measurements without asserting the new UI.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -143,9 +143,8 @@ try {
       await page.key(">");
       // Firefox 152: > now also exposes eight Settings destinations alongside Actions and Views.
       assert.deepEqual(await groupsIn(page), ["Actions", "Views", "Settings"], "> shows actions, views and settings");
-      // The web build adds two web-only rows (Catalog view, connect a host); the operator has neither.
-      const webOnly = await page.eval(() => !document.querySelector('form[action="/__operator/logout"]') ? 2 : 0);
-      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), (compact ? 16 : 17) + webOnly);
+      // Catalog and host connection are part of the one app, on both desktop and phone.
+      assert.equal(await page.eval((options) => document.querySelectorAll(options).length, options), compact ? 18 : 19);
       await page.key(keys.backspace);
       assert.deepEqual(await groupsIn(page), numbers.groups);
       await page.key("#");

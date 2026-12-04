@@ -382,7 +382,6 @@ try {
 
     step("machines row");
     // The machine inventory left this view: one row, one action, no host:port anywhere.
-    const isOperator = await page.eval(() => !!document.querySelector('form[action*="__operator"]'));
     const machines = await page.eval(() => ({
       text: document.querySelector('[data-testid="s4-machines"]')?.innerText.replace(/\s+/g, " ").trim() ?? "",
       hosts: document.querySelectorAll("li.hv-s4-host").length,
@@ -390,15 +389,9 @@ try {
     }));
     assert.match(machines.text, /Machines\s*2 online/, JSON.stringify(machines.text));
     assert.equal(machines.hosts, 0, "the machine inventory is the Machines view's, not this one's");
-    if (machines.action !== "") {
-      assert.equal(machines.action, "Open Machines", "the row's action opens the Machines view");
-      await page.click('[data-testid="s4-open-machines"]');
-      await page.until(() => !!document.querySelector('section[aria-label="Machines"]'), "the Machines view opened", 6000);
-    } else {
-      // The operator build gates the app's ⌘3 chord and App passes no switch prop yet; the palette
-      // stays the route there, so the row shows the count and no dead button.
-      assert.ok(isOperator, "the action only hides on an operator build without the switch prop");
-    }
+    assert.equal(machines.action, "Open Machines", "the row's action opens the Machines view");
+    await page.click('[data-testid="s4-open-machines"]');
+    await page.until(() => !!document.querySelector('section[aria-label="Machines"]'), "the Machines view opened", 6000);
 
     step("read-scope asserts");
     // Read scope: no write RPC, no input, no resize, no focus, and no attach anywhere.

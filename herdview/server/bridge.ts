@@ -9,7 +9,6 @@ import { staticFiles } from "./static.ts";
 interface BridgeAccess {
   http(req: IncomingMessage, res: ServerResponse, serve: (path: string) => void): void;
   upgrade(req: IncomingMessage): { valid(): boolean } | null;
-  allow(payload: unknown): boolean;
 }
 
 interface BridgeOptions {
@@ -38,7 +37,7 @@ const digest = (value: string): Buffer => createHash("sha256").update(value).dig
 
 type Hello = Awaited<ReturnType<HerdviewCore["hello"]>>;
 
-/** The probe is open to anyone who reaches the port: backend names and online flags only. */
+/** Health probe data: backend names and online flags only, never host details. */
 export function healthOf(hello: Hello): { ok: true; backends: Array<{ name: string; online: boolean }> } {
   return { ok: true, backends: hello.backends.map(({ backend, online }) => ({ name: backend, online })) };
 }
@@ -99,17 +98,9 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
   // of the protocol's deadline for the peer to send hello.
   let pendingStatus: ReturnType<HerdviewCore["hello"]> | undefined;
   const status = () => pendingStatus ??= core.hello(scope).finally(() => { pendingStatus = undefined; });
-  const server = createServer({ headersTimeout: 5_000, requestTimeout: 10_000, connectionsCheckingInterval: 2_000, maxHeaderSize: 8192 }, (req, res) => {
-    if (access) {
-      access.http(req, res, (pathname) => serveStatic(req, res, pathname, "private, no-store"));
-      return;
-    }
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      res.writeHead(405, { allow: "GET, HEAD" }).end();
-      return;
-    }
+  // After admission, both listeners serve the same app routes and files.
+  const serve = (req: IncomingMessage, res: ServerResponse, pathname: string | undefined, cacheOverride?: string) => {
     // Origin-form HTTP targets only. Use the path without parsing a client-controlled authority.
-    const pathname = req.url?.split("?", 1)[0];
     if (!pathname?.startsWith("/") || pathname.startsWith("//")) {
       res.writeHead(400).end();
       return;
@@ -117,16 +108,32 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
     if (pathname === "/herdview/health") {
       void status().then((hello) => {
         if (res.destroyed) return;
-        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(healthOf(hello)));
+        res.writeHead(200, { "content-type": "application/json", "cache-control": cacheOverride ?? "no-store" }).end(JSON.stringify(healthOf(hello)));
       });
       return;
     }
+    // The sharing layer handles its own routes. Local has no expiring session to report.
+    if (pathname.startsWith("/__operator/")) {
+      res.writeHead(pathname === "/__operator/session" ? 204 : 404, { "cache-control": "no-store" }).end();
+      return;
+    }
     try {
-      serveStatic(req, res, pathname);
+      serveStatic(req, res, pathname, cacheOverride);
     } catch {
       if (res.headersSent) res.destroy();
       else res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end("read error");
     }
+  };
+  const server = createServer({ headersTimeout: 5_000, requestTimeout: 10_000, connectionsCheckingInterval: 2_000, maxHeaderSize: 8192 }, (req, res) => {
+    if (access) {
+      access.http(req, res, (pathname) => serve(req, res, pathname, "private, no-store"));
+      return;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { allow: "GET, HEAD" }).end();
+      return;
+    }
+    serve(req, res, req.url?.split("?", 1)[0]);
   });
 
   // The operator uses this bridge too. Keep dictionaries isolated per message, and retain the
@@ -236,16 +243,7 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       if (envelope.t === "hello") return disconnect(1002, "duplicate hello");
       if (envelope.t === "ping") return send({ t: "pong", n: envelope["n"] });
       if (envelope.t !== "frame") return send({ t: "error", code: "unknown_type", message: envelope.t });
-      const payload = envelope["payload"];
-      if (access && !access.allow(payload)) {
-        if (typeof payload === "object" && payload !== null && "kind" in payload && payload.kind === "rpc" && "id" in payload && typeof payload.id === "string") {
-          const backend = "backend" in payload ? payload.backend : undefined;
-          send({ t: "frame", payload: { hv: 1, kind: "rpc.result", id: payload.id, ok: false, error: { ...(backend === "hc" || backend === "tui" ? { backend } : {}), code: "operator_method_denied", message: "This endpoint does not allow this method." } } });
-          return;
-        }
-        return disconnect(1002, "invalid payload");
-      }
-      core.handle({ device, scope, send: (payload) => send({ t: "frame", payload }) }, payload);
+      core.handle({ device, scope, send: (payload) => send({ t: "frame", payload }) }, envelope["payload"]);
     });
   }
 

@@ -22,9 +22,9 @@
  *   activate sweep has deleted, a full quota — and the network response is the answer whenever the
  *   cache cannot help (FIX-SW1).
  *
- * Not registered in the remote-operator build: `server/operator.ts` serves the app under
- * `default-src 'none'; script-src 'self'` with `private, no-store`, and a shell cache there would
- * defeat that policy. `src/lib/client/shell.ts` guards on the build flag.
+ * On any origin that serves the manifest `no-store`, the same worker passes through to the network
+ * and sweeps earlier shell caches. The share's login, logout and expiry cannot be bypassed by an
+ * offline copy, but both ways of opening the app use the same manifest and worker.
  */
 
 const SHELL_MANIFEST = "/shell.json";
@@ -44,9 +44,14 @@ function isLive(url) {
  * favicon load must not pass through the handler (see the note above). */
 const ICONS = new Set(["/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"]);
 
+const noStore = (response) => /\bno-store\b/i.test(response.headers.get("cache-control") ?? "");
+const cacheable = (response) => response.ok && response.type === "basic" && !noStore(response);
+const PRIVATE_SHELL = Symbol("no-store shell");
+
 async function readManifest() {
   try {
     const response = await fetch(new Request(SHELL_MANIFEST, { cache: "reload" }));
+    if (noStore(response)) return PRIVATE_SHELL;
     if (!response.ok) return null;
     const body = await response.json();
     const assets = Array.isArray(body && body.assets)
@@ -63,23 +68,14 @@ async function readManifest() {
 /** Where this worker keeps its own copy: set by install/activate, else the newest existing cache. */
 let current = null;
 let currentName = null;
-
-async function openShell() {
-  const manifest = await readManifest();
-  const name = PREFIX + (manifest ? manifest.version : FALLBACK_VERSION);
-  const cache = await caches.open(name);
-  // `cache.name` is not reliable here: inside a worker the handle can be a proxy whose `name`
-  // reads as `undefined`, which would make `activate` think this cache is someone else's. Keep the
-  // name we asked for instead.
-  currentName = name;
-  return cache;
-}
+let networkOnly = false;
 
 /** The cache to read: this worker's own, else the newest shell cache on disk, else none — never a
  * new one. A fetch that arrives before install has opened anything must go straight to the network:
  * opening the `unversioned` fallback here would plant a cache install's activate sweep then deletes
  * under a handler that still holds the handle (FIX-SW1). */
 async function shell() {
+  if (networkOnly) return null;
   if (current) return current;
   const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX)).sort();
   if (names.length === 0) return null;
@@ -90,14 +86,25 @@ async function shell() {
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const cache = await openShell();
     const manifest = await readManifest();
-    const urls = manifest ? [...manifest.assets, OFFLINE_URL] : ["/index.html", OFFLINE_URL];
-    // `addAll` keeps the install atomic (the alternative is one failing icon blocking the shell) and
-    // is what lets a check tell "installed" from "still copying".
-    await cache.addAll(urls.map((url) => new Request(url, { cache: "reload" }))).catch(async () => {
-      for (const url of urls) await cache.add(new Request(url, { cache: "reload" })).catch(() => {});
-    });
+    if (manifest === PRIVATE_SHELL) {
+      networkOnly = true;
+      current = currentName = null;
+      return;
+    }
+    currentName = PREFIX + (manifest?.version ?? FALLBACK_VERSION);
+    const cache = await caches.open(currentName);
+    // Cache.addAll ignores Cache-Control. Inspect each response, including on the fallback path
+    // when the manifest was unavailable but the server may be back before the next fetch.
+    const urls = new Set([...(manifest?.assets ?? ["/index.html"]), OFFLINE_URL]);
+    for (const url of urls) {
+      try {
+        const response = await fetch(new Request(url, { cache: "reload" }));
+        if (cacheable(response)) await cache.put(url, response);
+      } catch {
+        /* network or storage errors should not prevent activating the worker */
+      }
+    }
     current = cache;
   })());
 });
@@ -117,7 +124,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
+  if (networkOnly || request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isLive(url) || ICONS.has(url.pathname)) return;
   event.respondWith(request.mode === "navigate" ? navigation(request) : asset(request, url));
@@ -138,7 +145,7 @@ async function asset(request, url) {
   }
   try {
     const response = await fetch(request);
-    if (cache && response.ok && response.type === "basic") {
+    if (cache && cacheable(response)) {
       try {
         await cache.put(url.pathname, response.clone());
       } catch {
@@ -168,7 +175,7 @@ async function navigation(request) {
   };
   try {
     const response = await fetch(request);
-    if (response.ok) return response;
+    if (response.ok || noStore(response)) return response;
     return (await cached("/index.html")) ?? (await cached(OFFLINE_URL)) ?? response;
   } catch {
     return (await cached("/index.html")) ?? (await cached(OFFLINE_URL)) ??

@@ -1,72 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
 import type { HerdviewCore } from "../adapter/core.ts";
 import { Pacer } from "../adapter/pacer.ts";
-import { FS_METHODS } from "../src/lib/protocol/fs.ts";
-import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "../src/lib/protocol/git.ts";
-import { isDevicePayload } from "../src/lib/protocol/hv.ts";
-import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "../src/lib/protocol/subagents.ts";
 import { createBridge } from "./bridge.ts";
 
-/** The build's top-level files the page's <head> links to; everything else outside /assets is 404. */
-export const SHELL_FILES: ReadonlySet<string> = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/offline.html", "/favicon.svg", "/favicon.ico"]);
-
 const COOKIE = "__Host-herdview_operator";
-export const METHODS = {
-  // 01/12: the operator decision allows the five methods the composer needs (F16/F17/F26) —
-  // `templates.list` reads, `file.read` reads but is gated as a write (any host path), and
-  // `terminal.put`/`file.write`/`file.edit` write on herdr-core.
-  // `machine.exec` stays out (it runs arbitrary programs; `terminal.run` already is the way to start
-  // one, and it keeps its own rule below). `file.read` reaches any path the host can read, which is why
-  // the browser's own path rule (`s7-files.ts`, `$HOME` unless `s7.anyPath`) is not the only gate: the
-  // endpoint is behind Cloudflare Access and a password, and the caller still names the path.
-  hc: new Set([
-    "terminal.list", "doc.get", "terminal.get", "terminal.read", "terminal.run", "terminal.kill", "terminal.label", "terminal.send", "terminal.keys",
-    // S6c (operator decision 01/12): managing the core's machines — add over ssh, dial, rename,
-    // forget. The browser asks again before a removal; `machine.exec` (running programs there)
-    // and `terminal.run --on` stay refused, here and below.
-    "machine.add", "machine.connect", "machine.rename", "machine.rm",
-    // 03/12: the core's machine list, which the Machines detail reads (MachineDetail); the list
-    // only names machines — `terminal.run --on` and `machine.exec` are still refused below.
-    "machine.list",
-    // 01/12 (S7b): the composer's five methods (all reached at scope `act` here).
-    "templates.list", "file.read", "terminal.put", "file.write", "file.edit"]),
-  // Terminal and layout operations only; no machine.exec. (Until 03/12 also "no worktree.* — it
-  // writes the filesystem"; see the note at the end of this list.)
-  tui: new Set([
-    "session.snapshot", "pane.read", "pane.layout", "layout.export",
-    // F27: the agent manifests Herdr reports. Read-only and parameterless, so the endpoint learns
-    // which definitions this Herdr knows and nothing about the machine beyond that.
-    "server.agent_manifests",
-    "workspace.create", "workspace.rename", "workspace.move", "workspace.close",
-    "tab.create", "tab.rename", "tab.move", "tab.close",
-    "pane.split", "pane.swap", "pane.move", "pane.zoom", "pane.rename", "pane.resize", "pane.close",
-    "layout.set_split_ratio",
-    "pane.send_text", "pane.send_keys", "pane.send_input", "agent.prompt",
-    // 03/12 (owner's decision, blueprint §13 đợt 5–7): the methods the Git tab, the Files tab, the
-    // Subagents view and the worktree picker were built on, opened on this endpoint as a whole —
-    // the views were shipped, and a view whose every call is refused is worse than none.
-    //   worktree.list/create/open  Herdr's own worktree API: list, create, open as a tab.
-    //   agent.get / agent.start     the chat's session ref; starting a defined agent in a pane
-    //                                (like agent.prompt, which was already here).
-    //   agents.*                    Herdgate Agents subagents: four reads, five controls. The adapter
-    //                                answers from the installed plugin (adapter/subagents.ts); the
-    //                                plugin's own checks (Pi idle, not focused, …) still run.
-    //   git.*                       every command of the pane's repo, reads and writes alike (stage,
-    //                                commit, checkout, merge, stash, fetch/pull/push, gh prs), run on
-    //                                this host in a cwd Herdr vouched for.
-    //   fs.*                        files inside the pane's worktree only (adapter/fs.ts resolves
-    //                                symlinks and refuses anything outside the root or under .git);
-    //                                reads need `act` too, since a worktree can hold secrets.
-    // Still refused: machine.exec, terminal.run/file.* naming another machine, layout.apply, the
-    // manifest reload, and every method not named here (test/operator.test.ts keeps the list exact).
-    "worktree.list", "worktree.create", "worktree.open",
-    "agent.get", "agent.start",
-    ...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS,
-    ...GIT_READ_METHODS, ...GIT_WRITE_METHODS,
-    ...FS_METHODS,
-  ]),
-};
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
 /** Login attempts a client may make in a burst, refilled at this rate per second. */
 const LOGIN_RATE_PER_S = 0.25;
@@ -91,13 +30,14 @@ const HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="v
 interface OperatorOptions {
   core: HerdviewCore;
   dist: string;
+  vendor?: string;
   origin: string;
   password: string;
   expiresAt: number;
 }
 
-/** A private, short-lived Cloudflare Tunnel origin. Bind only to loopback. */
-export function createOperator({ core, dist, origin, password, expiresAt }: OperatorOptions) {
+/** The local app behind a short-lived login on a Cloudflare Tunnel origin. Bind only to loopback. */
+export function createOperator({ core, dist, vendor = join(dist, "vendor"), origin, password, expiresAt }: OperatorOptions) {
   const url = new URL(origin);
   if (url.origin !== origin || url.protocol !== "https:") throw new Error("An exact HTTPS origin is required");
   if (!/^[\w-]{32,96}$/.test(password)) throw new Error("Use a random base64url operator password (at least 32 chars)");
@@ -143,7 +83,9 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
     res.setHeader("x-content-type-options", "nosniff");
     // Browsers can turn POST Origin into null under no-referrer (including this same-site form).
     res.setHeader("referrer-policy", "same-origin");
-    res.setHeader("content-security-policy", `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`);
+    // The same app can pair/reconnect to a user-selected HTTPS Gate. Keep scripts and the
+    // shell worker same-origin; `no-store` tells the worker not to cache this session's assets.
+    res.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https: wss:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
     const end = (status: number, body = "") => { res.writeHead(status).end(body); };
     if (req.headers.host !== url.host) return end(421);
     if (!secure(req)) {
@@ -186,6 +128,7 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
     }
     if (req.method !== "GET" && req.method !== "HEAD") return end(405);
     const pathname = path?.split("?", 1)[0];
+    if (!pathname?.startsWith("/") || pathname.startsWith("//")) return end(400);
     // S3c: the page cannot read its HttpOnly cookie, so the endpoint answers the one number the
     // session banner needs — when this lease ends. Same lease as the upgrade path; `no-store` is
     // already set, and nothing here is logged.
@@ -201,37 +144,19 @@ export function createOperator({ core, dist, origin, password, expiresAt }: Oper
       res.setHeader("content-type", "text/html; charset=utf-8");
       return end(200, HTML);
     }
-    // Behind the gate: the page, its hashed assets, and the shell files its <head> names (manifest and
-    // icons — verify-public compares every href of the page with the build, byte for byte). No vendor
-    // tree, no health route, and no service worker: a window is not installed, and a worker would
-    // keep serving a two-hour build after its lease ended.
-    if (pathname !== "/" && !SHELL_FILES.has(pathname ?? "") && !/^\/assets\/[\w.-]+\.[a-z0-9]+$/.test(pathname ?? "")) return end(404);
     if (!lease(req).valid()) {
       if (pathname !== "/") return end(401);
       res.setHeader("content-type", "text/html; charset=utf-8");
       return end(200, HTML);
     }
-    serve(pathname!);
+    serve(pathname);
   };
-  const bridge = createBridge({ core, dist, vendor: dist, scope: "act", token: null, loopback: true, access: {
+  const bridge = createBridge({ core, dist, vendor, scope: "act", token: null, loopback: true, access: {
     http: (req, res, serve) => { void handle(req, res, serve).catch(() => res.headersSent ? res.destroy() : res.writeHead(400).end()); },
     upgrade: (req) => {
       if (req.headers.host !== url.host || req.url !== "/ws" || req.headers.origin !== origin || !secure(req)) return null;
       const auth = lease(req);
       return auth.valid() ? auth : null;
-    },
-    allow: (payload) => {
-      if (!isDevicePayload(payload)) return false;
-      if (payload.kind !== "rpc") return true;
-      if (!METHODS[payload.backend].has(payload.method)) return false;
-      if (payload.method === "doc.get") return payload.params?.name === "ovis-layout";
-      // Operator shell creation is local to the connected hc. No direct machine management.
-      if (payload.method === "terminal.run" && payload.params?.on !== undefined) return false;
-      // F16/F17: the file methods take the same `on` (another machine) as terminal.run. This endpoint
-      // reaches the connected hc only, so a call naming another machine is refused here for the same
-      // reason terminal.run's is — it is machine management, not a terminal on this host.
-      if ((payload.method === "file.read" || payload.method === "file.write" || payload.method === "file.edit") && payload.params?.on !== undefined) return false;
-      return true;
     },
   } });
   const timer = setTimeout(() => { sessions.clear(); bridge.revoke(); }, lifetime).unref();

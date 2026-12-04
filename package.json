@@ -13,7 +13,7 @@
     "test": "node --test test/*.test.ts",
     "check": "tsc -p tsconfig.json",
     "build:cloud": "tsc -p tsconfig.cloud.json",
-    "build:view": "node --input-type=module -e \"import { existsSync, rmSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; if (!existsSync('herdview/node_modules/vite/bin/vite.js')) { console.error('Herdview build dependencies missing: run npm --prefix herdview ci'); process.exit(1); } const env = { ...process.env }; delete env.VITE_HERDVIEW_OPERATOR; execFileSync(process.execPath, [process.env.npm_execpath, '--prefix', 'herdview', 'run', 'build'], { env, stdio: ['ignore', 2, 2] }); rmSync('dist/view-runtime', { recursive: true, force: true }); execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.view.json'], { stdio: ['ignore', 2, 2] });\"",
+    "build:view": "node --input-type=module -e \"import { existsSync, rmSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; if (!existsSync('herdview/node_modules/vite/bin/vite.js')) { console.error('Herdview build dependencies missing: run npm --prefix herdview ci'); process.exit(1); } execFileSync(process.execPath, [process.env.npm_execpath, '--prefix', 'herdview', 'run', 'build'], { stdio: ['ignore', 2, 2] }); rmSync('dist/view-runtime', { recursive: true, force: true }); execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.view.json'], { stdio: ['ignore', 2, 2] });\"",
     "build:release": "bash scripts/build-release.sh",
     "ssh-bridge": "node src/cloud/ssh-bridge.ts",
     "ssh-tcp-edge": "node src/cloud/ssh-tcp-edge.ts",

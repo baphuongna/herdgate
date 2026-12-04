@@ -11,8 +11,7 @@ import { readSubagentList, type SubagentList, type SubagentMethod } from "@/lib/
 
 const POLL_MS = 5_000;
 /** Mã lỗi nghĩa là "máy này không có Herdgate Agents để hỏi" chứ không phải lỗi tạm thời. */
-// `operator_method_denied`: an endpoint that does not open `agents.*` says so before any backend —
-// the view then reads "unavailable" here, never the endpoint's sentence.
+// Keep handling `operator_method_denied` from old bridges during upgrades.
 const UNAVAILABLE = new Set(["subagents_unavailable", "backend_unavailable", "unknown_method", "no_socket", "socket", "operator_method_denied"]);
 
 export type SubagentsLoad =

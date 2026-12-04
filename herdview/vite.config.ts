@@ -60,9 +60,7 @@ const vendorSourcePlugin: Plugin = {
  * changes code or CSS changes the manifest; the worker file itself gets the same version appended,
  * which is what makes a browser install the new worker.
  *
- * Skipped for the remote-operator build (`VITE_HERDVIEW_OPERATOR=1`): `server/operator.ts` serves
- * the app under `default-src 'none'` with `private, no-store`, and an installable shell cache there
- * would fight that policy. Nothing is registered in the browser either (`src/lib/client/shell.ts`).
+ * There is one build. The worker respects `no-store` on an authenticated origin at runtime.
  */
 const SHELL_STATIC = ["/index.html", "/manifest.webmanifest", "/offline.html", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
@@ -87,20 +85,18 @@ function entryAssets(bundle: Record<string, unknown>): string[] {
   return out.sort();
 }
 
-function shellPlugin(root: string, operator: boolean): Plugin {
+function shellPlugin(): Plugin {
   let version = "";
-  let assets: string[] = [];
   return {
     name: "herdview-shell",
     generateBundle(_options, bundle) {
-      if (operator) return;
-      assets = shellAssets(entryAssets(bundle as unknown as Record<string, unknown>));
+      const assets = shellAssets(entryAssets(bundle as unknown as Record<string, unknown>));
       version = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
       this.emitFile({ type: "asset", fileName: "shell.json", source: JSON.stringify({ version, assets }, null, 2) });
     },
     // `public/sw.js` is copied verbatim into the real outDir; the stamp makes two builds differ.
     writeBundle(options) {
-      if (operator || !version || !options.dir) return;
+      if (!version || !options.dir) return;
       const sw = join(options.dir, "sw.js");
       try {
         writeFileSync(sw, `${readFileSync(sw, "utf8")}\n/* shell ${version} */\n`, "utf8");
@@ -112,7 +108,7 @@ function shellPlugin(root: string, operator: boolean): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, shellPlugin(here.replace(/\/$/, ""), process.env["VITE_HERDVIEW_OPERATOR"] === "1")],
+  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, shellPlugin()],
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },

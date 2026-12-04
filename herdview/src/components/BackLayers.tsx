@@ -29,8 +29,6 @@ import { useT } from "@/lib/i18n";
 import { useSession } from "@/lib/client/session";
 import "@/styles/s8.css";
 
-export const OPERATOR_BUILD = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
-
 /**
  * The Settings page is a separate chunk: it is only reachable from the header button (or a
  * `#settings` deep link), so a cold workbench load must not pay for it (checklist I13).
@@ -49,22 +47,20 @@ const PHONE = "(width < 768px)";
 
 export interface ShellStatus {
   /** Why the worker is not active, for Settings/About to show honestly. */
-  state: "operator" | "unsupported" | "registered" | "failed";
+  state: "unsupported" | "registered" | "failed";
   detail?: string;
   /** A new worker is installed and waiting for `reload`. */
   updateReady: boolean;
 }
 
 /**
- * Registers the app-shell worker (I01, I02). The operator build registers nothing:
- * `server/operator.ts` serves the app with `default-src 'none'; script-src 'self'` and `private,
- * no-store`, and a shell cache would defeat the no-store policy.
+ * Registers the same app-shell worker (I01, I02) on every secure origin. The worker respects
+ * the server's `no-store` policy for authenticated shares.
  *
  * Push while the app is closed (F30) is not implemented: it needs VAPID keys and a server that can
  * reach an offline device, neither of which Herdview has.
  */
 export async function installShell(onUpdate: (ready: boolean) => void): Promise<ShellStatus> {
-  if (OPERATOR_BUILD) return { state: "operator", detail: "the operator build serves the shell no-store", updateReady: false };
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return { state: "unsupported", updateReady: false };
   if (typeof window !== "undefined" && !window.isSecureContext) return { state: "unsupported", detail: "needs a secure context", updateReady: false };
   try {
@@ -98,7 +94,7 @@ export function reloadForUpdate(): void {
 
 /** Installs the worker on mount and exposes its update state. */
 export function useShell(): ShellStatus & { reload: () => void } {
-  const [status, setStatus] = useState<ShellStatus>({ state: OPERATOR_BUILD ? "operator" : "unsupported", updateReady: false });
+  const [status, setStatus] = useState<ShellStatus>({ state: "unsupported", updateReady: false });
   useEffect(() => {
     let live = true;
     void installShell((ready) => {

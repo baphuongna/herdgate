@@ -466,7 +466,6 @@ const EN = {
   "about.testError": "Test the error page",
   "about.testErrorHint": "Throws inside a child component to prove the boundary catches it.",
   "about.build": "Build",
-  "about.operator": "Remote operator build",
   "about.web": "Local web build",
 
   "error.title": "Something went wrong",
@@ -1930,7 +1929,6 @@ const VI: Messages = {
   "about.testError": "Thử trang lỗi",
   "about.testErrorHint": "Ném lỗi trong một component con để chứng minh boundary bắt được.",
   "about.build": "Bản dựng",
-  "about.operator": "Bản operator từ xa",
   "about.web": "Bản web cục bộ",
 
   "error.title": "Đã có lỗi",

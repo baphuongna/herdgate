@@ -63,10 +63,11 @@ The Gate serves its paired-device PWA from `src/web/` (metadata and pane snapsho
 Herdr TUI server and herd-core of a machine through a small bridge built on the same core as the cloud
 host. Full guide — features, install, use, security model, verification: **[herdview/README.md](herdview/README.md)**.
 
-- **Reach it three ways**: `herdgate view` on the machine itself (loopback, no pairing, full access);
-  a public operator window such as `https://herdview.phuongnb.io.vn/` — password, `act` scope limited to
-  an allow-list of methods, at most 2 hours, over a Cloudflare Tunnel, no inbound port
-  ([DEPLOY.md](DEPLOY.md)); or the Gate — host publisher started with `HERDGATE_HOST_ADAPTER=herdview` — where a paired device gets `read` and `act` after the host approves.
+- **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, no pairing,
+  full `act` access); the same app via an authenticated HTTPS share such as
+  `https://herdview.phuongnb.io.vn/` (same features and `act` access after login, at most 2 hours,
+  no inbound port; see [DEPLOY.md](DEPLOY.md)); or the Gate, where `HERDGATE_HOST_ADAPTER=herdview`
+  makes the app available to paired devices at `read` or at `act` after host approval.
 - **What it does**: one Herdr tab per workbench tab with splits; every pane either mirrors the TUI's
   text grid or takes it over with Herdr's native render stream and PTY lease; composer, find bar,
   command palette, pane tools; an Explorer for files, branches, changes and history; the machine list;

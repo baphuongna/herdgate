@@ -3,7 +3,7 @@
  * that wants one calls the same host — `useDialogs()` below the provider, or the host object App hands
  * to its own menu items — and the host renders the dialog. One at a time: `open` while another is open
  * closes it, lets its exit finish (`swapMs`), then shows the new one, so two dialogs never stack their
- * backdrop and focus layers. The operator build has no Connection dialog: that door is the Machines view.
+ * backdrop and focus layers.
  *
  * The host is a plain store (createDialogHost) so the same component that renders the provider can call
  * it; the three dialogs are handed in as renderers, which keeps the host renderable in a unit test.
@@ -76,11 +76,9 @@ export function useDialogs(): DialogHost {
   return host;
 }
 
-export function DialogHostProvider({ host, children, operator = false, onSwitchView, onCreated, renderers = appDialogs, swapMs = 220 }: {
+export function DialogHostProvider({ host, children, onSwitchView, onCreated, renderers = appDialogs, swapMs = 220 }: {
   host: DialogHost;
   children: ReactNode;
-  /** The operator build has no connection dialog: that door is the Machines view. */
-  operator?: boolean;
   onSwitchView?: (view: AppView) => void;
   onCreated?: () => void;
   renderers?: DialogRenderers;
@@ -98,15 +96,9 @@ export function DialogHostProvider({ host, children, operator = false, onSwitchV
     return () => window.clearTimeout(t);
   }, [current, leaving, swapMs]);
   const shown = current ?? leaving;
-  const wantsConnection = current?.kind === "connection";
-  useEffect(() => {
-    if (!wantsConnection || !operator) return;
-    host.close();
-    onSwitchView?.("machines");
-  }, [wantsConnection, operator, host, onSwitchView]);
   const api = useMemo(() => ({ close: () => host.close() }), [host]);
   let dialog: ReactNode = null;
-  if (shown?.kind === "connection" && !operator) {
+  if (shown?.kind === "connection") {
     dialog = renderers.connection(shown, current?.kind === "connection", { ...api, onOpenMachines: () => { host.close(); onSwitchView?.("machines"); } });
   } else if (shown?.kind === "diagnostics") dialog = renderers.diagnostics(shown, current?.kind === "diagnostics", api);
   else if (shown?.kind === "newTerminal") dialog = renderers.newTerminal(shown, current?.kind === "newTerminal", { ...api, onCreated: () => onCreated?.() });

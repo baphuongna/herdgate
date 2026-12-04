@@ -1,9 +1,6 @@
 /*
- * S3c — the operator session's countdown (blueprint §8.8): the server's cookie is HttpOnly, so
- * the page cannot read it; `GET /__operator/session` (server/operator.ts) tells it the one
- * number it needs. This file is the pure half: what the banner shows, and when. The fetch and
- * the 60 s poll live in App.tsx; the operator's own lifetime (≤ 2 h) is a server decision and
- * is not extended by anything here.
+ * S3c — the optional login session's countdown (blueprint §8.8). The same app reads the
+ * session end from its own origin; the cookie is HttpOnly. The 60 s poll in App never extends it.
  */
 
 /** The banner appears this far before the end (§8.8: "banner 10 phút trước"). */
@@ -41,4 +38,14 @@ export function parseExpiry(payload: unknown): number | null {
   if (typeof value !== "string") return null;
   const at = Date.parse(value);
   return Number.isFinite(at) ? at : null;
+}
+
+/** The local app has no expiring web login and may answer 204, 404 or a dev server's SPA fallback. */
+export async function readShareExpiry(): Promise<number | null> {
+  try {
+    const res = await fetch("/__operator/session", { cache: "no-store" });
+    return res.ok && res.status !== 204 ? parseExpiry(await res.json()) : null;
+  } catch {
+    return null;
+  }
 }

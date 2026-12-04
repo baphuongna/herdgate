@@ -34,9 +34,6 @@ type Props = {
   onClose: () => void;
   onOpenPane: (key: string) => void;
   onSwitchView: (view: AppView) => void;
-  /** Offer "Host connection…"; the operator build has no such action (its door is the Machines view). */
-  showConnection?: boolean;
-  showCatalog?: boolean;
   /** App computes the new terminal's default kind, then hands it to the dialog host. */
   onOpenNewTerminal: () => void;
   /** Opens Settings through its route (one history entry, the layer's own); a deep link is the fallback. */
@@ -68,8 +65,8 @@ function shortLabel(value: string | undefined, fallback = ""): string {
  * budget of §8.6) and become their own Views group, after Actions, once anything is typed.
  */
 export function CommandPalette(props: Props) {
-  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, showConnection = false, showCatalog = true, onOpenNewTerminal, onOpenSettings, onToggleExplorer, onOpenHost } = props;
-  // Blueprint §14 A1: the palette asks the one dialog host; the operator build turns "connection" into Machines.
+  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenNewTerminal, onOpenSettings, onToggleExplorer, onOpenHost } = props;
+  // Blueprint §14 A1: the palette asks the one dialog host.
   const dialogs = useDialogs();
   const { t } = useT();
   const state = useSession();
@@ -200,14 +197,14 @@ export function CommandPalette(props: Props) {
     { id: "act:diag", label: t("palette.diagnostics"), icon: <Activity size={16} />, run: () => dialogs.open({ kind: "diagnostics" }), opensDialog: true },
     { id: "ui:explorer", label: t(compact ? "palette.openExplorer" : "palette.toggleExplorer"), icon: <FolderTree size={16} />, run: onToggleExplorer, opensDialog: compact },
     ...(canSplit ? [{ id: "act:split", label: t("palette.sideBySide"), icon: <Columns2 size={16} />, run: () => setChoosingSplit(true) }] : []),
-    ...(showConnection ? [{ id: "act:conn", label: t("palette.connection"), icon: <Plug size={16} />, run: () => dialogs.open({ kind: "connection" }), opensDialog: true }] : []),
+    { id: "act:conn", label: t("palette.connection"), icon: <Plug size={16} />, run: () => dialogs.open({ kind: "connection" }), opensDialog: true },
   ];
   const views: PaletteItem[] = [
     { id: "view:workspaces", label: t("palette.goToView", { view: t("view.workbench") }), icon: <PaneIcon size={16} />, keywords: t("view.workbench"), run: () => onSwitchView("workspaces") },
     { id: "view:agents", label: t("palette.goToView", { view: t("view.agents") }), icon: <Bot size={16} />, keywords: t("view.agents"), run: () => onSwitchView("agents") },
     { id: "view:machines", label: t("palette.goToView", { view: t("view.machines") }), icon: <Server size={16} />, keywords: t("view.machines"), run: () => onSwitchView("machines") },
     { id: "view:insights", label: t("palette.goToView", { view: t("view.insights") }), icon: <Sparkles size={16} />, keywords: `${t("view.insights")} overview activity notes lab`, run: () => onSwitchView("insights") },
-    ...(showCatalog ? [{ id: "view:catalog", label: t("palette.goToView", { view: t("view.catalog") }), icon: <BookOpen size={16} />, keywords: t("view.catalog"), run: () => onSwitchView("catalog") }] : []),
+    { id: "view:catalog", label: t("palette.goToView", { view: t("view.catalog") }), icon: <BookOpen size={16} />, keywords: t("view.catalog"), run: () => onSwitchView("catalog") },
   ];
   // One row per Settings page (blueprint §13.5). Typed-only, like Views, so the opening preview
   // keeps its budget; the keywords carry both languages, so "phím" finds Keyboard in English too.

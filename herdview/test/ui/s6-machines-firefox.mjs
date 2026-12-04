@@ -7,15 +7,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
-import { createCloudPairing } from "../../src/lib/client/cloudPairing.ts";
 import { firefox } from "./firefox.mjs";
 import { localCloud } from "../fixtures/cloud-local.ts";
-import { until } from "../helpers.ts";
 
 if (!process.argv[2]) throw new Error("Pass the production build directory.");
 const cloud = await localCloud();
-// The operator auto-connects to /ws even with ?offline. Give it a real loopback bridge with no
-// backends, separate from the Gate under test, so a reload can leave the Cloud session behind.
+// The normal app is served on loopback, independent of the fixture Gate it pairs to.
 const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), dist: resolve(process.argv[2]),
   vendor: fileURLToPath(new URL("../../vendor", import.meta.url)), scope: "read", token: null, loopback: true });
 let browser;
@@ -94,36 +91,6 @@ const waitForCloud = (p) => p.until((sel) => {
   return row?.querySelector("[data-path=gate]") && row.querySelector("h2")?.textContent === "Synthetic TUI";
 }, "the paired host has a current Cloud inventory", 8000, machines);
 
-// The operator deliberately omits the new-device dialog. Pair via the real fixture Gate and seed
-// only the resulting device grant on this private browser origin, never the account token.
-const seedOperatorDevice = async (p) => {
-  let state;
-  const flow = createCloudPairing(cloud.endpoint, (next) => { state = next; });
-  try {
-    cloud.loadOwner(flow);
-    await until(() => state?.stage === "choose" || state?.stage === "error");
-    assert.equal(state.stage, "choose");
-    assert.ok(state.rooms.some((room) => room.name === "Synthetic TUI" && room.roomId === cloud.roomId && room.online), "owner roster contains the online fixture");
-    flow.pair(cloud.roomId, savedName, "read");
-    await until(() => state?.stage === "paired" || state?.stage === "error");
-    assert.equal(state.stage, "paired");
-    const device = flow.takeDevice();
-    assert.equal(device?.scope, "read");
-    const grant = [];
-    try {
-      assert.ok(device.remember({ setItem: (key, value) => grant.push([key, value]) }));
-      await p.eval((entries) => {
-        for (const [key, value] of entries) localStorage.setItem(key, value);
-      }, grant);
-    } finally {
-      device.discard();
-      grant.length = 0;
-    }
-  } finally {
-    flow.close();
-  }
-};
-
 const connectSavedViaPalette = async (p) => {
   await openPalette(p);
   assert.deepEqual(await p.eval((sel) => [...document.querySelectorAll(sel)].map((row) => row.innerText), hostOptions), [], "no host rows in the opening preview");
@@ -192,14 +159,10 @@ try {
   const url = `http://127.0.0.1:${bridge.server.address().port}/?offline`;
   const p = await browser.page(url);
   await p.until(() => !!document.querySelector("main"), "workbench loaded");
-  const operator = await p.eval(() => !!document.querySelector('form[action="/__operator/logout"]'));
   let pairKeys;
 
-  // --- pair one saved host in read scope. The web build still exercises the full UI flow. ---
-  if (operator) {
-    await seedOperatorDevice(p);
-    pairKeys = await connectSavedViaPalette(p);
-  } else {
+  // --- pair one saved host in read scope through the connection dialog ---
+  {
     // --- S2d: an empty roster is one sentence and one action, not a how-to-pair notice ---
     await openMachines(p);
     const emptyState = await p.eval((sel) => {
@@ -375,16 +338,12 @@ try {
   assert.equal(typeof cached.at, "number", "and says when it was read");
   assert.equal(cached.panes.length, 0, "this host has no pane, so the cache says so");
   assert.equal(JSON.stringify(cached).includes("secret"), false, "the cache carries no credential");
-  if (operator) {
-    await p.navigate(url); // no Disconnect UI; reload returns to the operator's own /ws
-  } else {
-    await p.textClick("Herdview menu");
-    await p.textClick("Host connection…", '[role="menuitem"]');
-    await p.textClick("Disconnect");
-    await p.until(() => document.querySelector('dialog[open] h2')?.textContent === "Host Connection" &&
-      [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === "Disconnect" && b.disabled), "disconnected", 6000);
-    await p.textClick("Close", "dialog[open] button");
-  }
+  await p.textClick("Herdview menu");
+  await p.textClick("Host connection…", '[role="menuitem"]');
+  await p.textClick("Disconnect");
+  await p.until(() => document.querySelector('dialog[open] h2')?.textContent === "Host Connection" &&
+    [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === "Disconnect" && b.disabled), "disconnected", 6000);
+  await p.textClick("Close", "dialog[open] button");
   await openMachines(p);
   await p.until((sel) => !!document.querySelector(`${sel} tr[data-kind="saved"]`), "roster after disconnect", 8000, machines);
   // Firefox 152: the saved row says Online while the Gate independently reports the host
@@ -394,7 +353,7 @@ try {
   await p.textClick("Check again", `${machines} button`);
   await p.until((sel) => document.querySelector(`${sel} tr[data-kind="saved"]`)?.dataset.health !== "online", "Gate reports the stopped host offline", 8000, machines);
   const offline = (await rows(p)).filter((row) => row.path !== "local");
-  assert.equal(offline.length, 1, "only the saved Cloud host remains (the operator can still have a local bridge)");
+  assert.equal(offline.length, 1, "only the saved Cloud host remains");
   assert.equal(offline[0]?.kind, "saved");
   assert.notEqual(offline[0]?.health, "online", "a cache is never a live claim");
   assert.match(offline[0]?.text ?? "", /Last reported .* by this browser/, "the row labels when it was read");
@@ -546,7 +505,7 @@ try {
   assert.equal(phoneView.dots, 0, "no middle-dot string on a phone either");
   assert.equal(phoneView.overflow, 0, "the phone roster fits 390 px");
   // S2d: at ≤ 560 px every state of the connection dialog is a Sheet (§5.4), stepper included.
-  if (!operator) {
+  {
     await phone.click('button[aria-label="Herdview menu"]');
     await phone.textClick("Pair a device", '[role="menuitem"]');
     await phone.until(() => !!document.querySelector("dialog[open]"), "the pairing sheet opens", 6000);
@@ -580,7 +539,7 @@ try {
   }), true, "no device secret is rendered");
   assert.equal(await savedCount(p), 2, "the saved devices are the only credentials stored");
   assert.deepEqual(p.err(), []);
-  console.log(`Firefox ${browser.ver} (${operator ? "operator" : "web"}, 1440×900 + 390×740): Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard plus hide/reorder (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret rendered; ${pairKeys} keys from palette to ${operator ? "saved host connection" : "Host Connection dialog"}, ${reconnectKeys} keys to reconnect; S2d: 3 StatCards with row-count numbers and one action each, phone roster is 40 px kit Rows (0 visible tr, ≥ 44 pitch and action targets), ${operator ? "no pairing UI (operator)" : "3-step pairing stepper with 4 px bar, error retry keeps the code, paired names the device, dialog is a 70dvh Sheet at 390 px"}, F4 phone ${f4.taps} taps${f4.direct ? " (direct menu item)" : " (no direct menu item; via palette)"}`);
+  console.log(`Firefox ${browser.ver} (1440×900 + 390×740): Machines roster (E01/E02), connection line and path (D07/E11), check again, pane filter and default runtime (E13), hide guard plus hide/reorder (E09), palette host search and Recent (E03/B18), cached label after disconnect, no token or secret rendered; ${pairKeys} keys from palette to Host Connection, ${reconnectKeys} keys to reconnect; S2d: 3 StatCards, 3-step pairing with error retry, dialog is a 70dvh Sheet at 390 px, F4 phone ${f4.taps} taps${f4.direct ? " (direct menu item)" : " (via palette)"}`);
 } finally {
   await browser?.close();
   bridge.close();

@@ -1,6 +1,6 @@
 /*
  * Blueprint §14 A1 — DialogHost: Diagnostics, Connection and New terminal each exist once; a second
- * `open` replaces the first instead of stacking; the operator build has no connection dialog.
+ * `open` replaces the first instead of stacking.
  * SSR, the kit-recipes way: the host is a plain store, the renderers are handed in, so the test
  * renders exactly what the provider would mount at each step.
  */
@@ -29,8 +29,8 @@ const renderers: { connection: (d: GlobalDialog, o: boolean) => ReactElement; di
   diagnostics: (_dialog, open) => createElement("div", { "data-dialog": "diagnostics", "data-open": String(open), role: "dialog" }),
   newTerminal: (dialog, open) => createElement("div", { "data-dialog": "newTerminal", "data-open": String(open), "data-kind": dialog.terminalKind?.kind ?? "", role: "dialog" }),
 };
-const render = (host: { snapshot(): unknown }, operator = false, onSwitchView?: (view: "workspaces" | "agents" | "machines" | "catalog") => void) =>
-  renderToStaticMarkup(createElement(mod.DialogHostProvider, { host, renderers, swapMs: 0, operator, onSwitchView }, createElement("p", null, "screen")));
+const render = (host: { snapshot(): unknown }) =>
+  renderToStaticMarkup(createElement(mod.DialogHostProvider, { host, renderers, swapMs: 0 }, createElement("p", null, "screen")));
 const mounted = (html: string) => [...html.matchAll(/data-dialog="([a-zA-Z]+)"/g)].map((m) => m[1]);
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
@@ -90,11 +90,12 @@ describe("DialogHost (blueprint §14 A1)", () => {
     assert.equal(heard, 2);
   });
 
-  test("the operator build mounts no connection dialog", () => {
+  test("the shared dialog host opens the connection form with the requested pairing step", () => {
     const host = mod.createDialogHost({ swapMs: 0 });
-    host.open({ kind: "connection" });
-    assert.deepEqual(mounted(render(host, true)), [], "operator: the connection door is not a dialog");
-    assert.deepEqual(mounted(render(host, false)), ["connection"], "the owner's build keeps it");
+    host.open({ kind: "connection", pairFirst: true });
+    const html = render(host);
+    assert.deepEqual(mounted(html), ["connection"]);
+    assert.match(html, /data-pair-first="true"/);
   });
 
   test("the host's open payload reaches its renderer", () => {

@@ -128,7 +128,13 @@ try {
       assert.ok(Math.abs(mid.first - (line.y - line.rise)) < 2 && Math.abs(mid.first - mid.second) < 1, `both pane edges follow the pointer before release: ${JSON.stringify(mid)}`);
       assert.equal(await splitOf(), 0.5, "drag preview is local until release");
     } });
-    await d.until(() => !document.querySelector('.hv-s5-divider-hint') && document.querySelector('[data-testid="s5-divider-root"]')?.getAttribute("aria-label") === "Split ratio 25 percent", "the desk confirms the new ratio", 8000);
+    await d.until(() => !document.querySelector('.hv-s5-divider-hint') && document.querySelector('[data-testid="s5-divider-root"]')?.getAttribute("aria-label") === "Split ratio 25 percent", "the desk confirms the new ratio", 8000).catch(async (error) => {
+      const divider = await d.eval(() => ({
+        hint: document.querySelector('.hv-s5-divider-hint')?.textContent,
+        label: document.querySelector('[data-testid="s5-divider-root"]')?.getAttribute("aria-label"),
+      }));
+      throw new Error(`${error.message}: ${JSON.stringify({ ...divider, backend: await splitOf(), box: await position(), line })}`);
+    });
     for (let i = 0; i < 40 && Math.abs((await splitOf()) - 0.25) > 0.02; i++) await new Promise((resolve) => setTimeout(resolve, 100));
     const ratio = await splitOf();
     assert.ok(Math.abs(ratio - 0.25) <= 0.02, `Herdr applied the dragged ratio: ${ratio}`);

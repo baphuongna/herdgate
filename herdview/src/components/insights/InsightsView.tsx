@@ -14,9 +14,8 @@ import { OverviewTab } from "./OverviewTab";
 import { ActivityTab } from "./ActivityTab";
 import { NotesTab } from "./NotesTab";
 
-const OPERATOR = import.meta.env.VITE_HERDVIEW_OPERATOR === "1";
-// The Lab pulls ~120 vendor demos; the operator build ships without them, as it ships without the catalog.
-const LabTab = OPERATOR ? null : lazy(() => import("./LabTab").then((m) => ({ default: m.LabTab })));
+// Keep the vendor demos out of the initial load, not out of a particular build.
+const LabTab = lazy(() => import("./LabTab").then((m) => ({ default: m.LabTab })));
 
 export type InsightsActions = {
   openPane: (key: string) => void;
@@ -29,7 +28,7 @@ const TABS: readonly { value: InsightsTab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "activity", label: "Activity" },
   { value: "notes", label: "Notes" },
-  ...(LabTab ? [{ value: "lab" as const, label: "Lab" }] : []),
+  { value: "lab", label: "Lab" },
 ];
 const isTab = (value: string): value is InsightsTab => TABS.some((tab) => tab.value === value);
 
@@ -55,7 +54,7 @@ export function InsightsView({ openPane, onSwitchView, onOpenDiagnostics }: Prop
         {tab === "overview" && <OverviewTab data={data} actions={actions} />}
         {tab === "activity" && <ActivityTab data={data} actions={actions} />}
         {tab === "notes" && <NotesTab data={data} />}
-        {tab === "lab" && LabTab && (
+        {tab === "lab" && (
           <Suspense fallback={<p className="hv-lab__intro">Loading the lab…</p>}>
             <LabTab />
           </Suspense>

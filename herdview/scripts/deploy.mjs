@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// One command for an operator window: build the operator app, swap it into place atomically, write
+// One command to share Herdview: build the normal app, swap it into place atomically, write
 // the window length, the checkout and the Node for run.sh, restart the systemd unit (the only way a window
 // starts), then verify the public site against the build and print the deadline.
 //
 //   node scripts/deploy.mjs --expiry 2h [--share <dir>] [--origin <url>] [--no-verify] [--dry-run]
 //
-// Nothing here touches the `act` bridge or the local dist/ the bridge serves: the operator build
-// goes to <share>/dist, the directory the unit's HERDVIEW_OPERATOR_DIST names.
+// The normal Herdview build is staged in <share>/dist for the authenticated listener. This does
+// not overwrite an in-use local dist/ or restart the direct loopback listener.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -47,7 +47,7 @@ export function swapDist(dist, staging) {
 export function plan({ expiry, share, dist, cwd, origin, verify }) {
   const window = parseWindow(expiry);
   return { window, steps: [
-    `build the operator app into ${dist}.new-${process.pid} (VITE_HERDVIEW_OPERATOR=1 vite build)`,
+    `build Herdview into ${dist}.new-${process.pid} (vite build)`,
     `swap it into ${dist}`,
     `write ${join(share, "window")} = ${window.text}, ${join(share, "checkout")} = ${cwd} and ${join(share, "node")} = ${process.execPath}`,
     `install ${join(share, "run.sh")} from scripts/operator-run.sh`,
@@ -71,7 +71,7 @@ export async function deploy({ expiry, share = DEFAULT_SHARE, dist = join(share,
   rmSync(staging, { recursive: true, force: true });
   const built = readFileSync(join(cwd, "scripts", "operator-run.sh"), "utf8");
   if (!built.includes("server/operator-main.ts")) throw new Error(`${join(cwd, "scripts", "operator-run.sh")} is not the operator's run script`);
-  run(toolFor(cwd, "vite"), ["build", "--outDir", staging], { cwd, env: { ...process.env, VITE_HERDVIEW_OPERATOR: "1" } });
+  run(toolFor(cwd, "vite"), ["build", "--outDir", staging], { cwd });
   swapDist(dist, staging);
   writeFileSync(join(share, "window"), `${window.text}\n`, { mode: 0o600 });
   writeFileSync(join(share, "checkout"), `${cwd}\n`, { mode: 0o600 });

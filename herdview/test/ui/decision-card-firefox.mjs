@@ -1,4 +1,4 @@
-// node test/ui/decision-card-firefox.mjs /absolute/path/to/private-operator-build
+// node test/ui/decision-card-firefox.mjs /absolute/path/to/herdview-build
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ const setView = async (page, pattern) => {
   await page.eval((src) => { const row = [...document.querySelectorAll('[role^="menuitem"]')].find((el) => new RegExp(src).test(el.innerText.trim())); if (!row) throw new Error('view row missing'); row.click(); }, pattern.source);
 };
 
-if (!process.argv[2]) throw new Error("Pass the operator build directory");
+if (!process.argv[2]) throw new Error("Pass the Herdview build directory");
 const dist = resolve(process.argv[2]);
 const shots = process.env.HV_DECISION_SHOTS;
 const CARD = '[data-testid="decision-card"]';

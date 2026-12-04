@@ -1165,6 +1165,12 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 
 **Giữ nguyên, ghi để chủ repo nắm:** phép đo license ở §14.H không đổi — TavrixUI không nêu giấy phép cho 193 mục này và registry của nó chỉ gắn notice MIT cho 75 mục `free`; bỏ nhãn là cách trình bày theo trang của TavrixUI, không phải xác nhận MIT.
 
+### 14.J — Một Herdview đầy đủ, tên miền chỉ là đường vào (04/12, quyết định chủ repo)
+
+- **Một build, không có bản rút gọn.** Bỏ `VITE_HERDVIEW_OPERATOR`. `herdgate view` và listener qua HTTPS dùng cùng frontend và bridge `act`: Workbench, Explorer, Agents, Machines, Settings, Insights/Lab, Catalog/Source (khi có cây vendor), kết nối/ghép thiết bị, PWA. Không lọc lại method theo hostname; quy tắc protocol/core và scope `read` của thiết bị qua Gate không đổi.
+- **Giữ lớp truy cập, không cắt tính năng.** Không trỏ tunnel thẳng vào cổng local không mật khẩu. Mật khẩu, cookie, kiểm tra origin, đăng xuất và hạn phiên ≤ 2 h vẫn thuộc đường HTTPS. App phát hiện phiên trên origin lúc chạy. Cùng manifest và service worker; shell local vẫn cache, nội dung `no-store` sau cổng đăng nhập không được lưu cache.
+- **Nghiệm thu.** Một lượt `verify --real`: **32/32**, kể cả 3 suite Herdr/hc/Pi thật (fixture riêng; runner chạy nối tiếp để không tranh focus/PTY). `share-firefox.mjs` qua hai origin kiểm HTML trùng byte, điều hướng, demo/Source không nhãn Pro, Lab, Catalog 390 px, ghép Gate thật trong fixture qua WSS, PWA và đăng xuất. Fake backend nhận đủ **114 RPC** của contract `act` sau login; method lạ vẫn bị core từ chối. `npm pack` trong thư mục thử: dist trùng byte với build kiểm tra, `view-command` **10/10** gồm gói npm và layout per-user. Tsc xanh; Herdview unit **746/748**, hai lỗi `hc-backend-robust` và `s6-rpc-count` tái hiện trên baseline `2ca7c7a8` trong cùng môi trường. Không đổi vendor hay chính sách đóng gói Source. Chưa phát hành hoặc triển khai tên miền.
+
 ---
 
 ## Phụ lục A — Chỉ số bằng chứng (khoá → giá trị)

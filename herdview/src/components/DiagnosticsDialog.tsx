@@ -16,7 +16,7 @@ import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/co
 import "@/styles/kit.css";
 import { session, useSession } from "@/lib/client/session";
 import { buildReport, type ReportInput } from "@/lib/client/diagnostics-report.ts";
-import { parseExpiry } from "@/lib/client/session-expiry.ts";
+import { readShareExpiry } from "@/lib/client/session-expiry.ts";
 import { useT } from "@/lib/i18n";
 
 declare const __HV_VERSION__: string;
@@ -26,8 +26,7 @@ type FeedTab = "events" | "log";
 /** The frames the ladder turns into a Sheet (§5.4: every dialog ≤ 560 px). */
 const SHEET_QUERY = "(max-width: 560px)";
 
-/** `/shell.json`'s build id, fetched once per page load; the operator build ships none, so its
- * report falls back to the build define. */
+/** `/shell.json`'s build id, fetched once per page load; dev without it falls back to the build define. */
 let shellVersion: string | null | undefined;
 
 async function shellVersionOf(): Promise<string | null> {
@@ -40,18 +39,6 @@ async function shellVersionOf(): Promise<string | null> {
     shellVersion = null;
   }
   return shellVersion;
-}
-
-/** The operator session's end as an ISO line, or null when this build has no such session. */
-async function operatorExpiry(): Promise<string | null> {
-  try {
-    const res = await fetch("/__operator/session");
-    if (!res.ok) return null;
-    const at = parseExpiry(await res.json());
-    return at !== null ? new Date(at).toISOString() : null;
-  } catch {
-    return null;
-  }
 }
 
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -74,7 +61,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (!open) return;
     let live = true;
     void shellVersionOf().then((value) => { if (live) setVersion(value ?? __HV_VERSION__); });
-    void operatorExpiry().then((value) => { if (live) setExpiresAt(value); });
+    void readShareExpiry().then((at) => { if (live) setExpiresAt(at === null ? null : new Date(at).toISOString()); });
     return () => { live = false; };
   }, [open]);
 

@@ -173,11 +173,13 @@ interface EnvOptions {
   manifest?: { version: string; assets: string[] } | null;
   /** pathname → response body for plain routes (status 200, type "basic"). */
   bodies?: Record<string, string>;
+  noStore?: boolean;
 }
 
 function createEnv(options: EnvOptions = {}) {
   const manifest = "manifest" in options ? options.manifest : { version: "a1", assets: ["/index.html", "/assets/entry-1.js"] };
   const bodies = new Map<string, string>(Object.entries(options.bodies ?? {}));
+  const headers: Record<string, string> = options.noStore ? { "cache-control": "private, no-store" } : {};
   /** Every pathname the network saw, in order (counting cache misses vs hits). */
   const requests: string[] = [];
   const deferred = new Map<string, DeferredRoute>();
@@ -197,10 +199,10 @@ function createEnv(options: EnvOptions = {}) {
       if (knobs.offline) throw new TypeError("NetworkError: the network is offline");
       if (pathname === "/shell.json") {
         return manifest === null
-          ? new FakeResponse("no manifest", { status: 404 })
-          : new FakeResponse(JSON.stringify(manifest), { headers: { "content-type": "application/json" } });
+          ? new FakeResponse("no manifest", { status: 404, headers })
+          : new FakeResponse(JSON.stringify(manifest), { headers: { ...headers, "content-type": "application/json" } });
       }
-      return new FakeResponse(bodies.get(pathname) ?? `net:${pathname}`);
+      return new FakeResponse(bodies.get(pathname) ?? `net:${pathname}`, { headers });
     },
   };
   const caches = new FakeCaches(knobs);
@@ -434,6 +436,18 @@ test("a failed manifest read still installs the unversioned document cache", asy
   assert.deepEqual(await env.caches.keys(), ["herdview-shell-unversioned"], "the documented fallback name is kept");
   const cache = await env.caches.open("herdview-shell-unversioned");
   assert.equal((await cache.match("/index.html")) !== undefined, true, "the document is cached");
+});
+
+test("the same worker never caches an authenticated no-store shell or falls back to an earlier cached copy", async () => {
+  const env = createEnv({ noStore: true });
+  env.seed("herdview-shell-old", { "/index.html": "earlier shell", "/assets/entry-1.js": "earlier chunk" });
+  await env.fireLifecycle("install");
+  await env.fireLifecycle("activate");
+  assert.deepEqual(await env.caches.keys(), []);
+  assert.deepEqual(env.requests, ["/shell.json"], "no precache requests on a no-store origin");
+  assert.equal((await env.fireFetch("/assets/entry-1.js")).handled, false);
+  env.offline.set(true);
+  assert.equal((await env.fireFetch("/", { mode: "navigate" })).handled, false, "an ended session is never served from storage");
 });
 
 test("hv-skip-waiting still calls skipWaiting", async () => {
