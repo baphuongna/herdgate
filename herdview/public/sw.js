@@ -9,7 +9,11 @@
  * - Navigations try the network first and fall back to the cached shell, then to `/offline.html`.
  *   The shell for any URL is always `index.html`: the app decides what to render from its state.
  * - `/ws`, `/v1/`, `/__operator`, the health probe and vendor sources are never cached: the protocol
- *   is a live socket and a cached frame would be a lie about session state.
+ *   is a live socket and a cached frame would be a lie about session state. The four icons are precached
+ *   for the installed app but not intercepted either (D1): the app swaps the tab's icon to its own glyph
+ *   at mount (BackLayers, G12), which cancels the favicon load still in flight, and Firefox reports a
+ *   cancelled *interception* as the "unexpected error" below (measured 4/50 loads at 390×740 on
+ *   063a3b99; 0/30 with the icons out of the handler, 0/30 with the swap disabled).
  * - A replacement worker waits until the page says "reload" (`hv-skip-waiting`), so a deploy does
  *   not reload the tab under someone's fingers.
  * - A fetch handler never rejects: a rejected `respondWith` is the page's "a ServiceWorker
@@ -35,6 +39,10 @@ function isLive(url) {
     url.pathname === "/herdview/health" || url.pathname.startsWith("/herdview/vendor/") ||
     url.pathname === "/sw.js" || url.pathname === SHELL_MANIFEST;
 }
+
+/** The icons `index.html` and the manifest name: precached like the rest of the shell, but a page's
+ * favicon load must not pass through the handler (see the note above). */
+const ICONS = new Set(["/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"]);
 
 async function readManifest() {
   try {
@@ -111,7 +119,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || isLive(url)) return;
+  if (url.origin !== self.location.origin || isLive(url) || ICONS.has(url.pathname)) return;
   event.respondWith(request.mode === "navigate" ? navigation(request) : asset(request, url));
 });
 

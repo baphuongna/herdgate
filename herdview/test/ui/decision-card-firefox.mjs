@@ -29,7 +29,10 @@ const dist = resolve(process.argv[2]);
 const shots = process.env.HV_DECISION_SHOTS;
 const CARD = '[data-testid="decision-card"]';
 const REPLY = '[data-testid="decision-reply"]';
-const FIELD = 'textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "], [aria-label^="Soạn cho "])';
+// 04/12 (D1): the composer's textarea label is an i18n key now (composer.promptOrCommand); the "read" run
+// below sets `vi`, where it reads "Lời nhắc hoặc lệnh". The glossary's "Write to {pane}…" / "Soạn cho {pane}…"
+// stay listed for the day §9.1's rename lands.
+const FIELD = 'textarea:is([aria-label="Prompt or command"], [aria-label="Lời nhắc hoặc lệnh"], [aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const NOTE = "Run the fixture checks?";
 
 function fixture(scope, focus) {
@@ -318,10 +321,11 @@ try {
     assert.equal(await page.eval((sel) => document.querySelector(sel).disabled, REPLY), true);
     assert.equal(await page.eval((sel) => document.querySelector(sel).getAttribute("aria-label"), CARD), "pi-worker đang chờ");
     assert.equal(await page.eval((sel) => document.querySelector(`${sel} .hv-decision__note`).textContent, CARD), "Pane này đang chờ bạn");
-    // The redesigned Reply… door starts closed; its textarea label is currently hardcoded in TerminalComposer, not an i18n key.
+    // The redesigned Reply… door starts closed. Its textarea label is an i18n key since 04/12 (D1): this run is
+    // `vi`, so the same label reads in Vietnamese — the English string is pinned by the `act` runs above.
     await page.textClick("Reply…");
     await page.until((sel) => !!document.querySelector(sel), "read-only composer opens", 6000, FIELD);
-    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer textarea')?.getAttribute('aria-label')), "Prompt or command");
+    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer textarea')?.getAttribute('aria-label')), "Lời nhắc hoặc lệnh");
     await page.eval((sel) => document.querySelector(sel).click(), REPLY);
     assert.deepEqual(fx.sent, [], "read connection sends nothing");
   }, (page) => page.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi"))));

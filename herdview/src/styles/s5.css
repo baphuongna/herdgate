@@ -994,6 +994,58 @@
   display: none;
 }
 
+/* Coarse pointers (04/12): the header's controls are real 44 px boxes, the way the Explorer bar and the
+   landscape slot already do it (above and below) — not the vendor icon button's invisible ::after, which
+   with the row's 8 px gaps would take the neighbour's corner taps. Measured on 063a3b99, Firefox 152,
+   coarse: Details 26×18, split/⋯ 24×24, the tool set's buttons 24×24, the row 37 px on every pointer.
+   With the floor the row is 53 px (44 + 2×4 + 1). The row never wraps (ux-frame), so a row too narrow for
+   its boxes — a compare side-by-side at a tablet's or a landscape phone's width — pans sideways like the
+   touch key row instead of spilling over its neighbour; the breadcrumb (flex-1, min-w-0, already) and the
+   working loader's words give first, the status dot keeps the state. Not a container query: the vendor's
+   menus are position:fixed without a portal, inside this row, and a query container would become their
+   containing block and a stacking context (measured at 640×360: the key row then covered the ⋯ menu).
+   terminal-frame.css pins min-width/min-height on every button in #hv-terminal, so the Details trigger
+   is sized with width/height. Fine pointers are untouched. */
+@media (pointer: coarse) {
+  .hv-pane-header {
+    padding-block: var(--hv-space-2xs);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* The Details trigger is a raw button (TerminalPane): centre its glyph in a full box. Boxes never
+     shrink — the row pans — so the raw button gets the vendor button's flex: none too. Like the Explorer's
+     ⋯ (above) it owns its whole face, so it goes square: Firefox hit-tests a rounded box by its shape and
+     the audit's corners sit 0.5 px inside the square (measured: 4/4 corners missed on a 5 px arc). */
+  .hv-pane-header > button[aria-label^="Details"] {
+    flex: none;
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+    justify-content: center;
+    border-radius: 0;
+  }
+
+  .hv-pane-header .ui-icbc[data-size] {
+    width: var(--hv-frame);
+    height: var(--hv-frame);
+  }
+
+  /* Full-size boxes own their whole face: the vendor's coarse extension collapses to the box. */
+  .hv-pane-header .ui-icbc[data-size]::after {
+    inset: 0;
+  }
+
+  .hv-pane-header-tools__set {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .hv-pane-header-tools__set > .ui-tlc {
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+
 .hv-pane-status {
   width: 8px;
   height: 8px;

@@ -130,7 +130,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 03/12 (b79f0c1c): measured rest + menu + sheets + scrolled: 61 / 110 / 131 on the
 // three non-compact widths. This includes the separate mirror toolbar and both thin key rows;
 // these remain counted as misses, not reclassified as approved bands.
-const KNOWN_COARSE = { '844x390': 61, '640x360': 22, '1024x768': 110, '1440x900': 131 };
+// 04/12 (D1): the one-row pane header's own controls are 44 px boxes under a coarse pointer (s5.css:
+// Details, split, ⋯ and the tool set in the header slot; the row is 53 px, 37 before) — measured on the
+// rebuilt 063a3b99: 58 / 107 / 128 and 12 at 640×360 (was 22). What is left is the mirror's own band
+// (Reading tools, Find, Copy, Re-read, Keyboard 24×24, Prompt bar 32 px tall, the 40 px view switch),
+// the Settings sheet's 36 px rows and options, the Explorer's 28 px rows, the composer's 24 px buttons,
+// the touch row's 18 px keys at ≥ 500 px and the sidebar's tree rows.
+const KNOWN_COARSE = { '844x390': 58, '640x360': 12, '1024x768': 107, '1440x900': 128 };
 const cases = process.env.S4_CASES ? process.env.S4_CASES.split(",").map((c) => c.split("x").map(Number)) : [[390, 740], [360, 640], [844, 390], [640, 360], [1024, 768], [1440, 900]];
 const results = {};
 const failures = [];
@@ -302,6 +308,12 @@ try {
           const point = async (selector, label) => p.eval((selector, label) => {
             const el = [...document.querySelectorAll(selector)].find(e => e.getClientRects().length && (!label || e.textContent.trim().startsWith(label)));
             if (!el) throw new Error(`no visible ${label || selector}`);
+            // 04/12 (D1): the coarse header's 44 px targets made the row 53 px (37), so the ⋯ menu opens 18 px
+            // lower; the vendor caps the panel to the viewport and scrolls its list (18 rows × 44 px in a
+            // 360 px frame scrolled before too — 13 rows were below the fold on 063a3b99). At 640×360 coarse the
+            // "Show prompt bar" row now sits at y=330 (was 312) and its centre, 352, is 4 px past the list's
+            // clip (348): a blind centre click lands on the touch key row. Bring the row into the list first.
+            el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
             const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           }, selector, label);
           // 03/12 (b79f0c1c): the one-row pane header keeps the prompt bar behind the pane ⋯ — the header slot's on a

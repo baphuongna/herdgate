@@ -50,6 +50,7 @@ import {
 } from "@/lib/client/key-bindings";
 import { holdWakeLock, interactionClock, probeWakeLock, wakeWanted } from "@/lib/client/wake-lock";
 import { queuedInputCount, subscribeQueuedInput, type QueuedInput } from "@/lib/client/input-queue";
+import { useT } from "@/lib/i18n";
 
 /**
  * The composer for Herdr TUI panes (and the optional prompt bar for hc terminals). It owns the
@@ -102,6 +103,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   const [sendError, setSendError] = useState<string | null>(null);
   const composing = useRef(false);
   const { hello, syncStatus, terminals, selected } = useSession();
+  // 04/12 (D1): the composer reads its labels from i18n.ts (`composer.*`); English keeps the shipped strings.
+  const { t } = useT();
 
   // B03: one tap holds a modifier for the next key, a double tap locks it; state is shown on the key.
   const [held, setHeld] = useState<readonly string[]>([]);
@@ -344,50 +347,50 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   const readOnly = hello?.scope === "read";
 
   const modeOptions: SegmentOption<SendMode | "choose">[] = [
-    { value: "agent", label: `Agent (${meta?.agentName ?? "prompt"})`, disabled: blocked, icon: <Bot className="size-3" aria-hidden="true" /> },
-    { value: "shell", label: "Shell Text", icon: <TerminalIcon className="size-3" aria-hidden="true" /> },
+    { value: "agent", label: t("composer.agentMode", { name: meta?.agentName ?? t("composer.agentFallback") }), disabled: blocked, icon: <Bot className="size-3" aria-hidden="true" /> },
+    { value: "shell", label: t("composer.shellText"), icon: <TerminalIcon className="size-3" aria-hidden="true" /> },
   ];
   const osc52Value = (OSC52_POLICIES as readonly string[]).includes(osc52) ? (osc52 as Osc52Policy) : "ask";
 
   // The queue orders presses behind whatever is in flight, so the row stays live: a tap during a
   // send joins the line instead of being refused.
   const keyRow = (
-    <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? "Observe-only session: keys are not sent." : undefined} />
+    <KeyBar canAct={canAct} onKey={keyPress} held={held} locked={locked} onToggleModifier={toggleModifier} disabledNote={readOnly ? t("composer.keysReadOnly") : undefined} />
   );
 
   if (keysOnly) {
     // One thin row under the terminal: the soft keyboard types into the pane, these add Esc, Tab,
     // Ctrl and the arrows it lacks, and ⌨ brings the keyboard up on the pane.
     return (
-      <div ref={root} className="hv-keyrow flex items-center gap-1 border-t border-(--aui-border) bg-(--hv-rail) px-1.5 py-1" role="group" aria-label="Terminal keys">
+      <div ref={root} className="hv-keyrow flex items-center gap-1 border-t border-(--aui-border) bg-(--hv-rail) px-1.5 py-1" role="group" aria-label={t("keybar.keys")}>
         <div className="min-w-0 flex-1">{keyRow}</div>
         {onFocusTerminal && (
-          <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct} onClick={onFocusTerminal} />
+          <IconButton label={t("composer.keyboard")} icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct} onClick={onFocusTerminal} />
         )}
       </div>
     );
   }
 
   return (
-    <div ref={root} data-composer-pane={key} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label="Terminal input">
+    <div ref={root} data-composer-pane={key} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label={t("composer.terminalInput")}>
       {readOnly && (
         <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
-          <span>Read-only session (`scope: read`) — terminal size and focus stay untouched.</span>
-          <Badge size="sm">observe</Badge>
+          <span>{t("composer.readOnly")}</span>
+          <Badge size="sm">{t("composer.observeBadge")}</Badge>
         </div>
       )}
-      {!canAct && !readOnly && <p className="m-0 text-xs text-(--aui-muted)">{syncStatus === "syncing" ? "Synchronizing… input paused" : "Input paused until the session is synchronized"}</p>}
+      {!canAct && !readOnly && <p className="m-0 text-xs text-(--aui-muted)">{syncStatus === "syncing" ? t("composer.syncing") : t("composer.paused")}</p>}
       {blocked && (
         <div className="flex items-center gap-2 rounded-(--aui-radius-sm) border border-(--aui-warning)/35 bg-(--aui-warning-soft) px-2.5 py-1.5 text-xs text-(--aui-warning)">
           <Bot className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{mode ? "Agent waiting · replying in the pane" : "Agent waiting · choose Shell Text or a key to reply"}</span>
+          <span>{mode ? t("composer.waitingReply") : t("composer.waitingChoose")}</span>
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {hasAgent && terminal.backend === "tui" && (
           <SegmentedControl
-            aria-label="Input delivery mode"
+            aria-label={t("composer.deliveryMode")}
             size="sm"
             variant="tray"
             options={modeOptions}
@@ -398,21 +401,21 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         )}
         <div className="ml-auto flex items-center gap-1">
           <span className="hidden items-center gap-1 text-[11px] text-(--aui-muted) sm:inline-flex">
-            <Kbd keys={["mod", "enter"]} /> send
+            <Kbd keys={["mod", "enter"]} /> {t("composer.sendHint")}
           </span>
           {onFocusTerminal && (
-            <Tooltip content="Open the phone keyboard on the terminal (B05)">
-              <IconButton label="Keyboard" icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct}
+            <Tooltip content={t("composer.openKeyboardTip")}>
+              <IconButton label={t("composer.keyboard")} icon={<span className="text-[11px]">⌨</span>} size="sm" disabled={!canAct}
                 onClick={() => (allowsDirect ? onFocusTerminal?.() : field.current?.focus())} />
             </Tooltip>
           )}
           {getSelection && (
-            <Tooltip content="Quote the selection into the draft (B12)">
-              <IconButton label="Quote selection" icon={<span className="text-[11px]">❝</span>} size="sm" disabled={!hasSelection} onClick={quoteSelection} />
+            <Tooltip content={t("composer.quoteTip")}>
+              <IconButton label={t("composer.quoteSelection")} icon={<span className="text-[11px]">❝</span>} size="sm" disabled={!hasSelection} onClick={quoteSelection} />
             </Tooltip>
           )}
-          <Tooltip content="Input settings">
-            <IconButton label="Input settings" icon={<Settings2 className="size-3.5" aria-hidden="true" />} size="sm" onClick={() => setSettingsOpen(true)} />
+          <Tooltip content={t("composer.inputSettings")}>
+            <IconButton label={t("composer.inputSettings")} icon={<Settings2 className="size-3.5" aria-hidden="true" />} size="sm" onClick={() => setSettingsOpen(true)} />
           </Tooltip>
         </div>
       </div>
@@ -420,7 +423,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       {/* The key row is for fingers only; a desk keyboard already has every key on it. */}
       {touch && keyRow}
 
-      {queued > 0 && <p role="status" className="m-0 text-[11px] text-(--aui-muted)">queued: {queued}</p>}
+      {queued > 0 && <p role="status" className="m-0 text-[11px] text-(--aui-muted)">{t("composer.queued", { n: queued })}</p>}
 
       {unsent && (
         <UnsentText
@@ -432,19 +435,19 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
       )}
 
       {osc52Ask && osc52Value === "ask" && (
-        <div className="hv-osc52" role="group" aria-label="Clipboard request">
-          <span>Program wants to copy to your clipboard:</span>
+        <div className="hv-osc52" role="group" aria-label={t("composer.osc52Group")}>
+          <span>{t("composer.osc52Ask")}</span>
           <code title={osc52Ask.text}>{osc52Ask.text.slice(0, 60)}</code>
-          <Button size="sm" variant="secondary" onClick={() => { setOsc52Ask(null); resolveOsc52(true); }}>Allow</Button>
-          <Button size="sm" variant="ghost" onClick={() => { setOsc52Ask(null); resolveOsc52(false); }}>Deny</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setOsc52Ask(null); resolveOsc52(true); }}>{t("composer.allow")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setOsc52Ask(null); resolveOsc52(false); }}>{t("composer.deny")}</Button>
         </div>
       )}
 
       {pathOpen && (
-        <div className="hv-path" role="group" aria-label="Insert path">
+        <div className="hv-path" role="group" aria-label={t("composer.insertPath")}>
           <TextField
-            aria-label="Path to insert"
-            placeholder="/home/me/project or a file path"
+            aria-label={t("composer.pathField")}
+            placeholder={t("composer.pathPlaceholder")}
             value={pathValue}
             onChange={(e) => setPathValue(e.target.value)}
             onKeyDown={(e) => {
@@ -454,10 +457,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
               }
             }}
           />
-          <Button size="sm" variant="secondary" disabled={!pathValue.trim()} onClick={() => insertPath(pathValue)}>Insert</Button>
-          <Button size="sm" variant="ghost" onClick={() => setPathOpen(false)}>Cancel</Button>
+          <Button size="sm" variant="secondary" disabled={!pathValue.trim()} onClick={() => insertPath(pathValue)}>{t("composer.insert")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPathOpen(false)}>{t("common.cancel")}</Button>
           {recent.length > 0 && (
-            <div className="hv-path__recent" aria-label="Recent paths">
+            <div className="hv-path__recent" aria-label={t("composer.recentPaths")}>
               {recent.map((path) => <button key={path} type="button" onClick={() => insertPath(path)}>{path}</button>)}
             </div>
           )}
@@ -468,7 +471,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         <div className={`min-w-0 flex-1${secret ? " hv-secret" : ""}`} data-on={secret || undefined}>
           <TextArea
             ref={field}
-            aria-label="Prompt or command"
+            aria-label={t("composer.promptOrCommand")}
             minRows={1}
             maxRows={5}
             maxLength={32 * 1024}
@@ -492,10 +495,10 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
               }
             }}
             placeholder={
-              secret ? "Secret input — masked here, sent as typed"
+              secret ? t("composer.secretPlaceholder")
                 : mode === "agent"
-                  ? `Prompt ${meta?.agentName ?? "agent"} on ${terminal.id}… (Enter or ⌘Enter)`
-                  : blocked ? "Type a reply for the pane…" : `Send command to ${terminal.id}…`
+                  ? t("composer.promptPlaceholder", { agent: meta?.agentName ?? t("composer.agentWord"), pane: terminal.id })
+                  : blocked ? t("composer.replyPlaceholder") : t("composer.commandPlaceholder", { pane: terminal.id })
             }
           />
           {secret && draft && <span className="hv-secret__mask" aria-hidden="true">{"•".repeat(Math.min(draft.length, 120))}</span>}
@@ -503,13 +506,13 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
             {terminal.backend === "tui" && (
-              <Tooltip content="Insert a path (B14)">
-                <IconButton label="Insert path" icon={<span className="text-[11px]">⌸</span>} size="sm" disabled={!canAct} onClick={() => setPathOpen((open) => !open)} />
+              <Tooltip content={t("composer.insertPathTip")}>
+                <IconButton label={t("composer.insertPath")} icon={<span className="text-[11px]">⌸</span>} size="sm" disabled={!canAct} onClick={() => setPathOpen((open) => !open)} />
               </Tooltip>
             )}
-            <Tooltip content={secret ? "Stop masking this input" : "Mask this input (B15)"}>
+            <Tooltip content={secret ? t("composer.unmaskTip") : t("composer.maskTip")}>
               <IconButton
-                label={secret ? "Secret input on" : "Secret input off"}
+                label={secret ? t("composer.secretOn") : t("composer.secretOff")}
                 icon={secret ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
                 size="sm"
                 disabled={!canAct}
@@ -518,8 +521,8 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             </Tooltip>
           </div>
         </div>
-        {(!readOnly || draft) && terminal.backend === "tui" && mode === "shell" && <Tooltip content="Paste into the pane without pressing Enter">
-          <IconButton label="Paste without Enter" icon={<ClipboardPaste size={16} aria-hidden="true" />} size="md" disabled={!canAct || pending !== null || !draft} onClick={() => sendNow(false)} />
+        {(!readOnly || draft) && terminal.backend === "tui" && mode === "shell" && <Tooltip content={t("composer.pasteOnlyTip")}>
+          <IconButton label={t("composer.pasteOnly")} icon={<ClipboardPaste size={16} aria-hidden="true" />} size="md" disabled={!canAct || pending !== null || !draft} onClick={() => sendNow(false)} />
         </Tooltip>}
         {/* A read session draws the send affordances only once there is something to send (a draft
             the dock or a quote can still fill); they stay blocked — read never writes. */}
@@ -529,34 +532,34 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             size="md"
             loading={pending === "draft"}
             disabled={!canAct || !mode || pending !== null || !draft || (mode === "agent" && !draft.trim())}
-            title={mode === "agent" ? "Send agent prompt" : "Send text and press Enter"}
+            title={mode === "agent" ? t("composer.sendPrompt") : t("composer.sendText")}
             icon={<Send className="size-3.5" aria-hidden="true" />}
             onClick={() => sendNow()}
           >
-            Send
+            {t("composer.send")}
           </Button>
         )}
       </div>
 
       {sendError && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{sendError}</p>}
 
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen} title="Terminal input" description="Per-device: stored in this browser only." size="md">
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen} title={t("composer.terminalInput")} description={t("composer.settingsDesc")} size="md">
         <div className="flex flex-col gap-3 text-sm">
           <label className="hv-input-modes">
-            <span>Typing</span>
+            <span>{t("composer.typing")}</span>
             <SegmentedControl
-              aria-label="Input mode"
+              aria-label={t("composer.inputMode")}
               size="sm"
-              options={INPUT_MODES.map((value) => ({ value, label: value === "auto" ? "Auto (device)" : value === "line" ? "Input line" : "Type in terminal" }))}
+              options={INPUT_MODES.map((value) => ({ value, label: value === "auto" ? t("composer.modeAuto") : value === "line" ? t("composer.modeLine") : t("composer.modeDirect") }))}
               value={inputMode}
               onChange={(value) => { setInputModeState(value); setInputMode(value); }}
             />
           </label>
           <label>
-            <span>Wheel speed: {wheelSpeed}×</span>
+            <span>{t("composer.wheelSpeedLabel", { n: wheelSpeed })}</span>
             <input
               type="range"
-              aria-label="Wheel speed"
+              aria-label={t("composer.wheelSpeed")}
               min={1}
               max={10}
               step={1}
@@ -565,19 +568,19 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             />
           </label>
           {wakeAvailable === true && (
-            <Switch label="Keep the screen awake while typing" checked={wakeLock} onChange={(e) => setWakeLock(e.target.checked)} placement="end" />
+            <Switch label={t("composer.keepAwake")} checked={wakeLock} onChange={(e) => setWakeLock(e.target.checked)} placement="end" />
           )}
           {wakeAvailable === false && (
-            <p className="m-0 text-xs text-(--aui-muted)">This browser grants no screen wake lock (Firefox refuses it), so the screen may sleep.</p>
+            <p className="m-0 text-xs text-(--aui-muted)">{t("composer.noWakeLock")}</p>
           )}
           <div className="hv-input-modes">
-            <span>Shortcuts</span>
-            <Button size="sm" variant="secondary" onClick={() => { setSettingsOpen(false); setBindingsOpen(true); }}>Edit shortcuts…</Button>
+            <span>{t("kb.heading")}</span>
+            <Button size="sm" variant="secondary" onClick={() => { setSettingsOpen(false); setBindingsOpen(true); }}>{t("composer.editShortcuts")}</Button>
           </div>
           <label className="hv-input-modes">
-            <span>Clipboard from the pane (OSC 52)</span>
+            <span>{t("composer.osc52Setting")}</span>
             <SegmentedControl
-              aria-label="OSC 52 clipboard"
+              aria-label={t("composer.osc52Label")}
               size="sm"
               options={OSC52_POLICIES.map((value) => ({ value, label: value }))}
               value={osc52Value}
@@ -585,35 +588,34 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
             />
           </label>
           <p className="m-0 text-xs text-(--aui-muted)">
-            Input mode applies to this device. `Auto` types straight into the terminal; `Line` keeps an input line instead.
+            {t("composer.modeNote")}
           </p>
         </div>
       </Dialog>
 
-      <Dialog open={bindingsOpen} onOpenChange={setBindingsOpen} title="Edit shortcuts" description="Herdr's prefix runs these while a terminal has the focus." size="md">
+      <Dialog open={bindingsOpen} onOpenChange={setBindingsOpen} title={t("composer.bindingsTitle")} description={t("composer.bindingsDesc")} size="md">
         <div className="flex flex-col gap-2 text-sm">
           {BIND_ACTIONS.map(({ id, label }) => {
             const binding = bindings.find((item) => item.action === id);
             return (
               <div key={id} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-32 flex-1">{label}</span>
-                <code className="text-xs">{binding?.chord ?? "unset"}</code>
+                <code className="text-xs">{binding?.chord ?? t("composer.unset")}</code>
                 <Button
                   size="sm"
                   variant="secondary"
-                  aria-label={`Record ${label}`}
+                  aria-label={t("composer.recordAction", { label })}
                   onClick={() => { setRecording(id); setRecordNote(null); }}
                 >
-                  {recording === id ? "Press keys…" : "Record"}
+                  {recording === id ? t("composer.recording") : t("composer.record")}
                 </Button>
-                <Button size="sm" variant="ghost" aria-label={`Clear ${label}`} disabled={!binding} onClick={() => { const next = clearBinding(bindings, id); setBindings(next); saveBindings(next); }}>Clear</Button>
+                <Button size="sm" variant="ghost" aria-label={t("composer.clearAction", { label })} disabled={!binding} onClick={() => { const next = clearBinding(bindings, id); setBindings(next); saveBindings(next); }}>{t("composer.clear")}</Button>
               </div>
             );
           })}
           {recordNote && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{recordNote}</p>}
           <p className="m-0 text-xs text-(--aui-muted)">
-            A chord the browser or the OS owns (Ctrl+W/N/T/L, ⌘W…) cannot be taken by the page, so it is refused
-            here. Explorer toggling stays in the toolbar: this slice does not own that state.
+            {t("composer.bindingsNote")}
           </p>
         </div>
       </Dialog>

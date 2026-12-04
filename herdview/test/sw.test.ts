@@ -268,6 +268,11 @@ test("live requests never reach respondWith, whatever their method or origin", a
   for (const pathname of ["/ws", "/v1/anything", "/__operator/login", "/herdview/health", "/herdview/vendor/a.js", "/sw.js", "/shell.json"]) {
     assert.equal((await env.fireFetch(pathname)).handled, false, `${pathname} must not be intercepted`);
   }
+  // D1 (04/12): the icons are precached but a favicon load must not be intercepted — the app swaps the
+  // tab icon at mount, and Firefox reports the cancelled interception as the page's "unexpected error".
+  for (const pathname of ["/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"]) {
+    assert.equal((await env.fireFetch(pathname)).handled, false, `${pathname} must not be intercepted`);
+  }
   assert.equal((await env.fireFetch("/assets/attach-1.js", { method: "POST" })).handled, false, "a non-GET is not intercepted");
   let answered = false;
   env.fire("fetch", { request: new FakeRequest("http://elsewhere.example/assets/attach-1.js"), respondWith: () => { answered = true; } });
