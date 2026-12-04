@@ -2,8 +2,8 @@
  * Kit recipe 16 — TagField: a short list of words or phrases (quick replies, filters). Free base:
  * `tag-input`. Tags are trimmed; empty ones and duplicates are rejected with a message.
  */
-import { TagInput } from "@confluence/components/tag-input/index";
-import "@confluence/components/tag-input/index.css";
+import { TagInput } from "@tavrix/components/tag-input/index";
+import "@tavrix/components/tag-input/index.css";
 import { useT } from "@/lib/i18n";
 
 export type TagFieldProps = {

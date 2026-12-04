@@ -2,20 +2,20 @@
  * Chrome colours: two colour styles × two themes, keyed off `data-style` and `data-theme` on <html>
  * (back-layers.ts `applyChrome`). A component that reads `--aui-*` re-themes without being edited.
  *
- *   style "confluence" (default) — the vendor kit's own neutral tokens, as the Catalog shows them.
+ *   style "tavrix" (default) — the vendor kit's own neutral tokens, as the Catalog shows them.
  *       dark  → `:root` in src/styles.css
  *       light → `html[data-theme="light"]` below
  *   style "herdview" — the warm amber palette the app shipped with until round 4, values unchanged.
  *       dark  → `html[data-style="herdview"]:not([data-theme="light"])`
  *       light → `html[data-style="herdview"][data-theme="light"]`
- * The herdview selectors are (0,2,1), so they win over both confluence blocks without !important.
+ * The herdview selectors are (0,2,1), so they win over both tavrix blocks without !important.
  *
  * Contrast: every ink/surface pair clears 4.5:1 and every accent 3:1 against its page; the
  * s8-shell Firefox check measures the rendered page. `--hv-terminal` and `.xterm` stay the same in
  * every style — the terminal frame is out of scope for colour styles.
  */
 
-/* ---------- confluence · light ---------- */
+/* ---------- tavrix · light ---------- */
 html[data-theme="light"] {
   color-scheme: light;
 

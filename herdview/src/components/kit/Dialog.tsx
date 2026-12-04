@@ -6,8 +6,8 @@
  * `testId` lands on the `<dialog>` element itself, so checks stay stable.
  */
 import type { ReactElement, ReactNode } from "react";
-import { Dialog as FreeDialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
+import { Dialog as FreeDialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
 import { useT } from "@/lib/i18n";
 
 /** The vendor dialog's trigger shape: it receives the click, haspopup and expanded state. */

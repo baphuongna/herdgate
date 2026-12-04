@@ -7,10 +7,10 @@
  * `role="region"` named by the question, so the card is one readable, jumpable unit.
  */
 import { useId } from "react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Badge, type BadgeTone } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { useT } from "@/lib/i18n";
 
 export type DecisionOption = {

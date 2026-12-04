@@ -10,8 +10,8 @@ import { catalogIndexPlugin, vendorHoistedStylePlugin } from "./scripts/catalog-
 
 /** herdview/ (the repository root's child, beside frontend/ and src/) */
 const here = fileURLToPath(new URL(".", import.meta.url));
-/** The vendored Confluence UI image (vendor/confluence/UPSTREAM.md): read-only, never edited. */
-const confluence = `${here}vendor/confluence/code`;
+/** The vendored TavrixUI image (vendor/tavrix/UPSTREAM.md): read-only, never edited. */
+const tavrix = `${here}vendor/tavrix/code`;
 const vendorRoot = resolve(here, "vendor");
 /** herdgate's protocol (src/protocol/*.ts): pure TypeScript with no Node import, the one source of truth for the envelope. */
 const herdgate = `${here}../src`;
@@ -116,7 +116,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },
-      { find: /^@confluence\//, replacement: `${confluence}/` },
+      { find: /^@tavrix\//, replacement: `${tavrix}/` },
       { find: /^@herdgate\//, replacement: `${herdgate}/` },
       { find: /^@\//, replacement: `${here}src/` },
     ],

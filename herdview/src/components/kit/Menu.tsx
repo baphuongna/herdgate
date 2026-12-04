@@ -1,8 +1,8 @@
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
-import { DropdownMenu, type DropdownMenuTriggerProps } from "@confluence/components/dropdown-menu/index";
-import "@confluence/components/dropdown-menu/index.css";
-import { ContextMenu as FreeContextMenu } from "@confluence/components/context-menu/index";
-import "@confluence/components/context-menu/index.css";
+import { DropdownMenu, type DropdownMenuTriggerProps } from "@tavrix/components/dropdown-menu/index";
+import "@tavrix/components/dropdown-menu/index.css";
+import { ContextMenu as FreeContextMenu } from "@tavrix/components/context-menu/index";
+import "@tavrix/components/context-menu/index.css";
 import { orderMenuItems, type MenuItem, type MenuEntry, type MenuGroup, type MenuSeparator } from "./menu-items.ts";
 
 export type { MenuItem, MenuSeparator, MenuEntry, MenuGroup };

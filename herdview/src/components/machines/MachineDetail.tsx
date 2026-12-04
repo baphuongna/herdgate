@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Plus, RefreshCw, Server } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
+import { Dialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";
 import { Parts } from "@/components/machines/ConnectionLine";

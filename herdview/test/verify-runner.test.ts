@@ -63,7 +63,7 @@ test("selection: a docs change runs nothing, a src change runs the default suite
   assert.ok(!queued.includes("terminal-real:operator"), "real fixtures wait for --real");
   assert.equal(src.find(job => job.suite === "terminal-real")?.reason, "real fixture: give --real");
   assert.ok(queued.includes("decision-card:operator"), "a suite's own first lane is honoured");
-  const both = select(manifest, { changed: ["herdview/vendor/confluence/code/x.tsx"], builds: ["web", "operator"] });
+  const both = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"], builds: ["web", "operator"] });
   assert.ok(both.some(job => job.suite === "workbench" && job.build === "operator"));
   assert.ok(!both.some(job => job.suite === "kit" && job.status === "queued"), "kit is not in --builds");
   assert.equal(both.find(job => job.suite === "kit")?.reason, "builds kit not in --builds");
@@ -77,7 +77,7 @@ test("selection: inputs narrow a change to the suites that read it; a suite's ow
   assert.deepEqual(kitOnly.filter(job => job.status === "queued").map(job => job.suite), ["kit"]);
   const cloudOnly = select(manifest, { changed: ["src/cloud/gateway.ts"] });
   assert.deepEqual(cloudOnly.filter(job => job.status === "queued").map(job => job.suite), ["cloud"]);
-  const vendor = select(manifest, { changed: ["herdview/vendor/confluence/code/x.tsx"] });
+  const vendor = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"] });
   assert.equal(vendor.filter(job => job.status === "queued").length, manifest.suites.filter(suite => suite.fixture !== "real").length, "vendor code is every fake suite's input");
   const own = select(manifest, { changed: [SUITE_FILE("roster")] });
   assert.deepEqual(own.filter(job => job.status === "queued").map(job => job.suite), ["roster"]);

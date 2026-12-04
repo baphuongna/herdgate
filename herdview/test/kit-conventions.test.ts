@@ -1,4 +1,4 @@
-// Catalog gate: check actual Confluence module specifiers (including CSS side effects and type imports)
+// Catalog gate: check actual Tavrix module specifiers (including CSS side effects and type imports)
 // against the read-only catalog. Legacy primitive imports are measured, not yet forbidden.
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -10,14 +10,14 @@ import { parseSync, Visitor } from "vite";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const srcRoot = join(here, "src");
-const catalog = JSON.parse(readFileSync(join(here, "vendor/confluence/catalog.json"), "utf8")) as {
+const catalog = JSON.parse(readFileSync(join(here, "vendor/tavrix/catalog.json"), "utf8")) as {
   id: string;
   section: string;
   access: string;
 }[];
 const access = new Map(catalog.map((item) => [`${item.section}/${item.id}`, item.access]));
 const PRIMITIVES = new Set(["button", "badge", "dialog", "dropdown-menu", "context-menu", "segmented-control"]);
-const CONFLUENCE = /^@confluence\/(components|screens|blocks|illustrations|motion)\/([a-z0-9-]+)(?=\/|$)/;
+const TAVRIX = /^@tavrix\/(components|screens|blocks|illustrations|motion)\/([a-z0-9-]+)(?=\/|$)/;
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -46,17 +46,17 @@ function imports(path: string, source: string): string[] {
 }
 
 const sources = [...walk(srcRoot)].flatMap((path) => imports(path, readFileSync(path, "utf8")).flatMap((specifier) => {
-  const match = CONFLUENCE.exec(specifier);
+  const match = TAVRIX.exec(specifier);
   return match ? [{ file: relative(srcRoot, path), key: `${match[1]}/${match[2]}`, section: match[1], id: match[2] }] : [];
 }));
 
-test("every Confluence import under src is catalogued and has a real source", () => {
+test("every Tavrix import under src is catalogued and has a real source", () => {
   assert.ok(sources.length > 0, "the gate actually read imports");
   assert.deepEqual(sources.filter(({ key }) => !access.has(key)), [], "no uncatalogued item");
   // 82 Pro items are 0-byte placeholders upstream too (UPSTREAM.md): importing one renders nothing.
   const empty = sources.filter(({ section, id }) => {
     try {
-      return statSync(join(here, "vendor/confluence/code", section, id, "index.tsx")).size === 0;
+      return statSync(join(here, "vendor/tavrix/code", section, id, "index.tsx")).size === 0;
     } catch {
       return true;
     }
@@ -66,20 +66,19 @@ test("every Confluence import under src is catalogued and has a real source", ()
 
 // 2026-12-03 (blueprint §13.4): Pro items are usable again, but only a kit recipe may import one —
 // screens get a herdview-shaped API and never the vendor's (often minified) types.
-test("Pro Confluence items are imported only inside src/components/kit/", () => {
+test("Pro Tavrix items are imported only inside src/components/kit/", () => {
   const prefix = join("components", "kit") + sep;
   assert.deepEqual(sources.filter(({ key, file }) => access.get(key) === "pro" && !file.startsWith(prefix)), []);
 });
 
-// 2026-12-03: the operator reversed the 2026-12-01 removal and committed the Pro directories to
-// this branch (vendor/confluence/UPSTREAM.md). C1's ignore half is inverted: git must track them,
-// and the .gitignore must not name them anymore. Both halves are checked: the text, and git itself.
+// The complete TavrixUI image includes Pro-labeled directories. Verify that git tracks
+// them and that .gitignore does not exclude the vendor code.
 test("C1: the Pro directories are tracked by git and no longer ignored", () => {
   const lines = readFileSync(new URL("../.gitignore", import.meta.url), "utf8").split("\n");
-  assert.deepEqual(lines.filter((line) => line.includes("vendor/confluence/code/")), [], "no Pro pattern remains in .gitignore");
+  assert.deepEqual(lines.filter((line) => line.includes("vendor/tavrix/code/")), [], "no Pro pattern remains in .gitignore");
   const pro = catalog.filter((item) => item.access === "pro");
   assert.ok(pro.length >= 190, `the catalog lists the Pro items (${pro.length})`);
-  const sample = pro.slice(0, 5).map((item) => `vendor/confluence/code/${item.section}/${item.id}/index.tsx`);
+  const sample = pro.slice(0, 5).map((item) => `vendor/tavrix/code/${item.section}/${item.id}/index.tsx`);
   const git = spawnSync("git", ["ls-files", "--", ...sample], { cwd: here, encoding: "utf8" });
   if (git.error && "code" in git.error && git.error.code === "ENOENT") return; // no git here: the text check above still ran
   assert.equal(git.status, 0, `git ls-files failed: ${git.stderr.trim()}`);

@@ -4,7 +4,7 @@
  * One mount point in the header renders four things, so `App.tsx` only grows an import and this
  * element:
  *  1. the Settings nav button (it sits in the header's own control cluster);
- *  2. Settings as a *modal* (the confluence `Dialog`) with one history entry — the browser's Back
+ *  2. Settings as a *modal* (the tavrix `Dialog`) with one history entry — the browser's Back
  *     closes the modal instead of leaving the app, and the in-modal Back walks section → index →
  *     leave; it never replaces the pane under it;
  *  3. the deep-link router: `#pane=<key>` selects that pane once its inventory is `current`, and
@@ -16,8 +16,8 @@
 
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
+import { Dialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
 import { Sheet } from "@/components/kit/Sheet";
 import "@/styles/kit.css";
 import {
@@ -306,7 +306,7 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
       {crash && <CrashProbe />}
 
       {/*
-       * Settings is a **modal**, not a screen: the confluence `Dialog` (size `lg`, a close ×, Esc and
+       * Settings is a **modal**, not a screen: the tavrix `Dialog` (size `lg`, a close ×, Esc and
        * a backdrop press all close it) sits over whatever pane was open, so closing it returns to that
        * pane with its terminal, scroll and focus untouched. The contents are capped at 900×80vh.
        * S2f: a compact frame mounts the same modal as the kit Sheet recipe (bottom dock, 70dvh, grab

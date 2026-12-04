@@ -8,10 +8,10 @@
  */
 import { useEffect, useState } from "react";
 import { Activity, Copy, Download, RefreshCw, Trash2 } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/components/kit";
 import "@/styles/kit.css";
 import { session, useSession } from "@/lib/client/session";

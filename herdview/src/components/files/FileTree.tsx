@@ -3,7 +3,7 @@
  * Id của nút: "d:<thư mục>" và "f:<file>" (đường dẫn tương đối với gốc worktree).
  */
 import { File, Folder, FolderOpen } from "lucide-react";
-import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
+import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
 import { useT, type Translator } from "@/lib/i18n";
 import { joinPath } from "@/lib/client/files";
 import { MAX_FS_ENTRIES } from "@/lib/protocol/fs";

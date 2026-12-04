@@ -1,7 +1,7 @@
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { DropdownMenu } from "@confluence/components/dropdown-menu/index";
-import { Switch } from "@confluence/components/switch/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { DropdownMenu } from "@tavrix/components/dropdown-menu/index";
+import { Switch } from "@tavrix/components/switch/index";
 import { useState } from "react";
 
 // Herdview-owned fixtures pass real props to primitives without changing their vendored source.

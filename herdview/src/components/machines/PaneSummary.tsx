@@ -4,8 +4,8 @@
  * thay vì đổ cả danh sách tiêu đề thô ("bom@host: ~/source/…") vào ô bảng.
  */
 import { SquareTerminal } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
 import { useT } from "@/lib/i18n";
 import { paneLabel } from "@/lib/client/pane-label";
 import { paneName } from "@/components/explorer/labels";

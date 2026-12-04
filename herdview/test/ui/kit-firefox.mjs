@@ -54,7 +54,7 @@ try {
       return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
     const ratio = (a, b) => Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100;
     // The first opaque background behind the leaf, with the translucent ones on the way composited over
-    // it (03/12: the confluence primary is rgba(255,255,255,.9); skipping it measured the on-primary ink
+    // it (03/12: the tavrix primary is rgba(255,255,255,.9); skipping it measured the on-primary ink
     // against the page and called a white button 1.04:1).
     const bgOf = (el) => {
       const stack = [];

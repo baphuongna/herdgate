@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CaseSensitive, ChevronDown, ChevronUp, Search, X } from "lucide-react";
-import { IconButton } from "@confluence/components/icon-button/index";
-import "@confluence/components/icon-button/index.css";
-import { TextField } from "@confluence/components/text-field/index";
-import "@confluence/components/text-field/index.css";
+import { IconButton } from "@tavrix/components/icon-button/index";
+import "@tavrix/components/icon-button/index.css";
+import { TextField } from "@tavrix/components/text-field/index";
+import "@tavrix/components/text-field/index.css";
 import { findLabel, type TerminalFinder } from "@/lib/client/find-keys";
 
 /**

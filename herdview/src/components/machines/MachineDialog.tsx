@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
-import { TextField } from "@confluence/components/text-field/index";
-import "@confluence/components/text-field/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
+import { Dialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
+import { TextField } from "@tavrix/components/text-field/index";
+import "@tavrix/components/text-field/index.css";
 import {
   identityFacts, machineStateWord, NO_FINGERPRINT_NOTE, parseMachine, targetLine,
   type HcMachineView,

@@ -4,8 +4,8 @@
  * `label` is required so the group always names itself; `kind="tabs"` when the segments switch a
  * panel, "radio" (the vendor default) when they pick a filter value.
  */
-import { SegmentedControl, type SegmentOption, type SegmentedControlProps } from "@confluence/components/segmented-control/index";
-import "@confluence/components/segmented-control/index.css";
+import { SegmentedControl, type SegmentOption, type SegmentedControlProps } from "@tavrix/components/segmented-control/index";
+import "@tavrix/components/segmented-control/index.css";
 
 export type { SegmentOption };
 

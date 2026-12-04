@@ -3,8 +3,8 @@
  * offline for 2 h", setup steps left), as opposed to the Toaster's short results. Free base:
  * `notification-stack`. Dismissed ids are reported so the caller can remember them.
  */
-import { NotificationStack, type Notice } from "@confluence/components/notification-stack/index";
-import "@confluence/components/notification-stack/index.css";
+import { NotificationStack, type Notice } from "@tavrix/components/notification-stack/index";
+import "@tavrix/components/notification-stack/index.css";
 
 export type { Notice };
 

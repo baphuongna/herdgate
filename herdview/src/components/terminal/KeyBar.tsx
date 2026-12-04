@@ -10,9 +10,9 @@
 import "@/styles/s3.css";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { Check, RotateCcw, Settings2 } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import { Dialog } from "@confluence/components/dialog/index";
-import { IconButton } from "@confluence/components/icon-button/index";
+import { Button } from "@tavrix/components/button/index";
+import { Dialog } from "@tavrix/components/dialog/index";
+import { IconButton } from "@tavrix/components/icon-button/index";
 import { useStoredPref } from "@/lib/client/input-mode";
 import { createKeyRepeat, isRepeatableKey } from "@/lib/client/key-repeat";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyAriaName, keyForLabel, moveKeyBar, readKeyBar, toggleKeyBar } from "@/lib/client/keys";

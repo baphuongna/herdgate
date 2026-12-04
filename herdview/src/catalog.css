@@ -19,5 +19,5 @@
     @tailwind utilities source(none);
   }
 }
-@source "../vendor/confluence/code";
+@source "../vendor/tavrix/code";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

@@ -15,8 +15,8 @@
 
 import { useEffect, useState } from "react";
 import { Check, CircleDashed, DoorOpen, Plug, Server, ShieldCheck, Terminal as TerminalIcon } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { GUIDE_KEY, guideSteps, settingsLink, type GuideStep, type SettingsSection } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";

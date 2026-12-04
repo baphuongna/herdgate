@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plug, RefreshCw } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { Empty, Loading, StatCard } from "@/components/kit";

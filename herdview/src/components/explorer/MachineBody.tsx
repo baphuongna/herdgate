@@ -3,7 +3,7 @@
  * nhúng). Terminal của fleet, space last-known (mờ), tóm tắt host đã lưu, banner mất kết nối.
  */
 import { CloudOff, PlugZap, RefreshCw, SquareTerminal } from "lucide-react";
-import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
+import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode, PaneLeaf, SpaceNode } from "@/lib/client/explorer-model";

@@ -8,8 +8,8 @@
  */
 import { useEffect, useId, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import { TextArea } from "@confluence/components/text-area/index";
+import { Button } from "@tavrix/components/button/index";
+import { TextArea } from "@tavrix/components/text-area/index";
 import {
   DEFAULT_QUICK_REPLIES,
   QUICK_REPLY_LIMIT,

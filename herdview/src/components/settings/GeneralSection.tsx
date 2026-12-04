@@ -84,7 +84,7 @@ export function GeneralSection() {
             onChange={(next) => write(STYLE_KEY, next)}
             testId="s9-style"
             options={[
-              { value: "confluence", label: t("set4.style.confluence"), testId: "s9-style-confluence" },
+              { value: "tavrix", label: t("set4.style.tavrix"), testId: "s9-style-tavrix" },
               { value: "herdview", label: t("set4.style.herdview"), testId: "s9-style-herdview" },
             ]}
           />

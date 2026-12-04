@@ -1,5 +1,5 @@
 /*
- * The colour style (Settings → General): `confluence` paints the vendor's own neutral tokens — the look
+ * The colour style (Settings → General): `tavrix` paints the vendor's own neutral tokens — the look
  * the Catalog shows — and `herdview` the warm amber palette the app shipped with. These pin the pref,
  * what lands on <html>, and that both stylesheets give every colour token a value on both themes.
  */
@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { COLOUR_STYLES, applyChrome, styleOf, type Chrome } from "../src/lib/client/back-layers.ts";
 
-const chrome = (over: Partial<Chrome> = {}): Chrome => ({ theme: "dark", density: "cozy", uiScale: 100, palette: null, style: "confluence", ...over });
+const chrome = (over: Partial<Chrome> = {}): Chrome => ({ theme: "dark", density: "cozy", uiScale: 100, palette: null, style: "tavrix", ...over });
 
 function fakeRoot() {
   const props = new Map<string, string>();
@@ -26,9 +26,10 @@ function fakeRoot() {
 
 describe("colour style pref", () => {
   test("defaults to the vendor's own look, and only accepts the two styles", () => {
-    assert.deepEqual([...COLOUR_STYLES], ["confluence", "herdview"]);
-    assert.equal(styleOf(undefined), "confluence");
-    assert.equal(styleOf("neon"), "confluence");
+    assert.deepEqual([...COLOUR_STYLES], ["tavrix", "herdview"]);
+    assert.equal(styleOf(undefined), "tavrix");
+    assert.equal(styleOf("neon"), "tavrix");
+    assert.equal(styleOf("confluence"), "tavrix", "legacy stored style maps to TavrixUI");
     assert.equal(styleOf("herdview"), "herdview");
   });
 
@@ -38,7 +39,7 @@ describe("colour style pref", () => {
     assert.equal(root.dataset["style"], "herdview");
     assert.equal(root.dataset["theme"], "light");
     applyChrome(chrome(), true, root);
-    assert.equal(root.dataset["style"], "confluence");
+    assert.equal(root.dataset["style"], "tavrix");
   });
 });
 
@@ -57,8 +58,8 @@ describe("colour style stylesheets", () => {
     return css.slice(at, css.indexOf("\n}", at));
   };
   const cases: [string, string][] = [
-    ["confluence dark (:root)", block(base, ":root")],
-    ["confluence light", block(themes, 'html[data-theme="light"]')],
+    ["tavrix dark (:root)", block(base, ":root")],
+    ["tavrix light", block(themes, 'html[data-theme="light"]')],
     ["herdview dark", block(themes, 'html[data-style="herdview"]:not([data-theme="light"])')],
     ["herdview light", block(themes, 'html[data-style="herdview"][data-theme="light"]')],
   ];
@@ -69,7 +70,7 @@ describe("colour style stylesheets", () => {
     });
   }
 
-  test("the confluence side uses the vendor's neutral ink and blue focus, not the amber accent", () => {
+  test("the tavrix side uses the vendor's neutral ink and blue focus, not the amber accent", () => {
     const dark = block(base, ":root");
     assert.match(dark, /--aui-focus:\s*rgba\(77, 141, 255, 0\.8\)/);
     assert.doesNotMatch(dark, /#f0a830/i);

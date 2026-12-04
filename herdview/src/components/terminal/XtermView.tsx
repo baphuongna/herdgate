@@ -1,12 +1,12 @@
 /* Live hc byte stream or Herdr-rendered native pane stream. */
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import { useTouchKeys } from "@/lib/client/use-phone";
-import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { EmptyState } from "@confluence/components/empty-state/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { EmptyState } from "@tavrix/components/empty-state/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";

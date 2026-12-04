@@ -3,10 +3,10 @@
  * `ToggleGroup` for 2–5 visible options (theme, density, cursor). Free bases: `switch`,
  * `toggle-group`. Both require an accessible name.
  */
-import { Switch as FreeSwitch } from "@confluence/components/switch/index";
-import "@confluence/components/switch/index.css";
-import { ToggleGroup as FreeToggleGroup, type ToggleGroupItem } from "@confluence/components/toggle-group/index";
-import "@confluence/components/toggle-group/index.css";
+import { Switch as FreeSwitch } from "@tavrix/components/switch/index";
+import "@tavrix/components/switch/index.css";
+import { ToggleGroup as FreeToggleGroup, type ToggleGroupItem } from "@tavrix/components/toggle-group/index";
+import "@tavrix/components/toggle-group/index.css";
 
 export type SwitchProps = {
   /** Accessible name; shown next to the switch when `showLabel` */

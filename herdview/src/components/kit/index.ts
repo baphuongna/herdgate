@@ -1,5 +1,5 @@
 /*
- * The Herdview kit barrel (blueprint §6, §13): one recipe per file, wrapping Confluence items —
+ * The Herdview kit barrel (blueprint §6, §13): one recipe per file, wrapping Tavrix items —
  * Free, and since f2f19d92 also Pro (the conventions test keeps Pro imports inside the kit and
  * rejects the empty upstream placeholders).
  * Screens compose recipes; importing a vendor primitive outside src/components/kit/ is legacy

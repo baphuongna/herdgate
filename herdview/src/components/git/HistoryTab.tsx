@@ -3,10 +3,10 @@
  * chọn một commit → `git.show` (thống kê + patch) trong `code-block`.
  */
 import { useEffect, useState } from "react";
-import { TreeView } from "@confluence/components/tree-view/index";
-import "@confluence/components/tree-view/index.css";
-import { CodeBlock } from "@confluence/components/code-block/index";
-import "@confluence/components/code-block/index.css";
+import { TreeView } from "@tavrix/components/tree-view/index";
+import "@tavrix/components/tree-view/index.css";
+import { CodeBlock } from "@tavrix/components/code-block/index";
+import "@tavrix/components/code-block/index.css";
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { addedLines, shortHash } from "@/lib/client/git";

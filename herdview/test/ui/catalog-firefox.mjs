@@ -45,7 +45,7 @@ try {
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
   await status(desktop, "268 of 268 items");
-  console.log("Firefox", browser.ver, "Confluence", await stats(desktop));
+  console.log("Firefox", browser.ver, "TavrixUI", await stats(desktop));
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] select option')]
     .filter((o) => ["illustrations", "motion"].includes(o.value)).map((o) => o.textContent)), ["Illustrations (31)", "Motion (8)"]);
   await choose(desktop, "Section", "motion");
@@ -65,7 +65,7 @@ try {
     if (page < 9) await desktop.click('[aria-label="Next page"]');
   }
   assert.equal(all.size, 268);
-  console.log("Confluence traversed", all.size);
+  console.log("TavrixUI traversed", all.size);
 
   await search(desktop, "drópdown-menu");
   await status(desktop, "1 of 268 items");
@@ -82,9 +82,7 @@ try {
   await choose(desktop, "Access or usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
-  // Firefox 152 preview: context-menu ships an upstream demo since the 2026-12-04 TavrixUI overwrite
-  // (measured: unavailable → ok), so the live demo is the assertion here. "Source but no standalone demo" is
-  // still covered by thinking-loader (no demo.tsx, no reviewed standalone export: unavailable before and after).
+  // TavrixUI ships a live context-menu demo. thinking-loader covers source without a standalone demo.
   await state(desktop, "ok");
   await search(desktop, "thinking-loader");
   await pick(desktop, "thinking-loader");
@@ -98,12 +96,11 @@ try {
   await choose(desktop, "Section", "screens");
   await search(desktop, "");
   await status(desktop, "51 of 268 items");
-  // The current manifest has 82 missing index.tsx files, including all 51 screens;
-  // app-shell-flat is an explicit no-source entry (not an assumption about all Pro items).
+  // app-shell-flat is an explicit no-source entry, not an assumption about all Pro-labeled items.
   await pick(desktop, "app-shell-flat");
   await state(desktop, "nosource");
   await choose(desktop, "Section", "all");
-  // A Free live fixture (model-picker was a Pro demo whose source is no longer in the repository).
+  // Use a Free item to verify that catalog tokens reach the live preview.
   await search(desktop, "button");
   await pick(desktop, "button");
   await state(desktop, "ok");
@@ -117,7 +114,7 @@ try {
     return value;
   });
   // The catalog's --aui-surface token reaches the live demo as Herdview's own surface colour.
-  // Firefox 152 with the default Confluence theme: the live demo resolves to rgb(28, 28, 30).
+  // Firefox 152 with the default Tavrix theme: the live demo resolves to rgb(28, 28, 30).
   assert.equal(theme, "rgb(28, 28, 30)");
   assert.deepEqual(desktop.err(), []);
 

@@ -8,11 +8,8 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 ## Boundaries
 
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
-  or `--aui-*` tokens in `src/styles.css`; historical Ovis references are not dependencies. The 75 Free
-  Confluence items are searchable and live; extra catalogs are source-only. The 193 Pro entries carry
-  no license: their sources were removed from this branch's history on 2026-12-01 and are ignored by
-  `.gitignore` (a local-only copy may exist on disk for the dev catalog — never commit or import it;
-  see `vendor/confluence/UPSTREAM.md` and `docs/specs/2026-12-01-herdview-ux-blueprint.md` §12.1).
+  or `--aui-*` tokens in `src/styles.css`. TavrixUI supports live previews where available;
+  extra catalogs are source-only. See `vendor/tavrix/UPSTREAM.md` for licensing and source availability.
 - **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
   composer 32, one keybar row), the glossary and the slice order S0–S6 live in
 - **The terminal frame is the signed-off build.** Since the redesign was re-applied (02/12/2026,

@@ -1,5 +1,5 @@
-import { Skeleton } from "@confluence/components/skeleton/index";
-import "@confluence/components/skeleton/index.css";
+import { Skeleton } from "@tavrix/components/skeleton/index";
+import "@tavrix/components/skeleton/index.css";
 
 /** What a view's place shows while its chunk loads. */
 export function ViewSkeleton() {

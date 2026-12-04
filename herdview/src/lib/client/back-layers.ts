@@ -40,15 +40,15 @@ export const THEME_PREFS: readonly ThemePref[] = ["system", "light", "dark"];
 export const DENSITIES: readonly Density[] = ["compact", "cozy"];
 
 /**
- * `confluence` = the vendor's own neutral tokens (what the Catalog shows); `herdview` = the warm
+ * `tavrix` = the vendor's own neutral tokens (what the Catalog shows); `herdview` = the warm
  * amber palette the app shipped with until round 4. Both work in light and dark.
  */
-export type ColourStyle = "confluence" | "herdview";
-export const COLOUR_STYLES: readonly ColourStyle[] = ["confluence", "herdview"];
+export type ColourStyle = "tavrix" | "herdview";
+export const COLOUR_STYLES: readonly ColourStyle[] = ["tavrix", "herdview"];
 
 /** Anything unknown falls back to the vendor look, so a stale or hand-edited pref cannot break paint. */
 export function styleOf(value: unknown): ColourStyle {
-  return value === "herdview" ? "herdview" : "confluence";
+  return value === "herdview" ? "herdview" : "tavrix";
 }
 /** Percent. Wider than this overflows the desktop rail at 1280 px. */
 export const UI_SCALE_MIN = 90;
@@ -190,7 +190,7 @@ export function readChrome(): Chrome {
     density: densityOf(getPref<string>(DENSITY_KEY, "cozy")),
     uiScale: uiScaleOf(getPref<number>(UI_SCALE_KEY, 100)),
     palette: storedPalette(),
-    style: styleOf(getPref<string>(STYLE_KEY, "confluence")),
+    style: styleOf(getPref<string>(STYLE_KEY, "tavrix")),
   };
 }
 
@@ -365,7 +365,7 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: readonly SectionMeta[] = [
-  { id: "appearance", label: "set4.section.general", desc: "set4.section.general.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "accent", "style", "colour", "color", "confluence", "amber", "language", "english", "vietnamese", "chung", "giao diện", "sáng", "tối", "mật độ", "bảng màu", "phong cách", "màu", "ngôn ngữ", "tiếng việt"] },
+  { id: "appearance", label: "set4.section.general", desc: "set4.section.general.desc", keywords: ["theme", "light", "dark", "density", "compact", "scale", "palette", "accent", "style", "colour", "color", "tavrix", "amber", "language", "english", "vietnamese", "chung", "giao diện", "sáng", "tối", "mật độ", "bảng màu", "phong cách", "màu", "ngôn ngữ", "tiếng việt"] },
   { id: "terminal", label: "section.terminal", desc: "set4.section.terminal.desc", keywords: ["font", "size", "line height", "scrollback", "cursor", "chữ", "phông", "dòng", "con trỏ", "cuộn"] },
   { id: "alerts", label: "set4.section.notify", desc: "set4.section.notify.desc", keywords: ["alert", "notify", "notification", "sound", "chime", "quiet", "thông báo", "âm báo", "giờ yên lặng", "cảnh báo"] },
   { id: "machines", label: "set4.section.machines", desc: "set4.section.machines.desc", keywords: ["host", "pc", "connect", "gate", "device", "paired", "reconnect", "máy", "kết nối", "thiết bị", "ghép"] },

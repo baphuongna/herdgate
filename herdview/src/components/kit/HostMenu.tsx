@@ -5,10 +5,10 @@
  * The vendor card has no trigger of its own, so the recipe owns open/close and focus return.
  */
 import { useRef, useState, type ReactNode } from "react";
-import { ProfileMenu, type ProfileMenuItem } from "@confluence/components/profile-menu/index";
-import "@confluence/components/profile-menu/index.css";
-import { Popover } from "@confluence/components/popover/index";
-import "@confluence/components/popover/index.css";
+import { ProfileMenu, type ProfileMenuItem } from "@tavrix/components/profile-menu/index";
+import "@tavrix/components/profile-menu/index.css";
+import { Popover } from "@tavrix/components/popover/index";
+import "@tavrix/components/popover/index.css";
 
 export type HostMenuTone = "online" | "connecting" | "offline";
 

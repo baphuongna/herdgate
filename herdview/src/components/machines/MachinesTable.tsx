@@ -12,10 +12,10 @@ import { useState } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Copy, Ellipsis, Eye, EyeOff, Globe, Info, Laptop, Pencil, Plus, PlugZap, RefreshCw, Server, Trash2,
 } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { Menu, Row, RowAction, toast, type MenuGroup, type RowState } from "@/components/kit";
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";

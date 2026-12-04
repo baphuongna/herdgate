@@ -98,7 +98,7 @@
 :where(.hv-s7-dock) { font-family: var(--aui-font); }
 
 /* Buttons: the shell reset min-width/min-height to 0 (base and height < 500px) and var(--hv-keybar)
-   (coarse). The frame's vendors say auto — except the confluence Button (min-width 0) and the compact
+   (coarse). The frame's vendors say auto — except the tavrix Button (min-width 0) and the compact
    quick keys (36px), which are re-stated below. Textareas: the shell capped them at one band. */
 #hv-terminal :not(.hv-s7-dock, .hv-s7-dock *):is(button, input) {
   min-width: auto; min-height: auto; max-height: none;

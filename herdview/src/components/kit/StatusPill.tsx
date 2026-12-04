@@ -3,8 +3,8 @@
  * §6.1 #3, §5.2 one pill per header). Free base: `badge`.
  * `role="status"` so a change in the count is announced without moving focus.
  */
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
+import { Badge, type BadgeTone } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
 
 export type StatusPillProps = {
   tone?: BadgeTone;

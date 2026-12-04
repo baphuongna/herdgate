@@ -9,20 +9,20 @@
  * Lives in kit/insights/ rather than the kit root: these modules carry the vendor CSS and are
  * imported only by the lazy Insights view, so the shell's own chunk never loads them.
  */
-import AgentFleet from "@confluence/components/agent-fleet/index";
-import "@confluence/components/agent-fleet/index.css";
-import AgentLedger from "@confluence/components/agent-ledger/index";
-import AgentFindings from "@confluence/components/agent-findings/index";
-import AgentRecap from "@confluence/components/agent-recap/index";
-import "@confluence/components/agent-recap/index.css";
-import AgentTimeSplit from "@confluence/components/agent-time-split/index";
-import "@confluence/components/agent-time-split/index.css";
-import { AgentMonitor as VendorAgentMonitor } from "@confluence/components/agent-monitor/index";
-import "@confluence/components/agent-monitor/index.css";
-import { DecisionInbox } from "@confluence/components/decision-inbox/index";
-import "@confluence/components/decision-inbox/index.css";
-import { ToolCallCard, ToolCallGroup } from "@confluence/components/tool-call-card/index";
-import "@confluence/components/tool-call-card/index.css";
+import AgentFleet from "@tavrix/components/agent-fleet/index";
+import "@tavrix/components/agent-fleet/index.css";
+import AgentLedger from "@tavrix/components/agent-ledger/index";
+import AgentFindings from "@tavrix/components/agent-findings/index";
+import AgentRecap from "@tavrix/components/agent-recap/index";
+import "@tavrix/components/agent-recap/index.css";
+import AgentTimeSplit from "@tavrix/components/agent-time-split/index";
+import "@tavrix/components/agent-time-split/index.css";
+import { AgentMonitor as VendorAgentMonitor } from "@tavrix/components/agent-monitor/index";
+import "@tavrix/components/agent-monitor/index.css";
+import { DecisionInbox } from "@tavrix/components/decision-inbox/index";
+import "@tavrix/components/decision-inbox/index.css";
+import { ToolCallCard, ToolCallGroup } from "@tavrix/components/tool-call-card/index";
+import "@tavrix/components/tool-call-card/index.css";
 import type { ComponentType } from "react";
 import type {
   DecisionRow, FindingRow, FleetRow, LedgerRow, RecapEvent, TimeSlice, ToolCallRow,

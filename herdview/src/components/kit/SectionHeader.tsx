@@ -3,8 +3,8 @@
  * (blueprint §6.1 #2, §7.3: every list opens with this, never with an explanation paragraph).
  * Free base: `separator` (the hairline).
  */
-import { Separator } from "@confluence/components/separator/index";
-import "@confluence/components/separator/index.css";
+import { Separator } from "@tavrix/components/separator/index";
+import "@tavrix/components/separator/index.css";
 
 export type SectionHeaderProps = {
   /** h2 for top-level list sections, h3 nested inside them */

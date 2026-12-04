@@ -21,9 +21,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { HEADER_SLOT_QUERY } from "@/lib/client/use-phone";
 import { createPortal } from "react-dom";
 import { ChevronUp, X } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import { IconButton } from "@confluence/components/icon-button/index";
-import { Kbd } from "@confluence/components/kbd/index";
+import { Button } from "@tavrix/components/button/index";
+import { IconButton } from "@tavrix/components/icon-button/index";
+import { Kbd } from "@tavrix/components/kbd/index";
 import { useT } from "@/lib/i18n";
 import { getPref, setPref } from "@/lib/client/prefs.ts";
 import { useSession } from "@/lib/client/session.ts";

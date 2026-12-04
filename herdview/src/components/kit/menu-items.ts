@@ -4,7 +4,7 @@
  * test/kit-menu.test.ts imports this file, and Menu.tsx keeps only the wrappers.
  */
 
-import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";
 
 export type MenuItem = {
   /** Verb-first label from t(), e.g. "Split right" / "Chia phải" */

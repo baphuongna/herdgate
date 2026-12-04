@@ -6,20 +6,20 @@
  * (§13.4) for the big empty states — a view with nothing in it, not a filtered-out list.
  */
 import type { ReactNode } from "react";
-import { FrostCloud } from "@confluence/illustrations/frost-cloud/index";
-import "@confluence/illustrations/frost-cloud/index.css";
-import { GhostedChat } from "@confluence/illustrations/ghosted-chat/index";
-import "@confluence/illustrations/ghosted-chat/index.css";
-import { TabOverload } from "@confluence/illustrations/tab-overload/index";
-import "@confluence/illustrations/tab-overload/index.css";
-import { SideFolder } from "@confluence/illustrations/side-folder/index";
-import "@confluence/illustrations/side-folder/index.css";
-import { EmptyState } from "@confluence/components/empty-state/index";
-import "@confluence/components/empty-state/index.css";
-import { Skeleton } from "@confluence/components/skeleton/index";
-import "@confluence/components/skeleton/index.css";
-import { Spinner as FreeSpinner } from "@confluence/components/spinner/index";
-import "@confluence/components/spinner/index.css";
+import { FrostCloud } from "@tavrix/illustrations/frost-cloud/index";
+import "@tavrix/illustrations/frost-cloud/index.css";
+import { GhostedChat } from "@tavrix/illustrations/ghosted-chat/index";
+import "@tavrix/illustrations/ghosted-chat/index.css";
+import { TabOverload } from "@tavrix/illustrations/tab-overload/index";
+import "@tavrix/illustrations/tab-overload/index.css";
+import { SideFolder } from "@tavrix/illustrations/side-folder/index";
+import "@tavrix/illustrations/side-folder/index.css";
+import { EmptyState } from "@tavrix/components/empty-state/index";
+import "@tavrix/components/empty-state/index.css";
+import { Skeleton } from "@tavrix/components/skeleton/index";
+import "@tavrix/components/skeleton/index.css";
+import { Spinner as FreeSpinner } from "@tavrix/components/spinner/index";
+import "@tavrix/components/spinner/index.css";
 import { useT } from "@/lib/i18n";
 
 /** offline: no connection · quiet: nobody waits on you · nothing: nothing created yet · crowded: too much open */

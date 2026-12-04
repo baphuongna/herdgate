@@ -8,14 +8,14 @@
  * being a slash command. `sending` marks the box aria-busy and busy-locks Send.
  */
 import { useState } from "react";
-import { TextArea } from "@confluence/components/text-area/index";
-import "@confluence/components/text-area/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
-import { Kbd } from "@confluence/components/kbd/index";
-import "@confluence/components/kbd/index.css";
-import { Spinner } from "@confluence/components/spinner/index";
-import "@confluence/components/spinner/index.css";
+import { TextArea } from "@tavrix/components/text-area/index";
+import "@tavrix/components/text-area/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
+import { Kbd } from "@tavrix/components/kbd/index";
+import "@tavrix/components/kbd/index.css";
+import { Spinner } from "@tavrix/components/spinner/index";
+import "@tavrix/components/spinner/index.css";
 import { useT } from "@/lib/i18n";
 
 export type ComposerProps = {

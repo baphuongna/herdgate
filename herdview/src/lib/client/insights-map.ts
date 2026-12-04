@@ -1,5 +1,5 @@
 /*
- * Insights (blueprint §13.6): herdview's own data → the shapes the Confluence agent components read.
+ * Insights (blueprint §13.6): herdview's own data → the shapes the Tavrix agent components read.
  *
  * Pure and DOM-free so node:test covers it. Every mapper takes what the session already holds
  * (terminals, their meta, events, notices, the page's clock) and invents nothing: a field herdview

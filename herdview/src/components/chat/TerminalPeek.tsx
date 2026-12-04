@@ -13,9 +13,9 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { IconButton } from "@confluence/components/icon-button/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { IconButton } from "@tavrix/components/icon-button/index";
 import { fromHcRead, type Terminal, type TerminalMeta } from "@/lib/model.ts";
 import { session } from "@/lib/client/session.ts";
 import { compareScroll, peekBaseline, peekReadParams, scrollMark, type PeekBaseline } from "@/lib/client/s7-prefs.ts";

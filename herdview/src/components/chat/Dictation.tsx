@@ -10,8 +10,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
-import { IconButton } from "@confluence/components/icon-button/index";
-import { Tooltip } from "@confluence/components/tooltip/index";
+import { IconButton } from "@tavrix/components/icon-button/index";
+import { Tooltip } from "@tavrix/components/tooltip/index";
 import {
   configureRecognition,
   dictationAllowed,

@@ -10,8 +10,8 @@
  * surface on hover/focus/selected. A context menu gives touch users a second way to reach them.
  */
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { Pin } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { Spinner } from "./Feedback";

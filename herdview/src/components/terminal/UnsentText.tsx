@@ -4,7 +4,7 @@
  * edit and send again, or throw it away.
  */
 
-import { Button } from "@confluence/components/button/index";
+import { Button } from "@tavrix/components/button/index";
 
 export type UnsentItem = {
   /** A key for React; the text and error are what the row shows. */

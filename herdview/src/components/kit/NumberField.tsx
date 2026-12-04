@@ -3,8 +3,8 @@
  * Free base: `number-input`. Values outside [min, max] are clamped before they reach the caller,
  * and an empty field reports nothing, so a preference can never be stored as NaN.
  */
-import { NumberInput } from "@confluence/components/number-input/index";
-import "@confluence/components/number-input/index.css";
+import { NumberInput } from "@tavrix/components/number-input/index";
+import "@tavrix/components/number-input/index.css";
 
 export type NumberFieldProps = {
   label: string;

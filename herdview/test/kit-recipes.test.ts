@@ -24,7 +24,7 @@ const load = async (path: string) => {
     server: { middlewareMode: true },
     resolve: {
       alias: [
-        { find: /^@confluence\//, replacement: `${root}vendor/confluence/code/` },
+        { find: /^@tavrix\//, replacement: `${root}vendor/tavrix/code/` },
         { find: /^@\//, replacement: `${root}src/` },
       ],
     },

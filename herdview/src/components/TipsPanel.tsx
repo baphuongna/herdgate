@@ -10,7 +10,7 @@
  */
 import { useEffect, useState } from "react";
 import { DialogSurface } from "@/components/kit";
-import { Kbd } from "@confluence/components/kbd/index";
+import { Kbd } from "@tavrix/components/kbd/index";
 import "@/styles/kit.css";
 import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";

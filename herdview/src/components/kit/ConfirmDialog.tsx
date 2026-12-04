@@ -4,8 +4,8 @@
  * a busy confirm button while `onConfirm`'s promise runs, and it stays open if that promise fails.
  */
 import type { ReactNode } from "react";
-import { AlertDialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
+import { AlertDialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
 import { useT } from "@/lib/i18n";
 
 export type ConfirmDialogProps = {

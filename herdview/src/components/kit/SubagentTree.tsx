@@ -9,7 +9,7 @@
  * viết tóm tắt của mình bằng `t()`. Nhãn đọc màn hình của vendor vẫn tiếng Anh (như AgentBoard).
  */
 import type { CSSProperties, ReactNode } from "react";
-import VendorAgentTree from "@confluence/components/agent-tree/index";
+import VendorAgentTree from "@tavrix/components/agent-tree/index";
 import { useT, type Translator } from "@/lib/i18n";
 import type { SubagentNode, TreeStatus } from "@/lib/client/subagents";
 

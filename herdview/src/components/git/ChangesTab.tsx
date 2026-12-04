@@ -6,10 +6,10 @@
  *   {files:["src/a.ts"]} → toast → status đọc lại → dòng chuyển sang nhóm "Đã stage".
  */
 import { useState } from "react";
-import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
-import "@confluence/components/tree-view/index.css";
-import { CodeBlock } from "@confluence/components/code-block/index";
-import "@confluence/components/code-block/index.css";
+import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
+import "@tavrix/components/tree-view/index.css";
+import { CodeBlock } from "@tavrix/components/code-block/index";
+import "@tavrix/components/code-block/index.css";
 import { ConfirmDialog, Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { addedLines, changeGroups, commitProblem, parseChangeId, splitPath, type ChangeRow } from "@/lib/client/git";

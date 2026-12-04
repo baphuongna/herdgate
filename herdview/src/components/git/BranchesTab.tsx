@@ -6,8 +6,8 @@
  *   hiện trong toast và tab Changes thấy nhóm Xung đột + nút Huỷ merge.
  */
 import { useState } from "react";
-import { TreeView, type TreeNode } from "@confluence/components/tree-view/index";
-import "@confluence/components/tree-view/index.css";
+import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
+import "@tavrix/components/tree-view/index.css";
 import { ConfirmDialog, Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { branchProblem, splitBranches } from "@/lib/client/git";

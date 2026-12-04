@@ -9,11 +9,10 @@ import { parseSync, Visitor } from "vite";
 
 const REPO_URL = "https://github.com/cavaldos/TavrixUI";
 const PIN_SHA = "76878b70c24581e98fbe53295d373f1c09a1547d";
-const MEASURED_SHA = "76878b70c24581e98fbe53295d373f1c09a1547d";
 const UA = "herdview-vendor-check (+https://github.com/bom0792/herdgate)";
 const MANIFEST = "public/catalog/components.json";
 const CODE = "src/catalog/code";
-const out = fileURLToPath(new URL("../confluence/", import.meta.url));
+const out = fileURLToPath(new URL("../tavrix/", import.meta.url));
 const cache = join(process.env.HOME ?? ".", ".cache/herdview-vendor/tavrix");
 const repo = join(cache, "repo");
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -73,7 +72,7 @@ for (const [i, item] of manifest.entries()) {
 }
 const notice = await text(join(repo, "public/catalog/AFFECTUI-LICENSE.txt"));
 const readme = await text(join(repo, "README.md"));
-if (!/^MIT License$/m.test(notice) || !readme.includes("not the upstream Pro source") ||
+if (!/^MIT License$/m.test(notice) || !/license-MIT/i.test(readme) ||
     upstream("ls-files").split("\n").some((name) => /^(?:licen[cs]e|copying)[^/]*$/i.test(name))) {
   throw new Error("Upstream license/provenance changed; review before refreshing");
 }
@@ -156,27 +155,21 @@ await put("catalog.json", json(catalog));
 await put("BROKEN.json", json(Object.fromEntries([...reasons].sort(([a], [b]) => a.localeCompare(b, "en")))));
 const free = catalog.filter((item) => item.access === "free").length;
 const pro = catalog.length - free;
-await put("UPSTREAM.md", `# Confluence UI catalog (vendored image)
+await put("UPSTREAM.md", `# TavrixUI catalog (vendored image)
 
-- Upstream: ${REPO_URL} at \`${PIN_SHA}\`. The fetch tool copies every file under \`${CODE}\` byte-for-byte, including zero-byte placeholders, in all ${catalog.length} catalog folders. The old confluenceUI \`8dc811ad\` image is superseded.
+- Upstream: ${REPO_URL} at \`${PIN_SHA}\`. The fetch tool copies every file under \`${CODE}\` byte-for-byte, including zero-byte placeholders, in all ${catalog.length} catalog folders.
 - \`catalog.json\` takes identity, description and workflow \`status\` from TavrixUI's \`${MANIFEST}\` for every entry (not its UI status overrides). File paths are derived from the image on disk. \`access\` is an upstream flag, not source availability, license, or preview status.
-- **${free} Free items: MIT** per the upstream README and the registry's bundled Affect UI notice, retained as \`AFFECTUI-LICENSE.txt\` (Florian Höller / adfects). Keep the notice when copying Free code. Inter's font and separate notice are also retained.
-- **${pro} Pro-labeled items:** ${pro - missing.length} have TavrixUI local demos/reconstructions, not the original Affect UI Pro source. TavrixUI has no root LICENSE/COPYING file and states no license for this material; public visibility is not permission to redistribute. ${missing.length} lack source in TavrixUI (see [NOT-OBTAINED.md](NOT-OBTAINED.md)).${PIN_SHA === MEASURED_SHA ? " Of the 144 nonempty Pro index.tsx files, 66 matched the previous image, 45 changed and 33 replaced empty placeholders (T3 migration measurement)." : ""}
+- ${free} Free items are MIT per the notice shipped by TavrixUI (\`AFFECTUI-LICENSE.txt\`).
+- **${pro} Pro-labeled items:** ${pro - missing.length} have TavrixUI local demos/reconstructions. TavrixUI has no root LICENSE/COPYING file and states no license for this material; public visibility is not permission to redistribute. ${missing.length} lack source in TavrixUI (see [NOT-OBTAINED.md](NOT-OBTAINED.md)).
 - Runtime previews are an app integration, not a modification of vendor files. \`BROKEN.json\` reports imports outside the supported module graph. Revenue Chat's captured hashed demo assets stay in the image, never in the bundle; App Directory's shims are preserved but not bundled. Project Flow's content.ts and the dashboard/card/chart/task-board sibling files and styles are included as published.
 
-Run \`node herdview/vendor/tools/fetch-confluence.mjs\` from the checkout after installing Herdview's existing dependencies. Re-pin only after reviewing license, identity, and migration facts. The tool does not delete leftovers. Leftover code files: ${left.length ? left.map((name) => `\`${name}\``).join(", ") : "none"}.
+Run \`node herdview/vendor/tools/fetch-tavrix.mjs\` from the checkout after installing Herdview's existing dependencies. Re-pin only after reviewing license, catalog identity, and source availability. The tool does not delete leftovers. Leftover code files: ${left.length ? left.map((name) => `\`${name}\``).join(", ") : "none"}.
 
 \`SOURCE-MANIFEST.sha256\` hashes every file in this image except itself.
 `);
-await put("NOT-OBTAINED.md", `# NOT-OBTAINED — original Confluence UI Pro source
+await put("NOT-OBTAINED.md", `# ${missing.length} TavrixUI entries without source
 
-The ${pro} Pro-labeled entries link to Affect UI. No original Pro source was obtained; TavrixUI publishes local demos/reconstructions for ${pro - missing.length} of them, not the upstream Pro source. No authenticated API or paywall bypass was used.
-
-## ${missing.length} entries without source
-
-These entries contain only placeholders at the pinned TavrixUI commit. No source was identified in the three upstream snapshots surveyed for T3 (Affect UI, confluenceUI and TavrixUI).
-
-${missing.map(({ key, name }) => `- ${name} — \`${key}\` — https://www.affectui.com/${key}`).join("\n")}
+${missing.map(({ key, name }) => `- ${name} — \`${key}\``).join("\n")}
 `);
 const hashes = [];
 for (const file of await files(out)) {

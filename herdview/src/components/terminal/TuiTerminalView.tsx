@@ -2,11 +2,11 @@
 import { TerminalComposer, type ComposerHandle } from "./TerminalComposer";
 import { useDecisionInput } from "@/components/chat/DecisionCard";
 import { useTouchKeys } from "@/lib/client/use-phone";
-import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";
 import type { Drafts } from "./shared";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Bot } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
+import { Button } from "@tavrix/components/button/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
 import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";

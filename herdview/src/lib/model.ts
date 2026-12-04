@@ -36,7 +36,7 @@ export interface Terminal {
   focused?: boolean;
 }
 
-/** The catalog's tree-view node shape (vendor/confluence/code/components/tree-view). */
+/** The catalog's tree-view node shape (vendor/tavrix/code/components/tree-view). */
 export interface TreeNode {
   id: string;
   label: string;

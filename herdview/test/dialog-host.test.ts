@@ -18,7 +18,7 @@ let vite: ViteDevServer;
 let mod: any;
 before(async () => {
   vite = await createServer({ root: appRoot, configFile: false, plugins: [react()], logLevel: "error", server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true },
-    resolve: { alias: [{ find: /^@confluence\//, replacement: `${appRoot}vendor/confluence/code/` }, { find: /^@\//, replacement: `${appRoot}src/` }] } });
+    resolve: { alias: [{ find: /^@tavrix\//, replacement: `${appRoot}vendor/tavrix/code/` }, { find: /^@\//, replacement: `${appRoot}src/` }] } });
   mod = await vite.ssrLoadModule("/src/components/DialogHost.tsx");
 });
 after(async () => { await vite?.close(); });

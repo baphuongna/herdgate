@@ -16,9 +16,9 @@
  * does not look at a session sends no `agent.get`.
  */
 import { ArrowUpRight } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { Dialog } from "@confluence/components/dialog/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { Dialog } from "@tavrix/components/dialog/index";
 import { useEffect, useState } from "react";
 import { agentSessionOf, NO_TRANSCRIPT, NO_TRANSCRIPT_EN, type AgentSessionRef } from "@/lib/client/s7-agents.ts";
 import { session, useSession } from "@/lib/client/session.ts";

@@ -1,0 +1,51 @@
+# 49 TavrixUI entries without source
+
+- App Shell Flat — `screens/app-shell-flat`
+- App Shell Inset — `screens/app-shell`
+- AI Chat / Start — `screens/assistant-home`
+- AI Chat / Overview — `screens/assistant-overview`
+- AI Chat / Agents — `screens/agent-chat`
+- AI Chat / Double Sidebar — `screens/agent-chat-rail`
+- AI Chat / Progress — `screens/agent-chat-progress`
+- AI Chat / Run — `screens/agent-run`
+- Folders / Overview — `screens/files`
+- Folders / Detail — `screens/folder`
+- Integrations — `screens/integrations`
+- AI Chat / Revenue Analyst — `screens/ai-chat-revenue`
+- AI Chat / Spend Planner — `screens/ai-chat-spend`
+- AI Chat / Agent Run — `screens/ai-chat-agents`
+- CRM — `screens/crm`
+- Kanban Board — `screens/kanban`
+- Workflow Builder — `screens/workflow-builder`
+- Agent / Orchestration — `screens/agent-orchestration`
+- Agent / Thread — `screens/agent-thread`
+- Agent / Tool Calls — `screens/agent-tool-calls`
+- Agent / Inbox — `screens/inbox`
+- AI Search / Prompt Explorer — `screens/prompt-explorer`
+- Agent / Inbox Board — `screens/agent-inbox-board`
+- AI Search / Regions — `screens/brand-regions`
+- Agent / Model Usage — `screens/agent-analytics`
+- Agent Run / Handoffs — `screens/agent-handoffs`
+- Agent / Run Detail — `screens/agent-run-detail`
+- Agent / Tasks — `screens/agent-tasks`
+- Agent / Memory — `screens/agent-memory`
+- Agent / Permissions — `screens/agent-permissions`
+- Agent / Usage — `screens/agent-usage`
+- Agent / Schedules — `screens/agent-schedules`
+- Agent / Skills — `screens/agent-skills`
+- Analytics — `screens/analytics`
+- Onboarding — `screens/onboarding`
+- Onboarding / Website — `screens/onboarding-website`
+- Onboarding / Brand — `screens/onboarding-brand`
+- Onboarding / Tone — `screens/onboarding-tone`
+- Onboarding / Ready — `screens/onboarding-ready`
+- Evals — `screens/evals`
+- Settings / Preferences — `screens/settings-preferences`
+- Settings / Notifications — `screens/settings-notifications`
+- Settings / Privacy — `screens/settings-privacy`
+- Settings / Billing — `screens/settings-subscription`
+- Settings / General — `screens/settings-general`
+- Settings / Profile — `screens/settings-profile`
+- Settings / Teams — `screens/settings-members`
+- Settings / Models — `screens/settings-models`
+- Settings / Security — `screens/settings-security`

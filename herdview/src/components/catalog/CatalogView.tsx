@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { Dialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { Dialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
 import {
-  CONFLUENCE_LIBRARY, confluenceCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
-  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, usedConfluenceCount,
+  TAVRIX_LIBRARY, tavrixCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
+  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, usedTavrixCount,
   type CatalogItem, type ScopeFilter,
 } from "@/lib/catalog";
 import { ItemPreview } from "./ItemPreview";
@@ -29,9 +29,9 @@ type LibraryState =
 const EMPTY: readonly CatalogItem[] = [];
 
 export function CatalogView() {
-  const [libraryId, setLibraryId] = useState(CONFLUENCE_LIBRARY.id);
-  const library = libraries.find(({ id }) => id === libraryId) ?? CONFLUENCE_LIBRARY;
-  const [data, setData] = useState<LibraryState>({ kind: "ready", items: confluenceCatalog });
+  const [libraryId, setLibraryId] = useState(TAVRIX_LIBRARY.id);
+  const library = libraries.find(({ id }) => id === libraryId) ?? TAVRIX_LIBRARY;
+  const [data, setData] = useState<LibraryState>({ kind: "ready", items: tavrixCatalog });
   const [attempt, setAttempt] = useState(0);
   const [section, setSection] = useState("all");
   const [scope, setScope] = useState<ScopeFilter>("all");
@@ -54,7 +54,7 @@ export function CatalogView() {
   const listId = useId();
 
   useEffect(() => {
-    if (libraryId === CONFLUENCE_LIBRARY.id) return;
+    if (libraryId === TAVRIX_LIBRARY.id) return;
     let current = true;
     void loadLibraryItems(libraryId).then(
       (items) => { if (current) setData({ kind: "ready", items }); },
@@ -73,11 +73,11 @@ export function CatalogView() {
   const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const first = page * PAGE_SIZE;
   const shown = items.slice(first, first + PAGE_SIZE);
-  const usedCount = usedConfluenceCount();
+  const usedCount = usedTavrixCount();
 
   const changeLibrary = (id: string) => {
     setLibraryId(id);
-    setData(id === CONFLUENCE_LIBRARY.id ? { kind: "ready", items: confluenceCatalog } : { kind: "loading" });
+    setData(id === TAVRIX_LIBRARY.id ? { kind: "ready", items: tavrixCatalog } : { kind: "loading" });
     setSection("all");
     setScope("all");
     setPage(0);

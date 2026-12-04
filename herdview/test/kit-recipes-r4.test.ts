@@ -24,7 +24,7 @@ before(async () => {
     optimizeDeps: { noDiscovery: true },
     resolve: {
       alias: [
-        { find: /^@confluence\//, replacement: `${appRoot}vendor/confluence/code/` },
+        { find: /^@tavrix\//, replacement: `${appRoot}vendor/tavrix/code/` },
         { find: /^@\//, replacement: `${appRoot}src/` },
       ],
     },

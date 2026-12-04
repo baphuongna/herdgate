@@ -12,7 +12,7 @@
  * clock counts as a turn — not a verdict on any command's output.
  */
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@confluence/components/badge/index";
+import { Badge } from "@tavrix/components/badge/index";
 import { formatSince } from "@/lib/client/agent-clock.ts";
 import { knownState, outcomeOf, type OutcomeBadge, type OutcomeState } from "@/lib/client/s7-prefs.ts";
 import type { Terminal } from "@/lib/model.ts";

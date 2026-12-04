@@ -9,12 +9,12 @@
  * `.hv-palette-*` rules in `src/styles.css` (26/40 px rows, 44 px hits, 11 px group labels).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Dialog as FreeDialog } from "@confluence/components/dialog/index";
-import "@confluence/components/dialog/index.css";
-import { TextField } from "@confluence/components/text-field/index";
-import "@confluence/components/text-field/index.css";
-import { Kbd } from "@confluence/components/kbd/index";
-import "@confluence/components/kbd/index.css";
+import { Dialog as FreeDialog } from "@tavrix/components/dialog/index";
+import "@tavrix/components/dialog/index.css";
+import { TextField } from "@tavrix/components/text-field/index";
+import "@tavrix/components/text-field/index.css";
+import { Kbd } from "@tavrix/components/kbd/index";
+import "@tavrix/components/kbd/index.css";
 import { useT } from "@/lib/i18n";
 import { applyPrefix, rank } from "@/lib/client/picker-search.ts";
 

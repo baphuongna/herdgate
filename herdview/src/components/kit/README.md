@@ -1,8 +1,8 @@
 # Herdview kit — the 12 recipes
 
-One file per recipe in `src/components/kit/`, every recipe wraps **Confluence Free** items only
-(`vendor/confluence/catalog.json` `access: "free"`; the `kit-conventions` test gates any Pro
-import against the catalog). Screens compose recipes, not primitives. Import `src/styles/kit.css`
+One file per recipe in `src/components/kit/`. The kit wraps TavrixUI Free and Pro-labeled items
+with source. The `kit-conventions` test checks imports against `vendor/tavrix/catalog.json`
+and confines Pro-labeled imports to the kit. Screens compose recipes, not primitives. Import `src/styles/kit.css`
 after vendor styles. For copy, translate caller-supplied labels and use `t("kit.*")`
 for shared labels (`src/lib/i18n.ts`, en + vi). The palette (S2c) is the first screen to
 compose a recipe: `CommandPalette` builds the groups, the `Picker` owns the query, the fuzzy
@@ -10,7 +10,7 @@ ranking (`src/lib/client/picker-search.ts`), the keys and the combobox/listbox a
 selection reports `item.id` and the caller closes through `onOpenChange` — the recipe never
 talks to a backend.
 
-| # | Recipe (file) | Free base (`@confluence/components/…`) | Used by (from wave S1+ on) |
+| # | Recipe (file) | Free base (`@tavrix/components/…`) | Used by (from wave S1+ on) |
 |---|---|---|---|
 | 1 | `Row.tsx` (+`RowAction`) | `button` | Explorer, Agents, Machines, palette, Settings index |
 | 2 | `SectionHeader.tsx` | `separator` | every list |

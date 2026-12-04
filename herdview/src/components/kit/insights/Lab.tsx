@@ -4,18 +4,18 @@
  * Plus the few visual items that need props, given small herdview-flavoured sample props here.
  */
 import { Component, useEffect, useRef, useState, type ComponentType, type ErrorInfo, type ReactNode } from "react";
-import { CoverFlow } from "@confluence/illustrations/cover-flow/index";
-import "@confluence/illustrations/cover-flow/index.css";
-import { ModelOrbit } from "@confluence/illustrations/model-orbit/index";
-import "@confluence/illustrations/model-orbit/index.css";
-import { TeamInvite } from "@confluence/illustrations/team-invite/index";
-import "@confluence/illustrations/team-invite/index.css";
-import { AgentTeam } from "@confluence/illustrations/agent-team/index";
-import "@confluence/illustrations/agent-team/index.css";
-import { LogoMarquee } from "@confluence/blocks/logo-marquee/index";
-import "@confluence/blocks/logo-marquee/index.css";
-import { TestimonialWall } from "@confluence/blocks/testimonial-wall/index";
-import "@confluence/blocks/testimonial-wall/index.css";
+import { CoverFlow } from "@tavrix/illustrations/cover-flow/index";
+import "@tavrix/illustrations/cover-flow/index.css";
+import { ModelOrbit } from "@tavrix/illustrations/model-orbit/index";
+import "@tavrix/illustrations/model-orbit/index.css";
+import { TeamInvite } from "@tavrix/illustrations/team-invite/index";
+import "@tavrix/illustrations/team-invite/index.css";
+import { AgentTeam } from "@tavrix/illustrations/agent-team/index";
+import "@tavrix/illustrations/agent-team/index.css";
+import { LogoMarquee } from "@tavrix/blocks/logo-marquee/index";
+import "@tavrix/blocks/logo-marquee/index.css";
+import { TestimonialWall } from "@tavrix/blocks/testimonial-wall/index";
+import "@tavrix/blocks/testimonial-wall/index.css";
 import type { ShelfEntry } from "./shelf.ts";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));

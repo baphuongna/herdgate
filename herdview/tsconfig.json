@@ -20,7 +20,7 @@
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
       "react/jsx-dev-runtime": ["./node_modules/@types/react/jsx-dev-runtime"],
       "@/*": ["./src/*"],
-      "@confluence/*": ["./vendor/confluence/code/*"],
+      "@tavrix/*": ["./vendor/tavrix/code/*"],
       "@herdgate/*": ["../src/*"]
     }
   },

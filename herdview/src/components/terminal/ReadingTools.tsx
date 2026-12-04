@@ -6,16 +6,16 @@
  */
 import { useState, useSyncExternalStore } from "react";
 import { Settings2 } from "lucide-react";
-import { IconButton } from "@confluence/components/icon-button/index";
-import { Popover } from "@confluence/components/popover/index";
-import "@confluence/components/popover/index.css";
-import { SegmentedControl, type SegmentOption } from "@confluence/components/segmented-control/index";
-import "@confluence/components/segmented-control/index.css";
-import { Select } from "@confluence/components/select/index";
-import "@confluence/components/select/index.css";
-import { Switch } from "@confluence/components/switch/index";
-import "@confluence/components/switch/index.css";
-import { Tooltip } from "@confluence/components/tooltip/index";
+import { IconButton } from "@tavrix/components/icon-button/index";
+import { Popover } from "@tavrix/components/popover/index";
+import "@tavrix/components/popover/index.css";
+import { SegmentedControl, type SegmentOption } from "@tavrix/components/segmented-control/index";
+import "@tavrix/components/segmented-control/index.css";
+import { Select } from "@tavrix/components/select/index";
+import "@tavrix/components/select/index.css";
+import { Switch } from "@tavrix/components/switch/index";
+import "@tavrix/components/switch/index.css";
+import { Tooltip } from "@tavrix/components/tooltip/index";
 import { subscribePrefs } from "@/lib/client/prefs";
 import {
   FONT_FAMILIES,

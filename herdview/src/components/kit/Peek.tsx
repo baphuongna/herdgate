@@ -5,10 +5,10 @@
  * never pushes layout — behind a deliberately slim API: content + trigger + where.
  */
 import { cloneElement, useId, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
-import { HoverCard } from "@confluence/components/hover-card/index";
-import "@confluence/components/hover-card/index.css";
-import { Popover } from "@confluence/components/popover/index";
-import "@confluence/components/popover/index.css";
+import { HoverCard } from "@tavrix/components/hover-card/index";
+import "@tavrix/components/hover-card/index.css";
+import { Popover } from "@tavrix/components/popover/index";
+import "@tavrix/components/popover/index.css";
 
 export type PeekSide = "bottom" | "top" | "right" | "left";
 export type PeekAlign = "start" | "center" | "end";

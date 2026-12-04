@@ -6,8 +6,8 @@
  */
 import { useSyncExternalStore } from "react";
 import { X } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { useT } from "@/lib/i18n";
 
 export type ToastTone = "ok" | "info" | "warning" | "danger";

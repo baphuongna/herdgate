@@ -1,5 +1,5 @@
 /* Only scan Herdview's UI at boot. Vendored @apply styles are still compiled per module.
- * The Confluence demos' inline utilities are in catalog.css; source-only registries (such as
+ * The Tavrix demos' inline utilities are in catalog.css; source-only registries (such as
  * Aceternity's /mask.svg example) are never scanned into a stylesheet. */
 @import "tailwindcss" source(none);
 @source "./";
@@ -122,7 +122,7 @@
   color-scheme: dark;
 
   /*
-   * Colour style "confluence" (the default, Settings → General → Colour style): the vendor kit's own
+   * Colour style "tavrix" (the default, Settings → General → Colour style): the vendor kit's own
    * dark tokens, so every component renders as the Catalog shows it. The light pair and the
    * "herdview" amber style live in styles/themes.css, keyed off data-theme / data-style on <html>.
    */
@@ -246,7 +246,7 @@ dialog.ui-dlgc {
   --ui-dlgc-scrim: var(--aui-scrim);
 }
 
-/* Tooltip has its own token, unlike the other Confluence floating surfaces. */
+/* Tooltip has its own token, unlike the other Tavrix floating surfaces. */
 :root .ui-tipc {
   --ui-tipc-bg: var(--aui-overlay);
   --ui-tipc-ink: var(--aui-ink);

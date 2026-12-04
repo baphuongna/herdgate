@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 import { DialogSurface, Segmented, Field, TextField, Select, Checkbox, type SelectOption } from "@/components/kit";
 import "@/styles/kit.css"; // the kit recipes' own rules (§6): sheet 70dvh, grab handle, header 44, footer 52
 import { backendOnline, opAvailable } from "@/components/workbench/availability";

@@ -6,14 +6,14 @@
  * No domain logic, no session state: labels, hints and errors come from the caller.
  */
 import type { ReactElement, ReactNode } from "react";
-import { FormField, type FormFieldControlProps } from "@confluence/components/form-field/index";
-import "@confluence/components/form-field/index.css";
-import { TextField as FreeTextField, type TextFieldProps } from "@confluence/components/text-field/index";
-import "@confluence/components/text-field/index.css";
-import { Select as FreeSelect, type SelectOption, type SelectProps } from "@confluence/components/select/index";
-import "@confluence/components/select/index.css";
-import { Checkbox as FreeCheckbox, type CheckboxProps } from "@confluence/components/checkbox/index";
-import "@confluence/components/checkbox/index.css";
+import { FormField, type FormFieldControlProps } from "@tavrix/components/form-field/index";
+import "@tavrix/components/form-field/index.css";
+import { TextField as FreeTextField, type TextFieldProps } from "@tavrix/components/text-field/index";
+import "@tavrix/components/text-field/index.css";
+import { Select as FreeSelect, type SelectOption, type SelectProps } from "@tavrix/components/select/index";
+import "@tavrix/components/select/index.css";
+import { Checkbox as FreeCheckbox, type CheckboxProps } from "@tavrix/components/checkbox/index";
+import "@tavrix/components/checkbox/index.css";
 
 export type { SelectOption, FormFieldControlProps };
 

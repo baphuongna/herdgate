@@ -8,10 +8,10 @@
  */
 import { useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { FilterMenu as FreeFilterMenu, type FilterGroup, type FilterValue } from "@confluence/components/filter-menu/index";
-import "@confluence/components/filter-menu/index.css";
-import { Popover } from "@confluence/components/popover/index";
-import "@confluence/components/popover/index.css";
+import { FilterMenu as FreeFilterMenu, type FilterGroup, type FilterValue } from "@tavrix/components/filter-menu/index";
+import "@tavrix/components/filter-menu/index.css";
+import { Popover } from "@tavrix/components/popover/index";
+import "@tavrix/components/popover/index.css";
 import { useT } from "@/lib/i18n";
 
 export type { FilterGroup, FilterValue };

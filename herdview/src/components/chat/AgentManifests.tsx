@@ -13,9 +13,9 @@
  */
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { Dialog } from "@confluence/components/dialog/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { Dialog } from "@tavrix/components/dialog/index";
 import type { AgentManifestInfo } from "@/lib/model.ts";
 import { session, useSession } from "@/lib/client/session.ts";
 import { useT, type Translator } from "@/lib/i18n";

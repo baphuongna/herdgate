@@ -14,8 +14,8 @@
  */
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
 import { session, useSession } from "@/lib/client/session.ts";
 import {
   ATTACH_MAX_BYTES,

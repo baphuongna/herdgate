@@ -765,7 +765,7 @@
   opacity: 1;
 }
 
-/* The web side-by-side handle (confluence resizable) follows the tab dividers: the grip is muted at
+/* The web side-by-side handle (tavrix resizable) follows the tab dividers: the grip is muted at
  * rest and accent under the pointer; the vendor's active line is dark-on-dark in this theme, so the
  * accent stands in for it. The handle still takes no width from either terminal. */
 .ui-rszc > .hv-rsz-handle {

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { Globe, Laptop, Network, Plug } from "lucide-react";
-import { Badge, type BadgeTone } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
+import { Badge, type BadgeTone } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
 import "@/styles/s6.css";
 import { connectionLine, connectionPath, type ActiveHost, type HostHealth } from "@/lib/client/machines";
 import { useT, type MessageKey } from "@/lib/i18n";

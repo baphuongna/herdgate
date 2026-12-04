@@ -20,7 +20,7 @@ html[data-density="cozy"] .hv-s8-item {
   padding-block: 10px;
 }
 
-/* ---------- Settings modal (I03, drawn inside the confluence `Dialog`) ---------- */
+/* ---------- Settings modal (I03, drawn inside the tavrix `Dialog`) ---------- */
 @media (pointer: coarse) {
   .hv-s8-settings-dialog.ui-dlgc .ui-dlgc__close {
     width: var(--hv-frame); height: var(--hv-frame); margin: 0;

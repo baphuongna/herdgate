@@ -78,7 +78,7 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
   assert.match(auth.cookie!, /^__Host-herdview_operator=[\w-]+; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/);
   const cookie = auth.cookie!.split(";", 1)[0];
   assert.match((await http("/assets/index-abcdefgh.js", { cookie })).cache!, /no-store/);
-  assert.equal((await http("/herdview/vendor/confluence/catalog.json", { cookie })).status, 404);
+  assert.equal((await http("/herdview/vendor/tavrix/catalog.json", { cookie })).status, 404);
   assert.equal((await http("/herdview/health", { cookie })).status, 404);
   // The shell files the page's <head> links to are served (verify-public compares them with the
   // build); a service worker never is — it would keep serving this window after its lease.

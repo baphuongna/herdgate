@@ -8,8 +8,8 @@ import tailwindcss from "@tailwindcss/vite";
 const here = fileURLToPath(new URL(".", import.meta.url));
 /** herdview/ (the app root: vendor catalog, src/, node_modules). */
 const appRoot = resolve(here, "..", "..", "..");
-/** The vendored Confluence UI code (vendor/confluence/UPSTREAM.md): read-only, never edited. */
-const confluence = resolve(appRoot, "vendor", "confluence", "code");
+/** The vendored TavrixUI code (vendor/tavrix/UPSTREAM.md): read-only, never edited. */
+const tavrix = resolve(appRoot, "vendor", "tavrix", "code");
 /** The catalog imports `react` from vendor/, so it resolves to this app's copy. */
 const reactPath = resolve(appRoot, "node_modules", "react");
 
@@ -19,7 +19,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },
-      { find: /^@confluence\//, replacement: `${confluence}/` },
+      { find: /^@tavrix\//, replacement: `${tavrix}/` },
       { find: /^@\//, replacement: `${resolve(appRoot, "src")}/` },
     ],
   },

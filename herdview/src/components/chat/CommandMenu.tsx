@@ -15,9 +15,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Route } from "lucide-react";
-import { Badge } from "@confluence/components/badge/index";
-import { Button } from "@confluence/components/button/index";
-import { Dialog } from "@confluence/components/dialog/index";
+import { Badge } from "@tavrix/components/badge/index";
+import { Button } from "@tavrix/components/button/index";
+import { Dialog } from "@tavrix/components/dialog/index";
 import { session, useSession } from "@/lib/client/session.ts";
 import {
   MENTION_NOTE,

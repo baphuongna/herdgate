@@ -1,10 +1,10 @@
 import { Component, useEffect, useState, type ReactNode, type Ref } from "react";
-import { Badge } from "@confluence/components/badge/index";
-import "@confluence/components/badge/index.css";
-import { CodeBlock } from "@confluence/components/code-block/index";
-import "@confluence/components/code-block/index.css";
+import { Badge } from "@tavrix/components/badge/index";
+import "@tavrix/components/badge/index.css";
+import { CodeBlock } from "@tavrix/components/code-block/index";
+import "@tavrix/components/code-block/index.css";
 import {
-  errorMessage, hasCss, importPath, isUsed, loadConfluencePreview, loadVendorFileText,
+  errorMessage, hasCss, importPath, isUsed, loadTavrixPreview, loadVendorFileText,
   previewAvailability, resolveVendorSubpath, type CatalogItem, type CatalogLibrary,
   type LoadedPreview, type PreviewAvailability,
 } from "@/lib/catalog";
@@ -47,7 +47,7 @@ function LiveDemo({ availability, width, retry }: { availability: Extract<Previe
   const [result, setResult] = useState<Load<LoadedPreview>>({ kind: "loading" });
   useEffect(() => {
     let current = true;
-    void loadConfluencePreview(availability).then(
+    void loadTavrixPreview(availability).then(
       (value) => { if (current) setResult({ kind: "ready", value }); },
       (error: unknown) => { if (current) setResult({ kind: "error", message: errorMessage(error) }); },
     );

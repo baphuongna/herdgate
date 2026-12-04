@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
-  "description": "Herdview: a web client for herdgate, herdr-core and the Herdr TUI server, built on the vendored Confluence UI catalog",
+  "description": "Herdview: a web client for herdgate, herdr-core and the Herdr TUI server, built on the vendored TavrixUI catalog",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

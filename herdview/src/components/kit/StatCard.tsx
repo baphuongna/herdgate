@@ -5,10 +5,10 @@
  * caller owns the count, the label and the action.
  */
 import type { ReactNode } from "react";
-import { Card, CardContent } from "@confluence/components/card/index";
-import "@confluence/components/card/index.css";
-import { Button } from "@confluence/components/button/index";
-import "@confluence/components/button/index.css";
+import { Card, CardContent } from "@tavrix/components/card/index";
+import "@tavrix/components/card/index.css";
+import { Button } from "@tavrix/components/button/index";
+import "@tavrix/components/button/index.css";
 
 export type StatCardAction = {
   /** Verb-first, from t() */

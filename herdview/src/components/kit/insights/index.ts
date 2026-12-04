@@ -1,5 +1,5 @@
 /*
- * The Insights kit (blueprint §13.6): recipes that wrap the Confluence agent, everyday and visual
+ * The Insights kit (blueprint §13.6): recipes that wrap the Tavrix agent, everyday and visual
  * items for the lazy Insights view. A separate barrel on purpose — these modules carry vendor CSS,
  * and only the Insights chunk should load them. Same rules as the kit root: Pro imports stay here.
  */

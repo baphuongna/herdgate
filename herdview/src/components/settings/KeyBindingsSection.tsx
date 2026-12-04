@@ -6,8 +6,8 @@
  * file only lays it out, so the list can never drift from what the app listens for.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Kbd } from "@confluence/components/kbd/index";
-import "@confluence/components/kbd/index.css";
+import { Kbd } from "@tavrix/components/kbd/index";
+import "@tavrix/components/kbd/index.css";
 import { SectionHeader } from "@/components/kit/SectionHeader";
 import "@/styles/kit.css";
 import { useT } from "@/lib/i18n";

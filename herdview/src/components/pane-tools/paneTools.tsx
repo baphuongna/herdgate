@@ -12,7 +12,7 @@
  */
 import { Suspense, lazy, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, FileText, GitBranch, X } from "lucide-react";
-import type { DropdownMenuItem } from "@confluence/components/dropdown-menu/index";
+import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";
 import { ConfirmDialog, Loading } from "@/components/kit";
 import "@/styles/pane-tools.css";
 import { currentLang, translate, useT } from "@/lib/i18n";

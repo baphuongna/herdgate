@@ -1,9 +1,9 @@
-/* Confluence has lazy live demos. The companion registries are source-only and
+/* Tavrix has lazy live demos. The companion registries are source-only and
  * fetch their manifests and files from the local vendor endpoint on demand. */
 import type { ComponentType } from "react";
 import { normalizeText } from "@/lib/text";
 import catalogsManifest from "../../vendor/catalogs.json";
-import confluenceCatalogJson from "../../vendor/confluence/catalog.json";
+import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
 import { usedKeys, previews } from "virtual:herdview-catalog-index";
 
 export type CatalogAccess = "free" | "pro";
@@ -38,21 +38,21 @@ export interface CatalogItem {
   registryDependencies?: string[];
 }
 
-export const CONFLUENCE_LIBRARY: CatalogLibrary = {
-  id: "confluence",
-  name: "Confluence UI",
-  homepage: "https://github.com/flohoeller/affectui",
-  license: "MIT (75 free) · 193 Pro (usage rights not verified)",
-  dir: "vendor/confluence",
-  items: confluenceCatalogJson.length,
+export const TAVRIX_LIBRARY: CatalogLibrary = {
+  id: "tavrix",
+  name: "TavrixUI",
+  homepage: "https://github.com/cavaldos/TavrixUI",
+  license: "MIT (75 free) · 193 Pro-labeled (no license stated)",
+  dir: "vendor/tavrix",
+  items: tavrixCatalogJson.length,
   obtained: 219,
   livePreview: true,
 };
 
-export const libraries: readonly CatalogLibrary[] = [CONFLUENCE_LIBRARY, ...catalogsManifest.catalogs
+export const libraries: readonly CatalogLibrary[] = [TAVRIX_LIBRARY, ...catalogsManifest.catalogs
   .filter((entry) => entry.obtained > 0)
   .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false }))];
-export const confluenceCatalog: readonly CatalogItem[] = confluenceCatalogJson as CatalogItem[];
+export const tavrixCatalog: readonly CatalogItem[] = tavrixCatalogJson as CatalogItem[];
 
 const libraryCache = new Map<string, Promise<readonly CatalogItem[]>>();
 const sourceCache = new Map<string, Promise<string | null>>();
@@ -72,7 +72,7 @@ function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Prom
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;
 
 export function loadLibraryItems(libraryId: string): Promise<readonly CatalogItem[]> {
-  if (libraryId === "confluence") return Promise.resolve(confluenceCatalog);
+  if (libraryId === "tavrix") return Promise.resolve(tavrixCatalog);
   return cached(libraryCache, libraryId, async () => {
     const response = await fetch(vendorUrl(libraryId, "catalog.json"));
     if (!response.ok) throw new Error(`Could not load the catalog (${response.status}).`);
@@ -106,7 +106,7 @@ export function loadVendorFileText(libraryId: string, rawPath: string | undefine
 }
 
 export function importPath(libraryId: string, item: CatalogItem): string {
-  if (libraryId === "confluence") return `@confluence/${item.section}/${item.id}`;
+  if (libraryId === "tavrix") return `@tavrix/${item.section}/${item.id}`;
   const sub = resolveVendorSubpath(item.codePath);
   return sub ? `vendor/${libraryId}/${sub}` : `${libraryId}/${item.section}/${item.id}`;
 }
@@ -117,8 +117,8 @@ export const itemKey = (libraryId: string, item: Pick<CatalogItem, "section" | "
 
 const usedIds = new Set<string>(usedKeys);
 export const isUsed = (libraryId: string, item: Pick<CatalogItem, "section" | "id">): boolean =>
-  libraryId === "confluence" && usedIds.has(pathKey(item));
-export const usedConfluenceCount = (): number => usedIds.size;
+  libraryId === "tavrix" && usedIds.has(pathKey(item));
+export const usedTavrixCount = (): number => usedIds.size;
 
 export function filterCatalog(items: readonly CatalogItem[], libraryId: string, section: string, scope: ScopeFilter, query: string): CatalogItem[] {
   const needle = normalizeText(query.trim());
@@ -139,7 +139,7 @@ interface PreviewEntry {
 }
 const inventory: Readonly<Record<string, PreviewEntry>> = previews;
 export const hasDemo = (libraryId: string, item: CatalogItem): boolean =>
-  libraryId === "confluence" && inventory[pathKey(item)]?.demo === true;
+  libraryId === "tavrix" && inventory[pathKey(item)]?.demo === true;
 export const hasCss = (item: CatalogItem): boolean => Boolean(item.stylePath);
 
 export type PreviewAvailability =
@@ -165,7 +165,7 @@ export interface LoadedPreview {
 
 export const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
-export async function loadConfluencePreview({ entry }: Extract<PreviewAvailability, { kind: "live" }>): Promise<LoadedPreview> {
+export async function loadTavrixPreview({ entry }: Extract<PreviewAvailability, { kind: "live" }>): Promise<LoadedPreview> {
   const [mod, cssWarning] = await Promise.all([
     entry.load(),
     entry.css?.().then(() => undefined, errorMessage),

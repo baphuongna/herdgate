@@ -16,7 +16,7 @@
  * region) stay English until the vendor grows a labels prop.
  */
 import type { CSSProperties } from "react";
-import AgentInbox, { type AgentTask, type AgentTaskStatus, type AgentInboxView } from "@confluence/components/agent-inbox/index";
+import AgentInbox, { type AgentTask, type AgentTaskStatus, type AgentInboxView } from "@tavrix/components/agent-inbox/index";
 import { useT, type Translator } from "@/lib/i18n";
 
 export type AgentBoardState = "waiting" | "working" | "idle" | "error" | "rechecking";

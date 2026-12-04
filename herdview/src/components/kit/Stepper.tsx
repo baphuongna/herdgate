@@ -2,7 +2,7 @@
  * Kit recipe — Stepper: the one step header for a multi-step task (blueprint §8.5 "Pair a
  * device"). Each step carries its own label and state (done / active / todo); the active step
  * says `aria-current="step"`, and a 4 px progress bar (role="progressbar") tracks how far the
- * flow is. No Confluence base and no domain logic: the caller maps its own flow state to the
+ * flow is. No Tavrix base and no domain logic: the caller maps its own flow state to the
  * steps and renders the step's body itself.
  */
 import { useT } from "@/lib/i18n";

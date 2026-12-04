@@ -6,14 +6,14 @@ const ASSET_ID = "virtual:herdview-catalog-index";
 const RESOLVED_ID = `\0${ASSET_ID}`;
 
 /** Runtime imports only. Parsing TSX avoids counting mentions in text or comments. */
-export function confluenceImports(filename: string, source: string): string[] {
+export function tavrixImports(filename: string, source: string): string[] {
   const { program, module } = parseSync(filename, source);
   const ids = new Set<string>();
   const add = (specifier: unknown) => {
     const key = typeof specifier === "string"
-      ? /^@confluence\/(components|screens|blocks|illustrations|motion)\/[a-z0-9-]+(?=\/|$)/.exec(specifier)?.[0]
+      ? /^@tavrix\/(components|screens|blocks|illustrations|motion)\/[a-z0-9-]+(?=\/|$)/.exec(specifier)?.[0]
       : undefined;
-    if (key) ids.add(key.slice("@confluence/".length));
+    if (key) ids.add(key.slice("@tavrix/".length));
   };
   for (const entry of module.staticImports) {
     if (!entry.entries.length || entry.entries.some((binding) => !binding.isType)) add(entry.moduleRequest.value);
@@ -92,7 +92,7 @@ function standaloneExport(id: string, source: string): string | undefined {
 
 export function catalogIndexPlugin(root: string): Plugin {
   const src = join(root, "src");
-  const vendor = join(root, "vendor/confluence");
+  const vendor = join(root, "vendor/tavrix");
   const manifest = join(vendor, "catalog.json");
   return {
     name: "herdview-catalog-index",
@@ -108,7 +108,7 @@ export function catalogIndexPlugin(root: string): Plugin {
           if (entry.isDirectory()) scan(path);
           else if (/\.[cm]?[jt]sx?$/.test(entry.name) && path !== join(src, FIXTURE_PATH)) {
             this.addWatchFile(path);
-            for (const key of confluenceImports(path, readFileSync(path, "utf8"))) used.add(key);
+            for (const key of tavrixImports(path, readFileSync(path, "utf8"))) used.add(key);
           }
         }
       };
@@ -121,7 +121,7 @@ export function catalogIndexPlugin(root: string): Plugin {
       const index = items.map(({ section, id }) => {
         const key = `${section}/${id}`;
         const dir = join(vendor, "code", key);
-        const base = `/vendor/confluence/code/${key}`;
+        const base = `/vendor/tavrix/code/${key}`;
         const read = (name: string) => {
           const path = join(dir, name);
           if (!existsSync(path)) return "";
@@ -132,7 +132,7 @@ export function catalogIndexPlugin(root: string): Plugin {
         if (!source) return undefined;
         if (blocked[key]) return `${JSON.stringify(key)}:{reason:${JSON.stringify(blocked[key])}}`;
         const fixture = FIXTURES[key];
-        // TavrixUI demos (the 2026-12-04 overwrite) export `default` (47) or only a named `<Name>Demo` (10):
+        // TavrixUI demos export `default` (47) or only a named `<Name>Demo` (10):
         // a demo file alone does not promise a default export, so take what the file really exports and fall
         // back to the reviewed export of index.tsx only when the demo has neither.
         const demoSource = read("demo.tsx");
@@ -165,7 +165,7 @@ export function catalogIndexPlugin(root: string): Plugin {
 }
 
 /*
- * TavrixUI (the 2026-12-04 overwrite of the free Confluence UI items) keeps some items' styles in a
+ * TavrixUI keeps some items' styles in a
  * React-hoisted `<style href precedence>` element inside item TSX files, with an index.css that
  * is only a comment. A <style> element is an inline style: the cloud Gateway serves the app under
  * `style-src 'self'` (src/cloud/static.ts), which blocks it, so those items would lose every rule there.
@@ -195,7 +195,7 @@ export function vendorHoistedStyles(source: string, key: string): { css: string;
 }
 
 export function vendorHoistedStylePlugin(root: string): Plugin {
-  const vendor = `${join(root, "vendor/confluence/code")}/`;
+  const vendor = `${join(root, "vendor/tavrix/code")}/`;
   const styles = new Map<string, string>();
   return {
     name: "herdview-vendor-hoisted-styles",
