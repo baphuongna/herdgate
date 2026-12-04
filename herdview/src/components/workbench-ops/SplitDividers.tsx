@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import type { TabLayoutView } from "@/lib/model";
 import { previewSplitRect, layoutDividers, type LayoutDivider, type SplitPreview } from "@/components/workbench/s5";
 import { opAvailable } from "@/components/workbench/availability";
@@ -15,6 +15,7 @@ export function SplitDividers({ layout, holder, preview, onPreview }: {
   preview: SplitPreview | null;
   onPreview(preview: SplitPreview | null): void;
 }) {
+  const session = useHost();
   const state = useSession();
   const enabled = opAvailable(state, "layout.split_ratio", session.canAct, "tui") === "ok";
   const cancelDrag = useRef<(() => void) | null>(null);

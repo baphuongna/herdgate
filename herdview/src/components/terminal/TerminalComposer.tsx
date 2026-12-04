@@ -16,7 +16,7 @@ import { TextField } from "@tavrix/components/text-field/index";
 import { Tooltip } from "@tavrix/components/tooltip/index";
 import { chordFor, chordForTyped, keyForLabel } from "@/lib/client/keys";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { paneLabel } from "@/lib/client/pane-label";
 import {
   INPUT_MODES,
@@ -81,6 +81,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
   /** B05: the view's toolbar Keyboard button opens this draft when the device types on the input line. */
   ref?: Ref<ComposerHandle>;
 }) {
+  const session = useHost();
   const hasAgent = Boolean(meta?.agentName || (terminal.status && terminal.status.state !== "unknown"));
   const blocked = terminal.backend === "tui" && terminal.status?.state === "blocked";
   const [choice, setChoice] = useState<{ mode: SendMode; blocked: boolean } | null>(null);

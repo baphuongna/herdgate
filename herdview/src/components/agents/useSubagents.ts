@@ -6,7 +6,7 @@
  *   → refresh() → cây đổi trạng thái worker sang "Sẵn sàng" mà không chờ lượt poll kế tiếp.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { readSubagentList, type SubagentList, type SubagentMethod } from "@/lib/protocol/subagents";
 
 const POLL_MS = 5_000;
@@ -23,7 +23,9 @@ export type SubagentsLoad =
 const codeOf = (error: unknown): string | undefined => (error as { code?: unknown } | null)?.code as string | undefined;
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function useSubagents(online: boolean): { load: SubagentsLoad; refresh: () => Promise<void>; act: (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown> } {
+export function useSubagents(online: boolean): {
+ load: SubagentsLoad; refresh: () => Promise<void>; act: (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown> } {
+  const session = useHost();
   const [load, setLoad] = useState<SubagentsLoad>({ phase: "loading" });
   const busy = useRef(false);
   const alive = useRef(true);

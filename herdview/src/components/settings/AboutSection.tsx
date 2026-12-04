@@ -10,7 +10,7 @@ import { SetupGuide } from "@/components/SetupGuide";
 import { absoluteLink } from "@/lib/client/back-layers";
 import { hostOf } from "@/lib/client/machines";
 import { formatRoute } from "@/lib/client/route";
-import { useSession } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { InstallRow, type InstallOffer } from "./InstallRow";
 

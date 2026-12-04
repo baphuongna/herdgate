@@ -42,6 +42,15 @@ own size, control resizes it. Per pane: the ⋯ menu (Viewport, History, Re-read
 prompt bar, Open session…), find bar, copy pane ID, rename, close; a failing split offers Retry; the
 composer sends one chip = one input event; quick replies and notification words come from the dictionary.
 
+**Several hosts at once.** The local bridge and every paired host are connected together, each on its
+own session. The header's host card lists them (status dot, "Needs you" count); picking one moves the
+Workbench to it — its tree, its tab, its pane — with no reconnect and nothing closed. The Explorer shows
+every host's tree with the host on screen marked; a pane of another host opens beside the primary one
+from the split chooser; the Agents board has a host switch; the Machines view has one row and one
+connection line per host. A host is called by its own name (the Gate room's), remembered when pairing.
+Without a local bridge (a phone) the first host to come online takes the screen; each host keeps its own
+device-local marks and drafts.
+
 **Explorer.** The session's workspaces, tabs and panes as a tree, with the branch's worktrees; open a
 folder to browse its files (`fs.list`), its branches, changes and history (`git.*`), and open a terminal
 there.

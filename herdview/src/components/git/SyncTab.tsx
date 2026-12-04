@@ -13,6 +13,7 @@ import { useT } from "@/lib/i18n";
 import { readGitPullRequests, readGitRemotes, type GitStatus } from "@/lib/protocol/git";
 import { gitCall, useGitQuery } from "./useGit";
 import { Btn, failureText, Loaded, ReadOnlyNote, useReport } from "./shared";
+import { useHost } from "@/lib/client/hosts";
 
 interface Props {
   path: string;
@@ -33,6 +34,7 @@ export function SyncTab(props: Props) {
 }
 
 function Remote({ path, status, canAct, version, busy, run }: Props) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const remotes = useGitQuery(path, "git.remotes", {}, readGitRemotes, version);
@@ -41,7 +43,7 @@ function Remote({ path, status, canAct, version, busy, run }: Props) {
   const [confirmLease, setConfirmLease] = useState(false);
   const noUpstream = status.branch !== null && status.upstream === null;
   const go = (label: string, method: "git.fetch" | "git.pull" | "git.push", params: Record<string, unknown>) =>
-    run(label, () => gitCall(method, path, params)).then((raw) => report.ok(raw, label), report.fail);
+    run(label, () => gitCall(session, method, path, params)).then((raw) => report.ok(raw, label), report.fail);
   const push = () => go(t("git.sync.push"), "git.push", noUpstream
     ? { branch: status.branch, setUpstream: true, forceWithLease: lease }
     : { forceWithLease: lease });
@@ -94,6 +96,7 @@ function Remote({ path, status, canAct, version, busy, run }: Props) {
 }
 
 function PullRequests({ path, status, canAct, version, busy, run }: Props) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const load = useGitQuery(path, "git.prs", {}, readGitPullRequests, version);
@@ -125,7 +128,7 @@ function PullRequests({ path, status, canAct, version, busy, run }: Props) {
         <form className="hv-git-form" data-testid="git-pr-create" onSubmit={(event) => {
           event.preventDefault();
           if (title.trim() === "") return;
-          void run("pr", () => gitCall("git.prCreate", path, { title: title.trim(), body, base: base.trim() || undefined, draft }))
+          void run("pr", () => gitCall(session, "git.prCreate", path, { title: title.trim(), body, base: base.trim() || undefined, draft }))
             .then((raw) => { report.ok(raw, t("git.pr.created")); setTitle(""); setBody(""); }, report.fail);
         }}>
           <h4 className="hv-git-subheading">{t("git.pr.new", { branch: status.branch ?? "" })}</h4>

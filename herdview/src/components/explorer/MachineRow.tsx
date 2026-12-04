@@ -2,7 +2,7 @@
  * Vòng 4: hàng gốc của một máy trong Explorer — mũi tên thu/mở, chấm trạng thái, tên, huy hiệu
  * "đang chờ" và menu ⋯ (Mở chi tiết · Kết nối/Chuyển · Sao chép địa chỉ).
  */
-import { ChevronDown, ChevronRight, Copy, Ellipsis, Info, PlugZap, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Ellipsis, Info, PlugZap, RefreshCw, Unplug } from "lucide-react";
 import { Menu, type MenuGroup, type MenuItem } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode } from "@/lib/client/explorer-model";
@@ -11,8 +11,10 @@ import { STATE_WORD, lastSeenLine, machineLabel, machineShortLabel } from "./lab
 export interface MachineRowActions {
   onToggle: () => void;
   onOpenDetails?: () => void;
-  /** Host đã lưu: mở xác nhận chuyển kết nối. */
+  /** Host đã lưu: mở kết nối thêm vào fleet (không thay host nào). */
   onConnect?: () => void;
+  /** Host đã pair đang kết nối: ngắt (rời fleet cho tới khi mở lại). */
+  onDisconnect?: () => void;
   /** Host Herdr mất kết nối: thử lại. */
   onRetry?: () => void;
   /** Máy fleet hc: `machine.connect`. */
@@ -26,8 +28,10 @@ export function MachineRow({ node, open, actions }: { node: MachineNode; open: b
   const stateWord = t(STATE_WORD[node.state]);
   const Chevron = open ? ChevronDown : ChevronRight;
 
+
   const connectItems: MenuItem[] = ([
-    actions.onConnect ? { label: t("explorer4.switch"), icon: <PlugZap className="size-3.5" aria-hidden="true" />, onSelect: actions.onConnect } : null,
+    actions.onConnect ? { label: t("explorer4.connect"), icon: <PlugZap className="size-3.5" aria-hidden="true" />, onSelect: actions.onConnect } : null,
+    actions.onDisconnect ? { label: t("explorer4.disconnect"), icon: <Unplug className="size-3.5" aria-hidden="true" />, onSelect: actions.onDisconnect } : null,
     actions.onRetry ? { label: t("explorer4.retry"), icon: <RefreshCw className="size-3.5" aria-hidden="true" />, onSelect: actions.onRetry } : null,
     actions.onDial ? { label: t("explorer4.dial"), icon: <PlugZap className="size-3.5" aria-hidden="true" />, onSelect: actions.onDial } : null,
   ] as Array<MenuItem | null>).filter((item): item is MenuItem => item !== null);

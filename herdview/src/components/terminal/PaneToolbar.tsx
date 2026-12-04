@@ -8,7 +8,7 @@ import { SegmentedControl, type SegmentOption } from "@tavrix/components/segment
 import { ThinkingLoader } from "@tavrix/components/thinking-loader/index";
 import { Tooltip } from "@tavrix/components/tooltip/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { useSession } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
 import { usePhone } from "@/lib/client/use-phone";
 import { Menu, type MenuGroup, type MenuItem } from "@/components/kit/Menu";
 import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";

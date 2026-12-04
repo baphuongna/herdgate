@@ -22,7 +22,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
 import { Dialog } from "@tavrix/components/dialog/index";
 import { TextField } from "@tavrix/components/text-field/index";
-import { session, useSession } from "@/lib/client/session.ts";
+import { useHost, useSession } from "@/lib/client/hosts.ts";
 import {
   agentChoices,
   commandLine,
@@ -52,6 +52,7 @@ export interface NewSessionProps {
 }
 
 export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionProps) {
+  const session = useHost();
   const state = useSession();
   const { t } = useT();
   const { hello, status, terminals, metaByKey, selected, agentManifests } = state;

@@ -32,7 +32,7 @@ export function Parts({ text, className }: { text: string; className?: string })
   );
 }
 
-export function ConnectionLine({ active, state }: { active: ActiveHost; state: Pick<SessionState, "status" | "detail" | "hello"> }) {
+export function ConnectionLine({ active, state, name }: { active: ActiveHost; state: Pick<SessionState, "status" | "detail" | "hello">; name?: string }) {
   const { t } = useT();
   const line = connectionLine(active, state);
   const path = connectionPath(active);
@@ -41,6 +41,7 @@ export function ConnectionLine({ active, state }: { active: ActiveHost; state: P
     <div className="hv-s6-line" role="status" aria-label={t("machines.connectionAria")}>
       <Badge size="sm" tone={TONE[line.health]} dot>{t(HEALTH_KEY[line.health])}</Badge>
       <Icon size={14} aria-hidden="true" />
+      {name && <strong className="hv-s6-line-name">{name}</strong>}
       <span className="hv-s6-line-label"><Parts text={line.label} /></span>
       <span className="hv-s6-line-detail"><Parts text={line.detail} /></span>
     </div>

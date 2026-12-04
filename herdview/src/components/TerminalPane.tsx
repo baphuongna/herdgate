@@ -32,11 +32,11 @@ import { IconButton } from "@tavrix/components/icon-button/index";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@tavrix/components/resizable/index";
 import { Tooltip } from "@tavrix/components/tooltip/index";
 import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
-import { session, useSession } from "@/lib/client/session";
+import { HostProvider, hosts, useHost, useHosts, useSession, hostLabelOf } from "@/lib/client/hosts";
 import { notifyError, notifyOk } from "@/lib/client/notify";
 import { useT } from "@/lib/i18n";
 import { opAvailable } from "@/components/workbench/availability";
-import { PREFS, readList, rememberPane, rememberedPane, toggleIn, windowNameOf } from "@/components/workbench/s5Prefs";
+import { PREFS, windowNameOf } from "@/components/workbench/s5Prefs";
 import { restoredPane } from "@/components/workbench/s5";
 import { TabLayout } from "@/components/workbench-ops/TabLayout";
 import { TabStrip } from "@/components/workbench-ops/TabStrip";
@@ -48,6 +48,7 @@ import { PaneToolBody, paneToolItems, usePaneToolShown } from "@/components/pane
 
 /** Proportional clickable mini-map when a Herdr TUI tab contains multiple split panes. */
 function TabLayoutMinimap({ layout, activePaneId }: { layout: TabLayoutView; activePaneId: string }) {
+  const session = useHost();
   if (layout.panes.length <= 1) return null;
   return (
     <Tooltip content="Tab split layout — click a pane to inspect">
@@ -97,10 +98,6 @@ function drawnTabOf(terminal: Terminal, layouts: readonly TabLayoutView[], hasSp
  * by the pane instead, each focus change would remount the frame and rebuild all of the tab's
  * mirrors from nothing – the whole tab blinking as if the page had been reloaded.
  */
-function frameKeyOf(terminal: Terminal, layouts: readonly TabLayoutView[], hasSplit: boolean, compact: boolean): string {
-  const tab = drawnTabOf(terminal, layouts, hasSplit, compact);
-  return tab ? `tab:${tab.tabId}` : terminal.key;
-}
 
 function SingleTerminalFrame({
   terminal,
@@ -110,7 +107,6 @@ function SingleTerminalFrame({
   metaByKey,
   layouts,
   hasSplit,
-  drafts,
   compact,
   hello,
   onDrop,
@@ -124,10 +120,13 @@ function SingleTerminalFrame({
   metaByKey: Record<string, TerminalMeta>;
   layouts: readonly TabLayoutView[];
   hasSplit: boolean;
-  drafts: Drafts;
   onDrop(message: string): void;
 }) {
   const { t } = useT();
+  // Đợt 5: the frame follows the host its pane belongs to (a second host's pane can sit in the split).
+  const session = useHost();
+  const fleet = useHosts();
+  const drafts = session.drafts;
   const meta = metaByKey[terminal.key];
   const title = displayTitle(terminal, meta);
   // Đợt 6–7: tab công cụ (Git, Files) của workspace đang chọn trên pane này thì nó phủ lên thân pane (terminal vẫn chạy bên dưới).
@@ -140,8 +139,8 @@ function SingleTerminalFrame({
   /** Desktop: where the reading toolbar draws inside this header (PaneToolbar → HeaderTools). */
   const [toolSlot, setToolSlot] = useState<HTMLElement | null>(null);
   void marks;
-  const muted = readList(PREFS.muted).includes(terminal.key);
-  const locked = readList(PREFS.locked).includes(terminal.key);
+  const muted = session.prefs.readList(PREFS.muted).includes(terminal.key);
+  const locked = session.prefs.readList(PREFS.locked).includes(terminal.key);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -209,14 +208,30 @@ function SingleTerminalFrame({
     ];
   }, [terminal, meta, title]);
 
+  // The pane beside this one: any pane of this host, then each other connected host as a submenu.
   const splitChoices: DropdownMenuItem[] = allTerminals
     .filter((t) => t.key !== terminal.key)
     .map((t) => ({
       label: displayTitle(t, metaByKey[t.key]),
       description: `${t.backend} · ${t.id}`,
       icon: <Columns2 className="size-3.5" aria-hidden="true" />,
-      onSelect: () => session.setSplit(t.key),
+      onSelect: () => session.sideBySide(t.key),
     }));
+  for (const other of fleet.hosts) {
+    if (other === session || other.state.status !== "online") continue;
+    const panes = other.state.terminals;
+    if (panes.length === 0) continue;
+    splitChoices.push({
+      label: t("pane.beside.onHost", { host: hostLabelOf(other, t("explorer4.localHost")) }),
+      description: panes.length === 1 ? "1 pane" : `${panes.length} panes`,
+      icon: <Columns2 className="size-3.5" aria-hidden="true" />,
+      submenu: panes.map((pane) => ({
+        label: displayTitle(pane, other.state.metaByKey[pane.key]),
+        description: `${pane.backend} · ${pane.id}`,
+        onSelect: () => other.sideBySide(pane.key),
+      })),
+    });
+  }
 
   const actionItems: DropdownMenuItem[] = [
     {
@@ -255,12 +270,12 @@ function SingleTerminalFrame({
     {
       label: muted ? "Unmute alerts on this device" : "Mute alerts on this device",
       icon: <BellOff className="size-3.5" aria-hidden="true" />,
-      onSelect: () => { toggleIn(PREFS.muted, terminal.key); setMarks((version) => version + 1); },
+      onSelect: () => { session.prefs.toggleIn(PREFS.muted, terminal.key); setMarks((version) => version + 1); },
     },
     {
       label: locked ? "Unlock this pane" : "Lock this pane",
       icon: locked ? <Unlock className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />,
-      onSelect: () => { toggleIn(PREFS.locked, terminal.key); setMarks((version) => version + 1); },
+      onSelect: () => { session.prefs.toggleIn(PREFS.locked, terminal.key); setMarks((version) => version + 1); },
     },
     ...(canAct && terminal.backend === "tui"
       ? [
@@ -360,9 +375,11 @@ function SingleTerminalFrame({
                 label="Swap with primary pane"
                 icon={<ArrowLeftRight className="size-3.5" aria-hidden="true" />}
                 onClick={() => {
-                  const prevPrimary = session.state.selected;
-                  session.select(terminal.key);
-                  if (prevPrimary) session.setSplit(prevPrimary);
+                  // This pane's host takes the stage; the pane that was there moves to the split.
+                  const shown = fleet.active;
+                  const prevPrimary = shown.state.selected;
+                  session.show(terminal.key);
+                  if (prevPrimary) shown.sideBySide(prevPrimary);
                 }}
               />
             </Tooltip>
@@ -371,7 +388,7 @@ function SingleTerminalFrame({
                 size="sm"
                 label="Close split view"
                 icon={<X className="size-3.5" aria-hidden="true" />}
-                onClick={() => session.setSplit(null)}
+                onClick={() => session.sideBySide(null)}
               />
             </Tooltip>
           </>
@@ -449,12 +466,19 @@ function SingleTerminalFrame({
   );
 }
 
-export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew?: () => void; compact?: boolean; drafts: Drafts }): ReactNode {
-  const { selected, splitKey, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
-  const primary = session.terminal(selected) ?? terminals[0] ?? null;
-  const compared = compact ? null : session.terminal(splitKey);
-  const secondary = compared?.key !== primary?.key ? compared : null;
-  const canAct = session.canAct;
+function frameKeyOf(terminal: Terminal, layouts: readonly TabLayoutView[], hasSplit: boolean, compact: boolean): string {
+  const tab = drawnTabOf(terminal, layouts, hasSplit, compact);
+  return tab ? `tab:${tab.tabId}` : terminal.key || "none";
+}
+
+/**
+ * The Workbench's pane area: the host on screen (its tab strip, its selected pane) and, when the
+ * operator opened one, a pane beside it — which may belong to any host in the fleet. Each frame is
+ * bound to its own host, so a second host's pane reads, resizes and types over its own connection.
+ */
+export function TerminalPane({ onOpenNew, compact = false }: { onOpenNew?: () => void; compact?: boolean }): ReactNode {
+  const fleet = useHosts();
+  const compared = compact ? null : hosts.resolve(fleet.secondary);
   const [dropError, setDropError] = useState<string | null>(null);
   const dropNotice = dropError && (
     <div role="alert" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-danger)">
@@ -462,14 +486,59 @@ export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew
       <Button size="sm" variant="ghost" className="ml-2" onClick={() => setDropError(null)}>Dismiss</Button>
     </div>
   );
+  const shown = fleet.active;
+  const primary = shown.terminal(shown.state.selected) ?? shown.state.terminals[0] ?? null;
+  const primaryKey = `${shown.id}|${primary ? frameKeyOf(primary, shown.state.layouts, compared !== null, compact) : "none"}`;
+  return (
+    <HostProvider host={shown}>
+      <section className="flex min-h-0 flex-1 flex-col" aria-label={compared ? "Split Terminals" : "Terminal"}>
+        {dropNotice}
+        <HostSyncLine />
+        <RestorePane />
+        <TabStrip />
+        <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel key={primaryKey} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
+            <PrimaryFrame compact={compact} hasSplit={compared !== null} onOpenNew={onOpenNew} />
+          </ResizablePanel>
+          {/* A hairline with a grab strip and a grip over it: the handle takes no width from either terminal. */}
+          {compared && <ResizableHandle key="separator" className="hv-rsz-handle" withHandle aria-label="Resize split terminals" />}
+          {compared && (
+            <ResizablePanel key={`${compared.host.id}|${compared.terminal.key}`} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
+              <HostProvider host={compared.host}>
+                <SplitFrame terminal={compared.terminal} compact={compact} />
+              </HostProvider>
+            </ResizablePanel>
+          )}
+        </ResizablePanelGroup>
+      </section>
+    </HostProvider>
+  );
+}
 
+/** The inventory line, for the host on screen. */
+function HostSyncLine(): ReactNode {
+  const { syncStatus } = useSession();
+  if (syncStatus === "ready") return null;
+  return (
+    <div role="status" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">
+      {syncStatus === "syncing" ? "Synchronizing terminal inventory…" : "Terminal inventory is stale. Input is paused."}
+    </div>
+  );
+}
+
+/** The frame on the left: the pane this host selected, or the empty state while it has none. */
+function PrimaryFrame({ compact, hasSplit, onOpenNew }: { compact: boolean; hasSplit: boolean; onOpenNew?: () => void }): ReactNode {
+  const session = useHost();
+  const { selected, terminals, status, syncStatus, hello, metaByKey, layouts } = useSession();
+  const primary = session.terminal(selected) ?? terminals[0] ?? null;
+  const canAct = session.canAct;
+  const [dropError, setDropError] = useState<string | null>(null);
   if (!primary) {
     const syncing = syncStatus === "syncing";
     const ready = syncStatus === "ready";
     const stale = status === "online" && syncStatus === "stale";
     return (
       <section className="flex min-h-0 flex-1 flex-col" aria-label="Terminal">
-        {dropNotice}
         <EmptyState
           tall
           icon={<TerminalIcon className="size-5" aria-hidden="true" />}
@@ -485,45 +554,56 @@ export function TerminalPane({ onOpenNew, compact = false, drafts }: { onOpenNew
       </section>
     );
   }
-
-  const frameProps = { canAct, hello, compact, drafts, allTerminals: terminals, metaByKey, layouts, hasSplit: !!secondary, onDrop: setDropError };
   return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label={secondary ? "Split Terminals" : "Terminal"}>
-      {dropNotice}
+    <>
+      {dropError && (
+        <div role="alert" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-danger)">
+          {dropError}
+          <Button size="sm" variant="ghost" className="ml-2" onClick={() => setDropError(null)}>Dismiss</Button>
+        </div>
+      )}
+      <SingleTerminalFrame terminal={primary} slot="primary" canAct={canAct} hello={hello} compact={compact} allTerminals={terminals}
+        metaByKey={metaByKey} layouts={layouts} hasSplit={hasSplit} onDrop={setDropError} />
+    </>
+  );
+}
+
+/** The frame on the right: one pane of another (or the same) host, beside the primary one. */
+function SplitFrame({ terminal, compact }: { terminal: Terminal; compact: boolean }): ReactNode {
+  const session = useHost();
+  const { syncStatus, hello, metaByKey, layouts, terminals } = useSession();
+  const [dropError, setDropError] = useState<string | null>(null);
+  return (
+    <>
       {syncStatus !== "ready" && (
         <div role="status" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">
           {syncStatus === "syncing" ? "Synchronizing terminal inventory…" : "Terminal inventory is stale. Input is paused."}
         </div>
       )}
-      <RestorePane terminal={primary} />
-      <TabStrip />
-      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel key={frameKeyOf(primary, layouts, !!secondary, compact)} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
-          <SingleTerminalFrame terminal={primary} slot="primary" {...frameProps} />
-        </ResizablePanel>
-        {/* A hairline with a grab strip and a grip over it: the handle takes no width from either terminal. */}
-        {secondary && <ResizableHandle key="separator" className="hv-rsz-handle" withHandle aria-label="Resize split terminals" />}
-        {secondary && (
-          <ResizablePanel key={secondary.key} defaultSize={50} minSize={25} className="flex min-h-0 flex-col">
-            <SingleTerminalFrame terminal={secondary} slot="split" {...frameProps} />
-          </ResizablePanel>
-        )}
-      </ResizablePanelGroup>
-    </section>
+      {dropError && (
+        <div role="alert" className="border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-danger)">
+          {dropError}
+          <Button size="sm" variant="ghost" className="ml-2" onClick={() => setDropError(null)}>Dismiss</Button>
+        </div>
+      )}
+      <SingleTerminalFrame terminal={terminal} slot="split" canAct={session.canAct} hello={hello} compact={compact} allTerminals={terminals}
+        metaByKey={metaByKey} layouts={layouts} hasSplit onDrop={setDropError} />
+    </>
   );
 }
 
 /**
  * C22: after a reload a window reopens the pane it last showed — but only when the inventory is
  * `current` and the pane still exists (`restoredPane`). A window named with `?w=` has its own key,
- * so two windows never fight over one remembered pane.
+ * so two windows never fight over one remembered pane. Each host remembers its own.
  */
-function RestorePane({ terminal }: { terminal: Terminal }): ReactNode {
+function RestorePane(): ReactNode {
+  const session = useHost();
   const state = useSession();
   const tried = useRef<string | null>(null);
   useEffect(() => {
     const name = windowNameOf();
-    const saved = rememberedPane(name);
+    const saved = session.prefs.rememberedPane(name);
     const valid = state.terminals.map((item) => item.key);
     const target = restoredPane(saved, valid, state.inventory[state.terminals.find((item) => item.key === saved)?.backend ?? "tui"]);
     if (!target || tried.current === target) return;
@@ -531,6 +611,7 @@ function RestorePane({ terminal }: { terminal: Terminal }): ReactNode {
     if (state.selected !== target) session.select(target);
   }, [state.selected, state.terminals, state.inventory]);
   // The window's own key follows the pane the user actually looks at.
-  useEffect(() => { rememberPane(windowNameOf(), terminal.key); }, [terminal.key]);
+  const selected = state.selected;
+  useEffect(() => { if (selected) session.prefs.rememberPane(windowNameOf(), selected); }, [selected]);
   return null;
 }

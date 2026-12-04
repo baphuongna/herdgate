@@ -13,15 +13,20 @@ export class CloudDevice {
   readonly id: string;
   readonly roomId: string;
   readonly name: string;
+  /** The host's name (the Gate room's) as it was named when pairing; empty for entries saved before it was kept. */
+  readonly roomName: string;
   /** The scope the Gate granted this device; a reconnect at another scope is a different identity. */
   readonly scope: Scope;
   #secret: string | null;
 
-  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name"> & { scope?: Scope }, secret: string) {
+  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name"> & { scope?: Scope; roomName?: string }, secret: string) {
     this.gate = gateEndpoint(gate);
     this.id = device.id;
     this.roomId = device.roomId;
     this.name = device.name.includes(secret) ? "Herdview device" : device.name;
+    // Đợt 5: the host's own name, so a fleet of several hosts is told apart without the roster; never a echo of the secret.
+    const roomName = typeof device.roomName === "string" ? device.roomName.trim().slice(0, 80) : "";
+    this.roomName = roomName && !roomName.includes(secret) ? roomName : "";
     this.scope = device.scope ?? "read";
     this.#secret = secret;
   }
@@ -36,7 +41,7 @@ export class CloudDevice {
     if (!storage || !this.#secret) return false;
     try {
       storage.setItem(deviceKey(this.gate, this.id), JSON.stringify({
-        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, scope: this.scope, secret: this.#secret,
+        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, roomName: this.roomName, scope: this.scope, secret: this.#secret,
       }));
       return true;
     } catch { return false; }
@@ -73,7 +78,7 @@ export class CloudDevice {
               typeof value.name === "string" && nonempty(value.secret) && key === deviceKey(endpoint, value.id)) {
             // An entry written before the scope was stored keeps the grant it was paired at (read).
             const scope: Scope = value.scope === "act" ? "act" : "read";
-            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name, scope }, value.secret));
+            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name, scope, roomName: typeof value.roomName === "string" ? value.roomName : "" }, value.secret));
           }
         } catch { /* malformed entry; never use it */ }
       }

@@ -18,7 +18,7 @@ import { RefreshCw, Route } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
 import { Dialog } from "@tavrix/components/dialog/index";
-import { session, useSession } from "@/lib/client/session.ts";
+import { useHost, useSession } from "@/lib/client/hosts.ts";
 import {
   MENTION_NOTE,
   MENTION_NOTE_EN,
@@ -89,6 +89,7 @@ export function useTemplates(): {
   reading: boolean;
   read(): Promise<void>;
 } {
+  const session = useHost();
   const [rows, setRows] = useState<CommandTemplate[]>([]);
   const [at, setAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -213,6 +214,7 @@ export interface MentionProps {
  * would be one request per letter typed.
  */
 export function MentionPanel({ target, draft, caret }: MentionProps) {
+  const session = useHost();
   const { status, hello } = useSession();
   const { t } = useT();
   const [token, setToken] = useState<MentionToken | null>(null);

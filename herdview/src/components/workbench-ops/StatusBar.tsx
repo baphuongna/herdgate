@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { PanelBottomClose, PanelBottomOpen } from "lucide-react";
 import { displayTitle } from "@/lib/model";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
-import { useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { backendOnline } from "@/components/workbench/availability";
 import { branchesOn } from "@/components/workbench/s5Prefs";
@@ -59,6 +59,7 @@ export function StatusBar({
   worktrees?: readonly WorktreeRef[];
   waiting?: number;
 }): React.ReactNode {
+  const session = useHost();
   const { status, hello, terminals, workspaces, selected, metaByKey, inventory, syncStatus, lastEvent, detail, snapshotAt } = useSession();
   const { t } = useT();
   const { shown, toggle } = useStatusBar();
@@ -71,11 +72,11 @@ export function StatusBar({
   }, []);
   // D13/D14: the branch on the status line comes from `worktree.list` only — never from a path
   // guess — through the same cache and the same opt-in the Explorer uses.
-  const listed = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
+  const listed = useSyncExternalStore((listener) => subscribeWorktrees(session, listener), () => worktreesSnapshot(session));
   const online = backendOnline({ status, hello }, "tui");
   useEffect(() => {
-    if (!online || !branchesOn()) { forgetWorktrees(); return; }
-    worktreesFor(snapshotAt);
+    if (!online || !branchesOn()) { forgetWorktrees(session); return; }
+    worktreesFor(session, snapshotAt);
   }, [online, snapshotAt, listed]);
   const trees: readonly WorktreeRef[] = worktrees.length > 0 ? worktrees : listed;
   const terminal = selected ? terminals.find((item) => item.key === selected) ?? null : null;

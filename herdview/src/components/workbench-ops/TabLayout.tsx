@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { displayTitle, type TabLayoutView, type Terminal, type TerminalMeta } from "@/lib/model";
 import type { Hello } from "@/lib/protocol";
 import { TuiTerminalView } from "@/components/terminal/TuiTerminalView";
@@ -38,6 +38,7 @@ export function TabLayout({
   metaByKey: Record<string, TerminalMeta>;
   onDrop(message: string): void;
 }) {
+  const session = useHost();
   const { terminals } = useSession();
   const native = hello?.scope === "act" && hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal);
   // The band each pane publishes its toolbar to, and the panes' own box (the dividers measure

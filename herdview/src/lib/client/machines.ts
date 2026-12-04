@@ -1,8 +1,9 @@
 /*
  * The Machines view's model (E01/E02/E03/E09/D07/E13): pure functions, no socket and no React, so
- * the tests run them directly. One host is active at a time — Herdview never merges a fleet — so a
- * row is either the active host (its inventory is the session's own) or a saved host whose last
- * reported state this browser remembers (`s6.cachedHosts`) with the time it was read.
+ * the tests run them directly. Since Đợt 5 every connected host is in the fleet at once, each with its
+ * own session; a row is a connected host (its inventory is its own session's), a saved host that is
+ * not connected (whose last reported state this browser remembers, `s6.cachedHosts`), or a host only
+ * the Gate reports.
  *
  * Đợt 4c: when a Gate roster was read (`gateRoster.ts`), a row is a host registered on herdgate — named
  * by the host, online/offline as the Gate saw it — and a host this browser has no device for is its own
@@ -36,6 +37,8 @@ export interface ActiveHost {
   gate: string | null;
   roomId: string | null;
   scope: "read" | "act" | null;
+  /** Đợt 5: the host's own name (the Gate room's) as this browser saved it; the roster's name wins when read. */
+  hostName?: string;
 }
 
 /** A saved host's last reported state, as `s6.cachedHosts` stores it. */
@@ -271,20 +274,31 @@ export function isCacheEntry(value: unknown): value is HostCacheEntry {
     typeof row.at === "number" && Number.isFinite(row.at) && Array.isArray(row.panes) && Array.isArray(row.machines);
 }
 
-/**
- * The roster rows: the active host first, then every other saved host with its cache (or without,
- * when this browser has never connected to it). A saved host that *is* the active one is not drawn
- * twice: its row is the active one, at the top of the list.
- */
-export function hostRows(input: {
+/** One connected host as the roster draws it: what it is, and what its session says right now. */
+export interface LiveHost {
   active: ActiveHost;
-  state: Pick<SessionState, "status" | "hello" | "inventory" | "terminals" | "workspaces" | "machines" | "metaByKey">;
+  state: HostState;
+}
+export type HostState = Pick<SessionState, "status" | "hello" | "inventory" | "terminals" | "workspaces" | "machines" | "metaByKey" | "url">;
+
+/** The `ActiveHost` of one fleet host's own session, named by the device it is paired as. */
+export function liveHost(active: ActiveHost, state: HostState): LiveHost {
+  return { active, state };
+}
+
+/**
+ * The roster rows (Đợt 5: one row per *connected* host, then every saved host with its cache or
+ * without one, then the hosts only the Gate reports). A saved host that is connected is not drawn
+ * twice: its connected row is its row. A connection that was closed on purpose (`idle`) is not drawn.
+ */
+export function fleetRows(input: {
+  fleet: readonly LiveHost[];
   saved: SavedHost[];
   cached: HostCacheEntry[];
   /** The Gate rosters read for this browser's saved Gates; a failed probe adds nothing. */
   gate?: readonly GateProbe[];
 }): HostRow[] {
-  const { active, state, saved, cached } = input;
+  const { saved, cached } = input;
   const roster = new Map<string, GateHostEntry>();
   for (const probe of input.gate ?? []) if (probe.ok) for (const host of probe.hosts) roster.set(roomKey(host.gate, host.roomId), host);
   const placed = new Set<string>();
@@ -294,21 +308,23 @@ export function hostRows(input: {
     if (host) placed.add(roomKey(gate, roomId));
     return host;
   };
-  const activeKey = activeHostKey(active);
-  const health = activeHealth(state);
   const rows: HostRow[] = [];
-  // The active row is drawn whenever a connection is still the session's subject: connecting, online,
-  // reconnecting or just lost. `idle` means nothing was ever opened, or it was closed on purpose.
-  const drawActive = active.kind !== "none" && state.status !== "idle";
-  if (drawActive) {
+  const connected = new Set<string>();
+  for (const { active, state } of input.fleet) {
+    // A connected row is drawn whenever a connection is still this host's subject: connecting, online,
+    // reconnecting or just lost. `idle` means nothing was ever opened, or it was closed on purpose.
+    if (active.kind === "none" || state.status === "idle") continue;
+    const key = activeHostKey(active);
+    if (key) connected.add(key);
     const named = active.kind === "cloud" ? hostOfRoom(active.gate, active.roomId) : undefined;
     rows.push({
       kind: "active",
-      key: activeKey ?? `active:${active.where}`,
-      // A paired connection is named by its device; a temporary one has no name the browser chose.
-      label: named?.name ?? (active.kind === "cloud" ? (active.identity && active.device ? active.device : `Cloud host · ${active.where}`) : `Local host · ${active.where}`),
+      key: key ?? `active:${active.where}`,
+      // A paired connection is named by its host: the roster's name, else the name saved with the
+      // device, else the device; a temporary one has no name the browser chose.
+      label: named?.name ?? active.hostName ?? (active.kind === "cloud" ? (active.identity && active.device ? active.device : `Cloud host · ${active.where}`) : `Local host · ${active.where}`),
       detail: active.kind === "cloud" ? `${active.where} · ${active.scope ?? "scope unknown"}` : "local bridge",
-      health,
+      health: activeHealth(state),
       active,
       panes: state.terminals,
       workspaces: state.workspaces,
@@ -319,14 +335,13 @@ export function hostRows(input: {
   const cacheByKey = new Map(cached.map((entry) => [entry.key, entry]));
   for (const host of saved) {
     const key = hostKey(host);
-    // A saved host is not drawn twice: while it *is* the drawn active row, that row is its row. Once
-    // the connection is closed, the same host appears here from its saved record and its cache.
-    if (drawActive && key === activeKey) continue;
+    // A saved host that is connected is drawn once, as its connected row above.
+    if (connected.has(key)) continue;
     const listed = hostOfRoom(host.gate, host.roomId);
     rows.push({
       kind: "saved",
       key,
-      label: listed?.name ?? (host.deviceName || host.roomId),
+      label: listed?.name ?? (host.roomName || host.deviceName || host.roomId),
       detail: `${host.gateHost} · ${host.scope}${host.roomId ? ` · ${host.roomId}` : ""}`,
       // Without a Gate roster a saved host is "unknown" until this browser opens it: a cache is not a
       // live check. With one, the Gate's own presence says whether the host is connected.
@@ -342,6 +357,23 @@ export function hostRows(input: {
     rows.push({ kind: "gate", key: gateRowKey(host), label: host.name, detail: host.gateHost, health: gateHealth(host), active: null, cache: null, host });
   }
   return rows;
+}
+
+/** A fleet host's `ActiveHost`: its own session's line, named by the device it is paired as (nothing for the bridge). */
+export function hostActive(host: { kind: "local" | "cloud"; name?: string; identity: { deviceId: string; deviceName: string; roomId: string } | null; state: HostState }): ActiveHost {
+  const active = activeHost(host.state, host.identity ? { id: host.identity.deviceId, name: host.identity.deviceName, roomId: host.identity.roomId } : undefined);
+  return host.kind === "cloud" && host.name ? { ...active, hostName: host.name } : active;
+}
+
+/** The roster rows of one host's session (the fleet with a single host in it). */
+export function hostRows(input: {
+  active: ActiveHost;
+  state: HostState;
+  saved: SavedHost[];
+  cached: HostCacheEntry[];
+  gate?: readonly GateProbe[];
+}): HostRow[] {
+  return fleetRows({ fleet: [liveHost(input.active, input.state)], saved: input.saved, cached: input.cached, ...(input.gate ? { gate: input.gate } : {}) });
 }
 
 /** What a saved host's row says about its last reported inventory (E02: never "Online" from cache). */

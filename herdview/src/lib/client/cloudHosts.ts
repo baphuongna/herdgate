@@ -19,6 +19,8 @@ export interface SavedHost {
   gateHost: string;
   deviceId: string;
   deviceName: string;
+  /** The host's (room's) name as it was when pairing; empty for an entry saved before it was kept. */
+  roomName?: string;
   roomId: string;
   scope: Scope;
 }
@@ -56,7 +58,7 @@ export function savedGates(storage: CredentialStorage | null = browserCredential
   for (const gate of gates) {
     const hosts: SavedHost[] = [];
     for (const device of CloudDevice.saved(gate, storage)) {
-      hosts.push({ gate: device.gate, gateHost: gateHostOf(device.gate), deviceId: device.id, deviceName: device.name, roomId: device.roomId, scope: device.scope });
+      hosts.push({ gate: device.gate, gateHost: gateHostOf(device.gate), deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope });
       // Only metadata leaves this loop; the secret is never copied out of the device.
       device.discard();
     }

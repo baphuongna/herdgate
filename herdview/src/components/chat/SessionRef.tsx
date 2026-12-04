@@ -21,7 +21,7 @@ import { Button } from "@tavrix/components/button/index";
 import { Dialog } from "@tavrix/components/dialog/index";
 import { useEffect, useState } from "react";
 import { agentSessionOf, NO_TRANSCRIPT, NO_TRANSCRIPT_EN, type AgentSessionRef } from "@/lib/client/s7-agents.ts";
-import { session, useSession } from "@/lib/client/session.ts";
+import { useHost, useSession } from "@/lib/client/hosts.ts";
 import type { Terminal, TerminalMeta } from "@/lib/model.ts";
 import { errorText } from "@/components/terminal/shared";
 import "@/styles/s7b.css";
@@ -51,6 +51,7 @@ export interface SessionRefState {
 }
 
 export function SessionRef({ terminal, meta, onOpenTerminal }: SessionRefProps) {
+  const session = useHost();
   const { hello, status } = useSession();
   const [state, setState] = useState<SessionRefState>({ ref: null, error: null, reading: false, source: terminal.backend === "hc" ? "hc" : "tui" });
   const tuiOnline = hello?.backends.some((backend) => backend.backend === "tui" && backend.online) ?? false;

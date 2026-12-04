@@ -6,7 +6,7 @@
  * bấm Stage → run("git.stage", {files}) → toast lời git → bump() → mọi query của repo đọc lại.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { session } from "@/lib/client/session";
+import { useHost, type HostSession } from "@/lib/client/hosts";
 import { worktreesFrom } from "@/components/workbench/s5";
 import { isGitUnavailable, type RepoRef } from "@/lib/client/git";
 import type { GitMethod } from "@/lib/protocol/git";
@@ -29,6 +29,7 @@ export type GitLoad<T> =
 
 /** Worktree Herdr biết; đọc lại khi `version` đổi (sau khi tạo/xoá worktree). */
 export function useGitRepos(online: boolean, version: number): GitLoad<RepoRef[]> {
+  const session = useHost();
   const [load, setLoad] = useState<GitLoad<RepoRef[]>>({ phase: "loading" });
   useEffect(() => {
     if (!online) return;
@@ -49,7 +50,7 @@ export function useGitRepos(online: boolean, version: number): GitLoad<RepoRef[]
 }
 
 /** Một lời gọi `git.*` thô (thiết bị tự đọc lại kết quả bằng `readGit*`). */
-export async function gitCall(method: GitMethod, path: string, params: Record<string, unknown> = {}): Promise<unknown> {
+export async function gitCall(session: HostSession, method: GitMethod, path: string, params: Record<string, unknown> = {}): Promise<unknown> {
   return session.rpc("tui", method, { ...params, path });
 }
 
@@ -59,6 +60,7 @@ export async function gitCall(method: GitMethod, path: string, params: Record<st
  * tham số (chọn file khác) thì hiện trạng thái tải — không bao giờ vẽ diff của file A dưới tên file B.
  */
 export function useGitQuery<T>(path: string | null, method: GitMethod, params: Record<string, unknown>, read: (raw: unknown) => T, version: number): GitLoad<T> {
+  const session = useHost();
   // Khoá truy vấn = chính tham số (JSON): đổi file/trang → khoá khác → effect chạy lại.
   const query = JSON.stringify(params);
   const shown = JSON.stringify([path, method, query]);
@@ -70,7 +72,7 @@ export function useGitQuery<T>(path: string | null, method: GitMethod, params: R
     let alive = true;
     void (async () => {
       try {
-        const raw = await gitCall(method, path, JSON.parse(query) as Record<string, unknown>);
+        const raw = await gitCall(session, method, path, JSON.parse(query) as Record<string, unknown>);
         if (alive) setState({ query: shown, load: { phase: "ready", data: reader.current(raw) } });
       } catch (error) {
         if (!alive) return;

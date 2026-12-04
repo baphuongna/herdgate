@@ -212,6 +212,10 @@ try {
         await page.until(() => !document.querySelector('[aria-label="Resize split terminals"]'), "side-by-side view closes");
       }
       await seedSavedHost(page);
+      // The fleet learns a saved device from this tab's pairing and Forget paths, or from another
+      // tab's storage event; a raw localStorage write is the latter, so say it the way a browser would.
+      await page.eval(() => { for (const key of Object.keys(localStorage)) window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage })); });
+      await page.until(() => [...document.querySelectorAll('[data-testid="x4-explorer"] .hv-x4-node')].some((node) => node.innerText.includes("Backup")), "the saved host joined the fleet");
       await open(page, compact);
       assert.deepEqual(await groupsIn(page), numbers.groups, "the saved inventory doesn't change the opening preview");
       await typeQuery(page, "local");
@@ -229,7 +233,9 @@ try {
         for (const key of Object.keys(localStorage)) if (key.includes("fake-device") || key === "herdview.pref.s6.cachedHosts") localStorage.removeItem(key);
       });
       assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.split").length, 0, "side by side is local, not a Herdr split");
-      assert.deepEqual(page.err(), []);
+      // Đợt 5: the seeded device's Gate (ws://127.0.0.1:1) is unreachable by design; the fleet opens
+      // every saved host by itself, so Firefox reports that refused socket. Nothing else may be logged.
+      assert.deepEqual(page.err().filter((text) => !/ws:\/\/127\.0\.0\.1:1\/v1\/device\/ws/.test(text)), []);
     }
     await page.close();
   }

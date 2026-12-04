@@ -42,7 +42,8 @@ async function assertSubtitle(p, copy) {
     return { copy: el.textContent.trim(), lines: range.getClientRects().length, lang: document.documentElement.lang };
   }, machines);
   assert.equal(subtitle?.lines, 1, "the subtitle is one line");
-  assert.equal(subtitle?.copy, copy ?? (subtitle?.lang === "vi" ? "Mỗi lần một máy đang kết nối" : "One machine connected at a time"));
+  // Đợt 5: every host is connected at once — the local bridge and the paired ones.
+  assert.equal(subtitle?.copy, copy ?? (subtitle?.lang === "vi" ? "Máy này và các máy đã pair, kết nối cùng lúc" : "This machine and the paired hosts, connected together"));
 }
 // UX7 (§2.7): the roster is a three-column table, so a host is a `<tr data-kind>` with its name in
 // the first cell. Nothing else about the flow changed: same rows, same trust words, same controls.
@@ -83,7 +84,8 @@ const openMachines = async (p) => {
   await modalClosed(p);
 };
 
-const savedName = "Herdview browser";
+// Đợt 5: a host is called by its own name — the Gate room's, kept when pairing — saved or connected alike.
+const savedName = "Synthetic TUI";
 // Firefox 152, paired fixture: the row is herdr/online, titled by the Gate's host
 // (Synthetic TUI), not the browser's saved device name; the Cloud Gate path mark remains.
 const waitForCloud = (p) => p.until((sel) => {
@@ -94,7 +96,7 @@ const waitForCloud = (p) => p.until((sel) => {
 const connectSavedViaPalette = async (p) => {
   await openPalette(p);
   assert.deepEqual(await p.eval((sel) => [...document.querySelectorAll(sel)].map((row) => row.innerText), hostOptions), [], "no host rows in the opening preview");
-  const steps = ["h", "e", "r", enter];
+  const steps = ["s", "y", "n", enter];
   for (const key of steps.slice(0, -1)) await p.key(key);
   const match = await p.eval((sel) => [...document.querySelectorAll(sel)].map((row) => ({
     label: row.innerText, selected: row.getAttribute("aria-selected"),
@@ -245,7 +247,7 @@ try {
       [["done", null], ["done", null], ["active", "step"]], "the done step is current");
     assert.equal(done.now, "100", "the bar is full");
     assert.equal(await p.eval(() => document.querySelector('dialog[open] [data-testid="s6-pair-device"]')?.textContent ?? ""),
-      `Paired as ${savedName}.`, "the done step names the device");
+      "Paired as Herdview browser.", "the done step names the device (the browser's device, not the host)");
     await p.textClick("Open Machines", "dialog[open] button");
     await modalClosed(p);
   }

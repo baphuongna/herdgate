@@ -13,7 +13,7 @@ import "@tavrix/components/icon-button/index.css";
 import { TextField } from "@tavrix/components/text-field/index";
 import "@tavrix/components/text-field/index.css";
 import { displayTitle, type Terminal } from "@/lib/model";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { ConfirmDialog } from "@/components/kit";
@@ -35,6 +35,7 @@ import "@/styles/s5.css";
 const GLYPH = { warning: "◉", info: "●", idle: "○", muted: "–" };
 
 export function TabStrip(): React.ReactNode {
+  const session = useHost();
   const state = useSession();
   const { terminals, tabs, workspaces, selected, layouts, metaByKey } = state;
   const { t } = useT();

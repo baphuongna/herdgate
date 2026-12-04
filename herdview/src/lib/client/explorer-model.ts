@@ -86,6 +86,11 @@ export interface MachineNode {
   saved: SavedHost | null;
   /** Tên hc gọi máy này (`machine.connect{machine}`); chỉ có ở fleet. */
   fleetName: string | null;
+  /**
+   * Đợt 5: the fleet host this node belongs to (`Hosts.id`: "local" or a paired device), for a Herdr
+   * host and its herdr-core machines; `null` for a saved host that is not connected.
+   */
+  hostId: string | null;
 }
 
 export interface ExplorerInput {
@@ -100,6 +105,8 @@ export interface ExplorerInput {
   active: ActiveHost;
   saved: readonly SavedHost[];
   cached: readonly HostCacheEntry[];
+  /** Đợt 5: which fleet host this inventory is. Omitted or "local" keeps the unscoped node ids. */
+  hostId?: string;
 }
 
 const HC_CONNECTED = new Set(["connected"]);
@@ -110,8 +117,15 @@ export function hostNodeId(rowKey: string): string {
   return `host:${encodeURIComponent(rowKey)}`;
 }
 
-export function fleetNodeId(machineId: string): string {
-  return `fleet:${encodeURIComponent(machineId)}`;
+export function fleetNodeId(machineId: string, hostId?: string | null): string {
+  // The local host keeps the unscoped ids this device already hides and orders; a paired host's
+  // machines are scoped by it, so "local" on two machines never shares a row.
+  return `fleet:${hostId && hostId !== "local" ? `${encodeURIComponent(hostId)}:` : ""}${encodeURIComponent(machineId)}`;
+}
+
+/** Whether a Herdr host node belongs to the fleet host `hostId` (a saved host's node belongs to none). */
+export function nodeHostId(node: Pick<MachineNode, "hostId">): string | null {
+  return node.hostId;
 }
 
 /** Key của host đang hoạt động, cùng quy ước với `hostRows` (machines.ts). */
@@ -194,7 +208,9 @@ function herdrNode(input: ExplorerInput): MachineNode | null {
   return {
     id: hostNodeId(key),
     kind: "herdr",
-    name: active.kind === "cloud" && active.identity && active.device ? active.device : "",
+    // Đợt 5: a host is called by its own name (the Gate room's); the device this browser is paired
+    // as stands in only for a temporary connection.
+    name: active.hostName ?? (active.kind === "cloud" && active.identity && active.device ? active.device : ""),
     transport: active.kind,
     address: active.where,
     state,
@@ -207,6 +223,7 @@ function herdrNode(input: ExplorerInput): MachineNode | null {
     versions: (input.hello?.backends ?? []).map((backend) => ({ backend: backend.backend, online: backend.online, detail: backend.detail ?? null })),
     saved: savedMatch,
     fleetName: null,
+    hostId: input.hostId ?? "local",
   };
 }
 
@@ -231,7 +248,7 @@ function fleetNodes(input: ExplorerInput): MachineNode[] {
     const summary = summaryOf([], terminals);
     const state = fleetState(summaryRow?.state, sessionOnline);
     nodes.push({
-      id: fleetNodeId(id),
+      id: fleetNodeId(id, input.hostId),
       kind: "fleet",
       name: summaryRow?.name ?? own[0]?.machine ?? id,
       transport: null,
@@ -246,14 +263,20 @@ function fleetNodes(input: ExplorerInput): MachineNode[] {
       versions: summaryRow?.version ? [{ backend: "hc", online: state === "online", detail: summaryRow.version }] : [],
       saved: null,
       fleetName: summaryRow?.name ?? own[0]?.machine ?? null,
+      hostId: input.hostId ?? "local",
     });
   }
   return nodes;
 }
 
 /** Spaces last-known từ cache: chỉ tên + số pane, không tab (cache không lưu cấu trúc tab). */
+/** A cache written before workspaces were kept (or by hand) has none: an empty tree, never a crash. */
+function cachedWorkspaces(entry: HostCacheEntry): HostCacheEntry["workspaces"] {
+  return Array.isArray(entry.workspaces) ? entry.workspaces : [];
+}
+
 function cachedSpaces(entry: HostCacheEntry): SpaceNode[] {
-  return entry.workspaces.map((workspace) => {
+  return cachedWorkspaces(entry).map((workspace) => {
     const panes: PaneLeaf[] = entry.panes
       .filter((pane) => pane.backend === "tui" && (pane.workspace === workspace.label || pane.workspace === workspace.id))
       .map((pane) => cachedLeaf(pane));
@@ -273,12 +296,12 @@ function savedNodes(input: ExplorerInput, skipKey: string | null): MachineNode[]
       ? cache.panes.filter((pane) => pane.backend === "hc").map((pane) => cachedLeaf(pane))
       : [];
     const summary = cache
-      ? { spaces: cache.workspaces.length, panes: cache.panes.length, waiting: cache.panes.filter((pane) => pane.status === "blocked").length }
+      ? { spaces: cachedWorkspaces(cache).length, panes: cache.panes.length, waiting: cache.panes.filter((pane) => pane.status === "blocked").length }
       : { spaces: 0, panes: 0, waiting: 0 };
     nodes.push({
       id: hostNodeId(key),
       kind: "saved",
-      name: host.deviceName || host.roomId,
+      name: host.roomName || host.deviceName || host.roomId,
       transport: "cloud",
       address: host.gateHost,
       state: "saved",
@@ -292,6 +315,7 @@ function savedNodes(input: ExplorerInput, skipKey: string | null): MachineNode[]
       versions: (cache?.backendStates ?? []).map((backend) => ({ backend: backend.backend, online: false, detail: backend.detail ?? null })),
       saved: host,
       fleetName: null,
+      hostId: null,
     });
   }
   return nodes;

@@ -24,11 +24,13 @@ import { TerminalPane } from "@/components/TerminalPane";
 import { TipsPanel } from "@/components/TipsPanel";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { MachineExplorer } from "@/components/explorer/MachineExplorer";
+import { useFleetStates } from "@/components/explorer/useMachineSources";
 import { StatusBar } from "@/components/workbench-ops/StatusBar";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
-import { session, useSession } from "@/lib/client/session";
+import { HostProvider, hosts, useHost, useHosts, useHostState, useSession, type HostId, hostLabelOf } from "@/lib/client/hosts";
+import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
 import { HostMenu, Notices, toast, Toaster, type HostMenuItem } from "@/components/kit";
 import { formatRoute, parseRoute, sameRoute } from "@/lib/client/route";
 import { AwaySummary } from "@/components/feedback/AwaySummary";
@@ -40,7 +42,7 @@ import "@/styles/kit.css";
 import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { buildRoster } from "@/lib/client/roster";
-import { getPref, setPref } from "@/lib/client/prefs";
+import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { useT } from "./lib/i18n.ts";
 import { COMPACT_QUERY } from "@/lib/client/breakpoints";
@@ -72,21 +74,21 @@ function isTextEntry(element: Element | null): boolean {
 }
 
 export function App() {
+  // Đợt 5: one session per host; `session` follows the host on screen, `fleet` is every host.
+  const session = useHost();
+  const fleet = useHosts();
   const state = useSession();
+  const fleetStates = useFleetStates();
+  const { t } = useT();
   // §13.3: the hash is the route — Back, refresh and a shared link land on the same view.
   const [view, setView] = useState<AppView>(() => {
     const route = parseRoute(location.hash);
     return route?.view ?? "workspaces";
   });
   const [machineId, setMachineId] = useState<string | undefined>(() => parseRoute(location.hash)?.machineId);
-  const [, updateDrafts] = useState(0);
-  // Separate maps on host change: a late reply from the previous host cannot clear this host's draft.
-  const [draftHost, setDraftHost] = useState(state.url);
-  const [drafts, setDrafts] = useState(() => ({ values: new Map<string, string>(), pending: new Map<string, "draft" | "keys">(), changed: () => updateDrafts((n) => n + 1) }));
-  if (draftHost !== state.url) {
-    setDraftHost(state.url);
-    setDrafts({ values: new Map(), pending: new Map(), changed: drafts.changed });
-  }
+  // Đợt 5: each host keeps its own drafts; the dock and the frame on screen read the active host's.
+  const drafts = fleet.active.drafts;
+  const activeName = hostLabelOf(fleet.active, t("explorer4.localHost"));
   const logout = useRef<HTMLFormElement>(null);
   const switchView = (next: AppView) => {
     // A view tab opens the view's top: Machines is the list, not the last machine page.
@@ -119,9 +121,20 @@ export function App() {
   const focusView = useRef(false);
 
   useEffect(() => {
-    if (!new URLSearchParams(location.search).has("offline") && session.state.status === "idle") {
-      session.connect(defaultUrl(), null);
-    }
+    // Đợt 5: the local bridge and every saved host, all connected at once; the saved list is kept in
+    // step with this tab's writes and other tabs' storage events (a pairing, a Forget).
+    bootFleet({ offline: new URLSearchParams(location.search).has("offline") });
+    const sync = (): void => syncFleet();
+    const unsubscribe = subscribePrefs(sync);
+    window.addEventListener("storage", sync);
+    sync();
+    return () => {
+      unsubscribe();
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  useEffect(() => {
     const media = window.matchMedia(PHONE);
     const onChange = () => {
       setCompact(media.matches);
@@ -300,14 +313,28 @@ export function App() {
   }, [palette, toggleExplorer]);
 
   const { hello, status, terminals, selected, metaByKey } = state;
-  const { t } = useT();
   const primary = terminals.find((t) => t.key === selected) ?? terminals[0];
   const backendName = primary?.backend === "hc" ? "herdr-core" : "Herdr TUI";
   const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : t("nav.choosePane");
   const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? backendName);
   const { machines, inventory } = state;
-  const roster = useMemo(() => buildRoster({ terminals, machines, inventory }), [terminals, machines, inventory]);
-  const needsYou = roster.waitingKeys.size;
+  // Đợt 5: the Agents view draws one host — the one on screen until the user picks another in its
+  // toolbar; "Needs you" counts the whole fleet.
+  const [agentsPick, setAgentsPick] = useState<HostId | null>(null);
+  const agentsHost = useMemo(() => fleet.hosts.find((item) => item.id === agentsPick) ?? fleet.active, [fleet, agentsPick]);
+  const agentsState = useHostState(agentsHost);
+  const roster = useMemo(() => buildRoster(agentsState), [agentsState]);
+  const agentsHosts = useMemo(() => fleetStates.length > 1 ? {
+    value: agentsHost.id,
+    onChange: setAgentsPick,
+    options: fleetStates.map(({ host, state }) => ({
+      value: host.id,
+      label: hostLabelOf(host, t("explorer4.localHost")),
+      icon: <span className="hv-host-menu__dot" data-tone={state.status === "online" ? "online" : state.status === "idle" ? "offline" : "connecting"} aria-hidden="true" />,
+      count: buildRoster(state).waitingKeys.size || undefined,
+    })),
+  } : undefined, [fleetStates, agentsHost, t]);
+  const needsYou = useMemo(() => fleetStates.reduce((sum, item) => sum + buildRoster(item.state).waitingKeys.size, 0), [fleetStates]);
 
   // S3c: the away summary — edges collected while the tab was hidden (use-away-summary.ts owns
   // the wiring; the lines come from away-summary.ts). Shown only when returning after > 5 min.
@@ -389,8 +416,23 @@ export function App() {
     ] : []),
   ];
 
-  // The header's connection card (§13.3): the account-ish actions, one tap from anywhere.
+  // The header's connection card (§13.3): the account-ish actions, one tap from anywhere. Đợt 5: the
+  // connected hosts lead it — one tap moves the Workbench to another host without any reconnect.
+  const otherHosts = fleetStates.filter((item) => item.host !== fleet.active);
   const hostItems: HostMenuItem[] = [
+    ...(fleetStates.length > 1 ? [
+      { id: "host:current", label: activeName, icon: <span className="hv-host-menu__dot" data-tone="online" aria-hidden="true" />, badge: t("shell4.host.onScreen"), onSelect: () => switchView("workspaces") },
+      ...otherHosts.map((item): HostMenuItem => {
+        const waiting = buildRoster(item.state).waitingKeys.size;
+        const name = hostLabelOf(item.host, t("explorer4.localHost"));
+        return {
+          id: `host:${item.host.id}`, label: name,
+          icon: <span className="hv-host-menu__dot" data-tone={item.state.status === "online" ? "online" : item.state.status === "idle" ? "offline" : "connecting"} aria-hidden="true" />,
+          ...(waiting > 0 ? { badge: t("nav.needsYou", { n: waiting }) } : {}),
+          onSelect: () => { item.host.show(item.state.selected); switchView("workspaces"); },
+        };
+      }),
+    ] : []),
     { id: "connection", label: t("shell4.host.connection"), icon: <Plug size={15} />, onSelect: () => dialogs.open({ kind: "connection" }) },
     { id: "machines", label: t("machinesTitle"), icon: <Server size={15} />, onSelect: () => switchView("machines") },
     { id: "settings", label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => openSettings() },
@@ -406,14 +448,24 @@ export function App() {
   };
   const addMachine = () => dialogs.open({ kind: "connection" });
 
-  const openPane = (key: string) => {
-    if (!session.terminal(key)) return;
-    session.select(key);
+  const landOnPane = (): void => {
     if (view !== "workspaces" && !palette) focusView.current = true;
     setView("workspaces");
   };
+  const openPane = (key: string) => {
+    if (!session.terminal(key)) return;
+    session.show(key);
+    landOnPane();
+  };
+  // Đợt 5: a pane of any host in the fleet — that host comes on screen with it.
+  const openPaneAt = (host: HostId, key: string) => {
+    const target = hosts.get(host);
+    if (!target?.terminal(key)) return;
+    target.show(key);
+    landOnPane();
+  };
   // App-wide OS notifications and chime (Settings → Notifications); the Agents view chimes itself.
-  useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane });
+  useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane, onOpenPaneAt: openPaneAt });
 
   return (
     <DialogHostProvider host={dialogs} onSwitchView={switchView} onCreated={() => setView("workspaces")}>
@@ -503,8 +555,10 @@ export function App() {
           <HostMenu
             testId="hv-host-menu"
             compact={compact}
-            name={hostLabel(state.url)}
-            detail={t(status === "online" ? "shell4.host.online" : status === "offline" || status === "idle" ? "shell4.host.offline" : "shell4.host.connecting", { url: hostLabel(state.url) })}
+            name={activeName}
+            detail={fleetStates.length > 1
+              ? t("shell4.host.fleet", { n: fleetStates.length, online: fleetStates.filter((item) => item.state.status === "online").length })
+              : t(status === "online" ? "shell4.host.online" : status === "offline" || status === "idle" ? "shell4.host.offline" : "shell4.host.connecting", { url: hostLabel(state.url) })}
             tone={status === "online" ? "online" : status === "offline" || status === "idle" ? "offline" : "connecting"}
             label={t("shell4.host.menu")}
             items={hostItems}
@@ -532,22 +586,22 @@ export function App() {
           {view === "workspaces" ? (
             <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1" data-explorer-hidden={compact || !sidebarOpen || undefined}>
               <ResizablePanel id="hv-explorer" defaultSize={explorerSize()} minSize={19} maxSize={42} className="flex min-h-0 flex-col">
-                <MachineExplorer compact={compact} visible={!compact && sidebarOpen} waitingKeys={roster.waitingKeys} onOpenMachine={openMachine} onAddMachine={addMachine} />
+                <MachineExplorer compact={compact} visible={!compact && sidebarOpen} onOpenMachine={openMachine} onAddMachine={addMachine} />
               </ResizablePanel>
               <ResizableHandle withHandle className="hv-explorer-handle" aria-label="Resize explorer sidebar" />
               {/* Keep this panel and its primary terminal in place when the Explorer or viewport changes. */}
               <ResizablePanel id="hv-terminal" defaultSize={76} minSize={40} className="flex min-h-0 min-w-0 flex-col">
-                <TerminalPane compact={compact} onOpenNew={canCreate ? openNew : undefined} drafts={drafts} />
+                <TerminalPane compact={compact} onOpenNew={canCreate ? openNew : undefined} />
                 {primary && <ChatDock terminal={primary} meta={metaByKey[primary.key]} drafts={drafts} />}
               </ResizablePanel>
             </ResizablePanelGroup>
-          ) : view === "agents" ? <AgentsView roster={roster} onSwitchView={switchView} onOpenTerminal={(key) => {
-            const live = session.state;
-            if (live.hello === hello && live.status === "online" && buildRoster(live).openableKeys.has(key)) openPane(key);
-            else session.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
-              text: live.hello !== hello || live.status !== "online" ? t("agents4.open.connectionChanged")
+          ) : view === "agents" ? <HostProvider host={agentsHost}><AgentsView roster={roster} hosts={agentsHosts} onSwitchView={switchView} onOpenTerminal={(key) => {
+            const live = agentsHost.state;
+            if (live.hello === agentsState.hello && live.status === "online" && buildRoster(live).openableKeys.has(key)) openPaneAt(agentsHost.id, key);
+            else agentsHost.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
+              text: live.hello !== agentsState.hello || live.status !== "online" ? t("agents4.open.connectionChanged")
                 : t("agents4.open.noLongerWaiting") });
-          }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} waitingKeys={roster.waitingKeys} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
+          }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (
@@ -558,11 +612,11 @@ export function App() {
           />
         )}
       </main>
-      <footer className="hv-s5-footer"><StatusBar waiting={roster.waitingKeys.size} /></footer>
+      <footer className="hv-s5-footer"><StatusBar waiting={needsYou} /></footer>
 
       <Dialog open={explorerOpen} onOpenChange={setExplorerOpen} title="Workspace Explorer" size="sm" className="hv-workbench-dialog">
         <div className="h-[min(78dvh,34rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
-          <MachineExplorer compact waitingKeys={roster.waitingKeys} onPicked={() => setExplorerOpen(false)} onOpenMachine={(id) => { setExplorerOpen(false); openMachine(id); }} onAddMachine={() => { setExplorerOpen(false); addMachine(); }} />
+          <MachineExplorer compact onPicked={() => setExplorerOpen(false)} onOpenMachine={(id) => { setExplorerOpen(false); openMachine(id); }} onAddMachine={() => { setExplorerOpen(false); addMachine(); }} />
         </div>
       </Dialog>
       <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen} title={t("notices.title")} size="sm" className="hv-workbench-dialog">
@@ -576,11 +630,12 @@ export function App() {
         )}
       </Dialog>
       <CommandPalette
-        waitingKeys={roster.waitingKeys}
+        waitingKeys={buildRoster(session.state).waitingKeys}
         mode={palette}
         compact={compact}
         onClose={() => setPalette(null)}
         onOpenPane={openPane}
+        onOpenPaneAt={openPaneAt}
         onSwitchView={switchView}
         onOpenNewTerminal={openNew}
         onOpenSettings={openSettings}

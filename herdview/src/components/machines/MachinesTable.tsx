@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, Copy, Ellipsis, Eye, EyeOff, Globe, Info, Laptop, Pencil, Plus, PlugZap, RefreshCw, Server, Trash2,
+  ArrowDown, ArrowUp, ArrowUpRight, Copy, Ellipsis, Eye, EyeOff, Globe, Info, Laptop, Pencil, Plus, PlugZap, RefreshCw, Server, Trash2, Unplug,
 } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
@@ -19,16 +19,16 @@ import "@tavrix/components/button/index.css";
 import { Menu, Row, RowAction, toast, type MenuGroup, type RowState } from "@/components/kit";
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";
-import { useHcMachines } from "@/components/machines/MachineDetail";
+import { useFleetMachines } from "@/components/machines/MachineDetail";
 import { HerdrMachinesSection } from "@/components/machines/HerdrMachinesSection";
 import { PaneSummary } from "@/components/machines/PaneSummary";
 import { ConnectionPathMark, Parts } from "@/components/machines/ConnectionLine";
-import { retryConnection } from "@/components/explorer/useMachineSources";
+import { connectSaved, disconnectHost, retryHost, type LiveSource } from "@/components/explorer/useMachineSources";
 import { machineShortLabel } from "@/components/explorer/labels";
-import { session, useSession } from "@/lib/client/session";
+import { HostProvider, hosts, useHost, useSession, type HostId, type HostSession } from "@/lib/client/hosts";
 import { cacheSummary, moveRow, openablePanes, paneConfirmed, type ActiveHost, type HostHealth, type PaneFilter } from "@/lib/client/machines";
 import { isPinnedRow, nodePaneKeys, rowHealth, tableRowHidden, type MachineTableRow } from "@/lib/client/machines-table";
-import type { MachineNode, PaneLeaf } from "@/lib/client/explorer-model";
+import { nodeHostId, type MachineNode, type PaneLeaf } from "@/lib/client/explorer-model";
 import type { HcMachineView } from "@/lib/client/s6-machines-rpc";
 import { identityFacts, machineStateWord, parseMachine } from "@/lib/client/s6-machines-rpc";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -52,9 +52,13 @@ export interface MachinesTableProps {
   onSetOrder: (order: string[]) => void;
   onToggleHidden: (key: string) => void;
   onOpenPane: (key: string) => void;
+  /** Đợt 5: a pane of the row's host, whichever host is on screen. */
+  onOpenPaneAt?: (host: HostId, key: string) => void;
   onOpenWorkbench: () => void;
   onOpenMachine?: (id: string) => void;
   onOpenSaved: (gate: string, deviceId: string) => void;
+  /** Đợt 5: every connected host, so each row acts on its own host's session. */
+  fleet?: readonly LiveSource[];
   /** Mở luồng ghép đôi; không có ở bản operator. */
   onPair?: () => void;
   onNotice: (text: string | null) => void;
@@ -67,17 +71,31 @@ interface PrimaryAction {
 }
 
 export function MachinesTable(props: MachinesTableProps) {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
-  const { machines: fleet, reload } = useHcMachines();
-  const [request, setRequest] = useState<MachineDialogRequest | null>(null);
+  // Đợt 5: a row acts on its own host — the one on screen for the rows of that host, the matching
+  // session for another host's rows. Without a fleet the table is the single host it always was.
+  const { byHost: fleetRows, reload } = useFleetMachines(props.fleet ?? []);
+  const [dialog, setDialog] = useState<{ request: MachineDialogRequest; host: HostSession } | null>(null);
+  const request = dialog?.request ?? null;
+  const setRequest = (next: MachineDialogRequest | null): void => {
+    if (next === null) return setDialog(null);
+    setDialog({ request: next, host: requestHost ?? session });
+  };
+  let requestHost: HostSession | null = null;
   const [dialing, setDialing] = useState(false);
-  // Một cổng cho mọi thao tác ghi máy herdr-core: backend hc online, scope act, snapshot hiện hành.
+  // Một cổng cho mọi thao tác ghi máy herdr-core: backend hc online, scope act, snapshot hiện hành —
+  // của đúng host của hàng.
+  const hostOf = (node: MachineNode): HostSession => (node.hostId ? hosts.get(node.hostId) ?? session : session);
+  const stateOf = (node: MachineNode) => hostOf(node).state;
+  const writableOn = (host: HostSession): boolean => opAvailable(host.state, "machine.add", host.canAct, "hc") === "ok";
   const writeGate = opAvailable(state, "machine.add", session.canAct, "hc");
   const writable = writeGate === "ok";
   const hcOnline = state.status === "online" && !!state.hello?.backends.some((backend) => backend.backend === "hc" && backend.online);
-  const openable = new Set(openablePanes(state, state.terminals).map((pane) => pane.key));
+  const openableOn = (host: HostSession) => new Set(openablePanes(host.state, host.state.terminals).map((pane) => pane.key));
   const { drawn } = props;
+  const ask = (host: HostSession, next: MachineDialogRequest): void => { requestHost = host; setDialog({ request: next, host }); };
 
   const labelOf = (row: MachineTableRow): string => {
     if (row.kind === "gate") return row.host.label;
@@ -118,12 +136,12 @@ export function MachinesTable(props: MachinesTableProps) {
   };
 
   /** `machine.connect`: hc trả lời trạng thái và danh tính của máy; vẽ đúng như hc nói. */
-  const dial = async (name: string): Promise<void> => {
-    if (dialing || !writable) return;
+  const dial = async (dialHost: HostSession, name: string): Promise<void> => {
+    if (dialing || !writableOn(dialHost)) return;
     setDialing(true);
     props.onNotice(null);
     try {
-      const view = parseMachine(await session.connectMachine(name));
+      const view = parseMachine(await dialHost.connectMachine(name));
       props.onNotice(view
         ? `${t("machines.dialAnswered", { name: view.name, state: machineStateWord(view.state), why: view.why ? ` — ${view.why}` : "" })} ${identityFacts(view).join(" · ")}`
         : t("machines.dialError", { name, error: "hc's answer did not name its identity fields." }));
@@ -135,12 +153,17 @@ export function MachinesTable(props: MachinesTableProps) {
     }
   };
 
+  const gone = (): void => { toast({ tone: "warning", message: t("explorer4.deviceGone") }); };
+  /** A host that is not connected: a saved device is opened into the fleet, a dropped line retried. */
   const retry = (node: MachineNode): void => {
-    if (retryConnection(props.active, node.saved) === "gone") toast({ tone: "warning", message: t("explorer4.deviceGone") });
+    if (node.kind === "saved" && node.saved) { if (connectSaved(node.saved) === "gone") gone(); return; }
+    const host = hostOf(node);
+    if (host && retryHost(host) === "gone") gone();
   };
+  const disconnect = (node: MachineNode): void => { const host = hostOf(node); if (host) disconnectHost(host); };
 
   const fleetMachine = (node: MachineNode): HcMachineView | null =>
-    node.kind === "fleet" && node.fleetName ? fleet.find((machine) => machine.name === node.fleetName) ?? null : null;
+    node.kind === "fleet" && node.fleetName ? (fleetRows.get(node.hostId ?? "local") ?? []).find((machine) => machine.name === node.fleetName) ?? null : null;
 
   const primaryOf = (row: MachineTableRow): PrimaryAction | null => {
     if (row.kind === "gate") return props.onPair ? { label: t("machines.pairHost"), onSelect: props.onPair } : null;
@@ -148,16 +171,16 @@ export function MachinesTable(props: MachinesTableProps) {
     if (node.kind === "herdr") {
       return node.state === "offline"
         ? { label: t("explorer4.retry"), onSelect: () => retry(node) }
-        : { label: t("openWorkbench"), onSelect: props.onOpenWorkbench };
+        : { label: t("openWorkbench"), onSelect: () => { const host = hostOf(node); if (host && host.state.selected) host.show(host.state.selected); props.onOpenWorkbench(); } };
     }
     if (node.kind === "saved" && node.saved) {
       const saved = node.saved;
       return { label: t("machines.openHost"), onSelect: () => props.onOpenSaved(saved.gate, saved.deviceId) };
     }
     // Máy herdr-core đang nối thì không cần nút chính; chưa nối thì "Kết nối ngay".
-    if (node.kind === "fleet" && node.fleetName && writable && node.state !== "online") {
+    if (node.kind === "fleet" && node.fleetName && writableOn(hostOf(node)) && node.state !== "online") {
       const name = node.fleetName;
-      return { label: t("machines.connectNow"), onSelect: () => void dial(name) };
+      return { label: t("machines.connectNow"), onSelect: () => void dial(hostOf(node), name) };
     }
     return null;
   };
@@ -177,15 +200,16 @@ export function MachinesTable(props: MachinesTableProps) {
       { entries: [props.onOpenMachine && { label: t("explorer4.openDetails"), icon: <Info className={ICON} aria-hidden="true" />, onSelect: () => props.onOpenMachine?.(node.id) }] },
       { entries: [
         node.kind === "herdr" && node.state === "offline" && { label: t("explorer4.retry"), icon: <RefreshCw className={ICON} aria-hidden="true" />, onSelect: () => retry(node) },
-        fleetName ? { label: t("machines.connectNow"), icon: <PlugZap className={ICON} aria-hidden="true" />, disabled: !writable || dialing, onSelect: () => void dial(fleetName) } : null,
-        node.kind === "fleet" && { label: t("machines.rename"), icon: <Pencil className={ICON} aria-hidden="true" />, disabled: !writable || !machine, onSelect: () => { if (machine) setRequest({ mode: "rename", machine }); } },
+        node.kind === "herdr" && node.transport === "cloud" && { label: t("explorer4.disconnect"), icon: <Unplug className={ICON} aria-hidden="true" />, onSelect: () => disconnect(node) },
+        fleetName ? { label: t("machines.connectNow"), icon: <PlugZap className={ICON} aria-hidden="true" />, disabled: !writableOn(hostOf(node)) || dialing, onSelect: () => void dial(hostOf(node), fleetName) } : null,
+        node.kind === "fleet" && { label: t("machines.rename"), icon: <Pencil className={ICON} aria-hidden="true" />, disabled: !writableOn(hostOf(node)) || !machine, onSelect: () => { if (machine) ask(hostOf(node), { mode: "rename", machine }); } },
       ] },
       { entries: [
         { label: t("explorer4.copyAddress"), icon: <Copy className={ICON} aria-hidden="true" />, disabled: !node.address, onSelect: () => { if (node.address) copyAddress(node.address); } },
         hideItem,
       ] },
       // Xoá máy khỏi herdr-core mất cấu hình của nó: đỏ, cuối menu, và MachineDialog xin xác nhận.
-      { entries: [node.kind === "fleet" && { label: t("machines.remove"), danger: true, icon: <Trash2 className={ICON} aria-hidden="true" />, disabled: !writable || !machine, onSelect: () => { if (machine) setRequest({ mode: "remove", machine }); } }] },
+      { entries: [node.kind === "fleet" && { label: t("machines.remove"), danger: true, icon: <Trash2 className={ICON} aria-hidden="true" />, disabled: !writableOn(hostOf(node)) || !machine, onSelect: () => { if (machine) ask(hostOf(node), { mode: "remove", machine }); } }] },
     ];
   };
 
@@ -205,13 +229,17 @@ export function MachinesTable(props: MachinesTableProps) {
       return line && <p className="hv-s6-row-empty">{line}</p>;
     }
     const own = new Set(nodePaneKeys(node));
-    const panes = state.terminals.filter((pane) => own.has(pane.key) && (props.paneFilter === "all" || pane.backend === props.paneFilter));
+    const host = hostOf(node);
+    const hostState = node.kind === "herdr" || node.kind === "fleet" ? host.state : state;
+    const panes = hostState.terminals.filter((pane) => own.has(pane.key) && (props.paneFilter === "all" || pane.backend === props.paneFilter));
     if (panes.length === 0) {
       return <p className="hv-s6-row-empty">{own.size === 0 ? t("explorer4.noTerminalsShort") : t("machines.noPaneMatches")}</p>;
     }
+    const hostId = node.hostId ?? "local";
     return (
-      <PaneSummary panes={panes} metaByKey={state.metaByKey} openable={openable}
-        confirmed={(pane) => paneConfirmed(state, pane)} onOpenPane={props.onOpenPane}
+      <PaneSummary panes={panes} metaByKey={hostState.metaByKey} openable={openableOn(host)}
+        confirmed={(pane) => paneConfirmed(hostState, pane)}
+        onOpenPane={(key) => (hostId === session.id ? props.onOpenPane(key) : props.onOpenPaneAt ? props.onOpenPaneAt(hostId, key) : host.show(key))}
         onShowAll={props.onOpenMachine ? () => props.onOpenMachine?.(node.id) : undefined} />
     );
   };
@@ -323,7 +351,12 @@ export function MachinesTable(props: MachinesTableProps) {
           {!writable && writeGate.reason ? ` ${t("machines.gateUnavailable", { reason: writeGate.reason })}` : ""}
         </p>
       )}
-      <MachineDialog request={request} onClose={() => setRequest(null)} onDone={reload} />
+      {/* The dialog talks to the host whose machine it is about (Đợt 5), never to the one on screen by accident. */}
+      {dialog && (
+        <HostProvider host={dialog.host}>
+          <MachineDialog request={dialog.request} onClose={() => setDialog(null)} onDone={reload} />
+        </HostProvider>
+      )}
       {/* Máy SSH của Herdr TUI (`herdr machine list`): danh sách riêng của Herdr, không phải fleet hc ở bảng trên. */}
       <HerdrMachinesSection />
     </>

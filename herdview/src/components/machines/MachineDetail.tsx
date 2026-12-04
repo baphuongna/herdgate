@@ -13,7 +13,7 @@ import {
   identityFacts, machineStateWord, NO_FINGERPRINT_NOTE, parseMachine, parseMachineList,
   sinceLine, targetLine, type HcMachineView,
 } from "@/lib/client/s6-machines-rpc";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession, type HostId, type HostSession } from "@/lib/client/hosts";
 import { useT, type MessageKey } from "@/lib/i18n";
 import "@/styles/s6c.css";
 
@@ -28,6 +28,7 @@ import "@/styles/s6c.css";
  * unchanged; only where they are drawn moved.
  */
 export function useHcMachines(): { machines: HcMachineView[]; error: string | null; reload: () => void } {
+  const session = useHost();
   const state = useSession();
   const [machines, setMachines] = useState<HcMachineView[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +49,38 @@ export function useHcMachines(): { machines: HcMachineView[]; error: string | nu
     return () => { alive = false; };
   }, [hcOnline, state.snapshotAt, tick]);
   return { machines, error, reload: () => setTick((n) => n + 1) };
+}
+
+/**
+ * Đợt 5: every fleet host's herdr-core machines, read once per inventory of that host, for tables
+ * that draw rows of several hosts at once. A host whose hc is offline has no rows.
+ */
+export function useFleetMachines(hosts: readonly { host: HostSession; state: { status: string; hello: { backends: { backend: string; online: boolean }[] } | null; snapshotAt: number | null } }[]): {
+  byHost: ReadonlyMap<HostId, HcMachineView[]>;
+  reload: () => void;
+} {
+  const [rows, setRows] = useState<Record<string, HcMachineView[]>>({});
+  const [tick, setTick] = useState(0);
+  const stamp = hosts.map(({ host, state }) => `${host.id}:${state.snapshotAt}:${state.hello?.backends.some((backend) => backend.backend === "hc" && backend.online) ? 1 : 0}:${state.status}`).join("|");
+  useEffect(() => {
+    let alive = true;
+    const online = hosts.filter(({ state }) => state.status === "online" && !!state.hello?.backends.some((backend) => backend.backend === "hc" && backend.online));
+    void Promise.all(online.map(async ({ host }) => {
+      try {
+        return [host.id, parseMachineList(await host.rpc("hc", "machine.list"))] as const;
+      } catch {
+        return [host.id, []] as const;
+      }
+    })).then((entries) => {
+      if (!alive) return;
+      const offline = Object.fromEntries(hosts.filter(({ host }) => !online.some((item) => item.host === host)).map(({ host }) => [host.id, []]));
+      setRows({ ...offline, ...Object.fromEntries(entries) });
+    });
+    return () => { alive = false; };
+    // `stamp` carries the identities that matter; `hosts` changes identity on every inventory.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stamp, tick]);
+  return { byHost: new Map(Object.entries(rows)), reload: () => setTick((n) => n + 1) };
 }
 
 /** What "Connect now" last heard from hc for one machine, or why it heard nothing. */
@@ -77,6 +110,7 @@ export function MachineState({ state }: { state: string }) {
 }
 
 export function MachineDetail() {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
   const { machines, error, reload } = useHcMachines();

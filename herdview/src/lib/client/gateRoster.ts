@@ -45,6 +45,37 @@ export function rosterOf(gate: string, rooms: readonly GateRoom[]): GateHostEntr
   return hosts;
 }
 
+/**
+ * Đợt 5: roster của mỗi Gate, từ hello của chính fleet. Mỗi host cloud đang kết nối nhận `agents[]`
+ * (mọi host của tài khoản, kèm online) trong hello của Gate; `cloudOpener` đăng nó vào đây nên
+ * Machines có roster mà không mở socket thứ hai bằng cùng một device (socket đó làm Gate thay thế
+ * kết nối đang sống của fleet). Chỉ Gate nào không có host đang sống mới cần dò riêng.
+ */
+export const rosterStore: {
+  get(): readonly GateProbe[];
+  subscribe(listener: () => void): () => void;
+  /** Thay mục của Gate đó bằng `probe` (mới nhất trước). */
+  publish(probe: GateProbe): void;
+  /** Bỏ mục của Gate đó ( trình duyệt không còn device nào của Gate, không có host sống). */
+  drop(gate: string): void;
+} = (() => {
+  let probes: readonly GateProbe[] = [];
+  const listeners = new Set<() => void>();
+  return {
+    get: () => probes,
+    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    publish(probe) {
+      probes = [probe, ...probes.filter((item) => item.gate !== probe.gate)];
+      for (const listener of listeners) listener();
+    },
+    drop(gate) {
+      if (!probes.some((item) => item.gate === gate)) return;
+      probes = probes.filter((item) => item.gate !== gate);
+      for (const listener of listeners) listener();
+    },
+  };
+})();
+
 /** Mã đóng/lỗi mà Gate dùng khi device không còn hợp lệ: không thử lại bằng device này. */
 const REFUSED = new Set(["not-paired", "unknown-device"]);
 

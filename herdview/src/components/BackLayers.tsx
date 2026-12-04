@@ -26,7 +26,7 @@ import {
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
-import { useSession } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
 import "@/styles/s8.css";
 
 /**

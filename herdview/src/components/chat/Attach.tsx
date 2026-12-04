@@ -16,7 +16,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
-import { session, useSession } from "@/lib/client/session.ts";
+import { useHost, useSession } from "@/lib/client/hosts.ts";
 import {
   ATTACH_MAX_BYTES,
   ATTACH_NOTE,
@@ -49,6 +49,7 @@ function putPath(result: unknown): string | null {
 }
 
 export function AttachButton({ terminal, onInsert }: AttachProps) {
+  const session = useHost();
   const { hello, status, inventory } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Bot } from "lucide-react";
 import { Button } from "@tavrix/components/button/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { paneReadsFor, paneText, FOCUSED_POLL_MS } from "@/lib/client/workbench-reads";
 import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
@@ -61,6 +61,7 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
    * by design, and a folded pane there would not read as the TUI's pane. */
   fit?: boolean;
 }) {
+  const session = useHost();
   const ref = useRef<HTMLDivElement>(null);
   const term = useRef<TuiTerminal | null>(null);
   const queue = useRef<TerminalInputQueue | null>(null);

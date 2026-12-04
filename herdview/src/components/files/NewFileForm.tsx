@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n";
 import { joinPath, newFileProblem } from "@/lib/client/files";
 import { Btn } from "@/components/git/shared";
 import { failureOf, fsCall, fsFailureText } from "./useFiles";
+import { useHost } from "@/lib/client/hosts";
 
 export interface NewFileFormProps {
   root: string;
@@ -19,6 +20,7 @@ export interface NewFileFormProps {
 }
 
 export function NewFileForm({ root, folder, taken, onCreated, onCancel }: NewFileFormProps) {
+  const session = useHost();
   const { t } = useT();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,7 @@ export function NewFileForm({ root, folder, taken, onCreated, onCancel }: NewFil
     const file = joinPath(folder, name.trim());
     setBusy(true);
     try {
-      await fsCall("fs.write", root, { file, text: "" });
+      await fsCall(session, "fs.write", root, { file, text: "" });
       toast({ tone: "ok", message: t("files.created", { file }) });
       onCreated(file);
     } catch (failure) {

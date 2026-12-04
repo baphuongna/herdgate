@@ -1,36 +1,40 @@
 /*
- * Đọc roster host của mỗi Gate mà trình duyệt này có device (đợt 4c). Mỗi Gate dò bằng một device đã
- * lưu, lúc màn mở, mỗi `REFRESH_MS`, và khi người dùng bấm "Kiểm tra lại". Secret chỉ được nạp ngay
- * lúc dò (`savedDevice`) rồi bỏ đi; component chỉ giữ kết quả (tên host, online, thời điểm).
+ * Roster host của mỗi Gate mà trình duyệt này có device (đợt 4c; đợt 5 viết lại nguồn).
+ *
+ * Đợt 5: host cloud đang sống trong fleet nhận `agents[]` — mọi host của tài khoản, kèm online và
+ * tên — trong hello của Gate; `cloudOpener` đăng nó vào `rosterStore` (lib). Vì vậy hook này chỉ còn
+ * dò những Gate mà không device nào của trình duyệt đang sống: mỗi Gate một device chưa mở, lúc màn
+ * mở, mỗi `REFRESH_MS`, và khi người dùng bấm "Kiểm tra lại". Không dò bằng device đang sống: Gate
+ * nhận hai socket cùng một device như một sự thay thế, lần dò sẽ đá ngắt kết nối của fleet.
+ *
+ * Secret chỉ nạp ngay lúc dò (`savedDevice`) rồi bỏ đi; hook chỉ giữ kết quả (tên host, online, thời điểm).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { savedDevice, type SavedHost } from "@/lib/client/cloudHosts";
-import { probeGate, type GateProbe } from "@/lib/client/gateRoster";
+import { probeGate, rosterStore, type GateProbe } from "@/lib/client/gateRoster";
+import { useHosts } from "@/lib/client/hosts";
 
-/** Presence của host khác không tự đến (Gate chỉ đẩy presence của room mình), nên dò lại định kỳ. */
+/** Presence của host khác không tự đến khi chưa có host nào của Gate đó sống, nên dò lại định kỳ. */
 const REFRESH_MS = 60_000;
 
-/**
- * Kết quả dò gần nhất của mọi hook đang gắn, đọc được mà không cần dò riêng (palette dùng để gọi host
- * đang kết nối đúng bằng tên mà bảng Machines hiển thị). Hook ghi vào đây mỗi lần có kết quả; không
- * hook nào gắn thì giá trị cũ vẫn còn, và không có gì dò thêm.
- */
-const rosterListeners = new Set<() => void>();
-let rosterProbes: readonly GateProbe[] = [];
-export const gateRosterStore = {
-  get: (): readonly GateProbe[] => rosterProbes,
-  subscribe: (listener: () => void): (() => void) => { rosterListeners.add(listener); return () => { rosterListeners.delete(listener); }; },
-};
-const publish = (probes: readonly GateProbe[]): void => {
-  rosterProbes = probes;
-  for (const listener of rosterListeners) listener();
-};
+/** Mỗi device đang sống trong fleet, khoá `gate\0deviceId` (cùng khoá với hàng của Machines). */
+function liveDeviceKeys(fleetHosts: readonly { identity: { gate: string; deviceId: string } | null; state: { status: string } }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const host of fleetHosts) {
+    if (host.identity && host.state.status !== "idle") keys.add(`${host.identity.gate}\u0000${host.identity.deviceId}`);
+  }
+  return keys;
+}
 
-/** Một device cho mỗi Gate: device scope `act` trước, vì nó chắc chắn còn được Gate nhận. */
-function probeTargets(saved: readonly SavedHost[]): SavedHost[] {
+/**
+ * Một device cho mỗi Gate chưa có host sống: device scope `act` trước, vì nó chắc chắn còn được Gate
+ * nhận. Gate mà mọi device đều sống không cần dò — roster của nó đến từ hello của chính host đó.
+ */
+function probeTargets(saved: readonly SavedHost[], live: ReadonlySet<string>): SavedHost[] {
   const byGate = new Map<string, SavedHost>();
   for (const host of saved) {
+    if (live.has(`${host.gate}\u0000${host.deviceId}`)) continue;
     const current = byGate.get(host.gate);
     if (!current || (current.scope !== "act" && host.scope === "act")) byGate.set(host.gate, host);
   }
@@ -38,27 +42,32 @@ function probeTargets(saved: readonly SavedHost[]): SavedHost[] {
 }
 
 export interface GateRosterState {
-  probes: GateProbe[];
+  /** Mọi Gate: roster từ hello của host sống, hoặc lần dò gần nhất của device chưa mở. */
+  probes: readonly GateProbe[];
   checking: boolean;
-  /** Dò lại mọi Gate ngay; trả về khi xong (không bao giờ ném lỗi). */
+  /** Dò lại mọi Gate chưa có host sống ngay; trả về khi xong (không bao giờ ném lỗi). */
   refresh: () => Promise<void>;
 }
 
 export function useGateRoster(saved: readonly SavedHost[]): GateRosterState {
-  const [probes, setProbes] = useState<GateProbe[]>([]);
+  const fleet = useHosts();
+  const probes = useSyncExternalStore(rosterStore.subscribe, rosterStore.get, rosterStore.get);
   const [checking, setChecking] = useState(false);
-  const targets = useMemo(() => probeTargets(saved), [saved]);
+  const live = useMemo(() => liveDeviceKeys(fleet.hosts), [fleet.hosts]);
+  const targets = useMemo(() => probeTargets(saved, live), [saved, live]);
   // Khoá theo danh sách Gate + device: không dò lại chỉ vì `saved` được đọc lại với cùng nội dung.
   const signature = targets.map((host) => `${host.gate}|${host.deviceId}`).join("\n");
   const latest = useRef(0);
 
+  // Gate nào không còn device lưu và không có host sống: mục roster của nó không còn nói về gì cả.
+  useEffect(() => {
+    const known = new Set([...saved.map((host) => host.gate), ...fleet.hosts.flatMap((host) => host.identity ? [host.identity.gate] : [])]);
+    for (const probe of rosterStore.get()) if (!known.has(probe.gate)) rosterStore.drop(probe.gate);
+  }, [saved, fleet.hosts]);
+
   const refresh = useCallback(async (): Promise<void> => {
     const run = ++latest.current;
-    if (targets.length === 0) {
-      setProbes([]);
-      publish([]);
-      return;
-    }
+    if (targets.length === 0) return;
     setChecking(true);
     try {
       const results = await Promise.all(targets.map(async (host): Promise<GateProbe> => {
@@ -70,8 +79,8 @@ export function useGateRoster(saved: readonly SavedHost[]): GateRosterState {
           device.discard();
         }
       }));
-      // Một lần dò cũ về muộn không đè kết quả mới hơn.
-      if (run === latest.current) { setProbes(results); publish(results); }
+      // Một lần dò cũ về muộn không đè kết quả mới hơn (mỗi Gate chỉ có một mục trong store).
+      if (run === latest.current) for (const result of results) rosterStore.publish(result);
     } finally {
       if (run === latest.current) setChecking(false);
     }

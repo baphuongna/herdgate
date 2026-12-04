@@ -5,15 +5,13 @@ import "@tavrix/components/button/index.css";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { Empty, Loading, StatCard } from "@/components/kit";
-import { session } from "@/lib/client/session";
+import { type HostId } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
-import { browserCredentialStorage, type CloudDevice } from "@/lib/client/cloudCredentials";
-import { gateHostOf, savedDevice } from "@/lib/client/cloudHosts";
-import { cloudOpener } from "@/lib/client/cloudTransport";
 import { useDialogs } from "@/components/DialogHost";
+import { gateHostOf } from "@/lib/client/cloudHosts";
 import {
   DEFAULT_BACKEND_KEY, HIDDEN_MACHINES_KEY, MACHINE_ORDER_KEY, PANE_FILTER_KEY,
-  activeHealth, hostRows, orderRows, paneConfirmed, readDefaultBackend, readPaneFilter, rememberOpenedHost,
+  activeHealth, fleetRows, orderRows, paneConfirmed, readDefaultBackend, readPaneFilter,
   type DefaultBackend, type PaneFilter,
 } from "@/lib/client/machines";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -25,7 +23,8 @@ import { MachinePage } from "@/components/machines/MachinePage";
 // Đợt 4d: the table draws the sidebar's own machine list; herdr-core actions live in each row's ⋯ menu.
 import { MachinesTable, HostHead } from "@/components/machines/MachinesTable";
 import { useGateRoster } from "@/components/machines/useGateRoster";
-import { useHostCacheWriter, useMachineSources } from "@/components/explorer/useMachineSources";
+import { hostLabelOf } from "@/lib/client/hosts";
+import { connectSaved, useHostCacheWriter, useMachineSources } from "@/components/explorer/useMachineSources";
 import { machineTableRows, rowHealth, tableRowHidden, toggleTableHidden, visibleTableRows } from "@/lib/client/machines-table";
 
 
@@ -65,17 +64,14 @@ export interface MachinesViewProps {
   view: AppView;
   onSwitchView: (view: AppView) => void;
   onOpenPane: (key: string) => void;
+  onOpenPaneAt?: (host: HostId, key: string) => void;
   /** Round 4 (§13.3): one machine's detail page (`#/machines/<id>`); without it, the list. */
   machineId?: string;
   /** Opens a machine's detail page — the list's rows link to it. */
   onOpenMachine?: (id: string) => void;
   /** Leaves the detail page for the list. */
   onBack?: () => void;
-  /** The panes waiting on the user (App's roster) — the same set the sidebar counts. */
-  waitingKeys?: ReadonlySet<string>;
 }
-
-const NO_WAITING: ReadonlySet<string> = new Set();
 
 export function MachinesView(props: MachinesViewProps) {
   if (props.machineId) {
@@ -83,6 +79,7 @@ export function MachinesView(props: MachinesViewProps) {
       <MachinePage
         machineId={props.machineId}
         onOpenPane={props.onOpenPane}
+        onOpenPaneAt={props.onOpenPaneAt}
         onBack={props.onBack ?? (props.onOpenMachine ? undefined : () => props.onSwitchView("machines"))}
         onOpenWorkbench={() => props.onSwitchView("workspaces")}
       />
@@ -91,7 +88,7 @@ export function MachinesView(props: MachinesViewProps) {
   return <MachinesList {...props} />;
 }
 
-function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKeys }: MachinesViewProps) {
+function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMachine }: MachinesViewProps) {
   const { t } = useT();
   const prefs = usePrefs();
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,47 +98,47 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
   const dialogs = useDialogs();
   const pairHere = () => dialogs.open({ kind: "connection", pairFirst: true });
   // Đợt 4d: the same sources and machine list as the sidebar (`MachineExplorer`): one row per machine.
-  const { state, active, saved, cached, nodes } = useMachineSources(waitingKeys ?? NO_WAITING);
+  // Đợt 5: every connected host is here at once, each on its own session.
+  const { active, hosts, saved, cached, nodes, waitingKeys } = useMachineSources();
   // Đợt 4c: herdgate's roster names the hosts and adds the ones this browser has not paired yet.
   const gateRoster = useGateRoster(saved);
-  const hosts = useMemo(() => hostRows({ active, state, saved, cached, gate: gateRoster.probes }), [active, state, saved, cached, gateRoster.probes]);
-  const rows = useMemo(() => machineTableRows(nodes, hosts), [nodes, hosts]);
+  const hostRowsAll = useMemo(() => fleetRows({ fleet: hosts.map((item) => ({ active: item.active, state: item.state })), saved, cached, gate: gateRoster.probes }), [hosts, saved, cached, gateRoster.probes]);
+  const rows = useMemo(() => machineTableRows(nodes, hostRowsAll), [nodes, hostRowsAll]);
   const failedProbes = gateRoster.probes.filter((probe) => !probe.ok);
+  const online = hosts.filter((item) => item.state.status === "online");
+  const shown = hosts.find((item) => item.active === active) ?? hosts[0];
 
-  // Remember the active host's confirmed inventory for the roster's "last reported" line (E02).
-  useHostCacheWriter(active, state);
+  // Remember every cloud host's confirmed inventory for the roster's "last reported" line (E02).
+  useHostCacheWriter(hosts);
 
   const openSaved = (gate: string, deviceId: string) => {
     setNotice(null);
-    // Loaded by exact Gate + device at click time: the secret never sits in this component's state.
-    const device = savedDeviceFor(gate, deviceId);
-    if (!device) {
+    // Loaded by exact Gate + device at click time (inside `connectSaved`): the secret never sits in
+    // this component's state. The host joins the fleet; nothing else is closed.
+    setBusy(true);
+    if (connectSaved({ gate, deviceId }) === "gone") {
       setNotice(t("machines.deviceGone"));
       notifyError(null, { what: "machines.deviceGone" }); // S3c: one toast, deduped for 10 s.
-      return;
     }
-    // Which saved host this connection is, so the roster can match it without guessing.
-    rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
-    setBusy(true);
-    session.connect(device.gate, null, openerFor(device));
     setBusy(false);
   };
 
-  const canCheck = state.status === "online" || saved.length > 0;
+  const canCheck = online.length > 0 || saved.length > 0;
   const checkAgain = async () => {
     if (!canCheck) return;
     setBusy(true);
     setNotice(null);
     try {
-      // The Gate roster is re-read even with no host open; the session only when one is.
+      // The Gate roster is re-read even with no host online; each online host's inventory with it.
       const roster = gateRoster.refresh();
-      if (state.status !== "online") {
+      if (online.length === 0) {
         await roster;
         return;
       }
-      await Promise.all([session.refresh(), roster]);
-      // A re-read that comes back empty is not "online": the active row's health follows the inventory.
-      if (activeHealth(session.state) !== "online") setNotice(t("machines.inventoryStale"));
+      await Promise.all([...online.map((item) => item.host.refresh()), roster]);
+      // A re-read that comes back empty is not "online": the rows' health follows the inventory.
+      const stale = hosts.filter((item) => item.state.status === "online" && activeHealth(item.state) !== "online");
+      if (stale.length > 0) setNotice(t("machines.inventoryStale"));
       else setNotice(t("machines.ok"));
     } catch (error) {
       setNotice(t("machines.checkError", { error: error instanceof Error ? error.message : String(error) }));
@@ -153,8 +150,8 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
 
   const drawn = visibleTableRows(orderRows(rows, prefs.order), prefs.hidden);
   const hiddenShown = rows.filter((row) => tableRowHidden(row, prefs.hidden)).length;
-  const waiting = state.terminals.filter((pane) => pane.status?.state === "blocked" && paneConfirmed(state, pane)).length;
-  const connecting = state.status === "connecting" || state.status === "reconnecting";
+  const waiting = waitingKeys.size;
+  const connecting = hosts.some((item) => item.state.status === "connecting" || item.state.status === "reconnecting");
 
   // S2d (§8.5): three StatCards over the roster — the open host, the saved ones, the ones this
   // browser cannot reach. Each card is the row count it names, so the numbers and the table agree.
@@ -192,10 +189,14 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
                   if (host) openSaved(host.gate, host.deviceId);
                 } }} />
           <StatCard testId="s6-stat-unreachable" value={unreachableCount} label={t("machines.stat.unreachable")}
-            action={{ label: t("machines.checkAgain"), disabled: state.status !== "online" || busy, onSelect: () => void checkAgain() }} />
+            action={{ label: t("machines.checkAgain"), disabled: online.length === 0 || busy, onSelect: () => void checkAgain() }} />
         </div>
 
-        <ConnectionLine active={active} state={state} />
+        {/* Đợt 5: one line per connected host — the host on screen first, then local, then the paired ones in saved order. */}
+        {[...hosts].sort((a, b) => Number(b === shown) - Number(a === shown)).map((item) => (
+          <ConnectionLine key={item.host.id} active={item.active} state={item.state}
+            name={hosts.length > 1 ? hostLabelOf(item.host, t("machines.localHost")) : undefined} />
+        ))}
 
         {/* Hai lựa chọn của view trên một dòng; câu giải thích nằm ở tooltip thay vì chiếm chỗ. */}
         <div className="hv-s6-toolbar">
@@ -245,7 +246,7 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
             action={<button type="button" className="hv-s6-link" onClick={pairHere}>{t("machines.pairHost")}</button>} />
         ) : (
           // Đợt 4d: cùng danh sách máy với sidebar — mỗi máy một hàng, thao tác herdr-core trong menu ⋯.
-          <MachinesTable rows={rows} drawn={drawn} active={active} order={prefs.order} hidden={prefs.hidden} paneFilter={prefs.paneFilter}
+          <MachinesTable rows={rows} drawn={drawn} active={active} fleet={hosts} onOpenPaneAt={onOpenPaneAt} order={prefs.order} hidden={prefs.hidden} paneFilter={prefs.paneFilter}
             onSetOrder={(order) => setPref(MACHINE_ORDER_KEY, order)}
             onToggleHidden={(key) => setPref(HIDDEN_MACHINES_KEY, toggleTableHidden(rows, prefs.hidden, key))}
             onOpenPane={onOpenPane} onOpenWorkbench={() => onSwitchView("workspaces")} onOpenMachine={onOpenMachine}
@@ -261,18 +262,12 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenMachine, waitingKe
           {waiting > 0 ? `${t(waiting === 1 ? "machines.waitingCount" : "machines.waitingCountMany", { n: waiting })} ` : ""}
           {view === "workspaces" ? t("machines.workbenchNote") : t("machines.switchNote")}
         </p>
-        {state.detail && state.status !== "online" && <p className="hv-s6-note" role="status">{state.detail}</p>}
+        {/* A fleet's lines above already carry each host's own detail; one host keeps its footnote. */}
+        {hosts.length === 1 && hosts[0]!.state.detail && hosts[0]!.state.status !== "online" && (
+          <p className="hv-s6-note" role="status">{hosts[0]!.state.detail}</p>
+        )}
       </div>
     </section>
   );
 }
 
-/** The one entry being opened, read by exact Gate + device: its secret never sits in component state. */
-function savedDeviceFor(gate: string, deviceId: string): CloudDevice | null {
-  return savedDevice(gate, deviceId, browserCredentialStorage());
-}
-
-/** The same device's opener the host-connection dialog uses; an invalidated grant is forgotten locally. */
-function openerFor(device: CloudDevice) {
-  return cloudOpener(device, { onInvalidated: () => device.forget(browserCredentialStorage()) });
-}

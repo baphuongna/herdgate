@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Server, SlidersHorizontal } from "lucide-react";
 import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
-import { session, useSession, type SessionState } from "@/lib/client/session";
+import { useHost, useHostPref, useSession } from "@/lib/client/hosts";
+import { type SessionState } from "@/lib/client/session";
 import type { buildRoster } from "@/lib/client/roster";
 import { advanceClock, emptyClock, formatSince, type Clock } from "@/lib/client/agent-clock";
 import {
@@ -21,7 +22,7 @@ import { paneName } from "@/components/explorer/labels";
 import { useQuickReplies } from "@/components/chat/QuickReplies";
 import {
   Empty, Loading, Menu, Row, RowAction, SelectableAgentBoard,
-  type AgentBoardView, type MenuGroup,
+  type AgentBoardView, type MenuGroup, type SegmentOption,
 } from "@/components/kit";
 import { AlertChips } from "@/components/agents/s4-bits";
 import { AgentsToolbar, type AgentsMode } from "@/components/agents/AgentsToolbar";
@@ -128,21 +129,28 @@ function summaryKey(state: SessionState, roster: Roster, alertsShown: boolean): 
 }
 
 /** Clock + alert log, advanced on every snapshot; the chime plays once per newest shown alert. */
-function useAgentSignals(state: SessionState, chosen: readonly AlertKind[], muted: readonly string[], sound: boolean) {
+function useAgentSignals(state: SessionState, chosen: readonly AlertKind[], muted: readonly string[], sound: boolean, hostId: string) {
   const { terminals, metaByKey, inventory, snapshotAt, notices } = state;
   const [clock, setClock] = useState<Clock>(emptyClock);
   const [alerts, setAlerts] = useState(emptyAlerts);
   const played = useRef<string | null>(null);
+  const signalsHost = useRef(hostId);
   useEffect(() => {
     const now = Date.now();
-    setClock((prev) => advanceClock(prev, { at: snapshotAt, inventory, terminals: terminals.map((t) => ({ key: t.key, backend: t.backend, status: t.status })) }, now));
-    setAlerts((prev) => advanceAlerts(prev, {
+    // Đợt 5: the board switched host — the previous host's panes did not "end"; the signals start over.
+    const switched = signalsHost.current !== hostId;
+    if (switched) {
+      signalsHost.current = hostId;
+      played.current = null;
+    }
+    setClock((prev) => advanceClock(switched ? emptyClock() : prev, { at: snapshotAt, inventory, terminals: terminals.map((t) => ({ key: t.key, backend: t.backend, status: t.status })) }, now));
+    setAlerts((prev) => advanceAlerts(switched ? emptyAlerts() : prev, {
       at: snapshotAt,
       inventory,
       terminals: terminals.map((t) => ({ key: t.key, backend: t.backend, state: t.status?.state ?? null, title: displayTitle(t, metaByKey[t.key]) })),
       notices,
     }, now));
-  }, [snapshotAt, inventory, terminals, metaByKey, notices]);
+  }, [hostId, snapshotAt, inventory, terminals, metaByKey, notices]);
   const visible = shownAlerts(alerts, chosen, muted);
   useEffect(() => {
     if (!sound || snapshotAt === null || visible.length === 0) return;
@@ -156,6 +164,7 @@ function useAgentSignals(state: SessionState, chosen: readonly AlertKind[], mute
 
 /** One reply at a time: text and a distinct Enter, never an inferred approval. */
 function useReply(canAct: boolean, waitingKeys: ReadonlySet<string>) {
+  const session = useHost();
   const { t } = useT();
   const [delivery, setDelivery] = useState<{ key: string; state: ReplyDelivery } | null>(null);
   useEffect(() => {
@@ -178,13 +187,23 @@ function useReply(canAct: boolean, waitingKeys: ReadonlySet<string>) {
   return { send, stateOf };
 }
 
-export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchView }: {
+/** Đợt 5: the fleet's hosts as the toolbar's switch draws them — this view draws one host at a time. */
+export interface AgentsHosts {
+  options: SegmentOption<string>[];
+  value: string;
+  onChange: (hostId: string) => void;
+}
+
+export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onSwitchView }: {
   roster: Roster;
+  /** Present when several hosts are connected: the board follows the host picked here. */
+  hosts?: AgentsHosts;
   onOpenTerminal: (key: string) => void;
   /** The empty board's one action: the Workbench is where a pane is chosen. */
   onOpenWorkbench: () => void;
   onSwitchView: (view: "machines") => void;
 }) {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
   const { terminals, metaByKey, status, snapshotAt, hello } = state;
@@ -192,19 +211,24 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   const canAct = hello?.scope === "act" && status === "online";
   const confirmed = snapshotAt !== null;
 
-  const [dismissed, setDismissed] = usePref<string[]>(PREF.dismissed, []);
+  // Đợt 5: marks about this host's panes live under the host's own namespace — "tui:p1" of another
+  // host is another pane. The view's own choices (alerts, sound, filter, board/list) stay device-wide.
+  const [dismissed, setDismissed] = useHostPref<string[]>(PREF.dismissed, []);
   const [kinds, setKinds] = usePref<string[]>(PREF.kinds, ["blocked", "done", "ended"]);
   const [sound, setSound] = usePref<boolean>(PREF.sound, false);
   const [storedFilter, setStoredFilter] = usePref<string[]>(PREF.filter, []);
   const [storedView, setStoredView] = usePref<string>(PREF.view, "board");
-  const muted = usePref<string[]>("s5.muted", [])[0];
+  const muted = useHostPref<string[]>("s5.muted", [])[0];
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  // Đợt 5: the picked row belongs to the host it was picked on — "tui:p1" of another host is another pane.
+  const [picked, setPicked] = useState<{ host: string; key: string } | null>(null);
+  const selected = picked && picked.host === session.id ? picked.key : null;
+  const setSelected = (key: string | null): void => setPicked(key === null ? null : { host: session.id, key });
   const [tick, setTick] = useState(0);
   const [replies] = useQuickReplies();
 
   const chosen = parseAlertKinds(kinds);
-  const { clock, alerts, visible: visibleAlerts, dismiss } = useAgentSignals(state, chosen, muted, sound);
+  const { clock, alerts, visible: visibleAlerts, dismiss } = useAgentSignals(state, chosen, muted, sound, session.id);
   const seen = useSeenReceipts({ terminals, openableKeys, snapshotAt, online: status === "online", canAct });
   const reply = useReply(canAct, waitingKeys);
   const filter = useMemo(() => decodeFilter(storedFilter), [storedFilter]);
@@ -350,7 +374,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
     <section className="hv-s4 hv-a4" aria-label={t("agents.title")}>
       <div className="hv-s4-inner hv-a4-inner" data-tick={tick}>
         <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery}
-          view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} />
+          view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} hosts={hosts} />
 
         {mode === "subagents" ? (
           <SubagentsView onOpenTerminal={onOpenTerminal} />

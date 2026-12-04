@@ -35,6 +35,13 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   into the header ⋯ menu — `src/styles/phone-compact.css`. Frame-diff against the 02/12 dist is
   expected to differ on touch/phone frames and on the composer; desktop fine-pointer chrome is unchanged.
   Firefox suites that open the composer by default or click "More terminal keys" need updating.
+  **Exception (05/12/2026, owner's direction — the fleet, blueprint §14.O).** There is no `session`
+  singleton any more: `lib/client/hosts.ts` keeps one `Session` per host (the local bridge and every
+  paired host, connected together) behind `Hosts`, and components take `useHost()` (the host on
+  screen, or the bound one inside `HostProvider`) and `useSession()`. The `Session` class in
+  `session.ts` is unchanged; `TerminalPane.tsx` binds each frame to its host; `workbench-reads.ts`
+  keys its cache by the host (`realHost`). Frame-diff against the 0.16.5 dist is identical at the
+  five sizes above. Never import a session directly, never key a cache by a `useHost()` handle.
   `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises

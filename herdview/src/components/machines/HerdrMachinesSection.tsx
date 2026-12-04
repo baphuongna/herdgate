@@ -18,10 +18,11 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import { toast } from "@/components/kit";
 import { readHerdrMachines, HERDR_MACHINE_METHOD, type HerdrMachine } from "@/lib/protocol/herdr-machines";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { herdrMachinesNote, herdrMachinesNotice, type HerdrMachinesNote } from "@/lib/client/herdr-machines-state";
 
 export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | null; loading: boolean; reload: () => void; note: HerdrMachinesNote; notice: string; tuiOnline: boolean } {
+  const session = useHost();
   const state = useSession();
   const [machines, setMachines] = useState<HerdrMachine[]>([]);
   const [error, setError] = useState<string | null>(null);

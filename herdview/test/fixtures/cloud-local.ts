@@ -18,8 +18,12 @@ export async function localCloud(webRoot?: string) {
   const methods: string[] = [];
   const writeReplies: (() => void)[] = [];
   let snapshot = { version: 1, workspaces: [{ workspace_id: "w1", label: "Before reconnect" }], tabs: [], panes: [] };
+  // Each backend connection may show its own workspace label, so two hosts of one fixture are told apart.
+  const labels: string[] = [];
   const backend = createServer((socket) => {
     sockets.add(socket);
+    // A new connection starts from the current default label; `setSnapshot(name)` moves every connection.
+    const connection = labels.push(snapshot.workspaces[0]!.label) - 1;
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => {});
     socket.setEncoding("utf8");
@@ -31,7 +35,9 @@ export async function localCloud(webRoot?: string) {
       const { id, method } = JSON.parse(data.slice(0, nl)) as { id: string; method: string };
       data = data.slice(nl + 1);
       methods.push(method);
-      const response = JSON.stringify({ id, result: method === "session.snapshot" ? snapshot : { ok: true } }) + "\n";
+      const label = labels[connection];
+      const current = label === snapshot.workspaces[0]!.label ? snapshot : { ...snapshot, workspaces: [{ ...snapshot.workspaces[0]!, label }] };
+      const response = JSON.stringify({ id, result: method === "session.snapshot" ? current : { ok: true } }) + "\n";
       if (method === "events.subscribe") socket.write(response);
       else if (method === "pane.send_text") writeReplies.push(() => socket.end(response));
       else socket.end(response);
@@ -56,29 +62,44 @@ export async function localCloud(webRoot?: string) {
     assert.equal(res.ok, true, `${path} (${res.status})`);
     return res;
   }
-  const { code } = await (await post("/v1/agent/code", { name: "Synthetic TUI" })).json() as { code: string };
-  await (await post("/v1/agent/approve", { code })).json();
-  const { roomToken, roomId } = await fetch(`${base}/v1/agent/code/${code}/status`, {
-    signal: AbortSignal.timeout(2_000),
-  }).then((res) => res.json()) as { roomToken: string; roomId: string };
-  let host: HerdGateAgent | null = null;
-  let stopAdapter: (() => void) | undefined;
+  /** A room with an approved join code: one host of the fixture. The first is made at boot. */
+  async function addRoom(name: string) {
+    const { code } = await (await post("/v1/agent/code", { name })).json() as { code: string };
+    await (await post("/v1/agent/approve", { code })).json();
+    const record = await fetch(`${base}/v1/agent/code/${code}/status`, {
+      signal: AbortSignal.timeout(2_000),
+    }).then((res) => res.json()) as { roomToken: string; roomId: string };
+    rooms.set(name, record);
+    return record;
+  }
+  const rooms = new Map<string, { roomToken: string; roomId: string }>();
+  const { roomToken, roomId } = await addRoom("Synthetic TUI");
+  // Every host started so far, newest last; `stopHost()` stops them all.
+  const hosts: Array<{ host: HerdGateAgent; stop: () => void }> = [];
   const stopHost = () => {
-    host?.stop();
-    stopAdapter?.();
-    host = null;
-    stopAdapter = undefined;
+    for (const item of hosts.splice(0)) {
+      item.host.stop();
+      item.stop();
+    }
   };
   return {
-    base, endpoint: `${wsBase}/v1/device/ws`, roomId, methods,
+    base, endpoint: `${wsBase}/v1/device/ws`, roomId, methods, addRoom,
     releaseWriteReplies: () => { for (const reply of writeReplies.splice(0)) reply(); },
     loadOwner: (flow: { start(token: string): void }) => flow.start(OWNER),
     ownerLeaked: (text: string) => text.includes(OWNER),
-    setSnapshot: (name: string) => { snapshot = { ...snapshot, workspaces: [{ workspace_id: "w1", label: name }] }; },
-    async startHost(allowAct: boolean, core?: HerdviewCore) {
-      stopHost();
+    /** Rename the workspace every host reports; `connection` narrows it to one backend connection (several hosts at once). */
+    setSnapshot: (name: string, connection?: number) => {
+      snapshot = { ...snapshot, workspaces: [{ workspace_id: "w1", label: name }] };
+      if (connection === undefined) labels.fill(name);
+      else labels[connection] = name;
+    },
+    /** Starts one more host in `room` (several hosts may run at once; each connects as one more backend connection). */
+    async startHost(allowAct: boolean, core?: HerdviewCore, room = "Synthetic TUI") {
+      const { roomToken: token } = rooms.get(room) ?? await addRoom(room);
+      let host: HerdGateAgent;
+      let stopAdapter: (() => void) | undefined;
       if (core) {
-        const agent = new HerdGateAgent({ endpoint: `${wsBase}/v1/agent/ws`, roomToken, adapter: {
+        const agent = new HerdGateAgent({ endpoint: `${wsBase}/v1/agent/ws`, roomToken: token, adapter: {
           info: () => ({ name: "herdview fixture", version: "0" }),
           onPairAsk: () => allowAct,
           onDevices: () => {},
@@ -88,13 +109,14 @@ export async function localCloud(webRoot?: string) {
         stopAdapter = () => core.close();
       } else {
         const adapter = new HerdviewAdapter({ backends: ["tui"], allowAct });
-        host = new HerdGateAgent({ endpoint: `${wsBase}/v1/agent/ws`, roomToken, adapter });
+        host = new HerdGateAgent({ endpoint: `${wsBase}/v1/agent/ws`, roomToken: token, adapter });
         adapter.attach(host);
         adapter.start();
         stopAdapter = () => adapter.stop();
       }
       host.start();
       await host.firstHello;
+      hosts.push({ host, stop: stopAdapter! });
       return host;
     },
     stopHost,

@@ -17,7 +17,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
 import { Dialog } from "@tavrix/components/dialog/index";
 import type { AgentManifestInfo } from "@/lib/model.ts";
-import { session, useSession } from "@/lib/client/session.ts";
+import { useHost, useSession } from "@/lib/client/hosts.ts";
 import { useT, type Translator } from "@/lib/i18n";
 import type { Hello } from "@/lib/protocol/hv.ts";
 import "@/styles/s7.css";
@@ -81,6 +81,7 @@ function ManifestTable({ manifests }: { manifests: readonly AgentManifestInfo[] 
 
 /** The panel itself: the table, the read time, and a re-read the person asks for. */
 export function AgentManifests() {
+  const session = useHost();
   const { t } = useT();
   const { hello, status, agentManifests, inventory, snapshotAt } = useSession();
   const { rows, at: agentManifestsAt, error: agentManifestsError } = agentManifests;

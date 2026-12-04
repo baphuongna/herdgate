@@ -4,7 +4,7 @@
  */
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
-import { useSession } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
 import { repoForCwd } from "@/lib/client/git";
 import { useGitRepos } from "./useGit";
 import { Loaded } from "./shared";

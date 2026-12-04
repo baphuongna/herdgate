@@ -9,7 +9,7 @@ import {
   identityFacts, machineStateWord, NO_FINGERPRINT_NOTE, parseMachine, targetLine,
   type HcMachineView,
 } from "@/lib/client/s6-machines-rpc";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { Parts } from "@/components/machines/ConnectionLine";
 
@@ -40,6 +40,7 @@ export function MachineDialog({ request, onClose, onDone }: {
   /** The write settled (or the dialog closed): the fleet is re-read from hc. */
   onDone: () => void;
 }) {
+  const session = useHost();
   const [draft, setDraft] = useState<Draft>(blank);
   const { t } = useT();
   const [newName, setNewName] = useState("");

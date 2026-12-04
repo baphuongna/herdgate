@@ -3,7 +3,6 @@
  * A reconnect invalidates the whole RPC generation; writes are never retried.
  */
 
-import { useSyncExternalStore } from "react";
 import type { AdapterPayload, Backend, DevicePayload, Hello, Method } from "../protocol/index.ts";
 import { classify, decodeBase64, encodeBase64 } from "../protocol/index.ts";
 import {
@@ -1152,10 +1151,4 @@ export class Session {
     if (generation === this.#generation) this.#log(`terminal.put ${file.name} (${file.bytes.byteLength} bytes)`);
     return result;
   }
-}
-
-export const session = new Session();
-
-export function useSession(): SessionState {
-  return useSyncExternalStore(session.listen, () => session.state, () => session.state);
 }

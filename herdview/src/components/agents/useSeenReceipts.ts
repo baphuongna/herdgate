@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Terminal } from "@/lib/model";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { markSeenCall, markUnreadCall, receiptFresh, type SeenTarget } from "@/lib/client/seen";
 import { useT } from "@/lib/i18n";
 
@@ -46,6 +46,7 @@ export function useSeenReceipts({ terminals, openableKeys, snapshotAt, online, c
   online: boolean;
   canAct: boolean;
 }) {
+  const session = useHost();
   const [receipts, setReceipts] = useState<Record<string, SeenReceipt>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const { t } = useT();

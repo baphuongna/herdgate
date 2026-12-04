@@ -3,13 +3,20 @@ import { HV, type DevicePayload, type Hello } from "../protocol/hv.ts";
 import type { Transport, TransportHandlers, TransportStatus } from "./transport.ts";
 import type { CloudDevice } from "./cloudCredentials.ts";
 import { adapterPayload, browserSocket, closeSocket, gateEndpoint, gateHello, receive, sendEnvelope, sequence, type Cursor, type GateHello, type SocketFactory } from "./cloudProtocol.ts";
+import { rosterOf, rosterStore, type GateHostEntry } from "./gateRoster.ts";
 
 export function cloudOpener(device: CloudDevice, options: {
   socket?: SocketFactory;
   helloMs?: number;
   retryMs?: (attempt: number) => number;
   onInvalidated?: () => void;
+  /**
+   * Đợt 5: roster của Gate (mọi host của tài khoản, kèm online) đúng như hello của Gate báo. Mặc
+   * định đăng vào `rosterStore` — cùng dữ liệu mà `probeGate` phải mở socket riêng để đọc.
+   */
+  onRoster?: (hosts: GateHostEntry[]) => void;
 } = {}): (url: string, token: string | null, handlers: TransportHandlers) => Transport {
+  const onRoster = options.onRoster ?? ((hosts) => rosterStore.publish({ gate: device.gate, ok: true, at: Date.now(), hosts }));
   return (input, _token, handlers) => {
     const url = gateEndpoint(input);
     if (url !== device.gate) throw new Error("This device belongs to a different Gate.");
@@ -125,6 +132,7 @@ export function cloudOpener(device: CloudDevice, options: {
           if (admitted?.device?.id !== device.id || admitted.device.roomId !== device.roomId) {
             return fail("The Gate returned an unexpected device identity. Check the endpoint.");
           }
+          onRoster(rosterOf(device.gate, admitted.agents));
           const stream = admitted.stream;
           const resumed = Boolean(sentCursor && stream?.gen === sentCursor.gen && stream.seq >= sentCursor.seq && admitted.resumed);
           if (admitted.resumed && !resumed) return fail("The Gate sent an invalid resume cursor. Reconnect for a fresh host snapshot.");

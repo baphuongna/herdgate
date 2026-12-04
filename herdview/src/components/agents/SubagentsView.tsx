@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { Empty, ErrorState, Loading, SubagentTree } from "@/components/kit";
 import { buildSubagentTrees, subagentCounts, workerOfNode, type SubagentWords } from "@/lib/client/subagents";
 import type { Subagent } from "@/lib/protocol/subagents";
@@ -41,6 +41,7 @@ export function subagentWords(t: Translate): SubagentWords {
 }
 
 export function SubagentsView({ onOpenTerminal }: { onOpenTerminal: (key: string) => void }) {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
   const online = state.status === "online";

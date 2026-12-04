@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { buildRoster } from "@/lib/client/roster";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
 import { useQuickReplies } from "./QuickReplies";
 import "@/styles/decision.css";
@@ -40,6 +40,7 @@ export function DecisionCard({ terminal, meta, canAct, blockedAt, send }: {
   blockedAt?: number;
   send(text: string): Promise<void>;
 }) {
+  const session = useHost();
   const { lang, t } = useT();
   const [replies] = useQuickReplies();
   const [delivery, setDelivery] = useState<"idle" | "sending" | "sent" | "failed">("idle");

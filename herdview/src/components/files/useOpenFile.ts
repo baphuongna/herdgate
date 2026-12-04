@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n";
 import { diskText, openedFile, type OpenedFile } from "@/lib/client/files";
 import { readFsFile, readFsWritten } from "@/lib/protocol/fs";
 import { failureOf, fsCall, fsFailureText, type FsFailure } from "./useFiles";
+import { useHost } from "@/lib/client/hosts";
 
 export interface OpenFileStart {
   file: string | null;
@@ -19,6 +20,7 @@ export interface OpenFileStart {
 }
 
 export function useOpenFile(root: string, start: OpenFileStart) {
+  const session = useHost();
   const { t } = useT();
   const [file, setFile] = useState(start.file);
   const [opened, setOpened] = useState(start.opened);
@@ -37,7 +39,7 @@ export function useOpenFile(root: string, start: OpenFileStart) {
     setError(null);
     setConflict(false);
     try {
-      const read = readFsFile(await fsCall("fs.read", root, { file: next }));
+      const read = readFsFile(await fsCall(session, "fs.read", root, { file: next }));
       if (mine !== turn.current) return;
       const fresh = openedFile(read.text, read.mtimeMs);
       setOpened(fresh);
@@ -69,7 +71,7 @@ export function useOpenFile(root: string, start: OpenFileStart) {
     const snapshot = text;
     setSaving(true);
     try {
-      const raw = await fsCall("fs.write", root, { file, text: diskText(opened, snapshot), baseMtimeMs: opened.mtimeMs, force });
+      const raw = await fsCall(session, "fs.write", root, { file, text: diskText(opened, snapshot), baseMtimeMs: opened.mtimeMs, force });
       setOpened({ ...opened, text: snapshot, mtimeMs: readFsWritten(raw).mtimeMs });
       setConflict(false);
       toast({ tone: "ok", message: t("files.saved", { file }) });

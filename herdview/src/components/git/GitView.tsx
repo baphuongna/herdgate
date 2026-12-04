@@ -13,7 +13,7 @@ import "@/styles/git.css";
 import { Empty, Segmented } from "@/components/kit";
 import { usePrefState } from "@/components/settings/shared";
 import { useT } from "@/lib/i18n";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { pickRepo, repoGroups } from "@/lib/client/git";
 import { readGitStatus } from "@/lib/protocol/git";
 import { useGitAction, useGitQuery, useGitRepos } from "./useGit";
@@ -35,6 +35,7 @@ export interface GitViewProps {
 }
 
 export function GitView({ initialPath }: GitViewProps) {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
   const online = state.status === "online";

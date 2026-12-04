@@ -26,7 +26,7 @@ import { IconButton } from "@tavrix/components/icon-button/index";
 import { Kbd } from "@tavrix/components/kbd/index";
 import { useT } from "@/lib/i18n";
 import { getPref, setPref } from "@/lib/client/prefs.ts";
-import { useSession } from "@/lib/client/session.ts";
+import { useSession } from "@/lib/client/hosts.ts";
 import { speechRecognitionConstructor } from "@/lib/client/speech.ts";
 import { caretAfterInsert, insertIntoDraft, knownState, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
 import type { Drafts } from "@/components/terminal/shared";

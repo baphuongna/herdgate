@@ -11,7 +11,7 @@ import { subagentAbilities, treeStatus, type TreeStatus } from "@/lib/client/sub
 import {
   readSubagentHistory, readSubagentReport, type Subagent, type SubagentEvent, type SubagentMethod, type SubagentReport,
 } from "@/lib/protocol/subagents";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { messageOf } from "./useSubagents";
 import { useNarrow } from "./AgentDetail";
 
@@ -33,7 +33,9 @@ export interface SubagentDetailProps {
 }
 
 /** Trả lời + lịch sử của request hiện tại; đọc lại khi request hoặc phase đổi. */
-function useReport(worker: Subagent | null): { report: SubagentReport | null; events: SubagentEvent[] } {
+function useReport(worker: Subagent | null): {
+ report: SubagentReport | null; events: SubagentEvent[] } {
+  const session = useHost();
   const [report, setReport] = useState<SubagentReport | null>(null);
   const [events, setEvents] = useState<SubagentEvent[]>([]);
   const id = worker?.id;
@@ -128,6 +130,7 @@ function History({ events }: { events: SubagentEvent[] }) {
 }
 
 function Screen({ worker }: { worker: Subagent }) {
+  const session = useHost();
   const { t } = useT();
   const [text, setText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

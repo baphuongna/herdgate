@@ -20,7 +20,7 @@ import "@tavrix/components/button/index.css";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { GUIDE_KEY, guideSteps, settingsLink, type GuideStep, type SettingsSection } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { useSession } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
 import { DialogSurface, SectionHeader, Stepper, type StepperStep } from "@/components/kit";
 import "@/styles/kit.css";
 import "@/styles/s8.css";

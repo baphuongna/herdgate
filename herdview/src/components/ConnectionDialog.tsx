@@ -11,7 +11,8 @@ import "@tavrix/components/text-field/index.css";
 import { Dialog, ErrorState, Segmented, Sheet, Stepper, type SegmentOption, type StepperStep } from "@/components/kit";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
-import { session, useSession } from "@/lib/client/session";
+import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
+import { forgetDevice, rememberDevice } from "@/lib/client/fleet-boot";
 import { CloudDevice, browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { createCloudPairing, type PairState } from "@/lib/client/cloudPairing";
 import { gateEndpoint } from "@/lib/client/cloudProtocol";
@@ -20,12 +21,8 @@ import { useT } from "@/lib/i18n";
 import type { Scope } from "@/lib/protocol";
 import { notifyError, notifyOk } from "@/lib/client/notify";
 
-export function defaultUrl(): string {
-  if (typeof location !== "undefined" && location.protocol.startsWith("http")) {
-    return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
-  }
-  return "ws://127.0.0.1:7474/ws";
-}
+import { defaultUrl } from "@/lib/client/bridge-url";
+export { defaultUrl };
 
 type Preset = "bridge" | "gate";
 /** The tab the last connection was made from. The dialog is mounted per open (DialogHost), so this
@@ -53,6 +50,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   /** Open straight into the pairing flow (the Machines view's "Pair a device" entry). */
   pairFirst?: boolean;
 }) {
+  const session = useHost();
   const { status, detail, url: activeUrl, hello } = useSession();
   const { t } = useT();
   const [preset, setPreset] = useState<Preset>("bridge");
@@ -173,24 +171,32 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const disconnect = () => {
     cancelPair();
     // A disconnect ends the adapter session: the pairing's done step is stale, the form returns.
+    // Đợt 5: only the host this dialog is about leaves; a paired host also leaves the fleet for this page.
     setPairedName(null);
-    session.disconnect();
+    const active: HostId = hosts.active.id;
+    if (hosts.active.kind === "cloud") hosts.pause(active);
+    else session.disconnect();
     activeDevice.current?.discard();
     activeDevice.current = null;
   };
-  const openDevice = (device: CloudDevice) => {
+  const openDevice = (device: CloudDevice, fromSaved = false) => {
     const store = browserCredentialStorage();
     if (activeDevice.current !== device) activeDevice.current?.discard();
     activeDevice.current = device;
     lastPreset = "gate";
-    session.connect(device.gate, null, cloudOpener(device, {
-      onInvalidated: () => {
-        const removed = device.forget(store);
-        if (activeDevice.current === device) activeDevice.current = null;
-        if (store && !removed) setNotice("This browser could not remove the saved credential. Use Forget or clear site storage.");
-        setSavedId("");
-      },
-    }));
+    // Đợt 5: the host joins the fleet (replacing its own earlier connection, never another host's) and
+    // comes on screen.
+    hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope }, {
+      opener: cloudOpener(device, {
+        onInvalidated: () => {
+          const removed = forgetDevice(device, store);
+          if (activeDevice.current === device) activeDevice.current = null;
+          if (store && !removed) setNotice("This browser could not remove the saved credential. Use Forget or clear site storage.");
+          setSavedId("");
+        },
+      }),
+      fromSaved,
+    });
   };
   const startPair = () => {
     setNotice(null);
@@ -217,7 +223,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
           setPairedName(device.name);
           notifyOk(t("notify.paired", { device: device.name })); // S3c: the one success worth a 3 s toast.
           if (persistGrant.current) {
-            if (device.remember(browserCredentialStorage())) setSavedId(device.id);
+            if (rememberDevice(device, browserCredentialStorage())) setSavedId(device.id);
             else setNotice("Storage is unavailable. This device will be temporary.");
           }
           persistGrant.current = false;
@@ -244,6 +250,9 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     const token = input?.value ?? "";
     flow.start(token);
   };
+  // A saved device's row opens it as a saved host (a Forget takes it out again); a fresh pairing is
+  // the user's own, remembered or not.
+  const openSavedDevice = (device: CloudDevice) => openDevice(device, true);
   const savedAction = (action: "connect" | "forget") => {
     if (!endpoint || !selected) return;
     setError(null);
@@ -252,9 +261,9 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     const device = devices.find((entry) => entry.id === selected.id);
     for (const entry of devices) if (entry !== device) entry.discard();
     if (!device) return setError("This saved device is no longer available.");
-    if (action === "connect") return openDevice(device);
+    if (action === "connect") return openSavedDevice(device);
     if (activeDevice.current?.gate === device.gate && activeDevice.current.id === device.id) disconnect();
-    const removed = device.forget(storage);
+    const removed = forgetDevice(device, storage);
     device.discard();
     if (removed) setNotice("Device forgotten on this browser. To revoke it on the Gate, use Gate administration.");
     else setError("Could not remove the saved credential from this browser.");
@@ -272,7 +281,8 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     } catch { return setError("Enter a valid ws:// or wss:// bridge endpoint without URL credentials."); }
     disconnect();
     lastPreset = "bridge";
-    session.connect(target, token);
+    hosts.local.connect(target, token);
+    hosts.setActive(hosts.local.id);
     changeOpen(false);
   };
 

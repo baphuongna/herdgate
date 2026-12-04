@@ -56,7 +56,9 @@ async function dump(dist) {
   const browser = await firefox(preset ? { preset } : { pointer });
   try {
     const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: +W, height: +H }, { dpr });
-    await page.until(() => !!document.querySelector(".hv-pane-toolbar") && !!document.querySelector(".xterm-rows"), "frame", 15000);
+    // Since 03/12 the pane toolbar is a phone element (wider frames draw the reading set elsewhere),
+    // so the frame is up once its xterm rows are; the toolbar is compared where it exists.
+    await page.until((phone) => !!document.querySelector(".xterm-rows") && (!phone || !!document.querySelector(".hv-pane-toolbar")), "frame", 15000, +W <= 560);
     await new Promise((r) => setTimeout(r, 1500));
     return JSON.parse(await page.eval((selectors) => {
       const out = {};

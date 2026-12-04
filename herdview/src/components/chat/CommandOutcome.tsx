@@ -16,7 +16,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import { formatSince } from "@/lib/client/agent-clock.ts";
 import { knownState, outcomeOf, type OutcomeBadge, type OutcomeState } from "@/lib/client/s7-prefs.ts";
 import type { Terminal } from "@/lib/model.ts";
-import { useSession } from "@/lib/client/session.ts";
+import { useSession } from "@/lib/client/hosts.ts";
 import "@/styles/s7.css";
 
 /**

@@ -8,7 +8,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
 import { EmptyState } from "@tavrix/components/empty-state/index";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, writeFontSize } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
@@ -33,6 +33,7 @@ export function XtermView({ terminal, meta, canAct, autoFocus, hello, drafts, ba
   terminal: Terminal; meta?: TerminalMeta; canAct: boolean; autoFocus: boolean; hello: Hello | null; drafts: Drafts;
   band?: PaneToolbarBand; compact?: boolean; onFocused?: () => void;
 }) {
+  const session = useHost();
   const ref = useRef<HTMLDivElement>(null);
   const focusTerminal = useRef<(() => void) | null>(null);
   const readingView = useRef<{ applyReading(): void; setFontSize(size: number): void; setDirect(on: boolean): void } | null>(null);

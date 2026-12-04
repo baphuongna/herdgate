@@ -3,16 +3,17 @@ import { Activity, BookOpen, Bot, Columns2, FolderTree, Globe, Plug, Plus, Refre
 import { Picker, type PickerGroup, type PickerItem } from "@/components/kit/index";
 import { useDialogs } from "@/components/DialogHost";
 import { backendOnline } from "@/components/workbench/availability";
-import { gateRosterStore } from "@/components/machines/useGateRoster";
+import { rosterStore } from "@/lib/client/gateRoster";
 import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
-import { session, useSession } from "@/lib/client/session";
+import { hosts, useHost, useHosts, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
+import { forgetDevice } from "@/lib/client/fleet-boot";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import {
-  HOST_CACHE_KEY, RECENT_HOSTS_KEY, cachedSource, decodeCaches, hostRows, recentHosts,
-  rememberHost, rememberOpenedHost, resolveActive,
+  HOST_CACHE_KEY, RECENT_HOSTS_KEY, activeHostKey, cachedSource, decodeCaches, fleetRows, hostActive, recentHosts, rememberHost, rememberOpenedHost,
 } from "@/lib/client/machines";
+import { buildRoster } from "@/lib/client/roster";
 import { applyPrefix } from "@/lib/client/picker-search.ts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -23,6 +24,8 @@ export type PaletteMode = "commands" | "panes";
 
 interface PaletteItem extends PickerItem {
   hostKey?: string;
+  /** A pane the backend reports as waiting on the user (any host's). */
+  waiting?: boolean;
   run: () => void;
   opensDialog?: boolean;
 }
@@ -33,6 +36,8 @@ type Props = {
   compact: boolean;
   onClose: () => void;
   onOpenPane: (key: string) => void;
+  /** Đợt 5: open a pane of any host in the fleet (the host on screen when it is another one's). */
+  onOpenPaneAt?: (host: HostId, key: string) => void;
   onSwitchView: (view: AppView) => void;
   /** App computes the new terminal's default kind, then hands it to the dialog host. */
   onOpenNewTerminal: () => void;
@@ -65,12 +70,21 @@ function shortLabel(value: string | undefined, fallback = ""): string {
  * budget of §8.6) and become their own Views group, after Actions, once anything is typed.
  */
 export function CommandPalette(props: Props) {
-  const { waitingKeys, mode, compact, onClose, onOpenPane, onSwitchView, onOpenNewTerminal, onOpenSettings, onToggleExplorer, onOpenHost } = props;
+  const { waitingKeys, mode, compact, onClose, onOpenPane, onOpenPaneAt, onSwitchView, onOpenNewTerminal, onOpenSettings, onToggleExplorer, onOpenHost } = props;
   // Blueprint §14 A1: the palette asks the one dialog host.
   const dialogs = useDialogs();
   const { t } = useT();
+  const session = useHost();
+  const fleet = useHosts();
+  const sidePane = useSecondary();
   const state = useSession();
-  const { terminals, metaByKey, status, selected, splitKey, focusedKey, url } = state;
+  // Đợt 5: the pane beside the primary one is the fleet's (it may be another host's).
+  const splitKey = sidePane && sidePane.host === fleet.active.id ? sidePane.key : null;
+  const { terminals, metaByKey, status, selected, focusedKey, url } = state;
+  const openAt = (host: HostId, key: string): void => {
+    if (onOpenPaneAt) return onOpenPaneAt(host, key);
+    hosts.get(host)?.show(key);
+  };
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [choosingSplit, setChoosingSplit] = useState(false);
@@ -102,15 +116,16 @@ export function CommandPalette(props: Props) {
   const saved = useMemo(() => savedHosts(browserCredentialStorage()), [state, mode]);
   // Đợt 4c: the connected host is named the way the Machines table names it — from the Gate roster the
   // Machines view / sidebar probe. The palette probes nothing itself: it reads the last results.
-  const gateProbes = useSyncExternalStore(gateRosterStore.subscribe, gateRosterStore.get);
-  const hosts = useMemo(() => {
-    const input = { active: resolveActive(state, saved), state, saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) };
-    const rows = hostRows(input);
-    // Only the connected host's name changes: keep saved-device search and its actions intact.
-    const active = hostRows({ ...input, gate: gateProbes }).find((row) => row.kind === "active");
-    return recentHosts(rows.map((row) => row.kind === "active" && active ? active : row), getPref<string[]>(RECENT_HOSTS_KEY, []));
-  }, [state, mode, saved, gateProbes]);
-  const activeHost = hosts.find((row) => row.kind === "active");
+  const gateProbes = useSyncExternalStore(rosterStore.subscribe, rosterStore.get, rosterStore.get);
+  const hostRowsAll = useMemo(() => {
+    const input = { fleet: fleet.hosts.map((host) => ({ active: hostActive(host), state: host.state })), saved, cached: decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])) };
+    const rows = fleetRows(input);
+    // Only a connected host's name changes: keep saved-device search and its actions intact.
+    const named = fleetRows({ ...input, gate: gateProbes }).filter((row) => row.kind === "active");
+    return recentHosts(rows.map((row) => row.kind === "active" ? named.find((candidate) => candidate.key === row.key) ?? row : row), getPref<string[]>(RECENT_HOSTS_KEY, []));
+  }, [fleet, state, mode, saved, gateProbes]);
+  const activeHost = hostRowsAll.find((row) => row.kind === "active" && row.key === activeHostKey(hostActive(fleet.active)));
+  const rowOfHost = new Map(fleet.hosts.map((host) => [host.id, hostRowsAll.find((row) => row.kind === "active" && row.key === activeHostKey(hostActive(host)))]));
   const primaryKey = selected ?? terminals[0]?.key;
   const openOrder = new Set([primaryKey, splitKey, focusedKey, ...(recent.url === url ? recent.keys : []), ...terminals.map((pane) => pane.key)]);
   const byKey = new Map(terminals.map((pane, index) => [pane.key, { pane, index }]));
@@ -133,22 +148,48 @@ export function CommandPalette(props: Props) {
       accessibleLabel: [context, label, waiting ? t("palette.needsYou") : ""].filter(Boolean).join(" › "),
       current: pane.key === primaryKey,
       hostKey: activeHost?.key,
+      waiting,
       run: () => onOpenPane(pane.key),
     }];
   }));
+  // Đợt 5: the panes of the other connected hosts follow the ones on screen, each named with its host.
+  const otherPaneItems: PaletteItem[] = fleet.hosts.filter((host) => host !== fleet.active && host.state.status === "online").flatMap((host) => {
+    const row = rowOfHost.get(host.id);
+    const hostName = shortLabel(row?.label) || t(host.kind === "local" ? "explorer4.localHost" : "explorer4.cloudHost");
+    const waitingThere = buildRoster(host.state).waitingKeys;
+    return host.state.terminals.map((pane, index): PaletteItem => {
+      const meta = host.state.metaByKey[pane.key];
+      const rawLabel = displayTitle(pane, meta);
+      const label = shortLabel(rawLabel !== pane.id ? rawLabel : undefined, t("palette.paneNumber", { number: index + 1 }));
+      const context = [shortLabel(meta?.workspaceLabel), shortLabel(meta?.tabLabel)].filter(Boolean).join(" › ");
+      const waiting = waitingThere.has(pane.key);
+      return {
+        id: `@${host.id}|${pane.key}`, label, meta: [hostName, context].filter(Boolean).join(" › ") || undefined,
+        title: meta?.foregroundCwd ?? pane.cwd,
+        icon: waiting ? <Bot size={16} className="hv-palette-waiting" /> : <PaneIcon size={16} />,
+        badge: t(pane.backend === "tui" ? "palette.herdr" : "palette.hc"),
+        keywords: [hostName, context, meta?.agentName, pane.id, pane.backend].filter(Boolean).join(" "),
+        accessibleLabel: [hostName, context, label, waiting ? t("palette.needsYou") : ""].filter(Boolean).join(" › "),
+        hostKey: row?.key, waiting,
+        run: () => openAt(host.id, pane.key),
+      };
+    });
+  });
 
-  // A cached row is not a live pane; selecting it still reconnects to the saved device (E03).
+  // A cached row is not a live pane; selecting it opens the saved device (E03) — into the fleet, and
+  // onto the screen — then shows the Machines view where its row is.
   const openHost = (gate: string, deviceId: string) => {
     if (onOpenHost) return onOpenHost(gate, deviceId);
     const device = savedDevice(gate, deviceId, browserCredentialStorage());
     if (!device) return;
     rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
-    session.connect(device.gate, null, cloudOpener(device, { onInvalidated: () => device.forget(browserCredentialStorage()) }));
+    hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope },
+      { opener: cloudOpener(device, { onInvalidated: () => forgetDevice(device, browserCredentialStorage()) }), fromSaved: true });
     onSwitchView("machines");
   };
 
-  const live = wantsPanes ? [...paneItems.values()] : [];
-  const waiting = live.filter((item) => waitingKeys.has(item.id)).slice(0, query.trim() || expanded ? undefined : PREVIEW_WAITING);
+  const live = wantsPanes ? [...paneItems.values(), ...otherPaneItems] : [];
+  const waiting = live.filter((item) => item.waiting).slice(0, query.trim() || expanded ? undefined : PREVIEW_WAITING);
   const waitingIds = new Set(waiting.map((item) => item.id));
   const other = live.filter((item) => !waitingIds.has(item.id));
   const previewPanes = PREVIEW_PANES - waiting.length;
@@ -160,31 +201,37 @@ export function CommandPalette(props: Props) {
     });
   }
 
-  const hostItems: PaletteItem[] = wantsHosts ? hosts.flatMap((row): PaletteItem[] => {
+  const hostItems: PaletteItem[] = wantsHosts ? hostRowsAll.flatMap((row): PaletteItem[] => {
     const label = shortLabel(row.label, t(row.kind === "active" ? "palette.connectedHost" : "palette.savedHost"));
     const kind = t(row.kind === "active" ? "palette.connectedHost" : "palette.savedHost");
     return [{ id: `host:${row.key}`, label, icon: row.kind === "active" ? <Server size={16} /> : <Globe size={16} />,
       badge: label === kind ? undefined : kind, hostKey: row.key, keywords: `${row.label} ${row.detail}`,
-      run: () => row.kind === "saved" ? openHost(row.saved.gate, row.saved.deviceId) : onSwitchView("machines"),
+      run: () => row.kind === "saved" ? openHost(row.saved.gate, row.saved.deviceId)
+        : row.active ? (() => { const host = fleet.hosts.find((item) => activeHostKey(hostActive(item)) === row.key); if (host) host.show(host.state.selected); onSwitchView("workspaces"); })()
+          : onSwitchView("machines"),
     }];
   }) : [];
-  const cachedItems: PaletteItem[] = wantsPanes && needle && (wantsHosts || prefix === "#") ? hosts.flatMap((row) => {
-    if (row.kind !== "saved" || !row.cache) return [];
-    return cachedSource(row.cache).panes.map((pane, index): PaletteItem => {
+  // Đợt 5: a host's last-reported panes are offered while that host is not online — a saved device
+  // not opened, or one whose line is still connecting — never beside its live panes.
+  const cacheEntries = useMemo(() => decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])), [state, mode, saved]);
+  const cachedItems: PaletteItem[] = wantsPanes && needle && (wantsHosts || prefix === "#") ? cacheEntries.flatMap((entry) => {
+    const row = hostRowsAll.find((candidate) => candidate.key === entry.key);
+    if (row?.kind === "active" && row.health === "online") return [];
+    const host = shortLabel(row?.label ?? entry.deviceName ?? entry.gateHost, t("palette.savedHost"));
+    return cachedSource(entry).panes.map((pane, index): PaletteItem => {
       const label = shortLabel(pane.label, t("palette.paneNumber", { number: index + 1 }));
       const context = [shortLabel(pane.workspace), shortLabel(pane.tab)].filter(Boolean).join(" › ");
-      const host = shortLabel(row.label, t("palette.savedHost"));
-      return { id: `hostpane:${row.key}:${pane.key}`, label, meta: [host, context].filter(Boolean).join(" › ") || undefined,
-        icon: <PaneIcon size={16} />, badge: t("palette.openHost"), hostKey: row.key, keywords: `${pane.id} ${pane.agent ?? ""}`,
+      return { id: `hostpane:${entry.key}:${pane.key}`, label, meta: [host, context].filter(Boolean).join(" › ") || undefined,
+        icon: <PaneIcon size={16} />, badge: t("palette.openHost"), hostKey: entry.key, keywords: `${pane.id} ${pane.agent ?? ""}`,
         accessibleLabel: t("palette.cachedPane", { pane: [context, label].filter(Boolean).join(" › "), host }),
-        run: () => openHost(row.saved.gate, row.saved.deviceId),
+        run: () => openHost(entry.gate, entry.deviceId),
       };
     });
   }) : [];
 
   const chooseSideBySide = (key: string | null) => {
     if (key !== null && (!session.terminal(key) || session.state.selected === key)) return;
-    session.setSplit(key);
+    session.sideBySide(key);
     setChoosingSplit(false);
     if (key !== null) onSwitchView("workspaces");
     onClose();

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/kit";
 import { useT } from "@/lib/i18n";
-import { session } from "@/lib/client/session";
+import { useHost } from "@/lib/client/hosts";
 import { isBranchName } from "@/lib/protocol/git";
 import type { RepoRef } from "@/lib/client/git";
 import { gitCall } from "./useGit";
@@ -24,6 +24,7 @@ interface Props {
 }
 
 export function WorktreesTab({ path, trees, canAct, busy, run, onChanged, onPick }: Props) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const current = trees.find((tree) => tree.path === path);
@@ -77,7 +78,7 @@ export function WorktreesTab({ path, trees, canAct, busy, run, onChanged, onPick
         danger
         onConfirm={async () => {
           if (!remove || !main) return;
-          await run("remove", () => gitCall("git.worktreeRemove", main.path, { target: remove.path, force }))
+          await run("remove", () => gitCall(session, "git.worktreeRemove", main.path, { target: remove.path, force }))
             .then((raw) => { report.ok(raw, t("git.worktrees.removed")); if (remove.path === path) onPick(main.path); onChanged(); }, report.fail);
           setRemove(null);
         }}

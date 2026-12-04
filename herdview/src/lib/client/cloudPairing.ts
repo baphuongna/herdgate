@@ -94,7 +94,7 @@ export function createCloudPairing(input: string, onState: (state: PairState) =>
           if (!device || device.roomId !== request.roomId || device.scope !== request.scope || !nonempty(msg.deviceSecret)) {
             return fail("The Gate did not return a valid device grant. Pair again.");
           }
-          paired = new CloudDevice(gate, { ...device, name: request.name }, msg.deviceSecret);
+          paired = new CloudDevice(gate, { ...device, name: request.name, roomName: rooms.find((room) => room.roomId === device.roomId)?.name ?? "" }, msg.deviceSecret);
           finish(); // The owner connection is never used for adapter traffic.
           onState({ stage: "paired" });
         }

@@ -44,6 +44,10 @@
   padding: 0 var(--hv-space-xs) 0 var(--hv-space-2xs);
 }
 
+/* Đợt 5 (fleet): the host the Workbench shows right now — a hairline of the accent colour, its name in it. */
+.hv-x4-node[data-on-screen] > .hv-x4-machine { box-shadow: inset 2px 0 0 var(--aui-primary); }
+.hv-x4-node[data-on-screen] > .hv-x4-machine .hv-x4-machine__name { color: var(--aui-primary); }
+
 .hv-x4-machine__toggle {
   display: flex;
   flex: 1 1 auto;

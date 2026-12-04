@@ -14,7 +14,7 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/components/kit";
 import "@/styles/kit.css";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { buildReport, type ReportInput } from "@/lib/client/diagnostics-report.ts";
 import { readShareExpiry } from "@/lib/client/session-expiry.ts";
 import { useT } from "@/lib/i18n";
@@ -42,6 +42,7 @@ async function shellVersionOf(): Promise<string | null> {
 }
 
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const session = useHost();
   const { events, log, hello, status, terminals } = useSession();
   const { t } = useT();
   const [tab, setTab] = useState<FeedTab>("events");

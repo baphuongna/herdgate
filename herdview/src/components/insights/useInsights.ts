@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { advanceClock, emptyClock, type Clock } from "@/lib/client/agent-clock";
 import { countFleet, toFleetRows, type FleetCounts, type FleetRow } from "@/lib/client/insights-map";
-import { useSession, type SessionState } from "@/lib/client/session";
+import { useSession } from "@/lib/client/hosts";
+import { type SessionState } from "@/lib/client/session";
 
 /** How often the relative times and the time split refresh. */
 const TICK_MS = 5_000;

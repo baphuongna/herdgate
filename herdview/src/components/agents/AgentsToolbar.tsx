@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue, type SegmentOption } from "@/components/kit";
+import type { AgentsHosts } from "@/components/AgentsView";
 
 /** Bảng/danh sách của vendor, hoặc màn Subagents (Herdgate Agents, đợt 5). */
 export type AgentsMode = AgentBoardView | "subagents";
@@ -10,7 +11,7 @@ export type AgentsMode = AgentBoardView | "subagents";
  * The board's one toolbar (§13.6): the filter menu (state · machine · space), a search field, the
  * board/list switch, how many rows the filter leaves, and the options menu at the end.
  */
-export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, onView, shown, total, options }: {
+export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, onView, shown, total, options, hosts }: {
   groups: FilterGroup[];
   filter: FilterValue;
   onFilter: (next: FilterValue) => void;
@@ -22,6 +23,8 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   total: number;
   /** The options menu (alerts, chime) — owned by the view. */
   options: ReactNode;
+  /** Đợt 5: the connected hosts, when several — the board is one host's; this switch picks it. */
+  hosts?: AgentsHosts;
 }) {
   const { t } = useT();
   const views: SegmentOption<AgentsMode>[] = [
@@ -33,6 +36,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   const filters = view !== "subagents";
   return (
     <div className="hv-a4-toolbar" role="toolbar" aria-label={t("agents4.filter")}>
+      {hosts && <Segmented label={t("agents4.host")} options={hosts.options} value={hosts.value} onChange={hosts.onChange} kind="tabs" testId="agents4-host" />}
       {filters && <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />}
       {filters && <div className="hv-a4-search">
         <TextField

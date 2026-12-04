@@ -1,3 +1,5 @@
+import { realHost } from "./host-identity.ts";
+
 /** Herdr 0.9.5 accepts `recent`, not `scrollback`; neither source is a live stream. */
 export type ReadSource = "visible" | "recent";
 export const VISIBLE_POLL_MS = 3_000;
@@ -174,11 +176,13 @@ export function paneText(result: unknown): string {
 // Keep view-only read coordination out of the public Session API.
 type Reader = { rpc(backend: "tui", method: "pane.read", params: Record<string, unknown>): Promise<unknown> };
 const bySession = new WeakMap<Reader, PaneReads>();
+/** Keyed by the host a handle names (a view may hold the facade that follows the host on screen). */
 export function paneReadsFor(session: Reader): PaneReads {
-  let reads = bySession.get(session);
+  const key = realHost(session) as Reader;
+  let reads = bySession.get(key);
   if (!reads) {
-    reads = new PaneReads((params) => session.rpc("tui", "pane.read", params));
-    bySession.set(session, reads);
+    reads = new PaneReads((params) => key.rpc("tui", "pane.read", params));
+    bySession.set(key, reads);
   }
   return reads;
 }

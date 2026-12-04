@@ -9,8 +9,9 @@ import { useEffect, useRef } from "react";
 import { chime } from "@/lib/client/alerts";
 import { getPref } from "@/lib/client/prefs";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS } from "@/lib/client/settings-data";
-import { deliverable, emptyWatch, watchStep, type NotifyEvent, type NotifyPrefs } from "@/lib/client/notifier";
-import { useSession } from "@/lib/client/session";
+import { deliverable, emptyWatch, watchStep, type NotifyEvent, type NotifyPrefs, type Watch } from "@/lib/client/notifier";
+import { type HostId, hostLabelOf } from "@/lib/client/hosts";
+import { useFleetStates } from "@/components/explorer/useMachineSources";
 import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
 
@@ -37,39 +38,59 @@ function canPostOs(): boolean {
   return api !== undefined && api.permission === "granted";
 }
 
-export function useNotifier({ chimeHere, onOpenPane }: { chimeHere: boolean; onOpenPane: (key: string) => void }): void {
+/**
+ * Đợt 5: one watch per host in the fleet. A pane that starts waiting on any connected host is news,
+ * the chime sounds once, and an OS notification names the host when several are connected; clicking
+ * it brings that host on screen with the pane.
+ */
+export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
+  chimeHere: boolean;
+  onOpenPane: (key: string) => void;
+  onOpenPaneAt?: (host: HostId, key: string) => void;
+}): void {
   const { t } = useT();
-  const { status, inventory, terminals, metaByKey } = useSession();
-  const watch = useRef(emptyWatch());
+  const live = useFleetStates();
+  const watches = useRef(new Map<HostId, Watch>());
   // The latest handlers without re-running the watch effect on every render.
-  const latest = useRef({ t, chimeHere, onOpenPane });
-  latest.current = { t, chimeHere, onOpenPane };
+  const latest = useRef({ t, chimeHere, onOpenPane, onOpenPaneAt });
+  latest.current = { t, chimeHere, onOpenPane, onOpenPaneAt };
 
   useEffect(() => {
-    const step = watchStep(watch.current, {
-      status,
-      inventory,
-      terminals: terminals.map((pane) => ({ key: pane.key, backend: pane.backend, title: displayTitle(pane, metaByKey[pane.key]), state: pane.status?.state ?? null })),
-      muted: getPref<string[]>(MUTED_KEY, []),
-    });
-    watch.current = step.watch;
-    const prefs = readPrefs();
-    const events = deliverable(step.events, prefs, new Date());
-    if (events.length === 0) return;
-    const { t: translate, chimeHere: sounding, onOpenPane: open } = latest.current;
-    if (prefs.sound && sounding) chime(events[0]!.kind === "waiting" ? "blocked" : "ended");
-    if (prefs.os && canPostOs() && document.visibilityState === "hidden") {
-      for (const event of events) postOs(event, translate, open);
+    const { t: translate, chimeHere: sounding, onOpenPane: open, onOpenPaneAt: openAt } = latest.current;
+    const several = live.length > 1;
+    const known = new Set<HostId>();
+    for (const item of live) {
+      known.add(item.host.id);
+      const { terminals, metaByKey } = item.state;
+      const step = watchStep(watches.current.get(item.host.id) ?? emptyWatch(), {
+        status: item.state.status,
+        inventory: item.state.inventory,
+        terminals: terminals.map((pane) => ({ key: pane.key, backend: pane.backend, title: displayTitle(pane, metaByKey[pane.key]), state: pane.status?.state ?? null })),
+        muted: item.host.prefs.readList(MUTED_KEY),
+      });
+      watches.current.set(item.host.id, step.watch);
+      const prefs = readPrefs();
+      const events = deliverable(step.events, prefs, new Date());
+      if (events.length === 0) continue;
+      if (prefs.sound && sounding) chime(events[0]!.kind === "waiting" ? "blocked" : "ended");
+      if (prefs.os && canPostOs() && document.visibilityState === "hidden") {
+        const name = several ? hostLabelOf(item.host, translate("explorer4.localHost")) : undefined;
+        const openThere = (key: string): void => (openAt ? openAt(item.host.id, key) : item.host.show(key));
+        for (const event of events) postOs(event, translate, openThere, name);
+      }
     }
-  }, [status, inventory, terminals, metaByKey]);
+    for (const id of [...watches.current.keys()]) if (!known.has(id)) watches.current.delete(id);
+  }, [live]);
 }
 
-function postOs(event: NotifyEvent, t: ReturnType<typeof useT>["t"], open: (key: string) => void): void {
-  const title = event.kind === "waiting" ? t("shell4.notify.waiting") : t("shell4.notify.disconnected");
-  const body = event.kind === "waiting" ? t("shell4.notify.waitingBody", { title: event.title }) : t("shell4.notify.disconnectedBody");
+function postOs(event: NotifyEvent, t: ReturnType<typeof useT>["t"], open: (key: string) => void, host?: string): void {
+  const waiting = event.kind === "waiting";
+  const title = waiting ? t("shell4.notify.waiting") : t("shell4.notify.disconnected");
+  const body = waiting ? t("shell4.notify.waitingBody", { title: event.title }) : t("shell4.notify.disconnectedBody");
+  const text = host ? t("shell4.notify.onHost", { body, host }) : body;
   try {
     // `tag` folds repeats for one pane into one notification instead of a stack.
-    const note = new Notification(title, { body, tag: event.terminalKey ?? event.kind });
+    const note = new Notification(title, { body: text, tag: event.terminalKey ? `${event.terminalKey}` : event.kind });
     note.onclick = () => {
       window.focus();
       if (event.terminalKey) open(event.terminalKey);

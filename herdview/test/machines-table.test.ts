@@ -12,7 +12,7 @@ const leaf = (key: string) => ({ key, label: key, detail: null, untitled: false,
 function node(over: Partial<MachineNode> & Pick<MachineNode, "id" | "kind">): MachineNode {
   return {
     name: "", transport: null, address: null, state: "online", lastKnown: false, lastSeenAt: null, waiting: 0,
-    spaces: [], terminals: [], summary: { spaces: 0, panes: 0, waiting: 0 }, versions: [], saved: null, fleetName: null,
+    spaces: [], terminals: [], summary: { spaces: 0, panes: 0, waiting: 0 }, versions: [], saved: null, fleetName: null, hostId: null,
     ...over,
   };
 }

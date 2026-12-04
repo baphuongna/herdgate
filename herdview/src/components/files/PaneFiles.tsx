@@ -5,7 +5,7 @@
  */
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { repoForCwd } from "@/lib/client/git";
 import { dirInWorktree } from "@/lib/client/files";
 import { useGitRepos } from "@/components/git/useGit";
@@ -13,6 +13,7 @@ import { Loaded } from "@/components/git/shared";
 import { FilesView } from "./FilesView";
 
 export function PaneFiles({ cwd, workspaceId }: { cwd: string; workspaceId: string }) {
+  const session = useHost();
   const { t } = useT();
   const online = useSession().status === "online";
   const repos = useGitRepos(online, 0);

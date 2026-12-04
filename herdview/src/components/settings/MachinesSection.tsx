@@ -3,47 +3,57 @@
  * every saved device, from `machines.ts`/`cloudHosts.ts`, the same rows the Machines view draws),
  * the default machine, auto-reconnect, forgetting a saved device and clearing the host cache.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog, Empty, Row, RowAction, Select, SettingRow, SettingsSection, Switch, toast, type RowState } from "@/components/kit";
 import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
-import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
-import { HOST_CACHE_KEY, decodeCaches, hostRows, resolveActive, type HostHealth, type HostRow } from "@/lib/client/machines";
+import { savedDevice } from "@/lib/client/cloudHosts";
+import { HOST_CACHE_KEY, type HostHealth, type HostRow } from "@/lib/client/machines";
 import { clearPref, getPref } from "@/lib/client/prefs";
-import { useSession } from "@/lib/client/session";
+import { forgetDevice } from "@/lib/client/fleet-boot";
+import { useMachineSources } from "@/components/explorer/useMachineSources";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
-import { errorText, usePrefState, usePrefsVersion } from "./shared";
+import { errorText, usePrefState } from "./shared";
 
 const HEALTH_STATE: Record<HostHealth, RowState> = { online: "running", checking: "idle", offline: "off", unknown: "idle" };
 
+/** A paired device this browser can forget: its row, and where its saved record lives. */
+interface Forgettable { key: string; label: string; gate: string; deviceId: string }
+
 export function MachinesSection() {
   const { t } = useT();
-  const state = useSession();
-  const prefsVersion = usePrefsVersion();
-  const [storageVersion, bumpStorage] = useState(0);
-  const [forgetting, setForgetting] = useState<Extract<HostRow, { kind: "saved" }> | null>(null);
+  const [forgetting, setForgetting] = useState<Forgettable | null>(null);
   const [clearing, setClearing] = useState(false);
   // UI-only (core later): the connection layer does not pick a default host or reconnect on its own yet.
   const [defaultMachine, setDefaultMachine] = usePrefState<string>(SETTINGS_KEYS.defaultMachine, "");
   const [autoReconnect, setAutoReconnect] = usePrefState<boolean>(SETTINGS_KEYS.autoReconnect, true);
 
-  // Storage has no change event: `storageVersion` re-reads it after a forget.
-  const saved = useMemo(() => savedHosts(browserCredentialStorage()), [storageVersion]);
-  const cached = useMemo(() => decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])), [prefsVersion]);
-  const rows = hostRows({ active: resolveActive(state, saved), state, saved, cached });
-  const savedRows = rows.filter((row): row is Extract<HostRow, { kind: "saved" }> => row.kind === "saved");
+  // Đợt 5: the same rows the Machines view draws — every host of the fleet (the local one included)
+  // and every saved device not open right now; re-read on any pref write or storage event.
+  const { rows, cached, active } = useMachineSources();
+  const forgettableOf = (row: HostRow): Forgettable | null => {
+    if (row.kind === "saved" && row.saved) return { key: row.key, label: row.label, gate: row.saved.gate, deviceId: row.saved.deviceId };
+    if (row.kind === "active" && row.active?.kind === "cloud" && row.active.gate && row.active.identity) {
+      return { key: row.key, label: row.label, gate: row.active.gate, deviceId: row.active.identity };
+    }
+    return null;
+  };
+  /** Every paired host: the fleet's cloud hosts and the saved devices not open right now. */
+  const paired = rows.flatMap((row) => {
+    const device = forgettableOf(row);
+    return device ? [{ ...device, where: row.kind === "saved" && row.saved ? row.saved.gateHost : row.active?.where ?? "" }] : [];
+  });
 
-  const forget = (row: Extract<HostRow, { kind: "saved" }>) => {
+  const forget = (device: Forgettable) => {
     try {
-      const device = savedDevice(row.saved.gate, row.saved.deviceId);
-      const ok = device?.forget(browserCredentialStorage()) ?? false;
-      device?.discard();
-      if (defaultMachine === row.key) setDefaultMachine("");
-      bumpStorage((n) => n + 1);
-      toast(ok ? { tone: "ok", message: t("devices.forgotten") } : { tone: "danger", message: t("set4.machines.forgetFailed", { name: row.label }) });
+      const saved = savedDevice(device.gate, device.deviceId);
+      const ok = saved ? forgetDevice(saved, browserCredentialStorage()) : false;
+      saved?.discard();
+      if (defaultMachine === device.key) setDefaultMachine("");
+      toast(ok ? { tone: "ok", message: t("devices.forgotten") } : { tone: "danger", message: t("set4.machines.forgetFailed", { name: device.label }) });
     } catch (error) {
-      toast({ tone: "danger", message: t("set4.machines.forgetFailed", { name: `${row.label}: ${errorText(error)}` }) });
+      toast({ tone: "danger", message: t("set4.machines.forgetFailed", { name: `${device.label}: ${errorText(error)}` }) });
     }
   };
 
@@ -59,21 +69,24 @@ export function MachinesSection() {
           <Empty message={t("devices.empty")} testId="s8-devices-empty" />
         ) : (
           <ul className="hv-set4-hosts" data-testid="s8-devices">
-            {rows.map((row) => (
-              <li key={row.key}>
-                <Row
-                  label={row.label}
-                  meta={row.kind === "active" ? t("set4.machines.current") : row.detail}
-                  state={HEALTH_STATE[row.health]}
-                  selected={row.kind === "active"}
-                  testId="set4-machine-row"
-                  actions={row.kind === "saved" ? (
-                    <RowAction label={t("set4.machines.forget", { name: row.label })} icon={<Trash2 size={14} aria-hidden="true" />} danger
-                      onSelect={() => setForgetting(row)} testId="s8-device-forget" />
-                  ) : undefined}
-                />
-              </li>
-            ))}
+            {rows.map((row) => {
+              const device = forgettableOf(row);
+              return (
+                <li key={row.key}>
+                  <Row
+                    label={row.label}
+                    meta={row.kind === "active" ? (row.active === active ? t("set4.machines.current") : t("set4.machines.connected")) : row.detail}
+                    state={HEALTH_STATE[row.health]}
+                    selected={row.kind === "active" && row.active === active}
+                    testId="set4-machine-row"
+                    actions={device ? (
+                      <RowAction label={t("set4.machines.forget", { name: row.label })} icon={<Trash2 size={14} aria-hidden="true" />} danger
+                        onSelect={() => setForgetting(device)} testId="s8-device-forget" />
+                    ) : undefined}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </SettingsSection>
@@ -82,11 +95,11 @@ export function MachinesSection() {
         <SettingRow label={t("set4.machines.default")} hint={t("set4.machines.defaultHint")}>
           <Select
             aria-label={t("set4.machines.default")}
-            value={savedRows.some((row) => row.key === defaultMachine) ? defaultMachine : ""}
+            value={paired.some((row) => row.key === defaultMachine) ? defaultMachine : ""}
             onChange={(value) => setDefaultMachine(value)}
             options={[
               { value: "", label: t("set4.machines.lastUsed") },
-              ...savedRows.map((row) => ({ value: row.key, label: row.label, description: row.saved.gateHost })),
+              ...paired.map((row) => ({ value: row.key, label: row.label, description: row.where })),
             ]}
             testId="set4-machines-default"
           />

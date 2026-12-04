@@ -14,6 +14,7 @@ import { branchProblem, splitBranches } from "@/lib/client/git";
 import { isBranchName, readGitBranches, readGitStashes, type GitBranch } from "@/lib/protocol/git";
 import { gitCall, useGitQuery } from "./useGit";
 import { Btn, Loaded, ReadOnlyNote, useAge, useReport } from "./shared";
+import { useHost } from "@/lib/client/hosts";
 
 interface Props {
   path: string;
@@ -39,6 +40,7 @@ export function BranchesTab(props: Props) {
 }
 
 function Branches({ path, canAct, busy, run, branches }: Props & { branches: GitBranch[] }) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const age = useAge();
@@ -61,7 +63,7 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
     ...(remote.length > 0 ? [{ id: "group:remote", label: t("git.branches.remote"), meta: <span className="hv-git-count">{remote.length}</span>, children: remote.map(node) }] : []),
   ];
   const doIt = (label: string, method: "git.checkout" | "git.merge", params: Record<string, unknown>) =>
-    void run(label, () => gitCall(method, path, params)).then((raw) => report.ok(raw, label), report.fail);
+    void run(label, () => gitCall(session, method, path, params)).then((raw) => report.ok(raw, label), report.fail);
   return (
     <div className="hv-git-side">
       {branches.length === 0 ? <Empty message={t("git.branches.empty")} /> : (
@@ -85,7 +87,7 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
         danger
         onConfirm={async () => {
           if (!remove) return;
-          await run("delete", () => gitCall("git.branchDelete", path, { name: remove.name, force })).then((raw) => report.ok(raw, t("git.branches.deleted")), report.fail);
+          await run("delete", () => gitCall(session, "git.branchDelete", path, { name: remove.name, force })).then((raw) => report.ok(raw, t("git.branches.deleted")), report.fail);
           setRemove(null);
           setPicked(null);
         }}
@@ -98,6 +100,7 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
 }
 
 function NewBranch({ path, branches, busy, run }: Pick<Props, "path" | "busy" | "run"> & { branches: GitBranch[] }) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const [name, setName] = useState("");
@@ -107,7 +110,7 @@ function NewBranch({ path, branches, busy, run }: Pick<Props, "path" | "busy" | 
     <form className="hv-git-form" data-testid="git-new-branch" onSubmit={(event) => {
       event.preventDefault();
       if (problem) return;
-      void run("branch", () => gitCall("git.branchCreate", path, { name: name.trim(), checkout })).then((raw) => { report.ok(raw, t("git.branches.created")); setName(""); }, report.fail);
+      void run("branch", () => gitCall(session, "git.branchCreate", path, { name: name.trim(), checkout })).then((raw) => { report.ok(raw, t("git.branches.created")); setName(""); }, report.fail);
     }}>
       <label className="hv-git-label" htmlFor="hv-git-branch">{t("git.branches.new")}</label>
       <input id="hv-git-branch" className="hv-git-input" value={name} autoComplete="off" spellCheck={false} placeholder="feat/…" onChange={(event) => setName(event.target.value)} />
@@ -119,6 +122,7 @@ function NewBranch({ path, branches, busy, run }: Pick<Props, "path" | "busy" | 
 }
 
 function Stashes({ path, canAct, version, busy, run }: Props) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const age = useAge();
@@ -127,7 +131,7 @@ function Stashes({ path, canAct, version, busy, run }: Props) {
   const [untracked, setUntracked] = useState(true);
   const [drop, setDrop] = useState<number | null>(null);
   const stashAct = (label: string, method: "git.stashApply" | "git.stashPop", index: number) =>
-    void run(label, () => gitCall(method, path, { index })).then((raw) => report.ok(raw, label), report.fail);
+    void run(label, () => gitCall(session, method, path, { index })).then((raw) => report.ok(raw, label), report.fail);
   return (
     <div data-testid="git-stash">
       <h3 className="hv-git-heading">{t("git.stash.title")}</h3>
@@ -153,7 +157,7 @@ function Stashes({ path, canAct, version, busy, run }: Props) {
       {canAct && (
         <form className="hv-git-form" onSubmit={(event) => {
           event.preventDefault();
-          void run("stash", () => gitCall("git.stashPush", path, { message: message.trim() || undefined, untracked })).then((raw) => { report.ok(raw, t("git.stash.saved")); setMessage(""); }, report.fail);
+          void run("stash", () => gitCall(session, "git.stashPush", path, { message: message.trim() || undefined, untracked })).then((raw) => { report.ok(raw, t("git.stash.saved")); setMessage(""); }, report.fail);
         }}>
           <label className="hv-git-label" htmlFor="hv-git-stash">{t("git.stash.message")}</label>
           <input id="hv-git-stash" className="hv-git-input" value={message} onChange={(event) => setMessage(event.target.value)} />
@@ -170,7 +174,7 @@ function Stashes({ path, canAct, version, busy, run }: Props) {
         danger
         onConfirm={async () => {
           if (drop === null) return;
-          await run("drop", () => gitCall("git.stashDrop", path, { index: drop })).then((raw) => report.ok(raw, t("git.stash.dropped")), report.fail);
+          await run("drop", () => gitCall(session, "git.stashDrop", path, { index: drop })).then((raw) => report.ok(raw, t("git.stash.dropped")), report.fail);
           setDrop(null);
         }}
         testId="git-stash-drop"

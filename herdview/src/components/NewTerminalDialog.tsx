@@ -6,10 +6,10 @@ import { DialogSurface, Segmented, Field, TextField, Select, Checkbox, type Sele
 import "@/styles/kit.css"; // the kit recipes' own rules (§6): sheet 70dvh, grab handle, header 44, footer 52
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { NewSessionDialog } from "@/components/chat/NewSession";
-import { folderChoices, PREFS, pushRecent, readList, writeList } from "@/components/workbench/s5Prefs";
+import { folderChoices, PREFS, pushRecent } from "@/components/workbench/s5Prefs";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { session, useSession } from "@/lib/client/session";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
 import "@/styles/s5.css";
 
@@ -57,6 +57,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
   /** A Space row action: the new Tab targets that Space, not the backend's current focus (E1). */
   spaceId?: string;
 }) {
+  const session = useHost();
   const { t } = useT();
   const state = useSession();
   const [openedWith] = useState(() => session.state.hello);
@@ -111,7 +112,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
     ?? (staleParent ? t("explorer.creationStale") : null)
     ?? (!canAct ? t("create.needsCurrent") : null);
   // C05: the folders this device opened before, then the working directories already open here.
-  const folders = useMemo(() => folderChoices(readList(PREFS.recentFolders), terminals, metaByKey), [terminals, metaByKey, open]);
+  const folders = useMemo(() => folderChoices(session.prefs.readList(PREFS.recentFolders), terminals, metaByKey), [terminals, metaByKey, open]);
 
   useEffect(() => {
     if (!open) {
@@ -127,7 +128,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
   const dismiss = () => { if (!inFlight.current) onOpenChange(false); };
   const useFolder = (path: string) => {
     setDraft((previous) => ({ ...previous, cwd: path }));
-    writeList(PREFS.recentFolders, pushRecent(readList(PREFS.recentFolders), path));
+    session.prefs.writeList(PREFS.recentFolders, pushRecent(session.prefs.readList(PREFS.recentFolders), path));
   };
   const submit = async () => {
     if (!open || inFlight.current || unavailable || !draft.kind) return;
@@ -168,7 +169,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
       } else if (draft.kind === "space") {
         await session.createTuiWorkspace({ label: draft.name, cwd: draft.cwd });
       }
-      if (draft.cwd) writeList(PREFS.recentFolders, pushRecent(readList(PREFS.recentFolders), draft.cwd));
+      if (draft.cwd) session.prefs.writeList(PREFS.recentFolders, pushRecent(session.prefs.readList(PREFS.recentFolders), draft.cwd));
       onCreated?.();
       onOpenChange(false);
     } catch (err) {

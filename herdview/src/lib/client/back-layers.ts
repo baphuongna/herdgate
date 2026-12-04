@@ -15,7 +15,7 @@
 
 import { useEffect, useRef } from "react";
 import { getPref, setPref, subscribePrefs } from "./prefs.ts";
-import { session } from "./session.ts";
+import { hosts, type HostSession } from "./hosts.ts";
 import type { MessageKey } from "../i18n.ts";
 
 /* ---------- Chrome: theme, density, interface scale (I05, I06) ---------- */
@@ -472,31 +472,45 @@ export function absoluteLink(hash: string): string {
 }
 
 /**
- * Waits for the inventory to confirm `target` before selecting it: a deep link must never open a
+ * Waits for an inventory to confirm `target` before selecting it: a deep link must never open a
  * pane the current snapshot has not confirmed (trust rule), and never before the first inventory.
+ * Đợt 5: any host in the fleet may hold the pane; the first confirmed one is shown, on its host.
  */
 export function applyPaneDeepLink(target: string, timeoutMs = 10_000): () => void {
   let settled = false;
-  const match = (): { key: string; backend: "hc" | "tui" } | null => {
-    const state = session.state;
-    if (state.status !== "online") return null;
-    const terminal = state.terminals.find((t) => t.key === target || t.id === target);
-    if (!terminal) return null;
-    return state.inventory[terminal.backend] === "current" ? { key: terminal.key, backend: terminal.backend } : null;
+  let stops: Array<() => void> = [];
+  const match = (): { host: HostSession; key: string } | null => {
+    for (const host of hosts.list) {
+      const state = host.state;
+      if (state.status !== "online") continue;
+      const terminal = state.terminals.find((t) => t.key === target || t.id === target);
+      if (!terminal) continue;
+      // A host that has the pane but cannot confirm it yet makes the link wait, not look elsewhere.
+      return state.inventory[terminal.backend] === "current" ? { host, key: terminal.key } : null;
+    }
+    return null;
+  };
+  const stopAll = (): void => {
+    for (const stop of stops) stop();
+    stops = [];
   };
   const attempt = (): void => {
     if (settled) return;
+    // A host may have joined the fleet since the last attempt.
+    stopAll();
+    stops = hosts.list.map((host) => host.listen(attempt));
     const found = match();
     if (!found) return;
     settled = true;
-    session.select(found.key);
-    stop();
+    found.host.show(found.key);
+    stopAll();
+    stopFleet();
     clearTimeout(timer);
   };
-  const stop = session.listen(attempt);
-  const timer = setTimeout(() => { settled = true; stop(); }, timeoutMs);
+  const stopFleet = hosts.listen(attempt);
+  const timer = setTimeout(() => { settled = true; stopAll(); stopFleet(); }, timeoutMs);
   attempt();
-  return () => { settled = true; stop(); clearTimeout(timer); };
+  return () => { settled = true; stopAll(); stopFleet(); clearTimeout(timer); };
 }
 
 /* ---------- Workspace identity in the tab (G12) ---------- */

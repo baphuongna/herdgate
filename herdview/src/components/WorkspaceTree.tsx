@@ -56,11 +56,12 @@ import { paneName } from "@/components/explorer/labels";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import type { NewKind } from "@/lib/client/new-defaults";
-import { session, useSession, type SessionState } from "@/lib/client/session";
+import { samePane, useHost, useSecondary, useSession } from "@/lib/client/hosts";
+import { type SessionState } from "@/lib/client/session";
 import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { applyOrder, branchOf, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
-import { PREFS, branchesOn, followFocusOn, readList, rememberPane, toggleIn, windowNameOf, writeList } from "@/components/workbench/s5Prefs";
+import { PREFS, branchesOn, followFocusOn, windowNameOf } from "@/components/workbench/s5Prefs";
 import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
 import { setPref } from "@/lib/client/prefs";
 import { groupByRepository, orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
@@ -232,8 +233,13 @@ function collectBranchIds(nodes: readonly CatalogTreeNode[]): string[] {
  */
 export function WorkspaceTree({ onPicked, compact = false, visible = true, waitingKeys, embedded = false }: { onPicked?: () => void; compact?: boolean; visible?: boolean; waitingKeys: ReadonlySet<string>; embedded?: boolean }) {
   const { t } = useT();
+  const session = useHost();
   const state = useSession();
-  const { tree, hcDocTree, selected, splitKey, status, terminals, metaByKey, inventory, restoreErrors } = state;
+  const fleet = useSecondary();
+  // Đợt 5 (nhiều host): the pane beside the primary one is the fleet's, and may belong to another host.
+  const isSplit = (key: string): boolean => samePane(fleet, { host: session.id, key });
+  const splitKey = fleet && fleet.host === session.id ? fleet.key : null;
+  const { tree, hcDocTree, selected, status, terminals, metaByKey, inventory, restoreErrors } = state;
   const [creation, setCreation] = useState<{ kind: NewKind; spaceId?: string } | null>(null);
   const canAct = session.canAct;
 
@@ -255,11 +261,11 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const renameInput = useRef<HTMLInputElement>(null);
 
   // ---- S5: this device's own marks (order, pins, background, mutes) and Herdr's worktree rows ----
-  const pinned = readList(PREFS.pinned);
-  const background = readList(PREFS.background);
-  const muted = readList(PREFS.muted);
-  const locked = readList(PREFS.locked);
-  const savedOrder = readList(PREFS.workspaceOrder);
+  const pinned = session.prefs.readList(PREFS.pinned);
+  const background = session.prefs.readList(PREFS.background);
+  const muted = session.prefs.readList(PREFS.muted);
+  const locked = session.prefs.readList(PREFS.locked);
+  const savedOrder = session.prefs.readList(PREFS.workspaceOrder);
   const [levelRename, setLevelRename] = useState<{ kind: "workspace" | "tab"; id: string; label: string } | null>(null);
   const [levelValue, setLevelValue] = useState("");
   const [closeLevel, setCloseLevel] = useState<{ kind: "tab" | "workspace"; id: string; label: string; panes: number; tabs: number; agents: number } | null>(null);
@@ -279,10 +285,10 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   // lines, so a read-only connection is not polled for them on every load.
   const [branchLines, setBranchLines] = useState(branchesOn);
   // The fetch itself lives in `workbench/worktreeCache`, shared with the status bar.
-  const worktrees = useSyncExternalStore(subscribeWorktrees, worktreesSnapshot);
+  const worktrees = useSyncExternalStore((listener) => subscribeWorktrees(session, listener), () => worktreesSnapshot(session));
   useEffect(() => {
-    if (!branchLines || !tuiOnline || state.status !== "online") { forgetWorktrees(); return; }
-    worktreesFor(state.snapshotAt);
+    if (!branchLines || !tuiOnline || state.status !== "online") { forgetWorktrees(session); return; }
+    worktreesFor(session, state.snapshotAt);
   }, [branchLines, tuiOnline, state.status, state.snapshotAt, worktrees]);
 
   // C22: remember the pane this window shows; `workbench-ops/LastPane` restores it on reload.
@@ -290,7 +296,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     if (!selected) return;
     const terminal = state.terminals.find((item) => item.key === selected);
     if (!terminal || state.inventory[terminal.backend] !== "current") return;
-    rememberPane(windowNameOf(), selected);
+    session.prefs.rememberPane(windowNameOf(), selected);
   }, [selected, state.terminals, state.inventory]);
 
   // D15 "Follow its focus": when the Herdr session moves its focused pane and the device opted in,
@@ -421,7 +427,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       label: pinned.includes(markId) ? t("explorer.unpinDevice") : t("explorer.pinDevice"),
       divider: items.length > 0,
       icon: <PinIcon className="size-3.5" aria-hidden="true" />,
-      onSelect: () => { toggleIn(PREFS.pinned, markId); mark(); },
+      onSelect: () => { session.prefs.toggleIn(PREFS.pinned, markId); mark(); },
     });
     // A device-local order is this browser's own memory, like a pin; it is not a Herdr write.
     if (isWorkspace) {
@@ -429,14 +435,14 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         {
           label: background.includes(markId) ? t("explorer.showInList") : t("explorer.moveToBackground"),
           icon: <Layers className="size-3.5" aria-hidden="true" />,
-          onSelect: () => { toggleIn(PREFS.background, markId); mark(); },
+          onSelect: () => { session.prefs.toggleIn(PREFS.background, markId); mark(); },
         },
         {
           label: t("explorer.moveWsUp"),
           icon: <ArrowUp className="size-3.5" aria-hidden="true" />,
           onSelect: () => {
             const ids = state.workspaces.map((ws) => `ws:${ws.id}`);
-            writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, -1));
+            session.prefs.writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, -1));
             mark();
           },
         },
@@ -445,7 +451,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           icon: <ArrowDown className="size-3.5" aria-hidden="true" />,
           onSelect: () => {
             const ids = state.workspaces.map((ws) => `ws:${ws.id}`);
-            writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, 1));
+            session.prefs.writeList(PREFS.workspaceOrder, moveKey(ids, savedOrder, markId, 1));
             mark();
           },
         },
@@ -467,16 +473,16 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         icon: <TerminalIcon className="size-3.5" aria-hidden="true" />,
         onSelect: () => {
           if (!session.terminal(term.key)) return;
-          session.select(term.key);
+          session.show(term.key);
           onPicked?.();
         },
       },
       ...(!compact ? [{
-        label: splitKey === term.key ? t("explorer.splitMenuClose") : t("explorer.splitBadge"),
+        label: isSplit(term.key) ? t("explorer.splitMenuClose") : t("explorer.splitBadge"),
         icon: <Columns2 className="size-3.5" aria-hidden="true" />,
-        disabled: selected === term.key && splitKey !== term.key,
+        disabled: session.active && selected === term.key && !isSplit(term.key),
         onSelect: () => {
-          if (session.terminal(term.key)) session.setSplit(splitKey === term.key ? null : term.key);
+          if (session.terminal(term.key)) session.sideBySide(isSplit(term.key) ? null : term.key);
         },
       }] : []),
     ];
@@ -576,17 +582,17 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         label: muted.includes(term.key) ? t("explorer.unmutePane") : t("explorer.mutePane"),
         divider: !canAct,
         icon: <BellOff className="size-3.5" aria-hidden="true" />,
-        onSelect: () => { toggleIn(PREFS.muted, term.key); mark(); },
+        onSelect: () => { session.prefs.toggleIn(PREFS.muted, term.key); mark(); },
       },
       {
         label: locked.includes(term.key) ? t("explorer.unlockPane") : t("explorer.lockPane"),
         icon: locked.includes(term.key) ? <Unlock className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />,
-        onSelect: () => { toggleIn(PREFS.locked, term.key); mark(); },
+        onSelect: () => { session.prefs.toggleIn(PREFS.locked, term.key); mark(); },
       },
       {
         label: pinned.includes(term.key) ? t("explorer.unpinDevice") : t("explorer.pinDevice"),
         icon: <PinIcon className="size-3.5" aria-hidden="true" />,
-        onSelect: () => { toggleIn(PREFS.pinned, term.key); mark(); },
+        onSelect: () => { session.prefs.toggleIn(PREFS.pinned, term.key); mark(); },
       },
     );
     return [...items.filter((item) => !item.danger), ...items.filter((item) => item.danger)];
@@ -632,7 +638,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       const title = displayTitle(term, meta);
       const named = paneLabel(term, meta);
       const hasAgent = Boolean(meta?.agentName || (term.status && term.status.state !== "unknown"));
-      const isSplit = !compact && splitKey === term.key;
+      const isSplitPane = !compact && isSplit(term.key);
       const tab = term.backend === "tui" && term.tabId ? tabShown(term.tabId).label : null;
       // Dòng phụ mờ: tab (khi Space có nhiều tab) và thư mục đang đứng; tiêu đề thô nằm ở hover.
       const sub = [tab, named.secondary].filter(Boolean).join(" · ");
@@ -645,7 +651,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             {sub && <span className="hv-x-sub" title={title}>{sub}</span>}
             {state === "blocked" && <span className="hv-x-needs">{t("pane.state.needsYou")}</span>}
             {/* UX2 (G67): the marks are glyphs already used in this tree, named for AT and hover. */}
-            {isSplit && (
+            {isSplitPane && (
               <span className="hv-s5-row-badge" data-testid="s5-split" role="img" aria-label={t("explorer.splitBadge")} title={t("explorer.splitBadge")}>
                 <Columns2 className="size-3" aria-hidden="true" />
               </span>
@@ -958,7 +964,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                   onExpandedChange={onExpandedChange}
                   onSelect={(id) => {
                     if (terminalByKey.has(id)) {
-                      session.select(id);
+                      session.show(id);
                       onPicked?.();
                     }
                   }}
@@ -1174,6 +1180,7 @@ function PeekPopover({ terminal, title, anchor, onClose }: {
   onClose: () => void;
 }): ReactNode {
   const { t } = useT();
+  const session = useHost();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 

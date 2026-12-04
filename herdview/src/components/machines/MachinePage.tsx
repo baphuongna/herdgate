@@ -6,14 +6,14 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, PlugZap, RefreshCw, Trash2, Unplug } from "lucide-react";
 import { ConfirmDialog, Empty, Row, toast } from "@/components/kit";
-import { session } from "@/lib/client/session";
+import { HostProvider, type HostId } from "@/lib/client/hosts";
 import { hostKey, paneConfirmed } from "@/lib/client/machines";
 import { findMachineNode, type MachineNode, type SpaceNode } from "@/lib/client/explorer-model";
 import { useT, type Translator } from "@/lib/i18n";
 import { MachineDetail } from "@/components/machines/MachineDetail";
 import { OfflineBanner, TerminalList } from "@/components/explorer/MachineBody";
 import { KIND_WORD, STATE_WORD, machineLabel, paneRowState, relativeAge } from "@/components/explorer/labels";
-import { connectSaved, forgetSaved, retryConnection, useHostCacheWriter, useMachineSources } from "@/components/explorer/useMachineSources";
+import { connectSaved, disconnectHost, forgetSaved, retryHost, useMachineSources } from "@/components/explorer/useMachineSources";
 import "@/styles/explorer4.css";
 
 /** Quá ngưỡng này trang gợi ý lọc trong Workbench (minh hoạ "crowded"). */
@@ -24,21 +24,22 @@ type Pending = "connect" | "disconnect" | "forget";
 export interface MachinePageProps {
   machineId: string;
   onOpenPane: (key: string) => void;
+  /** Đợt 5: a pane of the machine's own host, whichever host is on screen. */
+  onOpenPaneAt?: (host: HostId, key: string) => void;
   onBack?: () => void;
   onOpenWorkbench?: () => void;
 }
 
-export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: MachinePageProps) {
+export function MachinePage({ machineId, onOpenPane, onOpenPaneAt, onBack, onOpenWorkbench }: MachinePageProps) {
   const { t } = useT();
-  const sessionState = session.state;
-  // Trang này không nhận roster: "đang chờ" ở đây là pane báo blocked trên inventory đã xác nhận.
-  const waitingKeys = useMemo(
-    () => new Set(sessionState.terminals.filter((pane) => pane.status?.state === "blocked" && paneConfirmed(sessionState, pane)).map((pane) => pane.key)),
-    [sessionState],
-  );
-  const { state, active, saved, nodes } = useMachineSources(waitingKeys);
-  useHostCacheWriter(active, state);
+  // Đợt 5: every host's nodes; this page is about one machine, on its own host's session.
+  const { active, hosts, saved, nodes } = useMachineSources();
   const node = findMachineNode(nodes, machineId);
+  // Máy của host nào thì session của host đó (host đang hiện khi trang không thuộc host nào).
+  const pageHost = (node?.hostId ? hosts.find((item) => item.host.id === node.hostId) : null) ?? hosts.find((item) => item.host.active) ?? hosts[0]!;
+  const session = pageHost.host;
+  const sessionState = pageHost.state;
+  const state = sessionState;
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,11 +78,11 @@ export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: 
     if (pending === "connect" && node.saved) {
       if (connectSaved(node.saved) === "gone") gone();
     } else if (pending === "disconnect") {
-      session.disconnect();
+      disconnectHost(session);
     } else if (pending === "forget") {
       if (node.kind === "fleet" && node.fleetName) await run(() => session.removeMachine(node.fleetName!));
       else if (node.saved) {
-        if (node.kind === "herdr") session.disconnect();
+        if (node.kind === "herdr") disconnectHost(session);
         forgetSaved(node.saved, hostKey(node.saved));
         onBack?.();
       }
@@ -91,17 +92,19 @@ export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: 
 
   const refresh = (): void => {
     if (node.kind === "herdr" && node.state === "offline") {
-      if (retryConnection(active, node.saved) === "gone") gone();
+      if (retryHost(session) === "gone") gone();
       return;
     }
     if (node.kind === "fleet" && node.fleetName) { void run(() => session.connectMachine(node.fleetName!)).catch(() => {}); return; }
     void run(() => session.refresh()).catch(() => {});
   };
+  const openPane = (key: string): void => (node.hostId && node.hostId !== hosts.find((item) => item.host.active)?.host.id && onOpenPaneAt
+    ? onOpenPaneAt(node.hostId, key) : onOpenPane(key));
 
   const live = state.status === "online";
   const canForget = (node.kind === "fleet" && live && session.canAct) || node.saved !== null;
   const canRefresh = node.kind === "herdr" ? node.state !== "connecting" : node.kind === "fleet" ? live && session.canAct : false;
-  const devices = deviceRows(node, saved, active.identity);
+  const devices = deviceRows(node, saved, pageHost.active.identity);
   const allTerminals = node.terminals.length + node.spaces.reduce((sum, space) => sum + space.panes.length, 0);
 
   return (
@@ -138,12 +141,12 @@ export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: 
       )}
       {error && <p role="alert" className="hv-x4-page__error">{error}</p>}
 
-      <Facts node={node} scope={node.kind === "herdr" ? active.scope : node.saved?.scope ?? null} t={t} />
+      <Facts node={node} scope={node.kind === "herdr" ? pageHost.active.scope : node.saved?.scope ?? null} t={t} />
 
       {node.spaces.length > 0 && (
         <div className="hv-x4-section" data-last-known={node.lastKnown || undefined}>
           <h2 className="hv-x4-section__title">{t("explorer4.detail.spaces")}</h2>
-          <SpaceList spaces={node.spaces} openable={!node.lastKnown} onOpen={onOpenPane} />
+          <SpaceList spaces={node.spaces} openable={!node.lastKnown} onOpen={openPane} />
         </div>
       )}
       {node.terminals.length > 0 && (
@@ -153,7 +156,7 @@ export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: 
             <Empty art="crowded" message={t("explorer4.detail.crowded", { n: allTerminals })} testId="x4-detail-crowded"
               action={onOpenWorkbench && <button type="button" className="hv-x4-button" onClick={onOpenWorkbench}>{t("openWorkbench")}</button>} />
           )}
-          <TerminalList leaves={node.terminals} selected={state.selected} dimmed={node.lastKnown} onOpen={onOpenPane}
+          <TerminalList leaves={node.terminals} selected={session.active ? state.selected : null} dimmed={node.lastKnown} onOpen={openPane}
             canOpen={(key) => { const pane = session.terminal(key); return pane !== null && paneConfirmed(session.state, pane); }} />
         </div>
       )}
@@ -174,18 +177,18 @@ export function MachinePage({ machineId, onOpenPane, onBack, onOpenWorkbench }: 
         </div>
       )}
       {/* herdr-core's own fleet (machine.add/connect/rename/rm) stays the S6c dialog, launched from its host. */}
-      {node.kind === "herdr" && live && <MachineDetail />}
+      {node.kind === "herdr" && live && <HostProvider host={session}><MachineDetail /></HostProvider>}
 
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => { if (!open) setPending(null); }}
-        title={pending === "connect" ? t(nodes.some((item) => item.kind === "herdr") ? "explorer4.switchTitle" : "explorer4.connectTitle", { name: label })
+        title={pending === "connect" ? t("explorer4.connectTitle", { name: label })
           : pending === "disconnect" ? t("explorer4.detail.disconnectTitle", { name: label })
           : t("explorer4.detail.forgetTitle", { name: label })}
-        description={pending === "connect" ? (nodes.some((item) => item.kind === "herdr") ? t("explorer4.switchBody") : t("explorer4.connectBody"))
+        description={pending === "connect" ? t("explorer4.connectBody")
           : pending === "disconnect" ? t("explorer4.detail.disconnectBody")
           : node.kind === "fleet" ? t("explorer4.detail.forgetFleetBody") : t("explorer4.detail.forgetBody")}
-        confirmLabel={pending === "connect" ? t("explorer4.switchConfirm") : pending === "disconnect" ? t("explorer4.detail.disconnect") : t("explorer4.detail.forget")}
+        confirmLabel={pending === "connect" ? t("explorer4.connect") : pending === "disconnect" ? t("explorer4.detail.disconnect") : t("explorer4.detail.forget")}
         danger={pending === "forget" || pending === "disconnect"}
         onConfirm={confirm}
         testId="x4-detail-confirm"

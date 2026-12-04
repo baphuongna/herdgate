@@ -17,7 +17,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import { Button } from "@tavrix/components/button/index";
 import { IconButton } from "@tavrix/components/icon-button/index";
 import { fromHcRead, type Terminal, type TerminalMeta } from "@/lib/model.ts";
-import { session } from "@/lib/client/session.ts";
+import { useHost } from "@/lib/client/hosts.ts";
 import { compareScroll, peekBaseline, peekReadParams, scrollMark, type PeekBaseline } from "@/lib/client/s7-prefs.ts";
 import { paneText } from "@/lib/client/workbench-reads.ts";
 import { errorText } from "@/components/terminal/shared";
@@ -53,6 +53,7 @@ export interface PeekProps {
 }
 
 export function TerminalPeek({ terminal, meta, frame, onClose }: PeekProps) {
+  const session = useHost();
   const [text, setText] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

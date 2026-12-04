@@ -16,6 +16,7 @@ import { addedLines, changeGroups, commitProblem, parseChangeId, splitPath, type
 import { readGitText, type GitStatus } from "@/lib/protocol/git";
 import { gitCall, useGitQuery } from "./useGit";
 import { Btn, Loaded, ReadOnlyNote, useReport } from "./shared";
+import { useHost } from "@/lib/client/hosts";
 
 interface Props {
   path: string;
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function ChangesTab({ path, status, canAct, version, busy, run }: Props) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const groups = changeGroups(status);
@@ -36,7 +38,7 @@ export function ChangesTab({ path, status, canAct, version, busy, run }: Props) 
   const [discard, setDiscard] = useState<ChangeRow | null>(null);
 
   const act = (label: string, method: "git.stage" | "git.unstage", files: string[] | "all") =>
-    run(label, () => gitCall(method, path, { files })).then((raw) => report.ok(raw, label), report.fail);
+    run(label, () => gitCall(session, method, path, { files })).then((raw) => report.ok(raw, label), report.fail);
 
   const items: TreeNode[] = groups.map((group) => ({
     id: `group:${group.side}`,
@@ -60,7 +62,7 @@ export function ChangesTab({ path, status, canAct, version, busy, run }: Props) 
           <div className="hv-git-banner" role="status">
             <span>{t("git.changes.merging")}</span>
             {canAct && <Btn tone="danger" busy={busy === "abort"} disabled={busy !== null}
-              onClick={() => void run("abort", () => gitCall("git.mergeAbort", path)).then((raw) => report.ok(raw, t("git.changes.abortDone")), report.fail)}>{t("git.changes.abort")}</Btn>}
+              onClick={() => void run("abort", () => gitCall(session, "git.mergeAbort", path)).then((raw) => report.ok(raw, t("git.changes.abortDone")), report.fail)}>{t("git.changes.abort")}</Btn>}
           </div>
         )}
         {rows.length === 0 ? (
@@ -106,7 +108,7 @@ export function ChangesTab({ path, status, canAct, version, busy, run }: Props) 
         danger
         onConfirm={async () => {
           if (!discard) return;
-          await run("discard", () => gitCall("git.discard", path, { files: [discard.file] })).then(() => report.ok({}, t("git.changes.discardDone")), report.fail);
+          await run("discard", () => gitCall(session, "git.discard", path, { files: [discard.file] })).then(() => report.ok({}, t("git.changes.discardDone")), report.fail);
           setDiscard(null);
         }}
         testId="git-discard-confirm"
@@ -131,6 +133,7 @@ function Diff({ path, row, version }: { path: string; row: ChangeRow; version: n
 }
 
 function Composer({ path, status, busy, run }: Pick<Props, "path" | "status" | "busy" | "run">) {
+  const session = useHost();
   const { t } = useT();
   const report = useReport();
   const [message, setMessage] = useState("");
@@ -144,7 +147,7 @@ function Composer({ path, status, busy, run }: Pick<Props, "path" | "status" | "
       onSubmit={(event) => {
         event.preventDefault();
         if (problem || (!staged && !amend)) return;
-        void run("commit", () => gitCall("git.commit", path, { message, amend })).then((raw) => {
+        void run("commit", () => gitCall(session, "git.commit", path, { message, amend })).then((raw) => {
           report.ok(raw, t("git.commit.done"));
           setMessage("");
           setAmend(false);
