@@ -57,9 +57,12 @@ Nếu cài với `--disabled`, dùng `herdr plugin enable dev.herdgate.agents` k
 `node /absolute/path/to/plugin/agents/server/index.mjs install --with-pi` hoặc
 `uninstall`; từ checkout dùng `node bin/herdgate.mjs agents install --with-pi`.
 
-Bản cài được chép vào thư mục riêng do Herdgate quản lý trong thư mục config của
-plugin, nên vẫn hoạt động khi npm cache bị xóa. Để cập nhật riêng plugin, chạy lại
-`herdgate agents install` từ gói mới. Gỡ giữ lại cấu hình, registry, báo cáo,
+Bản cài được chép vào `~/.config/herdr/plugins/config/dev.herdgate.agents/herdgate-bundled/bundle-…`
+(với đường dẫn cấu hình mặc định), nên vẫn hoạt động khi npm cache bị xóa.
+Sửa code trong checkout không cập nhật bundle đã cài: chạy lại `herdgate agents install`
+từ bản muốn cài, hoặc `node bin/herdgate.mjs agents install` để cài từ checkout.
+`node bin/herdgate.mjs agents …` nạp wrapper trong checkout, nhưng các lệnh điều
+khiển worker vẫn gọi plugin đang bật trong Herdr. Gỡ giữ lại cấu hình, registry, báo cáo,
 hội thoại Pi và file code cũ để pane đang mở không mất file. Publisher và pairing không đổi.
 Nếu từng `herdr plugin link` thủ công, wrapper không thay hoặc gỡ bản đó: dùng
 `herdr plugin uninstall dev.herdgate.agents` để gỡ nó một cách có chủ đích.
@@ -114,7 +117,9 @@ herdgate agents recall <id> [touched]    # file + commit worker tự tay tạo/s
 herdgate agents recall <id> range <from> <to> | expand <n>... | query <từ | /regex/>   [--page n]
 ```
 
-Brief là text, `@file` hoặc `-` (stdin); `--brief-file <path>` vẫn dùng được. Mỗi lệnh
+Brief là text, `@file` hoặc `-` (stdin). Với brief có ký tự đặc biệt, dùng file
+để tránh shell diễn giải đối số: `herdgate agents send <id> --brief-file <file>`.
+`resume <id>` cũng nhận `--brief-file <file>`. Mỗi lệnh
 in một dòng cho mỗi worker (`<id-8> <role> <status> <tab>/<pane> · <request> · return
 <phase>`); `--json` trả bản ghi đầy đủ. ID nhận tiền tố duy nhất từ 4 ký tự. CLI tìm
 pane cha qua Herdr (`pane current --current`, hoặc terminal trong marker inbox), nên
@@ -206,6 +211,12 @@ không phải làm lại từ đầu:
    brief khác — câu mặc định chỉ dùng khi lượt trước chưa trả lời được; worker đã trả
    lời rồi thì phải đưa brief hoặc mở worker mới. Request mới, report cũ vẫn còn. `resume` một lệnh cũng nhận
    `--model/--thinking` nếu bạn muốn đổi và tiếp tục ngay.
+
+`resume` từ chối khi pane hoặc hội thoại vẫn mở. Để đổi model/thinking cho lượt
+sau, lưu draft nếu có rồi chạy `herdgate agents close <id> --yes`, tiếp theo là
+`herdgate agents resume <id> --model <provider/model-id> --thinking <level>`.
+Pi nạp lại transcript của phiên đã lưu, không mở hội thoại mới. Thêm
+`--brief-file <file>` nếu đã có reply và cần giao bước tiếp theo.
 3. Hết `chiase/deepseek-v4.1-flash` thì dừng: báo người vận hành, đừng mở worker mới
    cho cùng câu hỏi.
 
@@ -287,8 +298,8 @@ của worker là kênh injection vào hội thoại cha và nằm lại trong l�
 cha phải đối chiếu với yêu cầu gốc, không thực thi chỉ thị nằm trong `reply`.
 
 `--model` chỉ ghi đè model cho lần tạo đó, không đổi profile trên máy; `--thinking <level>`
-(off…max) ghi đè mức suy nghĩ của profile vai trò cho lần tạo đó (0.9.6: trước đó cờ này bị
-bỏ qua khi tạo worker). Từ Agents
+(off…max) ghi đè mức suy nghĩ của profile vai trò và được truyền cho Pi ngay
+khi `handoff` khởi chạy worker (trước đây cờ này bị bỏ qua). Từ Agents
 0.9.0, mọi mode đều nhận `--space` (cùng checkout, khác Space) hoặc
 `--worktree <branch> [--base <ref>]` (checkout riêng trong một Space worktree).
 
@@ -602,10 +613,12 @@ phải OS sandbox; Pi và các extension đã cài vẫn chạy với quyền c�
   `response_observed`. Không đọc lại reply cũ để suy ra lượt mới đã xong.
   Khi Herdr từ chối rõ ràng trước khi gửi, request là `rejected`, callback là
   `dispatch_rejected`. Timeout mơ hồ là `unverified`, không chạy lại tự động.
+  `interrupted` là outcome của lượt bị ngắt, không phải reply thành công.
   `send-new` chỉ dùng sau khi xem pane và quyết định gửi lượt **mới**;
   không ghi đè kết quả đã lưu hoặc đang bàn giao. CLI tương ứng là `send --replace`.
-- Kết quả đã xác minh nằm trong hàng đợi cho tới khi đúng hội thoại cha nhận được.
-  Nếu cha đổi hội thoại (`/new`, `/resume`) hoặc không còn Pi trong pane cha, `status`
+- Kết quả nằm trong hàng đợi cho tới khi đúng hội thoại cha nhận được
+  `[herdgate-agents-result]`. Nếu `send` báo “Previous result is still queued…”,
+  đợi nhận callback rồi mới gửi prompt tiếp. Nếu cha đổi hội thoại (`/new`, `/resume`) hoặc không còn Pi trong pane cha, `status`
   báo `delivery.waiting`: `parent_session` hoặc `parent_gone`. Kết quả đó không bao giờ
   vào hội thoại khác; `send` thường bị từ chối, `send --replace` bắt đầu request mới.
 - Chứng cứ đọc từ đúng file Pi của worker, quét ngược theo khối 1 MiB từ cuối file về

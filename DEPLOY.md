@@ -61,6 +61,65 @@ Current source no longer includes the Ovis fork or `herdgate frontend`. Existing
 pinned Ovis installations are not migrated or stopped by this source change. The
 Gate PWA and the separate Herdview client do not depend on that service.
 
+## Herdview operator window (public `act`, up to 2 h)
+
+Use this when a trusted operator needs a public HTTPS URL for the native Herdr
+terminal, with `act` access, for at most two hours. A Cloudflare named tunnel
+routes the hostname to `http://127.0.0.1:7847`; no inbound port needs to be opened.
+
+Set up `~/.cloudflared/herdview-operator.yml` for the named tunnel
+`herdview-operator` and its hostname. The systemd user unit
+`herdview-operator.service` must run `%h/.local/share/herdview-operator/run.sh`
+and set `HERDVIEW_OPERATOR_ORIGIN` to the exact HTTPS origin, `HERDVIEW_OPERATOR_PORT`
+to `7847`, `HERDVIEW_OPERATOR_DIST` to the deployed `dist` directory, and
+`HERDVIEW_OPERATOR_PASSWORD_FILE` to `~/.config/herdview-operator/password`
+(use an absolute or systemd-expanded path). Keep that file user-owned and mode
+`0600`, with a random base64url password of 32–96 characters. Configure
+`HERDVIEW_HERDR_BIN` in the unit for native terminals.
+
+```bash
+npm --prefix herdview run deploy -- --expiry 2h
+```
+
+The script builds the operator app in a staging directory, then installs the
+complete build with directory renames (two renames when replacing an existing
+`dist`, with rollback if the second fails). It writes `window`, `checkout` and
+`node` for `run.sh`, installs the launcher, and restarts the user unit. The
+launcher computes the deadline at startup; the deploy then verifies the public
+site against the local build and prints the deadline. `--share <dir>` changes the
+deployment directory; match it in the unit (`ExecStart`, `HERDVIEW_OPERATOR_SHARE`
+and `HERDVIEW_OPERATOR_DIST`). `--origin <url>` changes the verification target,
+not the unit's origin. `--no-verify` skips the public check and its deadline
+output; `--dry-run` prints the plan without building or restarting anything.
+
+Password login issues a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie.
+The endpoint checks the host and HTTPS metadata, and requires the exact `Origin`
+for login, logout and WebSocket upgrades. Its CSP restricts scripts to the same
+origin and blocks framing. HTTP accepts only GET/HEAD and the login/logout POSTs.
+RPCs outside the allowlist are denied, including `machine.exec`, `layout.apply`
+and agent manifest reloads. `terminal.run` and `file.read`/`file.write`/`file.edit`
+cannot specify another machine with `on`; `doc.get` is limited to `ovis-layout`.
+This is not read-only: permitted terminal, file and Git operations can change
+state. The window revokes sessions and shuts down automatically at the deadline;
+signing in again does not extend it, and the server rejects lifetimes over 2 h.
+
+From outside the host, run the probe against the deployed build (or a copy of
+it) with a private local password file; do not pass the password as an argument:
+
+```bash
+node herdview/scripts/verify-public.mjs --origin https://operator.example.com \
+  --dist /path/to/operator-dist --password-file /path/to/private-password-file
+```
+
+It checks the login gate, compares the page and linked assets byte for byte,
+reads the `act` handshake, native-terminal capability, session snapshot and
+deadline, and checks that `machine.exec` and `layout.apply` are refused. It sends
+no terminal input and logs out its probe session; login/logout do change session
+state. To close the whole window early, run
+`systemctl --user stop herdview-operator.service`. The window is separate from
+the local `act` bridge and `herdgate view`; opening or stopping it does not
+reconfigure those local paths.
+
 ## Source checkout behind cloudflared
 
 If you are developing or already run from the checkout, bind the cloud to

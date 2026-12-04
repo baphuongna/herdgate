@@ -35,7 +35,9 @@ phone/PWA của bạn. ZIP này không chạy Gate; để tự host Gate mới, 
 5. **Pair** → panel hiện mã code → mở PWA địa chỉ Gate đã cấu hình trên phone/browser bất kỳ,
    Approve → xong. Nhấn **Publish**.
 
-Máy giờ hiện trong PWA; phone pair thiết bị riêng để xem terminal.
+Máy giờ hiện trong PWA; phone pair thiết bị riêng để mở terminal.
+Herdview không nằm trong host ZIP này; `herdgate view` mở Herdview cục bộ
+(không pairing) từ bản Herdgate có Herdview.
 
 ## Thử Windows làm host TUI (không cần sshd)
 

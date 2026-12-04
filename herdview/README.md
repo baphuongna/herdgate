@@ -1,0 +1,187 @@
+# Herdview — the web terminal for Herdr
+
+Herdview is a PWA that drives [Herdr](https://herdr.dev) from any browser or phone: the tabs, panes and
+sessions of a Herdr TUI server (`tui` backend) and the machines and terminals of a herd-core runtime
+(`hc` backend), through one small bridge that speaks Herdr's own socket APIs. It is the web client of
+the `herdgate` package and lives in this directory; the cloud relay, the publisher and the device PWA
+of the gate are documented in the [repository README](../README.md).
+
+```
+browser / phone (PWA) ──HTTPS/WSS──▶ Herdview bridge ──NDJSON over socket──▶ Herdr TUI server (herdr 0.9.5+)
+                                   (adapter → core →       └──────────────▶ herd-core 0.1.21+
+                                    server/bridge.ts)      same core as the cloud host, loopback or Gate link
+```
+
+## What it is for
+
+- **Use Herdr where it is, from anywhere.** No inbound port on the machine: the bridge binds loopback
+  and you reach it over an SSH tunnel, a Cloudflare Tunnel, or the herdgate cloud.
+- **A real terminal, not a screenshot.** Each pane mirrors the TUI's text grid (xterm) and, when you
+  focus it, can take the pane over with Herdr's native render stream and PTY lease — same keys, same
+  resize, mouse and scroll, on desktop and phone.
+- **The workbench around the terminal**: tabs and splits, a workspace Explorer with files and Git, the
+  machine list, the agents fleet, a command palette — in Vietnamese or English, sized for a 390 px phone
+  and a 1440 px desktop alike.
+- **Installable**: add it to the home screen or dock; the shell is cached and comes back offline.
+
+## Three ways to reach it
+
+| Way | Who can open it | Access | Setup |
+|---|---|---|---|
+| **Local — `herdgate view`** | processes on your own machine (loopback, no token by design) | full (`act`) | checkout build, one command (below) |
+| **Operator window** — `https://herdview.phuongnb.io.vn/` (or your own hostname) | whoever has the operator password, for at most 2 hours | full (`act`), limited to the methods on the operator's allow-list | `npm run deploy`, a Cloudflare Tunnel and a systemd user unit — see [DEPLOY.md](../DEPLOY.md) |
+| **Cloud (Gate)** | devices paired into your room | `read` at once; `act` after the host approves the device | the host publisher started with `HERDGATE_HOST_ADAPTER=herdview` (the default `herdr` adapter is metadata-only), then pair from the connection dialog — [README Quickstart](../README.md#quickstart) |
+
+## Features
+
+**Workbench (terminals).** One Herdr tab per workbench tab; split a pane in any direction with the
+split chooser and drag the dividers. Every pane shows its state in words (idle, agent,
+running, needs you, re-checking, done) and a one-line decision card when a native terminal is available: *mirror* is the TUI's text grid as
+Herdr renders it, *native* leases the PTY so the terminal follows your frame — observe keeps the TUI's
+own size, control resizes it. Per pane: the ⋯ menu (Viewport, History, Re-read pane, Keyboard, Show/Hide
+prompt bar, Open session…), find bar, copy pane ID, rename, close; a failing split offers Retry; the
+composer sends one chip = one input event; quick replies and notification words come from the dictionary.
+
+**Explorer.** The session's workspaces, tabs and panes as a tree, with the branch's worktrees; open a
+folder to browse its files (`fs.list`), its branches, changes and history (`git.*`), and open a terminal
+there.
+
+**Machines.** Every Herdr, fleet and gate the runtimes report (`machine.list`), with health, version,
+panes summary, connect/disconnect, and the pairing dialog for a Gate.
+
+**Agents.** The workers `herdgate agents` started (`agents.list`, read every 5 s) as a tree per pane
+and space; selecting one opens its detail — model and thinking profile, state, phase, the attention
+flags. Read-only here; control stays with the `herdgate agents` CLI.
+
+**Catalog.** The vendored [TavrixUI](vendor/tavrix/UPSTREAM.md) catalog (268 items, 191 with a live
+preview built from source) plus the source-only registries — shadcn/ui, 21st.dev, Aceternity UI, Magic UI,
+Cult UI, Animate UI, Motion Primitives, React Bits and a Libraries.dev link list — with search, filter by
+access or by "used in the app", and the source of every item.
+
+**Settings.** Language (Tiếng Việt / English), theme and colour style (TavrixUI's neutral tokens or
+Herdview amber), density, notifications, machines and connection, keyboard — terminal chords the
+browser does not own, refused when it does — and quick replies. Diagnostics and a setup guide are one
+menu away.
+
+**Phone.** A 390×740 layout of its own: the pane's actions live in a "Pane tools" slot, the composer is
+a door you open, the key bar and toasts stack above the keyboard, touch targets are 44 px.
+
+**PWA.** Manifest, icons, a service worker that precaches the shell listed in `shell.json` and shows
+`offline.html` when the bridge is gone; install from the browser and run it as a window.
+
+## Install
+
+Requirements: Node.js 22+, and on the machine Herdr runs: `herdr` 0.9.5 or newer (TUI server) and/or
+`herd-core` 0.1.21 or newer. The bridge finds their sockets by each runtime's own rules
+(`adapter/discovery.ts`): `HERDR_SOCKET_PATH` / `~/.config/herdr/sessions/<session>/herdr.sock`,
+`HC_SOCKET` / the `socket` key of herd-core's config / its runtime directory; on Windows the named pipes.
+
+### From this checkout
+
+```sh
+npm ci --ignore-scripts            # repo root: the herdgate package
+npm --prefix herdview ci            # Herdview's own dependencies
+npm --prefix herdview run build     # web app → herdview/dist (the operator build is made by deploy)
+
+node bin/herdgate.mjs view          # foreground, port 7474, opens the browser
+```
+
+`herdgate view` serves the built app and the bridge on `http://127.0.0.1:7474/` with full access — it
+drives the Herdr that is already running on this machine, so there is no pairing and no read-only mode:
+
+```
+usage: herdgate view [--no-open] [--port <0..65535>] [--foreground|--background]
+       herdgate view status | stop | log
+```
+
+`--background` detaches (the launcher returns once the server listens); `status` confirms the running
+instance by its own id before reporting; `stop` asks that instance to exit through a file in its private
+state directory (`$XDG_STATE_HOME/herdgate/view`, `LOCALAPPDATA` on Windows) and never signals a PID it
+read from disk; `log` shows the lifecycle of the last run. `--port 0` picks a temporary port (tests);
+the default 7474 is fixed on purpose — it is the PWA's origin. The web build is served from
+`herdview/dist`: after pulling new code, run the build again before `view`.
+
+For development: `npm --prefix herdview run dev` (Vite) or `npm --prefix herdview start` (build + the
+plain bridge `server/main.ts`, `HERDVIEW_PORT`, default 7474).
+
+### From the npm package
+
+`herdgate view` is documented in the package but **does not run from it yet**: the package ships the
+CLI and the compiled cloud, not the built web app or the compiled Herdview runtime. `view` says so and
+points back to the checkout (see `docs/specs/2026-12-04-herdview-as-app-sdd.md`, S2).
+
+### A public operator window
+
+```sh
+npm --prefix herdview run deploy -- --expiry 2h
+```
+
+Builds the operator app, swaps it into `~/.local/share/herdview-operator/dist`, records the window
+length, the checkout and the Node to use, restarts `herdview-operator.service` (a systemd user unit
+behind a Cloudflare Tunnel), verifies the public site against the build and prints the deadline. The
+window closes by itself after at most two hours. Prerequisites, the password file, the security model
+and the read-only probe: [DEPLOY.md — Herdview operator window](../DEPLOY.md).
+
+## Use
+
+Desktop: click a tab or pane to focus it; the ⋯ button on a pane header opens its tools;
+Explorer, Machines, Agents, Catalog and Settings are the views in the side navigation.
+
+The composer at the bottom writes to the focused pane — Enter sends, Shift+Enter adds a line — and the
+palette searches commands, views and saved machines; terminal chords and the rest of the keyboard are
+configured in Settings → Keyboard.
+
+Phone: open the public URL (or the local one while on the same machine), install it from the browser
+menu, and use the pane's **Pane tools** ⋯ for actions and **Show prompt bar** to open the composer; the
+key bar sits above the keyboard.
+
+## Security model
+
+- **Scopes.** `read` observes; `act` also sends input, resizes, renames, splits, writes files and Git.
+  The bridge tells every client its scope in the `hello` frame and answers `act_required` for a write
+  under `read`. The cloud host grants `read` to a paired device and `act` only after the host approves.
+- **Operator window.** Password login (form POST, `303`, `Secure`/`HttpOnly`/`SameSite=Strict` cookie
+  over HTTPS), the cookie plus an Origin check on the WebSocket, a method allow-list
+  (`server/operator.ts` — terminal input, panes, files, Git, subagents; not `layout.apply` or
+  `machine.exec`), a Content-Security-Policy with scripts only from the same origin (styles may be inline
+  there; the cloud Gateway's is stricter, `style-src 'self'` — which is why the vendored components'
+  hoisted styles are built into CSS chunks), a 2-hour ceiling, and no effect on the local `act` bridge or
+  on `herdgate view`.
+- **Local `view`.** Loopback only, no token: any process of your user can open it. That is the design —
+  it is the same trust as your shell — not an oversight.
+- **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `76878b70`; the 75 Free
+  items are MIT (notice shipped with them), the 193 Pro-labelled items are TavrixUI's local demos and
+  reconstructions with no licence stated — see `vendor/tavrix/UPSTREAM.md`.
+
+## Layout
+
+```
+adapter/     core.ts (one RPC surface for both backends), tui-backend.ts, hc-backend.ts, discovery.ts,
+             tui-terminal.ts (native render stream + PTY lease), pacer.ts, git*/fs/subagents.ts
+server/      bridge.ts (HTTP + WebSocket bridge, scopes, loopback/Gate), static.ts (assets, CSP),
+             operator.ts (password, cookie, allow-list, window), main.ts / operator-main.ts
+src/         the React app: components/{terminal,workbench,workbench-ops,explorer,machines,agents,
+             catalog,kit,settings,pane-tools,…}, lib/client (session, attach, roster, prefs),
+             lib/i18n.ts (vi + en), styles/
+public/      manifest, service worker, offline.html, icons
+vendor/      TavrixUI image + the source-only registries; never edited, changes go to the build layer
+scripts/     catalog-vite.ts (previews, hoisted styles), verify.mjs (suite runner), deploy.mjs
+test/        unit tests (node:test) and the Firefox suites under test/ui/
+```
+
+## Verify
+
+```sh
+npm --prefix herdview test                      # unit tests (two need a live herd-core)
+node herdview/scripts/verify.mjs --out /tmp/hv  # 28 Firefox suites: build, run, report.md
+node herdview/scripts/verify.mjs --real --only terminal-real,terminal-native,terminal-pi --out /tmp/hv
+                                                # the three suites against a disposable Herdr session:
+                                                # needs herdr, herd-core and a Pi TUI release (found
+                                                # automatically; HV_HERDR_BIN / HV_PI_TUI_DIST override)
+```
+
+The runner builds the web, operator and kit apps, runs each suite in headless Firefox, writes
+`report.json`/`report.md` with a hash, and — with `--real` — starts and stops a fixture Herdr session
+of its own under `/tmp/hv-real.*`, never touching yours. Conventions for agents working here:
+[AGENTS.md](AGENTS.md); the design record and measurements:
+[docs/specs/2026-12-01-herdview-ux-blueprint.md](../docs/specs/2026-12-01-herdview-ux-blueprint.md).

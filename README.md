@@ -22,7 +22,8 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 
 | Client | What it connects to | What it can do |
 |---|---|---|
-| Browser/PWA | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
+| **Herdview** (PWA, `herdview/`) | The Herdr TUI server and herd-core through the Herdview bridge — local (`herdgate view`), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
+| Browser/PWA (device side, `src/web/`) | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
 | Herdr Mobile (Core) | A real `herdr-core` runtime over SSH | Core terminals and the Core API, subject to the device scope |
 | Herdr Mobile (TUI adapter) | Existing Herdr TUI panes over SSH | Read-only snapshots, or opt-in Send, keys, Interrupt and native attach/resize for one approved `act` device; not the full Core API |
@@ -37,7 +38,9 @@ Mobile authorization are separate: changing the publisher release does not move 
 src/protocol/   the wire contract (envelope, agent leg, device leg)
 src/cloud/      the gateway: stores, pairing, routing, HTTP/WS, CLI (main.ts)
 src/agent/      HerdGateAgent SDK + AgentAdapter (what a host app implements)
-src/host/       standalone host CLI (no Herdr needed) + the `herdr api snapshot` adapter
+src/host/       standalone host CLI (no Herdr needed) + two adapters behind one link:
+                `herdr api snapshot` (metadata, default) or Herdview's core (`HERDGATE_HOST_ADAPTER=herdview`:
+                herd-core + the Herdr TUI server, read and act over the Gate)
 plugin/         the Herdr TUI plugin: herdr-plugin.toml + server/ (what `herdr plugin link` loads)
                 — op table, wake-event hooks, receipts/observers/attachments modules
 experiments/    host-local CLIs + SDK pieces the controller drives by hand:
@@ -47,16 +50,41 @@ experiments/    host-local CLIs + SDK pieces the controller drives by hand:
 docs/research/  two-tier deep research on 12 herdr plugins (2,426 lines, file:line-sourced)
 app-mod/        the Herdr app mod: mods/herdgate/ (what `herdr-app check` validates)
 src/web/        the PWA a device opens — served by the cloud, same origin as the WS legs
-test/           57 files / 275 tests: relay e2e, plugin ops over the device channel,
+herdview/      Herdview: the web terminal for Herdr (React + xterm PWA, adapter → core → bridge,
+                two backends: Herdr TUI server and herd-core; its own tests and suite runner) — herdview/README.md
+test/           93 files / 601 tests (581 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
                 wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
 ```
 
 ## Web clients
 
-Gate serves its paired-device PWA from `src/web/`. Herdview (`herdview/`) is a
-separate web client for herdr-core and Herdr TUI; see the
-[Herdview specification](docs/specs/2026-11-30-herdview-frontend.md) for its setup
-and limits. This checkout no longer ships the Ovis fork or `herdgate frontend`.
+The Gate serves its paired-device PWA from `src/web/` (metadata and pane snapshots, read-only).
+**Herdview** (`herdview/`) is the other web client and the one with a terminal: a PWA that drives the
+Herdr TUI server and herd-core of a machine through a small bridge built on the same core as the cloud
+host. Full guide — features, install, use, security model, verification: **[herdview/README.md](herdview/README.md)**.
+
+- **Reach it three ways**: `herdgate view` on the machine itself (loopback, no pairing, full access);
+  a public operator window such as `https://herdview.phuongnb.io.vn/` — password, `act` scope limited to
+  an allow-list of methods, at most 2 hours, over a Cloudflare Tunnel, no inbound port
+  ([DEPLOY.md](DEPLOY.md)); or the Gate — host publisher started with `HERDGATE_HOST_ADAPTER=herdview` — where a paired device gets `read` and `act` after the host approves.
+- **What it does**: one Herdr tab per workbench tab with splits; every pane either mirrors the TUI's
+  text grid or takes it over with Herdr's native render stream and PTY lease; composer, find bar,
+  command palette, pane tools; an Explorer for files, branches, changes and history; the machine list;
+  the agents fleet; the vendored TavrixUI catalog with live previews; Vietnamese and English; laid out
+  for a 390 px phone as well as a desktop; installable as a PWA with an offline shell.
+- **From a checkout**:
+
+```sh
+npm --prefix herdview ci && npm --prefix herdview run build
+node bin/herdgate.mjs view            # http://127.0.0.1:7474/ (scope act), opens the browser
+node bin/herdgate.mjs view status | stop | log
+```
+
+  Needs Node 22+ and Herdr 0.9.5+ and/or herd-core 0.1.21+ running on that machine; the bridge finds
+  their sockets by each runtime's own rules. `herdgate view` is not yet usable from the npm package (the
+  package does not ship the built web app — the command says so).
+- **Measurements and design record**: [docs/specs/2026-12-01-herdview-ux-blueprint.md](docs/specs/2026-12-01-herdview-ux-blueprint.md);
+  28 headless-Firefox suites plus 3 against a disposable real Herdr session: `node herdview/scripts/verify.mjs [--real]`.
 
 ## Self-hosted release
 
@@ -153,9 +181,11 @@ herdgate agents install --with-pi       # opt in to the plugin and Pi result inb
 herdgate agents uninstall               # keeps Pi transcripts and plugin settings
 ```
 
-From the calling agent's Herdr pane, `herdgate agents advisor "<brief>"` starts one;
-`ls`, `read`, `send`, `interrupt`, `close`, `restore`, `report` and `retire` control only
-that pane's own workers, each printing one line per worker (`--json` for the record).
+From the calling agent's Herdr pane, `herdgate agents advisor "<brief>"` starts one
+(`handoff @brief.md --model <provider/id> --thinking <level>` starts a worker with the model and
+thinking level you name — honoured since 0.16.0); `ls`, `read`, `send`, `interrupt`, `close`, `model`,
+`resume`, `restore`, `report` and `retire` control only that pane's own workers, each printing one
+line per worker (`--json` for the record).
 A workflow is retired automatically three minutes after its last result is
 accepted, once idle and unfocused (`--keep` opts out); `retire <id>` closes it sooner,
 and a worker whose parent terminal is gone is cleaned up on the same clock. `report <id>` reads local request evidence even after the worker
