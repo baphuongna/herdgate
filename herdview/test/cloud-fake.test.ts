@@ -4,7 +4,7 @@ import { encode, type Scope } from "../src/lib/protocol/envelope.ts";
 import { HV, LIMITS, type AdapterPayload, type Hello } from "../src/lib/protocol/hv.ts";
 import { CloudDevice } from "../src/lib/client/cloudCredentials.ts";
 import { createCloudPairing, type PairState } from "../src/lib/client/cloudPairing.ts";
-import { gateEndpoint } from "../src/lib/client/cloudProtocol.ts";
+import { adapterHello, gateEndpoint } from "../src/lib/client/cloudProtocol.ts";
 import { cloudOpener } from "../src/lib/client/cloudTransport.ts";
 import type { Transport, TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { until } from "./helpers.ts";
@@ -60,6 +60,18 @@ test("Gate endpoints canonicalize securely and refuse URL secrets or remote plai
   }
   assert.equal(gateEndpoint("ws://[::1]:9876"), "ws://[::1]:9876/v1/device/ws");
   assert.equal(gateEndpoint("ws://localhost:7777"), "ws://localhost:7777/v1/device/ws");
+});
+
+test("a Cloud hello keeps the native-terminal mark the adapter advertised, and invents none", () => {
+  const base = { hv: HV, kind: "hello", scope: "act", limits: LIMITS, attachStreamIds: true, attachReady: true };
+  // Measured 05/12 on the real page: the mark was dropped here, so a page paired through a Cloud Gate
+  // fell back to the polled mirror (1024x768: 221 px clipped horizontally, 171 px vertically) while the
+  // same host through the local bridge opened a native terminal that fit.
+  const kept = adapterHello({ ...base, backends: [{ backend: "tui", online: true, nativeTerminal: true }, { backend: "hc", online: false, detail: "no socket" }] });
+  assert.deepEqual(kept?.backends, [{ backend: "tui", online: true, nativeTerminal: true }, { backend: "hc", online: false, detail: "no socket" }]);
+  assert.equal(kept?.attachStreamIds, true);
+  const absent = adapterHello({ ...base, scope: "read", backends: [{ backend: "tui", online: true }, { backend: "hc", online: true, nativeTerminal: "yes", extra: 1 }] });
+  assert.deepEqual(absent?.backends, [{ backend: "tui", online: true }, { backend: "hc", online: true }]);
 });
 
 test("owner roster → default read grant → new device-only hello, with no secret in callbacks", (t) => {
