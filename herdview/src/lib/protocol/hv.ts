@@ -21,6 +21,7 @@ import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./e
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
+import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 
 export const HV = 1;
 
@@ -102,6 +103,9 @@ export const TUI_READ_METHODS = [
   // F27: which agent definitions this Herdr knows, their versions and warnings. Read-only: Herdr
   // probes its own agent catalog, never whether a command is installed on the machine.
   "server.agent_manifests",
+  // Máy SSH của Herdr TUI (`herdr machine list`): adapter chạy lệnh CLI read-only của Herdr, không qua
+  // socket (protocol 22 chưa mở máy). Khác fleet `machine.list` của herdr-core. Xem protocol/herdr-machines.ts.
+  HERDR_MACHINE_METHOD,
   // Đợt 5: subagent của Herdgate Agents — adapter tự trả lời bằng code plugin, không qua socket Herdr.
   ...SUBAGENT_READ_METHODS,
   // Đợt 6: git trong repo Herdr liệt kê — adapter tự chạy git trên host (adapter/git.ts).

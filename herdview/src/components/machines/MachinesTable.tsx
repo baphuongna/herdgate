@@ -20,6 +20,7 @@ import { Menu, Row, RowAction, toast, type MenuGroup, type RowState } from "@/co
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";
 import { useHcMachines } from "@/components/machines/MachineDetail";
+import { HerdrMachinesSection } from "@/components/machines/HerdrMachinesSection";
 import { PaneSummary } from "@/components/machines/PaneSummary";
 import { ConnectionPathMark, Parts } from "@/components/machines/ConnectionLine";
 import { retryConnection } from "@/components/explorer/useMachineSources";
@@ -323,6 +324,8 @@ export function MachinesTable(props: MachinesTableProps) {
         </p>
       )}
       <MachineDialog request={request} onClose={() => setRequest(null)} onDone={reload} />
+      {/* Máy SSH của Herdr TUI (`herdr machine list`): danh sách riêng của Herdr, không phải fleet hc ở bảng trên. */}
+      <HerdrMachinesSection />
     </>
   );
 }

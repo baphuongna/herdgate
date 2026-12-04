@@ -15,6 +15,8 @@ import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
 import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
+import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
+import { createHerdrMachines, type HerdrMachines } from "./herdr-machines.ts";
 import { isFsMethod } from "../src/lib/protocol/fs.ts";
 import { createFs } from "./fs.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
@@ -64,6 +66,8 @@ export interface TuiBackendOptions {
   git?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
   fs?: { call(method: string, params: unknown): Promise<unknown> };
+  /** Thay phần đọc máy SSH của Herdr TUI (test). Mặc định chạy `herdr machine list/status --json`. */
+  herdrMachines?: HerdrMachines;
   /** Nền tảng để tìm socket client của Herdr (Windows: pipe theo tên); test truyền `win32` để chạy nhánh đó ở đâu cũng được. */
   platform?: NodeJS.Platform;
   /** Windows: tên dưới `\\.\pipe\` (test bơm vào; mặc định liệt kê trực tiếp). */
@@ -138,6 +142,7 @@ export class TuiBackend implements BackendHandler {
   readonly #subagents: { call(method: string, params: unknown): Promise<unknown> };
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
   readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
+  readonly #herdrMachines: HerdrMachines;
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
@@ -149,6 +154,7 @@ export class TuiBackend implements BackendHandler {
     this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#fs = options.fs ?? createFs({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
+    this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: this.#terminalBin, log: this.#log });
   }
 
   get socketPath(): string | null {
@@ -198,6 +204,8 @@ export class TuiBackend implements BackendHandler {
     if (isGitMethod(method)) return this.#git.call(method, params ?? {});
     // `fs.*` (tab Files): adapter đọc/ghi file trong worktree Herdr liệt kê.
     if (isFsMethod(method)) return this.#fs.call(method, params ?? {});
+    // Máy SSH của Herdr TUI: Herdr chưa mở qua socket, adapter chạy lệnh CLI read-only của nó.
+    if (method === HERDR_MACHINE_METHOD) return this.#herdrMachines.call();
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);
