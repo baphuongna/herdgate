@@ -82,6 +82,12 @@ try {
   await choose(desktop, "Access or usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
+  // Firefox 152 preview: context-menu ships an upstream demo since the 2026-12-04 TavrixUI overwrite
+  // (measured: unavailable → ok), so the live demo is the assertion here. "Source but no standalone demo" is
+  // still covered by thinking-loader (no demo.tsx, no reviewed standalone export: unavailable before and after).
+  await state(desktop, "ok");
+  await search(desktop, "thinking-loader");
+  await pick(desktop, "thinking-loader");
   await state(desktop, "unavailable");
   await search(desktop, "billing-schedule");
   await pick(desktop, "billing-schedule");

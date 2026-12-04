@@ -1,253 +1,234 @@
 /* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+
+/* Colors and motion as variables – override them on .ui-buttonc (see Theming in the docs) */
 .ui-buttonc {
-  @apply [--ui-btnc-title:var(--aui-ink,_#000)];
-  @apply [--ui-btnc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-btnc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
-  @apply [--ui-btnc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
-  @apply [--ui-btnc-solid:var(--aui-primary,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-btnc-solid-hover:rgba(0,_0,_0,_0.8)];
-  @apply [--ui-btnc-on-solid:var(--aui-on-primary,_#fcfcfc)];
-  @apply [--ui-btnc-surface:var(--aui-surface,_#ffffff)];
-  @apply [--ui-btnc-shadow:0_0_0_0.5px_var(--aui-border,_rgba(0,_0,_0,_0.06)),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05)];
-  @apply [--ui-btnc-shadow-hover:0_0_0_0.5px_var(--aui-border-strong,_rgba(0,_0,_0,_0.1)),_0_1px_1px_-1px_rgba(0,_0,_0,_0.12),_0_1px_3px_0_rgba(0,_0,_0,_0.07)];
-  @apply [--ui-btnc-wash:rgba(0,_0,_0,_0.03)];
-  @apply [--ui-btnc-danger:var(--aui-danger,_#c4320a)];
-  @apply [--ui-btnc-danger-bg:color-mix(in_srgb,_var(--aui-red,_#f04438)_8%,_transparent)];
-  @apply [--ui-btnc-danger-bg-hover:color-mix(in_srgb,_var(--aui-red,_#f04438)_12%,_transparent)];
-  @apply [--ui-btnc-shine:rgba(255,_255,_255,_0.82)];
-  @apply [--ui-btnc-shine-on-solid:#ffffff];
-  @apply [--ui-btnc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
-  @apply [--ui-btnc-ease:cubic-bezier(0.22,_1,_0.36,_1)];
-  @apply [--ui-btnc-load:650ms];
+  --ui-btnc-title: var(--aui-ink, #000);
+  --ui-btnc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-btnc-muted: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-btnc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447));
+  --ui-btnc-solid: var(--aui-primary, rgba(0, 0, 0, 0.88));
+  --ui-btnc-solid-hover: rgba(0, 0, 0, 0.8);
+  --ui-btnc-on-solid: var(--aui-on-primary, #fcfcfc);
+  --ui-btnc-surface: var(--aui-surface, #ffffff);
+  --ui-btnc-shadow: 0 0 0 0.5px var(--aui-border, rgba(0, 0, 0, 0.06)), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --ui-btnc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(0, 0, 0, 0.1)), 0 1px 1px -1px rgba(0, 0, 0, 0.12), 0 1px 3px 0 rgba(0, 0, 0, 0.07);
+  --ui-btnc-wash: rgba(0, 0, 0, 0.03);
+  --ui-btnc-danger: var(--aui-danger, #c4320a);
+  --ui-btnc-danger-bg: color-mix(in srgb, var(--aui-red, #f04438) 8%, transparent);
+  --ui-btnc-danger-bg-hover: color-mix(in srgb, var(--aui-red, #f04438) 12%, transparent);
+  --ui-btnc-shine: rgba(255, 255, 255, 0.82);
+  --ui-btnc-shine-on-solid: #ffffff;
+  --ui-btnc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-btnc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-btnc-load: 650ms;
 
-  @apply [--h:28px];
-  @apply [--px:10px];
-  @apply [--gap:6px];
-  @apply [--fs:13px];
-  @apply [--lh:20px];
-  @apply [--icon:16px];
-  @apply [--radius:var(--aui-radius,_6px)];
+  --h: 28px;
+  --px: 10px;
+  --gap: 6px;
+  --fs: 13px;
+  --lh: 20px;
+  --icon: 16px;
+  --radius: var(--aui-radius, 6px);
 
-  @apply [position:relative];
-  @apply [display:inline-flex];
-  @apply [align-items:center];
-  @apply [justify-content:center];
-  @apply [gap:var(--gap)];
-  @apply [box-sizing:border-box];
-  @apply [height:var(--h)];
-  @apply [padding:0_var(--px)];
-  @apply [margin:0];
-  @apply [border:0];
-  @apply [border-radius:var(--radius)];
-  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
-  @apply [font-size:var(--fs)];
-  @apply [font-weight:500];
-  @apply [line-height:var(--lh)];
-  @apply [letter-spacing:0];
-  @apply [max-width:100%];
-  @apply [min-width:0];
-  @apply [white-space:nowrap];
-  @apply [text-decoration:none];
-  @apply [cursor:pointer];
-  @apply [user-select:none];
-  @apply [-webkit-tap-highlight-color:transparent];
-  @apply [-webkit-font-smoothing:antialiased];
-  @apply [transition:background-color_140ms_ease,_color_140ms_ease,_box-shadow_140ms_ease,_transform_160ms_var(--ui-btnc-ease),_opacity_140ms_ease];
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap);
+  box-sizing: border-box;
+  height: var(--h);
+  padding: 0 var(--px);
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--fs);
+  font-weight: 500;
+  line-height: var(--lh);
+  letter-spacing: 0;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    transform 160ms var(--ui-btnc-ease),
+    opacity 140ms ease;
 }
+
+/* Sizes: 24 · 28 · 32 high (taller on touch screens, see below) */
 .ui-buttonc[data-size="sm"] {
-  @apply [--h:24px];
-  @apply [--px:8px];
-  @apply [--gap:4px];
-  @apply [--fs:12px];
-  @apply [--lh:16px];
-  @apply [--icon:14px];
-  @apply [--radius:var(--aui-radius,_6px)];
+  --h: 24px;
+  --px: 8px;
+  --gap: 4px;
+  --fs: 12px;
+  --lh: 16px;
+  --icon: 14px;
+  --radius: var(--aui-radius, 6px);
 }
 .ui-buttonc[data-size="lg"] {
-  @apply [--h:32px];
-  @apply [--px:12px];
-  @apply [--gap:6px];
-  @apply [--fs:13px];
-  @apply [--icon:16px];
-  @apply [--radius:var(--aui-radius,_6px)];
+  --h: 32px;
+  --px: 12px;
+  --gap: 6px;
+  --fs: 13px;
+  --icon: 16px;
+  --radius: var(--aui-radius, 6px);
 }
+/* Touch screens: every size grows to a comfortable tap height – 32 · 34 · 36 – the look stays the same */
 @media (pointer: coarse) {
-  .ui-buttonc[data-size="sm"] { @apply [--h:32px]; }
-  .ui-buttonc[data-size="md"] { @apply [--h:34px]; }
-  .ui-buttonc[data-size="lg"] { @apply [--h:36px]; }
+  .ui-buttonc[data-size="sm"] { --h: 32px; }
+  .ui-buttonc[data-size="md"] { --h: 34px; }
+  .ui-buttonc[data-size="lg"] { --h: 36px; }
 }
+/* An icon sits closer to the edge than the text, so both look evenly spaced */
 .ui-buttonc[data-icon-left] {
-  @apply [padding-left:calc(var(--px)_-_2px)];
+  padding-left: calc(var(--px) - 2px);
 }
 .ui-buttonc[data-icon-right] {
-  @apply [padding-right:calc(var(--px)_-_2px)];
+  padding-right: calc(var(--px) - 2px);
 }
 .ui-buttonc[data-icon-only] {
-  @apply [width:var(--h)];
-  @apply [padding:0];
+  width: var(--h);
+  padding: 0;
 }
+
+/* primary: a dark chip */
 .ui-buttonc[data-variant="primary"] {
-  @apply [background:var(--ui-btnc-solid)];
-  @apply [color:var(--ui-btnc-on-solid)];
+  background: var(--ui-btnc-solid);
+  color: var(--ui-btnc-on-solid);
 }
 .ui-buttonc[data-variant="primary"]:hover:not(:disabled) {
-  @apply [background:var(--ui-btnc-solid-hover)];
+  background: var(--ui-btnc-solid-hover);
 }
+
+/* secondary: white with the card's hairline shadow */
 .ui-buttonc[data-variant="secondary"] {
-  @apply [background:var(--ui-btnc-surface)];
-  @apply [color:var(--ui-btnc-title)];
-  @apply [box-shadow:var(--ui-btnc-shadow)];
+  background: var(--ui-btnc-surface);
+  color: var(--ui-btnc-title);
+  box-shadow: var(--ui-btnc-shadow);
 }
 .ui-buttonc[data-variant="secondary"] .ui-buttonc__icon {
-  @apply [color:var(--ui-btnc-icon)];
+  color: var(--ui-btnc-icon);
 }
 .ui-buttonc[data-variant="secondary"]:hover:not(:disabled) {
-  @apply [box-shadow:var(--ui-btnc-shadow-hover)];
+  box-shadow: var(--ui-btnc-shadow-hover);
 }
+
+/* ghost: a muted label, a soft wash appears on hover */
 .ui-buttonc[data-variant="ghost"] {
-  @apply [background:transparent];
-  @apply [color:var(--ui-btnc-muted)];
+  background: transparent;
+  color: var(--ui-btnc-muted);
 }
 .ui-buttonc[data-variant="ghost"] .ui-buttonc__icon {
-  @apply [color:var(--ui-btnc-icon)];
+  color: var(--ui-btnc-icon);
 }
 .ui-buttonc[data-variant="ghost"]:hover:not(:disabled) {
-  @apply [background:var(--ui-btnc-wash)];
-  @apply [color:var(--ui-btnc-ink)];
+  background: var(--ui-btnc-wash);
+  color: var(--ui-btnc-ink);
 }
 .ui-buttonc[data-variant="ghost"]:hover:not(:disabled) .ui-buttonc__icon {
-  @apply [color:var(--ui-btnc-ink)];
+  color: var(--ui-btnc-ink);
 }
+
+/* destructive: red label on a minimal red fill, no stroke */
 .ui-buttonc[data-variant="destructive"] {
-  @apply [background:var(--ui-btnc-danger-bg)];
-  @apply [color:var(--ui-btnc-danger)];
+  background: var(--ui-btnc-danger-bg);
+  color: var(--ui-btnc-danger);
 }
 .ui-buttonc[data-variant="destructive"]:hover:not(:disabled) {
-  @apply [background:var(--ui-btnc-danger-bg-hover)];
+  background: var(--ui-btnc-danger-bg-hover);
 }
 
 .ui-buttonc .ui-buttonc__icon {
-  @apply [transition:color_140ms_ease];
+  transition: color 140ms ease;
 }
 .ui-buttonc:active:not(:disabled):not([data-loading]) {
-  @apply [transform:scale(0.97)];
+  transform: scale(0.97);
 }
 .ui-buttonc:focus-visible {
-  @apply [outline:2px_solid_var(--ui-btnc-focus)];
-  @apply [outline-offset:2px];
+  outline: 2px solid var(--ui-btnc-focus);
+  outline-offset: 2px;
 }
 .ui-buttonc:disabled {
-  @apply [opacity:0.4];
-  @apply [cursor:default];
+  opacity: 0.4;
+  cursor: default;
 }
 .ui-buttonc[data-loading] {
-  @apply [cursor:default];
+  cursor: default;
 }
 
 .ui-buttonc__icon {
-  @apply [display:grid];
-  @apply [place-items:center];
-  @apply [flex:none];
-  @apply [width:var(--icon)];
-  @apply [height:var(--icon)];
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
 }
 .ui-buttonc__icon {
-  @apply [overflow:hidden];
+  overflow: hidden;
 }
 .ui-buttonc__icon > svg,
 .ui-buttonc__icon > img {
-  @apply [display:block];
-  @apply [width:100%];
-  @apply [height:100%];
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .ui-buttonc__icon > img {
-  @apply [object-fit:contain];
+  object-fit: contain;
 }
+
+/* Morph: the button clips while its width glides; changed parts blur in */
 .ui-buttonc {
-  @apply [overflow:clip];
+  overflow: clip;
 }
 .ui-buttonc[data-ready] .ui-buttonc__label {
-  @apply [animation:ui-buttonc-label-in_480ms_cubic-bezier(0.25,_1,_0.5,_1)_both];
+  animation: ui-buttonc-label-in 480ms cubic-bezier(0.25, 1, 0.5, 1) both;
 }
 .ui-buttonc[data-ready] .ui-buttonc__icon {
-  @apply [animation:ui-buttonc-icon-in_520ms_cubic-bezier(0.25,_1,_0.5,_1)_both];
+  animation: ui-buttonc-icon-in 520ms cubic-bezier(0.25, 1, 0.5, 1) both;
 }
+
+/* Loading: a light band sweeps across a copy of the dimmed label */
+/* A label too long for its parent ends in "…" – the full text shows on hover */
 .ui-buttonc__label {
-  @apply [position:relative];
-  @apply [min-width:0];
-  @apply [overflow:hidden];
-  @apply [text-overflow:ellipsis];
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ui-buttonc__label::after {
-  @apply [content:attr(data-text)];
-  @apply [content:attr(data-text)_/_""];
-  @apply [position:absolute];
-  @apply [inset:0];
-  @apply [white-space:nowrap];
-  @apply [color:transparent];
-  @apply [background:linear-gradient(90deg,_transparent_38%,_var(--ui-btnc-shine)_50%,_transparent_62%)_100%_0_/_300%_100%_no-repeat];
-  @apply [-webkit-background-clip:text];
-  @apply [background-clip:text];
-  @apply [opacity:0];
-  @apply [pointer-events:none];
+  content: attr(data-text);
+  content: attr(data-text) / "";
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(90deg, transparent 38%, var(--ui-btnc-shine) 50%, transparent 62%) 100% 0 / 300% 100%
+    no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+  pointer-events: none;
 }
 .ui-buttonc[data-variant="primary"] .ui-buttonc__label::after {
-  @apply [--ui-btnc-shine:var(--ui-btnc-shine-on-solid)];
+  --ui-btnc-shine: var(--ui-btnc-shine-on-solid);
 }
 .ui-buttonc[data-loading] .ui-buttonc__label {
-  @apply [color:color-mix(in_srgb,_currentColor_50%,_transparent)];
+  color: color-mix(in srgb, currentColor 50%, transparent);
 }
 .ui-buttonc[data-loading] .ui-buttonc__label::after {
-  @apply [opacity:1];
-  @apply [animation:ui-buttonc-sweep_calc(var(--ui-btnc-load)_*_1.6)_linear_infinite];
+  opacity: 1;
+  animation: ui-buttonc-sweep calc(var(--ui-btnc-load) * 1.6) linear infinite;
 }
 .ui-buttonc__spinner {
-  @apply [animation:ui-buttonc-spin_900ms_linear_infinite];
+  animation: ui-buttonc-spin 900ms linear infinite;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-buttonc[data-ready] .ui-buttonc__label,
-  .ui-buttonc[data-ready] .ui-buttonc__icon {
-    @apply [animation:none];
-  }
-  .ui-buttonc {
-    @apply [transition-duration:1ms];
-  }
-  .ui-buttonc[data-loading] .ui-buttonc__label::after {
-    @apply [animation:none];
-    @apply [opacity:0];
-  }
-}
-:where(.dark, [data-theme="dark"]) .ui-buttonc {
-  /* primary inverts: a light chip with dark text */
-  @apply [--ui-btnc-solid:var(--aui-primary,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-btnc-solid-hover:rgba(255,_255,_255,_0.82)];
-  @apply [--ui-btnc-on-solid:var(--aui-on-primary,_#161618)];
-  @apply [--ui-btnc-shine-on-solid:#ffffff];
-
-  @apply [--ui-btnc-title:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-btnc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-btnc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
-  @apply [--ui-btnc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.5))];
-  @apply [--ui-btnc-surface:var(--aui-surface,_#1c1c1e)];
-  @apply [--ui-btnc-shadow:0_0_0_0.5px_var(--aui-border,_rgba(255,_255,_255,_0.1)),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
-  @apply [--ui-btnc-shadow-hover:0_0_0_0.5px_var(--aui-border-strong,_rgba(255,_255,_255,_0.16)),_0_1px_2px_0_rgba(0,_0,_0,_0.4)];
-  @apply [--ui-btnc-wash:rgba(255,_255,_255,_0.06)];
-  @apply [--ui-btnc-danger:var(--aui-danger,_#ff8a7a)];
-  @apply [--ui-btnc-danger-bg:color-mix(in_srgb,_var(--aui-red,_#ff6b5f)_14%,_transparent)];
-  @apply [--ui-btnc-danger-bg-hover:color-mix(in_srgb,_var(--aui-red,_#ff6b5f)_20%,_transparent)];
-  @apply [--ui-btnc-shine:#ffffff];
-  @apply [--ui-btnc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
-}
-
-/* Hover of the primary button follows its fill – also a brand color from --aui-primary. Browsers without
-   color-mix() (Safari before 16.2) keep the fixed hover above */
-@supports (color: color-mix(in srgb, red 50%, transparent)) {
-  .ui-buttonc {
-    @apply [--ui-btnc-solid-hover:color-mix(in_srgb,_var(--ui-btnc-solid)_91%,_transparent)];
-  }
-}
-@theme static {
 
 @keyframes ui-buttonc-label-in {
   from {
@@ -278,8 +259,48 @@
     background-position: 0% 0;
   }
 }
-}
-[style*="--aui-tw-visibility:"] {
-  @apply [visibility:var(--aui-tw-visibility)]!;
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-buttonc[data-ready] .ui-buttonc__label,
+  .ui-buttonc[data-ready] .ui-buttonc__icon {
+    animation: none;
+  }
+  .ui-buttonc {
+    transition-duration: 1ms;
+  }
+  .ui-buttonc[data-loading] .ui-buttonc__label::after {
+    animation: none;
+    opacity: 0;
+  }
 }
 
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-buttonc {
+  /* primary inverts: a light chip with dark text */
+  --ui-btnc-solid: var(--aui-primary, rgba(255, 255, 255, 0.9));
+  --ui-btnc-solid-hover: rgba(255, 255, 255, 0.82);
+  --ui-btnc-on-solid: var(--aui-on-primary, #161618);
+  --ui-btnc-shine-on-solid: #ffffff;
+
+  --ui-btnc-title: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-btnc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-btnc-muted: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-btnc-icon: var(--aui-muted, rgba(255, 255, 255, 0.5));
+  --ui-btnc-surface: var(--aui-surface, #1c1c1e);
+  --ui-btnc-shadow: 0 0 0 0.5px var(--aui-border, rgba(255, 255, 255, 0.1)), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --ui-btnc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(255, 255, 255, 0.16)), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --ui-btnc-wash: rgba(255, 255, 255, 0.06);
+  --ui-btnc-danger: var(--aui-danger, #ff8a7a);
+  --ui-btnc-danger-bg: color-mix(in srgb, var(--aui-red, #ff6b5f) 14%, transparent);
+  --ui-btnc-danger-bg-hover: color-mix(in srgb, var(--aui-red, #ff6b5f) 20%, transparent);
+  --ui-btnc-shine: #ffffff;
+  --ui-btnc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}
+
+/* Hover of the primary button follows its fill – also a brand color from --aui-primary. Browsers without
+   color-mix() (Safari before 16.2) keep the fixed hover above */
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .ui-buttonc {
+    --ui-btnc-solid-hover: color-mix(in srgb, var(--ui-btnc-solid) 91%, transparent);
+  }
+}

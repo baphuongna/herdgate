@@ -1,97 +1,83 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from Affect UI (components/reaction-bar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-rbc {
-  @apply [--ui-rbc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-rbc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
-  @apply [--ui-rbc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
-  @apply [--ui-rbc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
-  @apply [--ui-rbc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.03))];
-  @apply [--ui-rbc-accent:rgba(0,_96,_226,_0.765)];
-  @apply [--ui-rbc-mine:rgba(0,_96,_226,_0.05)];
-  @apply [--ui-rbc-mine-line:rgba(0,_96,_226,_0.35)];
-  @apply [--ui-rbc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
-  @apply [--ui-rbc-ease:cubic-bezier(0.85,_0,_0.15,_1)];
-  @apply [--ui-rbc-h:28px];
-  @apply [display:inline-flex];
-  @apply [align-items:center];
-  @apply [flex-wrap:wrap];
-  @apply [gap:4px];
-  @apply [max-width:100%];
-  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
-  @apply [font-size:13px];
-  @apply [font-weight:500];
-  @apply [line-height:20px];
-  @apply [color:var(--ui-rbc-text)];
-  @apply [-webkit-font-smoothing:antialiased];
+  --ui-rbc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-rbc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-rbc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447));
+  --ui-rbc-line: var(--aui-border, rgba(0, 0, 0, 0.06));
+  --ui-rbc-wash: var(--aui-subtle, rgba(0, 0, 0, 0.03));
+  --ui-rbc-accent: rgba(0, 96, 226, 0.765);
+  --ui-rbc-mine: rgba(0, 96, 226, 0.05);
+  --ui-rbc-mine-line: rgba(0, 96, 226, 0.35);
+  --ui-rbc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-rbc-ease: cubic-bezier(0.85, 0, 0.15, 1);
+  --ui-rbc-h: 28px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ui-rbc-text);
+  -webkit-font-smoothing: antialiased;
 }
-.ui-rbc *, .ui-rbc *::before, .ui-rbc *::after { @apply [box-sizing:border-box]; }
-:where(.ui-rbc) button { @apply [margin:0]; @apply [padding:0]; @apply [border:0]; @apply [background:none]; @apply [font:inherit]; @apply [color:inherit]; @apply [cursor:pointer]; }
-:where(.ui-rbc) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-rbc *, .ui-rbc *::before, .ui-rbc *::after { box-sizing: border-box; }
+:where(.ui-rbc) button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+:where(.ui-rbc) svg { display: block; flex: none; }
+
+/* A chip: the tab-chip look – inset hairline, radius 6. Without a count it is a square-ish icon chip */
 .ui-rbc__btn {
-  @apply [position:relative];
-  @apply [display:inline-flex];
-  @apply [flex:none];
-  @apply [align-items:center];
-  @apply [height:var(--ui-rbc-h)];
-  @apply [padding:0_8px];
-  @apply [border-radius:calc(var(--aui-radius-sm,_5px)_+_1px)];
-  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-rbc-line)];
-  @apply [color:var(--ui-rbc-text)];
-  @apply [transition:background-color_90ms_ease,_box-shadow_160ms_ease,_color_160ms_ease];
-  @apply [-webkit-tap-highlight-color:transparent];
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--ui-rbc-h);
+  padding: 0 8px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 1px);
+  box-shadow: inset 0 0 0 0.5px var(--ui-rbc-line);
+  color: var(--ui-rbc-text);
+  transition: background-color 90ms ease, box-shadow 160ms ease, color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.ui-rbc__btn:focus-visible { @apply [outline:2px_solid_var(--ui-rbc-focus)]; @apply [outline-offset:2px]; }
+.ui-rbc__btn:focus-visible { outline: 2px solid var(--ui-rbc-focus); outline-offset: 2px; }
 @media (hover: hover) {
-  .ui-rbc__btn:hover { @apply [background-color:var(--ui-rbc-wash)]; @apply [color:var(--ui-rbc-ink)]; }
-  .ui-rbc__btn:hover .ui-rbc__icon { @apply [color:var(--ui-rbc-ink)]; }
+  .ui-rbc__btn:hover { background-color: var(--ui-rbc-wash); color: var(--ui-rbc-ink); }
+  .ui-rbc__btn:hover .ui-rbc__icon { color: var(--ui-rbc-ink); }
 }
+/* Your own reaction: a minimal blue tint with a light blue hairline */
 .ui-rbc__btn[aria-pressed="true"],
 .ui-rbc__btn[aria-pressed="true"]:hover {
-  @apply [background-color:var(--ui-rbc-mine)];
-  @apply [box-shadow:inset_0_0_0_0.5px_var(--ui-rbc-mine-line)];
-  @apply [color:var(--ui-rbc-accent)];
+  background-color: var(--ui-rbc-mine);
+  box-shadow: inset 0 0 0 0.5px var(--ui-rbc-mine-line);
+  color: var(--ui-rbc-accent);
 }
 
-.ui-rbc__icon { @apply [display:grid]; @apply [place-items:center]; @apply [flex:none]; @apply [width:16px]; @apply [height:16px]; @apply [color:var(--ui-rbc-icon)]; @apply [transition:color_160ms_ease]; }
-.ui-rbc__fill { @apply [fill:transparent]; @apply [transition:fill_160ms_ease]; }
-.ui-rbc__btn[aria-pressed="true"] .ui-rbc__icon { @apply [color:var(--ui-rbc-accent)]; }
-.ui-rbc__btn[aria-pressed="true"] .ui-rbc__fill { @apply [fill:currentColor]; }
-.ui-rbc__icon[data-pop] { @apply [animation:ui-rbc-pop_320ms_cubic-bezier(0.65,_0,_0.35,_1)]; }
+.ui-rbc__icon { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--ui-rbc-icon); transition: color 160ms ease; }
+.ui-rbc__fill { fill: transparent; transition: fill 160ms ease; }
+.ui-rbc__btn[aria-pressed="true"] .ui-rbc__icon { color: var(--ui-rbc-accent); }
+.ui-rbc__btn[aria-pressed="true"] .ui-rbc__fill { fill: currentColor; }
+/* Press pop: shrinks, springs past full size, settles */
+.ui-rbc__icon[data-pop] { animation: ui-rbc-pop 320ms cubic-bezier(0.65, 0, 0.35, 1); }
+
+/* Count: the width glides, digits roll */
 .ui-rbc__count {
-  @apply [display:inline-block];
-  @apply [overflow:hidden];
-  @apply [width:0];
-  @apply [height:20px];
+  display: inline-block;
+  overflow: hidden;
+  width: 0;
+  height: 20px;
 }
-.ui-rbc__count[data-smooth] { @apply [transition:width_400ms_var(--ui-rbc-ease)]; }
+.ui-rbc__count[data-smooth] { transition: width 400ms var(--ui-rbc-ease); }
 .ui-rbc__digits {
-  @apply [display:inline-flex];
-  @apply [padding:0_2px_0_6px];
-  @apply [line-height:20px];
-  @apply [font-variant-numeric:tabular-nums];
-  @apply [white-space:nowrap];
+  display: inline-flex;
+  padding: 0 2px 0 6px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.ui-rbc__digits:empty { @apply [padding:0]; }
-.ui-rbc__digit { @apply [display:inline-block]; @apply [animation:ui-rbc-roll_400ms_var(--ui-rbc-ease)_both]; }
-@media (hover: none) and (pointer: coarse) {
-  .ui-rbc { @apply [--ui-rbc-h:36px]; @apply [gap:6px]; }
-  .ui-rbc__btn { @apply [padding:0_10px]; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ui-rbc__icon[data-pop], .ui-rbc__digit { @apply [animation:none]; }
-  .ui-rbc__count[data-smooth] { @apply [transition:none]; }
-}
-:where(.dark, [data-theme="dark"]) .ui-rbc {
-  @apply [--ui-rbc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-rbc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
-  @apply [--ui-rbc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
-  @apply [--ui-rbc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
-  @apply [--ui-rbc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.04))];
-  @apply [--ui-rbc-accent:var(--aui-blue,_#4fb0fe)];
-  @apply [--ui-rbc-mine:rgba(77,_141,_255,_0.14)];
-  @apply [--ui-rbc-mine-line:rgba(77,_141,_255,_0.4)];
-  @apply [--ui-rbc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
-}
-@theme static {
+.ui-rbc__digits:empty { padding: 0; }
+.ui-rbc__digit { display: inline-block; animation: ui-rbc-roll 400ms var(--ui-rbc-ease) both; }
 
 @keyframes ui-rbc-pop {
   0% { transform: scale(1); }
@@ -102,8 +88,26 @@
 @keyframes ui-rbc-roll {
   from { opacity: 0; transform: translateY(70%); }
 }
+
+/* Touch screens: taller chips */
+@media (hover: none) and (pointer: coarse) {
+  .ui-rbc { --ui-rbc-h: 36px; gap: 6px; }
+  .ui-rbc__btn { padding: 0 10px; }
 }
-[style*="--aui-tw-width:"] {
-  @apply [width:var(--aui-tw-width)]!;
+@media (prefers-reduced-motion: reduce) {
+  .ui-rbc__icon[data-pop], .ui-rbc__digit { animation: none; }
+  .ui-rbc__count[data-smooth] { transition: none; }
 }
 
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-rbc {
+  --ui-rbc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-rbc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-rbc-icon: var(--aui-muted, rgba(255, 255, 255, 0.46));
+  --ui-rbc-line: var(--aui-border, rgba(255, 255, 255, 0.08));
+  --ui-rbc-wash: var(--aui-subtle, rgba(255, 255, 255, 0.04));
+  --ui-rbc-accent: var(--aui-blue, #4fb0fe);
+  --ui-rbc-mine: rgba(77, 141, 255, 0.14);
+  --ui-rbc-mine-line: rgba(77, 141, 255, 0.4);
+  --ui-rbc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}

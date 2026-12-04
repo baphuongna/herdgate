@@ -1,0 +1,10 @@
+/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.tgl-demo { display: grid; grid-template-columns: minmax(0, 440px); place-content: center; width: 100%; }
+.tgl-demo__card { display: grid; min-width: 0; padding: 4px 20px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d; font-family: var(--aui-font, Inter, InterVariable, ui-sans-serif, system-ui, sans-serif); }
+.tgl-demo__row { display: grid; justify-items: start; gap: 8px; min-width: 0; padding: 16px 0; }
+.tgl-demo__row + .tgl-demo__row { border-top: .5px solid #0000000f; }
+.tgl-demo__label { color: #00000073; font-size: 12px; font-weight: 500; line-height: 16px; }
+:where(.dark, [data-theme="dark"]) .tgl-demo__card { background: #1c1c1e; box-shadow: 0 0 0 .5px #ffffff1a, 0 1px 2px #0006; }
+:where(.dark, [data-theme="dark"]) .tgl-demo__row + .tgl-demo__row { border-color: #ffffff14; }
+:where(.dark, [data-theme="dark"]) .tgl-demo__label { color: #ffffff75; }
+@media (max-width: 760px) { .tgl-demo__card { padding-inline: 16px; } }

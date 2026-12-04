@@ -1,0 +1,12 @@
+/* Affect UI demo styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+
+/* Like the other previews, the stage stays full-width; the flow itself keeps
+   the upstream 240 × 320 covers and is centred by the catalog wrapper. */
+.cf-demo {
+  width: min(100%, 894px);
+  max-width: 980px;
+}
+.cf-demo__gradient {
+  position: absolute;
+  inset: 0;
+}

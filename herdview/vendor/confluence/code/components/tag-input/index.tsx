@@ -108,7 +108,7 @@ export function TagInput({
         left.push(p);
         why ||= check;
       } else if (tags.includes(p) || added.includes(p)) {
-        setFlash({ tag: p, n: Date.now() });
+        setFlash((previous) => ({ tag: p, n: (previous?.n ?? 0) + 1 }));
       } else if (max != null && tags.length + added.length >= max) {
         left.push(p);
         why ||= `Up to ${max} at a time.`;

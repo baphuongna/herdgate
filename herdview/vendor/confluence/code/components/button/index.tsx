@@ -11,10 +11,12 @@ import {
   type SyntheticEvent,
   type ReactNode,
 } from "react";
+import "./index.css";
 
 /*
  * Button – a single self-contained file, clean style.
  * Clean style: a dark chip, a white button with hairline shadows, a quiet ghost and a minimal red fill.
+ * The styles live in index.css.
  */
 
 export type ButtonProps = ComponentPropsWithRef<"button"> & {
@@ -58,7 +60,7 @@ export function Button({
   const inner = useRef<HTMLButtonElement | null>(null);
   const lastWidth = useRef(0);
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  useEffect(() => { queueMicrotask(() => setReady(true)); }, []);
   const labelKey = text ?? "label";
   const iconKey = loading && icon ? "spinner" : contentKey(icon);
   const iconRightKey = contentKey(iconRight);
@@ -144,7 +146,7 @@ const SIZES = ["sm", "md", "lg"];
 
 /** An icon image that fails to load leaves an empty slot instead of a broken-image glyph */
 const hideBroken = (event: SyntheticEvent<HTMLElement>) => {
-  if (event.target instanceof HTMLImageElement) event.target.style.setProperty("--aui-tw-visibility", "hidden");
+  if (event.target instanceof HTMLImageElement) event.target.style.visibility = "hidden";
 };
 
 /** Shown in place of the left icon while loading */
@@ -171,3 +173,4 @@ function contentKey(node: ReactNode) {
   if (!ids.has(type)) ids.set(type, nextId++);
   return ids.get(type)!;
 }
+

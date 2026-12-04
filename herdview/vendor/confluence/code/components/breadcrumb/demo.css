@@ -1,0 +1,163 @@
+/* Affect UI demo styling, MIT. The runs card around Breadcrumb. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.bcr-demo {
+  --bcr-demo-focus: #0060e2b3;
+  display: grid;
+  grid-template-columns: minmax(0, 460px);
+  place-content: center;
+  width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bcr-democ {
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.bcr-democ__bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  box-shadow: 0 -0.5px inset rgba(0, 0, 0, 0.06);
+}
+
+.bcr-democ__bar > nav {
+  flex: 1 1 0%;
+}
+
+.bcr-democ__body {
+  box-sizing: border-box;
+  height: 136px;
+  padding: 6px;
+  animation: bcr-demo-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bcr-democ__rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bcr-democ__row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: rgba(0, 0, 0, 0.88);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.bcr-democ__row:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.bcr-democ__row:focus-visible {
+  outline: 2px solid var(--bcr-demo-focus);
+  outline-offset: -2px;
+}
+
+.bcr-democ__icon {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.bcr-democ__name {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bcr-democ__meta {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bcr-democ__go {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.27);
+}
+
+.bcr-democ__leaf {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.bcr-democ__leaf > :first-child {
+  margin-top: 2px;
+}
+
+.bcr-democ__leaf-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bcr-democ__leaf .bcr-democ__name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@keyframes bcr-demo-in {
+  from { opacity: 0; transform: translateY(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bcr-democ__body { animation: none; }
+}
+
+:where(.dark, [data-theme="dark"]) .bcr-demo {
+  --bcr-demo-focus: #4d8dffcc;
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ {
+  background: #141416;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ__bar {
+  box-shadow: 0 -0.5px inset rgba(255, 255, 255, 0.08);
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ__row,
+:where(.dark, [data-theme="dark"]) .bcr-democ__leaf {
+  color: rgba(255, 255, 255, 0.9);
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ__row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ__icon,
+:where(.dark, [data-theme="dark"]) .bcr-democ__meta {
+  color: rgba(255, 255, 255, 0.45);
+}
+:where(.dark, [data-theme="dark"]) .bcr-democ__go {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+@media (width <= 560px) {
+  .bcr-democ__meta { display: none; }
+}

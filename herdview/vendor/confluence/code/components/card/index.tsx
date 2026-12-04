@@ -2,12 +2,14 @@
 "use client";
 
 import type { ComponentPropsWithRef, ElementType, ReactNode } from "react";
+import "./index.css";
 
 /*
  * Card – a single self-contained file, clean style.
  * The white card every screen is built from: a 0.5px hairline and a soft drop, a header with title, quiet line and an
  * action, the content and a footer. It can be a whole click target (a link or button in its title covers the card)
  * and show that it is selected with a gray fill.
+ * The styles live in index.css.
  */
 
 type CardElement = "div" | "section" | "article" | "li";
@@ -81,3 +83,4 @@ export type CardFooterProps = ComponentPropsWithRef<"div">;
 export function CardFooter({ className, ...rest }: CardFooterProps) {
   return <div className={["ui-crdc__foot", className].filter(Boolean).join(" ")} {...rest} />;
 }
+

@@ -1,0 +1,31 @@
+/* Affect UI demo styling, MIT. The settings card around Number Input. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.nmi-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 360px);
+  place-content: center;
+  width: 100%;
+}
+
+.nmi-democ {
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px;
+}
+
+.nmi-democ__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+:where(.dark, [data-theme="dark"]) .nmi-democ {
+  background: #141416;
+  box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px, rgba(0, 0, 0, 0.4) 0 1px 2px;
+}

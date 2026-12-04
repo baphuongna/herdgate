@@ -14,13 +14,14 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import "./index.css";
 
 /*
  * Breadcrumb – a single self-contained file, clean style.
  * The trail from the top of a hierarchy to the page you are on: links with a quiet slash or chevron between them and
  * the current page last, in ink. A long trail folds its middle into a … button that opens the hidden crumbs as a
  * menu – past maxItems, and on its own when the row gets too narrow for them. Long names shorten with … and show in
- * full on hover. The styles are injected below, so no extra files are needed.
+ * full on hover. The styles live in index.css.
  */
 
 /** An icon from Hugeicons (e.g. `import { Folder01Icon } from "@hugeicons/core-free-icons"`) – drawn inline */
@@ -327,7 +328,7 @@ function place(el: HTMLElement, r: DOMRect) {
   const gap = 6;
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
-  el.style.setProperty("--aui-tw-max-height", "");
+  el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const below = vh - r.bottom - gap - pad;
@@ -337,9 +338,9 @@ function place(el: HTMLElement, r: DOMRect) {
   const rtl = getComputedStyle(el).direction === "rtl";
   let left = rtl ? r.right - w : r.left - 4;
   left = Math.min(Math.max(pad, left), vw - pad - w);
-  el.style.setProperty("--aui-tw-top", `${Math.round(down ? r.bottom + gap : r.top - gap - fit)}px`);
-  el.style.setProperty("--aui-tw-left", `${Math.round(left)}px`);
-  if (h > fit) el.style.setProperty("--aui-tw-max-height", `${fit}px`);
+  el.style.top = `${Math.round(down ? r.bottom + gap : r.top - gap - fit)}px`;
+  el.style.left = `${Math.round(left)}px`;
+  if (h > fit) el.style.maxHeight = `${fit}px`;
   el.dataset.side = down ? "bottom" : "top";
 }
 
@@ -381,3 +382,4 @@ function NestIcon() {
     </svg>
   );
 }
+

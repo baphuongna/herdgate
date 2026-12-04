@@ -115,12 +115,16 @@ export function catalogIndexPlugin(root: string): Plugin {
         if (!source) return undefined;
         if (BROKEN[key]) return `${JSON.stringify(key)}:{reason:${JSON.stringify(BROKEN[key])}}`;
         const fixture = FIXTURES[key];
-        const demo = Boolean(read("demo.tsx"));
-        const exportName = fixture ?? (demo ? "default" : STANDALONE[key] ?? standaloneExport(id, source));
+        // TavrixUI demos (the 2026-12-04 overwrite) export `default` (47) or only a named `<Name>Demo` (10):
+        // a demo file alone does not promise a default export, so take what the file really exports and fall
+        // back to the reviewed export of index.tsx only when the demo has neither.
+        const demoSource = read("demo.tsx");
+        const demoExport = demoSource ? /^export default\b/m.test(demoSource) ? "default" : standaloneExport(id, demoSource) : undefined;
+        const exportName = fixture ?? demoExport ?? STANDALONE[key] ?? standaloneExport(id, source);
         if (!exportName) return `${JSON.stringify(key)}:{}`;
-        const entry = JSON.stringify(fixture ? `/src/${FIXTURE_PATH}` : `${base}/${demo ? "demo" : "index"}.tsx`);
+        const entry = JSON.stringify(fixture ? `/src/${FIXTURE_PATH}` : `${base}/${demoExport ? "demo" : "index"}.tsx`);
         const css = read("index.css") ? `,css:()=>import(${JSON.stringify(`${base}/index.css`)})` : "";
-        return `${JSON.stringify(key)}:{load:()=>import(${entry}),exportName:${JSON.stringify(exportName)},demo:${Boolean(fixture) || demo || exportName.endsWith("Demo")}${css}}`;
+        return `${JSON.stringify(key)}:{load:()=>import(${entry}),exportName:${JSON.stringify(exportName)},demo:${Boolean(fixture) || Boolean(demoSource) || exportName.endsWith("Demo")}${css}}`;
       }).filter(Boolean);
       return `export const usedKeys = ${JSON.stringify([...used].sort())};\nexport const previews = {${index.join(",\n")}};`;
     },

@@ -1,0 +1,49 @@
+/* Icon Button demo styling – taken from the upstream Clean preview. */
+
+.icb-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 400px);
+  place-content: center;
+  width: 100%;
+}
+.icb-democ {
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  border-radius: 10px;
+  background: #fff;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px;
+}
+.icb-democ__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 52px;
+  padding: 0 12px 0 16px;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 -0.5px inset;
+}
+.icb-democ__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(0, 0, 0, 0.61);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.icb-democ__count { min-width: 2ch; color: rgba(0, 0, 0, 0.27); font-variant-numeric: tabular-nums; }
+.icb-democ__tools { display: flex; align-items: center; gap: 6px; }
+.icb-democ__reply { padding: 14px 16px 10px; }
+.icb-democ__text { margin: 0; color: rgba(0, 0, 0, 0.88); font-size: 13px; line-height: 20px; }
+.icb-democ__actions { display: flex; gap: 2px; margin: 8px 0 0 -4px; }
+
+:where(.dark, [data-theme="dark"]) .icb-democ { background: #141416; box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px, rgba(0, 0, 0, 0.4) 0 1px 2px; }
+:where(.dark, [data-theme="dark"]) .icb-democ__head { box-shadow: rgba(255, 255, 255, 0.08) 0 -0.5px inset; }
+:where(.dark, [data-theme="dark"]) .icb-democ__title { color: rgba(255, 255, 255, 0.62); }
+:where(.dark, [data-theme="dark"]) .icb-democ__count { color: rgba(255, 255, 255, 0.28); }
+:where(.dark, [data-theme="dark"]) .icb-democ__text { color: rgba(255, 255, 255, 0.9); }

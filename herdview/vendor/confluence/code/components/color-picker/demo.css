@@ -1,0 +1,73 @@
+/* Affect UI demo styling, MIT. The preview card from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.clp-demo {
+  width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  color: rgba(0, 0, 0, 0.88);
+  -webkit-font-smoothing: antialiased;
+  grid-template-columns: minmax(0, 420px);
+  place-content: center;
+  font-size: 13px;
+  line-height: 20px;
+  display: grid;
+}
+:where(.dark, [data-theme="dark"]) .clp-demo { color: rgba(255, 255, 255, 0.9); }
+
+.clp-demo__card {
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 10px;
+  min-width: 0;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.clp-demo__row {
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 14px 14px 16px;
+  display: flex;
+}
+.clp-demo__text { flex: 1 1 auto; min-width: 0; display: grid; }
+.clp-demo__name { color: #000; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; overflow: hidden; }
+.clp-demo__meta { color: rgba(0, 0, 0, 0.45); font-size: 12px; line-height: 16px; }
+.clp-demo__foot {
+  color: rgba(0, 0, 0, 0.45);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 16px;
+  display: flex;
+  box-shadow: inset 0 0.5px rgba(0, 0, 0, 0.06);
+}
+.clp-demo__line { text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.clp-demo__line b { color: var(--clp-demo-agent); font-weight: 500; transition: color 0.2s; }
+.clp-demo__time { color: rgba(0, 0, 0, 0.3); flex: 0 0 auto; }
+.clp-demo__mark {
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, 3px);
+  grid-auto-rows: 3px;
+  place-content: center;
+  gap: 1.5px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+}
+.clp-demo__mark i { background: var(--clp-demo-agent); opacity: 0; border-radius: 0.75px; transition: background-color 0.2s; }
+.clp-demo__mark i[data-on] { opacity: 1; }
+.clp-demo__row .clp-demo__mark {
+  background: color-mix(in srgb, var(--clp-demo-agent) 10%, transparent);
+  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  transition: background-color 0.2s;
+}
+
+:where(.dark, [data-theme="dark"]) .clp-demo__card { background: #141416; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4); }
+:where(.dark, [data-theme="dark"]) .clp-demo__name { color: #fff; }
+:where(.dark, [data-theme="dark"]) .clp-demo :is(.clp-demo__meta, .clp-demo__foot) { color: rgba(255, 255, 255, 0.46); }
+:where(.dark, [data-theme="dark"]) .clp-demo__time { color: rgba(255, 255, 255, 0.3); }
+:where(.dark, [data-theme="dark"]) .clp-demo__foot { box-shadow: inset 0 0.5px rgba(255, 255, 255, 0.08); }
+:where(.dark, [data-theme="dark"]) .clp-demo__row .clp-demo__mark { background: color-mix(in srgb, var(--clp-demo-agent) 16%, transparent); }

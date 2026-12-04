@@ -1,4 +1,3 @@
-/* Adapted from Affect UI (components/hover-card-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import {
@@ -24,6 +23,7 @@ import {
  * flash cards, and stays open while the pointer travels into it (a grace area across the gap), so you can read it,
  * select text or press a link inside. Touch never opens it: a tap follows the link. It lives in the top layer, so no
  * card's overflow cuts it, and flips to stay on screen.
+ * The styles are injected below, so no extra files are needed.
  */
 
 export type HoverCardProps = {
@@ -239,6 +239,10 @@ export function HoverCard({
 
   return (
     <>
+      {/* React 19 hoists this into <head> once, no matter how many cards render */}
+      <style href="ui-hover-card-clean" precedence="default">
+        {css}
+      </style>
       {trig}
       {open && (
         <div
@@ -247,7 +251,7 @@ export function HoverCard({
           popover="manual"
           data-side={side}
           data-align={align}
-          style={tailwindStyle(width != null ? ({ width, maxWidth: "calc(100vw - 16px)" } as CSSProperties) : undefined)}
+          style={width != null ? ({ width, maxWidth: "calc(100vw - 16px)" } as CSSProperties) : undefined}
           onPointerEnter={(e) => e.pointerType !== "touch" && stay()}
           onPointerLeave={(e) => leave(e, false)}
           onBlur={(e) => {
@@ -315,7 +319,7 @@ function place(el: HTMLElement, trigger: HTMLElement, side: "top" | "bottom" | "
   const r = trigger.getBoundingClientRect();
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
-  el.style.setProperty("--aui-tw-max-height", "");
+  el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const room = { bottom: vh - r.bottom - gap - pad, top: r.top - gap - pad, right: vw - r.right - gap - pad, left: r.left - gap - pad };
@@ -335,30 +339,96 @@ function place(el: HTMLElement, trigger: HTMLElement, side: "top" | "bottom" | "
     if (a === "start" && left + w > vw - pad && r.right - w >= pad) (a = "end"), (left = r.right - w);
     else if (a === "end" && left < pad && r.left + w <= vw - pad) (a = "start"), (left = r.left);
     left = Math.min(Math.max(pad, left), vw - pad - w);
-    if (h > fit) el.style.setProperty("--aui-tw-max-height", `${fit}px`);
+    if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {
     left = s === "right" ? r.right + gap : r.left - gap - w;
     top = a === "start" ? r.top : a === "end" ? r.bottom - h : r.top + r.height / 2 - h / 2;
     top = Math.min(Math.max(pad, top), Math.max(pad, vh - pad - h));
-    if (h > vh - 2 * pad) el.style.setProperty("--aui-tw-max-height", `${vh - 2 * pad}px`);
+    if (h > vh - 2 * pad) el.style.maxHeight = `${vh - 2 * pad}px`;
   }
-  el.style.setProperty("--aui-tw-top", `${Math.round(top)}px`);
-  el.style.setProperty("--aui-tw-left", `${Math.round(left)}px`);
+  el.style.top = `${Math.round(top)}px`;
+  el.style.left = `${Math.round(left)}px`;
   el.dataset.side = s;
   el.dataset.align = a;
 }
 
-// Only runtime values are set inline; Tailwind owns the declarations.
-function tailwindStyle(style: import("react").CSSProperties | undefined): import("react").CSSProperties | undefined {
-  if (!style) return style;
-  const bindings: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(style)) {
-    if (value == null) continue;
-    switch (key) {
-      case "maxWidth": bindings["--aui-tw-max-width"] = typeof value === "number" ? `${value}px` : value; break;
-      case "width": bindings["--aui-tw-width"] = typeof value === "number" ? `${value}px` : value; break;
-      default: bindings[key] = value;
-    }
-  }
-  return bindings as import("react").CSSProperties;
+/* ---------- Styles ---------- */
+
+const css = /* css */ `
+/* Colors and motion as variables – override them on .ui-hvcc (see Theming in the docs) */
+.ui-hvcc {
+  --ui-hvcc-surface: var(--aui-overlay, var(--aui-surface, #ffffff));
+  --ui-hvcc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-hvcc-shadow: var(--aui-shadow-popover, 0 0 0 0.5px var(--aui-border-strong, rgba(0, 0, 0, 0.1)), 0 12px 32px -8px rgba(0, 0, 0, 0.16));
+  --ui-hvcc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-hvcc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+
+  /* A white card in the top layer: a 0.5px edge and a soft drop. It fits its content up to 320px; width lifts the cap */
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+  background: var(--ui-hvcc-surface);
+  box-shadow: var(--ui-hvcc-shadow);
+  color: var(--ui-hvcc-ink);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: start;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  -webkit-font-smoothing: antialiased;
+  transform-origin: top left;
+  animation: ui-hvcc-in 200ms var(--ui-hvcc-ease) both;
 }
+.ui-hvcc::backdrop { display: none; }
+.ui-hvcc *, .ui-hvcc *::before, .ui-hvcc *::after { box-sizing: border-box; }
+/* Links and buttons you put inside get the library's ring */
+.ui-hvcc :is(a, button, [tabindex]):focus-visible { outline: 2px solid var(--ui-hvcc-focus); outline-offset: 2px; }
+
+/* It grows out of the side and edge it is attached to */
+.ui-hvcc[data-align="end"] { transform-origin: top right; }
+.ui-hvcc[data-align="center"] { transform-origin: top center; }
+.ui-hvcc[data-side="top"] { transform-origin: bottom left; animation-name: ui-hvcc-in-up; }
+.ui-hvcc[data-side="top"][data-align="end"] { transform-origin: bottom right; }
+.ui-hvcc[data-side="top"][data-align="center"] { transform-origin: bottom center; }
+.ui-hvcc[data-side="right"] { transform-origin: top left; animation-name: ui-hvcc-in-right; }
+.ui-hvcc[data-side="right"][data-align="end"] { transform-origin: bottom left; }
+.ui-hvcc[data-side="right"][data-align="center"] { transform-origin: center left; }
+.ui-hvcc[data-side="left"] { transform-origin: top right; animation-name: ui-hvcc-in-left; }
+.ui-hvcc[data-side="left"][data-align="end"] { transform-origin: bottom right; }
+.ui-hvcc[data-side="left"][data-align="center"] { transform-origin: center right; }
+
+@keyframes ui-hvcc-in { from { opacity: 0; transform: scale(0.97) translateY(-4px); } }
+@keyframes ui-hvcc-in-up { from { opacity: 0; transform: scale(0.97) translateY(4px); } }
+@keyframes ui-hvcc-in-right { from { opacity: 0; transform: scale(0.97) translateX(-4px); } }
+@keyframes ui-hvcc-in-left { from { opacity: 0; transform: scale(0.97) translateX(4px); } }
+
+/* Touch screens with a mouse or pen (a tablet): 15px text, so it reads like the rest of the UI there */
+@media (pointer: coarse) {
+  .ui-hvcc { padding: 16px; font-size: 15px; line-height: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-hvcc { animation: none; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-hvcc {
+  --ui-hvcc-surface: var(--aui-overlay, var(--aui-surface, #1b1b1e));
+  --ui-hvcc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-hvcc-shadow: var(--aui-shadow-popover, 0 0 0 0.5px var(--aui-border-strong, rgba(255, 255, 255, 0.14)), 0 12px 32px -8px rgba(0, 0, 0, 0.6));
+  --ui-hvcc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+  color-scheme: dark;
+}
+`;

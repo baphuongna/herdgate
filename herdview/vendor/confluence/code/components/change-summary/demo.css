@@ -1,0 +1,8 @@
+/* Affect UI demo styling, MIT. The card wrapper around Change Summary. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.change-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 480px);
+  place-content: center;
+  width: 100%;
+}

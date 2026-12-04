@@ -1,0 +1,190 @@
+/* Affect UI demo styling, MIT. The agent card around Card. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.crd-demo {
+  --crd-demo-focus: #0060e2b3;
+  display: grid;
+  grid-template-columns: minmax(0, 400px);
+  place-content: center;
+  width: 100%;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.crd-demo__tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.crd-demo__more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  margin-inline-end: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: background-color 140ms, color 140ms;
+}
+
+.crd-demo__more:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.crd-demo__more:focus-visible,
+.crd-demo__btn:focus-visible {
+  outline: 2px solid var(--crd-demo-focus);
+  outline-offset: 2px;
+}
+
+.crd-demo__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.crd-demo__stats > div {
+  display: grid;
+  min-width: 0;
+}
+
+.crd-demo__stats dt {
+  overflow: hidden;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.crd-demo__stats dd {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 15px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.crd-demo__state {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.crd-demo__btn {
+  flex: 0 0 auto;
+  height: 28px;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  color: rgba(0, 0, 0, 0.88);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: box-shadow 140ms;
+}
+
+.crd-demo__btn:hover {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 2px 6px -1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.crd-demo__label {
+  margin: 24px 0 8px;
+  color: rgba(0, 0, 0, 0.61);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.crd-demo__modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crd-demo__modes button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.crd-demo-mark {
+  --crd-demo-mark: #0060e2c7;
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  grid-auto-rows: 3px;
+  place-content: center;
+  gap: 1.5px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.crd-demo-mark i {
+  border-radius: 0.75px;
+  background: var(--crd-demo-mark);
+  opacity: 0;
+}
+
+.crd-demo-mark i[data-on] {
+  opacity: 1;
+}
+
+.crd-demo-mark[data-busy] i[data-on] {
+  animation: crd-demo-pixel 1.2s ease-in-out infinite;
+}
+
+@keyframes crd-demo-pixel {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@media (pointer: coarse) {
+  .crd-demo__more { width: 36px; height: 36px; margin-block: -4px; }
+  .crd-demo__btn { height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crd-demo-mark[data-busy] i[data-on] { animation: none; }
+  .crd-demo__more, .crd-demo__btn { transition: none; }
+}
+
+:where(.dark, [data-theme="dark"]) .crd-demo {
+  --crd-demo-focus: #4d8dffcc;
+}
+:where(.dark, [data-theme="dark"]) .crd-demo__tile { background: rgba(255, 255, 255, 0.06); }
+:where(.dark, [data-theme="dark"]) .crd-demo__more { color: rgba(255, 255, 255, 0.45); }
+:where(.dark, [data-theme="dark"]) .crd-demo__more:hover { background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.9); }
+:where(.dark, [data-theme="dark"]) .crd-demo__stats dt { color: rgba(255, 255, 255, 0.45); }
+:where(.dark, [data-theme="dark"]) .crd-demo__stats dd { color: rgba(255, 255, 255, 0.9); }
+:where(.dark, [data-theme="dark"]) .crd-demo__btn {
+  background: #26262a;
+  color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+:where(.dark, [data-theme="dark"]) .crd-demo__label { color: rgba(255, 255, 255, 0.62); }
+:where(.dark, [data-theme="dark"]) .crd-demo-mark { --crd-demo-mark: #4d8dffd9; }

@@ -44,7 +44,7 @@ const mod10 = (n: number) => ((n % 10) + 10) % 10;
 const ease = (t: number) => 1 - Math.pow(1 - t, 4);
 /** Position → transform; the stack holds 0–9 plus a trailing 0, so 9 → 0 rolls seamlessly */
 const place = (el: HTMLElement, pos: number) => {
-  el.style.setProperty("--aui-tw-transform", `translateY(${(-mod10(pos) / 11) * 100}%)`);
+  el.style.transform = `translateY(${(-mod10(pos) / 11) * 100}%)`;
 };
 
 type Roll = { pos: number; from: number; to: number };
@@ -144,6 +144,9 @@ export function NumberTicker({ value, format, locale, duration = 900, delay = 0,
 
   return (
     <>
+      <style href="ui-number-ticker" precedence="default">
+        {css}
+      </style>
       <span ref={root} className={["ui-nt", className].filter(Boolean).join(" ")} aria-live="polite">
         <span className="ui-nt__sr">{text}</span>
         <span className="ui-nt__track" aria-hidden="true">
@@ -179,3 +182,68 @@ export function NumberTicker({ value, format, locale, duration = 900, delay = 0,
     </>
   );
 }
+
+/* ---------- Styles ---------- */
+
+const css = `
+.ui-nt {
+  --ui-nt-lh: 1.15em;
+  --ui-nt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  display: inline-flex;
+  line-height: var(--ui-nt-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ui-nt__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ui-nt__track {
+  display: inline-flex;
+  align-items: flex-start;
+  height: var(--ui-nt-lh);
+  line-height: var(--ui-nt-lh);
+}
+.ui-nt__col {
+  display: inline-block;
+  height: var(--ui-nt-lh);
+  overflow: hidden;
+  /* Soft top and bottom edges while digits pass through */
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+.ui-nt__col[data-enter] { animation: ui-nt-in 450ms var(--ui-nt-ease) both; }
+.ui-nt__stack {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.ui-nt__cell,
+.ui-nt__static {
+  display: block;
+  height: var(--ui-nt-lh);
+  text-align: center;
+}
+.ui-nt__static { white-space: pre; }
+
+@keyframes ui-nt-in {
+  from { opacity: 0; transform: translateY(-35%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-nt__col[data-enter] { animation: none; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html>.
+   The ticker inherits its color, so nothing needs to change here. */
+:where(.dark, [data-theme="dark"]) .ui-nt {
+  --ui-nt-lh: 1.15em;
+}
+`;

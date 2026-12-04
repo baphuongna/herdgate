@@ -2,11 +2,13 @@
 "use client";
 
 import { createElement, type ComponentPropsWithRef, type ReactNode } from "react";
+import "./index.css";
 
 /*
  * Badge – a single self-contained file, clean style.
  * A small status label – the one place a status gets its color: a soft tint with matching text, a leading dot or icon,
  * a live dot that pulses softly while something runs, or a round count like 3 or 99+.
+ * The styles live in index.css.
  */
 
 /** An icon from Hugeicons (e.g. `import { Clock01Icon } from "@hugeicons/core-free-icons"`) – drawn inline */
@@ -88,3 +90,4 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
   );
 }
 const STROKE = 2;
+

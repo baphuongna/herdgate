@@ -27,6 +27,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-sklc::after { @apply [display:none]; }
+  .ui-sklc-loading { @apply [animation:none]; }
 }
 :where(.dark, [data-theme="dark"]) .ui-sklc {
   @apply [--ui-sklc-fill:rgba(255,_255,_255,_0.09)];

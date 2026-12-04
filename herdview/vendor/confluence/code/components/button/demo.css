@@ -1,0 +1,49 @@
+/* Affect UI demo styling, MIT. The preview rows from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.btn-demo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.btn-demo__showcase {
+  display: grid;
+  gap: 22px;
+  text-align: center;
+}
+
+.btn-demo__showcase section {
+  display: grid;
+  gap: 10px;
+}
+
+.btn-demo__label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.btn-demo__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn-demo__slot {
+  display: inline-flex;
+  justify-content: center;
+}
+
+.btn-demo .ui-buttonc {
+  zoom: 1.15;
+}
+
+.btn-demo__status {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}

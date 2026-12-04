@@ -12,6 +12,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import "./index.css";
 
 /*
  * Color Picker – a single self-contained file, clean style.
@@ -20,6 +21,7 @@ import {
  * by pointer (dragged with capture, so it keeps following outside the card) and by keyboard (arrows, Shift for
  * bigger steps). The value is a hex string – "#0190fe", or "#0190fecc" with opacity below 100%.
  * ColorPickerPanel is the same card without the button, for a form or a settings page.
+ * The styles live in index.css.
  */
 
 /** A preset: a color, or a color with a name ("Blue") that is read out and shown as its tooltip */
@@ -296,7 +298,7 @@ function Panel({ value, onChange, alpha, presets }: { value: string; onChange: (
           set({ ...c, s: clamp(S + m[0], 0, 100) / 100, v: clamp(V + m[1], 0, 100) / 100 });
         }}
       >
-        <span className="ui-clpc__thumb" style={tailwindStyle({ left: `${c.s * 100}%`, top: `${(1 - c.v) * 100}%` })} />
+        <span className="ui-clpc__thumb" style={{ left: `${c.s * 100}%`, top: `${(1 - c.v) * 100}%` }} />
       </div>
 
       <div
@@ -317,7 +319,7 @@ function Panel({ value, onChange, alpha, presets }: { value: string; onChange: (
           if (v != null) set({ ...c, h: v });
         }}
       >
-        <span className="ui-clpc__knob" style={tailwindStyle({ "--p": c.h / 360, background: `hsl(${H} 100% 50%)` } as CSSProperties)} />
+        <span className="ui-clpc__knob" style={{ "--p": c.h / 360, background: `hsl(${H} 100% 50%)` } as CSSProperties} />
       </div>
 
       {alpha && (
@@ -482,7 +484,7 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom", align: "star
   const gap = 6;
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
-  el.style.setProperty("--aui-tw-max-height", "");
+  el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const room = { bottom: vh - r.bottom - gap - pad, top: r.top - gap - pad };
@@ -495,9 +497,9 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom", align: "star
   if (a === "start" && left + w > vw - pad && r.right - w >= pad) (a = "end"), (left = r.right - w);
   else if (a === "end" && left < pad && r.left + w <= vw - pad) (a = "start"), (left = r.left);
   left = Math.min(Math.max(pad, left), vw - pad - w);
-  if (h > fit) el.style.setProperty("--aui-tw-max-height", `${fit}px`);
-  el.style.setProperty("--aui-tw-top", `${Math.round(top)}px`);
-  el.style.setProperty("--aui-tw-left", `${Math.round(left)}px`);
+  if (h > fit) el.style.maxHeight = `${fit}px`;
+  el.style.top = `${Math.round(top)}px`;
+  el.style.left = `${Math.round(left)}px`;
   el.dataset.side = s;
   el.dataset.align = a;
 }
@@ -559,19 +561,3 @@ function toHsva({ r, g, b, a }: Rgba, keepH: number, alpha?: boolean, keepS = 0)
 
 const hueName = (h: number) =>
   h < 15 ? "red" : h < 45 ? "orange" : h < 70 ? "yellow" : h < 165 ? "green" : h < 195 ? "cyan" : h < 255 ? "blue" : h < 290 ? "purple" : h < 335 ? "pink" : "red";
-
-// Only runtime values are set inline; Tailwind owns the declarations.
-function tailwindStyle(style: import("react").CSSProperties | undefined): import("react").CSSProperties | undefined {
-  if (!style) return style;
-  const bindings: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(style)) {
-    if (value == null) continue;
-    switch (key) {
-      case "background": bindings["--aui-tw-background"] = value; break;
-      case "left": bindings["--aui-tw-left"] = typeof value === "number" ? `${value}px` : value; break;
-      case "top": bindings["--aui-tw-top"] = typeof value === "number" ? `${value}px` : value; break;
-      default: bindings[key] = value;
-    }
-  }
-  return bindings as import("react").CSSProperties;
-}

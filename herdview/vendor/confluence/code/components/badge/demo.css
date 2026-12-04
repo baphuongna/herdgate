@@ -1,0 +1,123 @@
+/* Affect UI demo styling, MIT. The preview card around Badge. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.bdg-demo {
+  grid-template-columns: minmax(0, 400px);
+  place-content: center;
+  width: 100%;
+  display: grid;
+}
+
+.bdg-demo__card {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  background: #fff;
+  border-radius: 10px;
+  min-width: 0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  display: grid;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px;
+}
+
+.bdg-demo__head {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 16px;
+  display: flex;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 -0.5px inset;
+}
+
+.bdg-demo__title {
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.61);
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  display: flex;
+}
+
+.bdg-demo__inbox {
+  color: rgba(0, 0, 0, 0.45);
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  display: flex;
+}
+
+.bdg-demo__list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.bdg-demo__row {
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  display: flex;
+}
+
+.bdg-demo__text {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: grid;
+}
+
+.bdg-demo__name,
+.bdg-demo__meta {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.bdg-demo__name {
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.bdg-demo__meta {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.bdg-demo__foot {
+  color: rgba(0, 0, 0, 0.45);
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 16px;
+  display: flex;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0.5px inset;
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor. */
+:where(.dark, [data-theme="dark"]) .bdg-demo__card {
+  background: #141416;
+  box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px, rgba(0, 0, 0, 0.4) 0 1px 2px;
+}
+:where(.dark, [data-theme="dark"]) .bdg-demo__head {
+  box-shadow: rgba(255, 255, 255, 0.08) 0 -0.5px inset;
+}
+:where(.dark, [data-theme="dark"]) .bdg-demo__foot {
+  box-shadow: rgba(255, 255, 255, 0.08) 0 0.5px inset;
+}
+:where(.dark, [data-theme="dark"]) .bdg-demo__title {
+  color: rgba(255, 255, 255, 0.62);
+}
+:where(.dark, [data-theme="dark"]) .bdg-demo__name {
+  color: rgba(255, 255, 255, 0.9);
+}
+:where(.dark, [data-theme="dark"]) :is(.bdg-demo__meta, .bdg-demo__inbox, .bdg-demo__foot) {
+  color: rgba(255, 255, 255, 0.45);
+}

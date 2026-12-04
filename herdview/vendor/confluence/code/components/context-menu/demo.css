@@ -1,0 +1,69 @@
+/* Affect UI demo styling, MIT. The preview file card from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.ctx-demo {
+  --ctx-demo-focus: #0060e2b3;
+  width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  color: rgba(0, 0, 0, 0.88);
+  -webkit-font-smoothing: antialiased;
+  grid-template-columns: minmax(0, 400px);
+  place-content: center;
+  font-size: 13px;
+  line-height: 20px;
+  display: grid;
+}
+:where(.dark, [data-theme="dark"]) .ctx-demo { --ctx-demo-focus: #4d8dffcc; color: rgba(255, 255, 255, 0.9); }
+
+.ctx-demo__card {
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 10px;
+  min-width: 0;
+  padding: 4px 0 0;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.ctx-demo__head { align-items: center; gap: 8px; height: 40px; padding: 0 16px; display: flex; }
+.ctx-demo__title { letter-spacing: 0.5px; text-transform: uppercase; color: rgba(0, 0, 0, 0.45); margin: 0; font-size: 10px; font-weight: 500; line-height: 16px; }
+.ctx-demo__count { color: rgba(0, 0, 0, 0.27); font-variant-numeric: tabular-nums; font-size: 12px; line-height: 16px; }
+.ctx-demo__area { box-sizing: border-box; height: 264px; padding: 0 8px 8px; }
+.ctx-demo__rows { gap: 2px; margin: 0; padding: 0; list-style: none; display: grid; }
+.ctx-demo__row {
+  box-sizing: border-box;
+  width: 100%;
+  height: 52px;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0 8px;
+  transition: background-color 0.12s;
+  display: flex;
+}
+.ctx-demo__row:hover { background: rgba(0, 0, 0, 0.024); }
+.ctx-demo__row[aria-pressed="true"] { background: rgba(0, 0, 0, 0.05); }
+.ctx-demo__row:focus-visible { outline: 2px solid var(--ctx-demo-focus); outline-offset: -2px; }
+.ctx-demo__glyph { background: rgba(0, 0, 0, 0.035); border-radius: 8px; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; display: grid; }
+.ctx-demo__text { flex: 1 1 0%; min-width: 0; display: grid; }
+.ctx-demo__name { color: #000; align-items: center; gap: 6px; min-width: 0; font-weight: 500; display: flex; }
+.ctx-demo__label { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ctx-demo__pin { color: rgba(0, 0, 0, 0.45); flex: 0 0 auto; }
+.ctx-demo__meta { white-space: nowrap; text-overflow: ellipsis; color: rgba(0, 0, 0, 0.45); font-variant-numeric: tabular-nums; font-size: 12px; line-height: 16px; overflow: hidden; }
+.ctx-demo__note { white-space: nowrap; text-overflow: ellipsis; color: rgba(0, 0, 0, 0.45); height: 40px; margin: 0; padding: 0 16px; font-size: 12px; line-height: 40px; overflow: hidden; box-shadow: inset 0 0.5px rgba(0, 0, 0, 0.06); }
+
+:where(.dark, [data-theme="dark"]) .ctx-demo__card { background: #141416; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4); }
+:where(.dark, [data-theme="dark"]) .ctx-demo :is(.ctx-demo__title, .ctx-demo__meta, .ctx-demo__note, .ctx-demo__pin) { color: rgba(255, 255, 255, 0.46); }
+:where(.dark, [data-theme="dark"]) .ctx-demo__count { color: rgba(255, 255, 255, 0.28); }
+:where(.dark, [data-theme="dark"]) .ctx-demo__name { color: #fff; }
+:where(.dark, [data-theme="dark"]) .ctx-demo__glyph { background: rgba(255, 255, 255, 0.06); }
+:where(.dark, [data-theme="dark"]) .ctx-demo__row:hover { background: rgba(255, 255, 255, 0.03); }
+:where(.dark, [data-theme="dark"]) .ctx-demo__row[aria-pressed="true"] { background: rgba(255, 255, 255, 0.07); }
+:where(.dark, [data-theme="dark"]) .ctx-demo__note { box-shadow: inset 0 0.5px rgba(255, 255, 255, 0.08); }
+@media (pointer: coarse) { .ctx-demo__row { height: 56px; } }
+@media (prefers-reduced-motion: reduce) { .ctx-demo__row { transition: none; } }

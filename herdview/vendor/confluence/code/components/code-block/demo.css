@@ -1,0 +1,10 @@
+/* Affect UI demo styling, MIT. The preview wrapper from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.codeb-demo {
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  display: grid;
+}

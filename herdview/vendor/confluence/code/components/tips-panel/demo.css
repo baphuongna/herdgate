@@ -1,0 +1,5 @@
+.tips-demo { display: grid; grid-template-columns: minmax(0, 760px); place-content: center; width: 100%; }
+.tips-demo .ui-tpc { --ui-tpc-max-height: 330px; transition: opacity .26s, transform .32s cubic-bezier(.22, 1, .36, 1); }
+.tips-demo[data-closing] .ui-tpc { opacity: 0; transform: scale(.98); }
+@media (max-width: 760px) { .tips-demo .ui-tpc { --ui-tpc-max-height: 256px; } }
+@media (prefers-reduced-motion: reduce) { .tips-demo .ui-tpc { transition: none; } }

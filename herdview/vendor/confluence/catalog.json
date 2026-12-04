@@ -62,8 +62,8 @@
     "stylePath": "/catalog/code/components/thinking-loader/index.css",
     "description": "A small working pill for AI replies",
     "sourceFiles": [
-      "/catalog/code/components/thinking-loader/index.tsx",
-      "/catalog/code/components/thinking-loader/index.css"
+      "/catalog/code/components/thinking-loader/index.css",
+      "/catalog/code/components/thinking-loader/index.tsx"
     ]
   },
   {
@@ -74,10 +74,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/badge/index.css",
-    "description": "A small status label that carries the color",
+    "description": "A small status label that carries the color – six soft tones, a leading dot or icon, a live dot that pulses while something runs and a round count up to 99+",
     "sourceFiles": [
-      "/catalog/code/components/badge/index.tsx",
-      "/catalog/code/components/badge/index.css"
+      "/catalog/code/components/badge/demo.css",
+      "/catalog/code/components/badge/demo.tsx",
+      "/catalog/code/components/badge/index.css",
+      "/catalog/code/components/badge/index.tsx"
     ]
   },
   {
@@ -88,10 +90,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/avatar/index.css",
-    "description": "A person's picture or initials on a soft color of their own",
+    "description": "A person's picture or initials on a soft color of their own – rounded squares for workspaces, an agent's pixel mark, a status dot and an overlapping group ending in +N",
     "sourceFiles": [
-      "/catalog/code/components/avatar/index.tsx",
-      "/catalog/code/components/avatar/index.css"
+      "/catalog/code/components/avatar/demo.tsx",
+      "/catalog/code/components/avatar/index.css",
+      "/catalog/code/components/avatar/index.tsx"
     ]
   },
   {
@@ -102,10 +105,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/breadcrumb/index.css",
-    "description": "Where a page sits and the way back up",
+    "description": "Where a page sits and the way back up – links with quiet separators, the current page last, a long middle folded into a … menu, long names shortened with the full one on hover",
     "sourceFiles": [
-      "/catalog/code/components/breadcrumb/index.tsx",
-      "/catalog/code/components/breadcrumb/index.css"
+      "/catalog/code/components/breadcrumb/demo.css",
+      "/catalog/code/components/breadcrumb/demo.tsx",
+      "/catalog/code/components/breadcrumb/index.css",
+      "/catalog/code/components/breadcrumb/index.tsx"
     ]
   },
   {
@@ -116,10 +121,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/card/index.css",
-    "description": "The card every screen is built from",
+    "description": "The card every screen is built from – header with title, quiet line and an action, content and a footer, the whole card a click target and a gray fill when selected",
     "sourceFiles": [
-      "/catalog/code/components/card/index.tsx",
-      "/catalog/code/components/card/index.css"
+      "/catalog/code/components/card/demo.css",
+      "/catalog/code/components/card/demo.tsx",
+      "/catalog/code/components/card/index.css",
+      "/catalog/code/components/card/index.tsx"
     ]
   },
   {
@@ -132,8 +139,10 @@
     "stylePath": "/catalog/code/components/checkbox/index.css",
     "description": "A real checkbox with a label and a second line, a some-of-them state for Select all, an error and a card row",
     "sourceFiles": [
-      "/catalog/code/components/checkbox/index.tsx",
-      "/catalog/code/components/checkbox/index.css"
+      "/catalog/code/components/checkbox/demo.css",
+      "/catalog/code/components/checkbox/demo.tsx",
+      "/catalog/code/components/checkbox/index.css",
+      "/catalog/code/components/checkbox/index.tsx"
     ]
   },
   {
@@ -146,8 +155,10 @@
     "stylePath": "/catalog/code/components/color-picker/index.css",
     "description": "A swatch button that opens a color card",
     "sourceFiles": [
-      "/catalog/code/components/color-picker/index.tsx",
-      "/catalog/code/components/color-picker/index.css"
+      "/catalog/code/components/color-picker/demo.css",
+      "/catalog/code/components/color-picker/demo.tsx",
+      "/catalog/code/components/color-picker/index.css",
+      "/catalog/code/components/color-picker/index.tsx"
     ]
   },
   {
@@ -160,8 +171,10 @@
     "stylePath": "/catalog/code/components/date-picker/index.css",
     "description": "Pick one day in the Text Field's look",
     "sourceFiles": [
-      "/catalog/code/components/date-picker/index.tsx",
-      "/catalog/code/components/date-picker/index.css"
+      "/catalog/code/components/date-picker/demo.css",
+      "/catalog/code/components/date-picker/demo.tsx",
+      "/catalog/code/components/date-picker/index.css",
+      "/catalog/code/components/date-picker/index.tsx"
     ]
   },
   {
@@ -174,8 +187,10 @@
     "stylePath": "/catalog/code/components/dropdown-menu/index.css",
     "description": "Actions and choices behind any trigger",
     "sourceFiles": [
-      "/catalog/code/components/dropdown-menu/index.tsx",
-      "/catalog/code/components/dropdown-menu/index.css"
+      "/catalog/code/components/dropdown-menu/demo.css",
+      "/catalog/code/components/dropdown-menu/demo.tsx",
+      "/catalog/code/components/dropdown-menu/index.css",
+      "/catalog/code/components/dropdown-menu/index.tsx"
     ]
   },
   {
@@ -188,8 +203,10 @@
     "stylePath": "/catalog/code/components/pagination/index.css",
     "description": "Pages of a long list",
     "sourceFiles": [
-      "/catalog/code/components/pagination/index.tsx",
-      "/catalog/code/components/pagination/index.css"
+      "/catalog/code/components/pagination/demo.css",
+      "/catalog/code/components/pagination/demo.tsx",
+      "/catalog/code/components/pagination/index.css",
+      "/catalog/code/components/pagination/index.tsx"
     ]
   },
   {
@@ -200,10 +217,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/popover/index.css",
-    "description": "A small floating card attached to its trigger",
+    "description": "A small floating card attached to its trigger – a title and quiet line, any content, flips to stay on screen, closes on a press outside or Escape and hands the focus back",
     "sourceFiles": [
-      "/catalog/code/components/popover/index.tsx",
-      "/catalog/code/components/popover/index.css"
+      "/catalog/code/components/popover/demo.css",
+      "/catalog/code/components/popover/demo.tsx",
+      "/catalog/code/components/popover/index.css",
+      "/catalog/code/components/popover/index.tsx"
     ]
   },
   {
@@ -216,8 +235,9 @@
     "stylePath": "/catalog/code/components/rating/index.css",
     "description": "Stars or thumbs up and down for an AI answer",
     "sourceFiles": [
-      "/catalog/code/components/rating/index.tsx",
-      "/catalog/code/components/rating/index.css"
+      "/catalog/code/components/rating/demo.tsx",
+      "/catalog/code/components/rating/index.css",
+      "/catalog/code/components/rating/index.tsx"
     ]
   },
   {
@@ -230,8 +250,9 @@
     "stylePath": "/catalog/code/components/select/index.css",
     "description": "Pick one option in the Text Field's look",
     "sourceFiles": [
-      "/catalog/code/components/select/index.tsx",
-      "/catalog/code/components/select/index.css"
+      "/catalog/code/components/select/demo.tsx",
+      "/catalog/code/components/select/index.css",
+      "/catalog/code/components/select/index.tsx"
     ]
   },
   {
@@ -244,8 +265,10 @@
     "stylePath": "/catalog/code/components/switch/index.css",
     "description": "On or off for things that apply right away",
     "sourceFiles": [
-      "/catalog/code/components/switch/index.tsx",
-      "/catalog/code/components/switch/index.css"
+      "/catalog/code/components/switch/demo.css",
+      "/catalog/code/components/switch/demo.tsx",
+      "/catalog/code/components/switch/index.css",
+      "/catalog/code/components/switch/index.tsx"
     ]
   },
   {
@@ -258,8 +281,10 @@
     "stylePath": "/catalog/code/components/tag-input/index.css",
     "description": "Several values in one field as chips",
     "sourceFiles": [
-      "/catalog/code/components/tag-input/index.tsx",
-      "/catalog/code/components/tag-input/index.css"
+      "/catalog/code/components/tag-input/demo.css",
+      "/catalog/code/components/tag-input/demo.tsx",
+      "/catalog/code/components/tag-input/index.css",
+      "/catalog/code/components/tag-input/index.tsx"
     ]
   },
   {
@@ -272,8 +297,10 @@
     "stylePath": "/catalog/code/components/text-area/index.css",
     "description": "The multi-line twin of the Text Field",
     "sourceFiles": [
-      "/catalog/code/components/text-area/index.tsx",
-      "/catalog/code/components/text-area/index.css"
+      "/catalog/code/components/text-area/demo.css",
+      "/catalog/code/components/text-area/demo.tsx",
+      "/catalog/code/components/text-area/index.css",
+      "/catalog/code/components/text-area/index.tsx"
     ]
   },
   {
@@ -286,8 +313,10 @@
     "stylePath": "/catalog/code/components/text-field/index.css",
     "description": "One input for every form",
     "sourceFiles": [
-      "/catalog/code/components/text-field/index.tsx",
-      "/catalog/code/components/text-field/index.css"
+      "/catalog/code/components/text-field/demo.css",
+      "/catalog/code/components/text-field/demo.tsx",
+      "/catalog/code/components/text-field/index.css",
+      "/catalog/code/components/text-field/index.tsx"
     ]
   },
   {
@@ -300,8 +329,10 @@
     "stylePath": "/catalog/code/components/time-picker/index.css",
     "description": "A time of day you type or pick",
     "sourceFiles": [
-      "/catalog/code/components/time-picker/index.tsx",
-      "/catalog/code/components/time-picker/index.css"
+      "/catalog/code/components/time-picker/demo.css",
+      "/catalog/code/components/time-picker/demo.tsx",
+      "/catalog/code/components/time-picker/index.css",
+      "/catalog/code/components/time-picker/index.tsx"
     ]
   },
   {
@@ -341,8 +372,10 @@
     "stylePath": "/catalog/code/components/context-menu/index.css",
     "description": "The menu a right-click opens, right at the pointer",
     "sourceFiles": [
-      "/catalog/code/components/context-menu/index.tsx",
-      "/catalog/code/components/context-menu/index.css"
+      "/catalog/code/components/context-menu/demo.css",
+      "/catalog/code/components/context-menu/demo.tsx",
+      "/catalog/code/components/context-menu/index.css",
+      "/catalog/code/components/context-menu/index.tsx"
     ]
   },
   {
@@ -381,8 +414,10 @@
     "stylePath": "/catalog/code/components/hover-card/index.css",
     "description": "A preview of what a link or name points to",
     "sourceFiles": [
-      "/catalog/code/components/hover-card/index.tsx",
-      "/catalog/code/components/hover-card/index.css"
+      "/catalog/code/components/hover-card/demo.css",
+      "/catalog/code/components/hover-card/demo.tsx",
+      "/catalog/code/components/hover-card/index.css",
+      "/catalog/code/components/hover-card/index.tsx"
     ]
   },
   {
@@ -395,8 +430,10 @@
     "stylePath": "/catalog/code/components/otp-input/index.css",
     "description": "The verification code field done right",
     "sourceFiles": [
-      "/catalog/code/components/otp-input/index.tsx",
-      "/catalog/code/components/otp-input/index.css"
+      "/catalog/code/components/otp-input/demo.css",
+      "/catalog/code/components/otp-input/demo.tsx",
+      "/catalog/code/components/otp-input/index.css",
+      "/catalog/code/components/otp-input/index.tsx"
     ]
   },
   {
@@ -409,8 +446,10 @@
     "stylePath": "/catalog/code/components/segmented-control/index.css",
     "description": "Switch between two to six options",
     "sourceFiles": [
-      "/catalog/code/components/segmented-control/index.tsx",
-      "/catalog/code/components/segmented-control/index.css"
+      "/catalog/code/components/segmented-control/demo.css",
+      "/catalog/code/components/segmented-control/demo.tsx",
+      "/catalog/code/components/segmented-control/index.css",
+      "/catalog/code/components/segmented-control/index.tsx"
     ]
   },
   {
@@ -908,8 +947,10 @@
     "stylePath": "/catalog/code/components/code-block/index.css",
     "description": "Code to read and copy",
     "sourceFiles": [
-      "/catalog/code/components/code-block/index.tsx",
-      "/catalog/code/components/code-block/index.css"
+      "/catalog/code/components/code-block/demo.css",
+      "/catalog/code/components/code-block/demo.tsx",
+      "/catalog/code/components/code-block/index.css",
+      "/catalog/code/components/code-block/index.tsx"
     ]
   },
   {
@@ -1094,8 +1135,10 @@
     "stylePath": "/catalog/code/components/dialog/index.css",
     "description": "A modal window on a dimmed backdrop",
     "sourceFiles": [
-      "/catalog/code/components/dialog/index.tsx",
-      "/catalog/code/components/dialog/index.css"
+      "/catalog/code/components/dialog/demo.css",
+      "/catalog/code/components/dialog/demo.tsx",
+      "/catalog/code/components/dialog/index.css",
+      "/catalog/code/components/dialog/index.tsx"
     ]
   },
   {
@@ -1147,8 +1190,10 @@
     "stylePath": "/catalog/code/components/form-field/index.css",
     "description": "The frame around any control",
     "sourceFiles": [
-      "/catalog/code/components/form-field/index.tsx",
-      "/catalog/code/components/form-field/index.css"
+      "/catalog/code/components/form-field/demo.css",
+      "/catalog/code/components/form-field/demo.tsx",
+      "/catalog/code/components/form-field/index.css",
+      "/catalog/code/components/form-field/index.tsx"
     ]
   },
   {
@@ -1289,8 +1334,10 @@
     "stylePath": "/catalog/code/components/message-actions/index.css",
     "description": "The quiet bar under an AI message",
     "sourceFiles": [
-      "/catalog/code/components/message-actions/index.tsx",
-      "/catalog/code/components/message-actions/index.css"
+      "/catalog/code/components/message-actions/demo.css",
+      "/catalog/code/components/message-actions/demo.tsx",
+      "/catalog/code/components/message-actions/index.css",
+      "/catalog/code/components/message-actions/index.tsx"
     ]
   },
   {
@@ -1351,8 +1398,10 @@
     "stylePath": "/catalog/code/components/number-input/index.css",
     "description": "A field for one number",
     "sourceFiles": [
-      "/catalog/code/components/number-input/index.tsx",
-      "/catalog/code/components/number-input/index.css"
+      "/catalog/code/components/number-input/demo.css",
+      "/catalog/code/components/number-input/demo.tsx",
+      "/catalog/code/components/number-input/index.css",
+      "/catalog/code/components/number-input/index.tsx"
     ]
   },
   {
@@ -1413,8 +1462,9 @@
     "stylePath": "/catalog/code/components/profile-menu/index.css",
     "description": "Account card with the signed-in user, menu actions and profile setup progress",
     "sourceFiles": [
-      "/catalog/code/components/profile-menu/index.tsx",
-      "/catalog/code/components/profile-menu/index.css"
+      "/catalog/code/components/profile-menu/demo.tsx",
+      "/catalog/code/components/profile-menu/index.css",
+      "/catalog/code/components/profile-menu/index.tsx"
     ]
   },
   {
@@ -1559,8 +1609,10 @@
     "stylePath": "/catalog/code/components/tips-panel/index.css",
     "description": "Grid of short tips with one action each",
     "sourceFiles": [
-      "/catalog/code/components/tips-panel/index.tsx",
-      "/catalog/code/components/tips-panel/index.css"
+      "/catalog/code/components/tips-panel/demo.css",
+      "/catalog/code/components/tips-panel/demo.tsx",
+      "/catalog/code/components/tips-panel/index.css",
+      "/catalog/code/components/tips-panel/index.tsx"
     ]
   },
   {
@@ -1621,8 +1673,10 @@
     "stylePath": "/catalog/code/components/tool-call-card/index.css",
     "description": "An agent's tool call in one line",
     "sourceFiles": [
-      "/catalog/code/components/tool-call-card/index.tsx",
-      "/catalog/code/components/tool-call-card/index.css"
+      "/catalog/code/components/tool-call-card/demo.css",
+      "/catalog/code/components/tool-call-card/demo.tsx",
+      "/catalog/code/components/tool-call-card/index.css",
+      "/catalog/code/components/tool-call-card/index.tsx"
     ]
   },
   {
@@ -1647,8 +1701,10 @@
     "stylePath": "/catalog/code/components/tooltip/index.css",
     "description": "A small dark label for one control",
     "sourceFiles": [
-      "/catalog/code/components/tooltip/index.tsx",
-      "/catalog/code/components/tooltip/index.css"
+      "/catalog/code/components/tooltip/demo.css",
+      "/catalog/code/components/tooltip/demo.tsx",
+      "/catalog/code/components/tooltip/index.css",
+      "/catalog/code/components/tooltip/index.tsx"
     ]
   },
   {
@@ -1724,8 +1780,10 @@
     "stylePath": "/catalog/code/components/button/index.css",
     "description": "Primary, secondary, ghost and destructive buttons with icons, sizes and a shimmering loading state",
     "sourceFiles": [
-      "/catalog/code/components/button/index.tsx",
-      "/catalog/code/components/button/index.css"
+      "/catalog/code/components/button/demo.css",
+      "/catalog/code/components/button/demo.tsx",
+      "/catalog/code/components/button/index.css",
+      "/catalog/code/components/button/index.tsx"
     ]
   },
   {
@@ -1752,8 +1810,10 @@
     "stylePath": "/catalog/code/components/filter-menu/index.css",
     "description": "Grouped filters with removable chips, collapsible checkbox groups, Clear all and full keyboard control",
     "sourceFiles": [
-      "/catalog/code/components/filter-menu/index.tsx",
-      "/catalog/code/components/filter-menu/index.css"
+      "/catalog/code/components/filter-menu/demo.css",
+      "/catalog/code/components/filter-menu/demo.tsx",
+      "/catalog/code/components/filter-menu/index.css",
+      "/catalog/code/components/filter-menu/index.tsx"
     ]
   },
   {
@@ -1779,8 +1839,9 @@
     "stylePath": "/catalog/code/components/reaction-bar/index.css",
     "description": "Like, comment, repost and share in one pill",
     "sourceFiles": [
-      "/catalog/code/components/reaction-bar/index.tsx",
-      "/catalog/code/components/reaction-bar/index.css"
+      "/catalog/code/components/reaction-bar/demo.tsx",
+      "/catalog/code/components/reaction-bar/index.css",
+      "/catalog/code/components/reaction-bar/index.tsx"
     ]
   },
   {
@@ -1817,8 +1878,10 @@
     "stylePath": "/catalog/code/components/skeleton/index.css",
     "description": "Gray shapes in the exact size of the content they stand in for",
     "sourceFiles": [
-      "/catalog/code/components/skeleton/index.tsx",
-      "/catalog/code/components/skeleton/index.css"
+      "/catalog/code/components/skeleton/demo.css",
+      "/catalog/code/components/skeleton/demo.tsx",
+      "/catalog/code/components/skeleton/index.css",
+      "/catalog/code/components/skeleton/index.tsx"
     ]
   },
   {
@@ -1831,8 +1894,8 @@
     "stylePath": "/catalog/code/components/smart-recommendation/index.css",
     "description": "Suggestion card with a confidence signal, alternatives to switch to and accept with undo",
     "sourceFiles": [
-      "/catalog/code/components/smart-recommendation/index.tsx",
-      "/catalog/code/components/smart-recommendation/index.css"
+      "/catalog/code/components/smart-recommendation/index.css",
+      "/catalog/code/components/smart-recommendation/index.tsx"
     ]
   },
   {
@@ -1845,8 +1908,10 @@
     "stylePath": "/catalog/code/components/spinner/index.css",
     "description": "A small turning arc for work that runs right now",
     "sourceFiles": [
-      "/catalog/code/components/spinner/index.tsx",
-      "/catalog/code/components/spinner/index.css"
+      "/catalog/code/components/spinner/demo.css",
+      "/catalog/code/components/spinner/demo.tsx",
+      "/catalog/code/components/spinner/index.css",
+      "/catalog/code/components/spinner/index.tsx"
     ]
   },
   {
@@ -1883,10 +1948,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/change-summary/index.css",
-    "description": "What moved since last time",
+    "description": "What moved since last time – one metric per row with a colored trend",
     "sourceFiles": [
-      "/catalog/code/components/change-summary/index.tsx",
-      "/catalog/code/components/change-summary/index.css"
+      "/catalog/code/components/change-summary/demo.css",
+      "/catalog/code/components/change-summary/demo.tsx",
+      "/catalog/code/components/change-summary/index.css",
+      "/catalog/code/components/change-summary/index.tsx"
     ]
   },
   {
@@ -1925,8 +1992,8 @@
     "stylePath": "/catalog/code/components/email-draft/index.css",
     "description": "Agent-written email for review",
     "sourceFiles": [
-      "/catalog/code/components/email-draft/index.tsx",
-      "/catalog/code/components/email-draft/index.css"
+      "/catalog/code/components/email-draft/index.css",
+      "/catalog/code/components/email-draft/index.tsx"
     ]
   },
   {
@@ -1939,8 +2006,10 @@
     "stylePath": "/catalog/code/components/icon-button/index.css",
     "description": "A square button that is only an icon",
     "sourceFiles": [
-      "/catalog/code/components/icon-button/index.tsx",
-      "/catalog/code/components/icon-button/index.css"
+      "/catalog/code/components/icon-button/demo.css",
+      "/catalog/code/components/icon-button/demo.tsx",
+      "/catalog/code/components/icon-button/index.css",
+      "/catalog/code/components/icon-button/index.tsx"
     ]
   },
   {
@@ -1953,8 +2022,8 @@
     "stylePath": "/catalog/code/components/progress-tracker/index.css",
     "description": "Onboarding checklist with an animated progress bar, ticks that draw themselves and auto play",
     "sourceFiles": [
-      "/catalog/code/components/progress-tracker/index.tsx",
-      "/catalog/code/components/progress-tracker/index.css"
+      "/catalog/code/components/progress-tracker/index.css",
+      "/catalog/code/components/progress-tracker/index.tsx"
     ]
   },
   {
@@ -1967,8 +2036,11 @@
     "stylePath": "/catalog/code/components/tree-view/index.css",
     "description": "A nested list of folders and files or any hierarchy",
     "sourceFiles": [
-      "/catalog/code/components/tree-view/index.tsx",
-      "/catalog/code/components/tree-view/index.css"
+      "/catalog/code/components/tree-view/demo.css",
+      "/catalog/code/components/tree-view/demo.tsx",
+      "/catalog/code/components/tree-view/icons.tsx",
+      "/catalog/code/components/tree-view/index.css",
+      "/catalog/code/components/tree-view/index.tsx"
     ]
   },
   {
@@ -1981,8 +2053,10 @@
     "stylePath": "/catalog/code/components/comment-thread/index.css",
     "description": "One comment with replies",
     "sourceFiles": [
-      "/catalog/code/components/comment-thread/index.tsx",
-      "/catalog/code/components/comment-thread/index.css"
+      "/catalog/code/components/comment-thread/demo.css",
+      "/catalog/code/components/comment-thread/demo.tsx",
+      "/catalog/code/components/comment-thread/index.css",
+      "/catalog/code/components/comment-thread/index.tsx"
     ]
   },
   {
@@ -2009,8 +2083,10 @@
     "stylePath": "/catalog/code/components/separator/index.css",
     "description": "A thin line between groups",
     "sourceFiles": [
-      "/catalog/code/components/separator/index.tsx",
-      "/catalog/code/components/separator/index.css"
+      "/catalog/code/components/separator/demo.css",
+      "/catalog/code/components/separator/demo.tsx",
+      "/catalog/code/components/separator/index.css",
+      "/catalog/code/components/separator/index.tsx"
     ]
   },
   {
@@ -2035,8 +2111,10 @@
     "stylePath": "/catalog/code/components/toggle-group/index.css",
     "description": "A row of toggle buttons",
     "sourceFiles": [
-      "/catalog/code/components/toggle-group/index.tsx",
-      "/catalog/code/components/toggle-group/index.css"
+      "/catalog/code/components/toggle-group/demo.css",
+      "/catalog/code/components/toggle-group/demo.tsx",
+      "/catalog/code/components/toggle-group/index.css",
+      "/catalog/code/components/toggle-group/index.tsx"
     ]
   },
   {
@@ -2047,10 +2125,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/components/decision-inbox/index.css",
-    "description": "Open decisions with two quick answers each",
+    "description": "Open decisions with two quick answers each – answered ones confirm and fold away",
     "sourceFiles": [
-      "/catalog/code/components/decision-inbox/index.tsx",
-      "/catalog/code/components/decision-inbox/index.css"
+      "/catalog/code/components/decision-inbox/demo.css",
+      "/catalog/code/components/decision-inbox/demo.tsx",
+      "/catalog/code/components/decision-inbox/index.css",
+      "/catalog/code/components/decision-inbox/index.tsx"
     ]
   },
   {
@@ -2063,8 +2143,10 @@
     "stylePath": "/catalog/code/components/kbd/index.css",
     "description": "A key chip for shortcuts",
     "sourceFiles": [
-      "/catalog/code/components/kbd/index.tsx",
-      "/catalog/code/components/kbd/index.css"
+      "/catalog/code/components/kbd/demo.css",
+      "/catalog/code/components/kbd/demo.tsx",
+      "/catalog/code/components/kbd/index.css",
+      "/catalog/code/components/kbd/index.tsx"
     ]
   },
   {
@@ -2077,8 +2159,10 @@
     "stylePath": "/catalog/code/components/scroll-area/index.css",
     "description": "A box that scrolls the browser's own way with a slim scrollbar of its own",
     "sourceFiles": [
-      "/catalog/code/components/scroll-area/index.tsx",
-      "/catalog/code/components/scroll-area/index.css"
+      "/catalog/code/components/scroll-area/demo.css",
+      "/catalog/code/components/scroll-area/demo.tsx",
+      "/catalog/code/components/scroll-area/index.css",
+      "/catalog/code/components/scroll-area/index.tsx"
     ]
   },
   {
@@ -2104,8 +2188,10 @@
     "stylePath": "/catalog/code/components/notification-stack/index.css",
     "description": "Notice cards stacked behind each other",
     "sourceFiles": [
-      "/catalog/code/components/notification-stack/index.tsx",
-      "/catalog/code/components/notification-stack/index.css"
+      "/catalog/code/components/notification-stack/demo.css",
+      "/catalog/code/components/notification-stack/demo.tsx",
+      "/catalog/code/components/notification-stack/index.css",
+      "/catalog/code/components/notification-stack/index.tsx"
     ]
   },
   {
@@ -2130,8 +2216,10 @@
     "stylePath": "/catalog/code/components/resizable/index.css",
     "description": "Panes side by side or stacked with a line between them you can drag",
     "sourceFiles": [
-      "/catalog/code/components/resizable/index.tsx",
-      "/catalog/code/components/resizable/index.css"
+      "/catalog/code/components/resizable/demo.css",
+      "/catalog/code/components/resizable/demo.tsx",
+      "/catalog/code/components/resizable/index.css",
+      "/catalog/code/components/resizable/index.tsx"
     ]
   },
   {
@@ -2144,8 +2232,10 @@
     "stylePath": "/catalog/code/components/empty-state/index.css",
     "description": "What a list, table or panel shows while it has nothing yet",
     "sourceFiles": [
-      "/catalog/code/components/empty-state/index.tsx",
-      "/catalog/code/components/empty-state/index.css"
+      "/catalog/code/components/empty-state/demo.css",
+      "/catalog/code/components/empty-state/demo.tsx",
+      "/catalog/code/components/empty-state/index.css",
+      "/catalog/code/components/empty-state/index.tsx"
     ]
   },
   {
@@ -2580,7 +2670,12 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/blocks/logo-marquee/index.css",
-    "description": "The endless “Trusted by” strip"
+    "description": "The endless “Trusted by” strip",
+    "sourceFiles": [
+      "/catalog/code/blocks/logo-marquee/demo.tsx",
+      "/catalog/code/blocks/logo-marquee/index.css",
+      "/catalog/code/blocks/logo-marquee/index.tsx"
+    ]
   },
   {
     "id": "metrics-dashboard",
@@ -2614,7 +2709,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/blocks/testimonial-wall/index.css",
-    "description": "The landing-page wall of quotes"
+    "description": "The landing-page wall of quotes",
+    "sourceFiles": [
+      "/catalog/code/blocks/testimonial-wall/demo.css",
+      "/catalog/code/blocks/testimonial-wall/demo.tsx",
+      "/catalog/code/blocks/testimonial-wall/index.css",
+      "/catalog/code/blocks/testimonial-wall/index.tsx"
+    ]
   },
   {
     "id": "agent-overview",
@@ -2696,7 +2797,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/cover-flow/index.css",
-    "description": "Browse covers in 3D"
+    "description": "Browse covers in 3D – drag, flick or scrub the row, it springs to the nearest cover; images drift in their frames over a soft reflection",
+    "sourceFiles": [
+      "/catalog/code/illustrations/cover-flow/demo.css",
+      "/catalog/code/illustrations/cover-flow/demo.tsx",
+      "/catalog/code/illustrations/cover-flow/index.css",
+      "/catalog/code/illustrations/cover-flow/index.tsx"
+    ]
   },
   {
     "id": "frost-cloud",
@@ -2706,7 +2813,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/frost-cloud/index.css",
-    "description": "A frosted white cloud with eyes cut out of it, on a blue or red-orange sky"
+    "description": "A frosted white cloud with eyes cut out of it, on a blue or red-orange sky",
+    "sourceFiles": [
+      "/catalog/code/illustrations/frost-cloud/demo.css",
+      "/catalog/code/illustrations/frost-cloud/demo.tsx",
+      "/catalog/code/illustrations/frost-cloud/index.css",
+      "/catalog/code/illustrations/frost-cloud/index.tsx"
+    ]
   },
   {
     "id": "glow-cloud",
@@ -2716,7 +2829,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/glow-cloud/index.css",
-    "description": "A glowing cloud with eyes in red-orange or blue"
+    "description": "A glowing cloud with eyes in red-orange or blue",
+    "sourceFiles": [
+      "/catalog/code/illustrations/glow-cloud/demo.css",
+      "/catalog/code/illustrations/glow-cloud/demo.tsx",
+      "/catalog/code/illustrations/glow-cloud/index.css",
+      "/catalog/code/illustrations/glow-cloud/index.tsx"
+    ]
   },
   {
     "id": "glow-keyboard",
@@ -2734,7 +2853,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/integration-beam/index.css",
-    "description": "Your product between the tools it connects"
+    "description": "Your product between the tools it connects",
+    "sourceFiles": [
+      "/catalog/code/illustrations/integration-beam/index.css",
+      "/catalog/code/illustrations/integration-beam/index.tsx"
+    ]
   },
   {
     "id": "logo-cluster",
@@ -2744,7 +2867,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/logo-cluster/index.css",
-    "description": "Your mark on a white disc in the middle"
+    "description": "Your mark on a white disc in the middle",
+    "sourceFiles": [
+      "/catalog/code/illustrations/logo-cluster/index.css",
+      "/catalog/code/illustrations/logo-cluster/index.tsx"
+    ]
   },
   {
     "id": "model-orbit",
@@ -2754,7 +2881,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/model-orbit/index.css",
-    "description": "AI model makers evenly around a slanted track"
+    "description": "AI model makers evenly around a slanted track",
+    "sourceFiles": [
+      "/catalog/code/illustrations/model-orbit/index.css",
+      "/catalog/code/illustrations/model-orbit/index.tsx"
+    ]
   },
   {
     "id": "model-wheel",
@@ -2764,7 +2895,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/model-wheel/index.css",
-    "description": "AI model names on a turning drum"
+    "description": "AI model names on a turning drum",
+    "sourceFiles": [
+      "/catalog/code/illustrations/model-wheel/index.css",
+      "/catalog/code/illustrations/model-wheel/index.tsx"
+    ]
   },
   {
     "id": "project-flow",
@@ -2790,7 +2925,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/region-dach/index.css",
-    "description": "DACH map with fading neighbours and a pastel band along the border, switchable to the US, China, India, Brazil or Japan"
+    "description": "DACH map with fading neighbours and a pastel band along the border, switchable to the US, China, India, Brazil or Japan",
+    "sourceFiles": [
+      "/catalog/code/illustrations/region-dach/index.css",
+      "/catalog/code/illustrations/region-dach/index.tsx"
+    ]
   },
   {
     "id": "empty-calendar",
@@ -2800,7 +2939,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/empty-calendar/index.css",
-    "description": "Stack of calendar cards marked empty, fanning out on hover"
+    "description": "Stack of calendar cards marked empty, fanning out on hover",
+    "sourceFiles": [
+      "/catalog/code/illustrations/empty-calendar/index.css",
+      "/catalog/code/illustrations/empty-calendar/index.tsx"
+    ]
   },
   {
     "id": "inspect-agent-card",
@@ -2866,7 +3009,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/tab-overload/index.css",
-    "description": "Overlapping browser windows where the highlight follows the hovered tab"
+    "description": "Overlapping browser windows where the highlight follows the hovered tab",
+    "sourceFiles": [
+      "/catalog/code/illustrations/tab-overload/index.css",
+      "/catalog/code/illustrations/tab-overload/index.tsx"
+    ]
   },
   {
     "id": "world-map",
@@ -2884,7 +3031,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/ghosted-chat/index.css",
-    "description": "Unanswered chat messages marked as read, with a thumbs-down reply on hover"
+    "description": "Unanswered chat messages marked as read, with a thumbs-down reply on hover",
+    "sourceFiles": [
+      "/catalog/code/illustrations/ghosted-chat/index.css",
+      "/catalog/code/illustrations/ghosted-chat/index.tsx"
+    ]
   },
   {
     "id": "lead-sourcing",
@@ -2894,7 +3045,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/lead-sourcing/index.css",
-    "description": "ChatGPT tile linked to Gmail and Grok, with a shine running along the connection"
+    "description": "ChatGPT tile linked to Gmail and Grok, with a shine running along the connection",
+    "sourceFiles": [
+      "/catalog/code/illustrations/lead-sourcing/index.css",
+      "/catalog/code/illustrations/lead-sourcing/index.tsx"
+    ]
   },
   {
     "id": "enrichment-orbit",
@@ -2904,7 +3059,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/enrichment-orbit/index.css",
-    "description": "Grok tile inside two rings with comets and data nodes orbiting around it"
+    "description": "Grok tile inside two rings with comets and data nodes orbiting around it",
+    "sourceFiles": [
+      "/catalog/code/illustrations/enrichment-orbit/index.css",
+      "/catalog/code/illustrations/enrichment-orbit/index.tsx"
+    ]
   },
   {
     "id": "outreach-branches",
@@ -2930,7 +3089,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/side-folder/index.css",
-    "description": "Glassy blue folder on its side, documents sliding out to the right as the pocket swings open on hover"
+    "description": "Glassy blue folder on its side, documents sliding out to the right as the pocket swings open on hover",
+    "sourceFiles": [
+      "/catalog/code/illustrations/side-folder/index.css",
+      "/catalog/code/illustrations/side-folder/index.tsx"
+    ]
   },
   {
     "id": "team-invite",
@@ -2940,7 +3103,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/team-invite/index.css",
-    "description": "Connected teammates"
+    "description": "Connected teammates",
+    "sourceFiles": [
+      "/catalog/code/illustrations/team-invite/index.css",
+      "/catalog/code/illustrations/team-invite/index.tsx"
+    ]
   },
   {
     "id": "layer-stack",
@@ -2950,7 +3117,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/layer-stack/index.css",
-    "description": "Isometric stack of five layers with a list beside it"
+    "description": "Isometric stack of five layers with a list beside it",
+    "sourceFiles": [
+      "/catalog/code/illustrations/layer-stack/index.css",
+      "/catalog/code/illustrations/layer-stack/index.tsx"
+    ]
   },
   {
     "id": "agent-team",
@@ -2960,7 +3131,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/agent-team/index.css",
-    "description": "A prompt types itself and branches out into three agents, each with a role and overlapping tool logos"
+    "description": "A prompt types itself and branches out into three agents, each with a role and overlapping tool logos",
+    "sourceFiles": [
+      "/catalog/code/illustrations/agent-team/demo.css",
+      "/catalog/code/illustrations/agent-team/demo.tsx",
+      "/catalog/code/illustrations/agent-team/index.css",
+      "/catalog/code/illustrations/agent-team/index.tsx"
+    ]
   },
   {
     "id": "integration-grid",
@@ -2970,7 +3147,11 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/illustrations/integration-grid/index.css",
-    "description": "Honeycomb-like wall of integration logos around a bright centre tile with your product mark, fading out toward the edges"
+    "description": "Honeycomb-like wall of integration logos around a bright centre tile with your product mark, fading out toward the edges",
+    "sourceFiles": [
+      "/catalog/code/illustrations/integration-grid/index.css",
+      "/catalog/code/illustrations/integration-grid/index.tsx"
+    ]
   },
   {
     "id": "blur-crossfade",
@@ -3004,7 +3185,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/motion/grid-background/index.css",
-    "description": "A fine line grid that drifts slowly behind your content and fades out towards the edges"
+    "description": "A fine line grid that drifts slowly behind your content and fades out towards the edges",
+    "sourceFiles": [
+      "/catalog/code/motion/grid-background/demo.css",
+      "/catalog/code/motion/grid-background/demo.tsx",
+      "/catalog/code/motion/grid-background/index.css",
+      "/catalog/code/motion/grid-background/index.tsx"
+    ]
   },
   {
     "id": "number-ticker",
@@ -3014,7 +3201,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/motion/number-ticker/index.css",
-    "description": "Odometer-style numbers"
+    "description": "Odometer-style numbers",
+    "sourceFiles": [
+      "/catalog/code/motion/number-ticker/demo.css",
+      "/catalog/code/motion/number-ticker/demo.tsx",
+      "/catalog/code/motion/number-ticker/index.css",
+      "/catalog/code/motion/number-ticker/index.tsx"
+    ]
   },
   {
     "id": "shimmer-loader",
@@ -3024,7 +3217,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/motion/shimmer-loader/index.css",
-    "description": "Skeleton blocks that share one soft light sweep, plus shimmering text for “Thinking…” states"
+    "description": "Skeleton blocks that share one soft light sweep, plus shimmering text for “Thinking…” states",
+    "sourceFiles": [
+      "/catalog/code/motion/shimmer-loader/demo.css",
+      "/catalog/code/motion/shimmer-loader/demo.tsx",
+      "/catalog/code/motion/shimmer-loader/index.css",
+      "/catalog/code/motion/shimmer-loader/index.tsx"
+    ]
   },
   {
     "id": "text-reveal",
@@ -3034,7 +3233,13 @@
     "access": "free",
     "status": "ready",
     "stylePath": "/catalog/code/motion/text-reveal/index.css",
-    "description": "Text that arrives word by word or letter by letter"
+    "description": "Text that arrives word by word or letter by letter",
+    "sourceFiles": [
+      "/catalog/code/motion/text-reveal/demo.css",
+      "/catalog/code/motion/text-reveal/demo.tsx",
+      "/catalog/code/motion/text-reveal/index.css",
+      "/catalog/code/motion/text-reveal/index.tsx"
+    ]
   },
   {
     "id": "tilt-card",

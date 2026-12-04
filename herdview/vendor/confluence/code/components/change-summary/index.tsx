@@ -2,11 +2,13 @@
 "use client";
 
 import type { ReactNode } from "react";
+import "./index.css";
 
 /*
  * Change Summary (Clean) – what moved since last time, one metric per row, in a single self-contained file.
  * Clean style: no tray – one white card with hairline shadows. The heading is the first row of the card,
  * each metric sits under a 0.5px line with a small tinted trend mark and quiet gray text.
+ * The styles live in index.css.
  */
 
 export type MetricChange = {
@@ -53,7 +55,7 @@ export function ChangeSummary({ title = "What's changed", period, icon, changes,
             const direction = c.direction ?? (tone === "bad" ? "down" : "up");
             return (
               // The stagger stops after twelve rows, so a long list is all there at once
-              <div key={`${i}-${c.label}`} className="ui-csc__row" style={tailwindStyle({ animationDelay: `${120 + Math.min(i, 12) * 70}ms` })}>
+              <div key={`${i}-${c.label}`} className="ui-csc__row" style={{ animationDelay: `${120 + Math.min(i, 12) * 70}ms` }}>
                 <dt className="ui-csc__label" dir="auto" title={c.label}>
                   {c.label}
                 </dt>
@@ -95,16 +97,3 @@ const DashIcon = () => (
   </svg>
 );
 
-// Only runtime values are set inline; Tailwind owns the declarations.
-function tailwindStyle(style: import("react").CSSProperties | undefined): import("react").CSSProperties | undefined {
-  if (!style) return style;
-  const bindings: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(style)) {
-    if (value == null) continue;
-    switch (key) {
-      case "animationDelay": bindings["--aui-tw-animation-delay"] = value; break;
-      default: bindings[key] = value;
-    }
-  }
-  return bindings as import("react").CSSProperties;
-}

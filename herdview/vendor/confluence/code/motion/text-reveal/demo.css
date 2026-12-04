@@ -1,0 +1,57 @@
+/* Affect UI demo styling, MIT. The preview copy around Text Reveal. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.text-reveal-demo {
+  display: grid;
+  justify-items: center;
+  gap: 28px;
+  width: 100%;
+  text-align: center;
+  font-family: Inter, system-ui, sans-serif;
+}
+.text-reveal-demo__copy {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+}
+.text-reveal-demo__title {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #171717;
+  text-wrap: balance;
+}
+.text-reveal-demo__body {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #8f8f8f;
+  text-wrap: pretty;
+}
+.text-reveal-demo__replay {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #171717;
+  box-shadow: 0 0 0 1px #e5e5e5;
+  font: 500 12.5px/1 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+.text-reveal-demo__replay:hover { background: #fafafa; }
+
+/* Match the upstream stage: a little more breathing room around the copy. */
+div[class*="bg-stage"]:has(.text-reveal-demo) {
+  min-height: 520px;
+  padding-inline: 45px;
+}
+
+:where(.dark, [data-theme="dark"]) .text-reveal-demo__title { color: #ededed; }
+:where(.dark, [data-theme="dark"]) .text-reveal-demo__replay {
+  color: #ededed;
+  background: #232326;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+:where(.dark, [data-theme="dark"]) .text-reveal-demo__replay:hover { background: #2a2a2e; }

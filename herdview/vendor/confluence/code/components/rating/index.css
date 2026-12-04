@@ -1,127 +1,122 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from Affect UI (components/rating-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Colors and motion as variables – override them on .ui-rtgc (see Theming in the docs) */
 .ui-rtgc {
-  @apply [--ui-rtgc-star:#e8b000];
-  @apply [--ui-rtgc-empty:rgba(0,_0,_0,_0.1)];
-  @apply [--ui-rtgc-empty-hover:rgba(0,_0,_0,_0.16)];
-  @apply [--ui-rtgc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
-  @apply [--ui-rtgc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-rtgc-wash:rgba(0,_0,_0,_0.04)];
-  @apply [--ui-rtgc-wash-on:rgba(0,_0,_0,_0.06)];
-  @apply [--ui-rtgc-focus:var(--aui-focus,_rgba(0,_96,_226,_0.7))];
-  @apply [--ui-rtgc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
+  --ui-rtgc-star: #e8b000;
+  --ui-rtgc-empty: rgba(0, 0, 0, 0.1);
+  --ui-rtgc-empty-hover: rgba(0, 0, 0, 0.16);
+  --ui-rtgc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447));
+  --ui-rtgc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-rtgc-wash: rgba(0, 0, 0, 0.04);
+  --ui-rtgc-wash-on: rgba(0, 0, 0, 0.06);
+  --ui-rtgc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-rtgc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
 
   /* A star's size, the space around it (its hit area) and a thumb button's size */
-  @apply [--s:18px];
-  @apply [--pad:3px];
-  @apply [--b:28px];
-  @apply [--i:16px];
+  --s: 18px;
+  --pad: 3px;
+  --b: 28px;
+  --i: 16px;
 
-  @apply [display:inline-flex];
-  @apply [align-items:center];
-  @apply [gap:2px];
-  @apply [min-width:0];
-  @apply [max-width:100%];
-  @apply [flex-wrap:wrap];
-  @apply [vertical-align:middle];
-  @apply [-webkit-tap-highlight-color:transparent];
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
 }
-.ui-rtgc[data-size="sm"] { @apply [--s:14px]; @apply [--pad:2px]; @apply [--b:24px]; @apply [--i:14px]; @apply [gap:1px]; }
-.ui-rtgc[data-size="lg"] { @apply [--s:24px]; @apply [--pad:3px]; @apply [--b:32px]; @apply [--i:18px]; }
-.ui-rtgc[data-readonly] { @apply [gap:2px]; }
-.ui-rtgc[data-readonly][data-size="sm"] { @apply [gap:1px]; }
-.ui-rtgc[data-disabled] { @apply [opacity:0.5]; }
+.ui-rtgc[data-size="sm"] { --s: 14px; --pad: 2px; --b: 24px; --i: 14px; gap: 1px; }
+.ui-rtgc[data-size="lg"] { --s: 24px; --pad: 3px; --b: 32px; --i: 18px; }
+.ui-rtgc[data-readonly] { gap: 2px; }
+.ui-rtgc[data-readonly][data-size="sm"] { gap: 1px; }
+.ui-rtgc[data-disabled] { opacity: 0.5; }
 
 /* A star: its button is the glyph plus a little room, so the hit area is bigger than the star */
 .ui-rtgc__star {
-  @apply [display:grid];
-  @apply [flex:none];
-  @apply [place-items:center];
-  @apply [margin:0];
-  @apply [padding:var(--pad)];
-  @apply [border:0];
-  @apply [border-radius:6px];
-  @apply [background:none];
-  @apply [color:inherit];
-  @apply [font:inherit];
-  @apply [cursor:pointer];
+  display: grid;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  padding: var(--pad);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
-.ui-rtgc[data-readonly] .ui-rtgc__star { @apply [padding:0]; @apply [cursor:default]; }
-.ui-rtgc__star:disabled { @apply [cursor:not-allowed]; }
-.ui-rtgc__star:focus-visible { @apply [outline:2px_solid_var(--ui-rtgc-focus)]; @apply [outline-offset:2px]; }
+.ui-rtgc[data-readonly] .ui-rtgc__star { padding: 0; cursor: default; }
+.ui-rtgc__star:disabled { cursor: not-allowed; }
+.ui-rtgc__star:focus-visible { outline: 2px solid var(--ui-rtgc-focus); outline-offset: 2px; }
 
-.ui-rtgc__glyph { @apply [position:relative]; @apply [display:block]; @apply [width:var(--s)]; @apply [height:var(--s)]; @apply [transition:transform_160ms_var(--ui-rtgc-ease)]; }
-.ui-rtgc__glyph svg { @apply [position:absolute]; @apply [inset:0]; @apply [display:block]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
-.ui-rtgc__empty { @apply [color:var(--ui-rtgc-empty)]; @apply [transition:color_140ms_ease]; }
+.ui-rtgc__glyph { position: relative; display: block; width: var(--s); height: var(--s); transition: transform 160ms var(--ui-rtgc-ease); }
+.ui-rtgc__glyph svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.ui-rtgc__empty { color: var(--ui-rtgc-empty); transition: color 140ms ease; }
 /* The fill is a second star on top, clipped from the start side – whole, or half for a read-only 4.5 */
-.ui-rtgc__fill { @apply [color:var(--ui-rtgc-star)]; @apply [clip-path:inset(0_calc((1_-_var(--ui-rtgc-f))_*_100%)_0_0)]; }
-.ui-rtgc:dir(rtl) .ui-rtgc__fill { @apply [clip-path:inset(0_0_0_calc((1_-_var(--ui-rtgc-f))_*_100%))]; }
-.ui-rtgc__star:not(:disabled):hover .ui-rtgc__empty { @apply [color:var(--ui-rtgc-empty-hover)]; }
-.ui-rtgc__star[data-hover] .ui-rtgc__glyph { @apply [transform:scale(1.12)]; }
-.ui-rtgc__star:not(:disabled):active .ui-rtgc__glyph { @apply [transform:scale(0.9)]; }
+.ui-rtgc__fill { color: var(--ui-rtgc-star); clip-path: inset(0 calc((1 - var(--ui-rtgc-f)) * 100%) 0 0); }
+.ui-rtgc:dir(rtl) .ui-rtgc__fill { clip-path: inset(0 0 0 calc((1 - var(--ui-rtgc-f)) * 100%)); }
+.ui-rtgc__star:not(:disabled):hover .ui-rtgc__empty { color: var(--ui-rtgc-empty-hover); }
+.ui-rtgc__star[data-hover] .ui-rtgc__glyph { transform: scale(1.12); }
+.ui-rtgc__star:not(:disabled):active .ui-rtgc__glyph { transform: scale(0.9); }
 /* A choice: the stars up to it pop one after the other */
-.ui-rtgc__glyph[data-pop] { @apply [animation:ui-rtgc-pop_420ms_var(--ui-rtgc-ease)_both]; }
+.ui-rtgc__glyph[data-pop] { animation: ui-rtgc-pop 420ms var(--ui-rtgc-ease) both; }
 
 /* Thumbs: two quiet icon buttons; the chosen one fills in ink and sits on a soft wash */
 .ui-rtgc__thumb {
-  @apply [display:grid];
-  @apply [flex:none];
-  @apply [place-items:center];
-  @apply [width:var(--b)];
-  @apply [height:var(--b)];
-  @apply [margin:0];
-  @apply [padding:0];
-  @apply [border:0];
-  @apply [border-radius:6px];
-  @apply [background:none];
-  @apply [color:var(--ui-rtgc-icon)];
-  @apply [font:inherit];
-  @apply [cursor:pointer];
-  @apply [transition:background-color_140ms_ease,_color_140ms_ease];
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--b);
+  height: var(--b);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-rtgc-icon);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
-.ui-rtgc[data-readonly] .ui-rtgc__thumb { @apply [width:auto]; @apply [height:auto]; @apply [cursor:default]; }
-.ui-rtgc[data-readonly] .ui-rtgc__thumb:not([data-on]) { @apply [opacity:0.45]; }
-.ui-rtgc__thumb:not(:disabled):hover { @apply [background:var(--ui-rtgc-wash)]; @apply [color:var(--ui-rtgc-ink)]; }
-.ui-rtgc__thumb[data-on] { @apply [color:var(--ui-rtgc-ink)]; }
-.ui-rtgc:not([data-readonly]) .ui-rtgc__thumb[data-on] { @apply [background:var(--ui-rtgc-wash-on)]; }
-.ui-rtgc__thumb:disabled { @apply [cursor:not-allowed]; }
-.ui-rtgc__thumb:focus-visible { @apply [outline:2px_solid_var(--ui-rtgc-focus)]; @apply [outline-offset:2px]; }
-.ui-rtgc__icon { @apply [display:block]; @apply [width:var(--i)]; @apply [height:var(--i)]; }
-.ui-rtgc__icon[data-pop] { @apply [animation:ui-rtgc-thumb_460ms_var(--ui-rtgc-ease)]; @apply [transform-origin:30%_70%]; }
-.ui-rtgc__icon[data-pop][data-down] { @apply [animation-name:ui-rtgc-thumb-down]; @apply [transform-origin:30%_30%]; }
-
-/* Touch screens: a hit area of at least 32px per star and 36px per thumb */
-@media (pointer: coarse) {
-  .ui-rtgc { @apply [--pad:7px]; @apply [--b:36px]; }
-  .ui-rtgc[data-size="sm"] { @apply [--pad:9px]; @apply [--b:32px]; }
-  .ui-rtgc[data-size="lg"] { @apply [--pad:6px]; @apply [--b:40px]; }
-  .ui-rtgc:not([data-readonly]) { @apply [gap:0]; }
-  .ui-rtgc__star[data-hover] .ui-rtgc__glyph { @apply [transform:none]; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-rtgc__glyph, .ui-rtgc__empty, .ui-rtgc__thumb { @apply [transition:none]; }
-  .ui-rtgc__glyph[data-pop], .ui-rtgc__icon[data-pop] { @apply [animation:none]; }
-  .ui-rtgc__star[data-hover] .ui-rtgc__glyph, .ui-rtgc__star:active .ui-rtgc__glyph { @apply [transform:none]; }
-}
-
-/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
-:where(.dark, [data-theme="dark"]) .ui-rtgc {
-  @apply [--ui-rtgc-star:#f0bd1a];
-  @apply [--ui-rtgc-empty:rgba(255,_255,_255,_0.14)];
-  @apply [--ui-rtgc-empty-hover:rgba(255,_255,_255,_0.22)];
-  @apply [--ui-rtgc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
-  @apply [--ui-rtgc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-rtgc-wash:rgba(255,_255,_255,_0.06)];
-  @apply [--ui-rtgc-wash-on:rgba(255,_255,_255,_0.09)];
-  @apply [--ui-rtgc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
-}
-@theme static {
+.ui-rtgc[data-readonly] .ui-rtgc__thumb { width: auto; height: auto; cursor: default; }
+.ui-rtgc[data-readonly] .ui-rtgc__thumb:not([data-on]) { opacity: 0.45; }
+.ui-rtgc__thumb:not(:disabled):hover { background: var(--ui-rtgc-wash); color: var(--ui-rtgc-ink); }
+.ui-rtgc__thumb[data-on] { color: var(--ui-rtgc-ink); }
+.ui-rtgc:not([data-readonly]) .ui-rtgc__thumb[data-on] { background: var(--ui-rtgc-wash-on); }
+.ui-rtgc__thumb:disabled { cursor: not-allowed; }
+.ui-rtgc__thumb:focus-visible { outline: 2px solid var(--ui-rtgc-focus); outline-offset: 2px; }
+.ui-rtgc__icon { display: block; width: var(--i); height: var(--i); }
+.ui-rtgc__icon[data-pop] { animation: ui-rtgc-thumb 460ms var(--ui-rtgc-ease); transform-origin: 30% 70%; }
+.ui-rtgc__icon[data-pop][data-down] { animation-name: ui-rtgc-thumb-down; transform-origin: 30% 30%; }
 
 @keyframes ui-rtgc-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes ui-rtgc-thumb { 0% { transform: scale(0.8) rotate(0); } 45% { transform: scale(1.18) rotate(-12deg); } 100% { transform: scale(1) rotate(0); } }
 @keyframes ui-rtgc-thumb-down { 0% { transform: scale(0.8) rotate(0); } 45% { transform: scale(1.18) rotate(12deg); } 100% { transform: scale(1) rotate(0); } }
-}
-[style*="--aui-tw-animation-delay:"] {
-  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+
+/* Touch screens: a hit area of at least 32px per star and 36px per thumb */
+@media (pointer: coarse) {
+  .ui-rtgc { --pad: 7px; --b: 36px; }
+  .ui-rtgc[data-size="sm"] { --pad: 9px; --b: 32px; }
+  .ui-rtgc[data-size="lg"] { --pad: 6px; --b: 40px; }
+  .ui-rtgc:not([data-readonly]) { gap: 0; }
+  .ui-rtgc__star[data-hover] .ui-rtgc__glyph { transform: none; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .ui-rtgc__glyph, .ui-rtgc__empty, .ui-rtgc__thumb { transition: none; }
+  .ui-rtgc__glyph[data-pop], .ui-rtgc__icon[data-pop] { animation: none; }
+  .ui-rtgc__star[data-hover] .ui-rtgc__glyph, .ui-rtgc__star:active .ui-rtgc__glyph { transform: none; }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-rtgc {
+  --ui-rtgc-star: #f0bd1a;
+  --ui-rtgc-empty: rgba(255, 255, 255, 0.14);
+  --ui-rtgc-empty-hover: rgba(255, 255, 255, 0.22);
+  --ui-rtgc-icon: var(--aui-muted, rgba(255, 255, 255, 0.46));
+  --ui-rtgc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-rtgc-wash: rgba(255, 255, 255, 0.06);
+  --ui-rtgc-wash-on: rgba(255, 255, 255, 0.09);
+  --ui-rtgc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}

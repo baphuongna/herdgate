@@ -1,0 +1,29 @@
+.testimonial-wall-demo {
+  width: 100%;
+  padding: 72px 48px 32px;
+}
+
+.testimonial-wall-demo header {
+  text-align: center;
+}
+
+.testimonial-wall-demo header p {
+  margin: 0 0 12px;
+  color: var(--aui-muted, #888);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.testimonial-wall-demo h2 {
+  margin: 0 0 32px;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+@media (max-width: 600px) {
+  .testimonial-wall-demo { padding: 48px 16px 24px; }
+  .testimonial-wall-demo h2 { font-size: 26px; }
+}

@@ -1,0 +1,93 @@
+/* Hover Card demo styling – taken from the upstream Clean preview. */
+
+.hvc-demo {
+  --hvc-demo-focus: #0060e2b3;
+  --hvc-demo-mark: #0060e2c7;
+  display: grid;
+  grid-template-columns: minmax(0, 420px);
+  place-content: center;
+  width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.88);
+  -webkit-font-smoothing: antialiased;
+}
+.hvc-demo__card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 4px 0 8px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px;
+}
+.hvc-demo__head { display: flex; align-items: center; height: 40px; padding: 0 16px; }
+.hvc-demo__title { margin: 0; color: rgba(0, 0, 0, 0.45); font-size: 10px; font-weight: 500; line-height: 16px; letter-spacing: 0.5px; text-transform: uppercase; }
+.hvc-demo__feed { margin: 0; padding: 0; list-style: none; }
+.hvc-demo__entry { box-sizing: border-box; display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 12px 16px; }
+.hvc-demo__entry > .hvc-demo__mark { margin-top: 2px; }
+.hvc-demo__text { flex: 1 1 0%; min-width: 0; margin: 0; color: rgba(0, 0, 0, 0.61); overflow-wrap: anywhere; }
+.hvc-demo__when { flex: 0 0 auto; color: rgba(0, 0, 0, 0.27); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hvc-demo__link {
+  border-radius: 3px;
+  color: rgba(0, 0, 0, 0.88);
+  font-weight: 500;
+  text-decoration: underline dotted rgba(0, 0, 0, 0.27);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.12s;
+}
+.hvc-demo__link:hover { text-decoration-color: rgba(0, 0, 0, 0.61); }
+.hvc-demo__link--file { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; font-weight: 400; }
+.hvc-demo__link:focus-visible, .hvc-demo__open:focus-visible { outline: 2px solid var(--hvc-demo-focus); outline-offset: 2px; }
+
+/* The agent's pixel mark */
+.hvc-demo__mark { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, 3px); grid-auto-rows: 3px; place-content: center; gap: 1.5px; width: 16px; height: 16px; }
+.hvc-demo__mark i { background: var(--hvc-demo-mark); border-radius: 0.75px; opacity: 0; }
+.hvc-demo__mark i[data-on] { opacity: 1; }
+.hvc-demo__mark[data-busy] i[data-on] { animation: 1.2s ease-in-out 0s infinite normal both running hvc-demo-pixel; }
+@keyframes hvc-demo-pixel {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+/* Card contents – the frame itself is drawn by .ui-hvcc from index.tsx. */
+.hvc-demo__preview { display: grid; min-width: 0; gap: 10px; }
+.hvc-demo__who { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.hvc-demo__tile { display: grid; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: rgba(0, 0, 0, 0.035); color: rgba(0, 0, 0, 0.45); }
+.hvc-demo__tile[data-kind="code"] { color: rgb(1, 144, 254); }
+.hvc-demo__tile[data-kind="csv"] { color: rgb(95, 200, 138); }
+.hvc-demo__names { display: grid; min-width: 0; }
+.hvc-demo__name { overflow: hidden; color: #000; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.hvc-demo__sub { overflow: hidden; color: rgba(0, 0, 0, 0.45); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.hvc-demo__about, .hvc-demo__line { margin: 0; color: rgba(0, 0, 0, 0.61); }
+.hvc-demo__line { color: rgba(0, 0, 0, 0.45); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.hvc-demo__facts { display: grid; gap: 4px; margin: 0; padding-top: 10px; box-shadow: rgba(0, 0, 0, 0.06) 0 0.5px inset; }
+.hvc-demo__facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 16px; }
+.hvc-demo__facts dt { color: rgba(0, 0, 0, 0.45); }
+.hvc-demo__facts dd { margin: 0; color: rgba(0, 0, 0, 0.88); font-variant-numeric: tabular-nums; text-align: end; }
+.hvc-demo__open { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 28px; border-radius: 6px; color: rgba(0, 0, 0, 0.88); font-weight: 500; text-decoration: none; box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px; }
+.hvc-demo__open:hover { background: rgba(0, 0, 0, 0.02); }
+.hvc-demo__open svg { color: rgba(0, 0, 0, 0.45); }
+
+/* Dark mode */
+:where(.dark, [data-theme="dark"]) .hvc-demo { --hvc-demo-focus: #4d8dffcc; --hvc-demo-mark: #4d8dffd9; color: rgba(255, 255, 255, 0.9); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__card { background: #141416; box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px, rgba(0, 0, 0, 0.4) 0 1px 2px; }
+:where(.dark, [data-theme="dark"]) .hvc-demo :is(.hvc-demo__title, .hvc-demo__sub, .hvc-demo__line, .hvc-demo__facts dt, .hvc-demo__open svg) { color: rgba(255, 255, 255, 0.46); }
+:where(.dark, [data-theme="dark"]) .hvc-demo :is(.hvc-demo__text, .hvc-demo__about) { color: rgba(255, 255, 255, 0.62); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__when { color: rgba(255, 255, 255, 0.28); }
+:where(.dark, [data-theme="dark"]) .hvc-demo :is(.hvc-demo__link, .hvc-demo__facts dd, .hvc-demo__open) { color: rgba(255, 255, 255, 0.9); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__link { text-decoration-color: rgba(255, 255, 255, 0.28); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__link:hover { text-decoration-color: rgba(255, 255, 255, 0.62); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__name { color: #fff; }
+:where(.dark, [data-theme="dark"]) .hvc-demo__tile { background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__tile[data-kind="code"] { color: rgb(1, 144, 254); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__tile[data-kind="csv"] { color: rgb(95, 200, 138); }
+:where(.dark, [data-theme="dark"]) .hvc-demo__facts { box-shadow: rgba(255, 255, 255, 0.08) 0 0.5px inset; }
+:where(.dark, [data-theme="dark"]) .hvc-demo__open { box-shadow: rgba(255, 255, 255, 0.12) 0 0 0 0.5px; }
+:where(.dark, [data-theme="dark"]) .hvc-demo__open:hover { background: rgba(255, 255, 255, 0.04); }
+
+@media (pointer: coarse) { .hvc-demo__open { height: 36px; } }
+@media (prefers-reduced-motion: reduce) {
+  .hvc-demo__mark[data-busy] i[data-on] { animation: none; }
+  .hvc-demo__link { transition: none; }
+}

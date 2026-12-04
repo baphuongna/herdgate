@@ -1,0 +1,73 @@
+/* Affect UI demo styling, MIT. The preview frame from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.dlg-demo {
+  --dlg-demo-ink: #000000e0;
+  --dlg-demo-muted: #00000073;
+  --dlg-demo-label: #0000009c;
+  width: 100%;
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  color: var(--dlg-demo-ink);
+  -webkit-font-smoothing: antialiased;
+  grid-template-columns: minmax(0, 560px);
+  place-content: center;
+  font-size: 13px;
+  line-height: 20px;
+  display: grid;
+}
+:where(.dark, [data-theme="dark"]) .dlg-demo { --dlg-demo-ink: #ffffffe6; --dlg-demo-muted: #ffffff75; --dlg-demo-label: #ffffff9e; }
+
+.dlg-demo__frame {
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 12px;
+  min-width: 0;
+  height: 420px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.dlg-demo__top { align-items: center; gap: 6px; height: 44px; padding: 0 16px; display: flex; box-shadow: inset 0 -0.5px rgba(0, 0, 0, 0.06); }
+.dlg-demo__heading { letter-spacing: 0.5px; text-transform: uppercase; color: var(--dlg-demo-label); font-size: 10px; font-weight: 500; line-height: 16px; }
+.dlg-demo__count { color: var(--dlg-demo-muted); font-size: 12px; line-height: 16px; }
+.dlg-demo__list { margin: 0; padding: 4px 0; list-style: none; display: grid; }
+.dlg-demo__row { align-items: center; gap: 12px; height: 60px; padding: 0 12px 0 16px; display: flex; box-shadow: inset 0 -0.5px rgba(0, 0, 0, 0.05); }
+.dlg-demo__text { flex: 1 1 0%; min-width: 0; display: grid; }
+.dlg-demo__name { color: #000; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; overflow: hidden; }
+.dlg-demo__meta { color: var(--dlg-demo-muted); white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; overflow: hidden; }
+.dlg-demo__gone { min-width: 0; color: var(--dlg-demo-muted); white-space: nowrap; text-overflow: ellipsis; flex: 1 1 0%; overflow: hidden; }
+.dlg-demo__tools { flex: 0 0 auto; align-items: center; gap: 4px; display: flex; }
+.dlg-demo__mark { --dlg-demo-mark: #0060e2c7; flex: 0 0 auto; grid-template-columns: repeat(3, 3px); grid-auto-rows: 3px; place-content: center; gap: 1.5px; width: 16px; height: 16px; display: grid; }
+.dlg-demo__mark i { background: var(--dlg-demo-mark); opacity: 0; border-radius: 0.75px; }
+.dlg-demo__mark i[data-on] { opacity: 1; }
+.dlg-demo__mark[data-tone="purple"] { --dlg-demo-mark: #a651f0; }
+.dlg-demo__form { gap: 14px; display: grid; }
+.dlg-demo__field { color: var(--dlg-demo-label); gap: 6px; font-size: 12px; font-weight: 500; line-height: 16px; display: grid; }
+.dlg-demo__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  font: inherit;
+  color: var(--dlg-demo-ink);
+  resize: none;
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  transition: box-shadow 0.14s;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.dlg-demo__input:focus { outline: none; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.07); }
+
+:where(.dark, [data-theme="dark"]) .dlg-demo__frame { background: #141416; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4); }
+:where(.dark, [data-theme="dark"]) .dlg-demo__top { box-shadow: inset 0 -0.5px rgba(255, 255, 255, 0.08); }
+:where(.dark, [data-theme="dark"]) .dlg-demo__row { box-shadow: inset 0 -0.5px rgba(255, 255, 255, 0.06); }
+:where(.dark, [data-theme="dark"]) .dlg-demo__name { color: #fff; }
+:where(.dark, [data-theme="dark"]) .dlg-demo__mark[data-tone="blue"] { --dlg-demo-mark: #4d8dffd9; }
+:where(.dark, [data-theme="dark"]) .dlg-demo__mark[data-tone="purple"] { --dlg-demo-mark: #b97cf5; }
+:where(.dark, [data-theme="dark"]) .dlg-demo__input { background: #232326; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+:where(.dark, [data-theme="dark"]) .dlg-demo__input:focus { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.3); }
+@media (pointer: coarse) { .dlg-demo__input { min-height: 40px; font-size: 16px; } }

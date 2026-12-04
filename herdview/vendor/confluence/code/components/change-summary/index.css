@@ -1,150 +1,146 @@
 /* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+
+/* Colors and motion as variables – override them on .ui-csc */
 .ui-csc {
-  @apply [--ui-csc-card:var(--aui-surface,_#ffffff)];
-  @apply [--ui-csc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-csc-strong:var(--aui-ink,_#000000)];
-  @apply [--ui-csc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
-  @apply [--ui-csc-muted:var(--aui-muted,_rgba(0,_0,_0,_0.45))];
-  @apply [--ui-csc-icon:var(--aui-muted,_rgba(0,_0,_0,_0.447))];
-  @apply [--ui-csc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
-  @apply [--ui-csc-wash:var(--aui-subtle,_rgba(0,_0,_0,_0.015))];
-  @apply [--ui-csc-good:var(--aui-success,_#1e8a4f)];
-  @apply [--ui-csc-good-fill:color-mix(in_srgb,_var(--aui-green,_#5fc88a)_8%,_transparent)];
-  @apply [--ui-csc-bad:var(--aui-red,_#f04438)];
-  @apply [--ui-csc-bad-fill:color-mix(in_srgb,_var(--aui-red,_#f04438)_8%,_transparent)];
-  @apply [--ui-csc-neutral-fill:var(--aui-subtle,_rgba(0,_0,_0,_0.04))];
+  --ui-csc-card: var(--aui-surface, #ffffff);
+  --ui-csc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-csc-strong: var(--aui-ink, #000000);
+  --ui-csc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-csc-muted: var(--aui-muted, rgba(0, 0, 0, 0.45));
+  --ui-csc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447));
+  --ui-csc-line: var(--aui-border, rgba(0, 0, 0, 0.06));
+  --ui-csc-wash: var(--aui-subtle, rgba(0, 0, 0, 0.015));
+  --ui-csc-good: var(--aui-success, #1e8a4f);
+  --ui-csc-good-fill: color-mix(in srgb, var(--aui-green, #5fc88a) 8%, transparent);
+  --ui-csc-bad: var(--aui-red, #f04438);
+  --ui-csc-bad-fill: color-mix(in srgb, var(--aui-red, #f04438) 8%, transparent);
+  --ui-csc-neutral-fill: var(--aui-subtle, rgba(0, 0, 0, 0.04));
   /* Strokes are shadows: a 0.5px hairline plus a soft lift */
-  @apply [--ui-csc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
-  @apply [--ui-csc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
-  @apply [box-sizing:border-box];
-  @apply [width:100%];
-  @apply [max-width:480px];
-  @apply [container-type:inline-size];
-  @apply [overflow:hidden];
-  @apply [border-radius:var(--aui-radius-lg,_10px)];
-  @apply [background:var(--ui-csc-card)];
-  @apply [box-shadow:var(--ui-csc-shadow)];
-  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
-  @apply [font-size:13px];
-  @apply [line-height:20px];
-  @apply [font-weight:400];
-  @apply [color:var(--ui-csc-ink)];
-  @apply [-webkit-font-smoothing:antialiased];
+  --ui-csc-shadow: var(--aui-shadow-card, 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05));
+  --ui-csc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--ui-csc-card);
+  box-shadow: var(--ui-csc-shadow);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--ui-csc-ink);
+  -webkit-font-smoothing: antialiased;
 }
-.ui-csc *, .ui-csc *::before, .ui-csc *::after { @apply [box-sizing:border-box]; }
-:where(.ui-csc) svg { @apply [display:block]; @apply [flex:none]; }
+.ui-csc *, .ui-csc *::before, .ui-csc *::after { box-sizing: border-box; }
+:where(.ui-csc) svg { display: block; flex: none; }
 
 /* Heading row: icon + title, the period on the right */
 .ui-csc__head {
-  @apply [display:flex];
-  @apply [align-items:center];
-  @apply [justify-content:space-between];
-  @apply [gap:12px];
-  @apply [height:44px];
-  @apply [padding:0_16px];
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 16px;
 }
 .ui-csc__title {
-  @apply [display:inline-flex];
-  @apply [align-items:center];
-  @apply [gap:8px];
-  @apply [min-width:0];
-  @apply [font-weight:500];
-  @apply [white-space:nowrap];
-  @apply [color:var(--ui-csc-strong)];
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ui-csc-strong);
 }
-.ui-csc__icon { @apply [display:grid]; @apply [place-items:center]; @apply [flex:none]; @apply [width:16px]; @apply [height:16px]; @apply [overflow:hidden]; @apply [color:var(--ui-csc-icon)]; }
+.ui-csc__icon { display: grid; place-items: center; flex: none; width: 16px; height: 16px; overflow: hidden; color: var(--ui-csc-icon); }
 /* A custom icon – an image too – fits the 16px tile */
-.ui-csc__icon > :is(img, svg) { @apply [width:16px]; @apply [height:16px]; @apply [object-fit:contain]; }
-.ui-csc__title-text { @apply [min-width:0]; @apply [overflow:hidden]; @apply [text-overflow:ellipsis]; }
+.ui-csc__icon > :is(img, svg) { width: 16px; height: 16px; object-fit: contain; }
+.ui-csc__title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The period shortens before it pushes the title out */
-.ui-csc__period { @apply [flex:0_1_auto]; @apply [min-width:0]; @apply [max-width:50%]; @apply [overflow:hidden]; @apply [font-size:12px]; @apply [line-height:16px]; @apply [white-space:nowrap]; @apply [text-overflow:ellipsis]; @apply [color:var(--ui-csc-muted)]; }
+.ui-csc__period { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; color: var(--ui-csc-muted); }
 
 /* One row per metric, each under a hairline */
-.ui-csc__list { @apply [margin:0]; }
+.ui-csc__list { margin: 0; }
 .ui-csc__row {
-  @apply [display:grid];
-  @apply [grid-template-columns:minmax(0,_0.8fr)_minmax(0,_1.2fr)];
-  @apply [align-items:center];
-  @apply [gap:16px];
-  @apply [min-height:48px];
-  @apply [padding:0_16px];
-  @apply [border-top:0.5px_solid_var(--ui-csc-line)];
-  @apply [animation:ui-csc-in_520ms_var(--ui-csc-ease)_both];
-  @apply [transition:background-color_140ms_ease];
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-top: 0.5px solid var(--ui-csc-line);
+  animation: ui-csc-in 520ms var(--ui-csc-ease) both;
+  transition: background-color 140ms ease;
 }
-.ui-csc__row:hover { @apply [background:var(--ui-csc-wash)]; }
+.ui-csc__row:hover { background: var(--ui-csc-wash); }
 .ui-csc__label {
-  @apply [overflow:hidden];
-  @apply [font-weight:500];
-  @apply [white-space:nowrap];
-  @apply [text-overflow:ellipsis];
-  @apply [overflow-wrap:anywhere];
-  @apply [text-align:start];
-  @apply [color:var(--ui-csc-ink)];
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-align: start;
+  color: var(--ui-csc-ink);
 }
 .ui-csc__change {
-  @apply [display:flex];
-  @apply [align-items:center];
-  @apply [gap:8px];
-  @apply [min-width:0];
-  @apply [margin:0];
-  @apply [color:var(--ui-csc-text)];
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ui-csc-text);
 }
 /* The change keeps its numbers: it wraps up to three lines instead of being cut off */
-.ui-csc__text { @apply [display:-webkit-box]; @apply [overflow:hidden]; @apply [white-space:pre-line]; @apply [overflow-wrap:anywhere]; @apply [text-align:start]; @apply [-webkit-line-clamp:3]; @apply [-webkit-box-orient:vertical]; }
+.ui-csc__text { display: -webkit-box; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-align: start; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 
 /* Trend mark: a small tinted square, no strokes */
 .ui-csc__trend {
-  @apply [display:grid];
-  @apply [place-items:center];
-  @apply [flex:none];
-  @apply [width:20px];
-  @apply [height:20px];
-  @apply [border-radius:5px];
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
 }
-.ui-csc__trend[data-tone="good"] { @apply [background:var(--ui-csc-good-fill)]; @apply [color:var(--ui-csc-good)]; }
-.ui-csc__trend[data-tone="bad"] { @apply [background:var(--ui-csc-bad-fill)]; @apply [color:var(--ui-csc-bad)]; }
-.ui-csc__trend[data-tone="neutral"] { @apply [background:var(--ui-csc-neutral-fill)]; @apply [color:var(--ui-csc-icon)]; }
+.ui-csc__trend[data-tone="good"] { background: var(--ui-csc-good-fill); color: var(--ui-csc-good); }
+.ui-csc__trend[data-tone="bad"] { background: var(--ui-csc-bad-fill); color: var(--ui-csc-bad); }
+.ui-csc__trend[data-tone="neutral"] { background: var(--ui-csc-neutral-fill); color: var(--ui-csc-icon); }
 
 /* Narrow: each metric stacks above its change, so the text wraps instead of being cut off */
 @container (max-width: 400px) {
-  .ui-csc__head { @apply [padding:0_14px]; }
-  .ui-csc__row { @apply [grid-template-columns:minmax(0,_1fr)]; @apply [gap:4px]; @apply [padding:10px_14px]; }
-  .ui-csc__label { @apply [white-space:normal]; }
-  .ui-csc__change { @apply [align-items:flex-start]; }
+  .ui-csc__head { padding: 0 14px; }
+  .ui-csc__row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 14px; }
+  .ui-csc__label { white-space: normal; }
+  .ui-csc__change { align-items: flex-start; }
 }
 /* Touch screens: a little more room per row */
 @media (pointer: coarse) {
-  .ui-csc__row { @apply [min-height:52px]; }
+  .ui-csc__row { min-height: 52px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ui-csc__row { @apply [animation:none]; @apply [transition:none]; }
-}
-
-/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
-:where(.dark, [data-theme="dark"]) .ui-csc {
-  @apply [--ui-csc-card:var(--aui-surface,_#1c1c1e)];
-  @apply [--ui-csc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-csc-strong:var(--aui-ink,_#ffffff)];
-  @apply [--ui-csc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
-  @apply [--ui-csc-muted:var(--aui-muted,_rgba(255,_255,_255,_0.46))];
-  @apply [--ui-csc-icon:var(--aui-muted,_rgba(255,_255,_255,_0.5))];
-  @apply [--ui-csc-line:var(--aui-border,_rgba(255,_255,_255,_0.08))];
-  @apply [--ui-csc-wash:var(--aui-subtle,_rgba(255,_255,_255,_0.025))];
-  @apply [--ui-csc-good:var(--aui-green,_#5fc88a)];
-  @apply [--ui-csc-good-fill:color-mix(in_srgb,_var(--aui-green,_#7dcf9f)_14%,_transparent)];
-  @apply [--ui-csc-bad:var(--aui-red,_#ff6b5f)];
-  @apply [--ui-csc-bad-fill:color-mix(in_srgb,_var(--aui-red,_#ff6b5f)_14%,_transparent)];
-  @apply [--ui-csc-neutral-fill:var(--aui-subtle,_rgba(255,_255,_255,_0.08))];
-  @apply [--ui-csc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.4))];
-}
-@theme static {
 
 @keyframes ui-csc-in {
   from { opacity: 0; transform: translateY(4px); }
 }
-}
-[style*="--aui-tw-animation-delay:"] {
-  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
+@media (prefers-reduced-motion: reduce) {
+  .ui-csc__row { animation: none; transition: none; }
 }
 
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-csc {
+  --ui-csc-card: var(--aui-surface, #1c1c1e);
+  --ui-csc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-csc-strong: var(--aui-ink, #ffffff);
+  --ui-csc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-csc-muted: var(--aui-muted, rgba(255, 255, 255, 0.46));
+  --ui-csc-icon: var(--aui-muted, rgba(255, 255, 255, 0.5));
+  --ui-csc-line: var(--aui-border, rgba(255, 255, 255, 0.08));
+  --ui-csc-wash: var(--aui-subtle, rgba(255, 255, 255, 0.025));
+  --ui-csc-good: var(--aui-green, #5fc88a);
+  --ui-csc-good-fill: color-mix(in srgb, var(--aui-green, #7dcf9f) 14%, transparent);
+  --ui-csc-bad: var(--aui-red, #ff6b5f);
+  --ui-csc-bad-fill: color-mix(in srgb, var(--aui-red, #ff6b5f) 14%, transparent);
+  --ui-csc-neutral-fill: var(--aui-subtle, rgba(255, 255, 255, 0.08));
+  --ui-csc-shadow: var(--aui-shadow-card, 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.4));
+}

@@ -1,0 +1,8 @@
+/* Affect UI demo styling, MIT. The card wrapper around Decision Inbox. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.decision-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 440px);
+  place-content: center;
+  width: 100%;
+}

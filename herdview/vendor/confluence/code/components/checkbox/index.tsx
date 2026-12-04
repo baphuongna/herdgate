@@ -2,12 +2,13 @@
 "use client";
 
 import { useEffect, useId, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
+import "./index.css";
 
 /*
  * Checkbox – a single self-contained file, clean style.
  * A real checkbox with a label and a quiet second line, a third "some of them" state, an error, and a card variant
  * where the whole row is the target. The box fills and its check draws itself. Focus shows a ring only from the
- * keyboard. The styles are injected below, so no extra files are needed.
+ * keyboard. The styles live in index.css.
  */
 
 export type CheckboxProps = Omit<ComponentPropsWithRef<"input">, "type" | "size"> & {
@@ -99,3 +100,5 @@ export function Checkbox({
     </div>
   );
 }
+
+

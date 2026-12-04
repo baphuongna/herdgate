@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import "./index.css";
 
 /*
  * Date Picker – a single self-contained file, clean style.
@@ -11,7 +12,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
  * Shift a year), Home / End to the start or end of the week, Enter picks, Esc closes. Month names, weekdays and the
  * first day of the week follow the locale. Always six weeks high, so the card never jumps between months.
  * The card sits in the top layer, so a card's overflow never cuts it. The styles are injected below, so no extra
- * files are needed.
+ * files are needed here; see index.css for the styles.
  */
 
 export type DatePickerProps = {
@@ -457,8 +458,8 @@ function place(el: HTMLElement, trigger: HTMLElement) {
   const rtl = getComputedStyle(trigger).direction === "rtl";
   const left = Math.min(Math.max(edge, rtl ? r.right - w : r.left), Math.max(edge, vw - edge - w));
   const top = up ? Math.max(edge, r.top - gap - h) : r.bottom + gap;
-  el.style.setProperty("--aui-tw-left", `${Math.round(left)}px`);
-  el.style.setProperty("--aui-tw-top", `${Math.round(top)}px`);
+  el.style.left = `${Math.round(left)}px`;
+  el.style.top = `${Math.round(top)}px`;
   el.toggleAttribute("data-up", up);
 }
 

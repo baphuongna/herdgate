@@ -1,5 +1,6 @@
-/* Adapted from Affect UI (components/number-input-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
+
+import "./index.css";
 
 import { useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
@@ -123,7 +124,7 @@ export function NumberInput({
 
   /** Reads what's typed: the locale's separators, a minus, a percent – null when empty, NaN when it's no number */
   const read = (text: string): number | null => {
-    let t = text.replace(/[\s  ]/g, "");
+    let t = text.replace(/[\s\xA0 ]/g, "");
     if (t === "") return null;
     if (marks.group) t = t.split(marks.group).join("");
     if (marks.decimal !== ".") t = t.split(marks.decimal).join(".");
@@ -292,7 +293,7 @@ export function NumberInput({
           aria-invalid={invalid || undefined}
           aria-describedby={[describedBy, message ? messageId : null].filter(Boolean).join(" ") || undefined}
           // The value hugs its text, so the unit sits right after it
-          style={tailwindStyle({ width: `calc(${Math.max(2, (shown || placeholder || "").length)}ch + 2px)`, ...rest.style })}
+          style={{ width: `calc(${Math.max(2, (shown || placeholder || "").length)}ch + 2px)`, ...rest.style }}
           onChange={(e) => setDraft(e.target.value.replace(ALLOWED, ""))}
           onBlur={(e) => {
             commit();
@@ -338,7 +339,7 @@ export function NumberInput({
 
 const SIZES = ["sm", "md", "lg"];
 /** What can be typed: digits, separators, a minus, a percent sign – letters never show up */
-const ALLOWED = /[^\d.,'’\s  \-−%]/g;
+const ALLOWED = /[^\d.,'’\s\xA0 \-−%]/g;
 /** Text or an element – not true, false, null or an empty string */
 const shows = (v: ReactNode) => v != null && typeof v !== "boolean" && v !== "";
 
@@ -388,16 +389,3 @@ function PlusIcon() {
   );
 }
 
-// Only runtime values are set inline; Tailwind owns the declarations.
-function tailwindStyle(style: import("react").CSSProperties | undefined): import("react").CSSProperties | undefined {
-  if (!style) return style;
-  const bindings: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(style)) {
-    if (value == null) continue;
-    switch (key) {
-      case "width": bindings["--aui-tw-width"] = typeof value === "number" ? `${value}px` : value; break;
-      default: bindings[key] = value;
-    }
-  }
-  return bindings as import("react").CSSProperties;
-}

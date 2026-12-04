@@ -1,0 +1,14 @@
+/* Affect UI demo styling, MIT. The stage around Comment Thread. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.thread-demo {
+  grid-template-columns: minmax(0, 420px);
+  place-content: center;
+  width: 100%;
+  display: grid;
+}
+
+/* The conversation has room to grow, but stays inside the card */
+.thread-demo .ui-ctc {
+  --ui-ctc-min-height: 290px;
+  --ui-ctc-max-height: 340px;
+}

@@ -1,0 +1,25 @@
+/* Affect UI demo styling, MIT. The stage around Glow Cloud. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.glow-cloud-demo {
+  display: grid;
+  width: min(100%, 360px);
+}
+
+/* In the detail preview the sky fills the stage, as it does upstream. */
+div[class*="bg-stage"]:has(.glow-cloud-demo):has([class*="animate-catalog-in"]) {
+  height: 520px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+div[class*="bg-stage"]:has(.glow-cloud-demo):has([class*="animate-catalog-in"]) .glow-cloud-demo {
+  width: 100%;
+  height: 520px;
+}
+div[class*="bg-stage"]:has(.glow-cloud-demo):has([class*="animate-catalog-in"]) .ui-glw {
+  aspect-ratio: auto;
+  height: 100%;
+}
+div[class*="bg-stage"]:has(.glow-cloud-demo):has([class*="animate-catalog-in"]) .ui-glw svg {
+  max-width: min(380px, 78%);
+}

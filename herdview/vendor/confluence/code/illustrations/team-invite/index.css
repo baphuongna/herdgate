@@ -1,208 +1,65 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
-.ui-ti {
-  /* 1 unit of the 600 × 400 layout grid */
-  @apply [--u:calc(100cqw_/_600)];
-  @apply [--ui-ti-bubble:#ffffff];
-  @apply [--ui-ti-bubble-ring:rgba(10,_10,_10,_0.06)];
-  @apply [--ui-ti-face:#eef0f4];
-  /* Same gray as the lines in Outreach Branches */
-  @apply [--ui-ti-line-a:#e4e7ec];
-  @apply [--ui-ti-line-b:#e4e7ec];
-  @apply [--ui-ti-dash:#e4e7ec];
-  @apply [--ui-ti-plus:#c4c4c4];
-  @apply [--ui-ti-online:#34c46a];
-  /* Ring around the status dot: mostly white with a hint of the green, fully opaque */
-  @apply [--ui-ti-dot-ring:#e2f6e9];
-  @apply [--ui-ti-dot-edge:rgba(52,_196,_106,_0.1)];
-  @apply [--ui-ti-cursor:#141b34];
-  @apply [--ui-ti-shadow:0_calc(10_*_var(--u))_calc(24_*_var(--u))_rgba(0,_0,_0,_0.07),_0_calc(2_*_var(--u))_calc(5_*_var(--u))_rgba(0,_0,_0,_0.05)];
-  @apply [--ui-ti-lift:0_calc(18_*_var(--u))_calc(34_*_var(--u))_rgba(0,_0,_0,_0.12),_0_calc(3_*_var(--u))_calc(8_*_var(--u))_rgba(0,_0,_0,_0.06)];
-  @apply [--ui-ti-loop:4.4s];
-  @apply [--ui-ti-ease:cubic-bezier(0.7,_0,_0.25,_1)];
-  @apply [position:relative];
-  @apply [width:100%];
-  @apply [aspect-ratio:3_/_2];
-  @apply [overflow:hidden];
-  @apply [container-type:inline-size];
-}
-.ui-ti *, .ui-ti *::before, .ui-ti *::after { @apply [box-sizing:border-box]; }
-
-.ui-ti-lines { @apply [position:absolute]; @apply [inset:0]; @apply [width:100%]; @apply [height:100%]; @apply [overflow:visible]; }
-.ui-ti-stop-a { @apply [stop-color:var(--ui-ti-line-a)]; }
-.ui-ti-stop-b { @apply [stop-color:var(--ui-ti-line-b)]; }
-.ui-ti-line { @apply [fill:none]; @apply [stroke-width:2.4]; @apply [stroke-linecap:round]; }
-.ui-ti-line--dashed {
-  @apply [stroke:var(--ui-ti-dash)];
-  @apply [stroke-dasharray:6_7.23];
-  @apply [animation:ui-ti-dashed_var(--ui-ti-loop)_linear_infinite];
-}
-.ui-ti-line--slot {
-  @apply [stroke:var(--ui-ti-dash)];
-  @apply [stroke-dasharray:6_7.23];
-}
-.ui-ti-line--joined {
-  @apply [stroke-dasharray:1];
-  @apply [stroke-dashoffset:1];
-  @apply [animation:ui-ti-joined_var(--ui-ti-loop)_linear_infinite];
-}
-
-/* ---------- Nodes ---------- */
-
-.ui-ti-node {
-  @apply [position:absolute];
-  @apply [width:calc(84_*_var(--u))];
-  @apply [height:calc(84_*_var(--u))];
-  @apply [margin:calc(-42_*_var(--u))_0_0_calc(-42_*_var(--u))];
-  @apply [padding:calc(5_*_var(--u))];
-  @apply [border-radius:50%];
-  @apply [background:var(--ui-ti-bubble)];
-  @apply [box-shadow:inset_0_0_0_calc(1_*_var(--u))_var(--ui-ti-bubble-ring),_var(--ui-ti-shadow)];
-}
-.ui-ti-node--a { @apply [left:calc(120_*_var(--u))]; @apply [top:calc(159_*_var(--u))]; }
-.ui-ti-node--b { @apply [left:calc(300_*_var(--u))]; @apply [top:calc(105_*_var(--u))]; }
-.ui-ti-face {
-  @apply [display:block];
-  @apply [width:100%];
-  @apply [height:100%];
-  @apply [overflow:hidden];
-  @apply [border-radius:50%];
-  @apply [background:var(--ui-ti-face)];
-}
-.ui-ti-face img {
-  @apply [display:block];
-  @apply [width:100%];
-  @apply [height:100%];
-  @apply [object-fit:cover];
-  @apply [user-select:none];
-}
-/* Status: a bright green dot in a thick, pale green ring with a faint 10% halo outside */
-.ui-ti-dot {
-  @apply [position:absolute];
-  @apply [right:calc(1_*_var(--u))];
-  @apply [bottom:calc(3_*_var(--u))];
-  @apply [width:calc(24_*_var(--u))];
-  @apply [height:calc(24_*_var(--u))];
-  @apply [border:calc(7_*_var(--u))_solid_var(--ui-ti-dot-ring)];
-  @apply [border-radius:50%];
-  @apply [background:var(--ui-ti-online)];
-  @apply [box-shadow:0_0_0_calc(2_*_var(--u))_var(--ui-ti-dot-edge)];
-}
-
-/* ---------- Empty slot ---------- */
-
-.ui-ti-slot {
-  @apply [transform-box:fill-box];
-  @apply [transform-origin:center];
-  @apply [animation:ui-ti-slot_var(--ui-ti-loop)_linear_infinite];
-}
-.ui-ti-plus { @apply [fill:none]; @apply [stroke:var(--ui-ti-plus)]; @apply [stroke-width:1.8]; @apply [stroke-linecap:round]; }
-
-/* ---------- The invite being dragged in ---------- */
-
-/* Starts on the right and is carried to the slot (290, 245) */
-.ui-ti-drag {
-  @apply [position:absolute];
-  @apply [left:calc(456_*_var(--u))];
-  @apply [top:calc(281_*_var(--u))];
-  @apply [animation:ui-ti-drag_var(--ui-ti-loop)_infinite];
-}
-.ui-ti-node--c {
-  @apply [left:0];
-  @apply [top:0];
-  @apply [animation:ui-ti-lift_var(--ui-ti-loop)_infinite];
-}
-.ui-ti-node--c .ui-ti-dot { @apply [animation:ui-ti-online_var(--ui-ti-loop)_infinite]; }
-/* The pointer rests on the photo: its tip at (+16, +14) from the avatar's centre (the tip is 11.8% / 1.15% into the image) */
-.ui-ti-cursor {
-  @apply [position:absolute];
-  @apply [left:calc(11.28_*_var(--u))];
-  @apply [top:calc(13.45_*_var(--u))];
-  @apply [width:calc(40_*_var(--u))];
-  @apply [height:calc(48.13_*_var(--u))];
-  @apply [overflow:visible];
-  @apply [transform-origin:calc(4.72_*_var(--u))_calc(0.55_*_var(--u))];
-  @apply [filter:drop-shadow(0_calc(3_*_var(--u))_calc(7_*_var(--u))_rgba(0,_0,_0,_0.16))];
-  @apply [animation:ui-ti-cursor_var(--ui-ti-loop)_infinite];
-}
-.ui-ti-cursor path {
-  @apply [fill:var(--ui-ti-cursor)];
-  @apply [stroke:#fff];
-  @apply [stroke-width:1.7];
-  @apply [stroke-linejoin:round];
-  @apply [paint-order:stroke];
-}
-
-/*
- * One loop:
- *   (4.4 s)
- *   0–12%   rest on the right          12–16% pick up (lift)
- *   16–42%  carried to the slot        42–48% drop, settle
- *   48–54%  line draws solid, dot pops 54–62% cursor lets go and drifts off
- *   62–88%  hold the finished team     88–100% fade back to the start
- */
-
-/* Reduced motion: a still frame of the waiting state */
-@media (prefers-reduced-motion: reduce) {
-  .ui-ti-drag, .ui-ti-node--c, .ui-ti-node--c .ui-ti-dot, .ui-ti-cursor, .ui-ti-slot,
-  .ui-ti-line--dashed, .ui-ti-line--joined { @apply [animation:none]; }
-  .ui-ti-node--c .ui-ti-dot { @apply [transform:scale(0)]; }
-}
-
-/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
-:where(.dark, [data-theme="dark"]) .ui-ti {
-  @apply [--ui-ti-bubble:#232326];
-  @apply [--ui-ti-bubble-ring:rgba(255,_255,_255,_0.08)];
-  @apply [--ui-ti-face:#2e2e33];
-  @apply [--ui-ti-line-a:rgba(255,_255,_255,_0.14)];
-  @apply [--ui-ti-line-b:rgba(255,_255,_255,_0.14)];
-  @apply [--ui-ti-dash:rgba(255,_255,_255,_0.14)];
-  @apply [--ui-ti-plus:#5c5c61];
-  @apply [--ui-ti-online:#3fd17a];
-  @apply [--ui-ti-dot-ring:#24392c];
-  @apply [--ui-ti-dot-edge:rgba(63,_209,_122,_0.12)];
-  @apply [--ui-ti-shadow:0_calc(10_*_var(--u))_calc(24_*_var(--u))_rgba(0,_0,_0,_0.4),_0_calc(2_*_var(--u))_calc(5_*_var(--u))_rgba(0,_0,_0,_0.3)];
-  @apply [--ui-ti-lift:0_calc(18_*_var(--u))_calc(34_*_var(--u))_rgba(0,_0,_0,_0.5),_0_calc(3_*_var(--u))_calc(8_*_var(--u))_rgba(0,_0,_0,_0.3)];
-}
-@theme static {
-@keyframes ui-ti-drag {
-  0%, 16% { transform: translate(0, 0); opacity: 1; animation-timing-function: var(--ui-ti-ease); }
+/* Adapted from Affect UI (illustrations/team-invite), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-ti { --u: calc(100cqw / 600); --ui-ti-bubble: #ffffff; --ui-ti-bubble-ring: rgba(10, 10, 10, 0.06); --ui-ti-face: #eef0f4; --ui-ti-line-a: #e4e7ec; --ui-ti-line-b: #e4e7ec; --ui-ti-dash: #e4e7ec; --ui-ti-plus: #c4c4c4; --ui-ti-online: #34c46a; --ui-ti-dot-ring: #e2f6e9; --ui-ti-dot-edge: rgba(52, 196, 106, 0.1); --ui-ti-cursor: #141b34; --ui-ti-shadow: 0 calc(10 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, 0.07), 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.05); --ui-ti-lift: 0 calc(18 * var(--u)) calc(34 * var(--u)) rgba(0, 0, 0, 0.12), 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.06); --ui-ti-loop: 4.4s; --ui-ti-ease: cubic-bezier(0.7, 0, 0.25, 1); position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; container-type: inline-size; }
+.ui-ti *, .ui-ti ::before, .ui-ti ::after { box-sizing: border-box; }
+.ui-ti-lines { position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; }
+.ui-ti-stop-a { stop-color: var(--ui-ti-line-a); }
+.ui-ti-stop-b { stop-color: var(--ui-ti-line-b); }
+.ui-ti-line { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.ui-ti-line--dashed { stroke: var(--ui-ti-dash); stroke-dasharray: 6, 7.23; animation: ui-ti-dashed var(--ui-ti-loop) linear infinite; }
+.ui-ti-line--slot { stroke: var(--ui-ti-dash); stroke-dasharray: 6, 7.23; }
+.ui-ti-line--joined { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ui-ti-joined var(--ui-ti-loop) linear infinite; }
+.ui-ti-node { position: absolute; width: calc(84 * var(--u)); height: calc(84 * var(--u)); margin: calc(-42 * var(--u)) 0 0 calc(-42 * var(--u)); padding: calc(5 * var(--u)); border-radius: 50%; background: var(--ui-ti-bubble); box-shadow: inset 0 0 0 calc(1 * var(--u)) var(--ui-ti-bubble-ring), var(--ui-ti-shadow); }
+.ui-ti-node--a { left: calc(120 * var(--u)); top: calc(159 * var(--u)); }
+.ui-ti-node--b { left: calc(300 * var(--u)); top: calc(105 * var(--u)); }
+.ui-ti-face { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: var(--ui-ti-face); }
+.ui-ti-face img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.ui-ti-dot { position: absolute; right: calc(1 * var(--u)); bottom: calc(3 * var(--u)); width: calc(24 * var(--u)); height: calc(24 * var(--u)); border: calc(7 * var(--u)) solid var(--ui-ti-dot-ring); border-radius: 50%; background: var(--ui-ti-online); box-shadow: 0 0 0 calc(2 * var(--u)) var(--ui-ti-dot-edge); }
+.ui-ti-slot { transform-box: fill-box; transform-origin: center center; animation: ui-ti-slot var(--ui-ti-loop) linear infinite; }
+.ui-ti-plus { fill: none; stroke: var(--ui-ti-plus); stroke-width: 1.8; stroke-linecap: round; }
+.ui-ti-drag { position: absolute; left: calc(456 * var(--u)); top: calc(281 * var(--u)); animation: ui-ti-drag var(--ui-ti-loop) infinite; }
+.ui-ti-node--c { left: 0px; top: 0px; animation: ui-ti-lift var(--ui-ti-loop) infinite; }
+.ui-ti-node--c .ui-ti-dot { animation: ui-ti-online var(--ui-ti-loop) infinite; }
+.ui-ti-cursor { position: absolute; left: calc(11.28 * var(--u)); top: calc(13.45 * var(--u)); width: calc(40 * var(--u)); height: calc(48.13 * var(--u)); overflow: visible; transform-origin: calc(4.72 * var(--u)) calc(0.55 * var(--u)); filter: drop-shadow(0 calc(3 * var(--u)) calc(7 * var(--u)) rgba(0, 0, 0, 0.16)); animation: ui-ti-cursor var(--ui-ti-loop) infinite; }
+.ui-ti-cursor path { fill: var(--ui-ti-cursor); stroke: rgb(255, 255, 255); stroke-width: 1.7; stroke-linejoin: round; paint-order: stroke; }
+@keyframes ui-ti-drag { 
+  0%, 16% { transform: translate(0px, 0px); opacity: 1; animation-timing-function: var(--ui-ti-ease); }
   42%, 88% { transform: translate(calc(-166 * var(--u)), calc(-36 * var(--u))); opacity: 1; }
   94% { transform: translate(calc(-166 * var(--u)), calc(-36 * var(--u))); opacity: 0; }
-  95% { transform: translate(0, 0); opacity: 0; }
-  100% { transform: translate(0, 0); opacity: 1; }
+  95% { transform: translate(0px, 0px); opacity: 0; }
+  100% { transform: translate(0px, 0px); opacity: 1; }
 }
-@keyframes ui-ti-lift {
+@keyframes ui-ti-lift { 
   0%, 12% { transform: scale(1); box-shadow: inset 0 0 0 calc(1 * var(--u)) var(--ui-ti-bubble-ring), var(--ui-ti-shadow); animation-timing-function: var(--ui-ti-ease); }
   16%, 40% { transform: scale(1.07); box-shadow: inset 0 0 0 calc(1 * var(--u)) var(--ui-ti-bubble-ring), var(--ui-ti-lift); animation-timing-function: var(--ui-ti-ease); }
   46%, 100% { transform: scale(1); box-shadow: inset 0 0 0 calc(1 * var(--u)) var(--ui-ti-bubble-ring), var(--ui-ti-shadow); }
 }
-@keyframes ui-ti-online {
+@keyframes ui-ti-online { 
   0%, 48% { transform: scale(0); }
   52% { transform: scale(1.25); }
   56%, 100% { transform: scale(1); }
 }
-@keyframes ui-ti-cursor {
-  0%, 11% { transform: translate(0, 0) scale(1); opacity: 1; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
-  14%, 42% { transform: translate(0, 0) scale(0.86); opacity: 1; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
-  47% { transform: translate(0, 0) scale(1); opacity: 1; animation-timing-function: var(--ui-ti-ease); }
+@keyframes ui-ti-cursor { 
+  0%, 11% { transform: translate(0px, 0px) scale(1); opacity: 1; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  14%, 42% { transform: translate(0px, 0px) scale(0.86); opacity: 1; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  47% { transform: translate(0px, 0px) scale(1); opacity: 1; animation-timing-function: var(--ui-ti-ease); }
   62%, 88% { transform: translate(calc(70 * var(--u)), calc(44 * var(--u))) scale(1); opacity: 0; }
   95% { transform: translate(calc(20 * var(--u)), calc(14 * var(--u))) scale(1); opacity: 0; }
-  100% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(0px, 0px) scale(1); opacity: 1; }
 }
-@keyframes ui-ti-slot {
+@keyframes ui-ti-slot { 
   0%, 30% { opacity: 1; transform: scale(1); animation-timing-function: var(--ui-ti-ease); }
   42%, 90% { opacity: 0; transform: scale(1.12); }
   100% { opacity: 1; transform: scale(1); }
 }
-@keyframes ui-ti-dashed {
+@keyframes ui-ti-dashed { 
   0%, 46% { opacity: 1; }
   50%, 92% { opacity: 0; }
   100% { opacity: 1; }
 }
-@keyframes ui-ti-joined {
+@keyframes ui-ti-joined { 
   0%, 44% { stroke-dashoffset: 1; opacity: 1; }
   54%, 88% { stroke-dashoffset: 0; opacity: 1; }
   94%, 100% { stroke-dashoffset: 0; opacity: 0; }
 }
-}
-
+:where(.dark, [data-theme="dark"]) .ui-ti { --ui-ti-bubble: #232326; --ui-ti-bubble-ring: rgba(255, 255, 255, 0.08); --ui-ti-face: #2e2e33; --ui-ti-line-a: rgba(255, 255, 255, 0.14); --ui-ti-line-b: rgba(255, 255, 255, 0.14); --ui-ti-dash: rgba(255, 255, 255, 0.14); --ui-ti-plus: #5c5c61; --ui-ti-online: #3fd17a; --ui-ti-dot-ring: #24392c; --ui-ti-dot-edge: rgba(63, 209, 122, 0.12); --ui-ti-shadow: 0 calc(10 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, 0.4), 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.3); --ui-ti-lift: 0 calc(18 * var(--u)) calc(34 * var(--u)) rgba(0, 0, 0, 0.5), 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.3); }
+.card__preview .team-invite-demo .ui-ti { width: auto; height: 100%; }

@@ -1,0 +1,166 @@
+/* Affect UI demo styling, MIT. The shortcut sheet around Kbd. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.kbd-demo {
+  --kbd-demo-focus: #0060e2b3;
+  grid-template-columns: minmax(0, 400px);
+  place-content: center;
+  width: 100%;
+  display: grid;
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo {
+  --kbd-demo-focus: #4d8dffcc;
+}
+
+.kbd-demo__card {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  background: #fff;
+  border-radius: 10px;
+  min-width: 0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  display: grid;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.1) 0 1px 1px -1px, rgba(0, 0, 0, 0.05) 0 1px 2px;
+}
+
+.kbd-demo__head {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  display: flex;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 -0.5px inset;
+}
+
+.kbd-demo__title {
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: rgba(0, 0, 0, 0.61);
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  overflow: hidden;
+}
+
+.kbd-demo__os {
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 7px;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  display: flex;
+}
+.kbd-demo__os button {
+  font-style: inherit;
+  font-variant: inherit;
+  font-weight: inherit;
+  font-stretch: inherit;
+  font-family: inherit;
+  font-optical-sizing: inherit;
+  font-size-adjust: inherit;
+  font-kerning: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  font-language-override: inherit;
+  color: rgba(0, 0, 0, 0.61);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  margin: 0;
+  padding: 0 8px;
+  height: 24px;
+  font-size: 12px;
+  line-height: 16px;
+  transition: background-color 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.kbd-demo__os button[aria-pressed="true"] {
+  color: rgba(0, 0, 0, 0.88);
+  background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0 0 0.5px, rgba(0, 0, 0, 0.06) 0 1px 2px;
+}
+.kbd-demo__os button:focus-visible {
+  outline: 2px solid var(--kbd-demo-focus);
+  outline-offset: 2px;
+}
+
+.kbd-demo__list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.kbd-demo__row {
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+  padding: 0 16px;
+  display: flex;
+}
+.kbd-demo__action {
+  color: rgba(0, 0, 0, 0.88);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow: hidden;
+}
+.kbd-demo__row .ui-kbdc {
+  color: rgba(0, 0, 0, 0.61);
+}
+
+.kbd-demo__foot {
+  color: rgba(0, 0, 0, 0.45);
+  align-items: center;
+  gap: 5px;
+  height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 16px;
+  display: flex;
+  box-shadow: rgba(0, 0, 0, 0.06) 0 0.5px inset;
+}
+
+:where(.dark, [data-theme="dark"]) .kbd-demo__card {
+  background: #141416;
+  box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px, rgba(0, 0, 0, 0.4) 0 1px 2px;
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__head {
+  box-shadow: rgba(255, 255, 255, 0.08) 0 -0.5px inset;
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__foot {
+  color: rgba(255, 255, 255, 0.45);
+  box-shadow: rgba(255, 255, 255, 0.08) 0 0.5px inset;
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__title {
+  color: rgba(255, 255, 255, 0.62);
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__action {
+  color: rgba(255, 255, 255, 0.9);
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__row .ui-kbdc {
+  color: rgba(255, 255, 255, 0.62);
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__os {
+  background: rgba(255, 255, 255, 0.06);
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__os button {
+  color: rgba(255, 255, 255, 0.62);
+}
+:where(.dark, [data-theme="dark"]) .kbd-demo__os button[aria-pressed="true"] {
+  color: rgba(255, 255, 255, 0.9);
+  background: #2a2a2e;
+  box-shadow: rgba(255, 255, 255, 0.1) 0 0 0 0.5px;
+}
+
+@media (pointer: coarse) {
+  .kbd-demo__os button { height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kbd-demo__os button { transition: none; }
+}

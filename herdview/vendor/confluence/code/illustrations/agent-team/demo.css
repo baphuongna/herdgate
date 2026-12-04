@@ -1,0 +1,7 @@
+/* Affect UI demo styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+
+/* Like the other previews, the stage stays full-width; the illustration keeps
+   the upstream 560px size and is centred by the catalog wrapper. */
+.agent-team-demo {
+  width: min(100%, 560px);
+}
