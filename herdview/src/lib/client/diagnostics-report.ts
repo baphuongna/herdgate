@@ -26,6 +26,20 @@ export interface ReportInput {
   events: ReportEvent[];
   userAgent: string;
   viewport: { width: number; height: number };
+  /**
+   * Đợt 5: every host of the fleet, the one on screen included — "offline" above is one host's word
+   * while two others may be online. A host is named by its kind and its place in the list, never by
+   * its name or address: those are the user's to paste, not the report's to carry.
+   */
+  fleet?: ReportHost[];
+}
+
+export interface ReportHost {
+  kind: "local" | "cloud";
+  online: boolean;
+  scope: Hello["scope"] | null;
+  backends: Backend[];
+  panes: number;
 }
 
 /** "20 sự kiện gần nhất": the report's whole event budget (§8.10 D). */
@@ -44,6 +58,17 @@ const REPORT_EVENT_TYPES = new Set([
   "pane.agent_detected", "pane.agent_status_changed", "pane.scroll_changed", "layout.updated",
   "worktree.created", "worktree.opened", "worktree.removed",
 ]);
+
+function hostLine(host: ReportHost, index: number): string {
+  const backends = BACKENDS.filter((name) => host.backends.includes(name));
+  const facts = [
+    host.online ? "online" : "offline",
+    host.scope === "act" || host.scope === "read" ? `scope: ${host.scope}` : null,
+    backends.length > 0 ? `(${backends.join(", ")})` : null,
+    `${host.panes} panes`,
+  ].filter((part): part is string => part !== null);
+  return `- ${host.kind} #${index}: ${facts.join(", ")}`;
+}
 
 /** "12:34:56" — the same cut the diagnostics feed itself shows. */
 function clock(at: number): string {
@@ -67,10 +92,12 @@ export function buildReport(input: ReportInput): string {
     `- panes: ${input.panes}`,
     `- userAgent: ${input.userAgent}`,
     `- viewport: ${input.viewport.width}x${input.viewport.height}`,
-    "",
-    `## Events (last ${REPORT_EVENT_LIMIT})`,
-    "",
   ];
+  if (input.fleet !== undefined) {
+    lines.push("", `## Fleet (${input.fleet.length})`, "");
+    lines.push(...input.fleet.map((host, index) => hostLine(host, index + 1)));
+  }
+  lines.push("", `## Events (last ${REPORT_EVENT_LIMIT})`, "");
   const recent = input.events.slice(-REPORT_EVENT_LIMIT);
   if (recent.length === 0) lines.push("(none)");
   for (const event of recent) {

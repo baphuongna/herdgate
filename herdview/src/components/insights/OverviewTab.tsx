@@ -60,7 +60,7 @@ function MonitorSection({ data, actions }: { data: InsightsData; actions: Insigh
   );
 }
 
-export function OverviewTab({ data, actions }: { data: InsightsData; actions: InsightsActions }) {
+export function OverviewTab({ data, actions, hostName }: { data: InsightsData; actions: InsightsActions; hostName?: string }) {
   const { state, clock, now, openedAt, baseline, counts, fleet } = data;
   const [tipsHidden, setTipsHidden] = usePrefState<boolean>("insights.tipsHidden", false);
   const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(new Set());
@@ -88,7 +88,8 @@ export function OverviewTab({ data, actions }: { data: InsightsData; actions: In
   return (
     <div className="hv-ins-grid">
       <header className="hv-ins-hero">
-        <RevealHeading text="Your panes at a glance" />
+        {/* Đợt 5: with several hosts connected the counts are this host's — the heading says whose. */}
+        <RevealHeading text={hostName ? `Your panes at a glance on ${hostName}` : "Your panes at a glance"} />
         <div className="hv-ins-counters" aria-label="Counts">
           <Counter value={counts.panes} label="Panes" />
           <Counter value={counts.working} label="Working" />

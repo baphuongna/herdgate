@@ -318,33 +318,43 @@ export function App() {
   const primaryTitle = primary ? displayTitle(primary, metaByKey[primary.key]) : t("nav.choosePane");
   const primaryContext = primary && (metaByKey[primary.key]?.workspaceLabel ?? backendName);
   const { machines, inventory } = state;
-  // Đợt 5: the Agents view draws one host — the one on screen until the user picks another in its
-  // toolbar; "Needs you" counts the whole fleet.
-  const [agentsPick, setAgentsPick] = useState<HostId | null>(null);
-  const agentsHost = useMemo(() => fleet.hosts.find((item) => item.id === agentsPick) ?? fleet.active, [fleet, agentsPick]);
+  // Đợt 5: the Agents view draws the whole fleet on one board until the user picks a host in its
+  // toolbar; a card of the fleet's board opens on its own host. "Needs you" counts the whole fleet.
+  const [agentsPick, setAgentsPick] = useState<HostId | "all">("all");
+  // A picked host that left the fleet (forgotten, its record gone) is not a choice any more.
+  const agentsValue = agentsPick === "all" || fleet.hosts.some((item) => item.id === agentsPick) ? agentsPick : fleet.active.id;
+  const agentsHost = useMemo(() => fleet.hosts.find((item) => item.id === agentsValue) ?? fleet.active, [fleet, agentsValue]);
   const agentsState = useHostState(agentsHost);
   const roster = useMemo(() => buildRoster(agentsState), [agentsState]);
-  const agentsHosts = useMemo(() => fleetStates.length > 1 ? {
-    value: agentsHost.id,
-    onChange: setAgentsPick,
-    options: fleetStates.map(({ host, state }) => ({
-      value: host.id,
-      label: hostLabelOf(host, t("explorer4.localHost")),
-      icon: <span className="hv-host-menu__dot" data-tone={state.status === "online" ? "online" : state.status === "idle" ? "offline" : "connecting"} aria-hidden="true" />,
-      count: buildRoster(state).waitingKeys.size || undefined,
-    })),
-  } : undefined, [fleetStates, agentsHost, t]);
   const needsYou = useMemo(() => fleetStates.reduce((sum, item) => sum + buildRoster(item.state).waitingKeys.size, 0), [fleetStates]);
+  const agentsHosts = useMemo(() => fleetStates.length > 1 ? {
+    value: agentsValue,
+    onChange: setAgentsPick,
+    hostId: agentsHost.id,
+    options: [
+      { value: "all", label: t("agents4.host.all"), count: needsYou || undefined },
+      ...fleetStates.map(({ host, state }) => ({
+        value: host.id,
+        label: hostLabelOf(host, t("explorer4.localHost")),
+        icon: <span className="hv-host-menu__dot" data-tone={state.status === "online" ? "online" : state.status === "idle" ? "offline" : "connecting"} aria-hidden="true" />,
+        count: buildRoster(state).waitingKeys.size || undefined,
+      })),
+    ],
+  } : undefined, [fleetStates, agentsValue, agentsHost.id, needsYou, t]);
 
   // S3c: the away summary — edges collected while the tab was hidden (use-away-summary.ts owns
   // the wiring; the lines come from away-summary.ts). Shown only when returning after > 5 min.
-  const away = useAwaySummary({
-    snapshotAt: state.snapshotAt,
-    inventory: state.inventory,
-    terminals,
-    metaByKey,
-    notices: state.notices,
-  });
+  // Đợt 5: one watch per host; a line names its host while several are connected.
+  const awaySources = useMemo(() => fleetStates.map(({ host, state: own }) => ({
+    id: host.id,
+    label: fleetStates.length > 1 ? hostLabelOf(host, t("explorer4.localHost")) : undefined,
+    snapshotAt: own.snapshotAt,
+    inventory: own.inventory,
+    terminals: own.terminals,
+    metaByKey: own.metaByKey,
+    notices: own.notices,
+  })), [fleetStates, t]);
+  const away = useAwaySummary(awaySources);
 
   // An authenticated share adds session controls, not a different app. The expiry belongs to
   // the current web origin, not to whichever terminal host the user connects to in the app.
@@ -464,6 +474,19 @@ export function App() {
     target.show(key);
     landOnPane();
   };
+  // Đợt 5: the Agents view's fleet board — every host's rows; a card's action opens the pane on its own
+  // host, with the same "unconfirmed" word the one-host board gives when the snapshot moved under it.
+  const agentsFleet = fleetStates.length > 1 && agentsValue === "all" ? {
+    hosts: fleetStates,
+    onOpenAt: (hostId: string, key: string) => {
+      const target = hosts.get(hostId);
+      if (!target) return;
+      const live = target.state;
+      if (live.status === "online" && buildRoster(live).openableKeys.has(key)) openPaneAt(hostId, key);
+      else target.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
+        text: live.status !== "online" ? t("agents4.open.connectionChanged") : t("agents4.open.noLongerWaiting") });
+    },
+  } : undefined;
   // App-wide OS notifications and chime (Settings → Notifications); the Agents view chimes itself.
   useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane, onOpenPaneAt: openPaneAt });
 
@@ -595,13 +618,13 @@ export function App() {
                 {primary && <ChatDock terminal={primary} meta={metaByKey[primary.key]} drafts={drafts} />}
               </ResizablePanel>
             </ResizablePanelGroup>
-          ) : view === "agents" ? <HostProvider host={agentsHost}><AgentsView roster={roster} hosts={agentsHosts} onSwitchView={switchView} onOpenTerminal={(key) => {
+          ) : view === "agents" ? <HostProvider host={agentsHost}><AgentsView roster={roster} hosts={agentsHosts} fleet={agentsFleet} onSwitchView={switchView} onOpenTerminal={(key) => {
             const live = agentsHost.state;
             if (live.hello === agentsState.hello && live.status === "online" && buildRoster(live).openableKeys.has(key)) openPaneAt(agentsHost.id, key);
             else agentsHost.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
               text: live.hello !== agentsState.hello || live.status !== "online" ? t("agents4.open.connectionChanged")
                 : t("agents4.open.noLongerWaiting") });
-          }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
+          }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} hostName={fleetStates.length > 1 ? activeName : undefined} /> : <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (

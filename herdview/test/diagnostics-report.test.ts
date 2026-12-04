@@ -2,7 +2,7 @@
 // not backend-supplied text or identifiers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildReport, REPORT_EVENT_LIMIT, type ReportEvent, type ReportInput } from "../src/lib/client/diagnostics-report.ts";
+import { buildReport, REPORT_EVENT_LIMIT, type ReportEvent, type ReportHost, type ReportInput } from "../src/lib/client/diagnostics-report.ts";
 
 const AT = Date.UTC(2026, 11, 1, 12, 0, 0);
 const events = (count: number): ReportEvent[] =>
@@ -68,4 +68,26 @@ test("event exports omit free text, target IDs and unknown type values", () => {
   assert.doesNotMatch(report, /private-machine-42|Authorization|pair-demo-not-real/);
   assert.match(report, /^- 12:00:00 tui subscribe_failed$/m);
   assert.match(report, /^- 12:00:01 hc other$/m);
+});
+
+test("Đợt 5: the fleet section lists every host by kind and place — one host's \"offline\" above is not the fleet's", () => {
+  const fleet: ReportHost[] = [
+    { kind: "local", online: true, scope: "act", backends: ["tui", "hc"], panes: 4 },
+    { kind: "cloud", online: true, scope: "read", backends: ["tui"], panes: 2 },
+    { kind: "cloud", online: false, scope: null, backends: [], panes: 0 },
+  ];
+  const report = buildReport(input({ online: false, scope: null, backends: [], fleet }));
+  assert.match(report, /^- backend: offline$/m);
+  assert.match(report, /^## Fleet \(3\)$/m);
+  // Backends in the protocol's order, as the line above lists them.
+  assert.match(report, /^- local #1: online, scope: act, \(hc, tui\), 4 panes$/m);
+  assert.match(report, /^- cloud #2: online, scope: read, \(tui\), 2 panes$/m);
+  assert.match(report, /^- cloud #3: offline, 0 panes$/m);
+  // The section sits between the facts and the events, and the events still end the report.
+  assert.ok(report.indexOf("## Fleet") < report.indexOf("## Events"));
+  assert.equal((report.match(/^- 12:00:0\d tui pane\.focused$/gm) ?? []).length, 3);
+});
+
+test("a report without a fleet (one host, or an older caller) has no fleet section", () => {
+  assert.equal(buildReport(input()).includes("## Fleet"), false);
 });

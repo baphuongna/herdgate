@@ -240,7 +240,10 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
           // only when the flow fails, so "Try again" never loses what was typed (S2d).
           if (ownerInput.current) ownerInput.current.value = "";
           setCodeTouched(false);
-          setRoomId((state.rooms.find((r) => r.online) ?? state.rooms[0])?.roomId ?? "");
+          // §14.O: never pick a room for the user. The list is alphabetical, and the first entry was
+          // the Gate's own machine more than once ("disconnected" after pairing the wrong host); with
+          // exactly one host there is nothing to confuse, with several the choice is theirs.
+          setRoomId(state.rooms.length === 1 ? (state.rooms[0]?.roomId ?? "") : "");
         }
       }
     });
@@ -368,11 +371,13 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
           {rooms.length > 0 && <>
             <label className="flex flex-col gap-1 text-xs">
               Host room
-              <select className="rounded border bg-(--aui-panel) p-1.5" disabled={waiting} value={roomId}
+              <select className="rounded border bg-(--aui-panel) p-1.5" disabled={waiting} value={roomId} data-testid="s6-pair-room"
                 onChange={(e) => { setRoomId(e.target.value); setScope("read"); }}>
+                {rooms.length > 1 && <option value="">{t("machines.pair.chooseHost")}</option>}
                 {rooms.map((r) => <option key={r.roomId} value={r.roomId}>{r.name} — {r.online ? "online" : "offline"}{r.scope ? ` (${r.scope})` : ""}</option>)}
               </select>
             </label>
+            {rooms.length > 1 && !roomId && <p className="m-0 text-xs text-(--aui-muted)">{t("machines.pair.chooseHostHint", { n: rooms.length })}</p>}
             <TextField label="Device name" value={name} maxLength={64} disabled={waiting} onChange={(e) => setName(e.target.value)} />
             <label className="flex flex-col gap-1 text-xs">
               Pairing access

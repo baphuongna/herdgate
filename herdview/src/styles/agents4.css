@@ -34,9 +34,18 @@
 
 .hv-a4-view { margin-inline-start: auto; }
 
+/* Đợt 5: the fleet's switch. The box may shrink (a flex item keeps its content's width otherwise), so
+   the vendor's control is bounded by the row and scrolls sideways with soft edges, the picked host in
+   view. The vendor's control wears a 4px ring of negative margin (its --ui-segc-ring): the box's
+   padding gives that ring a home, so nothing bleeds past the row. */
+.hv-a4-hosts { min-width: 0; max-width: 100%; padding-inline: 4px; }
+
 @media (width < 768px) {
+  .hv-a4-hosts { flex-basis: 100%; order: 0; }
   .hv-a4-search { flex-basis: 100%; max-width: none; order: 3; }
   .hv-a4-view { display: none; }
+  /* The view switch that carried the options to the row's end is gone: the options go there themselves. */
+  .hv-a4-options { margin-inline-start: auto; }
 }
 
 /* ---------- body: board + side panel ---------- */

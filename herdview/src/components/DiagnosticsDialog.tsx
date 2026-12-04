@@ -14,8 +14,8 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/components/kit";
 import "@/styles/kit.css";
-import { useHost, useSession } from "@/lib/client/hosts";
-import { buildReport, type ReportInput } from "@/lib/client/diagnostics-report.ts";
+import { useHost, useHosts, useSession, type HostSession } from "@/lib/client/hosts";
+import { buildReport, type ReportHost, type ReportInput } from "@/lib/client/diagnostics-report.ts";
 import { readShareExpiry } from "@/lib/client/session-expiry.ts";
 import { useT } from "@/lib/i18n";
 
@@ -41,9 +41,23 @@ async function shellVersionOf(): Promise<string | null> {
   return shellVersion;
 }
 
+/** What the report may say about one host: its kind and its connection's facts, never its name or address. */
+function hostFacts(host: HostSession): ReportHost {
+  const live = host.state;
+  return {
+    kind: host.kind,
+    online: live.status === "online",
+    scope: live.hello?.scope ?? null,
+    backends: (live.hello?.backends ?? []).filter((backend) => backend.online).map((backend) => backend.backend),
+    panes: live.terminals.length,
+  };
+}
+
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const session = useHost();
   const { events, log, hello, status, terminals } = useSession();
+  // Đợt 5: the report speaks for the whole fleet — the facts above are the host on screen's.
+  const fleet = useHosts();
   const { t } = useT();
   const [tab, setTab] = useState<FeedTab>("events");
   const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
@@ -83,6 +97,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
       events: live.events,
       userAgent: navigator.userAgent,
       viewport: { width: window.innerWidth, height: window.innerHeight },
+      fleet: fleet.hosts.map((host) => hostFacts(host)),
     };
   };
 

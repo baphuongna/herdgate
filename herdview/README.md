@@ -46,9 +46,12 @@ composer sends one chip = one input event; quick replies and notification words 
 own session. The header's host card lists them (status dot, "Needs you" count); picking one moves the
 Workbench to it — its tree, its tab, its pane — with no reconnect and nothing closed. The Explorer shows
 every host's tree with the host on screen marked; a pane of another host opens beside the primary one
-from the split chooser; the Agents board has a host switch; the Machines view has one row and one
-connection line per host. A host is called by its own name (the Gate room's), remembered when pairing.
-Without a local bridge (a phone) the first host to come online takes the screen; each host keeps its own
+from the split chooser; the Agents board is the fleet's — every host's agent rows on one board, each
+card naming its host, with a host switch for one host's board (a card of the fleet's board opens that
+host's own board on the card); the Machines view has one row and one connection line per host. A host
+is called by its own name (the Gate room's), remembered when pairing. A host that has kept trying for
+45 seconds without answering reads offline while it keeps trying, and comes back by itself. Without a
+local bridge (a phone) the first host to come online takes the screen; each host keeps its own
 device-local marks and drafts.
 
 **Explorer.** The session's workspaces, tabs and panes as a tree, with the branch's worktrees; open a

@@ -23,7 +23,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   total: number;
   /** The options menu (alerts, chime) — owned by the view. */
   options: ReactNode;
-  /** Đợt 5: the connected hosts, when several — the board is one host's; this switch picks it. */
+  /** Đợt 5: the connected hosts, when several — the whole fleet, or one host's board; this switch picks it. */
   hosts?: AgentsHosts;
 }) {
   const { t } = useT();
@@ -34,9 +34,15 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   ];
   // Bộ lọc và ô tìm áp cho các pane agent; cây subagent không dùng chúng.
   const filters = view !== "subagents";
+  // Đợt 5: the subagents tree is one host's — "all hosts" is no answer there, so the switch offers the
+  // hosts alone and reads the one the view is bound to; the board's choice is kept for when it returns.
+  const switch_ = hosts && (view === "subagents"
+    ? { ...hosts, options: hosts.options.filter((option) => option.value !== "all"), value: hosts.hostId }
+    : hosts);
   return (
     <div className="hv-a4-toolbar" role="toolbar" aria-label={t("agents4.filter")}>
-      {hosts && <Segmented label={t("agents4.host")} options={hosts.options} value={hosts.value} onChange={hosts.onChange} kind="tabs" testId="agents4-host" />}
+      {/* Its own box: on a phone it takes the whole first row, and the vendor's control scrolls sideways inside it. */}
+      {switch_ && <div className="hv-a4-hosts"><Segmented label={t("agents4.host")} options={switch_.options} value={switch_.value} onChange={switch_.onChange} kind="tabs" testId="agents4-host" /></div>}
       {filters && <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />}
       {filters && <div className="hv-a4-search">
         <TextField
@@ -55,7 +61,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
       <span className="hv-a4-view">
         <Segmented label={t("agents4.view")} options={views} value={view} onChange={onView} testId="agents4-view" />
       </span>
-      {filters && options}
+      {filters && <span className="hv-a4-options">{options}</span>}
     </div>
   );
 }

@@ -36,9 +36,14 @@ type Props = {
   openPane: (key: string) => void;
   onSwitchView: (view: AppView) => void;
   onOpenDiagnostics: () => void;
+  /**
+   * Đợt 5: the name of the host on screen, while several are connected — this view reads that one
+   * session, and "Panes 12" would otherwise read as the fleet's.
+   */
+  hostName?: string;
 };
 
-export function InsightsView({ openPane, onSwitchView, onOpenDiagnostics }: Props) {
+export function InsightsView({ openPane, onSwitchView, onOpenDiagnostics, hostName }: Props) {
   const data = useInsights();
   const [stored, setTab] = usePrefState<string>("insights.tab", "overview");
   // A pref from another build (or hand-edited) that names no tab here falls back to Overview.
@@ -51,7 +56,7 @@ export function InsightsView({ openPane, onSwitchView, onOpenDiagnostics }: Prop
         <Segmented<InsightsTab> label="Insights tab" options={TABS} value={tab} onChange={setTab} kind="tabs" />
       </header>
       <div className="hv-ins__body">
-        {tab === "overview" && <OverviewTab data={data} actions={actions} />}
+        {tab === "overview" && <OverviewTab data={data} actions={actions} hostName={hostName} />}
         {tab === "activity" && <ActivityTab data={data} actions={actions} />}
         {tab === "notes" && <NotesTab data={data} />}
         {tab === "lab" && (

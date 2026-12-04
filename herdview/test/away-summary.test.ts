@@ -71,3 +71,26 @@ test("alerts and notices map to away events with the pane's title", () => {
     { kind: "notice", pane: "Machines unreachable", at: 8 * minute },
   ]);
 });
+
+test("Đợt 5: with several hosts a line names the host the pane lives on; with one, it names none", () => {
+  const events = [
+    { kind: "waiting", pane: "pi-worker", at: 5 * minute, host: "Second TUI" },
+    { kind: "waiting", pane: "pi-worker", at: 7 * minute, host: "This machine" },
+    { kind: "done", pane: "build", at: 8 * minute, host: "Second TUI" },
+    { kind: "notice", pane: "Reconnected", at: 9 * minute, host: "Second TUI" },
+  ] as AwayEvent[];
+  const view = summarizeAway(events, AWAY_MIN_MS + minute, t, now);
+  assert.ok(view !== null);
+  assert.deepEqual(view.lines, [
+    "pi-worker (Second TUI) has waited 5 min",
+    "pi-worker (This machine) has waited 3 min",
+    "build (Second TUI) finished",
+  ]);
+  assert.equal(view.more, 1, "the notice is the one left out");
+  const build = { id: "a1", kind: "done", terminalKey: "tui:build", title: "build", at: 8 * minute } as const;
+  assert.deepEqual(awayEventsFromAlerts([build], "Second TUI"), [{ kind: "done", pane: "build", at: 8 * minute, host: "Second TUI" }]);
+  assert.deepEqual(awayEventsFromAlerts([build]), [{ kind: "done", pane: "build", at: 8 * minute }]);
+  assert.deepEqual(awayNoticeEvents([{ title: "Reconnected", at: 9 * minute }], "Second TUI"), [
+    { kind: "notice", pane: "Reconnected", at: 9 * minute, host: "Second TUI" },
+  ]);
+});

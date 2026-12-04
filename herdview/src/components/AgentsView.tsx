@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Server, SlidersHorizontal } from "lucide-react";
 import { displayTitle, type Terminal, type TerminalMeta } from "@/lib/model";
-import { useHost, useHostPref, useSession } from "@/lib/client/hosts";
+import { hostLabelOf, useHost, useHostPref, useSession, type HostSession } from "@/lib/client/hosts";
 import { type SessionState } from "@/lib/client/session";
-import type { buildRoster } from "@/lib/client/roster";
+import { buildRoster } from "@/lib/client/roster";
 import { advanceClock, emptyClock, formatSince, type Clock } from "@/lib/client/agent-clock";
 import {
   advanceAlerts, ALERT_KINDS, ALERT_WORD_KEY, chime, dismissAlert, emptyAlerts, parseAlertKinds,
@@ -90,6 +90,20 @@ function dismissalKey(terminal: Terminal): string {
  * and the agent it runs (agent-roster). The title is "agent · project" ("pi · Ecom"); a terminal
  * with no agent program keeps its readable pane name, and `isAgentRow` decides whether it stays.
  */
+/**
+ * Đợt 5: a row of the fleet's board (several hosts on one board). It is named by its host — "Second ›
+ * pi-worker", the machine filter offers "Second › build" — and its key is unique across hosts: the
+ * same pane key on another host is another pane. `n` is the host's place in the fleet list.
+ */
+function fleetRow(row: AgentRowInput, host: { id: string; name: string }, n: number): AgentRowInput {
+  return {
+    ...row,
+    key: `${n}:${row.key}`,
+    machineId: `${host.id}::${row.machineId}`,
+    machineLabel: [host.name, row.machineLabel].filter((part) => part !== "").join(" › "),
+  };
+}
+
 function rowInput(terminal: Terminal, meta: TerminalMeta | undefined, groupOf: ReadonlyMap<string, Roster["groups"][number]>, clock: Clock, rechecking: boolean, t: Translate): AgentRowInput {
   const group = groupOf.get(terminal.key);
   const row = clock.rows[terminal.key];
@@ -187,17 +201,30 @@ function useReply(canAct: boolean, waitingKeys: ReadonlySet<string>) {
   return { send, stateOf };
 }
 
-/** Đợt 5: the fleet's hosts as the toolbar's switch draws them — this view draws one host at a time. */
+/** Đợt 5: the fleet's hosts as the toolbar's switch draws them ("all" first: the whole fleet on one board). */
 export interface AgentsHosts {
   options: SegmentOption<string>[];
+  /** "all", or a host's id. */
   value: string;
   onChange: (hostId: string) => void;
+  /** The host this view is bound to: what the subagents tree draws, where "all" is no answer. */
+  hostId: string;
 }
 
-export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onSwitchView }: {
+/** Đợt 5: every connected host's agent rows on one board — what the switch shows on "all". */
+export interface AgentsFleet {
+  /** A connected host, its state and the session that keeps its "handled" marks. */
+  hosts: readonly { host: HostSession; state: SessionState }[];
+  /** Opens the pane where it lives: the Workbench follows that host. */
+  onOpenAt: (hostId: string, key: string) => void;
+}
+
+export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkbench, onSwitchView }: {
   roster: Roster;
   /** Present when several hosts are connected: the board follows the host picked here. */
   hosts?: AgentsHosts;
+  /** Present while that switch is on "all": the board is the fleet's, and a card opens on its own host. */
+  fleet?: AgentsFleet;
   onOpenTerminal: (key: string) => void;
   /** The empty board's one action: the Workbench is where a pane is chosen. */
   onOpenWorkbench: () => void;
@@ -236,6 +263,7 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
   const view: AgentBoardView = storedView === "list" ? "list" : "board";
   // Đợt 5: "subagents" thay bảng bằng cây Herdgate Agents; bảng giữ lựa chọn board/list của nó.
   const mode: AgentsMode = storedView === "subagents" ? "subagents" : view;
+  const overview = fleet !== undefined && mode !== "subagents";
 
   // The durations count up between snapshots; an unmounted view stops the timer.
   useEffect(() => {
@@ -257,9 +285,48 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
 
   const groupOf = useMemo(() => new Map(groups.flatMap((group) => group.terminals.map((terminal) => [terminal.key, group] as const))), [groups]);
   // Only agents reach the board: shells, Spaces and idle terminals are the Workbench's, not this view's.
-  const allRows = useMemo(() => shownTerminals
+  const hostRows = useMemo(() => shownTerminals
     .map((terminal) => rowInput(terminal, metaByKey[terminal.key], groupOf, clock, recheckingKeys.has(terminal.key), t))
     .filter(isAgentRow), [shownTerminals, metaByKey, groupOf, clock, recheckingKeys, t]);
+
+  // Đợt 5: the fleet's board. Each host's rows are built as its own board builds them — its roster, its
+  // "handled" marks, a clock kept per host (one step per new state object, so no state is counted twice;
+  // a gap the page did not watch accrues nothing, as on the host's own board).
+  const fleetClocks = useRef(new Map<string, { state: SessionState; clock: Clock }>()).current;
+  const fleetRows = useMemo(() => {
+    if (fleet === undefined) return [];
+    return fleet.hosts.flatMap((host, n) => {
+      const own = host.state;
+      if (own.snapshotAt === null) return [];
+      let kept = fleetClocks.get(host.host.id);
+      if (kept?.state !== own) {
+        kept = {
+          state: own,
+          clock: advanceClock(kept?.clock ?? emptyClock(), {
+            at: own.snapshotAt,
+            inventory: own.inventory,
+            terminals: own.terminals.map((t) => ({ key: t.key, backend: t.backend, status: t.status })),
+          }, Date.now()),
+        };
+        fleetClocks.set(host.host.id, kept);
+      }
+      const ownRoster = buildRoster(own);
+      const handled = new Set(host.host.prefs.getPref<string[]>(PREF.dismissed, []));
+      const groupsOf = new Map(ownRoster.groups.flatMap((group) => group.terminals.map((terminal) => [terminal.key, group] as const)));
+      const name = hostLabelOf(host.host, t("explorer4.localHost"));
+      return own.terminals
+        .filter((terminal) => (ownRoster.openableKeys.has(terminal.key) || ownRoster.recheckingKeys.has(terminal.key)) &&
+          !(ownRoster.waitingKeys.has(terminal.key) && handled.has(dismissalKey(terminal))))
+        .map((terminal) => ({
+          hostId: host.host.id,
+          key: terminal.key,
+          row: fleetRow(rowInput(terminal, own.metaByKey[terminal.key], groupsOf, kept.clock, ownRoster.recheckingKeys.has(terminal.key), t), { id: host.host.id, name }, n),
+        }))
+        .filter(({ row }) => isAgentRow(row));
+    });
+  }, [fleet, fleetClocks, t]);
+  const fleetOrigin = useMemo(() => new Map(fleetRows.map((entry) => [entry.row.key, entry])), [fleetRows]);
+  const allRows = overview ? fleetRows.map((entry) => entry.row) : hostRows;
   const rows = sortRows(applyFilter(allRows, filter, query));
   const now = Date.now();
   const historyFor = (key: string): { label: string; time: string }[] =>
@@ -267,7 +334,8 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
       label: t(HISTORY_KEY[event.kind as AlertKind] ?? "agents4.history.ended"),
       time: t("agents4.history.ago", { time: formatSince(now - event.at) }),
     }));
-  const items = rows.map((row) => toBoardItem(row, { waitingFallback: t("agents4.detail.waitingFallback"), history: historyFor(row.key) }));
+  // The changes this page saw are the host's own log: the fleet's board has none for another host's rows.
+  const items = rows.map((row) => toBoardItem(row, { waitingFallback: t("agents4.detail.waitingFallback"), history: overview ? undefined : historyFor(row.key) }));
   const filterMenuGroups = filterGroups(allRows, {
     groups: { state: t("agents4.filter.state"), machine: t("agents4.filter.machine"), space: t("agents4.filter.space") },
     lanes: { needs: t("agents.tab.needsYou"), running: t("agents.tab.running"), done: t("agents.tab.done") },
@@ -285,6 +353,18 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
     }, 120);
   };
   const openIfAllowed = (key: string): void => { if (openableKeys.has(key)) onOpenTerminal(key); };
+  /** The fleet's board: its action opens the pane where it lives (the Workbench follows that host). */
+  const openFleet = (id: string): void => {
+    const origin = fleetOrigin.get(id);
+    if (origin !== undefined) fleet?.onOpenAt(origin.hostId, origin.key);
+  };
+  /** …and a card's fold opens that host's own board on the card, its detail beside it. */
+  const selectFleet = (id: string): void => {
+    const origin = fleetOrigin.get(id);
+    if (origin === undefined) return;
+    setPicked({ host: origin.hostId, key: origin.key });
+    hosts?.onChange(origin.hostId);
+  };
 
   const selectedTerminal = selected === null ? undefined : shownTerminals.find((terminal) => terminal.key === selected);
   const selectedRow = selectedTerminal === undefined ? undefined : allRows.find((row) => row.key === selectedTerminal.key);
@@ -310,9 +390,14 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
   };
 
   const summary = summaryKey(state, roster, visibleAlerts.length > 0);
-  const machineOnline = groups.filter((group) => group.reachability === "Online").length;
+  // The fleet's board counts every host's machines; a host that is not connected still lists none.
+  const machineOnline = overview && fleet
+    ? fleet.hosts.reduce((sum, host) => sum + buildRoster(host.state).groups.filter((group) => group.reachability === "Online").length, 0)
+    : groups.filter((group) => group.reachability === "Online").length;
   const openMachines = (): void => onSwitchView("machines");
-  const offline = status === "offline" || status === "reconnecting";
+  const offline = !overview && (status === "offline" || status === "reconnecting");
+  // On the fleet's board the page waits for any host: one confirmed host draws rows, the rest follow.
+  const unconfirmed = overview && fleet ? fleet.hosts.every((host) => host.state.snapshotAt === null) : !confirmed;
 
   const optionsMenu = (
     <Menu
@@ -348,7 +433,7 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
       text={t("agents4.empty.offlineText")}
       action={<button type="button" className="hv-a4-btn" onClick={() => void session.refresh()}>{t("machines.checkAgain")}</button>}
       testId="s4-error" />
-  ) : !confirmed ? (
+  ) : unconfirmed ? (
     <Loading rows={5} testId="s4-loading" />
   ) : allRows.length === 0 ? (
     <Empty art="quiet" message={t("agents4.empty.quiet")} text={t("agents4.empty.quietText")}
@@ -363,8 +448,8 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
       title={filtering ? t("agents4.shown", { shown: items.length, total: allRows.length }) : t("agents4.title")}
       items={items}
       view={view}
-      onOpen={openIfAllowed}
-      onSelect={(id) => setSelected(id)}
+      onOpen={overview ? openFleet : openIfAllowed}
+      onSelect={overview ? selectFleet : (id) => setSelected(id)}
       highlight={detail !== null ? selected ?? undefined : undefined}
       testId="agents4-board"
     />
@@ -380,8 +465,9 @@ export function AgentsView({ roster, hosts, onOpenTerminal, onOpenWorkbench, onS
           <SubagentsView onOpenTerminal={onOpenTerminal} />
         ) : (
           <>
-            {visibleAlerts.length > 0 && <AlertChips alerts={visibleAlerts} onDismiss={dismiss} />}
-            {summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
+            {/* The chips and the note are one host's (the one this view is bound to): the fleet's board has none. */}
+            {!overview && visibleAlerts.length > 0 && <AlertChips alerts={visibleAlerts} onDismiss={dismiss} />}
+            {!overview && summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
 
             <div className="hv-a4-body" data-has-detail={detail !== null || undefined}>
               <div className="hv-a4-main" role="region" aria-label={t("agents4.title")} data-testid="s4-panel">{body}</div>

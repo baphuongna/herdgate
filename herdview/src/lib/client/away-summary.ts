@@ -28,6 +28,11 @@ export interface AwayEvent {
   pane: string;
   /** When it happened, on this device's clock. */
   at: number;
+  /**
+   * Đợt 5: the host the pane lives on, its own name — only while several hosts are connected (one
+   * host's card names no host). "pi-worker" on two machines is two panes.
+   */
+  host?: string;
 }
 
 export interface AwaySummaryView {
@@ -45,13 +50,18 @@ const LINE_KEYS: Record<Exclude<AwayKind, "notice">, MessageKey> = {
 };
 
 /** One `alerts.ts` alert as an away event; the pane's title is the line's subject. */
-export function awayEventsFromAlerts(alerts: readonly Alert[]): AwayEvent[] {
-  return alerts.map((alert) => ({ kind: ALERT_KINDS[alert.kind], pane: alert.title, at: alert.at }));
+export function awayEventsFromAlerts(alerts: readonly Alert[], host?: string): AwayEvent[] {
+  return alerts.map((alert) => ({ kind: ALERT_KINDS[alert.kind], pane: alert.title, at: alert.at, ...(host ? { host } : {}) }));
 }
 
 /** The session's connection notices (the ones with no pane) as away events. */
-export function awayNoticeEvents(notices: ReadonlyArray<{ title: string; at: number }>): AwayEvent[] {
-  return notices.map((notice) => ({ kind: "notice", pane: notice.title, at: notice.at }));
+export function awayNoticeEvents(notices: ReadonlyArray<{ title: string; at: number }>, host?: string): AwayEvent[] {
+  return notices.map((notice) => ({ kind: "notice", pane: notice.title, at: notice.at, ...(host ? { host } : {}) }));
+}
+
+/** What a line calls the pane: its title, and the host it lives on when there are several. */
+function subjectOf(event: AwayEvent): string {
+  return event.host === undefined ? event.pane : `${event.pane} (${event.host})`;
 }
 
 /** Sort keys: needs-you first; within waiting the longest wait, within the rest the newest. */
@@ -69,12 +79,12 @@ export function summarizeAway(events: readonly AwayEvent[], hiddenMs: number, t:
     return aKind - bKind || aTime - bTime;
   });
   const lines = ordered.slice(0, AWAY_MAX_LINES).map((event) => {
-    if (event.kind === "notice") return event.pane;
+    if (event.kind === "notice") return event.host === undefined ? event.pane : `${event.host}: ${event.pane}`;
     if (event.kind === "waiting") {
       const minutes = Math.max(1, Math.round((now - event.at) / 60_000));
-      return t(LINE_KEYS.waiting, { pane: event.pane, m: minutes });
+      return t(LINE_KEYS.waiting, { pane: subjectOf(event), m: minutes });
     }
-    return t(LINE_KEYS[event.kind], { pane: event.pane });
+    return t(LINE_KEYS[event.kind], { pane: subjectOf(event) });
   });
   return { lines, more: ordered.length - lines.length };
 }

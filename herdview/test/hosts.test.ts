@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { Hosts, HostProvider, cloudHostId, hosts, samePane, useHost, useSession, type HostSession } from "../src/lib/client/hosts.ts";
+import { HOST_QUIET_MS, Hosts, HostProvider, cloudHostId, hosts, samePane, useHost, useSession, type HostSession } from "../src/lib/client/hosts.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
 import { getPref, setPref } from "../src/lib/client/prefs.ts";
@@ -27,9 +27,9 @@ function fakeLink(scope: Hello["scope"] = "act") {
   const wire: DevicePayload[] = [];
   const hello: Hello = { hv: 1, kind: "hello", scope, limits: LIMITS, backends: [{ backend: "hc", online: true }, { backend: "tui", online: true }] };
   const reply = (req: Rpc, result: unknown) => handlers?.onPayload({ hv: 1, kind: "rpc.result", id: req.id, ok: true, result });
-  const setStatus = (next: TransportStatus) => {
+  const setStatus = (next: TransportStatus, detail?: string) => {
     status = next;
-    handlers?.onStatus(next);
+    handlers?.onStatus(next, detail);
   };
   const link = {
     hello, wire, setStatus,
@@ -68,9 +68,9 @@ async function settle(fleet: Hosts): Promise<void> {
 }
 
 /** Runs a registry with fake transports; every host's inventory is two panes `tui:p1`, `tui:p2`. */
-async function fleetOf(t: TestContext, options: { saved?: typeof savedA[]; offline?: boolean } = {}) {
+async function fleetOf(t: TestContext, options: { saved?: typeof savedA[]; offline?: boolean; now?: () => number } = {}) {
   const links = new Map<HostSession, ReturnType<typeof fakeLink>>();
-  const fleet = new Hosts();
+  const fleet = new Hosts({ now: options.now });
   const saved = options.saved ?? [];
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { value: fakeStorage(), configurable: true, writable: true });
@@ -385,3 +385,43 @@ test("a device paired without 'remember' is temporary by choice: a sync never ta
   assert.equal(fleet.isSaved(laptop.id), false);
 });
 
+test("a host that keeps trying without answering reads offline after HOST_QUIET_MS — untouched, and back the moment it answers", async (t) => {
+  let now = Date.now();
+  const { fleet, links } = await fleetOf(t, { now: () => now });
+  const local = links.get(fleet.local)!;
+  // It was online; the line drops and never answers again.
+  now += 1000;
+  local.setStatus("reconnecting", "1006");
+  const localDetail = fleet.local.state.detail;
+  assert.equal(fleet.local.state.status, "reconnecting", "a young streak is drawn as what it is");
+  now += HOST_QUIET_MS - 1;
+  assert.equal(fleet.local.state.status, "reconnecting", "still trying: still drawn as trying");
+  now += 2;
+  assert.equal(fleet.local.state.status, "offline", "quiet after the limit");
+  assert.match(fleet.local.state.detail ?? "", /No local bridge answered at local — still trying/, "the line says where no answer came from, not a close code");
+  assert.equal(localDetail, "1006");
+  assert.equal(local.status, "reconnecting", "the transport itself was not touched: it keeps trying");
+  // One object while nothing moved (a store snapshot), one per live state after a notification.
+  const drawn = fleet.local.getState();
+  assert.equal(fleet.local.getState(), drawn);
+  local.setStatus("reconnecting");
+  assert.equal(fleet.local.state.status, "offline");
+  assert.notEqual(fleet.local.getState(), drawn, "the retry's own notification is a new snapshot");
+  // It answers: online at once, and the next drop is a young streak again.
+  now += 500;
+  local.setStatus("online");
+  local.sendHello();
+  await settle(fleet);
+  assert.equal(fleet.local.state.status, "online");
+  assert.equal(fleet.local.getState(), fleet.local.getState(), "the live state is handed out as itself");
+  now += 1000;
+  local.setStatus("reconnecting");
+  assert.equal(fleet.local.state.status, "reconnecting", "a new streak starts fresh");
+  now += HOST_QUIET_MS;
+  assert.equal(fleet.local.state.status, "offline");
+  // An explicit close is not "trying": nothing is drawn over it.
+  local.setStatus("idle");
+  assert.equal(fleet.local.state.status, "idle");
+  assert.doesNotMatch(fleet.local.state.detail ?? "", /still trying/, "the live detail again, not the quiet line's");
+  assert.equal(localDetail, "1006", "while it was drawn as trying, the close code was still the line's detail");
+});

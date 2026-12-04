@@ -42,6 +42,9 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   `session.ts` is unchanged; `TerminalPane.tsx` binds each frame to its host; `workbench-reads.ts`
   keys its cache by the host (`realHost`). Frame-diff against the 0.16.5 dist is identical at the
   five sizes above. Never import a session directly, never key a cache by a `useHost()` handle.
+  `HostSession.state` is the state the surfaces draw: a host that has kept trying for
+  `HOST_QUIET_MS` without answering reads `offline` there while its transport keeps trying (the
+  session's own logic reads its live state). Read `host.state`; never re-derive that in a component.
   `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises

@@ -9,11 +9,13 @@
 //       the Workbench to it (the host's own tree, its tab, its pane) — no reconnect, nothing closes;
 //   (c) a pane of the other host opens beside the primary one: two frames, two hosts, each reading
 //       its own session;
-//   (d) the Agents board's host switch draws the picked host's panes, and a switch is not a wave
-//       of "Pane ended" alerts;
+//   (d) the Agents board is the fleet's — every host's agent rows on one board, each card naming
+//       its host — its host switch draws the picked host's panes, a switch is not a wave of "Pane
+//       ended" alerts, and a card of the fleet's board opens that host's own board on the card;
 //   (e) the Machines view has one row per host — a paired host that is connected is not drawn again
 //       as a saved one — and one connection line per host;
-//   (f) on a phone the same fleet is reachable from the header's dot: pick a host, its tree opens.
+//   (f) on a phone the same fleet is reachable from the header's dot (pick a host, its tree opens)
+//       and the Agents view fits its three-way switch and the fleet's board.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { HerdviewCore } from "../../adapter/core.ts";
@@ -71,6 +73,16 @@ const pair = async (p, cloud, room) => {
   await filled;
   await p.textClick("Load hosts to pair");
   await p.until((name) => [...document.querySelectorAll("dialog[open] option")].some((e) => e.textContent.includes(name)), `roster with ${room}`, 6000, room);
+  // §14.O: the Gate's list is alphabetical and the room is never picked for the user (the first entry was
+  // the Gate's own machine more than once); nothing is chosen and "Pair device" waits.
+  const before = await p.eval(() => {
+    const select = [...document.querySelectorAll("dialog[open] select")].find((el) => [...el.options].some((o) => o.textContent.includes("online")));
+    const button = [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === "Pair device");
+    return { value: select?.value, first: select?.options[0]?.textContent ?? "", disabled: button?.disabled };
+  });
+  assert.equal(before.value, "", "no host room is picked for the user");
+  assert.match(before.first, /Choose a host/, "the first option is the placeholder");
+  assert.equal(before.disabled, true, "Pair device waits for a choice");
   const picked = await p.eval((name) => {
     const select = [...document.querySelectorAll("dialog[open] select")].find((el) => [...el.options].some((o) => o.textContent.includes(name)));
     const option = select && [...select.options].find((o) => o.textContent.includes(name));
@@ -89,6 +101,7 @@ const pair = async (p, cloud, room) => {
 };
 /** The host the Workbench shows, as the header's host trigger names it (its title carries the name on a phone too). */
 const headerHost = (p) => p.eval(() => (document.querySelector('[data-testid="hv-host-menu-trigger"]')?.getAttribute("title") ?? "").split(" · ")[0] ?? "");
+const SEGMENTS = '[data-testid="agents4-host"] [role="radio"], [data-testid="agents4-host"] [role="tab"]';
 /** Every host row of the Explorer rail (a `herdr` machine row: the local host or a paired one). */
 const HOST_ROWS = '[data-testid="x4-explorer"] .hv-x4-node:has(> .hv-x4-machine[data-kind="herdr"])';
 const ONLINE_HOSTS = `${HOST_ROWS}[data-state="online"]`;
@@ -193,19 +206,59 @@ try {
       assert.match(frames[1], /\[b\] logs/, "the frame beside it reads the other host's pane");
       await p.screenshot();
 
-      // (d) the Agents board follows its host switch; the switch is not a wave of "ended" alerts.
+      // (d) the Agents board is the fleet's: every host's agent rows on one board.
       await p.textClick("Agents", '[role="radio"]');
       await p.until(() => document.querySelector("[data-testid=agents4-host]") !== null, "the host switch", 6000);
-      const options = await p.eval(() => [...document.querySelectorAll('[data-testid="agents4-host"] [role="radio"], [data-testid="agents4-host"] [role="tab"]')].map((el) => el.innerText.replace(/\s+/g, " ").trim()));
-      assert.equal(options.filter((text) => text.includes(ROOM_A) || text.includes(ROOM_B)).length, 2, "one segment per connected host");
-      assert.ok(options.some((text) => text.startsWith(shown) && text.endsWith("1")), "a host's segment carries its waiting count");
-      await p.eval((host) => {
-        const option = [...document.querySelectorAll('[data-testid="agents4-host"] [role="radio"], [data-testid="agents4-host"] [role="tab"]')].find((el) => el.innerText.trim().startsWith(host));
-        option.click();
-      }, shown);
-      await p.until((pane) => document.querySelector("main")?.innerText.includes(pane), "the board draws the picked host's waiting pane", 6000, "server is waiting");
-      await sleep(600);
+      const segments = () => p.eval((selector) => [...document.querySelectorAll(selector)].map((el) => ({
+        text: el.innerText.replace(/\s+/g, " ").trim(),
+        picked: el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true",
+      })), SEGMENTS);
+      /** The segments picked, by name (a host's count left out). The fleet's order follows the screen: the host picked in (b) leads the paired ones. */
+      const pickedNames = async () => (await segments()).filter((item) => item.picked).map((item) => item.text.replace(/ \d+$/, ""));
+      const options = await segments();
+      assert.equal(options[0]?.text, "All hosts 2", "\"all\" leads the switch and carries the fleet's waiting count");
+      // The local line (never a bridge here) is a segment too, without a count: it has confirmed nothing.
+      const hostTexts = options.slice(1).map((item) => item.text);
+      assert.equal(hostTexts.filter((text) => text.startsWith("Local host")).length, 1, "the local line is a segment");
+      assert.deepEqual(hostTexts.filter((text) => !text.startsWith("Local host")).sort(), [`${ROOM_A} 1`, `${ROOM_B} 1`].sort(), "one segment per paired host, each with its waiting count");
+      assert.deepEqual(await pickedNames(), ["All hosts"], "the fleet's board is the first choice");
+      const mine = shown === ROOM_A ? "pi-worker" : "server";
+      const theirs = shown === ROOM_A ? "server" : "pi-worker";
+      await p.until(() => {
+        const cards = [...document.querySelectorAll('[data-testid="agents4-board"] li[data-id]')];
+        return cards.some((el) => el.innerText.includes("pi-worker")) && cards.some((el) => el.innerText.includes("server"));
+      }, "the board draws both hosts' agents", 6000);
+      const cards = await p.eval(() => [...document.querySelectorAll('[data-testid="agents4-board"] li[data-id]')].map((el) => el.innerText.replace(/\s+/g, " ")));
+      assert.ok(cards.some((text) => text.includes(ROOM_A) && text.includes("pi-worker")), "a card names its host: " + cards.find((text) => text.includes("pi-worker")));
+      assert.ok(cards.some((text) => text.includes(ROOM_B) && text.includes("server")), "the other host's card names it too");
+      await p.screenshot();
+
+      // The switch draws that host's board alone; the switch is not a wave of "ended" alerts.
+      const pick = async (name) => {
+        await p.eval((host) => {
+          const option = [...document.querySelectorAll('[data-testid="agents4-host"] [role="radio"], [data-testid="agents4-host"] [role="tab"]')].find((el) => el.innerText.trim().startsWith(host));
+          option.click();
+        }, name);
+        await sleep(500);
+      };
+      await pick(shown);
+      assert.deepEqual(await pickedNames(), [shown], `the switch is on ${shown}`);
+      const board = await p.eval(() => document.querySelector('[data-testid="agents4-board"]')?.innerText ?? "");
+      assert.ok(board.includes(mine) && !board.includes(theirs), `the board is ${shown}'s alone`);
       assert.equal(await p.eval(() => document.body.innerText.includes("Pane ended")), false, "switching host is not a pane ending");
+
+      // A card of the fleet's board opens that host's own board on the card, its detail beside it.
+      await pick("All hosts");
+      await p.eval((pane) => {
+        const card = [...document.querySelectorAll('[data-testid="agents4-board"] li[data-id]')].find((el) => el.innerText.includes(pane));
+        card.querySelector(".ui-aic__card-main").click();
+      }, theirs);
+      await sleep(700);
+      assert.deepEqual(await pickedNames(), [other], `the card opened ${other}'s board`);
+      assert.ok((await p.eval(() => document.querySelector('[data-testid="agents4-board"]')?.innerText ?? "")).includes(theirs), "its board is drawn");
+      await p.until(() => document.querySelector('[data-testid="agents4-detail"]') !== null, "the card's detail is open", 4000);
+      assert.ok((await p.eval(() => document.querySelector('[data-testid="agents4-detail"]')?.innerText ?? "")).includes(theirs), "the detail is the card's");
+      await p.screenshot();
 
       // (e) Machines: one row per host, one line per host.
       await p.textClick("Machines", '[role="radio"]');
@@ -215,12 +268,39 @@ try {
       assert.equal(rows.filter((text) => text.includes("Open Workbench")).length, 3, "one row per host in the fleet");
       assert.equal(await p.eval(() => document.querySelectorAll('[data-testid="s6-stat-connected"]').length), 1);
       assert.match(await p.eval(() => document.querySelector('[data-testid="s6-stat-connected"]')?.innerText ?? ""), /2/, "two hosts connected");
-      console.log(`Firefox ${browser.ver}: fleet desktop — three hosts at once, host card switch, two hosts side by side, Agents host switch, Machines without duplicate rows`);
+      console.log(`Firefox ${browser.ver}: fleet desktop — three hosts at once, host card switch, two hosts side by side, the Agents fleet board and its host switch, Machines without duplicate rows`);
     } else {
       // (f) the phone: the header's dot is the fleet's door (checked above: the card listed every
       // host and the pick moved the Workbench); the compact frame hides the host's name.
       assert.equal(await p.eval(() => !!document.querySelector('[data-testid="hv-host-menu-trigger .hv-host-menu__name"]')), false, "the dot alone on a phone");
-      console.log(`Firefox ${browser.ver}: fleet phone — the host card switches hosts from the header's dot`);
+
+      // (g) the Agents view on a phone: the fleet's board behind a three-way switch that fits.
+      await p.navigate(cloud.base + "/#/agents");
+      await p.until(() => document.querySelector("[data-testid=agents4-host]") !== null, "the host switch", 8000);
+      await p.until((selector) => [...document.querySelectorAll(selector)].some((el) => el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true"), "a segment is picked", 4000, SEGMENTS);
+      // The switch is a row of its own whose control scrolls sideways inside the frame (the names are
+      // longer than a phone is wide): the box ends inside the frame and nothing overflows the page.
+      const fit = await p.eval(() => {
+        const toolbar = document.querySelector(".hv-a4-toolbar");
+        const box = document.querySelector(".hv-a4-hosts");
+        const rect = box?.getBoundingClientRect();
+        const scroller = box?.querySelector(".ui-segc__scroller");
+        return {
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+          toolbarOverflow: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : 0,
+          right: rect?.right ?? 0, left: rect?.left ?? 0, width: window.innerWidth,
+          scrolls: scroller ? scroller.scrollWidth > scroller.clientWidth : false,
+        };
+      });
+      assert.ok(fit.overflow <= 0 && fit.toolbarOverflow <= 0, `the toolbar fits a ${fit.width}px phone: ${JSON.stringify(fit)}`);
+      assert.ok(fit.left >= 0 && fit.right <= fit.width, `the switch's box is inside the frame: ${JSON.stringify(fit)}`);
+      assert.equal(fit.scrolls, true, "the control itself scrolls sideways for the rest of the fleet");
+      await p.until(() => {
+        const cards = [...document.querySelectorAll('[data-testid="agents4-board"] li[data-id]')];
+        return cards.some((el) => el.innerText.includes("pi-worker")) && cards.some((el) => el.innerText.includes("server"));
+      }, "the phone draws both hosts' agents", 6000);
+      await p.screenshot();
+      console.log(`Firefox ${browser.ver}: fleet phone — the host card switches hosts from the header's dot; the Agents view fits its switch and the fleet's board`);
     }
     // Two lines are this fixture's, not the app's: the gate PWA's CSP (`style-src 'self'`, which no
     // server that serves Herdview sets) refuses the vendor popover's injected <style>, and the local

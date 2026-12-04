@@ -26,6 +26,15 @@ import { REAL_HOST } from "./host-identity.ts";
 import type { Drafts } from "../../components/terminal/shared.tsx";
 
 export type HostId = string;
+
+/**
+ * How long a host may keep trying before the fleet draws it as offline. The transport never gives up
+ * on a host that does not answer (a laptop wakes, `herdgate view` is started later) and that is right;
+ * but a line that has said "Reconnecting…" for a minute is noise, not news — on a phone the local host
+ * has no bridge to wait for at all. After this long in one streak a host reads "offline" on every
+ * surface and still comes back by itself; an explicit Retry starts a new streak.
+ */
+export const HOST_QUIET_MS = 45_000;
 export const LOCAL_HOST: HostId = "local";
 /** The host the Workbench showed last, on this device. */
 export const LAST_HOST_KEY = "s5.lastHost";
@@ -88,10 +97,29 @@ export class HostSession extends Session {
   /** The device's name as it was paired or saved; empty for the local host (the UI names it). */
   #name: string;
   readonly #fleet: FleetHooks;
+  /** The status last read (streaks are told apart by reads: every change notification is followed by one). */
+  #seenStatus: SessionState["status"] | null = null;
+  /** When the current streak of trying began; null while online, idle or offline for good. */
+  #tryingSince: number | null = null;
+  /** The drawn copy of the live state: kept while both the live state and the drawn status are the same. */
+  #drawn: { from: SessionState; state: SessionState } | null = null;
+  /** Fires once when a streak of trying reaches `HOST_QUIET_MS`: the transport retries at most every 30 s, and a store is re-read only when it speaks. */
+  #quietTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The listeners told about that moment, on top of the session's own notifications. */
+  #drawnListeners = new Set<() => void>();
 
   constructor(fleet: FleetHooks, id: HostId, kind: "local" | "cloud", identity: HostIdentity | null) {
     super();
     this.#fleet = fleet;
+    const sessionListen = this.listen;
+    this.listen = (listener: () => void): (() => void) => {
+      const stop = sessionListen(listener);
+      this.#drawnListeners.add(listener);
+      return () => {
+        stop();
+        this.#drawnListeners.delete(listener);
+      };
+    };
     this.id = id;
     this.kind = kind;
     this.#identity = identity;
@@ -117,6 +145,56 @@ export class HostSession extends Session {
     };
   }
 
+  /**
+   * The live state with the status the fleet draws (see `HOST_QUIET_MS`): a host that has been trying
+   * for that long without answering reads "offline" here — and keeps trying. The session's own logic
+   * reads its live state and never this; the surfaces read this. The same object for as long as the
+   * live state and the drawn status are the same, as a store snapshot must be.
+   */
+  override get state(): SessionState {
+    const live = super.state;
+    this.#track(live.status);
+    const status = this.#drawnStatus(live.status);
+    if (status === live.status) return live;
+    if (this.#drawn?.from !== live) this.#drawn = { from: live, state: { ...live, status, detail: this.#quietDetail() } };
+    return this.#drawn.state;
+  }
+
+  /** What the quiet line says in place of a close code: where no answer came from, and that it keeps trying. */
+  #quietDetail(): string {
+    return this.kind === "local"
+      ? `No local bridge answered${this.address ? ` at ${this.address}` : ""} — still trying. Start 'herdgate view' on this machine, or pair a host.`
+      : `No answer from ${this.address} — still trying.`;
+  }
+
+  /** A streak of trying begins when the status turns to "connecting"/"reconnecting" from anything else. */
+  #track(status: SessionState["status"]): void {
+    if (status === this.#seenStatus) return;
+    const trying = status === "connecting" || status === "reconnecting";
+    const wasTrying = this.#seenStatus === "connecting" || this.#seenStatus === "reconnecting";
+    this.#seenStatus = status;
+    if (!trying) {
+      this.#tryingSince = null;
+      if (this.#quietTimer !== null) clearTimeout(this.#quietTimer);
+      this.#quietTimer = null;
+    } else if (!wasTrying) {
+      this.#tryingSince = this.#fleet.now();
+      if (this.#quietTimer === null) {
+        this.#quietTimer = setTimeout(() => {
+          this.#quietTimer = null;
+          for (const listener of this.#drawnListeners) listener();
+        }, HOST_QUIET_MS + 20);
+        // Under node:test a registry that is disposed must not be held alive by this.
+        (this.#quietTimer as { unref?: () => void }).unref?.();
+      }
+    }
+  }
+
+  #drawnStatus(status: SessionState["status"]): SessionState["status"] {
+    if (this.#tryingSince === null || (status !== "connecting" && status !== "reconnecting")) return status;
+    return this.#fleet.now() - this.#tryingSince >= HOST_QUIET_MS ? "offline" : status;
+  }
+
   /** The paired device this host is, when the browser knows it (a saved host, or one it just paired). */
   get identity(): HostIdentity | null {
     return this.#identity;
@@ -127,7 +205,8 @@ export class HostSession extends Session {
   /** The Gate's host for a paired device, the bridge's for the local one; never a URL with a token. */
   get address(): string {
     if (this.kind === "cloud") return this.#identity ? gateHostOf(this.#identity.gate) : "Cloud Gate";
-    return hostOf(this.state.url);
+    // The live state: this is read while the drawn state is being built.
+    return hostOf(super.state.url);
   }
   /** Whether the Workbench shows this host. */
   get active(): boolean {
@@ -167,6 +246,8 @@ export interface FleetHooks {
   activate(id: HostId): void;
   secondary(ref: PaneRef | null): void;
   touch(): void;
+  /** The page's clock (a test hands in its own). */
+  now(): number;
 }
 
 /** What the fleet looks like right now; a new object each time the fleet, the active host or the split changes. */
@@ -210,12 +291,14 @@ export class Hosts {
   #chosen = false;
   readonly #hooks: FleetHooks;
 
-  constructor() {
+  constructor(options: { now?: () => number } = {}) {
+    const now = options.now ?? (() => Date.now());
     this.#hooks = {
       isActive: (id) => this.#active === id,
       activate: (id) => this.setActive(id),
       secondary: (ref) => this.setSecondary(ref),
       touch: () => this.#emit(),
+      now,
     };
     const local = this.#add(LOCAL_HOST, "local", null);
     this.#active = LOCAL_HOST;
