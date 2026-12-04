@@ -6,7 +6,7 @@ import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
-  advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--space]
+  advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
       [--worktree <branch> [--base <ref>] [--setup "<cmd>"]] [--keep] [--on-error "<policy>"]
       [--from <worker-id>]     handoff --from: a fresh worker takes over a CLOSED worker's work
                               (its brief, transcript, report and branch are named in the new brief)
@@ -342,7 +342,7 @@ export async function delegate(command, args, env) {
       if (values["brief-file"] && body !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
-      const result = await rescan(await control.start(mode, content, { model: values.model, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+      const result = await rescan(await control.start(mode, content, { model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
       if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);

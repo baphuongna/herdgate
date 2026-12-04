@@ -48,6 +48,7 @@ const AUTO_CLOSABLE = new Set([...RETIRABLE, "unverified_reply"]);
 // A worker that answered is evidence: it is closed, not re-targeted at another
 // model. Only a failure that produced no answer may continue with a new model.
 const MODEL_CHANGEABLE = new Set(["provider_error", "response_limit"]);
+const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 export const workflows = {
   advisor: ["advisor"], committee: ["rca", "critic"], handoff: ["handoff"],
@@ -984,6 +985,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
     const brief = briefText(text);
     if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.thinking !== undefined && !THINKING_LEVELS.has(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
     const cfg = config();
     const policy = policyOf(options);
     // Serialize capacity by terminal even if this parent changes tabs.
@@ -1012,7 +1014,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       const id = randomUUID();
       return { id, workflowId, mode, role, name: `hg-${role}-${id.slice(0, 8)}`, cwd: target.cwd, createdAt: Date.now(),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}) }, status: "planned", request: null, log: [] };
+        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep ? { keep: true } : {}), profile: { ...cfg.profiles[role], ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) }, status: "planned", request: null, log: [] };
     });
     const run = async (view, plan) => {
       store.add(workers);

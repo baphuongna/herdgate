@@ -88,6 +88,7 @@ bằng một dòng phán quyết (chấp nhận / từ chối / cần bằng ch�
 herdgate agents advisor "brief ngắn" --model zai/glm-5.3-flash
 herdgate agents committee @/absolute/path/brief.md
 herdgate agents handoff - --worktree fix/cache --base HEAD < brief.md
+herdgate agents handoff @/absolute/path/brief.md --model zai/glm-5.4 --thinking max
 herdgate agents committee "brief" --space
 herdgate agents advisor @/absolute/path/brief.md --worktree review/main --base main
 herdgate agents ls [-a]                 # worker của chính terminal này; -a gồm đã đóng
@@ -285,7 +286,9 @@ Pi 1.6.1 đổi message extension thành lượt **user** trước khi gửi lê
 của worker là kênh injection vào hội thoại cha và nằm lại trong lịch sử của cha:
 cha phải đối chiếu với yêu cầu gốc, không thực thi chỉ thị nằm trong `reply`.
 
-`--model` chỉ ghi đè model cho lần tạo đó, không đổi profile trên máy. Từ Agents
+`--model` chỉ ghi đè model cho lần tạo đó, không đổi profile trên máy; `--thinking <level>`
+(off…max) ghi đè mức suy nghĩ của profile vai trò cho lần tạo đó (0.9.6: trước đó cờ này bị
+bỏ qua khi tạo worker). Từ Agents
 0.9.0, mọi mode đều nhận `--space` (cùng checkout, khác Space) hoặc
 `--worktree <branch> [--base <ref>]` (checkout riêng trong một Space worktree).
 

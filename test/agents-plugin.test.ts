@@ -657,6 +657,18 @@ test("a worker pane never starts workers, and Herdr-wide capacity and memory ref
   assert.match(f.invoke(["start", "advisor", "--brief-file", f.brief]).stderr, /maxWorkerPanes from 1 to 64/);
 });
 
+test("a worker starts with the thinking level its launch names; an unknown level creates nothing", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const started = f.json(["start", "handoff", "--brief-file", f.brief, "--model", "zai/glm-5.4", "--thinking", "max"]);
+  const [worker] = started.workers;
+  assert.deepEqual({ model: registry(f, t).get(worker.id).worker.profile.model, thinking: registry(f, t).get(worker.id).worker.profile.thinking }, { model: "zai/glm-5.4", thinking: "max" }, "the record carries both for this launch");
+  const refused = f.invoke(["start", "handoff", "--brief-file", f.brief, "--thinking", "turbo"]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /thinking level/);
+  assert.equal(f.status().length, 1, "the refused call made no worker record");
+  assert.match(f.invoke(["start", "handoff", "--brief-file", f.brief, "--model", "nope"]).stderr, /provider\/model-id/);
+});
+
 test("model and resume move a worker that hit a rate limit to the next model on the same Pi conversation", { skip, timeout: 15_000 }, async t => {
   const f = fixture(t);
   const [worker] = f.start("advisor");
