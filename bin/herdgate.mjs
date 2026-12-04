@@ -30,7 +30,7 @@ const help = `herdgate — every machine, one herd
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
-  herdgate view [--no-open] [--port <port>] [--scope read|act] [--foreground|--background]
+  herdgate view [--no-open] [--port <port>] [--foreground|--background]
   herdgate view status | stop | log   Manage the local Herdview bridge, without pairing.
   herdgate connect [--cloud <name>] [--room <id|name>]... [--scope read|act]
       Pair THIS machine as a controller of machines already in the herd: one SSH

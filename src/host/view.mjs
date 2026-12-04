@@ -11,12 +11,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const host = "127.0.0.1";
-const usage = `usage: herdgate view [--no-open] [--port <0..65535>] [--scope read|act] [--foreground|--background]
+// The local view drives the user's own herdgate, so it has full access: there is no read mode to opt out of
+// (operator's decision, 2026-12-04). `read` remains a scope of the cloud bridge, not of this command.
+const usage = `usage: herdgate view [--no-open] [--port <0..65535>] [--foreground|--background]
        herdgate view status | stop | log
-  Default: foreground, port 7474, scope read; --port 0 selects a temporary port.`;
+  Default: foreground, port 7474, full access; --port 0 selects a temporary port.`;
 
 function parse(args) {
-  const options = { open: true, scope: "read", port: 7474, background: false };
+  const options = { open: true, port: 7474, background: false };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
@@ -27,16 +29,13 @@ function parse(args) {
       case "--no-open": options.open = false; break;
       case "--background": options.background = true; break;
       case "--foreground": break;
-      case "--scope":
-        options.scope = args[++i];
-        if (!["read", "act"].includes(options.scope)) throw new Error("--scope must be read or act");
-        break;
       case "--port": {
         const value = args[++i];
         if (!/^\d{1,5}$/.test(value ?? "") || Number(value) > 65535) throw new Error("--port must be an integer from 0 to 65535");
         options.port = Number(value);
         break;
       }
+      case "--scope": throw new Error(`--scope is not a view option: the local view always has full access\n${usage}`);
       default: throw new Error(`unknown view option: ${flag}\n${usage}`);
     }
   }
@@ -54,7 +53,7 @@ function openBrowser(url) {
 }
 
 const isFile = (file) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
-async function localHost(scope) {
+async function localHost() {
   const dist = resolve(process.env.HERDGATE_VIEW_DIST || join(root, "herdview", "dist"));
   for (const file of ["index.html", "manifest.webmanifest", "shell.json", "sw.js", "offline.html"]) {
     if (!isFile(join(dist, file))) throw new Error(`missing Herdview web build (${join(dist, file)}); in a checkout run npm --prefix herdview run build. An npm install needs a package with the built web app.`);
@@ -73,7 +72,7 @@ async function localHost(scope) {
   const backends = (process.env.HERDGATE_HERDVIEW_BACKENDS ?? process.env.HERDVIEW_BACKENDS ?? "hc,tui").split(",").filter(Boolean);
   if (backends.some((name) => name !== "hc" && name !== "tui")) throw new Error("HERDGATE_HERDVIEW_BACKENDS must be a comma list of hc,tui (or empty)");
   const core = buildCore({ backends });
-  return createBridge({ core, dist, vendor: join(source, "vendor"), scope, token: null, loopback: true });
+  return createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true });
 }
 
 function statePaths() {
@@ -102,7 +101,7 @@ const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 async function serve(options, ready) {
   const paths = statePaths();
-  const bridge = await localHost(options.scope);
+  const bridge = await localHost();
   const { server } = bridge;
   const id = randomUUID();
   let closing = false;
@@ -131,7 +130,7 @@ async function serve(options, ready) {
     const listening = once(server, "listening");
     server.listen(options.port, host);
     await listening;
-    const info = { id, port: server.address().port, scope: options.scope, pid: process.pid };
+    const info = { id, port: server.address().port, scope: "act", pid: process.pid };
     const pending = join(paths.run, "starting.json");
     writeFileSync(pending, JSON.stringify(info), { mode: 0o600 });
     renameSync(pending, paths.info);
@@ -168,7 +167,7 @@ async function manage(command) {
   let info;
   try {
     info = JSON.parse(readFileSync(paths.info, "utf8"));
-    if (!/^[\da-f-]{36}$/.test(info.id) || !Number.isInteger(info.port) || info.port < 1 || info.port > 65535 || !["read", "act"].includes(info.scope)) throw stale(paths.run);
+    if (!/^[\da-f-]{36}$/.test(info.id) || !Number.isInteger(info.port) || info.port < 1 || info.port > 65535 || info.scope !== "act") throw stale(paths.run);
     const res = await fetch(address(info), { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(1500) });
     // Presence of the instance, not health of the app's static files (an update can move them).
     if (res.headers.get("x-herdgate-view-instance") !== info.id) throw stale(paths.run);

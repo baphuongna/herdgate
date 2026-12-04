@@ -55,7 +55,7 @@ test("view serves a web build and the local bridge without cloud or pairing", { 
 test("view background outlives the launcher and can be inspected and stopped", { timeout: 18_000 }, async () => {
   const f = fixture();
   try {
-    const launched = f.run("--background", "--port", "0", "--scope", "act", "--no-open");
+    const launched = f.run("--background", "--port", "0", "--no-open");
     assert.equal(launched.status, 0, launched.error?.message ?? launched.stderr);
     const url = launched.stdout.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
     assert.ok(url);
@@ -104,7 +104,7 @@ test("view refuses conflicting flags, a missing web build and an occupied port",
     await once(other, "listening");
     const { port } = other.address() as AddressInfo;
     for (const [pattern, args] of [
-      [/conflicting/, ["--foreground", "--background"]], [/integer/, ["--port", "65536"]], [/read or act/, ["--scope", "owner"]],
+      [/conflicting/, ["--foreground", "--background"]], [/integer/, ["--port", "65536"]], [/full access/, ["--scope", "read"]],
       [/in use/, ["--port", String(port)]],
     ] as const) {
       const result = f.run("--no-open", ...args);
@@ -121,7 +121,10 @@ test("view refuses conflicting flags, a missing web build and an occupied port",
   } finally { other.close(); f.close(); }
 });
 
-test("view gives only the chosen scope to the same-origin WebSocket", { skip: process.platform === "win32", timeout: 15_000 }, async () => {
+// Dropped: the `read` half of this case (it asked for `act_required` on a write). The owner decided on 2026-12-04
+// that the local view is not restricted, so `--scope` no longer exists; the bridge's `read` scope itself is still
+// covered by herdview/test/core.test.ts and cloud-gateway.test.ts.
+test("view gives full access to the same-origin WebSocket and nothing to other origins", { skip: process.platform === "win32", timeout: 15_000 }, async () => {
   const f = fixture();
   // The real TUI backend talks to this disposable NDJSON socket, never a user session.
   const calls: string[] = [];
@@ -138,8 +141,9 @@ test("view gives only the chosen scope to the same-origin WebSocket", { skip: pr
   try {
     fake.listen(socket);
     await once(fake, "listening");
-    for (const scope of ["read", "act"] as const) {
-      const child = f.start("--foreground", "--port", "0", "--no-open", ...(scope === "act" ? ["--scope", "act"] : []));
+    {
+      const scope = "act";
+      const child = f.start("--foreground", "--port", "0", "--no-open");
       try {
         const url = new URL(await ready(child));
         const endpoint = `ws://${url.host}/ws`;
@@ -155,9 +159,8 @@ test("view gives only the chosen scope to the same-origin WebSocket", { skip: pr
           assert.deepEqual(hello.backends, [{ backend: "tui", online: true }]);
           assert.ok(calls.includes("ping"), "the socket is the temporary fixture");
           const outcome = await reply(ws, { v: 1, t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "write", method: "pane.rename", params: { pane_id: "p1", label: "fixture" } } });
-          assert.equal(outcome.payload.ok, scope === "act", JSON.stringify({ outcome, calls }));
-          if (scope === "read") assert.equal(outcome.payload.error.code, "act_required");
-          assert.equal(calls.filter((m) => m === "pane.rename").length, scope === "act" ? 1 : 0);
+          assert.equal(outcome.payload.ok, true, JSON.stringify({ outcome, calls }));
+          assert.equal(calls.filter((m) => m === "pane.rename").length, 1);
         } finally { ws.terminate(); }
       } finally { await terminate(child); }
     }

@@ -70,19 +70,19 @@ Các cỡ native dưới đây là **ước lượng/đối chiếu runtime**, k
 # Dùng build web đã tạo trong /tmp/v1; hai backend tắt cho lần thử, không đụng socket thật.
 export HERDGATE_VIEW_STATE="$(mktemp -d /tmp/v1/view-demo.XXXXXX)"
 export HERDGATE_VIEW_DIST=/tmp/v1/build/web HERDGATE_HERDVIEW_BACKENDS=''
-node bin/herdgate.mjs view --background --port 0 --scope read --no-open
+node bin/herdgate.mjs view --background --port 0 --no-open
 node bin/herdgate.mjs view status
 node bin/herdgate.mjs view log
 node bin/herdgate.mjs view stop
 ```
 
-`view` mặc định foreground/read/7474, in URL sau listen; `--no-open`, `--scope act`, `--port`, `--background` rõ ràng. Mở browser mặc định bằng `xdg-open`/`open`/`rundll32.exe` không qua shell; khi headless dùng `--no-open` và URL. `status` xác thực **instance** bằng HEAD loopback (không gọi backend, không nhận authority do state ghi); health backend riêng `/herdview/health`. `stop` gửi file lệnh theo UUID trong thư mục state riêng (`XDG_STATE_HOME`, `LOCALAPPDATA` hoặc `Library/Application Support`; override `HERDGATE_VIEW_STATE`), không signal PID đọc từ đĩa, không chạm publisher. `log` chỉ lifecycle của lần gần nhất. Một instance/state dir; crash để lại lock thì báo stale, **chỉ** xóa `run/` khi đã xác nhận instance cũ thoát. Background detached không đồng nghĩa autostart/restart service.
+`view` mặc định foreground/full access/7474, in URL sau listen; `--no-open`, `--port`, `--background` rõ ràng. **Sửa 2026-12-04 theo quyết định của chủ repo (§7):** bỏ `--scope` — `view` luôn cấp scope `act` (cha sửa `src/host/view.mjs`, `test/view-command.test.ts`: nửa `read` của ca socket được thay bằng kiểm `act` mặc định). Mở browser mặc định bằng `xdg-open`/`open`/`rundll32.exe` không qua shell; khi headless dùng `--no-open` và URL. `status` xác thực **instance** bằng HEAD loopback (không gọi backend, không nhận authority do state ghi); health backend riêng `/herdview/health`. `stop` gửi file lệnh theo UUID trong thư mục state riêng (`XDG_STATE_HOME`, `LOCALAPPDATA` hoặc `Library/Application Support`; override `HERDGATE_VIEW_STATE`), không signal PID đọc từ đĩa, không chạm publisher. `log` chỉ lifecycle của lần gần nhất. Một instance/state dir; crash để lại lock thì báo stale, **chỉ** xóa `run/` khi đã xác nhận instance cũ thoát. Background detached không đồng nghĩa autostart/restart service.
 
 | Lát | File/đầu ra | Nghiệm thu / rủi ro |
 |---|---|---|
 | S0 — CLI local (candidate này) | `bin/herdgate.mjs`, `src/host/view.mjs`, `test/view-command.test.ts` | 5 ca: serve web, background/status/log/stop kể cả shell biến mất, fake opener, tham số/port/thiếu dist, scope trên socket NDJSON giả. Browser Firefox 2 khung, Chrome app window; stop chỉ instance sở hữu. |
 | S1 — đủ quyền phát hành | Chủ repo + `herdview/scripts/catalog-vite.ts`, catalog metadata/views/imports liên quan, staging asset/notice allowlist | Quyền của mỗi nhóm, không build/chuyển tiếp source chưa được phép. Check graph/chunk; chạy lại `catalog` và `cloud` để bắt CSS/CSP (không sửa vendor). Rủi ro: một số bề mặt đang dùng Pro, thay thế có chi phí UX. |
-| S2 — npm `view` được hỗ trợ | `tsconfig.view.json`, `package.json` `prepack`/`files[]`, pipeline release, `test/npm-pack-boot.test.ts` hoặc suite npm riêng | Pack CI đúng Node/OS; giải nén dưới `node_modules`, bỏ Vite/runtime download, kiểm web+vendor đã duyệt, hostname/origin/`read`, SW cache/update và CLI lifecycle. Khởi động từ đường dẫn có dấu cách. Không tải code từ URL runtime. |
+| S2 — npm `view` được hỗ trợ | `tsconfig.view.json`, `package.json` `prepack`/`files[]`, pipeline release, `test/npm-pack-boot.test.ts` hoặc suite npm riêng | Pack CI đúng Node/OS; giải nén dưới `node_modules`, bỏ Vite/runtime download, kiểm web+vendor đã duyệt, hostname/origin/scope `act`, SW cache/update và CLI lifecycle. Khởi động từ đường dẫn có dấu cách. Không tải code từ URL runtime. |
 | S3 — dùng hằng ngày / phone | Tài liệu launcher Linux/Windows/macOS; sau đó thiết kế đường mobile riêng nếu được chốt | Install icon và mở lại với origin ổn định, update phải giữ state/không trộn chunk. Nếu one-click boot là bắt buộc, launcher local start bridge rồi mở browser; optional service theo OS. Phone thật: chứng minh HTTPS, WS, auth, background/foreground, offline trên Android và iOS. |
 
 ## 6. Ledger kiểm chứng
@@ -96,8 +96,18 @@ node bin/herdgate.mjs view stop
 
 ## 7. Câu hỏi cho chủ repo và điều chưa kiểm
 
+Câu hỏi V1 đặt ra (giữ nguyên để đối chiếu):
+
 1. Duyệt phạm vi npm nào cho Pro đang dùng trong app và source Catalog? Chủ repo sở hữu quyết định quyền phát hành; không accept artifact hiện tại chỉ vì smoke xanh. Nếu chưa giải được, giữ `view` checkout-only và hoãn S2.
 2. Chốt `read` mặc định/`act` chỉ khi gọi rõ, cổng 7474 cố định làm origin PWA, và khi bận báo lỗi thay vì tự đổi port? Có cần icon tự bật host ngay ở V1, hay user chủ động `--background` là đủ?
 3. Phone: chỉ tài liệu PWA qua một đường đã xác thực, hay đầu tư một flow riêng không qua Cloudflare? Không gộp remote access vào CLI tokenless loopback.
 
-**Chưa xác minh:** máy Win/macOS, Edge/Safari, cài icon thật, Android/iOS, khởi động lại OS, update/rollback, chạy against backend thật hoặc native TUI lease bằng CLI, review quyền từng asset. Test nền dùng profile/browser/socket giả; bản chạy thực tế đang chỉ giao prototype trong checkout. Rủi ro còn lại: scope `read` vẫn chứa dữ liệu nhạy cảm với tiến trình local; crash giữ lock; tab/PWA offline không đồng nghĩa backend chạy; những path Catalog chưa ship không thể thành sản phẩm chỉ bằng thay `files[]`.
+### Quyết định của chủ repo (2026-12-04) — cha ghi lại
+
+| # | Quyết định | Hệ quả |
+|---|---|---|
+| 1 | Nguồn của Catalog là repo TavrixUI; "xem đủ chưa, những component còn thiếu thì bổ sung". Nhãn `pro` trong manifest là cờ của upstream, không phải tình trạng "có source hay không" của ảnh. | Cha đo tại PIN `76878b70`: 75 free đã khớp 100%; trong 193 item dán nhãn Pro, TavrixUI có source cho **144** (ảnh cũ `8dc811ad` có 111: 66 trùng byte, 45 TavrixUI mới hơn; **33 item ảnh ta đang 0 byte**: 2 screens, 14 blocks, 13 illustrations, 4 motion), **49** không có source ở upstream nào (affectUI/confluenceUI/TavrixUI đều không phát hành source Pro gốc). Việc T3: tool fetch mirror mọi thư mục upstream có file; tài liệu trong ảnh ghi đúng sự thật. **Sự thật về giấy phép, ghi để chủ repo nắm:** chỉ 75 item free có MIT (notice Affect UI); repo TavrixUI không có LICENSE, và 193 item Pro-labeled trong đó là "local demos/reconstructions — not the upstream Pro source", tức là **không có giấy phép nào được nêu** cho phần này. S2 (ship dist trong npm) và bản công khai mang phần này là quyết định của chủ repo. |
+| 2 | `herdgate view` mặc định **full quyền**, không có hạn chế read ("nó chạy herdgate local cơ mà"); port vẫn **7474**. | Đã sửa: bỏ `--scope`, scope luôn `act`; port bận thì báo lỗi và gợi ý `--port` (không tự đổi port — giữ origin ổn định cho PWA). Không tự bật host: user chủ động `--background` khi muốn. |
+| 3 | Phone dùng `https://herdview.phuongnb.io.vn/` (sau khi chủ repo bổ sung cấu hình Cloudflare cần thiết). | Không đầu tư flow local riêng cho phone; S3 thu hẹp về tài liệu launcher cho desktop. |
+
+**Chưa xác minh:** máy Win/macOS, Edge/Safari, cài icon thật, Android/iOS, khởi động lại OS, update/rollback, chạy against backend thật hoặc native TUI lease bằng CLI, review quyền từng asset. Test nền dùng profile/browser/socket giả; bản chạy thực tế đang chỉ giao prototype trong checkout. Rủi ro còn lại: `view` là loopback không token nên mọi tiến trình cùng user đọc được nội dung terminal (thiết kế chấp nhận cho máy local); crash giữ lock; tab/PWA offline không đồng nghĩa backend chạy; những path Catalog chưa ship không thể thành sản phẩm chỉ bằng thay `files[]`.
