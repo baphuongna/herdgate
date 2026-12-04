@@ -7,7 +7,8 @@
  * hàng này cho nút copy lệnh để mở ngay trong TUI, thay vì một nút "Mở" sẽ không làm gì.
  *
  * Trung thực về trạng thái: `reachable`/`unreachable` là lời của Herdr (`machine status`), không đo
- * lại; `unknown` khi Herdr chưa trả lời. Danh sách rỗng → một dòng gọn, không chiếm chỗ.
+ * lại; `unknown` khi Herdr chưa trả lời. Mục luôn có mặt và nói đang chờ gì (phiên chưa online, bridge
+ * không nối được Herdr TUI); chỉ ẩn khi bridge đã trả lời và Herdr không có máy nào (herdr-machines-state.ts).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Laptop, RefreshCw, Unplug } from "lucide-react";
@@ -18,8 +19,9 @@ import "@tavrix/components/button/index.css";
 import { toast } from "@/components/kit";
 import { readHerdrMachines, HERDR_MACHINE_METHOD, type HerdrMachine } from "@/lib/protocol/herdr-machines";
 import { session, useSession } from "@/lib/client/session";
+import { herdrMachinesNote, herdrMachinesNotice, type HerdrMachinesNote } from "@/lib/client/herdr-machines-state";
 
-export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | null; loading: boolean; reload: () => void } {
+export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | null; loading: boolean; reload: () => void; note: HerdrMachinesNote; notice: string; tuiOnline: boolean } {
   const state = useSession();
   const [machines, setMachines] = useState<HerdrMachine[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,10 @@ export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | 
     return () => { alive = false; };
   }, [tuiOnline, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  return { machines, error, loading, reload };
+  // What the section shows is decided in one pure place (measured 04/12: on the public site the session took
+  // 5–20 s to come online, and a section rendered only once `tui` was online was simply absent until then).
+  const note = herdrMachinesNote(state, { machines: machines.length, error: !!error, loading });
+  return { machines, error, loading, reload, note, notice: herdrMachinesNotice(note, machines.length, loading), tuiOnline };
 }
 
 /** `herdr --machine <label> …` is Herdr's own way in; the label is what the user named it. */
@@ -59,7 +64,7 @@ const stateOf = (machine: HerdrMachine): { tone: "success" | "danger" | "warning
 const reasonOf = (machine: HerdrMachine): string | null => machine.error;
 
 export function HerdrMachinesSection() {
-  const { machines, error, loading, reload } = useHerdrMachines();
+  const { machines, error, reload, note, notice, tuiOnline } = useHerdrMachines();
   const copy = (machine: HerdrMachine): void => {
     const clipboard = globalThis.navigator?.clipboard;
     if (!clipboard) { toast({ tone: "warning", message: "Copy failed — the clipboard is not available here." }); return; }
@@ -68,15 +73,16 @@ export function HerdrMachinesSection() {
       () => toast({ tone: "warning", message: "Copy failed — the clipboard refused." }),
     );
   };
-  // Nothing saved in Herdr: one quiet line. The user has not "lost" a machine — there is none.
-  if (!error && machines.length === 0 && !loading) return null;
+  // Hidden only when the bridge answered and Herdr has no machine: the user has not "lost" one — there is
+  // none. While the session connects, or the Herdr TUI backend is offline, the section stays and says so.
+  if (note === "hidden") return null;
   return (
     <section className="hv-s6-note" aria-label="Herdr TUI machines" data-testid="s6-herdr-machines">
       <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-(--aui-muted)">
         <span className="flex items-center gap-1.5"><Laptop size={13} aria-hidden="true" className="shrink-0" /><span>Herdr TUI machines</span></span>
         <span>— saved SSH machines of this Herdr (<code>herdr machine list</code>).</span>{" "}
-        <span className="whitespace-nowrap">{machines.length === 0 ? (loading ? "Reading…" : "None saved.") : `${machines.length} saved.`}</span>
-        <Button variant="ghost" size="sm" icon={<RefreshCw size={12} aria-hidden="true" />} aria-label="Refresh Herdr machines" onClick={reload} />
+        <span className={note === "ready" ? "whitespace-nowrap" : undefined}>{notice}</span>
+        <Button variant="ghost" size="sm" icon={<RefreshCw size={12} aria-hidden="true" />} aria-label="Refresh Herdr machines" onClick={reload} disabled={!tuiOnline} />
       </p>
       {error && (
         <p className="m-0 flex items-center gap-1.5 text-xs" role="status" data-testid="s6-herdr-machines-error">

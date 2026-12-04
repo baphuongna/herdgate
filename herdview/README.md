@@ -51,7 +51,8 @@ panes summary, connect/disconnect, and the pairing dialog for a Gate. Below the 
 its own lists the **Herdr TUI's saved SSH machines** (`herdr machine list` — a separate list from the
 herdr-core fleet): Herdr's own reachability and the copyable `herdr --machine <label>` command. Listed
 only: opening a terminal there stays in Herdr TUI (see `adapter/herdr-machines.ts` for the measured
-reason: ~1 s per `herdr --machine` call even on Herdr's shared SSH connection).
+reason: ~1 s per `herdr --machine` call even on Herdr's shared SSH connection). The section never
+silently disappears: it says so while the bridge connects or while the Herdr TUI backend is offline.
 
 **Agents.** The workers `herdgate agents` started (`agents.list`, read every 5 s) as a tree per pane
 and space; selecting one opens its detail — model and thinking profile, state, phase, the attention

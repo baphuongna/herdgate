@@ -73,7 +73,12 @@ try {
   await p.until(() => !!document.querySelector('button[aria-label="Herdview menu"]'), "the app booted");
   await p.textClick("Machines", '[role="radio"]');
   const section = '[data-testid="s6-herdr-machines"]';
+  // The section is there before any machine is (04/12: on the public site it was absent for the seconds the
+  // session took to come online) — and its first line ends with the count once the rows are in.
+  await p.until((sel) => !!document.querySelector(sel), "the section exists before any machine is listed", 8000, section);
   await p.until((sel) => document.querySelectorAll(`${sel} [data-testid="s6-herdr-machine"]`).length === 4, "four Herdr machines listed", 8000, section);
+  const head = await p.eval((sel) => document.querySelector(`${sel} > p`)?.innerText.replace(/\s+/g, " ") ?? "", section);
+  assert.match(head, /Herdr TUI machines .*4 saved\./, "the first line names the section and the count, on one line");
   // The harness JSON-encodes what the page function returns, so it must be a plain array of plain objects.
   const rows = await p.eval((sel) => {
     const out = [];

@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { isHerdrMachinesParams, parseHerdrMachines, readHerdrMachines, HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { createHerdrMachines, herdrEnv } from "../adapter/herdr-machines.ts";
+import { herdrMachinesNote, herdrMachinesNotice } from "../src/lib/client/herdr-machines-state.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 
 const LIST = [{ id: "328f45bf21ddf9de2be6e4c1f2399618", label: "laptop", target: "herdgate-laptop", session: "default", enabled: true, selected: false }];
@@ -108,6 +109,26 @@ test("adapter: a status the injected runner failed carries its printed answer on
   const { machines: rows } = await createHerdrMachines({ run, log: () => {} }).call();
   assert.equal(rows[0].status, "unreachable");
   assert.equal(rows[0].error, "ssh: connect to host x port 22: No route to host");
+});
+
+test("the section is never simply absent: it waits while the session connects, says so when the Herdr TUI backend is offline, and hides only after an empty answer", () => {
+  const online = (backends: { backend: string; online: boolean }[]) => ({ status: "online", hello: { backends } });
+  const tuiUp = online([{ backend: "hc", online: true }, { backend: "tui", online: true }]);
+  const tuiDown = online([{ backend: "hc", online: true }, { backend: "tui", online: false }]);
+  const empty = { machines: 0, error: false, loading: false };
+  // Measured 04/12 on the public site (390 px): "Connecting…" for 5 s with no section, then "Reading…", then the row.
+  assert.equal(herdrMachinesNote({ status: "connecting", hello: null }, empty), "waiting");
+  assert.equal(herdrMachinesNote({ status: "reconnecting", hello: tuiUp.hello }, { machines: 1, error: false, loading: false }), "waiting", "a hello from before a reconnect says nothing about now");
+  assert.equal(herdrMachinesNote(tuiDown, empty), "offline");
+  assert.equal(herdrMachinesNote(online([{ backend: "hc", online: true }]), empty), "offline", "a bridge without a Herdr TUI connection cannot list Herdr's machines");
+  assert.equal(herdrMachinesNote(tuiUp, empty), "hidden", "the bridge answered and Herdr has no machine: nothing to show");
+  assert.equal(herdrMachinesNote(tuiUp, { machines: 0, error: false, loading: true }), "ready");
+  assert.equal(herdrMachinesNote(tuiUp, { machines: 1, error: false, loading: false }), "ready");
+  assert.equal(herdrMachinesNote(tuiUp, { machines: 0, error: true, loading: false }), "ready");
+  assert.equal(herdrMachinesNotice("waiting", 0, false), "Waiting for the bridge to connect…");
+  assert.equal(herdrMachinesNotice("offline", 0, false), "Needs the Herdr TUI backend, which is not connected.");
+  assert.equal(herdrMachinesNotice("ready", 0, true), "Reading…");
+  assert.equal(herdrMachinesNotice("ready", 1, false), "1 saved.");
 });
 
 test("adapter: a non-JSON answer is herdr_machines_unavailable and never reaches a device raw", async () => {
