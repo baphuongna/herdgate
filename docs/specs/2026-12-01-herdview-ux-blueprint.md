@@ -1156,6 +1156,15 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 
 **Còn lại:** notice đã push giữ ngôn ngữ cũ khi đổi ngôn ngữ trực tiếp; nút "Prompt bar" của PaneToolbar chưa §9.1; `KNOWN_COARSE` còn 58/12/107/128 (ngoài header); 2 unit test cần `herdr-core` sống (`hc-backend-robust`, `s6-rpc-count`); native decision card chưa kiểm với Herdr thật; thiết bị thật; S2 (npm ship dist) chờ quyết định phạm vi Pro; `S0_SCROLL_GATE=1` chờ chủ repo.
 
+### 14.I — Bỏ nhãn Pro trên mục TavrixUI (04/12, quyết định chủ repo: "trên TavrixUI đang để free")
+
+| Việc | Commit | Kết quả | Bằng chứng |
+|---|---|---|---|
+| Tìm nguồn nhãn | — | Badge `pro`/`free` ở card + inspector, ô lọc "Access or usage" (All/Free/Pro/In use) và dòng license đều in `access` chép nguyên từ `public/catalog/components.json` của TavrixUI — pin `76878b70`: 193 pro / 75 free; head `8ea9350e` (07:22 UTC cùng ngày): 194 / 75, **0 mục đổi**. Còn **trang công khai TavrixUI không bao giờ in "Pro"**: badge mỗi mục là trạng thái workflow, `done` hiện "Free" (`catalog-status.tsx`; `.status-overrides.json` ở head = 269/269 `done` → mọi mục "Free"); trang chủ ghi "Sponsor" cho nhóm còn lại; tab Code mở với mọi mục có source; chỉ route registry `/r/*.json` giới hạn ở 75 mục `free`; chữ "Pro" chỉ có ở `/manager` (công cụ nội bộ) | `curl` `https://tavrixui.vercel.app/components/ai-answer` (mục `access: pro`): 269 badge "Reviewed and ready to use · Free", 0 "Pro"; `git grep` tại pin và head trong `~/.cache/herdview-vendor/tavrix/repo` |
+| Bỏ nhãn trong app | `1bf9632e` | `ScopeFilter = "all" \| "used"`, bỏ `CatalogAccess` + `CatalogItem.access` (tsc chặn mọi dùng lại); filter còn "Usage: All items / In use (N)"; license "MIT (75 items) · 193 items with no license stated"; `UPSTREAM.md` + `fetch-tavrix.mjs` (bộ sinh) đổi thành "items flagged `pro`" và ghi rõ trang upstream hiện gì; manifest sinh lại (754/755 hash giữ nguyên, byte code vendor không đổi); comment/README/test gọi "items TavrixUI flags `pro`". `catalog.json` **giữ** `access` làm provenance — cổng `kit-conventions` (mục `pro` chỉ được import trong `kit/`) vẫn cần khoá đó | tsc 0; `npm test` 745/747 (2 fixture `herdr-core` đã biết); `verify --only catalog,ux-views` 2/2 — `catalog-firefox` asserted select Usage đúng `[all, used]`, đọc được ≥32 badge card + badge inspector và không cái nào là "pro"/"free" |
+
+**Giữ nguyên, ghi để chủ repo nắm:** phép đo license ở §14.H không đổi — TavrixUI không nêu giấy phép cho 193 mục này và registry của nó chỉ gắn notice MIT cho 75 mục `free`; bỏ nhãn là cách trình bày theo trang của TavrixUI, không phải xác nhận MIT.
+
 ---
 
 ## Phụ lục A — Chỉ số bằng chứng (khoá → giá trị)
