@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify } from "../scripts/verify.mjs";
+import { finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify, waitFor, fixtureUp, resolveFixtureBin, resolvePiTui } from "../scripts/verify.mjs";
 import { PRESETS, type DevicePreset } from "./ui/presets.ts";
 
 const manifest = loadManifest();
@@ -118,9 +118,35 @@ test("a quirk reruns once on its text, and only on failure", () => {
   assert.equal(rerunOn({}, "A ServiceWorker intercepted …"), false);
 });
 
+test("waitFor accepts sync readiness and retries an async rejection", async () => {
+  assert.equal(await waitFor(() => true), true);
+  let calls = 0;
+  assert.equal(await waitFor(async () => {
+    if (++calls === 1) throw new Error("starting");
+    return "ready";
+  }, { every: 1 }), "ready");
+});
+
+test("failed fixture startup reaps its child and removes the scratch directory", { skip: process.platform !== "linux" }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "hv-fixture-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "child");
+  const hc = join(dir, "hc");
+  writeFileSync(hc, `#!/bin/sh
+printf '%s\\n%s\\n' "$$" "$PWD" > '${marker}'
+exec sleep 60
+`, { mode: 0o755 });
+  await assert.rejects(fixtureUp({ hc, herdr: hc, readyTimeoutMs: 700 }), /not ready in time/);
+  const [pid, scratch] = readFileSync(marker, "utf8").trim().split("\n");
+  assert.throws(() => process.kill(Number(pid), 0), { code: "ESRCH" });
+  assert.equal(existsSync(scratch), false);
+});
+
 test("leftover tabs are the ones beyond the fixture's own; the report renders pass, fail, rerun and refusal with the hash", () => {
   assert.deepEqual(leftoverTabs(1, [{ tab_id: "a" }, { tab_id: "b" }, { tab_id: "c" }]), [{ tab_id: "b" }, { tab_id: "c" }]);
   assert.deepEqual(leftoverTabs(1, [{ tab_id: "a" }]), []);
+  assert.deepEqual(leftoverTabs(0, [{ tab_id: "a" }]), [{ tab_id: "a" }]);
+  assert.deepEqual(leftoverTabs(0, []), []);
   const bytes = JSON.stringify({ a: 1 });
   assert.match(reportHash(bytes), /^sha256:[0-9a-f]{64}$/);
   assert.equal(reportHash(bytes), reportHash(bytes));
@@ -187,6 +213,64 @@ function stubRepo(t: TestContext) {
   git("add", "."); git("commit", "-qm", "base");
   return { repo, manifest, commit: git("rev-parse", "HEAD").trim(), out: join(repo, "out") };
 }
+test("real dependencies resolve executable PATH entries and the newest usable Pi release", { skip: process.platform === "win32" }, t => {
+  const dir = mkdtempSync(join(tmpdir(), "hv-real-deps "));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "bin"));
+  for (const name of ["herdr", "herdr-core"]) {
+    const executable = join(dir, "bin", name);
+    writeFileSync(executable, "#!/bin/sh\n", { mode: 0o755 });
+    assert.equal(resolveFixtureBin(name, { PATH: "bin" }, dir), executable);
+    assert.equal(resolveFixtureBin(`./bin/${name}`, { PATH: "" }, dir), executable);
+  }
+  assert.throws(() => resolveFixtureBin("missing", { PATH: "bin" }, dir), /executable "missing" not found/);
+  assert.throws(() => resolvePiTui({ HOME: dir }), /pi-tui\/dist\/index\.js not found/);
+  const releases = ["1.9.0", "1.10.0", "2.0.0"].map(v => join(dir, `.pi/agent/install/releases/${v}/node_modules/@earendil-works/pi-tui/dist`));
+  releases.forEach(path => mkdirSync(path, { recursive: true }));
+  for (const path of releases.slice(0, 2)) writeFileSync(join(path, "index.js"), "");
+  assert.equal(resolvePiTui({ HOME: dir }), releases[1]);
+  assert.equal(resolvePiTui({ HOME: dir, HV_PI_TUI_DIST: releases[0] }), releases[0]);
+  assert.throws(() => resolvePiTui({ HOME: dir, HV_PI_TUI_DIST: releases[2] }), /HV_PI_TUI_DIST has no index.js/);
+});
+
+test("a failing real suite reaps detached scratch processes before removing the fixture", { skip: process.platform !== "linux" }, async t => {
+  const { repo, manifest, out } = stubRepo(t);
+  const bin = join(repo, "herdview/node_modules/.bin");
+  const server = `#!${process.execPath}
+const {createServer} = require('node:net');
+createServer(socket => socket.on('data', data => {
+  const {id} = JSON.parse(data);
+  socket.end(JSON.stringify({id, result: {tabs: []}}) + '\\n');
+})).listen(process.env.HERDR_SOCKET_PATH || process.env.HC_SOCKET);
+`;
+  for (const name of ["herdr", "herdr-core"]) writeFileSync(join(bin, name), server, { mode: 0o755 });
+  Object.assign(manifest.suites.find(s => s.name === "delta")!, { argv: ["{scratch}", "{herdr}", "{hc}"] });
+  writeFileSync(join(repo, SUITE_FILE("delta")), `
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {join} from 'node:path';
+const [scratch, herdr, hc] = process.argv.slice(2);
+assert.equal(herdr, ${JSON.stringify(join(bin, "herdr"))});
+assert.equal(hc, ${JSON.stringify(join(bin, "herdr-core"))});
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+  detached: true, stdio: 'ignore', env: { XDG_CONFIG_HOME: join(scratch, 'config') },
+});
+console.log('detached PID:', child.pid);
+child.unref();
+process.exitCode = 23;
+`);
+  const report = await verify({ manifest, root: repo, out, real: true, only: ["delta"],
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HV_HERDR_BIN: undefined, HV_HC_BIN: undefined }, log: () => {} });
+  assert.equal(report.exit, 1);
+  assert.equal(report.jobs.find(job => job.suite === "delta")?.exit, 23, report.error);
+  const log = readFileSync(join(out, "logs/delta-web.log"), "utf8");
+  const pid = Number(log.match(/detached PID: (\d+)/)?.[1]);
+  assert.ok(report.fixture?.stopped && report.fixture.pids?.includes(pid), JSON.stringify(report.fixture));
+  assert.equal(existsSync(report.fixture.scratch), false);
+  // An orphan zombie can retain its PID until init reaps it, but has no live env.
+  assert.ok(!existsSync(`/proc/${pid}/environ`) || readFileSync(`/proc/${pid}/environ`).length === 0);
+});
+
 function spawnGit(cwd: string, args: string[]) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr);

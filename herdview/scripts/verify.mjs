@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One command for the browser gates: build what the selected suites need, run each suite
 // on an isolated build with its own timeout, rerun once on a known quirk, refuse to run a
-// real fixture suite beside leftover tabs, and write report.json + report.md with a hash
+// real fixture suite beside leftover tabs, stop its own fixture children, and write report.json + report.md with a hash
 // the parent (or `herdgate agents verify`) can pin as evidence.
 //
 //   npm run verify -- --out <dir> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,operator]
@@ -12,8 +12,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -102,7 +102,9 @@ export function renderReport(report) {
   const head = [`# Herdview verify — ${report.exit === 0 ? "PASS" : "FAIL"}`, "",
     `- head \`${(report.head ?? "unknown").slice(0, 12)}\`${report.dirty ? " (dirty working tree)" : ""}${report.at ? ` at \`${report.at.slice(0, 12)}\` (detached checkout)` : ""}`,
     `- ${report.changed === null ? "every suite" : `${report.changed.length} changed file(s)`}; ${s.pass} pass, ${s.fail} fail, ${s.timeout} timeout, ${s.refused} refused, ${s.skipped} skipped; ${Math.round((report.finishedAt - report.startedAt) / 1000)} s`,
-    `- report ${report.hash}`, "",
+    `- report ${report.hash}`,
+    ...(report.error ? [`- error: ${report.error}`] : []),
+    ...(report.fixture ? [`- fixture \`${report.fixture.scratch}\`: ${report.fixture.baselineTabs} baseline tab(s); pids ${(report.fixture.pids ?? []).join(", ")}; ${report.fixture.stopped === false ? "NOT stopped" : "stopped"}`] : []), "",
     "| suite | build | status | exit | time | note |", "|---|---|---|---|---|---|"];
   const rows = report.jobs.map(job => `| ${job.suite} | ${job.build ?? "—"} | ${job.status} | ${job.exit ?? ""} | ${job.durationMs ? `${Math.round(job.durationMs / 1000)} s` : ""} | ${[job.rerun ? "rerun on quirk" : "", job.reason ?? "", job.log ? `\`${job.log.split("/").slice(-2).join("/")}\`` : ""].filter(Boolean).join("; ")} |`);
   return [...head, ...rows, ""].join("\n");
@@ -133,48 +135,111 @@ async function freePort() {
   return port;
 }
 
-async function waitFor(fn, { timeoutMs = 30_000, every = 100 } = {}) {
+/** Polls `fn` (sync or async; a throw or a rejection is "not yet") until it returns a truthy value. */
+export async function waitFor(fn, { timeoutMs = 30_000, every = 100 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const value = await fn().catch(() => null);
+    const value = await Promise.resolve().then(fn).catch(() => null);
     if (value) return value;
     await delay(every);
   }
   throw new Error("not ready in time");
 }
 
-// A disposable Herdr session + hc server under /tmp/hv-real.XXXXXX: the real suites refuse any
-// other scratch path, and the session is used once and removed with the directory.
-async function fixtureUp({ herdr = "herdr", hc = "herdr-core", env = process.env } = {}) {
-  const scratch = mkdtempSync(join(tmpdir(), "hv-real."));
-  mkdirSync(join(scratch, "config"), { recursive: true });
-  const fixtureEnv = {
-    PATH: env.PATH, HOME: env.HOME, SHELL: "/bin/bash", TERM: "xterm-256color", LANG: env.LANG ?? "C.UTF-8",
-    XDG_CONFIG_HOME: join(scratch, "config"), XDG_DATA_HOME: join(scratch, "data"),
-  };
-  const children = [];
-  const start = (command, args, extra = {}) => {
-    const child = spawn(command, args, { cwd: scratch, env: { ...fixtureEnv, ...extra }, stdio: ["ignore", "pipe", "pipe"] });
-    let log = "";
-    child.stdout.on("data", d => { log += d; });
-    child.stderr.on("data", d => { log += d; });
-    children.push({ child, log: () => log });
-    return child;
-  };
-  const hcSocket = join(scratch, "hc.sock");
-  start(hc, ["server", "start"], { HC_SOCKET: hcSocket, HC_SESSION: "herdview-fixture" });
-  const sessionDir = join(scratch, "config", "herdr", "sessions", "hv-e2e");
-  mkdirSync(sessionDir, { recursive: true });
-  start(herdr, ["--session", "hv-e2e", "server"], { HERDR_SESSION: "hv-e2e", HERDR_SOCKET_PATH: join(sessionDir, "herdr.sock") });
-  await waitFor(() => existsSync(hcSocket) && existsSync(join(sessionDir, "herdr.sock")));
-  // The first tab of a fresh session is the fixture's own; anything beyond it is a leftover.
-  const tabs = await snapshotTabs(join(sessionDir, "herdr.sock"));
-  return { scratch, herdrSocket: join(sessionDir, "herdr.sock"), baseline: tabs.length, stop: () => fixtureDown(children, scratch), log: () => children.map(c => c.log()).join("\n") };
+// The native backend checks X_OK on the supplied path; a PATH name is not a file there.
+export function resolveFixtureBin(name, env = process.env, cwd = process.cwd()) {
+  const result = run("/bin/sh", ["-c", 'command -v -- "$1"', "sh", name], { env, cwd });
+  if (result.code === 0 && result.stdout.trim()) {
+    const path = resolve(cwd, result.stdout.trimEnd());
+    try { accessSync(path, constants.X_OK); if (statSync(path).isFile()) return path; } catch {}
+  }
+  throw new Error(`--real: executable ${JSON.stringify(name)} not found (check PATH, HV_HERDR_BIN or HV_HC_BIN)`);
 }
 
+export function resolvePiTui(env = process.env) {
+  const releases = join(env.HOME ?? homedir(), ".pi/agent/install/releases");
+  const dist = release => join(releases, release, "node_modules/@earendil-works/pi-tui/dist");
+  const usable = dir => { try { return statSync(join(dir, "index.js")).isFile(); } catch { return false; } };
+  if (env.HV_PI_TUI_DIST !== undefined) {
+    const dir = resolve(env.HV_PI_TUI_DIST);
+    if (usable(dir)) return dir;
+    throw new Error(`--real: HV_PI_TUI_DIST has no index.js: ${dir}`);
+  }
+  const latest = (existsSync(releases) ? readdirSync(releases) : [])
+    .filter(name => /^\d+\.\d+\.\d+(?:[-+].+)?$/.test(name))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map(dist).find(usable);
+  if (!latest) throw new Error(`--real: pi-tui/dist/index.js not found below ${releases}; set HV_PI_TUI_DIST`);
+  return latest;
+}
 
-// Pids this runner started and nothing else: a leftover `hc hold` from an older fixture
-// is not ours to stop, which is why the fixture is a fresh directory every run.
+// A session name alone is shared by all runs. Match complete env entries containing this scratch.
+function fixtureProcesses(scratch, herdrSocket, hcSocket) {
+  const markers = new Set([`XDG_CONFIG_HOME=${join(scratch, "config")}`, `HERDR_SOCKET_PATH=${herdrSocket}`, `HC_SOCKET=${hcSocket}`]);
+  const owns = pid => {
+    try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").some(entry => markers.has(entry)); }
+    catch (error) { if (!["ENOENT", "ESRCH", "EACCES", "EPERM"].includes(error.code)) throw error; return false; }
+  };
+  return { owns, list: () => readdirSync("/proc").filter(pid => /^\d+$/.test(pid) && owns(pid)).map(Number) };
+}
+
+export async function fixtureUp({ herdr = "herdr", hc = "herdr-core", env = process.env, readyTimeoutMs = 30_000 } = {}) {
+  if (process.platform !== "linux") throw new Error("--real requires Linux /proc for isolated fixture teardown");
+  const scratch = mkdtempSync(join(tmpdir(), "hv-real."));
+  const fixtureEnv = {
+    PATH: env.PATH, HOME: scratch, SHELL: "/bin/bash", TERM: "xterm-256color", LANG: env.LANG ?? "C.UTF-8",
+    XDG_CONFIG_HOME: join(scratch, "config"), XDG_DATA_HOME: join(scratch, "data"), XDG_STATE_HOME: join(scratch, "state"),
+  };
+  const hcSocket = join(scratch, "hc.sock");
+  const pids = [];
+  const herdrSocket = join(scratch, "config/herdr/sessions/hv-e2e/herdr.sock");
+  const children = [];
+  let failure, handedOff = false;
+  const start = (command, args, extra) => {
+    const child = spawn(command, args, { cwd: scratch, env: { ...fixtureEnv, ...extra }, stdio: "ignore" });
+    const exited = new Promise(resolve => {
+      child.once("error", error => { failure ??= error; resolve(); });
+      child.once("exit", (code, signal) => { failure ??= new Error(`${command} exited (${code ?? signal})`); resolve(); });
+    });
+    children.push({ child, exited });
+    if (child.pid) pids.push(child.pid);
+  };
+  const stop = async () => {
+    const processes = fixtureProcesses(scratch, herdrSocket, hcSocket);
+    const signalOwned = (pid, signal) => {
+      if (!processes.owns(pid)) return;
+      try { process.kill(pid, signal); if (!pids.includes(pid)) pids.push(pid); }
+      catch (error) { if (error.code !== "ESRCH") throw error; }
+    };
+    // Stop both direct children and detached/reparented processes (including tmux and hc holders).
+    // Rescan after the creators have stopped, before removing the ownership markers on disk.
+    for (const { child } of children) child.kill("SIGTERM");
+    for (const pid of processes.list()) signalOwned(pid, "SIGTERM");
+    const exited = Promise.all(children.map(c => c.exited));
+    await Promise.race([exited, delay(2000, undefined, { ref: false })]);
+    for (const { child } of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await exited;
+    const deadline = Date.now() + 5000;
+    for (let remaining; (remaining = processes.list()).length;) {
+      if (Date.now() >= deadline) throw new Error(`fixture ${scratch} still has live PIDs: ${remaining.join(", ")}`);
+      for (const pid of remaining) signalOwned(pid, "SIGKILL");
+      await delay(100);
+    }
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  };
+  try {
+    mkdirSync(dirname(herdrSocket), { recursive: true });
+    start(hc, ["serve"], { HC_SOCKET: hcSocket, HC_SESSION: "herdview-fixture" });
+    start(herdr, ["--session", "hv-e2e", "server"], { HERDR_SOCKET_PATH: herdrSocket });
+    await waitFor(() => failure || (existsSync(hcSocket) && existsSync(herdrSocket)), { timeoutMs: readyTimeoutMs });
+    if (failure) throw failure;
+    // A bare 0.9.5 session has zero tabs; suites seed and remove their own workspace.
+    const baseline = (await snapshotTabs(herdrSocket)).length;
+    handedOff = true;
+    return { scratch, herdrSocket, baseline, pids, stop };
+  } finally {
+    if (!handedOff) await stop();
+  }
+}
 
 async function snapshotTabs(socket) {
   const { NdjsonClient } = await import(new URL("../adapter/index.ts", import.meta.url).href);
@@ -183,16 +248,6 @@ async function snapshotTabs(socket) {
     const snapshot = await tui.request("session.snapshot", {}).then(v => v.snapshot ?? v);
     return snapshot.tabs ?? [];
   } finally { tui.close?.(); }
-}
-
-async function fixtureDown(children, scratch) {
-  for (const { child } of children.reverse()) {
-    try { child.kill("SIGTERM"); } catch {}
-  }
-  const deadline = Date.now() + 5000;
-  while (children.some(({ child }) => child.exitCode === null && child.signalCode === null) && Date.now() < deadline) await delay(100);
-  for (const { child } of children) if (child.exitCode === null && child.signalCode === null) { try { child.kill("SIGKILL"); } catch {} }
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
 }
 
 function spawnSuite(file, args, { cwd, env, logFile }) {
@@ -281,14 +336,18 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
       report.preview = { url: `http://127.0.0.1:${port}` };
     }
     const realJobs = queued.filter(job => byName(job.suite).fixture === "real");
+    let herdr, hc, piTui;
     if (realJobs.length) {
-      fixture = await fixtureUp({ herdr: env.HV_HERDR_BIN ?? "herdr", hc: env.HV_HC_BIN ?? "herdr-core", env });
-      report.fixture = { scratch: fixture.scratch, baselineTabs: fixture.baseline };
+      herdr = resolveFixtureBin(env.HV_HERDR_BIN ?? "herdr", env);
+      hc = resolveFixtureBin(env.HV_HC_BIN ?? "herdr-core", env);
+      if (realJobs.some(job => job.argv?.some(arg => arg.includes("{piTui}")))) piTui = resolvePiTui(env);
+      fixture = await fixtureUp({ herdr, hc, env });
+      report.fixture = { scratch: fixture.scratch, baselineTabs: fixture.baseline, pids: fixture.pids };
     }
     const argsFor = job => {
       const suite = byName(job.suite);
       const fill = arg => arg.replace("{build}", join(out, "build", job.build)).replace("{url}", report.preview?.url ?? "")
-        .replace("{scratch}", fixture?.scratch ?? "").replace("{herdr}", env.HV_HERDR_BIN ?? "herdr").replace("{piTui}", env.HV_PI_TUI_DIST ?? "");
+        .replace("{scratch}", fixture?.scratch ?? "").replace("{herdr}", herdr ?? "").replace("{hc}", hc ?? "").replace("{piTui}", piTui ?? "");
       return (suite.argv ?? [suite.serves === "preview" ? "{url}" : "{build}"]).map(fill);
     };
     const execute = async job => {
@@ -319,15 +378,20 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
     const worker = async () => { while (cursor < parallel.length) await execute(parallel[cursor++]); };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, parallel.length || 1)) }, worker));
     for (const job of exclusive) await execute(job);
-    return finish(report, out);
   } catch (error) {
     report.error = String(error?.message ?? error);
-    return finish(report, out);
   } finally {
     if (preview) { try { preview.kill("SIGTERM"); } catch {} }
-    if (fixture) { try { await fixture.stop(); } catch {} }
+    // The report is written after the teardown, so it can say whether the fixture is gone: a run that
+    // leaves its fixture behind is not a clean pass, whatever its suites said.
+    if (fixture) {
+      if (report.fixture) report.fixture.stopped = false;
+      try { await fixture.stop(); if (report.fixture) report.fixture.stopped = true; }
+      catch (error) { report.error ??= String(error?.message ?? error); }
+    }
     if (checkout) { try { git(["worktree", "remove", "--force", checkout], repo); } catch {} }
   }
+  return finish(report, out);
 }
 
 export function finish(report, out) {

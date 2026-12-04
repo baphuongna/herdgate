@@ -20,26 +20,29 @@ const snapshot = async () => { const result = await api.request("session.snapsho
 const core = buildCore({ backends: ["tui"], tuiSocketPath: socket, tuiTerminalBin: bin, ...(process.env.HV_SUITE_LOG ? { log: (line) => console.log("[adapter]", line) } : {}) });
 const bridge = createBridge({ core, dist: resolve(dist), vendor: resolve(dist), scope: "act", token: null, loopback: true });
 const tmuxSocket = join(scratch, `native-ui-${process.pid}.sock`);
-const tmux = (...args) => execFileSync("tmux", ["-S", tmuxSocket, "-f", "/dev/null", ...args], { timeout: 4000, stdio: ["ignore", "pipe", "pipe"] });
-let browser, tab, tuiStarted = false;
+const tmux = (...args) => execFileSync("tmux", ["-S", tmuxSocket, "-f", "/dev/null", ...args], { timeout: 4000, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, XDG_CONFIG_HOME: join(scratch, "config") } });
+let browser, tab, space, tuiStarted = false;
 try {
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
   const label = `Native resize fixture ${Date.now()}`;
-  await api.request("tab.create", { workspace_id: (await snapshot()).workspaces[0].workspace_id, label, focus: true });
+  // Herdr 0.9.5 starts empty; the suite owns this space and all its tabs.
+  space = (await api.request("workspace.create", { label: "fixture", cwd: scratch })).workspace.workspace_id;
+  await api.request("tab.create", { workspace_id: space, label, focus: true });
   tab = (await snapshot()).tabs.find((t) => t.label === label).tab_id;
   const left = (await snapshot()).panes.find((p) => p.tab_id === tab).pane_id;
   await api.request("pane.split", { target_pane_id: left, direction: "right", focus: false });
   const right = (await snapshot()).panes.find((p) => p.tab_id === tab && p.pane_id !== left).pane_id;
   // A real Herdr TUI client, 126x42, pointed at the disposable session only: it owns the panes' sizes until the browser's user focuses one.
-  tmux("new-session", "-d", "-x", "126", "-y", "42", "-e", `HERDR_SOCKET_PATH=${socket}`, "-e", `XDG_CONFIG_HOME=${join(scratch, "config")}`, "-e", "HERDR_ENV=", bin);
+  tmux("new-session", "-d", "-x", "126", "-y", "42", "-e", `HERDR_SOCKET_PATH=${socket}`, "-e", `XDG_CONFIG_HOME=${join(scratch, "config")}`, "-e", "HERDR_ENV=", "-e", `HOME=${scratch}`, "-c", scratch, bin);
   tuiStarted = true;
   await sleep(2500);
   browser = await firefox();
   const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
-  const leaf = (label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].some((el) => el.textContent.includes(label));
-  await page.until(leaf, "new tab in explorer", 8000, label);
-  await page.eval((label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].find((el) => el.textContent.includes(label)).closest('.ui-tvc__row').click(), label);
+  // Firefox probe: the leaf label is the cwd basename; the tab name is secondary text.
+  const leaf = `[role="treeitem"][data-id="tui:${left}"] > .ui-tvc__row`;
+  await page.until((sel, space) => !!document.querySelector(`[role="treeitem"][data-id="ws:${space}"] ${sel}`)?.getClientRects().length, "fixture pane in Explorer", 8000, leaf, space);
+  await page.click(leaf);
   const pane = (id) => `[data-testid="s5-tab-pane"][data-pane="${id}"]`;
   await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 2 && /Live/.test(document.querySelector('[data-testid="s5-tab-toolbar"]').textContent), "native pane controls open", 8000);
   const native = (id) => `${pane(id)} [data-testid="herdr-native-terminal"]`;
@@ -130,7 +133,7 @@ try {
   assert.equal(after[0][0], tuiSize[0][0], "an observed pane keeps the TUI's rows");
   assert.ok(after[0][1] > tuiSize[0][1] && after[0][1] < 70, `an observed pane takes the TUI's new layout, not the browser's grid: ${after[0].join("×")}`);
 
-  await page.viewport({ width: 1200, height: 850 });
+  await page.viewport({ width: 1200, height: 770 });
   await page.until((cols) => Number(document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent.split('×')[0]) < cols, "browser refits the grid after viewport resize", 6000, after[1][1]);
   const smaller = await resized(right, "SIZE_NARROWER", ([rows, cols]) => rows < after[1][0] && cols < after[1][1]);
   console.log(`Native resize: stty columns right ${rightLeased[1]}→${after[1][1]}→${smaller[1]}, observed left kept ${after[0][1]}`);
@@ -138,7 +141,7 @@ try {
   await command(left, "for i in $(seq 1 160); do printf 'NATIVE_%03d\\n' \"$i\"; done");
   const screen = (sel, marker) => document.querySelector(`${sel} .xterm-rows`)?.textContent.includes(marker);
   // An observed pane shows the PTY from its top-left corner in the browser's grid; a grid shorter than the
-  // PTY (37 rows here against 39) cuts the last lines. The user's click leases the pane: the PTY takes the
+  // PTY (the reduced desktop height against the 39-row PTY) cuts the last lines. The user's click leases the pane: the PTY takes the
   // browser's grid and the whole screen is visible again.
   await page.until(screen, "an observed pane shows the burst", 8000, pane(left), "NATIVE_130");
   assert.equal(await page.eval(screen, pane(left), "NATIVE_160"), false, "the last lines are cut while the pane is observed at a shorter grid");
@@ -176,15 +179,21 @@ try {
   await page.until(() => document.querySelectorAll('[data-testid="herdr-native-terminal"] .xterm-rows').length === 1 && !document.querySelector('[data-testid="s5-tab-layout"]'), "phone keeps one native pane", 8000);
   await page.until((sel) => document.querySelector(sel)?.dataset.nativeLease === "observe", "the phone pane opens observed", 8000, mobile);
   assert.ok((await padding('.hv-term-body')).every((px, side) => px >= [5, 3, 5, 3][side]), `padding on the phone: ${await padding('.hv-term-body')}`);
-  // Observed at the phone's short grid, the TUI-sized screen shows from its top-left corner: the latest lines are cut.
-  await page.until(screen, "the observed phone pane shows the TUI-sized screen", 8000, mobile, "NATIVE_1");
-  assert.equal(await page.eval(screen, mobile, "NATIVE_160"), false, "the bottom of the TUI-sized screen is cut until the user focuses the pane");
+  const observed = await ptyBecomes(left, grid => grid.join() === after[0].join(), "phone observe preserves TUI PTY size");
+  const renderedRows = () => page.eval(sel => document.querySelectorAll(`${sel} .xterm-rows > div`).length, mobile);
+  const observedRows = await renderedRows();
+  // Dropped: absence of NATIVE_160 is not a lease invariant (measured 47 browser rows vs 39 PTY rows at 390×740).
+  console.log(`Phone observe: ${observedRows} browser rows, ${observed[0]} PTY rows`);
   // A tap is a real focus: the pane leases, the PTY takes the phone's grid, and the latest lines are back.
   await page.clickAt(await page.eval((sel) => { const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect(); return { x: r.left + 32, y: r.top + 80 }; }, mobile));
   await page.until((sel) => document.querySelector(sel)?.dataset.nativeLease === "control", "the tap leases the phone pane", 8000, mobile);
   await page.until(screen, "the latest lines after the tap", 8000, mobile, "NATIVE_160");
+  const leasedRows = await renderedRows();
+  const phoneGrid = await ptyBecomes(left, grid => grid[0] === leasedRows && grid.join() !== observed.join(), "phone control fits the browser grid");
+  console.log(`Phone control: ${leasedRows} browser rows, PTY ${phoneGrid.join("×")}`);
   const touch = await page.eval((sel) => { const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect(); return { x: r.left + 32, y: r.top + 80 }; }, mobile);
-  await page.drag(touch, { x: touch.x, y: touch.y + 200 }, { steps: 35, type: "touch" });
+  // Traverse more than one 47-row page at the same slow pace so the live marker leaves the grid.
+  await page.drag(touch, { x: touch.x, y: touch.y + 360 }, { steps: 63, type: "touch" });
   await page.until((sel) => !document.querySelector(`${sel} .xterm-rows`).textContent.includes('NATIVE_160'), "slow touch drag shows earlier output", 6000, mobile);
   assert.ok(await offset() > 0);
   for (let i = 0; i < 6; i++) await page.wheel(touch, 320);
@@ -197,7 +206,7 @@ try {
   // The TUI's layout for this pane since the drag: `after[0]`.
   const backToTui = await ptyBecomes(left, (grid) => grid[0] === after[0][0] && grid[1] === after[0][1], "hidden page releases the PTY to the TUI");
   await page.back(other);
-  await page.until(screen, "live again after the tab returns, observed from the top-left of the TUI-sized screen", 8000, mobile, "NATIVE_1");
+  await page.until(screen, "live again after the tab returns", 8000, mobile, "NATIVE_160");
   await page.until((sel) => document.querySelector(sel)?.dataset.nativeLease === "observe", "returning to the tab is not a focus", 8000, mobile);
   await page.clickAt(await center(`${mobile} .xterm-screen`));
   await page.until((sel) => document.querySelector(sel)?.dataset.nativeLease === "control", "a click after returning leases again", 8000, mobile);
@@ -209,5 +218,12 @@ try {
   await browser?.close();
   bridge.close();
   if (tuiStarted) { try { tmux("kill-server"); } catch { /* already gone */ } }
-  if (tab) await api.request("tab.close", { tab_id: tab });
+  if (space) {
+    const remaining = (await snapshot()).tabs.filter(tab => tab.workspace_id === space);
+    console.log("Native teardown:", remaining.map(({ tab_id, label, workspace_id }) => ({ tab_id, label, workspace_id })));
+    for (const { tab_id } of remaining) {
+      if ((await snapshot()).tabs.some(tab => tab.tab_id === tab_id)) await api.request("tab.close", { tab_id });
+    }
+    assert.ok(!(await snapshot()).tabs.some(tab => tab.workspace_id === space), "native fixture tabs closed");
+  }
 }

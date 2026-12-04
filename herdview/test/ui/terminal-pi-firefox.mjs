@@ -17,7 +17,7 @@ const api = new NdjsonClient(socket);
 const snapshot = async () => { const result = await api.request("session.snapshot", {}); return result.snapshot ?? result; };
 const script = join(scratch, `pi-renderer-${process.pid}.mjs`);
 const bridges = [];
-let browser, tab;
+let browser, tab, space;
 try {
   await writeFile(script, `import { ProcessTerminal, Text, TuiAltScreen } from ${JSON.stringify(pathToFileURL(resolve(piTui, "index.js")).href)};
 const ui = new TuiAltScreen(new ProcessTerminal(), false, undefined, { scrollToEndIndicator: () => ' ↓ Jump to latest message · Ctrl+End ' });
@@ -25,7 +25,9 @@ ui.addChild(new Text(Array.from({length: 220}, (_, i) => i === 219 ? 'PI_LATEST_
 ui.start();
 `);
   const label = `Pi fullscreen fixture ${process.pid}`;
-  await api.request("tab.create", { workspace_id: (await snapshot()).workspaces[0].workspace_id, label, focus: true });
+  // Herdr 0.9.5 starts empty; the suite owns this space and all its tabs.
+  space = (await api.request("workspace.create", { label: "fixture", cwd: scratch })).workspace.workspace_id;
+  await api.request("tab.create", { workspace_id: space, label, focus: true });
   tab = (await snapshot()).tabs.find((t) => t.label === label).tab_id;
   const pane = (await snapshot()).panes.find((p) => p.tab_id === tab).pane_id;
   await api.request("pane.send_input", { pane_id: pane, text: `node ${script}`, keys: ["Enter"] });
@@ -43,12 +45,13 @@ ui.start();
     const snap = await snapshot();
     assert.ok(snap.panes.some((p) => p.pane_id === pane && p.agent === "pi") || snap.agents.some((a) => a.pane_id === pane && a.agent === "pi"));
     const page = await browser.page(`http://127.0.0.1:${bridge.server.address().port}/`, { width: 1440, height: 900 });
-    const row = (label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].some((el) => el.textContent.includes(label));
-    await page.until(row, "fixture in Explorer", 8000, label);
-    await page.eval((label) => [...document.querySelectorAll('.ui-tvc__row .ui-tvc__label')].find((el) => el.textContent.includes(label)).closest('.ui-tvc__row').click(), label);
+    // Firefox probe: the leaf label is the cwd basename; the tab name is secondary text.
+    const leaf = `[role="treeitem"][data-id="tui:${pane}"] > .ui-tvc__row`;
+    await page.until((sel, space) => !!document.querySelector(`[role="treeitem"][data-id="ws:${space}"] ${sel}`)?.getClientRects().length, "fixture pane in Explorer", 8000, leaf, space);
+    await page.click(leaf);
     const text = (needle) => document.querySelector('.xterm-rows')?.textContent.includes(needle);
     await page.until(text, `${labelOfMode}: Pi shows latest transcript`, 8000, "PI_LATEST_FIXTURE");
-    if (native) await page.until(() => document.querySelector('.hv-pane-toolbar')?.textContent.includes('Live') && !!document.querySelector('[data-testid="herdr-native-terminal"]'), "native stream ready");
+    if (native) await page.until(() => document.querySelector('.hv-pane-status[data-tone=live]') && !!document.querySelector('[data-testid="herdr-native-terminal"]'), "native stream ready");
     await api.request("pane.send_text", { pane_id: pane, text: "\x1b[1;5H" }); // Ctrl+Home scrolls Pi itself
     const indicator = "Jump to latest message · Ctrl+End";
     await page.until(text, `${labelOfMode}: Pi draws its own jump indicator`, 8000, indicator);
@@ -82,6 +85,6 @@ ui.start();
 } finally {
   await browser?.close();
   for (const bridge of bridges) bridge.close();
-  if (tab) await api.request("tab.close", { tab_id: tab });
+  if (space) await api.request("workspace.close", { workspace_id: space });
   await unlink(script).catch(() => {});
 }

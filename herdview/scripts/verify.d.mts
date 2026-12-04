@@ -73,7 +73,18 @@ export interface Report {
   dryRun?: boolean;
   hash?: string;
   summary?: Record<string, number>;
-  fixture?: { scratch: string; baselineTabs: number };
+  fixture?: { scratch: string; baselineTabs: number; pids?: number[]; stopped?: boolean };
+}
+
+export interface Fixture {
+  scratch: string;
+  herdrSocket: string;
+  /** Tabs the session opened with (Herdr 0.9.5: none); every tab beyond them is a suite's leftover. */
+  baseline: number;
+  /** Direct fixture children and scratch-owned PIDs signalled during teardown. */
+  pids: number[];
+  /** Stops those processes and removes the directory; rejects when anything of the fixture is left. */
+  stop(): Promise<void>;
 }
 
 export interface SelectOptions {
@@ -113,8 +124,14 @@ export function inputsOf(manifest: Manifest, suite: Suite): RegExp[];
 export function select(manifest: Manifest, options?: SelectOptions): Job[];
 /** Queue order: parallel work first, exclusive suites alone after it. */
 export function plan<T extends { suite: string; build: string | null; status: string; exclusive?: boolean }>(jobs: T[], concurrency: number): { concurrency: number; order: string[] };
-/** Tabs a real suite left in the fixture: the first `baseline` are the fixture's own. */
+/** Tabs a real suite left in the fixture: the first `baseline` (measured when the fixture came up) are the fixture's own. */
 export function leftoverTabs<T>(baseline: number, tabs: T[] | null | undefined): T[];
+/** Polls `fn` (sync or async; a throw or a rejection is "not yet") until it returns a truthy value. */
+export function waitFor<T>(fn: () => T | PromiseLike<T>, options?: { timeoutMs?: number; every?: number }): Promise<T>;
+/** The disposable Herdr session + hc core the real suites run against; whatever fails, it is removed with its processes. */
+export function resolveFixtureBin(name: string, env?: NodeJS.ProcessEnv, cwd?: string): string;
+export function resolvePiTui(env?: NodeJS.ProcessEnv): string;
+export function fixtureUp(options?: { herdr?: string; hc?: string; env?: NodeJS.ProcessEnv; readyTimeoutMs?: number }): Promise<Fixture>;
 /** A known quirk is rerun once; the rerun is the answer, and the report says so. */
 export function rerunOn(suite: Partial<Suite> | null | undefined, output: string | null | undefined): boolean;
 export function reportHash(bytes: string | Buffer): string;
