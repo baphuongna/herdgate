@@ -17,6 +17,7 @@ import { Tooltip } from "@confluence/components/tooltip/index";
 import { chordFor, chordForTyped, keyForLabel } from "@/lib/client/keys";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { session, useSession } from "@/lib/client/session";
+import { paneLabel } from "@/lib/client/pane-label";
 import {
   INPUT_MODES,
   INPUT_MODE_PREF,
@@ -371,8 +372,14 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
     );
   }
 
+  // §9.1: the field is "Write to {pane}…" in the pane's readable name — the Explorer's (`pane-label.ts`:
+  // own name, else agent, else the folder), never a raw id or a prompt path. A pane with nothing to
+  // call it is just "pane" ("Write to pane…" / "Soạn cho pane…").
+  const pane = paneLabel(terminal, meta);
+  const fieldLabel = t("composer.write", { pane: pane.untitled ? t("composer.pane") : pane.primary });
+
   return (
-    <div ref={root} data-composer-pane={key} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label={t("composer.terminalInput")}>
+    <div ref={root} data-composer-pane={key} className="hv-terminal-composer flex flex-col gap-2 border-t border-(--aui-border) bg-(--hv-rail) p-2.5" aria-label={t("composer.region")}>
       {readOnly && (
         <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
           <span>{t("composer.readOnly")}</span>
@@ -471,7 +478,7 @@ export function TerminalComposer({ terminal, meta, canAct, drafts, enqueue, onFo
         <div className={`min-w-0 flex-1${secret ? " hv-secret" : ""}`} data-on={secret || undefined}>
           <TextArea
             ref={field}
-            aria-label={t("composer.promptOrCommand")}
+            aria-label={fieldLabel}
             minRows={1}
             maxRows={5}
             maxLength={32 * 1024}

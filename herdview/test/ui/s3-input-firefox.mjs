@@ -78,22 +78,22 @@ const press = (p, label) => p.eval((name, bar) => {
 }, label, BAR);
 const barLabels = (p) => p.eval((bar) => [...document.querySelectorAll(`${bar} button`)]
   .map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()).filter((name) => name !== "Edit key bar"), BAR);
-const draftValue = (p) => p.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value ?? "");
+const draftValue = (p) => p.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? "");
 const setDraft = async (p, value) => {
   await p.eval((value) => {
-    const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+    const field = document.querySelector('textarea[aria-label^="Write to "]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   }, value);
-  await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "draft", 6000, value);
+  await p.until((value) => document.querySelector('textarea[aria-label^="Write to "]')?.value === value, "draft", 6000, value);
 };
 const composerOpen = async (p) => {
-  if (await p.eval(() => !document.querySelector('textarea[aria-label="Prompt or command"]'))) {
+  if (await p.eval(() => !document.querySelector('textarea[aria-label^="Write to "]'))) {
     // Firefox 152: the composer is closed initially and opens from the pane tools menu.
     await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]');
     await p.textClick("Show prompt bar", '[role="menuitemradio"]');
   }
-  await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "composer open", 6000);
+  await p.until(() => !!document.querySelector('textarea[aria-label^="Write to "]'), "composer open", 6000);
 };
 
 /** B21/B11: force a phone's coarse pointer while checking input modes and copy-on-release. */
@@ -164,7 +164,7 @@ try {
     await p.until(() => !!document.querySelector(".xterm-selection div"), "a word is selected in the read pane", 4000);
     await p.until(() => { const button = document.querySelector('[aria-label="Quote selection"]'); return !!button && !button.disabled; }, "the quote button is enabled by the selection", 4000);
     await p.textClick("Quote selection");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value.startsWith("> "), "the quoted selection lands in the draft", 4000);
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]')?.value.startsWith("> "), "the quoted selection lands in the draft", 4000);
     assert.ok((await draftValue(p)).includes(viewport), "and it is the selected text");
     await releaseTouch(p);
     await p.until(() => window.copies.length === 1, "a released drag copies in a read session", 4000);
@@ -215,11 +215,11 @@ try {
     // the key typed next lands in the draft — never in the stdin-disabled mirror.
     await composerOpen(p);
     await p.textClick("Keyboard");
-    await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the toolbar's Keyboard focused the draft", 4000);
+    await p.until(() => document.activeElement?.matches('textarea[aria-label^="Write to "]'), "the toolbar's Keyboard focused the draft", 4000);
     await setDraft(p, "z");
     assert.equal(await draftValue(p), "z", "the key typed after the toolbar's Keyboard lands in the draft");
-    await p.eval(() => document.querySelector('[aria-label="Terminal input"] button[aria-label="Keyboard"]').click());
-    await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the composer's Keyboard focused the draft too", 4000);
+    await p.eval(() => document.querySelector('[aria-label="Composer"] button[aria-label="Keyboard"]').click());
+    await p.until(() => document.activeElement?.matches('textarea[aria-label^="Write to "]'), "the composer's Keyboard focused the draft too", 4000);
     await setDraft(p, "z!");
     await until(() => fake.rpcCalls.filter(({ method }) => method === "pane.read").length > pollsAt + 1, 8000);
     assert.equal(sends().length, baseline, "a key typed after the Keyboard buttons never reaches the pane");
@@ -321,7 +321,7 @@ try {
     await p.textClick("Send");
     await until(() => sends().length >= before + 1, 6000);
     assert.deepEqual(sends().slice(before), [["pane.send_input", { pane_id: "p", text: "hunter2", keys: ["Enter"] }]]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "the secret is not kept as a draft");
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]').value === "", "the secret is not kept as a draft");
     console.log("PASS secret mode: the field masks the text, sends it as typed, and keeps no draft");
 
     // 2f2. An IME's Enter commits the preedit; only a real Enter sends (B06). Same guard as before.
@@ -332,7 +332,7 @@ try {
     await setDraft(p, "こんにちは");
     before = sends().length;
     const ime = await p.eval(() => {
-      const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+      const field = document.querySelector('textarea[aria-label^="Write to "]');
       const fire = (type, init) => field.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
       // React listens at the root, so a composition event must bubble like a real one does.
       field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
@@ -343,7 +343,7 @@ try {
       field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "こんにちは" }));
       return { draft: field.value, keyCode: new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 }).keyCode };
     });
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === "こんにちは", "the committed text stays in the field", 4000);
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]')?.value === "こんにちは", "the committed text stays in the field", 4000);
     assert.equal(ime.draft, "こんにちは", "the committed text stays in the field");
     assert.equal(sends().length, before, `neither composing Enter sent anything (keyCode 229 read back as ${ime.keyCode})`);
     // The composition left nothing stuck: the composer's own Send still sends what is in the field.
@@ -393,7 +393,7 @@ try {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await p.textClick("Insert");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "/tmp/project", "the path in the draft", 4000);
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]').value === "/tmp/project", "the path in the draft", 4000);
     await p.textClick("Insert path");
     await p.until(() => !!document.querySelector('[aria-label="Recent paths"] button'), "the recent path", 4000);
     assert.equal(await p.eval(() => document.querySelector('[aria-label="Recent paths"] button').textContent), "/tmp/project");
@@ -403,7 +403,7 @@ try {
     before = sends().length;
     await p.textClick("Keyboard");
     await p.until(() => document.activeElement instanceof HTMLElement &&
-      (document.activeElement.className === "xterm-helper-textarea" || document.activeElement.matches('textarea[aria-label="Prompt or command"]')),
+      (document.activeElement.className === "xterm-helper-textarea" || document.activeElement.matches('textarea[aria-label^="Write to "]')),
       "the keyboard button focused an input surface", 4000);
     assert.equal(sends().length, before, "the keyboard toggle is not a key press");
     console.log("PASS keyboard toggle: it only moves the focus, it never sends a key");
@@ -514,7 +514,7 @@ try {
     assert.equal(sends().length, before + 1, "nothing was replayed in the background");
     await setDraft(p, "");
     await p.textClick("Back to draft");
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "keep this", "the text back in the draft", 4000);
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]').value === "keep this", "the text back in the draft", 4000);
     assert.equal(sends().length, before + 1, "Retry does not send");
     await setDraft(p, "");
     console.log("PASS unsent text: a refused send stays for review, is never retried, and Back to draft only restores it");
@@ -624,9 +624,9 @@ try {
         await p.until(() => localStorage.getItem('herdview.pref.s3.inputMode') === '"line"', 'line selected');
         await p.eval(() => document.querySelector('dialog[open]')?.close());
         await p.until(() => !document.querySelector('dialog'), 'settings closed');
-        await p.until(() => !!document.querySelector('textarea[aria-label="Prompt or command"]'), "the composer opens", 4000);
-        await p.eval(() => document.querySelector('[aria-label="Terminal input"] button[aria-label="Keyboard"]').click());
-        await p.until(() => document.activeElement?.matches('textarea[aria-label="Prompt or command"]'), "the composer's Keyboard focused the draft", 4000);
+        await p.until(() => !!document.querySelector('textarea[aria-label^="Write to "]'), "the composer opens", 4000);
+        await p.eval(() => document.querySelector('[aria-label="Composer"] button[aria-label="Keyboard"]').click());
+        await p.until(() => document.activeElement?.matches('textarea[aria-label^="Write to "]'), "the composer's Keyboard focused the draft", 4000);
         await setDraft(p, "z");
         assert.equal(await draftValue(p), "z", "the key typed after Keyboard lands in the draft");
         assert.equal(fake.inputs.length, inputsAt, "the typed key never reaches the live pane");

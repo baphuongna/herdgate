@@ -113,11 +113,11 @@ async function typeAndClick(p, value, label) {
 
 async function draft(p, value) {
   await p.eval((value) => {
-    const field = document.querySelector('textarea[aria-label="Prompt or command"]');
+    const field = document.querySelector('textarea[aria-label^="Write to "]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   }, value);
-  await p.until((value) => document.querySelector('textarea[aria-label="Prompt or command"]')?.value === value, "composer draft", 6000, value);
+  await p.until((value) => document.querySelector('textarea[aria-label^="Write to "]')?.value === value, "composer draft", 6000, value);
 }
 
 async function clipboardPaste(p, kind) {
@@ -166,13 +166,13 @@ try {
     await typeAndClick(p, "def", "Send");
     await until(() => actions().length >= start + 2);
     assert.deepEqual(actions().slice(start), [text("def"), paste("composer send", ["Enter"])]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "sent draft cleared");
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]').value === "", "sent draft cleared");
     await draft(p, "composer paste");
     start = actions().length;
     await typeAndClick(p, "ghi", "Paste without Enter");
     await until(() => actions().length >= start + 2);
     assert.deepEqual(actions().slice(start), [text("ghi"), paste("composer paste")]);
-    await p.until(() => document.querySelector('textarea[aria-label="Prompt or command"]').value === "", "pasted draft cleared");
+    await p.until(() => document.querySelector('textarea[aria-label^="Write to "]').value === "", "pasted draft cleared");
     const fail = holdText();
     start = actions().length;
     await typeAndClick(p, "bad", "Enter");
@@ -188,7 +188,7 @@ try {
     await until(() => actions().length >= start + 1);
     failBeforeDraft();
     await p.until(() => document.querySelector('.hv-terminal-composer [role="alert"]')?.textContent.includes("dropped 1 queued item"), "composer drop reported");
-    assert.equal(await p.eval(() => document.querySelector('textarea[aria-label="Prompt or command"]').value), "preserve this draft");
+    assert.equal(await p.eval(() => document.querySelector('textarea[aria-label^="Write to "]').value), "preserve this draft");
     assert.deepEqual(actions().slice(start), [text("bad")]);
     console.log("PASS TUI queue: quick key, Send and Paste without Enter follow typed text; failure drops Enter and preserves unsent draft");
     await p.viewport({ width: 1440, height: 900 });

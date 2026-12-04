@@ -490,7 +490,7 @@ export function App() {
             <button
               type="button"
               className="hv-header-action"
-              aria-label={`Notifications (${notices.length})`}
+              aria-label={t("notices.open", { n: notices.length })}
               aria-haspopup="dialog"
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });
@@ -555,9 +555,9 @@ export function App() {
           ) : view === "agents" ? <AgentsView roster={roster} onOpenTerminal={(key) => {
             const live = session.state;
             if (live.hello === hello && live.status === "online" && buildRoster(live).openableKeys.has(key)) openPane(key);
-            else session.notify({ badge: "Needs you", title: "Pane not confirmed",
-              text: live.hello !== hello || live.status !== "online" ? "The connection changed before the pane opened. Open it from the Workbench."
-                : "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench." });
+            else session.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
+              text: live.hello !== hello || live.status !== "online" ? t("agents4.open.connectionChanged")
+                : t("agents4.open.noLongerWaiting") });
           }} onOpenWorkbench={() => setView("workspaces")} /> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} waitingKeys={roster.waitingKeys} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : CatalogView && <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
@@ -576,8 +576,8 @@ export function App() {
           <MachineExplorer compact waitingKeys={roster.waitingKeys} onPicked={() => setExplorerOpen(false)} onOpenMachine={(id) => { setExplorerOpen(false); openMachine(id); }} onAddMachine={() => { setExplorerOpen(false); addMachine(); }} />
         </div>
       </Dialog>
-      <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen} title="Notifications" size="sm" className="hv-workbench-dialog">
-        {notices.length === 0 ? <p className="text-sm text-(--aui-muted)">No connection notices.</p> : (
+      <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen} title={t("notices.title")} size="sm" className="hv-workbench-dialog">
+        {notices.length === 0 ? <p className="text-sm text-(--aui-muted)">{t("notices.empty")}</p> : (
           // Kit Notices (notification-stack): lasting notices wait here until dismissed.
           <Notices
             testId="hv-notices"

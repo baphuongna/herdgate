@@ -28,7 +28,7 @@ const { server } = bridge;
 server.listen(0, "127.0.0.1");
 let browser;
 const actions = () => tui.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt$/.test(method));
-const FIELD = 'textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "], [aria-label^="Soạn cho "])';
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const enter = (p, rest = {}) => p.eval((field, rest) => document.querySelector(field).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...rest })), FIELD, rest);
 const draft = (p, text) => p.eval((field, text) => {
   const input = document.querySelector(field);

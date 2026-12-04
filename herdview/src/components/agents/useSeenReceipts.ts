@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Terminal } from "@/lib/model";
 import { session } from "@/lib/client/session";
 import { markSeenCall, markUnreadCall, receiptFresh, type SeenTarget } from "@/lib/client/seen";
+import { useT } from "@/lib/i18n";
 
 /** What `terminal.get` said about a row: its turn, its labels, and whether it is still live. */
 export interface SeenReceipt {
@@ -47,6 +48,7 @@ export function useSeenReceipts({ terminals, openableKeys, snapshotAt, online, c
 }) {
   const [receipts, setReceipts] = useState<Record<string, SeenReceipt>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const { t } = useT();
   const receiptsRef = useRef(receipts);
   receiptsRef.current = receipts;
   const liveRows = useRef({ terminals, openableKeys });
@@ -92,8 +94,13 @@ export function useSeenReceipts({ terminals, openableKeys, snapshotAt, online, c
     try {
       await session.rpc("hc", "terminal.label", call.params);
     } catch (error) {
-      const title = mode === "seen" ? "Could not mark seen" : "Could not mark unread";
-      session.notify({ badge: "Seen", title, text: (error as Error).message, terminalKey: terminal.key });
+      // The badge names the action that failed (R1: "Seen" / "Unread" — it used to read "Seen" for both).
+      session.notify({
+        badge: t(mode === "seen" ? "agents4.seen.badge" : "agents4.unread.badge"),
+        title: t(mode === "seen" ? "agents4.seen.failed" : "agents4.unread.failed"),
+        text: (error as Error).message,
+        terminalKey: terminal.key,
+      });
     } finally {
       setBusy(null);
     }

@@ -5,7 +5,7 @@ import { session, useSession, type SessionState } from "@/lib/client/session";
 import type { buildRoster } from "@/lib/client/roster";
 import { advanceClock, emptyClock, formatSince, type Clock } from "@/lib/client/agent-clock";
 import {
-  advanceAlerts, ALERT_KINDS, ALERT_WORDS, chime, dismissAlert, emptyAlerts, parseAlertKinds,
+  advanceAlerts, ALERT_KINDS, ALERT_WORD_KEY, chime, dismissAlert, emptyAlerts, parseAlertKinds,
   shownAlerts, unlockSound, type AlertKind,
 } from "@/lib/client/alerts";
 import { isUnread } from "@/lib/client/seen";
@@ -172,7 +172,7 @@ function useReply(canAct: boolean, waitingKeys: ReadonlySet<string>) {
       setDelivery({ key: terminal.key, state: "sent" });
     } catch (error) {
       setDelivery({ key: terminal.key, state: "failed" });
-      session.notify({ badge: "Needs you", title: t("agents.replyFailed"), text: (error as Error).message, terminalKey: terminal.key });
+      session.notify({ badge: t("nav.needsYouLabel"), title: t("agents.replyFailed"), text: (error as Error).message, terminalKey: terminal.key });
     }
   };
   const stateOf = (key: string): ReplyDelivery => (delivery?.key === key ? delivery.state : "idle");
@@ -309,13 +309,13 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
       align="end"
       groups={[
         { entries: ALERT_KINDS.map((kind) => ({
-          label: ALERT_WORDS[kind],
+          label: t(ALERT_WORD_KEY[kind]),
           checked: chosen.includes(kind),
           keepOpen: true,
           onSelect: () => setKinds(chosen.includes(kind) ? chosen.filter((item) => item !== kind) : parseAlertKinds([...chosen, kind])),
         })) },
         { entries: [{
-          label: "Chime on new alerts",
+          label: t("agents4.chime"),
           checked: sound,
           keepOpen: true,
           onSelect: () => {
@@ -360,7 +360,7 @@ export function AgentsView({ roster, onOpenTerminal, onOpenWorkbench, onSwitchVi
   );
 
   return (
-    <section className="hv-s4 hv-a4" aria-label="Agents">
+    <section className="hv-s4 hv-a4" aria-label={t("agents.title")}>
       <div className="hv-s4-inner hv-a4-inner" data-tick={tick}>
         <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery}
           view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} />

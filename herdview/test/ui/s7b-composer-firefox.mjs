@@ -175,10 +175,10 @@ async function untilNode(check, label, ms = 10_000) {
   }
 }
 
-const composerOpen = (page) => page.until(() => [...document.querySelectorAll('textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "])')].some((el) => el.getClientRects().length > 0), "the composer opens", 8000);
-const draftOf = (page) => page.eval(() => [...document.querySelectorAll('textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "])')].find((el) => el.getClientRects().length > 0)?.value ?? null);
+const composerOpen = (page) => page.until(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].some((el) => el.getClientRects().length > 0), "the composer opens", 8000);
+const draftOf = (page) => page.eval(() => [...document.querySelectorAll('textarea[aria-label^="Write to "]')].find((el) => el.getClientRects().length > 0)?.value ?? null);
 const typeInto = (page, value, caret) => page.eval((text, at) => {
-  const field = [...document.querySelectorAll('textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "])')].find((el) => el.getClientRects().length > 0);
+  const field = [...document.querySelectorAll('textarea[aria-label^="Write to "]')].find((el) => el.getClientRects().length > 0);
   field.focus();
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));

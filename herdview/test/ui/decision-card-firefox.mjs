@@ -29,10 +29,10 @@ const dist = resolve(process.argv[2]);
 const shots = process.env.HV_DECISION_SHOTS;
 const CARD = '[data-testid="decision-card"]';
 const REPLY = '[data-testid="decision-reply"]';
-// 04/12 (D1): the composer's textarea label is an i18n key now (composer.promptOrCommand); the "read" run
-// below sets `vi`, where it reads "Lời nhắc hoặc lệnh". The glossary's "Write to {pane}…" / "Soạn cho {pane}…"
-// stay listed for the day §9.1's rename lands.
-const FIELD = 'textarea:is([aria-label="Prompt or command"], [aria-label="Lời nhắc hoặc lệnh"], [aria-label^="Write to "], [aria-label^="Soạn cho "])';
+// 04/12 (D1): the composer's textarea label is an i18n key now; 04/12 (R1, §9.1) that key is `composer.write`,
+// "Write to {pane}…" in the pane's readable name ("Soạn cho {pane}…" in the `read` run below, which sets `vi`).
+// The banned "Prompt or command" is gone from the app, so it is gone from the selector too.
+const FIELD = 'textarea:is([aria-label^="Write to "], [aria-label^="Soạn cho "])';
 const NOTE = "Run the fixture checks?";
 
 function fixture(scope, focus) {
@@ -221,8 +221,10 @@ const measure = (page) => page.eval((card, field, reply) => {
     card: layout(document.querySelector(card)), composer: layout(document.querySelector(".hv-terminal-composer")),
     fields: document.querySelectorAll(field).length, chips: [...document.querySelectorAll(`${card} button`)].map(layout),
     replies: [...document.querySelectorAll(reply)].map((el) => el.textContent),
-    // xterm's own hidden helper textarea (its aria-label is "Terminal input") is not a composer field.
+    // xterm's own hidden helper textarea (its aria-label is "Terminal input") is not a composer field; the
+    // composer's own box is "Composer" (R1), and the §9.1 labels it must not carry are counted in oldLabels.
     oldLabels: document.querySelectorAll('[aria-label="Terminal input"]:not(.xterm-helper-textarea), [aria-label="Prompt or command"]').length,
+    box: document.querySelector(".hv-terminal-composer")?.getAttribute("aria-label") ?? null,
   };
 }, CARD, FIELD, REPLY);
 
@@ -246,8 +248,12 @@ try {
     assert.deepEqual(m.viewport, [390, 740]);
     assert.deepEqual(m.replies, ["yes", "no", "continue"]);
     assert.equal(m.fields, 1);
-    // The redesigned composer has a named container and one "Prompt or command" textarea.
+    // The redesigned composer has a named container ("Composer", R1) and one textarea: "Write to {pane}…"
+    // (§9.1) — the fixture's waiting pane is "pi-worker" — never the banned "Prompt or command" / "Terminal input".
     assert.equal(await page.eval(() => document.querySelectorAll('.hv-terminal-composer textarea').length), 1);
+    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer textarea')?.getAttribute("aria-label")), "Write to pi-worker…");
+    assert.equal(m.box, "Composer");
+    assert.equal(m.oldLabels, 0, "no §9.1-banned composer label (Prompt or command, Terminal input)");
     assert.ok(m.card > 0 && m.card <= 107, JSON.stringify(m));
     // Firefox fine pointer: expanded composer is ~171px (controls/keybar included), not the old 32px row.
     assert.ok(m.composer > 0 && m.composer < 300, JSON.stringify(m));
@@ -321,11 +327,12 @@ try {
     assert.equal(await page.eval((sel) => document.querySelector(sel).disabled, REPLY), true);
     assert.equal(await page.eval((sel) => document.querySelector(sel).getAttribute("aria-label"), CARD), "pi-worker đang chờ");
     assert.equal(await page.eval((sel) => document.querySelector(`${sel} .hv-decision__note`).textContent, CARD), "Pane này đang chờ bạn");
-    // The redesigned Reply… door starts closed. Its textarea label is an i18n key since 04/12 (D1): this run is
-    // `vi`, so the same label reads in Vietnamese — the English string is pinned by the `act` runs above.
+    // The redesigned Reply… door starts closed. Its textarea label is an i18n key (`composer.write`, R1): this run
+    // is `vi`, so it reads "Soạn cho {pane}…" — the English string is pinned by the `act` run above.
     await page.textClick("Reply…");
     await page.until((sel) => !!document.querySelector(sel), "read-only composer opens", 6000, FIELD);
-    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer textarea')?.getAttribute('aria-label')), "Lời nhắc hoặc lệnh");
+    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer textarea')?.getAttribute('aria-label')), "Soạn cho pi-worker…");
+    assert.equal(await page.eval(() => document.querySelector('.hv-terminal-composer')?.getAttribute('aria-label')), "Thanh soạn");
     await page.eval((sel) => document.querySelector(sel).click(), REPLY);
     assert.deepEqual(fx.sent, [], "read connection sends nothing");
   }, (page) => page.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi"))));

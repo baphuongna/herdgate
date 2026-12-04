@@ -27,6 +27,9 @@ import { openTransport, type Transport, type TransportHandlers, type TransportSt
 import { addMachineParams, machineParams, renameMachineParams } from "./s6-machines-rpc.ts";
 import { PUT_CHUNK_BYTES } from "./s7-attach.ts";
 import { paneReadsFor } from "./workbench-reads.ts";
+// R1: the notices this store raises are UI copy (badge, title, one fallback sentence), so they go through
+// the dictionary at push time — the `notify.ts` precedent for a store that lives outside React.
+import { currentLang, translate } from "../i18n.ts";
 
 export interface AttachHandlers {
   onReady?(): void;
@@ -443,11 +446,12 @@ export class Session {
         });
         if (generation !== this.#generation) return;
         if (payload.type === "subscribe_failed" || payload.type === "events_lost") {
+          const lang = currentLang();
           this.#pushNotice({
             id: `${payload.backend}:${payload.type}:${at}`,
             badge: payload.backend.toUpperCase(),
-            title: payload.type === "events_lost" ? "Event stream resyncing" : "Subscription failed",
-            text: summary ?? `${payload.backend} reported ${payload.type}`,
+            title: translate(lang, payload.type === "events_lost" ? "notice.resyncing" : "notice.subscribeFailed"),
+            text: summary ?? translate(lang, "notice.reported", { backend: payload.backend, type: payload.type }),
             at,
           });
         }
@@ -665,11 +669,12 @@ export class Session {
     const freshNotices: SessionNotice[] = [];
     for (const term of nextTerminals) {
       if (nextInventory[term.backend] === "current" && term.status?.state === "blocked" && !prevBlocked.has(term.key)) {
+        const lang = currentLang();
         freshNotices.push({
           id: `blocked:${term.key}`,
-          badge: "Needs you",
-          title: `${displayTitle(term, nextMeta[term.key])} is waiting`,
-          text: term.status.msg ?? `${term.backend}:${term.id} requires input or approval.`,
+          badge: translate(lang, "nav.needsYouLabel"),
+          title: translate(lang, "notice.waiting", { pane: displayTitle(term, nextMeta[term.key]) }),
+          text: term.status.msg ?? translate(lang, "notice.waitingText", { pane: `${term.backend}:${term.id}` }),
           terminalKey: term.key,
           at: now,
         });

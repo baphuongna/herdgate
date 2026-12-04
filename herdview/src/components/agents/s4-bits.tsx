@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { ALERT_WORDS, type Alert } from "@/lib/client/alerts";
+import { ALERT_WORD_KEY, type Alert } from "@/lib/client/alerts";
+import { useT } from "@/lib/i18n";
 
 /**
  * One chip per alert (S3b): what changed, and which pane — nothing else. The kinds a device wants
@@ -10,13 +11,14 @@ export function AlertChips({ alerts, onDismiss }: {
   alerts: Alert[];
   onDismiss: (id: string) => void;
 }) {
+  const { t } = useT();
   return (
-    <ul className="hv-s4-chips" aria-label="Recent alerts">
+    <ul className="hv-s4-chips" aria-label={t("agents4.detail.history")}>
       {alerts.map((alert) => (
         <li key={alert.id} className="hv-s4-chip" data-kind={alert.kind}>
-          <span className="font-medium">{ALERT_WORDS[alert.kind]}</span>
+          <span className="font-medium">{t(ALERT_WORD_KEY[alert.kind])}</span>
           <span className="hv-s4-chip-title">{alert.title}</span>
-          <button type="button" aria-label={`Dismiss alert: ${alert.title}`} onClick={() => onDismiss(alert.id)}>
+          <button type="button" aria-label={t("agents4.chip.dismiss", { pane: alert.title })} onClick={() => onDismiss(alert.id)}>
             <X size={12} aria-hidden="true" />
           </button>
         </li>

@@ -339,18 +339,20 @@ try {
       label: el.textContent.trim(),
       checked: el.getAttribute("aria-checked") === "true",
     })));
-    assert.deepEqual(menu.map(({ label }) => label), ["Waiting", "Finished", "Pane ended", "Chime on new alerts"],
+    // 04/12 (R1, §9.1): the kinds read in the glossary's words — "Needs you" / "Done" (the chips and the lanes
+    // say the same), "Pane ended" stays; the chime toggle no longer calls the chips "alerts".
+    assert.deepEqual(menu.map(({ label }) => label), ["Needs you", "Done", "Pane ended", "Play a chime"],
       `the options menu: ${JSON.stringify(menu)}`);
-    assert.deepEqual(menu.filter(({ checked }) => checked).map(({ label }) => label), ["Waiting", "Finished", "Pane ended"],
+    assert.deepEqual(menu.filter(({ checked }) => checked).map(({ label }) => label), ["Needs you", "Done", "Pane ended"],
       "the default kinds are checked, the chime is off");
     // A kind toggle filters the chips; the preference stays per device.
     hcState.get("busy").status = "blocked";
     hc.notify(hc.subscribeCalls.at(-1).device, { type: "status", terminal: "busy", data: { status: { state: "blocked" } } });
     await page.until(() => [...document.querySelectorAll(".hv-s4-chip")].some((el) => el.innerText.includes("hc busy")), "an alert chip for the new wait", 8000);
-    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Waiting")?.click());
-    await page.until(() => document.querySelectorAll(".hv-s4-chip").length === 0, "the Waiting filter hides its chips", 4000);
+    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Needs you")?.click());
+    await page.until(() => document.querySelectorAll(".hv-s4-chip").length === 0, "the Needs you filter hides its chips", 4000);
     assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s4.alertKinds")), JSON.stringify(["done", "ended"]), "the kinds are a per-device preference");
-    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Waiting")?.click());
+    await page.eval(() => [...document.querySelectorAll(".ui-dmc__item")].find((el) => el.textContent.trim() === "Needs you")?.click());
     await page.until(() => document.querySelectorAll(".hv-s4-chip").length >= 1, "the filter shows them again", 4000);
     await page.key(""); // W3C Escape
     await page.until(() => !document.querySelector(".ui-dmc__panel"), "Escape closed the menu", 4000);

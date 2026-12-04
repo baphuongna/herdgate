@@ -12,13 +12,19 @@
  * this module deliberately has no network code: see the S4 report.
  */
 
+import type { MessageKey } from "../i18n.ts";
+
 export const ALERT_KINDS = ["blocked", "done", "ended"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
-export const ALERT_WORDS: Record<AlertKind, string> = {
-  blocked: "Waiting",
-  done: "Finished",
-  ended: "Pane ended",
+/**
+ * The message key of each kind's word (§9.1: "Needs you", "Done"; "Pane ended" is an event, not a state).
+ * Only the key lives here — this module has no language; the chip and the Options menu translate it.
+ */
+export const ALERT_WORD_KEY: Record<AlertKind, MessageKey> = {
+  blocked: "pane.state.needsYou",
+  done: "pane.state.done",
+  ended: "agents4.alert.ended",
 };
 
 export interface Alert {

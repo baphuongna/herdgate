@@ -174,7 +174,7 @@ try {
       panel: { width: r.width, height: r.height, top: r.top, bottom: r.bottom },
       viewport: { width: window.innerWidth, height: window.innerHeight },
       sections: el.querySelectorAll(".hv-s7-sheet__section").length,
-      draftFields: document.querySelectorAll('textarea:is([aria-label="Prompt or command"], [aria-label^="Write to "])').length,
+      draftFields: document.querySelectorAll('textarea[aria-label^="Write to "]').length,
       expandedNow: document.querySelector(".hv-s7-collapsed").getAttribute("aria-expanded"),
     };
   });

@@ -646,11 +646,12 @@ const EN = {
   "composer.sendPrompt": "Send agent prompt",
   "composer.sendText": "Send text and press Enter",
   // 04/12 (D1): the terminal composer's own labels (TerminalComposer.tsx), which kept its English copy until
-  // now. English keeps the shipped strings — eight suites pin "Prompt or command", "Shell Text",
-  // "Terminal input", "Secret input off" — including the glossary's banned "Prompt or command" (§9.1);
-  // renaming it is a follow-up that touches those suites.
+  // now. English keeps the shipped strings — the suites pin "Shell Text".
+  // 04/12 (R1, §9.1): the field is `composer.write` ("Write to {pane}…"), so the banned "Prompt or command" is
+  // gone; `composer.region` names the composer box. "Terminal input" remains only as the title of the
+  // input-settings dialog (typing mode, keys, wheel, clipboard) — never as the name of the chat box.
   "composer.secretPlaceholder": "Secret input — masked here, sent as typed",
-  "composer.promptOrCommand": "Prompt or command",
+  "composer.region": "Composer",
   "composer.terminalInput": "Terminal input",
   "composer.sendHint": "send",
   "composer.shellText": "Shell Text",
@@ -1410,6 +1411,19 @@ const EN = {
   "agents4.history.done": "Finished a turn",
   "agents4.history.ended": "Ended",
   "agents4.history.ago": "{time} ago",
+  // 04/12 (R1): the Agents view's own name, the chips (§9.1 words: "Needs you", "Done"; "Pane ended" is not a
+  // state word), the chime toggle, the seen/unread write failures and the refused open.
+  "agents.title": "Agents",
+  "agents4.alert.ended": "Pane ended",
+  "agents4.chip.dismiss": "Dismiss: {pane}",
+  "agents4.chime": "Play a chime",
+  "agents4.seen.badge": "Seen",
+  "agents4.seen.failed": "Could not mark seen",
+  "agents4.unread.badge": "Unread",
+  "agents4.unread.failed": "Could not mark unread",
+  "agents4.open.unconfirmed": "Pane not confirmed",
+  "agents4.open.connectionChanged": "The connection changed before the pane opened. Open it from the Workbench.",
+  "agents4.open.noLongerWaiting": "The latest snapshot no longer confirms this pane as waiting. Refresh, or open it from the Workbench.",
   // S3c — feedback: toasts for every failure, the away summary, the operator session banner, the
   // running-row spinner. English is the source; VI sits below in one flat key space.
   "error.generic": "Could not do that",
@@ -1421,6 +1435,17 @@ const EN = {
   "notify.paired": "Paired {device}",
   "notify.reconnecting": "Connection lost. Reconnecting…",
   "notify.offline": "The connection is down.",
+  // R1 — the session's own notices (session.ts raises them outside React, so it translates at push time).
+  // English is the text that shipped; `{backend}` and `{type}` stay the backend's own technical words.
+  "notice.resyncing": "Event stream resyncing",
+  "notice.subscribeFailed": "Subscription failed",
+  "notice.reported": "{backend} reported {type}",
+  "notice.waiting": "{pane} is waiting",
+  "notice.waitingText": "{pane} requires input or approval.",
+  // The header's notice bell and its dialog (App.tsx).
+  "notices.open": "Notifications ({n})",
+  "notices.title": "Notifications",
+  "notices.empty": "No connection notices.",
   "away.title": "While you were away",
   "away.waiting": "{pane} has waited {m} min",
   "away.done": "{pane} finished",
@@ -2083,7 +2108,7 @@ const VI: Messages = {
   "composer.sendPrompt": "Gửi lời nhắc cho agent",
   "composer.sendText": "Gửi văn bản và nhấn Enter",
   "composer.secretPlaceholder": "Nội dung bí mật — được che ở đây, gửi đúng như đã gõ",
-  "composer.promptOrCommand": "Lời nhắc hoặc lệnh",
+  "composer.region": "Thanh soạn",
   "composer.terminalInput": "Nhập liệu terminal",
   "composer.sendHint": "gửi",
   "composer.shellText": "Văn bản shell",
@@ -2840,6 +2865,17 @@ const VI: Messages = {
   "agents4.history.done": "Xong một lượt",
   "agents4.history.ended": "Đã kết thúc",
   "agents4.history.ago": "{time} trước",
+  "agents.title": "Agents",
+  "agents4.alert.ended": "Pane đã kết thúc",
+  "agents4.chip.dismiss": "Bỏ qua: {pane}",
+  "agents4.chime": "Phát chuông",
+  "agents4.seen.badge": "Đã xem",
+  "agents4.seen.failed": "Không đánh dấu được đã xem",
+  "agents4.unread.badge": "Chưa đọc",
+  "agents4.unread.failed": "Không đánh dấu được chưa đọc",
+  "agents4.open.unconfirmed": "Pane chưa được xác nhận",
+  "agents4.open.connectionChanged": "Kết nối đã đổi trước khi pane mở. Hãy mở pane từ Workbench.",
+  "agents4.open.noLongerWaiting": "Bản ghi mới nhất không còn xác nhận pane này đang chờ. Hãy làm mới, hoặc mở pane từ Workbench.",
   // S3c — phản hồi: toast cho mọi lỗi, tóm tắt lúc vắng mặt, banner hết phiên, spinner hàng đang chạy.
   "error.generic": "Không làm được",
   "error.timeout": "Hành động quá lâu",
@@ -2850,6 +2886,14 @@ const VI: Messages = {
   "notify.paired": "Đã ghép {device}",
   "notify.reconnecting": "Mất kết nối. Đang kết nối lại…",
   "notify.offline": "Đã mất kết nối.",
+  "notice.resyncing": "Đang đồng bộ lại luồng sự kiện",
+  "notice.subscribeFailed": "Đăng ký nhận sự kiện thất bại",
+  "notice.reported": "{backend} báo {type}",
+  "notice.waiting": "{pane} đang chờ bạn",
+  "notice.waitingText": "{pane} cần bạn nhập hoặc duyệt.",
+  "notices.open": "Thông báo ({n})",
+  "notices.title": "Thông báo",
+  "notices.empty": "Không có thông báo kết nối nào.",
   "away.title": "Trong lúc bạn vắng mặt",
   "away.waiting": "{pane} đã chờ bạn {m} phút",
   "away.done": "{pane} đã xong",
