@@ -6,6 +6,9 @@
  *   status → [{ id, label, status: "reachable", error: null }]
  */
 import assert from "node:assert/strict";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { isHerdrMachinesParams, parseHerdrMachines, readHerdrMachines, HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
@@ -75,6 +78,36 @@ test("adapter: two fixed read-only argv, both answers merged, and the list survi
   assert.deepEqual(calls, [["machine", "list", "--json"], ["machine", "status", "--json"]]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, "unknown");
+});
+
+test("adapter: a `status` that exits non-zero but printed Herdr's answer keeps it — `error` in Herdr's words; nothing printed stays `unknown`", async () => {
+  // The real runner with a stub herdr. Measured 04/12: `machine status --json` prints its answer, then exits
+  // non-zero for a machine it could not check — the answer must not be thrown away with the exit code.
+  const dir = mkdtempSync(join(tmpdir(), "hv-herdr-"));
+  let n = 0;
+  const stub = (statusOut: string) => {
+    const file = join(dir, `herdr-${++n}.sh`);
+    writeFileSync(file, `#!/bin/sh\nif [ "$1 $2" = "machine status" ]; then printf '%s' '${statusOut}'; exit 1; fi\nprintf '%s' '${JSON.stringify(LIST)}'\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  const reason = "remote platform detection failed: Connection closed by UNKNOWN port 65535";
+  const errored = createHerdrMachines({ herdrBin: stub(JSON.stringify([{ id: LIST[0].id, label: "laptop", status: "error", error: reason }])), log: () => {} });
+  const { machines: rows } = await errored.call();
+  assert.equal(rows[0].status, "error", "Herdr's word for a check it could not finish");
+  assert.equal(rows[0].error, reason, "and Herdr's reason, not a guess");
+  const silent = createHerdrMachines({ herdrBin: stub(""), log: () => {} });
+  assert.equal((await silent.call()).machines[0].status, "unknown", "nothing printed: unknown, never guessed");
+});
+
+test("adapter: a status the injected runner failed carries its printed answer on the error (`stdout`)", async () => {
+  const run = async (args: readonly string[]) => {
+    if (args[1] === "list") return JSON.stringify(LIST);
+    throw Object.assign(new Error("exited 1"), { stdout: JSON.stringify([{ id: LIST[0].id, status: "unreachable", error: "ssh: connect to host x port 22: No route to host" }]) });
+  };
+  const { machines: rows } = await createHerdrMachines({ run, log: () => {} }).call();
+  assert.equal(rows[0].status, "unreachable");
+  assert.equal(rows[0].error, "ssh: connect to host x port 22: No route to host");
 });
 
 test("adapter: a non-JSON answer is herdr_machines_unavailable and never reaches a device raw", async () => {

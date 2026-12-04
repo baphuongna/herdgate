@@ -181,5 +181,8 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   assert.match(script, /cat "\$share\/checkout"/);
   assert.match(script, /cat "\$share\/node"/);
   assert.match(script, /server\/operator-main\.ts$/m);
+  // Everything the server starts — the Herdr CLI's ssh ProxyCommand among them — must find the same Node:
+  // on the system Node 18 it dies with "WebSocket is not defined" (measured 04/12).
+  assert.match(script, /export PATH="\$\(dirname "\$node_bin"\):\$PATH"/, "the checkout's Node comes first on PATH");
   assert.doesNotMatch(script, /^exec /m, "the tunnel dies with the server, so the server is not exec'd");
 });

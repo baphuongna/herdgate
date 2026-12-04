@@ -61,8 +61,17 @@ const defaultRunner = (bin: string, env: NodeJS.ProcessEnv | undefined, log: (li
   } catch (error) {
     const code = (error as { killed?: boolean; signal?: string; killedBy?: string }).killed === true ? "herdr_machines_timeout" : "herdr_machines_unavailable";
     log(`herdr machines ${args.join(" ")}: ${errorText(error)}`);
-    throw new AdapterError(code, code === "herdr_machines_timeout" ? "Herdr did not answer in time" : "Herdr did not list its machines");
+    // execFile keeps what the child printed before it failed. `status` exits non-zero for a machine it
+    // could not check, and that answer still says why — carry it, the caller decides what to do with it.
+    const stdout = (error as { stdout?: unknown }).stdout;
+    throw Object.assign(new AdapterError(code, code === "herdr_machines_timeout" ? "Herdr did not answer in time" : "Herdr did not list its machines"), { stdout: typeof stdout === "string" ? stdout : null });
   }
+};
+
+/** What a failed `status` still printed (execFile leaves it on the error); null when nothing readable came out. */
+const printed = (error: unknown): string | null => {
+  const stdout = (error as { stdout?: unknown } | null)?.stdout;
+  return typeof stdout === "string" && stdout.trim() ? stdout : null;
 };
 
 interface Cache { at: number; machines: HerdrMachine[] }
@@ -82,11 +91,12 @@ export function createHerdrMachines(options: HerdrMachinesOptions = {}): HerdrMa
   let inflight: Promise<{ machines: HerdrMachine[] }> | null = null;
 
   const read = async (): Promise<{ machines: HerdrMachine[] }> => {
-    // `list` is the roster; `status` only adds reachability, so a failed status check must not hide
-    // the machines — they are then reported `unknown`.
+    // `list` is the roster; `status` only adds reachability, so a failed status check must not hide the
+    // machines. Herdr exits non-zero for a machine it could not check but still prints its answer — that
+    // answer is kept (`error` in Herdr's words). Nothing printed: the machines are reported `unknown`.
     const [listRaw, statusRaw] = await Promise.all([
       run(["machine", "list", "--json"]),
-      run(["machine", "status", "--json"]).catch((error: unknown) => { log(`herdr machines status: ${errorText(error)}`); return null; }),
+      run(["machine", "status", "--json"]).catch((error: unknown) => { log(`herdr machines status: ${errorText(error)}`); return printed(error); }),
     ]);
     let list: unknown, status: unknown = null;
     try { list = JSON.parse(listRaw); } catch { throw new AdapterError("herdr_machines_unavailable", "Herdr did not list its machines"); }

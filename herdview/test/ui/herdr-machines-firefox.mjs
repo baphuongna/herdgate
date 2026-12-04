@@ -87,7 +87,8 @@ try {
   assert.match(rows[0].text, /laptop herdgate-laptop reachable/i);
   assert.match(rows[1].text, /ssh: connect to host old-pc\.local/, "Herdr's own reason is shown");
   assert.match(rows[2].text, /retired .* disabled/i, "an enabled:false machine says so, even when its check errored");
-  assert.match(rows[3].text, /pc-no-agent .* check failed .*Connection closed by UNKNOWN port 65535 — the Herdrview bridge runs without your ssh-agent/i, "the check-failed row says why, and that Herdr TUI can still open it");
+  assert.match(rows[3].text, /pc-no-agent .* check failed .*Connection closed by UNKNOWN port 65535/, "the check-failed row says why, in Herdr's words");
+  assert.doesNotMatch(rows[3].text, /ssh-agent|bridge runs without|cannot verify/i, "no guess about the cause: the same text came from a unit without an agent and from a tunnel started on Node 18");
   assert.doesNotMatch(rows[0].text, /pro|free/i, "no catalog words leak in");
   // The roster above stays the Herdview hosts table: the Herdr machines are NOT rows in it.
   const rosterKinds = await p.eval(() => [...document.querySelectorAll('section[aria-label="Machines"] tr[data-kind]')].map(r => r.dataset.kind + ":" + (r.querySelector("h2")?.textContent ?? "")));

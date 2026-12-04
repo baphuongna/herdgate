@@ -53,13 +53,10 @@ const stateOf = (machine: HerdrMachine): { tone: "success" | "danger" | "warning
   return { tone: "neutral", label: "not checked" };
 };
 
-/** Herdr's reason, in Herdr's words. When the check failed for want of an ssh-agent, say what that means. */
-const reasonOf = (machine: HerdrMachine): string | null => {
-  if (machine.error && machine.status === "error" && /Connection closed by UNKNOWN|Authentication|agent/i.test(machine.error)) {
-    return `${machine.error} — the Herdrview bridge runs without your ssh-agent, so it cannot verify this machine; Herdr TUI can still open it.`;
-  }
-  return machine.error;
-};
+/** Herdr's reason for a failed check, in Herdr's words. Why it failed is not ours to guess: the same
+ *  "Connection closed by UNKNOWN port 65535" covered a unit without an ssh-agent (04/12, morning) and a
+ *  tunnel ProxyCommand started on Node 18 (04/12, evening). */
+const reasonOf = (machine: HerdrMachine): string | null => machine.error;
 
 export function HerdrMachinesSection() {
   const { machines, error, loading, reload } = useHerdrMachines();
@@ -75,10 +72,10 @@ export function HerdrMachinesSection() {
   if (!error && machines.length === 0 && !loading) return null;
   return (
     <section className="hv-s6-note" aria-label="Herdr TUI machines" data-testid="s6-herdr-machines">
-      <p className="m-0 flex items-center gap-1.5 text-xs text-(--aui-muted)">
+      <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-(--aui-muted)">
         <span className="flex items-center gap-1.5"><Laptop size={13} aria-hidden="true" className="shrink-0" /><span>Herdr TUI machines</span></span>
         <span>— saved SSH machines of this Herdr (<code>herdr machine list</code>).</span>{" "}
-        {machines.length === 0 ? (loading ? "Reading…" : "None saved.") : `${machines.length} saved.`}{" "}
+        <span className="whitespace-nowrap">{machines.length === 0 ? (loading ? "Reading…" : "None saved.") : `${machines.length} saved.`}</span>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={12} aria-hidden="true" />} aria-label="Refresh Herdr machines" onClick={reload} />
       </p>
       {error && (

@@ -28,4 +28,9 @@ if [ ! -x "$node_bin" ]; then
   done
 fi
 [ -n "$node_bin" ] || { echo "no Node >= 22 to run server/operator-main.ts (set HERDVIEW_NODE)" >&2; exit 1; }
+# The same Node for everything the server starts. The Herdr CLI's ssh ProxyCommand (herdgate-via.mjs) is
+# one of them and needs Node >= 22: on the system Node 18 it dies with "WebSocket is not defined", ssh
+# reports "Connection closed by UNKNOWN port 65535", and every Herdr machine reads "not checked"
+# (measured 04/12: the unit's PATH has /usr/bin/node 18 first).
+export PATH="$(dirname "$node_bin"):$PATH"
 "$node_bin" server/operator-main.ts
