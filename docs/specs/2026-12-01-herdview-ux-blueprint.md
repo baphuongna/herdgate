@@ -1140,6 +1140,22 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 
 **Còn lại:** notice chips tiếng Anh (inventory ở báo cáo D1); `verify.mjs --real` hỏng (`fn().catch` trên fixture đồng bộ) + 3 suite `--real` premise cũ (composer đóng mặc định trên phone, Explorer theo workspace); EN composer vẫn "Prompt or command" (§9.1); chưa xem bằng mắt 40 file component app import sau đè; thiết bị thật.
 
+### 14.H — Vòng 5 (04/12): i18n notice/composer, `verify --real` xanh, `herdgate view`, ảnh TavrixUI hoàn chỉnh và đổi tên thành `tavrix`
+
+| Việc | Commit | Kết quả | Bằng chứng |
+|---|---|---|---|
+| R1 — notice, chip, composer đọc từ điển (§9.1) | `1bf6aeed` | `ALERT_WORD_KEY` chỉ còn khoá ("Needs you"/"Done"/"Pane ended"); `session.ts` dịch lúc push (`currentLang()/translate()`, theo tiền lệ `notify.ts`); composer dùng `composer.write` ("Write to {pane}…"/"Soạn cho {pane}…"), "Prompt or command"/"Terminal input"/"Waiting" không còn là nhãn; 8 suite pin lại (decision-card thêm `oldLabels == 0`) | tsc 0; npm test 733/735; runner 10/10 |
+| R2 + R2b — `verify.mjs --real` | `fa23988b` | Runner truyền `herdr`/`herdr-core` tên trần → `#hasNativeTerminal()` (`accessSync`) false → app mở mirror, 3 suite thật đỏ ngay bước đầu (cha tái hiện 4/4 đỏ); sửa runner: resolve đường dẫn tuyệt đối, tự tìm pi-tui dist mới nhất, fixture foreground + `finally`, `HOME` = scratch, teardown chỉ signal PID mang marker đúng scratch rồi quét lại trước khi xoá; 3 suite re-ground trên Herdr 0.9.5 (workspace riêng, `stty size` PTY là bất biến của lease: observe giữ 39 hàng, control theo khung 47×57) | `verify-runner.test.ts` 15/15 (có suite giả exit 23); cha chạy 3/3 xanh ×3 không cần env, 0 tiến trình sót; dọn 101 tiến trình sót của các lần chạy cũ theo PID |
+| R3 — so ảnh trước/sau khi đè TavrixUI | — | `063a3b99` vs `559c07ea`, 1440×900 + 390×740, 8 biến thể × 150 cặp crop: 0 vùng lệch ở workbench/menu/Settings/Agents/Explorer/decision-card; new-dialog lệch ~1,5 px do upstream đổi prefix `ui-fldc__`→`ui-fld__` (có chủ đích); **không có lỗi app**. Nợ ghi nhận: đua font xterm headless (`.xterm-rows` 576 vs 587 px giữa các lần chụp cùng build) | `/tmp/r3/REPORT.md` |
+| V1 — "Herdview chạy như app" + `herdgate view` | `29420115` | Chọn PWA trên trình duyệt sẵn có (Firefox: SW, cache 9/9 asset `shell.json`, `offline.html` khi server dừng; Chrome `--app=` standalone); `file://` không chạy được (SW/CORS/WS); chưa cần Tauri/Electron. `herdgate view [--no-open] [--port] [--foreground|--background]`, `status|stop|log`: bridge loopback dùng chung core, không pairing, mặc định 7474, `stop` theo UUID trong thư mục state riêng. npm hiện không ship dist web (4,7 MB, build 5,7 s, +1,71 MB nén nếu ship kèm bridge runtime) | `test/view-command.test.ts` 5/5; SDD `docs/specs/2026-12-04-herdview-as-app-sdd.md` |
+| `view` full quyền (quyết định chủ repo) | `217cc5b6` | Bỏ `--scope`: scope luôn `act`, port 7474, bận thì báo lỗi (giữ origin PWA); nửa `read` của ca socket thay bằng kiểm `act` mặc định (`read` của bridge vẫn có test ở `core.test.ts`, `cloud-gateway.test.ts`) | 5/5 |
+| T3 — ảnh TavrixUI hoàn chỉnh | `c95e4391` | Trong 193 mục nhãn Pro: TavrixUI có source 144 (ảnh cũ 111: 66 trùng, 45 mới hơn, **33 thay placeholder 0 byte**: 2 screens, 14 blocks, 13 illustrations, 4 motion), 49 không có source ở upstream nào. Tool mirror mọi thư mục upstream có file; `catalog.json` lấy `status` TavrixUI cho cả 268; `BROKEN.json` (revenue-chat = chunk bundle demo, app-directory/agent-overview = shim, model-menu = CSS nội suy) nằm trong ảnh, không vào bundle; app sửa `OnboardingForm` → `onComplete` (API `StepperForm` mới) | `diff -rq` rỗng, 755/755 hash, tool idempotent; preview ok 172→191, unavailable 95→72, BROKEN 1→5, 0 console error; web dist 5,85→7,22 MB, operator 2,44→2,43 MB; `catalog` + `cloud` xanh |
+| T4 — thư viện là TavrixUI (quyết định chủ repo) | `62d6a69b` | `vendor/confluence` → `vendor/tavrix`, `fetch-tavrix.mjs`, alias `@tavrix/*` (78 file), library "TavrixUI", colour style + key i18n `set4.style.tavrix` (giá trị lưu cũ `"confluence"` vẫn ra đúng style), bỏ mọi đoạn về ảnh `confluenceUI 8dc811ad` và Affect UI như một nguồn; **giữ** `AFFECTUI-LICENSE.txt`/`INTER-LICENSE.txt`/`inter.woff2` byte-identical (file của chính TavrixUI, 69/75 file free trỏ tới notice theo tên, MIT buộc giữ) | `git grep -il confluence` 123→12 (test prefs + 11 hồ sơ lịch sử); ảnh vẫn khớp clone; tsc 0; npm test 737/739 (2 fixture cần herdr-core); **runner 28/0/3 + 3 suite thật 3/3** |
+
+**Phép đo license, ghi để chủ repo nắm:** chỉ 75 item Free có MIT (notice TavrixUI phát hành kèm); repo TavrixUI không có LICENSE; 193 mục nhãn Pro là "local demos/reconstructions — not the upstream Pro source", không nêu giấy phép. App đang dùng thật 110 mục nhãn Pro (Agents view: `AgentPanels`, `AgentBoard`, `SubagentTree`; kit shelf) — ship dist trong npm / bản công khai mang phần này là quyết định của chủ repo.
+
+**Còn lại:** notice đã push giữ ngôn ngữ cũ khi đổi ngôn ngữ trực tiếp; nút "Prompt bar" của PaneToolbar chưa §9.1; `KNOWN_COARSE` còn 58/12/107/128 (ngoài header); 2 unit test cần `herdr-core` sống (`hc-backend-robust`, `s6-rpc-count`); native decision card chưa kiểm với Herdr thật; thiết bị thật; S2 (npm ship dist) chờ quyết định phạm vi Pro; `S0_SCROLL_GATE=1` chờ chủ repo.
+
 ---
 
 ## Phụ lục A — Chỉ số bằng chứng (khoá → giá trị)
@@ -1160,7 +1176,7 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 | chữ desktop | 11 px 104/132 | r2 |
 | strings | 511 cứng / 437 unique / 125 khoá | code (strings-r3.txt) |
 | components | 45 file 10.296 dòng; import 24 distinct / 212 (all Free) | code |
-| vendor | confluence 268 (75 free / 193 pro); 7 thư viện khác 0 import | code |
+| vendor | tavrix 268 (75 free / 193 pro-labeled: 144 có source, 49 placeholder); app import 75 free + 110 pro-labeled; 8 thư viện khác 0 import | code (14.H) |
 
 ## Phụ lục B — Ghi chú probe r3
 - `probes/r3-probe4.mjs <operator-dist>` (tự chứa: head + fixture + body). `FLOWS_ONLY=1` bỏ ma trận viewport. Luôn đặt
