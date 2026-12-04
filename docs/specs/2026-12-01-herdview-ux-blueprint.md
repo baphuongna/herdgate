@@ -1128,6 +1128,18 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 | W4 `10981625` | `140abd8b` | `feedback`, `s7-chat`, `s7b-composer`, `decision-card` | (1) `data-composer-pane` và `ViewportDecisionCard` mất từ `9bbbf128` (consumer `ChatDock`/`AgentsView` còn) → khôi phục; card 84 px trong 29–33 ms, một chip = một `pane.send_input`, mirror + native; (2) wizard "Choose an agent…" dismiss dialog chứa nó → mở mà không dismiss; (3) S3c: hành vi thất bại không còn toast Retry, Copy ID không còn ok toast → split thất bại là một toast Retry (gửi lại split, dedup 10 s, ~8 s), copy là toast 3 s; rename giữ lỗi inline (S2e); (4) toast phone chồng composer mở ~17 px → shell publish `--hv-bottom-stack` (một ResizeObserver trên composer/keybar), toaster compact dùng `max(gutter cũ, đo)`: 146 px mở / 116 px đóng, desktop 26 px không đổi | fixture native của `decision-card` nhận cả `observe` lẫn `control` (adapter mở session bằng `terminal session observe`); nhãn composer "Prompt or command" (cứng, không có key i18n); ngưỡng card 200 ms giữ, lấy min của 3 phép đo |
 
 **Nợ ghi nhận (chưa sửa):** `KNOWN_COARSE` (14.E); `guide` một lần đỏ vì ServiceWorker báo "unexpected error" khi chặn `icon-192.png` trong khung phone (race khi cài worker — xanh 4/5 lần, chưa tái lập được); nhãn composer cứng tiếng Anh; mutation observer trong `App.tsx` chạy trên mọi mutation DOM của shell — chưa đo chi phí trên terminal nhiều output; native card chưa kiểm với Herdr thật; `P8` (Herdr 0.9.5 không báo composer state); 2 unit test cần `herdr-core` sống (#143, #402).
+
+### 14.G — TavrixUI ghi đè Confluence UI, CSP của Gateway, nợ §14.F và `--thinking` của CLI (04/12)
+
+| Việc | Commit | Kết quả | Bằng chứng |
+|---|---|---|---|
+| Vendor TavrixUI | `b912192d` | TavrixUI `76878b70` là **cùng bộ catalog** với `cavaldos/confluenceUI 8dc811ad` (268 id, cùng cờ access). Chủ repo chọn *overwrite*: 75 item free của `vendor/confluence` đè byte-for-byte (40 sửa / 109 thêm / 0 còn lại / 0 xoá), 193 pro giữ nguyên, `vendor/tavrix` gỡ, `fetch-confluence.mjs` idempotent, `catalog-vite.ts` nhận demo export named/default | preview ok 125→172, unavailable 61→14, error 9→0 (268 mục, Firefox); runner 10/10 |
+| CSP Gateway | `a1c7457d` | 5 item app import (popover, hover-card, icon-button, form-field, otp-input) của TavrixUI giữ rule trong `<style href precedence>` (React 19) với `index.css` chỉ là comment → dưới `style-src 'self'` của Gateway (`src/cloud/static.ts`) mất toàn bộ rule; suite `cloud` đỏ (D1 phát hiện khi full verify; lần kiểm 10 suite trước commit thiếu `cloud`). Sửa ở build: plugin pre-transform chuyển style hoisted thành chunk CSS (`/@hv-vendor-style/…`), file vendor vẫn giống byte upstream; 3 item Catalog-only nội suy lúc runtime được bỏ lại và gọi tên trong test | `cloud` + 8 suite xanh; `catalog-imports.test.ts` duyệt 23 file |
+| Nợ §14.F (D1, GLM-5.4 max) | `b8a06a87` | header coarse 44 px (row 53, fine 37 giữ), `KNOWN_COARSE` 61/22/110/131 → 58/12/107/128; SW không intercept favicon (guide 4/50 → 0/30, 5/5 xanh); composer 62 key i18n en+vi; MutationObserver đo 0.17–0.34 ms/frame → không sửa | full verify 28/0/3 |
+| CLI `--thinking` | `681463f1` | `handoff --thinking` bị bỏ qua (start() không nhận) → mọi worker chạy `high` dù cha gọi `max`; sửa + test | `agents-plugin.test.ts` 86/86 |
+
+**Còn lại:** notice chips tiếng Anh (inventory ở báo cáo D1); `verify.mjs --real` hỏng (`fn().catch` trên fixture đồng bộ) + 3 suite `--real` premise cũ (composer đóng mặc định trên phone, Explorer theo workspace); EN composer vẫn "Prompt or command" (§9.1); chưa xem bằng mắt 40 file component app import sau đè; thiết bị thật.
+
 ---
 
 ## Phụ lục A — Chỉ số bằng chứng (khoá → giá trị)
