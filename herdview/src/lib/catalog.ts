@@ -6,8 +6,13 @@ import catalogsManifest from "../../vendor/catalogs.json";
 import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
 import { usedKeys, previews } from "virtual:herdview-catalog-index";
 
-export type CatalogAccess = "free" | "pro";
-export type ScopeFilter = "all" | CatalogAccess | "used";
+/**
+ * No access marks. TavrixUI's `components.json` flags each item `access: "free" | "pro"`, but that is
+ * an internal flag: its public pages badge every item "Free" and say "Sponsor" for the rest on the home
+ * page, never "Pro", and its Code tab opens for anything with source. So `access` stays in the vendored
+ * `catalog.json` as provenance and is neither shown nor filtered on here (owner, 2026-12-04).
+ */
+export type ScopeFilter = "all" | "used";
 
 export interface CatalogLibrary {
   id: string;
@@ -25,7 +30,6 @@ export interface CatalogItem {
   name: string;
   section: string;
   codePath?: string;
-  access: CatalogAccess;
   status: string;
   stylePath?: string;
   description?: string;
@@ -42,7 +46,7 @@ export const TAVRIX_LIBRARY: CatalogLibrary = {
   id: "tavrix",
   name: "TavrixUI",
   homepage: "https://github.com/cavaldos/TavrixUI",
-  license: "MIT (75 free) · 193 Pro-labeled (no license stated)",
+  license: "MIT (75 items) · 193 items with no license stated",
   dir: "vendor/tavrix",
   items: tavrixCatalogJson.length,
   obtained: 219,
@@ -130,7 +134,7 @@ export function filterCatalog(items: readonly CatalogItem[], libraryId: string, 
   const needle = normalizeText(query.trim());
   return items.filter((item) => {
     if (section !== "all" && item.section !== section) return false;
-    if (scope === "used" ? !isUsed(libraryId, item) : scope !== "all" && item.access !== scope) return false;
+    if (scope === "used" && !isUsed(libraryId, item)) return false;
     return !needle || normalizeText([item.id, item.name, item.description, item.category,
       ...(item.dependencies ?? []), ...(item.registryDependencies ?? [])].join(" ")).includes(needle);
   });

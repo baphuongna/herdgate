@@ -1,8 +1,8 @@
 # Herdview kit — the 12 recipes
 
-One file per recipe in `src/components/kit/`. The kit wraps TavrixUI Free and Pro-labeled items
-with source. The `kit-conventions` test checks imports against `vendor/tavrix/catalog.json`
-and confines Pro-labeled imports to the kit. Screens compose recipes, not primitives. Import `src/styles/kit.css`
+One file per recipe in `src/components/kit/`. The kit wraps TavrixUI items with source (TavrixUI's `access` flag — `free` or `pro` — is provenance only;
+the app shows no access mark). The `kit-conventions` test checks imports against `vendor/tavrix/catalog.json`
+and confines imports of items it flags `pro` to the kit. Screens compose recipes, not primitives. Import `src/styles/kit.css`
 after vendor styles. For copy, translate caller-supplied labels and use `t("kit.*")`
 for shared labels (`src/lib/i18n.ts`, en + vi). The palette (S2c) is the first screen to
 compose a recipe: `CommandPalette` builds the groups, the `Picker` owns the query, the fuzzy
@@ -26,7 +26,7 @@ talks to a backend.
 | 12 | `Feedback.tsx` + `Toaster.tsx` (`Empty`, `ErrorState`, `Loading`, `Spinner`, `useToast`) | `empty-state`, `skeleton`, `spinner`, `button` | every list, async surface and non-blocking result |
 
 
-**Round 4 (blueprint §13, 2026-12-03)** — Pro items are back in the branch (`f2f19d92`); a recipe may wrap
+**Round 4 (blueprint §13, 2026-12-03)** — items TavrixUI flags `pro` are back in the branch (`f2f19d92`); a recipe may wrap
 one, a screen may not (the `kit-conventions` gate). Items that are 0-byte placeholders upstream are rejected.
 
 | # | Recipe (file) | Base | Used by |
@@ -38,8 +38,8 @@ one, a screen may not (the `kit-conventions` gate). Items that are 0-byte placeh
 | 17 | `ConfirmDialog.tsx` | Free `dialog` (AlertDialog) | close tab/space, reset, switch machine |
 | 18 | `FilterMenu.tsx` (`isFilterEmpty`) | Free `filter-menu` | Explorer and Agents filters |
 | 19 | `Notices.tsx` | Free `notification-stack` | lasting notices (offline summary, setup left) |
-| 20 | `AgentBoard.tsx` (`toAgentTask`) | **Pro** `agent-inbox` | Agents view |
-| 20b | `AgentBoardSelect.tsx` (`SelectableAgentBoard`) | **Pro** `agent-inbox` | Agents view: a card click selects (detail panel); `data-answers="none"` hides the vendor's Approve/Reject, which otherwise fakes a state change |
+| 20 | `AgentBoard.tsx` (`toAgentTask`) | `agent-inbox` (`pro` flag) | Agents view |
+| 20b | `AgentBoardSelect.tsx` (`SelectableAgentBoard`) | `agent-inbox` (`pro` flag) | Agents view: a card click selects (detail panel); `data-answers="none"` hides the vendor's Approve/Reject, which otherwise fakes a state change |
 | 21 | `HostMenu.tsx` | Free `profile-menu` in `popover` | header: connection card (connection, Machines, Settings, Diagnostics, guide) |
 | 12+ | `Feedback.tsx` `Empty art=` | Free illustrations `frost-cloud`, `ghosted-chat`, `side-folder`, `tab-overload` | big empty states |
 
@@ -48,7 +48,7 @@ stays out of the main chunk). Mappers are pure in `lib/client/insights-map.ts` (
 
 | Recipe (file) | Base | Fed by |
 |---|---|---|
-| `AgentPanels.tsx`: `FleetPanel`, `TimeSplitPanel`, `EventLedger`, `FindingsPanel`, `RecapPanel`, `DecisionPanel`, `PaneMonitor`, `EventCalls` | **Pro** `agent-fleet`, `agent-time-split`, `agent-ledger`, `agent-findings`, `agent-recap`, `decision-inbox`, `agent-monitor`, `tool-call-card` | session panes, the page's own clock, backend events, notices, restore errors. Cost and sub-agent lines are hidden (herdview has neither); the ledger has no undo |
+| `AgentPanels.tsx`: `FleetPanel`, `TimeSplitPanel`, `EventLedger`, `FindingsPanel`, `RecapPanel`, `DecisionPanel`, `PaneMonitor`, `EventCalls` | `pro` flag: `agent-fleet`, `agent-time-split`, `agent-ledger`, `agent-findings`, `agent-recap`, `decision-inbox`, `agent-monitor`, `tool-call-card` | session panes, the page's own clock, backend events, notices, restore errors. Cost and sub-agent lines are hidden (herdview has neither); the ledger has no undo |
 | `Everyday.tsx`: `Counter`, `RevealHeading`, `MachineAvatars`, `MetricChanges`, `SetupChecklist`, `NextSteps`, `Pager`, `DayField`, `TimeField`, `ColorField`, `ThumbsField`, `CopyAction`, `NoticeReactions`, `NoteThread`, `StatusDraft`, `PairingCode`, `ShortcutTips`, `OnboardingForm` | Free `number-ticker`, `text-reveal`, `avatar`, `change-summary`, `progress-tracker`, `smart-recommendation`, `pagination`, date/time/color pickers, `rating`, `message-actions`, `reaction-bar`, `comment-thread`, `email-draft`, `otp-input`, `tips-panel`, `stepper-form` | counts, setup state, events, prefs on this device. `StatusDraft` copies (never sends); `PairingCode` always answers "not available" |
 | `shelf.ts` + `Lab.tsx`: `ShelfCard`, `SampleScenes` | every other item with a demo (114) plus six visuals given sample props | their own sample data, each card badged **Sample data**, loaded when near the viewport, one error boundary per card |
 
@@ -68,6 +68,6 @@ density comes from `--hv-row`/`--hv-row-touch` through `--hv-kit-*` switches in 
 (`(pointer: coarse)` and the `data-touch="1"` hook the harness/app can force).
 
 Tests: `test/kit-menu.test.ts` (orderMenuItems), `test/kit-picker.test.ts` (Picker markup), `test/picker-search.test.ts`
-(fuzzy ranking), `test/kit-conventions.test.ts` (Pro gate +
+(fuzzy ranking), `test/kit-conventions.test.ts` (`pro`-flag gate +
 primitive-import report), `test/ui/kit-firefox.mjs` (measured checks in Firefox at 1440×900 and
 390×740 against the static page in `test/ui/kit/`).

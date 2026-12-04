@@ -56,7 +56,8 @@ flags. Read-only here; control stays with the `herdgate agents` CLI.
 **Catalog.** The vendored [TavrixUI](vendor/tavrix/UPSTREAM.md) catalog (268 items, 191 with a live
 preview built from source) plus the source-only registries — shadcn/ui, 21st.dev, Aceternity UI, Magic UI,
 Cult UI, Animate UI, Motion Primitives, React Bits and a Libraries.dev link list — with search, filter by
-access or by "used in the app", and the source of every item.
+"used in the app", and the source of every item. TavrixUI's `access: free | pro` flag is provenance only: the
+catalog shows no access mark and does not filter by it (TavrixUI's own site badges every item "Free").
 
 **Settings.** Language (Tiếng Việt / English), theme and colour style (TavrixUI's neutral tokens or
 Herdview amber), density, notifications, machines and connection, keyboard — terminal chords the
@@ -169,8 +170,8 @@ key bar sits above the keyboard.
 - **Local `view`.** Loopback only, no token: any process of your user can open it. That is the design —
   it is the same trust as your shell — not an oversight.
 - **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `76878b70`; the 75 Free
-  items are MIT (notice shipped with them), the 193 Pro-labelled items are TavrixUI's local demos and
-  reconstructions with no licence stated — see `vendor/tavrix/UPSTREAM.md`.
+  items are MIT (notice shipped with them); the other 193 — flagged `access: "pro"` in its manifest, though
+  its site badges them "Free" — are TavrixUI's local demos and reconstructions with no licence stated — see `vendor/tavrix/UPSTREAM.md`.
 
 ## Layout
 

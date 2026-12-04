@@ -1,5 +1,5 @@
 // Kit recipes 13–20 (blueprint §13): the pure helpers, and one static render per recipe through
-// Vite's SSR transform (the app's aliases, the vendored Free and Pro sources), so each recipe's
+// Vite's SSR transform (the app's aliases, the vendored MIT and `pro`-flagged sources), so each recipe's
 // contract — names, values, the vendor it wraps — is checked without a browser.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -165,7 +165,7 @@ describe("recipes render their contract", () => {
     assert.match(html, /No connection/);
   });
 
-  test("AgentBoard renders the Pro inbox with herdview's rows", () => {
+  test("AgentBoard renders the `pro`-flagged inbox with herdview's rows", () => {
     const html = render(createElement(kit.AgentBoard, {
       title: "Agents",
       items: [

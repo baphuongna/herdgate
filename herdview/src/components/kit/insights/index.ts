@@ -1,7 +1,7 @@
 /*
  * The Insights kit (blueprint §13.6): recipes that wrap the Tavrix agent, everyday and visual
  * items for the lazy Insights view. A separate barrel on purpose — these modules carry vendor CSS,
- * and only the Insights chunk should load them. Same rules as the kit root: Pro imports stay here.
+ * and only the Insights chunk should load them. Same rules as the kit root: items TavrixUI flags `pro` stay here.
  */
 export { FleetPanel, TimeSplitPanel, EventLedger, FindingsPanel, RecapPanel, DecisionPanel, PaneMonitor, EventCalls, type MonitorState, type MonitorStep } from "./AgentPanels.tsx";
 export {

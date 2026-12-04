@@ -53,7 +53,7 @@ const sources = [...walk(srcRoot)].flatMap((path) => imports(path, readFileSync(
 test("every Tavrix import under src is catalogued and has a real source", () => {
   assert.ok(sources.length > 0, "the gate actually read imports");
   assert.deepEqual(sources.filter(({ key }) => !access.has(key)), [], "no uncatalogued item");
-  // 82 Pro items are 0-byte placeholders upstream too (UPSTREAM.md): importing one renders nothing.
+  // Many items TavrixUI flags `pro` are 0-byte placeholders upstream too (UPSTREAM.md): importing one renders nothing.
   const empty = sources.filter(({ section, id }) => {
     try {
       return statSync(join(here, "vendor/tavrix/code", section, id, "index.tsx")).size === 0;
@@ -64,25 +64,25 @@ test("every Tavrix import under src is catalogued and has a real source", () => 
   assert.deepEqual(empty, [], "no empty placeholder item");
 });
 
-// 2026-12-03 (blueprint §13.4): Pro items are usable again, but only a kit recipe may import one —
+// 2026-12-03 (blueprint §13.4): items TavrixUI flags `pro` are usable again, but only a kit recipe may import one —
 // screens get a herdview-shaped API and never the vendor's (often minified) types.
-test("Pro Tavrix items are imported only inside src/components/kit/", () => {
+test("Tavrix items TavrixUI flags `pro` are imported only inside src/components/kit/", () => {
   const prefix = join("components", "kit") + sep;
   assert.deepEqual(sources.filter(({ key, file }) => access.get(key) === "pro" && !file.startsWith(prefix)), []);
 });
 
-// The complete TavrixUI image includes Pro-labeled directories. Verify that git tracks
+// The complete TavrixUI image includes the directories TavrixUI flags `pro`. Verify that git tracks
 // them and that .gitignore does not exclude the vendor code.
-test("C1: the Pro directories are tracked by git and no longer ignored", () => {
+test("C1: the `pro`-flagged directories are tracked by git and no longer ignored", () => {
   const lines = readFileSync(new URL("../.gitignore", import.meta.url), "utf8").split("\n");
-  assert.deepEqual(lines.filter((line) => line.includes("vendor/tavrix/code/")), [], "no Pro pattern remains in .gitignore");
-  const pro = catalog.filter((item) => item.access === "pro");
-  assert.ok(pro.length >= 190, `the catalog lists the Pro items (${pro.length})`);
-  const sample = pro.slice(0, 5).map((item) => `vendor/tavrix/code/${item.section}/${item.id}/index.tsx`);
+  assert.deepEqual(lines.filter((line) => line.includes("vendor/tavrix/code/")), [], "no `pro`-flag pattern remains in .gitignore");
+  const flagged = catalog.filter((item) => item.access === "pro");
+  assert.ok(flagged.length >= 190, `the catalog lists the items TavrixUI flags as pro (${flagged.length})`);
+  const sample = flagged.slice(0, 5).map((item) => `vendor/tavrix/code/${item.section}/${item.id}/index.tsx`);
   const git = spawnSync("git", ["ls-files", "--", ...sample], { cwd: here, encoding: "utf8" });
   if (git.error && "code" in git.error && git.error.code === "ENOENT") return; // no git here: the text check above still ran
   assert.equal(git.status, 0, `git ls-files failed: ${git.stderr.trim()}`);
-  assert.deepEqual(git.stdout.trim().split("\n").filter(Boolean).sort(), [...sample].sort(), "the sample Pro sources are tracked");
+  assert.deepEqual(git.stdout.trim().split("\n").filter(Boolean).sort(), [...sample].sort(), "the sample `pro`-flagged sources are tracked");
 });
 
 test("report: primitive imports outside the kit (does not fail on legacy consumers)", (t) => {

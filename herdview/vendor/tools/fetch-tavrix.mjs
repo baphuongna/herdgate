@@ -154,13 +154,13 @@ for (const name of ["AFFECTUI-LICENSE.txt", "INTER-LICENSE.txt", "inter.woff2"])
 await put("catalog.json", json(catalog));
 await put("BROKEN.json", json(Object.fromEntries([...reasons].sort(([a], [b]) => a.localeCompare(b, "en")))));
 const free = catalog.filter((item) => item.access === "free").length;
-const pro = catalog.length - free;
+const flagged = catalog.length - free;
 await put("UPSTREAM.md", `# TavrixUI catalog (vendored image)
 
 - Upstream: ${REPO_URL} at \`${PIN_SHA}\`. The fetch tool copies every file under \`${CODE}\` byte-for-byte, including zero-byte placeholders, in all ${catalog.length} catalog folders.
-- \`catalog.json\` takes identity, description and workflow \`status\` from TavrixUI's \`${MANIFEST}\` for every entry (not its UI status overrides). File paths are derived from the image on disk. \`access\` is an upstream flag, not source availability, license, or preview status.
-- ${free} Free items are MIT per the notice shipped by TavrixUI (\`AFFECTUI-LICENSE.txt\`).
-- **${pro} Pro-labeled items:** ${pro - missing.length} have TavrixUI local demos/reconstructions. TavrixUI has no root LICENSE/COPYING file and states no license for this material; public visibility is not permission to redistribute. ${missing.length} lack source in TavrixUI (see [NOT-OBTAINED.md](NOT-OBTAINED.md)).
+- \`catalog.json\` takes identity, description and workflow \`status\` from TavrixUI's \`${MANIFEST}\` for every entry (not its UI status overrides). File paths are derived from the image on disk. \`access\` is an upstream flag (\`free\` | \`pro\`), not source availability, license, or preview status; it is recorded as provenance only and Herdview shows no access mark.
+- ${free} items flagged \`free\` are MIT per the notice shipped by TavrixUI (\`AFFECTUI-LICENSE.txt\`).
+- **${flagged} items flagged \`pro\`:** ${flagged - missing.length} have TavrixUI local demos/reconstructions. TavrixUI's public pages never say Pro: every item is badged Free and the home page says Sponsor for these, but its manifest keeps the flag and its installable registry attaches the MIT notice only to the \`free\` items. TavrixUI has no root LICENSE/COPYING file and states no license for this material; public visibility is not permission to redistribute. ${missing.length} lack source in TavrixUI (see [NOT-OBTAINED.md](NOT-OBTAINED.md)).
 - Runtime previews are an app integration, not a modification of vendor files. \`BROKEN.json\` reports imports outside the supported module graph. Revenue Chat's captured hashed demo assets stay in the image, never in the bundle; App Directory's shims are preserved but not bundled. Project Flow's content.ts and the dashboard/card/chart/task-board sibling files and styles are included as published.
 
 Run \`node herdview/vendor/tools/fetch-tavrix.mjs\` from the checkout after installing Herdview's existing dependencies. Re-pin only after reviewing license, catalog identity, and source availability. The tool does not delete leftovers. Leftover code files: ${left.length ? left.map((name) => `\`${name}\``).join(", ") : "none"}.

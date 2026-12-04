@@ -1,5 +1,5 @@
 /*
- * Kit recipes 22–29 (Insights, blueprint §13.6) — the Pro agent components, fed herdview's own rows.
+ * Kit recipes 22–29 (Insights, blueprint §13.6) — the agent components TavrixUI flags `pro`, fed herdview's own rows.
  *
  * Each recipe takes the rows `src/lib/client/insights-map.ts` builds and hands them to one vendor
  * component; screens never see a vendor type. Where the vendor would fake an outcome with no

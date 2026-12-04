@@ -1,6 +1,6 @@
 /*
  * Kit recipe 20 — AgentBoard: every agent pane on one board — Needs you / Running / Done — with
- * the action available right now (blueprint C5, §13.4). Pro base: `agent-inbox` (committed back
+ * the action available right now (blueprint C5, §13.4). Base: `agent-inbox`, flagged `pro` upstream (committed back
  * in f2f19d92). The recipe maps herdview's agent rows to the vendor's task shape, so screens never
  * see the vendor types.
  *

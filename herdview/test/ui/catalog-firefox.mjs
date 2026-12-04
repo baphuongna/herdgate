@@ -45,6 +45,14 @@ try {
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
   await status(desktop, "268 of 268 items");
+  // No access marks (owner, 2026-12-04): TavrixUI's `access` flag is provenance only — its own site
+  // badges every item "Free" and never says "Pro" — so no card, inspector or filter option does.
+  assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] label')]
+    .filter((label) => label.firstChild.textContent.trim() === "Usage").flatMap((label) => [...label.querySelectorAll("option")].map((o) => o.value))), ["all", "used"]);
+  const badges = await desktop.eval((list) => [...document.querySelectorAll(`${list} li > button > span:last-child > span`)]
+    .map((badge) => badge.textContent), list);
+  assert.ok(badges.length >= 32, `the card badges were read (${badges.length})`);
+  assert.ok(badges.every((text) => !/^(pro|free)$/i.test(text)), `no access badge on a card: ${badges.join(", ")}`);
   console.log("Firefox", browser.ver, "TavrixUI", await stats(desktop));
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] select option')]
     .filter((o) => ["illustrations", "motion"].includes(o.value)).map((o) => o.textContent)), ["Illustrations (31)", "Motion (8)"]);
@@ -70,7 +78,7 @@ try {
   await search(desktop, "drópdown-menu");
   await status(desktop, "1 of 268 items");
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:catalog-.*\.css|src\/catalog\.css)/.test(r.name))), false);
-  await choose(desktop, "Access or usage", "used");
+  await choose(desktop, "Usage", "used");
   await status(desktop, "1 of 268 items");
   await pick(desktop, "dropdown-menu");
   await state(desktop, "ok");
@@ -79,7 +87,7 @@ try {
   await status(desktop, "Selected view: Activity");
   await desktop.textClick("Source");
   await desktop.until(() => !!document.querySelector("main pre"), "dropdown source");
-  await choose(desktop, "Access or usage", "all");
+  await choose(desktop, "Usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
   // TavrixUI ships a live context-menu demo. thinking-loader covers source without a standalone demo.
@@ -96,14 +104,18 @@ try {
   await choose(desktop, "Section", "screens");
   await search(desktop, "");
   await status(desktop, "51 of 268 items");
-  // app-shell-flat is an explicit no-source entry, not an assumption about all Pro-labeled items.
+  // app-shell-flat is an explicit no-source entry, not an assumption about the items TavrixUI flags `pro`.
   await pick(desktop, "app-shell-flat");
   await state(desktop, "nosource");
   await choose(desktop, "Section", "all");
-  // Use a Free item to verify that catalog tokens reach the live preview.
+  // Use the MIT-licensed button to verify that catalog tokens reach the live preview.
   await search(desktop, "button");
   await pick(desktop, "button");
   await state(desktop, "ok");
+  const inspectorBadges = await desktop.eval(() => [...document.querySelector('section[aria-label="Catalog"] article h2').nextElementSibling.children]
+    .map((node) => node.textContent));
+  assert.ok(inspectorBadges.length >= 3, `the inspector badges were read (${inspectorBadges.join(", ")})`);
+  assert.ok(inspectorBadges.every((text) => !/^(pro|free)$/i.test(text)), "no access badge in the inspector");
   const theme = await desktop.eval(() => {
     const demo = document.querySelector("[data-hv-demo]");
     const inner = document.createElement("div");

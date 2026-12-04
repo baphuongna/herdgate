@@ -142,7 +142,6 @@ export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstr
           <code className="text-xs wrap-anywhere text-(--aui-muted)">{item.id}</code>
           <Badge>{library.name}</Badge>
           <Badge>{item.section}</Badge>
-          {library.livePreview && <Badge tone={item.access === "pro" ? "purple" : "success"}>{item.access}</Badge>}
           {isUsed(library.id, item) && <Badge tone="success" dot>in use</Badge>}
         </div>
         {item.description && <p className="text-sm text-(--aui-muted)">{item.description}</p>}

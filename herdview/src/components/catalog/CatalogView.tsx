@@ -164,11 +164,9 @@ export function CatalogView() {
             )}
             {library.livePreview && (
               <label className="grid min-w-0 gap-1 text-xs text-(--aui-muted)">
-                Access or usage
+                Usage
                 <select value={scope} onChange={(e) => { setScope(e.target.value as ScopeFilter); setPage(0); }} className={field}>
                   <option value="all">All items</option>
-                  <option value="free">Free</option>
-                  <option value="pro">Pro</option>
                   <option value="used">In use ({usedCount})</option>
                 </select>
               </label>
@@ -215,7 +213,6 @@ export function CatalogView() {
                       <code className="text-xs wrap-anywhere text-(--aui-muted)">{item.id}</code>
                       <span className="flex flex-wrap items-center gap-1">
                         {section === "all" && <Badge>{item.section}</Badge>}
-                        {library.livePreview && <Badge tone={item.access === "pro" ? "purple" : "success"}>{item.access}</Badge>}
                         {hasDemo(libraryId, item) && <Badge tone="info">demo</Badge>}
                         {hasCss(item) && <Badge>css</Badge>}
                         {!!item.dependencies?.length && <Badge>{item.dependencies.length} deps</Badge>}

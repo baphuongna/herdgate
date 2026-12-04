@@ -80,7 +80,7 @@ function standaloneExport(id: string, source: string): string | undefined {
   const namedDemo = module.staticExports.flatMap(({ entries }) => entries)
     .find(({ isType, exportName }) => !isType && exportName.name?.endsWith("Demo"))?.exportName.name;
   if (namedDemo) return namedDemo;
-  // The simple Pro examples often export a zero-argument function named after the item.
+  // The simple demo-only examples often export a zero-argument function named after the item.
   // Do not guess at signatures or call helpers/compound components with missing inputs.
   for (const statement of program.body) {
     if (statement.type !== "ExportNamedDeclaration") continue;

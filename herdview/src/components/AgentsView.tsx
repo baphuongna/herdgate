@@ -34,7 +34,7 @@ import "@/styles/agents4.css";
 
 /**
  * Agents (blueprint §13.6): every pane on one board — Needs you · Running · Done (kit AgentBoard,
- * Pro `agent-inbox`) — narrowed by a filter menu (state · machine · space) and a search field.
+ * `agent-inbox`, flagged `pro` upstream) — narrowed by a filter menu (state · machine · space) and a search field.
  * Picking a card opens its detail: the question, the answers (quick replies, the same send path as
  * the S4 inbox), Open pane, and the changes this page saw. The status bar pill and the Needs-you
  * lane read the same `waitingKeys`, so their counts agree.

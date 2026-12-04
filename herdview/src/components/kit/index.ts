@@ -1,6 +1,7 @@
 /*
  * The Herdview kit barrel (blueprint §6, §13): one recipe per file, wrapping Tavrix items —
- * Free, and since f2f19d92 also Pro (the conventions test keeps Pro imports inside the kit and
+ * the MIT-licensed ones and, since f2f19d92, those TavrixUI flags `pro` (the conventions test keeps
+ * the latter inside the kit and
  * rejects the empty upstream placeholders).
  * Screens compose recipes; importing a vendor primitive outside src/components/kit/ is legacy
  * and shrinks from wave to wave (the kit-conventions test reports the count).

@@ -1,7 +1,7 @@
 /*
  * Kit recipe 20b — SelectableAgentBoard: the AgentBoard (recipe 20) with a selection callback, so a
- * screen can open its own detail panel when a card is picked (blueprint §13.6). The Pro
- * `agent-inbox` has no select event — a card's main button only folds the card open — so the
+ * screen can open its own detail panel when a card is picked (blueprint §13.6). The
+ * `agent-inbox` base has no select event — a card's main button only folds the card open — so the
  * recipe listens for that click on the board and reports the card's id. The vendor class names
  * stay inside the kit. Hiding Approve/Reject without handlers is the AgentBoard's own rule.
  */

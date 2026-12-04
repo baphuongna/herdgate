@@ -116,7 +116,7 @@
 /*
  * The catalog's `--aui-*` tokens are optional global overrides: every item carries its own fallback
  * and nothing else defines them. Herdgate's palette (warm amber-phosphor terminal accent + semantic
- * agent states) is set here once and re-themes every Free and Pro catalog component automatically.
+ * agent states) is set here once and re-themes every catalog component automatically.
  */
 :root {
   color-scheme: dark;
