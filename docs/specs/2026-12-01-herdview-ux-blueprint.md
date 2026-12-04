@@ -1219,6 +1219,24 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 - **0.16.5 trên laptop (23:47–23:51, sau `herdgate update` của chủ repo).** Roster của Gate: host `PHUONGNB-LAPTOP-TUI` version **0.16.5**, connected. Trang thật pair `act` vào room laptop (duyệt sau ~4 s): "Paired as Herdview browser", `hc: offline, tui: online`, "Adapter ready"; hàng Machines `Herdr TUI · act · 41 spaces · 46 panes · ● Online`; Workbench đọc được cây space và nội dung pane live của laptop — **lần đầu pipe Windows và `findHerdr` chạy thật**. Chỉ đọc: chưa tạo/gõ trên laptop (không tự làm trên máy của chủ repo). Ba pairing tạm thu hồi sau đo (`/v1/device/revoke` 200 ×3, roster về 6 thiết bị cũ).
 - **Còn lại.** (1) Lần nối đầu sau pair: trang đứng "Authenticating device with the Gate…" đúng 10 s rồi mới "waiting for the Herdview adapter…" → Online sau ~12–17 s; tái hiện 3/3 lần trên laptop, xảy ra trước khi adapter tham gia, chưa chẩn đoán (phía trang/Gate). (2) Thao tác `act` từ web trên laptop chưa chạy (trên máy chủ Gate thì `tab.create`/`tab.close` đã chứng minh ở mục Bằng chứng). (3) Registry npm hiện bản mới chậm 4,5–9 phút sau khi `npm publish` báo thành công. Commits `49224fde`, `9db52a8a`.
 
+### 14.N — Qua Cloud Gate, terminal frame không vừa: trang làm rơi `nativeTerminal` (05/12)
+
+- **Triệu chứng (chủ repo):** "khi kết nối xong thì vấn đề resize của terminal frame lại lỗi trở lại".
+- **Đo (00:20–00:25, trang thật, cùng Herdr, cùng một tab tạo rồi đóng, ba cỡ cửa sổ):**
+
+  | | Local bridge | Cloud Gate (publisher 0.16.5) |
+  |---|---|---|
+  | View | native (XtermView) | **mirror** (TuiTerminalView) |
+  | hello mà `TerminalPane` nhận | `tui: online, nativeTerminal: true` | `tui: online` — **mất `nativeTerminal`** |
+  | 1440×900 | vừa khung (−18, −15), font 13 px | vừa khung nhưng **font 7 px** |
+  | 1024×768 | vừa khung (−14, −23), font 12 px | **tràn 221 px ngang, 171 px dọc** |
+  | 390×844 | vừa khung (−14, −13), font 11 px | **tràn 2325 px dọc** |
+  | frame tới publisher | — | `rpc ×96`, **không có frame `attach.*` nào** |
+
+- **Nguyên nhân.** `adapterHello()` ở `herdview/src/lib/client/cloudProtocol.ts` dựng lại mỗi backend thành `{backend, online, detail}` nên bỏ rơi `nativeTerminal`; `TerminalPane`, `TabLayout` và `Session.attach` đều thử dấu đó. Local bridge không đi qua bộ phân tích này nên chỉ phiên Cloud bị đổ về mirror. Sự cố có từ trước relay 0.16.5: đường Cloud mới chỉ được thử với fixture.
+- **Sửa (`fb35a04b`).** Giữ `nativeTerminal` khi nó đúng là `true`; test đỏ→xanh (`cloud-fake.test.ts`). Kiểm chứng: server cục bộ chạy build mới pair qua Gate thật vào room tạm → native, vừa khung ở cả ba cỡ, publisher ghi `attach.open ×11, attach.resize ×14`. Triển khai trang công khai 00:31:52 → đo lại trên trang đó: y hệt. **Laptop (Windows, 0.16.5)**, pair chỉ-đọc: hello `hc offline (no socket found), tui online, nativeTerminal: true`; pane mở native "Live · size from Herdr" (quan sát, không đổi cỡ pane), 1440×900 và 390×844 vừa khung, font 13/11 px.
+- **Còn lại.** (1) Mirror vẫn là đường dự phòng khi host không có `nativeTerminal` (scope read, không có binary herdr) và ở cỡ nhỏ nó bị cắt như bảng trên — nợ cũ, chưa sửa. (2) Ô "Host room" của hộp thoại pair tự chọn ô đầu theo bảng chữ cái (`bom-Inspiron-7559`) → chủ repo pair nhầm room máy chủ; room đó do publisher **0.15.2-hotfix** (01/12) phục vụ, không có relay → "disconnected". Bẫy mặc định chưa sửa; ba unit trên máy chủ (Gate, `herdgate-home-tui`, `herdgate-mobile-tui-control`) vẫn 0.15.2-hotfix. (3) Khi một host Cloud đang mở, máy local không có hàng riêng trong Machines (`hostRows` vẽ active + saved; local chỉ tồn tại với tư cách "active") — chủ repo: "local là luôn luôn có". Chưa sửa. (4) Sự cố của phiên: để biết pane nào do probe tạo, agent đọc nội dung hai pane và một trong hai là shell của chủ repo vừa in token tài khoản — token hiện trong phiên của agent; khuyến nghị xoay token.
+
 ---
 
 ## Phụ lục B — Ghi chú probe r3
