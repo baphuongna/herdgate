@@ -1,0 +1,7 @@
+/* Stage framing for the upstream Model Router preview. */
+.mr-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 560px);
+  place-content: center;
+  width: 100%;
+}

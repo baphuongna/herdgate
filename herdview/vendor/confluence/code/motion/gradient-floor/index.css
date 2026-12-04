@@ -1,0 +1,62 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-gf {
+  @apply [position:relative];
+  @apply [container-type:inline-size];
+  @apply [overflow:hidden];
+  @apply [isolation:isolate];
+  @apply [background:var(--ui-gf-bg,#fafafa)];
+}
+.ui-gf-layer { @apply [position:absolute]; @apply [pointer-events:none]; }
+.ui-gf-layer--color {
+  @apply [left:calc(-290*100cqw/2200)];
+  @apply [bottom:calc(-484.5*100cqw/2200)];
+  @apply [width:calc(2864.5*100cqw/2200)];
+  @apply [height:calc(931.5*100cqw/2200)];
+}
+.ui-gf-layer--light {
+  @apply [left:calc(-65*100cqw/2200)];
+  @apply [bottom:calc(-507*100cqw/2200)];
+  @apply [width:calc(2414*100cqw/2200)];
+  @apply [height:calc(785*100cqw/2200)];
+  @apply [mix-blend-mode:plus-lighter];
+}
+.ui-gf-bleed {
+  @apply [position:absolute];
+  @apply [inset:-31.27%_-10.17%];
+  @apply [transform-origin:50%_70%];
+  @apply [will-change:transform];
+}
+.ui-gf-bleed svg {
+  @apply [position:absolute];
+  @apply [top:0];
+  @apply [left:0];
+  @apply [display:block];
+  @apply [width:25%];
+  @apply [height:25%];
+  @apply [overflow:visible];
+  @apply [transform:scale(4)];
+  @apply [transform-origin:0_0];
+  @apply [will-change:transform];
+}
+.ui-gf-layer--color svg { @apply [filter:blur(calc(145.65*100cqw/2200/4))]; }
+.ui-gf-layer--light svg { @apply [filter:blur(calc(122.74*100cqw/2200/4))]; }
+.ui-gf-layer--color .ui-gf-bleed { @apply [animation:ui-gf-drift-color_2.5s_ease-in-out_infinite]; }
+.ui-gf-layer--light .ui-gf-bleed { @apply [animation:ui-gf-drift-light_2.5s_ease-in-out_infinite]; }
+.ui-gf[data-paused] .ui-gf-bleed { @apply [animation-play-state:paused]; }
+.ui-gf-content { @apply [position:relative]; @apply [z-index:1]; @apply [height:100%]; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-gf-bleed { @apply [animation:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-gf { @apply [--ui-gf-bg:#111113]; }
+@theme static {
+@keyframes ui-gf-drift-color {
+  0%, 100% { transform: translate(0, 0) scale(1, 1); }
+  33% { transform: translate(calc(-120*100cqw/2200), calc(-20*100cqw/2200)) scale(1.05, 1.08); }
+  66% { transform: translate(calc(100*100cqw/2200), calc(12*100cqw/2200)) scale(0.98, 0.96); }
+}
+@keyframes ui-gf-drift-light {
+  0%, 100% { transform: translate(0, 0) scale(1, 1); }
+  33% { transform: translate(calc(-100*100cqw/2200), calc(-10*100cqw/2200)) scale(1.03, 1); }
+  66% { transform: translate(calc(85*100cqw/2200), calc(10*100cqw/2200)) scale(0.98, 0.94); }
+}
+}

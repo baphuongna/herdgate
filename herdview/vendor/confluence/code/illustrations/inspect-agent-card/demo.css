@@ -1,0 +1,17 @@
+/* Affect UI demo styling, MIT. The stage around Inspect Agent Card. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.inspect-agent-card-demo {
+  place-items: center;
+  width: 100%;
+  display: grid;
+}
+.inspect-agent-card-demo .ui-iac {
+  zoom: 1.05;
+  margin: -70px 0 0 40px;
+}
+@media (width <= 760px) {
+  .inspect-agent-card-demo .ui-iac {
+    zoom: 0.75;
+    margin: -80px 0 0 20px;
+  }
+}

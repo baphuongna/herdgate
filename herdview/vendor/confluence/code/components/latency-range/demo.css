@@ -1,0 +1,8 @@
+/* Affect UI demo styling, MIT. The hour window around Latency Range. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.ltr-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 500px);
+  justify-content: center;
+  width: 100%;
+}

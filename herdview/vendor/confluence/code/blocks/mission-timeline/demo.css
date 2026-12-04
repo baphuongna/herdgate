@@ -1,0 +1,2 @@
+/* Affect UI demo layout, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.mt-demo{width:100%;min-width:0;padding:40px 24px}.mt-demo__frame{width:100%;position:relative}.mt-demo__canvas{transform-origin:0 0;padding-bottom:6px;position:absolute;top:0;left:0}.card__preview .mt-demo{padding:24px 16px;position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(#000 84%,#0000);mask-image:linear-gradient(#000 84%,#0000)}

@@ -1,0 +1,5 @@
+/* Memory Panel ships as a single self-contained file, Clean style: the
+   component and its CSS (dark theme, folds, Undo tray and keyframes) live in
+   index.tsx via React's hoisted <style href="ui-memory-panel-clean"
+   precedence="default">. This sibling file exists only so the local registry
+   route /r/[file] finds a stylePath for every catalog item. */

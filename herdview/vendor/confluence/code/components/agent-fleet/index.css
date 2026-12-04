@@ -333,7 +333,7 @@
   outline: 2px solid var(--ui-agfc-focus);
   outline-offset: 2px;
 }
-.ui-agfc__sub:is([data-status="queued"], [data-status="stopped"])
+.ui-agfc__sub:is([data-status="queued"], [data-status="pending"], [data-status="stopped"])
   > :not(.ui-agfc__pop) {
   opacity: 0.6;
 }
@@ -396,6 +396,9 @@
   line-height: 16px;
   color: var(--ui-agfc-text);
   white-space: nowrap;
+}
+.ui-agfc__status[data-status="pending"] {
+  color: var(--ui-agfc-muted);
 }
 .ui-agfc__status[data-status="running"] {
   background: var(--ui-agfc-brand-bg);

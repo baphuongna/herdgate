@@ -5,7 +5,7 @@ import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import "./index.css";
 
-const n = React,
+var n = React,
   r = JSXRuntime,
   i = [
     { id: `milestone`, label: `Milestone`, months: 0 },

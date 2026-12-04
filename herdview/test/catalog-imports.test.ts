@@ -48,14 +48,14 @@ test("every hoisted style in the vendored image moves to a CSS chunk, and no fil
   const confluence = fileURLToPath(new URL("../vendor/confluence/code", import.meta.url));
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    return entry.isDirectory() ? walk(path) : /\/(index|demo)\.tsx$/.test(path) ? [path] : [];
+    return entry.isDirectory() ? walk(path) : /\.tsx$/.test(path) ? [path] : [];
   });
   const withStyle = walk(confluence).filter((path) => /<style href="[^"]+" precedence="default">/.test(readFileSync(path, "utf8")));
   assert.ok(withStyle.length >= 23, `the overwrite left ${withStyle.length} files with a hoisted style`);
   // Styles interpolated at runtime stay in their files: Catalog-only items, off the app's path. Named, so a
   // new one on the app's path fails here rather than silently losing its rules under the Gateway CSP.
-  const kept = ["components/agent-findings/index", "components/agent-issue-stack/index", "components/agent-org-chart/index"];
-  const nameOf = (path: string) => /code\/((?:components|blocks|screens|illustrations|motion)\/[a-z0-9-]+)\/(index|demo)\.tsx$/.exec(path)?.slice(1).join("/");
+  const kept = ["components/agent-findings/index", "components/agent-issue-stack/index", "components/agent-org-chart/index", "illustrations/model-menu/index"];
+  const nameOf = (path: string) => /code\/((?:components|blocks|screens|illustrations|motion)\/[a-z0-9-]+)\/(.+)\.tsx$/.exec(path)?.slice(1).join("/");
   const left = withStyle.filter((path) => vendorHoistedStyles(readFileSync(path, "utf8"), "x") === null).map(nameOf);
   assert.deepEqual(left.sort(), kept);
   for (const path of withStyle) {

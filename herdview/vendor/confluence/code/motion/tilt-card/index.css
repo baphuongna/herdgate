@@ -1,0 +1,66 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tc {
+  @apply [--ui-tc-radius:20px];
+  @apply [--ui-tc-shadow:0_1px_2px_rgba(0,0,0,0.06),0_8px_24px_-12px_rgba(0,0,0,0.18)];
+  @apply [--ui-tc-shadow-active:0_2px_4px_rgba(0,0,0,0.05),0_24px_48px_-16px_rgba(0,0,0,0.3)];
+  @apply [--ui-tc-glare-color:rgba(255,255,255,0.32)];
+  @apply [--ui-tc-spring:cubic-bezier(0.34,1.36,0.64,1)];
+  @apply [display:inline-block];
+  @apply [perspective:var(--ui-tc-perspective)];
+}
+.ui-tc-card {
+  @apply [--rx:0deg];
+  @apply [--ry:0deg];
+  @apply [--gx:50%];
+  @apply [--gy:50%];
+  @apply [--ui-tc-lift:0px];
+  @apply [--ui-tc-s:1];
+  @apply [position:relative];
+  @apply [overflow:hidden];
+  @apply [border-radius:var(--ui-tc-radius)];
+  @apply [box-shadow:var(--ui-tc-shadow)];
+  @apply [transform:translateY(var(--ui-tc-lift))_rotateX(var(--rx))_rotateY(var(--ry))_scale(var(--ui-tc-s))];
+  @apply [transition:transform_700ms_var(--ui-tc-spring),box-shadow_500ms_ease];
+  @apply [will-change:transform];
+}
+.ui-tc-card[data-active] {
+  @apply [--ui-tc-s:var(--ui-tc-scale)];
+  @apply [--ui-tc-lift:-2px];
+  @apply [box-shadow:var(--ui-tc-shadow-active)];
+  @apply [transition:transform_140ms_ease-out,box-shadow_300ms_ease];
+}
+.ui-tc:has(:focus-visible) .ui-tc-card {
+  @apply [--ui-tc-lift:-4px];
+  @apply [box-shadow:var(--ui-tc-shadow-active)];
+}
+.ui-tc-glare {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [z-index:1];
+  @apply [border-radius:inherit];
+  @apply [pointer-events:none];
+  @apply [background:radial-gradient(circle_at_var(--gx)_var(--gy),var(--ui-tc-glare-color),transparent_55%)];
+  @apply [mix-blend-mode:soft-light];
+  @apply [opacity:0];
+  @apply [transition:opacity_400ms_ease];
+}
+.ui-tc-card[data-active] .ui-tc-glare {
+  @apply [opacity:1];
+}
+@media (hover: none), (pointer: coarse) {
+  .ui-tc-card[data-active] { @apply [--ui-tc-s:1]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tc-card,
+  .ui-tc-card[data-active],
+  .ui-tc:has(:focus-visible) .ui-tc-card {
+    @apply [transform:none];
+    @apply [transition:box-shadow_300ms_ease];
+  }
+  .ui-tc-glare { @apply [display:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-tc {
+  @apply [--ui-tc-shadow:0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_-12px_rgba(0,0,0,0.6)];
+  @apply [--ui-tc-shadow-active:0_2px_4px_rgba(0,0,0,0.4),0_28px_56px_-16px_rgba(0,0,0,0.75)];
+  @apply [--ui-tc-glare-color:rgba(255,255,255,0.24)];
+}

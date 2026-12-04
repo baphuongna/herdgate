@@ -1,0 +1,20 @@
+.pricing-plans-demo {
+  width: 100%;
+  zoom: .75;
+}
+
+.pricing-plans-demo .ui-ppc {
+  padding-top: 0;
+}
+
+.pricing-plans-demo .ui-ppc__plans {
+  max-width: 950px;
+}
+
+@media (max-width: 767px) {
+  .pricing-plans-demo { zoom: 1; }
+}
+
+@container (max-width: 828px) {
+  .pricing-plans-demo .ui-ppc__plans { max-width: 420px; }
+}

@@ -43,7 +43,7 @@ function OnboardingShell() {
         <SampleBadge />
       </header>
       <div className="hv-lab-card__body">
-        <OnboardingForm onSubmit={() => toast({ tone: "info", message: "Sample form: nothing was saved." })} />
+        <OnboardingForm onComplete={() => { toast({ tone: "info", message: "Sample form: nothing was saved." }); }} />
       </div>
     </article>
   );

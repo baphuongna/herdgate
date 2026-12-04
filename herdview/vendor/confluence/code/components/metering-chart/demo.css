@@ -1,0 +1,8 @@
+/* Affect UI demo styling, MIT. The card width that keeps the daily bars close. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.mtr-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 520px);
+  justify-content: center;
+  width: 100%;
+}

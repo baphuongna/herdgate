@@ -1,0 +1,24 @@
+/* Copied from the upstream CSS for the memory-graph preview. */
+.mg-demo { grid-template-columns: minmax(0px, 760px); justify-content: center; width: 100%; transition: opacity 0.4s; display: grid; }
+.mg-demo[data-fading] { opacity: 0; }
+.card__preview:has(.mg-demo) { container-type: inline-size; }
+.card__preview .mg-demo { grid-template-columns: auto; align-content: start; padding-top: 50px; position: absolute; inset: 0px; mask: linear-gradient(rgb(0, 0, 0) 82%, rgba(0, 0, 0, 0) 99%); }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.48; width: 760px; }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.44; }
+@container (width <= 360px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.44; } }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.42; }
+@container (width <= 330px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.42; } }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.38; }
+@container (width <= 300px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.38; } }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.32; }
+@container (width <= 260px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.32; } }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.27; }
+@container (width <= 220px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.27; } }
+.card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.22; }
+@container (width <= 180px) { .card__preview .mg-demo :is(.ui-mg, .ui-mgc) { zoom: 0.22; } }
+.stage:has(.mg-demo) { align-items: start; height: auto; min-height: 730px; }
+.stage:has(.mg-demo) .stage__look { align-items: start; }
+.stage:has(.mg-demo) { padding: 56px 12px 16px; }
+@media (width <= 760px) { .stage:has(.mg-demo) { padding: 56px 12px 16px; } }
+.stage:has(.mg-demo) { min-height: 1200px; }
+@media (width <= 700px) { .stage:has(.mg-demo) { min-height: 1200px; } }

@@ -45,7 +45,7 @@ export const CONFLUENCE_LIBRARY: CatalogLibrary = {
   license: "MIT (75 free) · 193 Pro (usage rights not verified)",
   dir: "vendor/confluence",
   items: confluenceCatalogJson.length,
-  obtained: 186,
+  obtained: 219,
   livePreview: true,
 };
 

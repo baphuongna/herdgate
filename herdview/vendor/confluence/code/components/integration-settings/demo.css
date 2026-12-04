@@ -1,0 +1,14 @@
+/* Stage framing from the upstream Clean preview (the .integration-demo rules). */
+.integration-demo {
+  grid-template-columns: minmax(0, 560px);
+  place-content: center;
+  width: 100%;
+  display: grid;
+}
+.card__preview .integration-demo { grid-template-columns: auto; position: absolute; inset: 0; }
+.card__preview .integration-demo .ui-is { zoom: 0.5; width: 520px; max-width: none; }
+.integration-demo .ui-isc { zoom: 1.12; width: 500px; max-width: 100%; }
+.card__preview .integration-demo .ui-isc { zoom: 0.47; width: 520px; max-width: none; }
+@media (width <= 760px) {
+  .integration-demo .ui-isc { zoom: 1; }
+}

@@ -1,0 +1,12 @@
+.rn-demo { --rn-demo-bg: #fff; display: grid; grid-template-columns: minmax(0, 720px); place-content: start center; width: 100%; height: 440px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+.rn-demo__bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 48px; padding: 0 10px 0 14px; border-radius: 10px; background: var(--rn-demo-bg); box-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d; }
+.rn-demo__brand { display: flex; align-items: center; gap: 8px; min-width: 0; color: #171717; }
+.rn-demo__brand > svg { flex: none; }
+.rn-demo__crumb { overflow: hidden; color: #8a8a8a; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 20px; }
+.rn-demo__slash { color: #c8c8c8; }
+.rn-demo__page { color: #171717; font-weight: 500; }
+:where(.dark, [data-theme="dark"]) .rn-demo { --rn-demo-bg: #19191b; }
+:where(.dark, [data-theme="dark"]) .rn-demo__bar { box-shadow: 0 0 0 .5px #ffffff1a, 0 1px 2px #0006; }
+:where(.dark, [data-theme="dark"]) :is(.rn-demo__brand, .rn-demo__page) { color: #ededed; }
+:where(.dark, [data-theme="dark"]) .rn-demo__crumb { color: #7c7c82; }
+:where(.dark, [data-theme="dark"]) .rn-demo__slash { color: #4a4a50; }

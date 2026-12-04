@@ -1,0 +1,104 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tcnc {
+  --ui-tcnc-card: var(--aui-surface, #ffffff);
+  --ui-tcnc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-tcnc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-tcnc-muted: var(--aui-muted, rgba(0, 0, 0, 0.45));
+  --ui-tcnc-line: var(--aui-border, rgba(0, 0, 0, 0.08));
+  --ui-tcnc-fill: var(--aui-subtle, rgba(0, 0, 0, 0.04));
+  --ui-tcnc-llm: #a651f0;
+  --ui-tcnc-tool: #12a594;
+  --ui-tcnc-red: var(--aui-red, #e5484d);
+  --ui-tcnc-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 1px 3px -2px rgba(0, 0, 0, 0.14);
+  --ui-tcnc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-tcnc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ui-tcnc-font: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  border-radius: 12px;
+  background: var(--ui-tcnc-card);
+  box-shadow: var(--ui-tcnc-shadow);
+  font-family: var(--ui-tcnc-font);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-tcnc-text);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.ui-tcnc *, .ui-tcnc *::before, .ui-tcnc *::after { box-sizing: border-box; }
+.ui-tcnc h3, .ui-tcnc p, .ui-tcnc pre { margin: 0; }
+.ui-tcnc button, .ui-tcnc input { margin: 0; font: inherit; color: inherit; }
+.ui-tcnc button { border: 0; background: none; cursor: pointer; }
+.ui-tcnc :is(button, input, [role="row"]):focus-visible { outline: 2px solid var(--ui-tcnc-focus); outline-offset: -2px; }
+.ui-tcnc__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 0; }
+.ui-tcnc__filters { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: var(--ui-tcnc-fill); }
+.ui-tcnc__filters button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--ui-tcnc-text); }
+.ui-tcnc__filters button[data-on] { background: var(--ui-tcnc-card); color: var(--ui-tcnc-ink); box-shadow: var(--ui-tcnc-shadow); }
+.ui-tcnc__filters span { color: var(--ui-tcnc-muted); }
+.ui-tcnc__search { width: 240px; min-width: 0; height: 28px; padding: 0 9px 0 29px; border-radius: 8px; border: 0; outline: none; background: var(--ui-tcnc-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16 16 4 4'/%3E%3C/svg%3E") no-repeat 9px center; font-size: 13px; color: var(--ui-tcnc-ink); }
+.ui-tcnc__search::placeholder { color: var(--ui-tcnc-muted); }
+.ui-tcnc__overview { position: relative; height: 52px; margin: 10px 11px; border: 1px solid var(--ui-tcnc-line); border-radius: 6px; background: repeating-linear-gradient(to right, transparent 0, transparent calc(16.666% - 1px), var(--ui-tcnc-line) calc(16.666% - 1px), var(--ui-tcnc-line) 16.666%), var(--ui-tcnc-fill); }
+.ui-tcnc__overview-ticks { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; padding: 1px 5px; font-size: 11px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__overview-bars { position: absolute; left: 5px; right: 5px; top: 16px; bottom: 5px; }
+.ui-tcnc__overview-bars i { position: absolute; height: 4px; border-radius: 2px; background: var(--ui-tcnc-tool); opacity: 0.6; }
+.ui-tcnc__overview-bars i[data-kind="llm"] { background: var(--ui-tcnc-llm); }
+.ui-tcnc__overview-bars i[data-status="failed"] { background: var(--ui-tcnc-red); }
+.ui-tcnc__table { padding: 0 0 10px; }
+.ui-tcnc__head, .ui-tcnc__row { display: grid; grid-template-columns: minmax(150px, 1fr) 116px 64px 52px minmax(120px, 1.1fr); align-items: center; gap: 10px; padding: 0 12px; }
+.ui-tcnc__head { height: 28px; border-block: 0.5px solid var(--ui-tcnc-line); padding-left: 36px; grid-template-columns: minmax(126px, 1fr) 116px 64px 52px minmax(120px, 1.1fr); font-size: 12px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__head button { text-align: left; }
+.ui-tcnc__head i { font-style: normal; }
+.ui-tcnc__rows { display: grid; max-height: 320px; overflow-y: auto; }
+.ui-tcnc__row { min-height: 28px; cursor: pointer; font-size: 12px; }
+.ui-tcnc__row:hover { background: var(--ui-tcnc-fill); }
+.ui-tcnc__row[aria-selected="true"] { background: var(--ui-tcnc-fill); }
+.ui-tcnc__name { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ui-tcnc__name > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-tcnc-tool); }
+.ui-tcnc__name > i[data-kind="llm"] { background: var(--ui-tcnc-llm); }
+.ui-tcnc__name > i[data-status="failed"] { background: var(--ui-tcnc-red); }
+.ui-tcnc__name > i[data-status="running"] { background: var(--aui-blue, #0060e0); animation: ui-tcnc-pulse 1.4s ease-in-out infinite; }
+.ui-tcnc__name b { flex: none; font-weight: 400; color: var(--ui-tcnc-muted); }
+.ui-tcnc__name > span { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.ui-tcnc__name > span b { overflow: hidden; font-weight: 500; color: var(--ui-tcnc-ink); white-space: nowrap; text-overflow: ellipsis; }
+.ui-tcnc__name > span em { overflow: hidden; font-style: normal; font-size: 12px; color: var(--ui-tcnc-muted); white-space: nowrap; text-overflow: ellipsis; }
+.ui-tcnc__agent { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-tcnc__agent i { width: 13px; height: 13px; flex: none; background: repeating-linear-gradient(to right, transparent 0 3px, var(--ui-tcnc-card) 3px 4px), repeating-linear-gradient(to bottom, transparent 0 3px, var(--ui-tcnc-card) 3px 4px), currentColor; }
+.ui-tcnc__waterfall { position: relative; display: block; height: 8px; border-radius: 2px; }
+.ui-tcnc__waterfall i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ui-tcnc-tool); opacity: 0.75; }
+.ui-tcnc__waterfall i[data-kind="llm"] { background: var(--ui-tcnc-llm); }
+.ui-tcnc__waterfall i[data-status="failed"] { background: var(--ui-tcnc-red); }
+.ui-tcnc__waterfall i[data-status="running"] { animation: ui-tcnc-sheen 1.6s var(--ui-tcnc-ease) infinite; }
+.ui-tcnc__detail { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: 5; display: grid; align-content: start; gap: 8px; width: min(360px, 88%); padding: 12px; border-radius: 10px; background: var(--aui-overlay, var(--ui-tcnc-card)); box-shadow: 0 0 0 0.5px var(--ui-tcnc-line), 0 16px 40px -16px rgba(0, 0, 0, 0.4); overflow-y: auto; animation: ui-tcnc-slide 240ms var(--ui-tcnc-ease) both; }
+.ui-tcnc__detail header { display: flex; align-items: center; gap: 6px; }
+.ui-tcnc__detail header b { font-size: 12px; font-weight: 500; color: var(--ui-tcnc-ink); }
+.ui-tcnc__detail header span { flex: 1; min-width: 0; overflow: hidden; font-size: 10px; color: var(--ui-tcnc-muted); white-space: nowrap; text-overflow: ellipsis; }
+.ui-tcnc__detail header button { width: 20px; height: 20px; border-radius: 5px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__meta { display: flex; flex-wrap: wrap; gap: 5px; }
+.ui-tcnc__meta span { padding: 1px 6px; border-radius: 999px; background: var(--ui-tcnc-fill); font-size: 9px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__error, .ui-tcnc__retries { font-size: 10px; color: var(--ui-tcnc-red); }
+.ui-tcnc__tabs { display: flex; gap: 3px; border-bottom: 0.5px solid var(--ui-tcnc-line); }
+.ui-tcnc__tabs button { height: 24px; padding: 0 8px; font-size: 10px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__tabs button[aria-selected="true"] { color: var(--ui-tcnc-ink); box-shadow: inset 0 -2px 0 var(--aui-blue, #0060e0); }
+.ui-tcnc__detail pre { max-height: 220px; overflow: auto; padding: 8px; border-radius: 6px; background: var(--ui-tcnc-fill); font-size: 10px; line-height: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ui-tcnc-text); }
+.ui-tcnc__live { display: flex; align-items: center; gap: 5px; padding: 0 11px 9px; font-size: 9px; color: var(--ui-tcnc-muted); }
+.ui-tcnc__live i { width: 5px; height: 5px; border-radius: 50%; background: var(--aui-blue, #0060e0); }
+@keyframes ui-tcnc-pulse { 50% { opacity: 0.3; } }
+@keyframes ui-tcnc-sheen { 50% { opacity: 0.4; } }
+@keyframes ui-tcnc-slide { from { opacity: 0; translate: 10px 0; } }
+@container (max-width: 600px) { .ui-tcnc__head, .ui-tcnc__row { grid-template-columns: minmax(120px, 1.6fr) 70px 52px minmax(80px, 1fr); } .ui-tcnc__head span:nth-child(3), .ui-tcnc__row > span:nth-child(3) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-tcnc__name > i[data-status="running"], .ui-tcnc__waterfall i[data-status="running"], .ui-tcnc__detail { animation: none; } }
+:where(.dark, [data-theme="dark"]) .ui-tcnc {
+  --ui-tcnc-card: var(--aui-surface, #1c1c1e);
+  --ui-tcnc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-tcnc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-tcnc-muted: var(--aui-muted, rgba(255, 255, 255, 0.45));
+  --ui-tcnc-line: var(--aui-border, rgba(255, 255, 255, 0.09));
+  --ui-tcnc-fill: var(--aui-subtle, rgba(255, 255, 255, 0.06));
+  --ui-tcnc-llm: #b98af0;
+  --ui-tcnc-tool: #4fd1c5;
+  --ui-tcnc-red: #ff6369;
+  --ui-tcnc-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}

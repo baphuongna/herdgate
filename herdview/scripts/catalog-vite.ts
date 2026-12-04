@@ -30,6 +30,19 @@ export function confluenceImports(filename: string, source: string): string[] {
 // Explicitly reviewed components that can render without a demo fixture. Do not guess from
 // the first exported function: it may require data, render props or a compound component parent.
 const STANDALONE: Readonly<Record<string, string>> = {
+  "screens/agents": "default",
+  "screens/agent-activity": "default",
+  "blocks/metrics-dashboard": "default",
+  "blocks/invoice-credit": "default",
+  "blocks/kpi-board": "default",
+  "blocks/client-context": "default",
+  // TavrixUI's replacements expose sample data through optional props, not zero-argument signatures.
+  "components/usage-meter": "UsageMeter",
+  "components/kpi-chart": "KpiChart",
+  "components/model-usage": "ModelUsage",
+  "components/scheduled-runs": "ScheduledRuns",
+  "components/tool-calls-network": "ToolCallsNetwork",
+  "components/trace-waterfall": "TraceWaterfall",
   "components/skeleton": "Skeleton",
   "components/spinner": "Spinner",
   "illustrations/empty-calendar": "EmptyCalendar",
@@ -58,6 +71,7 @@ const FIXTURES: Readonly<Record<string, string>> = {
 const FIXTURE_PATH = "components/catalog/PreviewFixtures.tsx";
 // This source is still available in the inspector. Never import its unbuildable module.
 const BROKEN: Readonly<Record<string, string>> = {
+  "illustrations/model-menu": "Its hoisted stylesheet interpolates a value; the static CSP transform cannot move it.",
   "components/billing-schedule": "The vendored demo attempts to reassign a constant.",
 };
 
@@ -100,6 +114,9 @@ export function catalogIndexPlugin(root: string): Plugin {
       };
       scan(src);
       this.addWatchFile(manifest);
+      const blockedPath = join(vendor, "BROKEN.json");
+      this.addWatchFile(blockedPath);
+      const blocked: Record<string, string> = { ...JSON.parse(readFileSync(blockedPath, "utf8")), ...BROKEN };
       const items: { section: string; id: string }[] = JSON.parse(readFileSync(manifest, "utf8"));
       const index = items.map(({ section, id }) => {
         const key = `${section}/${id}`;
@@ -113,18 +130,21 @@ export function catalogIndexPlugin(root: string): Plugin {
         };
         const source = read("index.tsx");
         if (!source) return undefined;
-        if (BROKEN[key]) return `${JSON.stringify(key)}:{reason:${JSON.stringify(BROKEN[key])}}`;
+        if (blocked[key]) return `${JSON.stringify(key)}:{reason:${JSON.stringify(blocked[key])}}`;
         const fixture = FIXTURES[key];
         // TavrixUI demos (the 2026-12-04 overwrite) export `default` (47) or only a named `<Name>Demo` (10):
         // a demo file alone does not promise a default export, so take what the file really exports and fall
         // back to the reviewed export of index.tsx only when the demo has neither.
         const demoSource = read("demo.tsx");
         const demoExport = demoSource ? /^export default\b/m.test(demoSource) ? "default" : standaloneExport(id, demoSource) : undefined;
-        const exportName = fixture ?? demoExport ?? STANDALONE[key] ?? standaloneExport(id, source);
+        // Keep the app interaction fixture for the dropdown workbench recipe.
+        const useFixture = !demoExport || key === "components/dropdown-menu" ? fixture : undefined;
+        const exportName = (useFixture || undefined) ?? demoExport ?? STANDALONE[key] ?? standaloneExport(id, source);
         if (!exportName) return `${JSON.stringify(key)}:{}`;
-        const entry = JSON.stringify(fixture ? `/src/${FIXTURE_PATH}` : `${base}/${demoExport ? "demo" : "index"}.tsx`);
-        const css = read("index.css") ? `,css:()=>import(${JSON.stringify(`${base}/index.css`)})` : "";
-        return `${JSON.stringify(key)}:{load:()=>import(${entry}),exportName:${JSON.stringify(exportName)},demo:${Boolean(fixture) || Boolean(demoSource) || exportName.endsWith("Demo")}${css}}`;
+        const entry = JSON.stringify(useFixture ? `/src/${FIXTURE_PATH}` : `${base}/${demoExport ? "demo" : "index"}.tsx`);
+        const sheets = ["index.css", ...(!useFixture && demoExport ? ["demo.css"] : [])].filter(read);
+        const css = sheets.length ? `,css:()=>Promise.all([${sheets.map((name) => `import(${JSON.stringify(`${base}/${name}`)})`).join(",")}])` : "";
+        return `${JSON.stringify(key)}:{load:()=>import(${entry}),exportName:${JSON.stringify(exportName)},demo:${Boolean(useFixture) || Boolean(demoExport) || exportName.endsWith("Demo")}${css}}`;
       }).filter(Boolean);
       return `export const usedKeys = ${JSON.stringify([...used].sort())};\nexport const previews = {${index.join(",\n")}};`;
     },
@@ -146,7 +166,7 @@ export function catalogIndexPlugin(root: string): Plugin {
 
 /*
  * TavrixUI (the 2026-12-04 overwrite of the free Confluence UI items) keeps some items' styles in a
- * React-hoisted `<style href precedence>` element inside index.tsx / demo.tsx, with an index.css that
+ * React-hoisted `<style href precedence>` element inside item TSX files, with an index.css that
  * is only a comment. A <style> element is an inline style: the cloud Gateway serves the app under
  * `style-src 'self'` (src/cloud/static.ts), which blocks it, so those items would lose every rule there.
  * The vendored files stay byte-identical to upstream; the build moves the hoisted text into a CSS
@@ -191,7 +211,7 @@ export function vendorHoistedStylePlugin(root: string): Plugin {
     transform(source, id) {
       const file = id.split("?")[0];
       if (!file.startsWith(vendor)) return null;
-      const match = new RegExp(`(?:^|/)(${VENDOR_KEYS})/(index|demo)\\.tsx$`).exec(file);
+      const match = new RegExp(`(?:^|/)(${VENDOR_KEYS})/(.+)\\.tsx$`).exec(file);
       if (!match) return null;
       const key = `${match[1]}/${match[2]}`;
       const moved = vendorHoistedStyles(source, key);

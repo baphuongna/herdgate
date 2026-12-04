@@ -1,0 +1,35 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-bx {
+  @apply [--ui-bx-duration:420ms];
+  @apply [--ui-bx-blur:10px];
+  @apply [--ui-bx-ease:cubic-bezier(0.22,1,0.36,1)];
+  @apply [position:relative];
+  @apply [display:block];
+}
+.ui-bx--both { @apply [display:inline-block]; @apply [vertical-align:top]; }
+.ui-bx[data-busy] { @apply [overflow:hidden]; }
+.ui-bx__layer { @apply [display:block]; }
+.ui-bx--both > .ui-bx__layer { @apply [width:max-content]; }
+.ui-bx__layer--out { @apply [position:absolute]; @apply [top:0]; @apply [left:0]; @apply [pointer-events:none]; }
+.ui-bx--height > .ui-bx__layer--out,
+.ui-bx--none > .ui-bx__layer--out { @apply [right:0]; }
+.ui-bx--both > .ui-bx__layer--out { @apply [left:50%]; @apply [translate:-50%_0]; }
+.ui-bx--both > .ui-bx__layer--in { @apply [margin-left:50%]; @apply [translate:-50%_0]; }
+.ui-bx__layer--in { @apply [animation:ui-bx-in_var(--ui-bx-duration)_var(--ui-bx-ease)_both]; }
+.ui-bx__layer--out { @apply [animation:ui-bx-out_calc(var(--ui-bx-duration)*0.8)_ease-in_both]; }
+@theme static {
+@keyframes ui-bx-in {
+  from { opacity: 0; filter: blur(var(--ui-bx-blur)); transform: scale(0.98); }
+  to { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+@keyframes ui-bx-out {
+  from { opacity: 1; filter: blur(0); transform: scale(1); }
+  to { opacity: 0; filter: blur(var(--ui-bx-blur)); transform: scale(1.02); }
+}
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-bx__layer--in,
+  .ui-bx__layer--out { @apply [animation:none]; }
+  .ui-bx__layer--out { @apply [display:none]; }
+}
+:where(.dark, [data-theme="dark"]) .ui-bx { @apply [color:inherit]; }

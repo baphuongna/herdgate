@@ -1,0 +1,16 @@
+/* Stage framing from the upstream Clean preview (the .mp-demo rules). */
+.mp-demo {
+  grid-template-columns: min(400px, 100%);
+  place-content: start center;
+  width: 100%;
+  height: 590px;
+  display: grid;
+}
+.card__preview .mp-demo {
+  grid-template-columns: auto;
+  height: auto;
+  position: absolute;
+  inset: 44px 0 0;
+}
+.card__preview .mp-demo .ui-mpc { zoom: 0.5; width: 400px; max-width: none; }
+.mp-demo:has(.ui-mpc) { grid-template-columns: min(400px, 100%); height: auto; }

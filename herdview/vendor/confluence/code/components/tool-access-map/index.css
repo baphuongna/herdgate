@@ -1,0 +1,119 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-tamc {
+  --ui-tamc-card: var(--aui-surface, #ffffff);
+  --ui-tamc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-tamc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-tamc-muted: var(--aui-muted, rgba(0, 0, 0, 0.45));
+  --ui-tamc-line: var(--aui-border, rgba(0, 0, 0, 0.08));
+  --ui-tamc-fill: var(--aui-subtle, rgba(0, 0, 0, 0.045));
+  --ui-tamc-used: var(--aui-blue, #0060e0);
+  --ui-tamc-off: var(--aui-border-strong, rgba(0, 0, 0, 0.2));
+  --ui-tamc-glint: var(--aui-blue, #0060e0);
+  --ui-tamc-dim: 0.42;
+  --ui-tamc-red: var(--aui-red, #e5484d);
+  --ui-tamc-green: var(--aui-green, #1e8a4f);
+  --ui-tamc-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 1px 3px -2px rgba(0, 0, 0, 0.16);
+  --ui-tamc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-tamc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ui-tamc-font: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 680px;
+  font-family: var(--ui-tamc-font);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-tamc-text);
+  -webkit-font-smoothing: antialiased;
+  container-type: inline-size;
+}
+.ui-tamc *, .ui-tamc *::before, .ui-tamc *::after { box-sizing: border-box; }
+.ui-tamc h3, .ui-tamc p { margin: 0; }
+.ui-tamc button, .ui-tamc textarea { margin: 0; font: inherit; color: inherit; }
+.ui-tamc button { border: 0; background: none; cursor: pointer; }
+.ui-tamc :is(button, textarea, [role="tabpanel"]):focus-visible { outline: 2px solid var(--ui-tamc-focus); outline-offset: 2px; }
+.ui-tamc__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.ui-tamc__heading { display: flex; align-items: center; gap: 7px; }
+.ui-tamc__mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--ui-tamc-fill); color: var(--ui-tamc-used); }
+.ui-tamc__mark svg { width: 13px; height: 13px; }
+.ui-tamc__title { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--ui-tamc-ink); }
+.ui-tamc__stats { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--ui-tamc-muted); }
+.ui-tamc__live { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--ui-tamc-used) 10%, transparent); color: var(--ui-tamc-used); }
+.ui-tamc__live i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: ui-tamc-pulse 1.6s ease-in-out infinite; }
+.ui-tamc__tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 12px; }
+.ui-tamc .ui-tamc__tab { height: 28px; padding: 0 10px; border-radius: 7px; background: var(--ui-tamc-fill); font-size: 12px; color: var(--ui-tamc-muted); }
+.ui-tamc .ui-tamc__tab[data-on] { background: var(--ui-tamc-card); box-shadow: var(--ui-tamc-shadow); color: var(--ui-tamc-ink); }
+.ui-tamc__map { position: relative; height: 320px; }
+.ui-tamc__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ui-tamc__glint { stroke-dasharray: 8 300; animation: ui-tamc-flow 2s linear infinite; }
+.ui-tamc__agent-card {
+  position: absolute; left: 50%; top: 50%; z-index: 2; display: grid; gap: 2px;
+  width: 200px; padding: 10px; border-radius: 10px;
+  background: var(--ui-tamc-card); box-shadow: 0 0 0 0.5px var(--ui-tamc-line), 0 4px 14px -8px rgba(0, 0, 0, 0.3);
+  transform: translate(-50%, -50%);
+}
+.ui-tamc__mark { display: grid; place-items: center; width: 16px; height: 16px; color: var(--ui-tamc-used); font-size: 11px; }
+.ui-tamc__agent-top { display: flex; align-items: center; gap: 7px; }
+.ui-tamc__agent-name { display: grid; flex: 1; min-width: 0; }
+.ui-tamc__agent-card b { font-size: 11px; font-weight: 500; color: var(--ui-tamc-ink); }
+.ui-tamc__agent-card i { font-style: normal; font-size: 9px; color: var(--ui-tamc-muted); }
+.ui-tamc__agent-status { justify-self: start; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--ui-tamc-used) 10%, transparent); color: var(--ui-tamc-used); font-size: 9px; }
+.ui-tamc__agent-status[data-status="failed"] { background: rgba(229, 72, 77, 0.12); color: var(--ui-tamc-red); }
+.ui-tamc__agent-card p { margin-top: 3px; font-size: 9px; line-height: 14px; color: var(--ui-tamc-muted); }
+.ui-tamc__tool {
+  position: absolute; z-index: 3; display: grid; gap: 0;
+  width: 130px; height: 46px; padding: 7px 9px; border-radius: 9px;
+  background: var(--ui-tamc-card); box-shadow: var(--ui-tamc-shadow); text-align: left;
+  transform: translateY(-50%);
+  transition: opacity 180ms ease, box-shadow 160ms ease;
+  animation: ui-tamc-in 340ms var(--ui-tamc-ease) both;
+}
+.ui-tamc__tool[data-side="left"] { left: 0; }
+.ui-tamc__tool[data-side="right"] { right: 0; }
+.ui-tamc__tool[data-off] { opacity: var(--ui-tamc-dim); box-shadow: inset 0 0 0 1px var(--ui-tamc-off); }
+.ui-tamc__tool[data-on] { box-shadow: inset 0 0 0 1.5px var(--ui-tamc-used); }
+.ui-tamc__tool-top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 16px; }
+.ui-tamc__tool-top i { display: grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 4px; background: var(--ui-tamc-fill); font-style: normal; font-size: 9px; color: var(--ui-tamc-text); }
+.ui-tamc__tool b { flex: 1; overflow: hidden; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ui-tamc-ink); white-space: nowrap; text-overflow: ellipsis; }
+.ui-tamc__count { font-size: 10px; color: var(--ui-tamc-muted); }
+.ui-tamc__tool em { overflow: hidden; padding-left: 22px; font-style: normal; font-size: 11px; line-height: 16px; color: var(--ui-tamc-muted); white-space: nowrap; text-overflow: ellipsis; }
+.ui-tamc__dot { width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: var(--ui-tamc-used); flex: none; }
+.ui-tamc__dot[data-status="failed"] { background: var(--ui-tamc-red); }
+.ui-tamc__calls { position: absolute; inset: 8px; z-index: 5; display: grid; align-content: start; gap: 6px; padding: 10px; border-radius: 10px; background: var(--ui-tamc-card); box-shadow: 0 0 0 0.5px var(--ui-tamc-line), 0 10px 28px -12px rgba(0, 0, 0, 0.3); overflow-y: auto; animation: ui-tamc-slide 260ms var(--ui-tamc-ease) both; }
+.ui-tamc__calls-head { display: flex; align-items: center; justify-content: space-between; }
+.ui-tamc__calls-head b { font-size: 12px; font-weight: 500; color: var(--ui-tamc-ink); }
+.ui-tamc__calls-head button { width: 20px; height: 20px; border-radius: 5px; color: var(--ui-tamc-muted); }
+.ui-tamc__calls > p { font-size: 10px; color: var(--ui-tamc-muted); }
+.ui-tamc__call { display: grid; gap: 3px; padding: 6px 8px; border-radius: 6px; background: var(--ui-tamc-fill); }
+.ui-tamc__call > span { display: flex; align-items: center; gap: 6px; }
+.ui-tamc__call b { font-size: 10px; font-weight: 500; color: var(--ui-tamc-ink); }
+.ui-tamc__call[data-status="failed"] b { color: var(--ui-tamc-red); }
+.ui-tamc__call[data-status="running"] b { color: var(--ui-tamc-used); }
+.ui-tamc__call em { font-style: normal; font-size: 9px; color: var(--ui-tamc-muted); }
+.ui-tamc__call i { font-style: normal; font-size: 8px; color: var(--ui-tamc-muted); }
+.ui-tamc__call pre { margin: 0; padding: 4px 6px; border-radius: 4px; background: var(--ui-tamc-card); font-size: 9px; line-height: 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ui-tamc-text); }
+.ui-tamc__call .ui-tamc__out { color: var(--ui-tamc-green); }
+.ui-tamc__err { font-size: 9px; color: var(--ui-tamc-red); }
+.ui-tamc__replay { display: grid; gap: 5px; }
+.ui-tamc__replay textarea { width: 100%; padding: 6px 8px; border-radius: 6px; background: var(--ui-tamc-card); box-shadow: inset 0 0 0 0.5px var(--ui-tamc-line); resize: vertical; font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ui-tamc__replay button { justify-self: end; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--ui-tamc-used); color: #fff; font-size: 10px; }
+@keyframes ui-tamc-pulse { 50% { opacity: 0.3; } }
+@keyframes ui-tamc-flow { to { stroke-dashoffset: -308; } }
+@keyframes ui-tamc-in { from { opacity: 0; scale: 0.96; } }
+@keyframes ui-tamc-slide { from { opacity: 0; transform: translateY(8px); } }
+@container (max-width: 520px) { .ui-tamc__map { height: 380px; } .ui-tamc__tool { width: 108px; } .ui-tamc__agent-card { width: 140px; } }
+@media (prefers-reduced-motion: reduce) { .ui-tamc__glint, .ui-tamc__live i, .ui-tamc__tool, .ui-tamc__calls { animation: none; } .ui-tamc__tool { transition: none; } }
+:where(.dark, [data-theme="dark"]) .ui-tamc {
+  --ui-tamc-card: var(--aui-surface, #1c1c1e);
+  --ui-tamc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-tamc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-tamc-muted: var(--aui-muted, rgba(255, 255, 255, 0.45));
+  --ui-tamc-line: var(--aui-border, rgba(255, 255, 255, 0.09));
+  --ui-tamc-fill: var(--aui-subtle, rgba(255, 255, 255, 0.055));
+  --ui-tamc-used: #4fb0fe;
+  --ui-tamc-off: rgba(255, 255, 255, 0.2);
+  --ui-tamc-glint: #4fb0fe;
+  --ui-tamc-red: #ff6369;
+  --ui-tamc-green: #5fc88a;
+  --ui-tamc-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}

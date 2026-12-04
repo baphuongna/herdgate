@@ -1,0 +1,7 @@
+/* Stage framing for the upstream Plan vs Actual preview. */
+.pva-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 720px);
+  place-content: center;
+  width: 100%;
+}

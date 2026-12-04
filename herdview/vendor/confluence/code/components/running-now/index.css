@@ -1,0 +1,87 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-rnc {
+  --ui-rnc-card: var(--aui-surface, #ffffff);
+  --ui-rnc-strong: var(--aui-ink, #000000);
+  --ui-rnc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-rnc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-rnc-muted: var(--aui-muted, rgba(0, 0, 0, 0.45));
+  --ui-rnc-line: var(--aui-border, rgba(0, 0, 0, 0.08));
+  --ui-rnc-fill: var(--aui-subtle, rgba(0, 0, 0, 0.04));
+  --ui-rnc-teal: var(--aui-teal, #12a594);
+  --ui-rnc-amber: var(--aui-amber, #b87900);
+  --ui-rnc-amber-bg: rgba(232, 176, 0, 0.1);
+  --ui-rnc-blue: var(--aui-blue, #0060e0);
+  --ui-rnc-pop: var(--aui-overlay, #ffffff);
+  --ui-rnc-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.22);
+  --ui-rnc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-rnc-w: 318px;
+  --ui-rnc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ui-rnc-font: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  font-family: var(--ui-rnc-font);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-rnc-ink);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.ui-rnc *, .ui-rnc *::before, .ui-rnc *::after { box-sizing: border-box; }
+.ui-rnc__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ui-rnc button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.ui-rnc button:focus-visible { outline: 2px solid var(--ui-rnc-focus); outline-offset: 2px; }
+.ui-rnc .ui-rnc__trigger { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--ui-rnc-line); white-space: nowrap; background: var(--ui-rnc-card); font-size: 12px; line-height: 16px; color: var(--ui-rnc-text); transition: background-color 140ms ease; }
+.ui-rnc__sep { color: var(--ui-rnc-muted); }
+.ui-rnc__trigger:hover { background: var(--ui-rnc-fill); }
+.ui-rnc__part { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--ui-rnc-ink); }
+.ui-rnc__part i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-rnc-teal); animation: ui-rnc-pulse 2s ease-in-out infinite; }
+.ui-rnc__part i[data-state="needs"] { background: var(--ui-rnc-amber); animation: none; }
+.ui-rnc__part span { font-weight: 400; color: var(--ui-rnc-muted); }
+.ui-rnc__chev { color: var(--ui-rnc-muted); font-size: 12px; line-height: 1; transition: transform 200ms var(--ui-rnc-ease); }
+.ui-rnc[data-open] .ui-rnc__chev { transform: rotate(180deg); }
+.ui-rnc__pop { position: absolute; top: calc(100% + 8px); z-index: 20; width: var(--ui-rnc-w); max-width: min(92vw, var(--ui-rnc-w)); padding: 10px; border-radius: 12px; background: var(--ui-rnc-pop); box-shadow: var(--ui-rnc-shadow); animation: ui-rnc-pop 180ms var(--ui-rnc-ease) both; }
+.ui-rnc[data-align="end"] .ui-rnc__pop { right: 0; }
+.ui-rnc[data-align="start"] .ui-rnc__pop { left: 0; }
+.ui-rnc__pop-title { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 0 4px; font-size: 9px; line-height: 14px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ui-rnc-muted); }
+.ui-rnc__pop-title span { letter-spacing: 0; }
+.ui-rnc__rows { display: grid; }
+.ui-rnc__row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; min-height: 46px; padding: 4px 6px; border-radius: 7px; transition: background-color 140ms ease; }
+.ui-rnc__row + .ui-rnc__row { border-top: 0.5px solid var(--ui-rnc-line); }
+.ui-rnc__row[data-active] { background: var(--ui-rnc-fill); }
+.ui-rnc__row-main { display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; border-radius: 5px; }
+.ui-rnc__ring { position: relative; display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--ui-rnc-teal) var(--ui-rnc-pct), var(--ui-rnc-line) 0); transition: background 420ms var(--ui-rnc-ease); }
+.ui-rnc__ring i { width: 12px; height: 12px; border-radius: 50%; background: var(--ui-rnc-pop); }
+.ui-rnc__row[data-state="needs-you"] .ui-rnc__ring { background: conic-gradient(var(--ui-rnc-amber) var(--ui-rnc-pct), var(--ui-rnc-line) 0); }
+.ui-rnc__row[data-state="paused"] .ui-rnc__ring { background: conic-gradient(var(--ui-rnc-muted) var(--ui-rnc-pct), var(--ui-rnc-line) 0); }
+.ui-rnc__row[data-state="done"] .ui-rnc__ring { background: var(--ui-rnc-blue); }
+.ui-rnc__row[data-state="done"] .ui-rnc__ring i { display: none; }
+.ui-rnc__row-text { display: grid; min-width: 0; }
+.ui-rnc__row-text b { overflow: hidden; font-size: 12px; line-height: 17px; font-weight: 500; color: var(--ui-rnc-ink); white-space: nowrap; text-overflow: ellipsis; }
+.ui-rnc__step { overflow: hidden; font-size: 12px; line-height: 16px; color: var(--ui-rnc-muted); white-space: nowrap; text-overflow: ellipsis; animation: ui-rnc-step 260ms var(--ui-rnc-ease) both; }
+.ui-rnc__count { font-size: 10px; line-height: 16px; color: var(--ui-rnc-muted); }
+.ui-rnc__badge { padding: 1px 5px; border-radius: 999px; background: var(--ui-rnc-amber-bg); color: var(--ui-rnc-amber); font-size: 9px; line-height: 14px; white-space: nowrap; }
+.ui-rnc .ui-rnc__row-btn { height: 22px; padding: 0 7px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--ui-rnc-line); font-size: 10px; line-height: 16px; color: var(--ui-rnc-text); white-space: nowrap; }
+.ui-rnc__row-btn:hover { background: var(--ui-rnc-fill); color: var(--ui-rnc-ink); }
+.ui-rnc .ui-rnc__all { width: 100%; height: 28px; margin-top: 6px; border-radius: 7px; box-shadow: inset 0 0 0 0.5px var(--ui-rnc-line); font-size: 11px; font-weight: 500; color: var(--ui-rnc-text); }
+.ui-rnc__all:hover { background: var(--ui-rnc-fill); }
+.ui-rnc__empty { margin: 12px 4px; font-size: 11px; color: var(--ui-rnc-muted); }
+@keyframes ui-rnc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes ui-rnc-step { from { opacity: 0; translate: 0 5px; } }
+@keyframes ui-rnc-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .ui-rnc__part i, .ui-rnc__step, .ui-rnc__pop, .ui-rnc__ring { animation: none; transition: none; } }
+:where(.dark, [data-theme="dark"]) .ui-rnc {
+  --ui-rnc-card: var(--aui-surface, #1c1c1e);
+  --ui-rnc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-rnc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-rnc-muted: var(--aui-muted, rgba(255, 255, 255, 0.45));
+  --ui-rnc-line: var(--aui-border, rgba(255, 255, 255, 0.09));
+  --ui-rnc-fill: var(--aui-subtle, rgba(255, 255, 255, 0.07));
+  --ui-rnc-teal: #4fd1c5;
+  --ui-rnc-amber: #e6c24d;
+  --ui-rnc-amber-bg: rgba(230, 194, 77, 0.14);
+  --ui-rnc-blue: #4fb0fe;
+  --ui-rnc-pop: var(--aui-overlay, #252527);
+  --ui-rnc-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -10px rgba(0, 0, 0, 0.6);
+}
+:where(.dark, [data-theme="dark"]) .ui-rnc__strong { color: var(--ui-rnc-strong); }

@@ -1,0 +1,33 @@
+/* Stage framing from the upstream Clean preview (the .pn-demo rules). */
+.pn-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 960px);
+  justify-content: center;
+  width: 100%;
+}
+.card__preview .pn-demo {
+  position: absolute;
+  inset: 0;
+  grid-template-columns: auto;
+  align-content: start;
+  padding: 46px 16px 0;
+}
+.card__preview .pn-demo :is(.ui-pn, .ui-pnc) {
+  zoom: 0.33;
+  width: 960px;
+}
+.stage:has(.pn-demo) { height: 640px; }
+.stage .pn-demo { align-self: center; padding-inline: 24px; }
+@media (width <= 760px) {
+  .stage:has(.pn-demo) {
+    height: auto;
+    padding-bottom: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .stage .pn-demo {
+    margin-top: 84px;
+    margin-bottom: 36px;
+    padding-inline: 0;
+  }
+}

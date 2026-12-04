@@ -1,0 +1,15 @@
+.ui-tbc .ui-tbc__card { text-align: left; }
+.ui-tbc .task-board-dialog:not([open]) { display: none; }
+.ui-tbc .task-board-dialog[open] {
+  position: fixed;
+  inset: 8px 8px 8px auto;
+  margin: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  height: auto;
+  border: 0;
+  transform: none;
+}
+.ui-tbc .task-board-dialog::backdrop { background: var(--ui-tbc-scrim); }
+.ui-tbc .task-board-dialog input[type="radio"] { accent-color: var(--ui-tbc-accent); }
+.ui-tbc .task-board-dialog textarea:focus-visible { outline: 2px solid var(--ui-tbc-focus); outline-offset: 2px; }

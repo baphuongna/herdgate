@@ -1,521 +1,386 @@
-// @ts-nocheck
 "use client";
-// Reconstructed from the public affectUI demo bundle for integration-settings.
-import * as React from "react";
-import * as JSXRuntime from "react/jsx-runtime";
-import "./index.css";
+/* Integration Settings – rebuilt from the upstream Clean preview DOM/CSS. */
 
-var n = React,
-  r = JSXRuntime,
-  i = [
-    `(GMT −08:00) Los Angeles`,
-    `(GMT −05:00) New York`,
-    `(GMT −03:00) São Paulo`,
-    `(GMT +00:00) London`,
-    `(GMT +01:00) Berlin`,
-    `(GMT +01:00) Amsterdam`,
-    `(GMT +01:00) Warsaw`,
-    `(GMT +02:00) Athens`,
-    `(GMT +04:00) Dubai`,
-    `(GMT +05:30) Mumbai`,
-    `(GMT +08:00) Singapore`,
-    `(GMT +09:00) Tokyo`,
-    `(GMT +10:00) Sydney`,
-  ],
-  a = /^(?!-)[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/iu,
-  o = (e) => e.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? ``,
-  s = (e) =>
-    e
-      .trim()
-      .replace(/^https?:\/\//i, ``)
-      .replace(/\/+$/, ``);
-function c({
-  name: e,
-  logo: t,
-  count: c,
-  meta: d,
-  defaultValues: m,
-  siteHint: h = `Your store's primary domain, without https://`,
-  timeZones: g = i,
-  onGenerateKey: _,
-  onSave: v,
-  onToggle: y,
-  className: b,
-}) {
-  let x = { enabled: !0, siteUrl: ``, timeZone: g[0], apiKey: null, ...m },
-    [S, C] = (0, n.useState)(x),
-    [w, T] = (0, n.useState)(x),
-    [E, D] = (0, n.useState)(`idle`),
-    [O, k] = (0, n.useState)(!1),
-    [A, j] = (0, n.useState)(!1),
-    [M, N] = (0, n.useState)(!1),
-    [P, F] = (0, n.useState)(!1),
-    I = (0, n.useId)(),
-    L = (0, n.useId)(),
-    R = s(w.siteUrl),
-    z = R === `` || a.test(R),
-    B =
-      w.siteUrl !== S.siteUrl ||
-      w.timeZone !== S.timeZone ||
-      w.apiKey !== S.apiKey,
-    V = (e) => T((t) => ({ ...t, ...e })),
-    H = async () => {
-      if (E !== `busy`) {
-        D(`busy`);
-        try {
-          let e = await (_
-            ? _()
-            : new Promise((e) =>
-                setTimeout(
-                  () =>
-                    e(
-                      `sk_live_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (e) => e.toString(16).padStart(2, `0`)).join(``)}`,
-                    ),
-                  700,
-                ),
-              ));
-          (V({ apiKey: e }), k(!0));
-        } finally {
-          D(`idle`);
-        }
-      }
-    },
-    U = async () => {
-      if (w.apiKey)
-        try {
-          (await navigator.clipboard.writeText(w.apiKey),
-            j(!0),
-            setTimeout(() => j(!1), 1400));
-        } catch {}
-    },
-    W = async () => {
-      if (!z || M) return;
-      N(!0);
-      let e = { ...w, siteUrl: R };
-      try {
-        (await v?.(e), T(e), C(e));
-      } finally {
-        N(!1);
-      }
-    },
-    G = w.apiKey
-      ? w.apiKey.length < 16
-        ? `•`.repeat(14)
-        : `${w.apiKey.slice(0, 8)}${`•`.repeat(14)}${w.apiKey.slice(-4)}`
-      : ``;
-  return (0, r.jsxs)(r.Fragment, {
-    children: [
-      (0, r.jsxs)(`section`, {
-        className: [`ui-isc`, b].filter(Boolean).join(` `),
-        "aria-label": `${e} settings`,
-        "data-off": !w.enabled || void 0,
-        children: [
-          (0, r.jsxs)(`header`, {
-            className: `ui-isc__head`,
-            children: [
-              (0, r.jsx)(`span`, {
-                className: `ui-isc__logo`,
-                onErrorCapture: () => F(!0),
-                children:
-                  t == null || t === !1 || P
-                    ? (0, r.jsx)(`span`, {
-                        className: `ui-isc__initial`,
-                        children: o(e),
-                      })
-                    : t,
-              }),
-              (0, r.jsxs)(`span`, {
-                className: `ui-isc__who`,
-                children: [
-                  (0, r.jsxs)(`span`, {
-                    className: `ui-isc__name`,
-                    children: [
-                      (0, r.jsx)(`span`, {
-                        className: `ui-isc__name-text`,
-                        dir: `auto`,
-                        title: e,
-                        children: e,
-                      }),
-                      c !== void 0 &&
-                        Number.isFinite(c) &&
-                        (0, r.jsx)(`span`, {
-                          className: `ui-isc__count`,
-                          children: c.toLocaleString(`en-US`),
-                        }),
-                    ],
-                  }),
-                  (0, r.jsx)(`span`, {
-                    className: `ui-isc__meta`,
-                    dir: `auto`,
-                    title: w.enabled ? d : void 0,
-                    children: w.enabled ? d : `Paused – no data is synced`,
-                  }),
-                ],
-              }),
-              (0, r.jsx)(`button`, {
-                type: `button`,
-                role: `switch`,
-                "aria-checked": w.enabled,
-                "aria-label": `${e} sync`,
-                className: `ui-isc__switch`,
-                onClick: () => {
-                  let e = !w.enabled;
-                  (V({ enabled: e }), C((t) => ({ ...t, enabled: e })), y?.(e));
-                },
-                children: (0, r.jsx)(`span`, {}),
-              }),
-            ],
-          }),
-          (0, r.jsx)(`div`, {
-            className: `ui-isc__fold`,
-            "data-open": w.enabled || void 0,
-            inert: !w.enabled,
-            children: (0, r.jsxs)(`div`, {
-              className: `ui-isc__fold-inner`,
-              children: [
-                (0, r.jsxs)(`div`, {
-                  className: `ui-isc__section`,
-                  children: [
-                    (0, r.jsx)(`span`, {
-                      className: `ui-isc__label`,
-                      children: `API key`,
-                    }),
-                    w.apiKey
-                      ? (0, r.jsxs)(`div`, {
-                          className: `ui-isc__key`,
-                          "data-new": O || void 0,
-                          children: [
-                            (0, r.jsx)(`code`, { children: O ? w.apiKey : G }),
-                            (0, r.jsx)(`button`, {
-                              type: `button`,
-                              className: `ui-isc__mini`,
-                              "aria-label": O ? `Hide key` : `Show key`,
-                              onClick: () => k((e) => !e),
-                              children: (0, r.jsx)(f, {
-                                d: O
-                                  ? `M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8ZM2.5 2.5l11 11`
-                                  : `M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8ZM8 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z`,
-                              }),
-                            }),
-                            (0, r.jsx)(`button`, {
-                              type: `button`,
-                              className: `ui-isc__mini`,
-                              "aria-label": `Copy key`,
-                              onClick: U,
-                              children: (0, r.jsx)(f, {
-                                d: A
-                                  ? `m3.5 8.5 3 3 6-7`
-                                  : `M5.5 5.5V3.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M3.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z`,
-                              }),
-                            }),
-                            (0, r.jsx)(`button`, {
-                              type: `button`,
-                              className: `ui-isc__regen`,
-                              onClick: H,
-                              disabled: E === `busy`,
-                              children:
-                                E === `busy`
-                                  ? (0, r.jsx)(`span`, {
-                                      className: `ui-isc__spinner`,
-                                      "aria-hidden": `true`,
-                                    })
-                                  : `Regenerate`,
-                            }),
-                          ],
-                        })
-                      : (0, r.jsxs)(`button`, {
-                          type: `button`,
-                          className: `ui-isc__generate`,
-                          onClick: H,
-                          disabled: E === `busy`,
-                          children: [
-                            E === `busy`
-                              ? (0, r.jsx)(`span`, {
-                                  className: `ui-isc__shimmer`,
-                                  "data-text": `Generating…`,
-                                  children: `Generating…`,
-                                })
-                              : (0, r.jsx)(`span`, {
-                                  children: `Generate a new API key`,
-                                }),
-                            (0, r.jsx)(u, {}),
-                          ],
-                        }),
-                    w.apiKey &&
-                      O &&
-                      (0, r.jsx)(`p`, {
-                        className: `ui-isc__note`,
-                        role: `status`,
-                        children: A
-                          ? `Copied to the clipboard.`
-                          : `Copy it now – it is shown in full only once.`,
-                      }),
-                  ],
-                }),
-                (0, r.jsxs)(`div`, {
-                  className: `ui-isc__section`,
-                  children: [
-                    (0, r.jsx)(`label`, {
-                      className: `ui-isc__label`,
-                      htmlFor: I,
-                      children: `Site address`,
-                    }),
-                    (0, r.jsxs)(`div`, {
-                      className: `ui-isc__field`,
-                      "data-invalid": !z || void 0,
-                      children: [
-                        (0, r.jsx)(`span`, {
-                          className: `ui-isc__prefix`,
-                          children: `https://`,
-                        }),
-                        (0, r.jsx)(`input`, {
-                          id: I,
-                          value: w.siteUrl,
-                          onChange: (e) =>
-                            V({
-                              siteUrl: e.target.value.replace(
-                                /^https?:\/\//i,
-                                ``,
-                              ),
-                            }),
-                          placeholder: `yourstore.com`,
-                          inputMode: `url`,
-                          autoComplete: `off`,
-                          spellCheck: !1,
-                          "aria-invalid": !z,
-                          "aria-describedby": L,
-                        }),
-                        R &&
-                          z &&
-                          (0, r.jsx)(`span`, {
-                            className: `ui-isc__ok`,
-                            "aria-hidden": `true`,
-                            children: (0, r.jsx)(f, { d: `m3.5 8.5 3 3 6-7` }),
-                          }),
-                      ],
-                    }),
-                    (0, r.jsx)(`p`, {
-                      className: `ui-isc__hint`,
-                      dir: `auto`,
-                      id: L,
-                      "data-error": !z || void 0,
-                      children: z
-                        ? h
-                        : `That doesn't look like a domain – try something like yourstore.com`,
-                    }),
-                  ],
-                }),
-                (0, r.jsxs)(`div`, {
-                  className: `ui-isc__section`,
-                  children: [
-                    (0, r.jsx)(`span`, {
-                      className: `ui-isc__label`,
-                      id: `${I}-tz`,
-                      children: `Time zone`,
-                    }),
-                    (0, r.jsx)(l, {
-                      zones: g,
-                      value: w.timeZone,
-                      onChange: (e) => V({ timeZone: e }),
-                      labelledBy: `${I}-tz`,
-                    }),
-                  ],
-                }),
-                (0, r.jsx)(`div`, {
-                  className: `ui-isc__save`,
-                  "data-open": B || void 0,
-                  inert: !B,
-                  children: (0, r.jsxs)(`div`, {
-                    className: `ui-isc__save-inner`,
-                    children: [
-                      (0, r.jsx)(`span`, {
-                        className: `ui-isc__save-text`,
-                        children: `Unsaved changes`,
-                      }),
-                      (0, r.jsxs)(`div`, {
-                        className: `ui-isc__save-actions`,
-                        children: [
-                          (0, r.jsx)(`button`, {
-                            type: `button`,
-                            className: `ui-isc__btn`,
-                            onClick: () => T(S),
-                            children: `Discard`,
-                          }),
-                          (0, r.jsx)(`button`, {
-                            type: `button`,
-                            className: `ui-isc__btn ui-isc__btn--primary`,
-                            onClick: W,
-                            disabled: !z || M,
-                            children: M ? `Saving…` : `Save`,
-                          }),
-                        ],
-                      }),
-                    ],
-                  }),
-                }),
-              ],
-            }),
-          }),
-        ],
-      }),
-    ],
-  });
-}
-function l({ zones: e, value: t, onChange: i, labelledBy: a }) {
-  let [o, s] = (0, n.useState)(!1),
-    [c, l] = (0, n.useState)(``),
-    u = (0, n.useRef)(null);
-  (0, n.useEffect)(() => {
-    if (!o) return;
-    let e = (e) => !u.current?.contains(e.target) && s(!1),
-      t = (e) => e.key === `Escape` && s(!1);
-    return (
-      window.addEventListener(`pointerdown`, e),
-      window.addEventListener(`keydown`, t),
-      () => {
-        (window.removeEventListener(`pointerdown`, e),
-          window.removeEventListener(`keydown`, t));
-      }
-    );
-  }, [o]);
-  let p = (0, n.useMemo)(
-    () => e.filter((e) => e.toLowerCase().includes(c.trim().toLowerCase())),
-    [e, c],
+import {
+  useId,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+
+export type IntegrationValues = {
+  enabled?: boolean;
+  siteUrl?: string;
+  timeZone?: string;
+  apiKey?: string;
+};
+
+export type IntegrationSettingsProps = {
+  name?: string;
+  logo?: ReactNode;
+  count?: number;
+  meta?: string;
+  defaultValues?: Partial<IntegrationValues>;
+  siteHint?: string;
+  timeZones?: string[];
+  onGenerateKey?: () => string | Promise<string>;
+  onSave?: (values: IntegrationValues) => void | Promise<void>;
+  onToggle?: (enabled: boolean) => void;
+  className?: string;
+};
+
+const DEFAULT_ZONES = [
+  "(GMT +01:00) Berlin",
+  "(GMT +00:00) London",
+  "(GMT -05:00) New York",
+  "(GMT +05:30) Bengaluru",
+  "(GMT +09:00) Tokyo",
+];
+
+const KEY_GLYPH = (
+  <svg className="ui-isc__glyph-solid" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <path d="M10.5 1.5a4 4 0 0 0-3.86 5.05L1.8 11.4a1 1 0 0 0-.3.7v1.9a.5.5 0 0 0 .5.5h1.9a.5.5 0 0 0 .5-.5V13h1v-1h1v-1l.95-.95A4 4 0 1 0 10.5 1.5Zm1 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
+  </svg>
+);
+
+function Glyph({ d }: { d: string }) {
+  return (
+    <svg className="ui-isc__glyph" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
-  return (0, r.jsxs)(`div`, {
-    className: `ui-isc__zone`,
-    ref: u,
-    children: [
-      (0, r.jsxs)(`button`, {
-        type: `button`,
-        className: `ui-isc__field ui-isc__zone-btn`,
-        "aria-haspopup": `listbox`,
-        "aria-expanded": o,
-        "aria-labelledby": a,
-        onClick: () => {
-          (s((e) => !e), l(``));
-        },
-        children: [
-          (0, r.jsx)(`span`, {
-            className: `ui-isc__zone-value`,
-            dir: `auto`,
-            title: t,
-            children: t,
-          }),
-          (0, r.jsx)(d, {}),
-        ],
-      }),
-      o &&
-        (0, r.jsxs)(`div`, {
-          className: `ui-isc__menu`,
-          children: [
-            (0, r.jsxs)(`div`, {
-              className: `ui-isc__menu-search`,
-              children: [
-                (0, r.jsx)(f, {
-                  d: `M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM13.5 13.5 10.6 10.6`,
-                }),
-                (0, r.jsx)(`input`, {
-                  autoFocus: !0,
-                  value: c,
-                  onChange: (e) => l(e.target.value),
-                  placeholder: `Search city or offset`,
-                  "aria-label": `Search time zones`,
-                }),
-              ],
-            }),
-            (0, r.jsxs)(`div`, {
-              className: `ui-isc__menu-list`,
-              role: `listbox`,
-              "aria-labelledby": a,
-              children: [
-                p.length === 0 &&
-                  (0, r.jsx)(`p`, {
-                    className: `ui-isc__menu-empty`,
-                    children: `No time zone matches.`,
-                  }),
-                p.map((e, n) =>
-                  (0, r.jsxs)(
-                    `button`,
-                    {
-                      dir: `auto`,
-                      type: `button`,
-                      role: `option`,
-                      "aria-selected": e === t,
-                      className: `ui-isc__option`,
-                      onClick: () => {
-                        (i(e), s(!1));
-                      },
-                      children: [
-                        e,
-                        e === t && (0, r.jsx)(f, { d: `m3.5 8.5 3 3 6-7` }),
-                      ],
-                    },
-                    `${n}-${e}`,
-                  ),
-                ),
-              ],
-            }),
-          ],
-        }),
-    ],
-  });
 }
-var u = () =>
-    (0, r.jsx)(`svg`, {
-      className: `ui-isc__glyph-solid`,
-      viewBox: `0 0 16 16`,
-      width: `16`,
-      height: `16`,
-      fill: `currentColor`,
-      "aria-hidden": `true`,
-      children: (0, r.jsx)(`path`, {
-        d: `M10.5 1.5a4 4 0 0 0-3.86 5.05L1.8 11.4a1 1 0 0 0-.3.7v1.9a.5.5 0 0 0 .5.5h1.9a.5.5 0 0 0 .5-.5V13h1v-1h1v-1l.95-.95A4 4 0 1 0 10.5 1.5Zm1 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z`,
-      }),
-    }),
-  d = () =>
-    (0, r.jsx)(f, {
-      d: `M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM8 4.5V8l2.5 1.5`,
-    }),
-  f = ({ d: e, size: t = 16 }) =>
-    (0, r.jsx)(`svg`, {
-      className: `ui-isc__glyph`,
-      viewBox: `0 0 16 16`,
-      width: t,
-      height: t,
-      fill: `none`,
-      stroke: `currentColor`,
-      strokeWidth: `1.2`,
-      strokeLinecap: `round`,
-      strokeLinejoin: `round`,
-      "aria-hidden": `true`,
-      children: (0, r.jsx)(`path`, { d: e }),
-    }),
-  p = "",
-  m = () =>
-    (0, r.jsx)(`svg`, {
-      viewBox: `0 0 24 24`,
-      fill: `#7AB55C`,
-      "aria-hidden": `true`,
-      children: (0, r.jsx)(`path`, {
-        d: `M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z`,
-      }),
-    });
-function h() {
-  return (0, r.jsx)(`div`, {
-    className: `integration-demo`,
-    children: (0, r.jsx)(c, {
-      name: `Shopify store`,
-      logo: (0, r.jsx)(m, {}),
-      count: 128,
-      meta: `Connected on March 4, 2026 at 09:12`,
-      siteHint: `Your store's primary domain from Settings › Domains`,
-      defaultValues: {
-        siteUrl: `lumen-studio.com`,
-        timeZone: `(GMT +01:00) Berlin`,
-      },
-    }),
-  });
+
+export function IntegrationSettings({
+  name = "Shopify store",
+  logo = "S",
+  count = 128,
+  meta = "Connected on March 4, 2026 at 09:12",
+  defaultValues,
+  siteHint = "Your store's primary domain from Settings › Domains",
+  timeZones = DEFAULT_ZONES,
+  onGenerateKey,
+  onSave,
+  onToggle,
+  className,
+}: IntegrationSettingsProps) {
+  const uid = `_${useId().replace(/[^a-zA-Z0-9_]/g, "")}_`;
+  const siteId = `${uid}site`;
+  const hintId = `${uid}hint`;
+  const tzId = `${uid}tz`;
+
+  const initial: IntegrationValues = {
+    enabled: defaultValues?.enabled ?? true,
+    siteUrl: defaultValues?.siteUrl ?? "lumen-studio.com",
+    timeZone: defaultValues?.timeZone ?? timeZones[0],
+    apiKey: defaultValues?.apiKey ?? "",
+  };
+  const [values, setValues] = useState<IntegrationValues>(initial);
+  const [saved, setSaved] = useState<IntegrationValues>(initial);
+  const [zonesOpen, setZonesOpen] = useState(false);
+  const [zoneQuery, setZoneQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [freshKey, setFreshKey] = useState(false);
+
+  const enabled = values.enabled !== false;
+  const dirty = JSON.stringify(values) !== JSON.stringify(saved);
+  const valid = !values.siteUrl || /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(values.siteUrl);
+
+  const patch = (part: Partial<IntegrationValues>) => setValues((v) => ({ ...v, ...part }));
+
+  const toggle = () => {
+    const next = !enabled;
+    patch({ enabled: next });
+    onToggle?.(next);
+  };
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const key = (await onGenerateKey?.()) ?? `sk_live_${Math.random().toString(36).slice(2, 12)}`;
+      patch({ apiKey: key });
+      setFreshKey(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    if (!valid) return;
+    await onSave?.(values);
+    setSaved(values);
+    setFreshKey(false);
+  };
+
+  const discard = () => {
+    setValues(saved);
+    setFreshKey(false);
+  };
+
+  const onKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      setZonesOpen(false);
+      setZoneQuery("");
+    }
+  };
+
+  const visibleZones = timeZones.filter((z) => z.toLowerCase().includes(zoneQuery.toLowerCase()));
+
+  return (
+    <section
+      className={["ui-isc", className].filter(Boolean).join(" ")}
+      aria-label={`${name} settings`}
+      onKeyDown={onKeys}
+    >
+      <style href="ui-integration-settings-clean" precedence="default">{CSS}</style>
+      <header className="ui-isc__head">
+        <span className="ui-isc__logo" aria-hidden="true">{logo}</span>
+        <span className="ui-isc__who">
+          <span className="ui-isc__name">
+            <span className="ui-isc__name-text" dir="auto" title={name}>{name}</span>
+            {count != null && <span className="ui-isc__count">{count}</span>}
+          </span>
+          <span className="ui-isc__meta" dir="auto" title={enabled ? meta : "Paused – no requests are sent"}>
+            {enabled ? meta : "Paused – no requests are sent"}
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={`${name} sync`}
+          className="ui-isc__switch"
+          onClick={toggle}
+        >
+          <span />
+        </button>
+      </header>
+
+      <div className="ui-isc__fold" data-open={enabled || undefined}>
+        <div className="ui-isc__fold-inner">
+          <div className="ui-isc__section">
+            <span className="ui-isc__label">API key</span>
+            {values.apiKey ? (
+              <>
+                <div className="ui-isc__key" data-new={freshKey || undefined}>
+                  <code title={values.apiKey}>{values.apiKey}</code>
+                  <button type="button" className="ui-isc__mini" aria-label="Copy API key" onClick={() => navigator.clipboard?.writeText(values.apiKey ?? "")}>
+                    <Glyph d="M6 11V3.5M3.5 6 6 3.5 8.5 6M9 8v6.5M11.5 11 9 13.5 6.5 11" />
+                  </button>
+                  <button type="button" className="ui-isc__regen" disabled={busy} onClick={generate}>
+                    {busy ? <span className="ui-isc__spinner" /> : "Regenerate"}
+                  </button>
+                </div>
+                {freshKey && <p className="ui-isc__note">Copy this key now – it will not be shown again</p>}
+              </>
+            ) : (
+              <button type="button" className="ui-isc__generate" disabled={busy} onClick={generate}>
+                <span>{busy ? "Generating…" : "Generate a new API key"}</span>
+                {KEY_GLYPH}
+              </button>
+            )}
+          </div>
+
+          <div className="ui-isc__section">
+            <label className="ui-isc__label" htmlFor={siteId}>Site address</label>
+            <div className="ui-isc__field" data-invalid={!valid || undefined}>
+              <span className="ui-isc__prefix">https://</span>
+              <input
+                id={siteId}
+                placeholder="yourstore.com"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={!valid}
+                aria-describedby={hintId}
+                value={(values.siteUrl ?? "").replace(/^https?:\/\//, "")}
+                onChange={(e) => patch({ siteUrl: e.target.value })}
+              />
+              {valid && (
+                <span className="ui-isc__ok" aria-hidden="true">
+                  <Glyph d="m3.5 8.5 3 3 6-7" />
+                </span>
+              )}
+            </div>
+            <p className="ui-isc__hint" dir="auto" id={hintId} data-error={!valid || undefined}>
+              {valid ? siteHint : "Enter a valid domain, e.g. lumen-studio.com"}
+            </p>
+          </div>
+
+          <div className="ui-isc__section">
+            <span className="ui-isc__label" id={tzId}>Time zone</span>
+            <div className="ui-isc__zone">
+              <button
+                type="button"
+                className="ui-isc__field ui-isc__zone-btn"
+                aria-haspopup="listbox"
+                aria-expanded={zonesOpen}
+                aria-labelledby={tzId}
+                onClick={() => setZonesOpen((o) => !o)}
+              >
+                <span className="ui-isc__zone-value" dir="auto" title={values.timeZone}>{values.timeZone}</span>
+                <Glyph d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM8 4.5V8l2.5 1.5" />
+              </button>
+              {zonesOpen && (
+                <div className="ui-isc__menu" role="listbox" aria-label="Time zones">
+                  <div className="ui-isc__menu-search">
+                    <Glyph d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.5 10.5 14 14" />
+                    <input
+                      placeholder="Search time zones"
+                      value={zoneQuery}
+                      aria-label="Search time zones"
+                      onChange={(e) => setZoneQuery(e.target.value)}
+                    />
+                  </div>
+                  <div className="ui-isc__menu-list">
+                    {visibleZones.map((zone) => (
+                      <button
+                        key={zone}
+                        type="button"
+                        role="option"
+                        aria-selected={zone === values.timeZone}
+                        className="ui-isc__option"
+                        onClick={() => { patch({ timeZone: zone }); setZonesOpen(false); setZoneQuery(""); }}
+                      >
+                        <span>{zone}</span>
+                        {zone === values.timeZone && <Glyph d="m3.5 8.5 3 3 6-7" />}
+                      </button>
+                    ))}
+                    {!visibleZones.length && <p className="ui-isc__menu-empty">No time zones found.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="ui-isc__save" data-open={dirty || undefined} inert={!dirty}>
+            <div className="ui-isc__save-inner">
+              <span className="ui-isc__save-text">Unsaved changes</span>
+              <div className="ui-isc__save-actions">
+                <button type="button" className="ui-isc__btn" onClick={discard}>Discard</button>
+                <button type="button" className="ui-isc__btn ui-isc__btn--primary" disabled={!valid} onClick={save}>Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
-export const IntegrationSettingsDemo = h;
-export default IntegrationSettingsDemo;
+
+/** Alias kept for the catalog, which imports this preview by its demo name. */
+export const IntegrationSettingsDemo = IntegrationSettings;
+export default IntegrationSettings;
+
+const CSS = `
+.ui-isc { --ui-isc-card: #ffffff; --ui-isc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88)); --ui-isc-strong: var(--aui-ink, #000000); --ui-isc-text: var(--aui-muted, rgba(0, 0, 0, 0.61)); --ui-isc-muted: var(--aui-muted, rgba(0, 0, 0, 0.45)); --ui-isc-faint: var(--aui-placeholder, rgba(0, 0, 0, 0.27)); --ui-isc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447)); --ui-isc-line: var(--aui-border, rgba(0, 0, 0, 0.06)); --ui-isc-fill: rgba(0, 0, 0, 0.06); --ui-isc-fill-strong: rgba(0, 0, 0, 0.1); --ui-isc-wash: var(--aui-subtle, rgba(0, 0, 0, 0.03)); --ui-isc-accent: rgba(0, 96, 226, 0.765); --ui-isc-ok: var(--aui-success, #1e8a4f); --ui-isc-ok-soft: color-mix(in srgb, var(--aui-green, #5fc88a) 8%, transparent); --ui-isc-danger: var(--aui-red, #f04438); --ui-isc-danger-soft: color-mix(in srgb, var(--aui-red, #f04438) 8%, transparent); --ui-isc-solid: var(--aui-primary, rgba(0, 0, 0, 0.88)); --ui-isc-solid-hover: rgba(0, 0, 0, 0.8); --ui-isc-on-solid: var(--aui-on-primary, #fcfcfc); --ui-isc-switch-off: rgba(0, 0, 0, 0.12); --ui-isc-shine: rgba(255, 255, 255, 0.82); --ui-isc-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05); --ui-isc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(0, 0, 0, 0.12)), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05); --ui-isc-shadow-pop: var(--aui-shadow-popover, 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.16), 0 1px 2px 0 rgba(0, 0, 0, 0.05)); --ui-isc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7)); --ui-isc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1)); box-sizing: border-box; container-type: inline-size; width: 100%; max-width: 560px; border-radius: var(--aui-radius-lg, 10px); background: var(--aui-surface, var(--ui-isc-card)); box-shadow: var(--aui-shadow-card, var(--ui-isc-shadow)); font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); font-size: 13px; line-height: 20px; font-weight: 400; color: var(--ui-isc-ink); -webkit-font-smoothing: antialiased; }
+.ui-isc *, .ui-isc ::before, .ui-isc ::after { box-sizing: border-box; }
+:where(.ui-isc) button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+:where(.ui-isc) svg { display: block; flex: 0 0 auto; }
+.ui-isc button:focus-visible { outline: 2px solid var(--ui-isc-focus); outline-offset: 2px; }
+.ui-isc__head { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.ui-isc__logo { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 8px; background: var(--ui-isc-card); box-shadow: var(--ui-isc-shadow); }
+.ui-isc__logo { overflow: hidden; }
+.ui-isc__logo svg { width: 22px; height: 22px; }
+.ui-isc__logo img { display: block; width: 22px; height: 22px; object-fit: contain; }
+.ui-isc__initial { font-size: 15px; font-weight: 600; color: var(--ui-isc-text); }
+.ui-isc__who { display: grid; flex: 1 1 0%; min-width: 0; }
+.ui-isc__name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; line-height: 24px; font-weight: 500; color: var(--ui-isc-strong); }
+.ui-isc__name-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-isc__count { flex: 0 0 auto; padding: 0 5px; border-radius: var(--aui-radius-sm, 5px); background: var(--aui-subtle, var(--ui-isc-fill)); font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ui-isc-text); }
+.ui-isc__meta { overflow: hidden; font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; color: var(--ui-isc-muted); }
+.ui-isc__switch { position: relative; flex: 0 0 auto; width: 28px; height: 16px; border-radius: 8px; transition: background-color 220ms; background: var(--ui-isc-switch-off) !important; }
+.ui-isc__switch[aria-checked="true"] { background: var(--ui-isc-accent) !important; }
+.ui-isc__switch span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #ffffff; box-shadow: var(--ui-isc-shadow); transition: transform 280ms var(--ui-isc-ease); }
+.ui-isc__switch[aria-checked="true"] span { transform: translateX(12px); }
+.ui-isc__switch::after { content: ""; position: absolute; inset: -8px -6px; }
+.ui-isc__fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 420ms var(--ui-isc-ease), opacity 260ms ease; }
+.ui-isc__fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.ui-isc__fold-inner { min-width: 0; min-height: 0; overflow: hidden; }
+.ui-isc__fold[data-open] .ui-isc__fold-inner { overflow: visible; }
+.ui-isc__section { padding: 14px 16px 16px; border-top: 0.5px solid var(--ui-isc-line); }
+.ui-isc__label { display: block; margin: 0 0 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--ui-isc-ink); }
+.ui-isc__generate { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 32px; border-radius: calc(var(--aui-radius, 7px) + 1px); box-shadow: inset 0 0 0 0.5px var(--ui-isc-line); text-align: left; transition: background-color 160ms, color 160ms; padding: 0 8px 0 10px !important; background: var(--ui-isc-wash) !important; color: var(--ui-isc-text) !important; }
+.ui-isc__generate svg { color: var(--ui-isc-icon); transition: color 160ms; }
+.ui-isc__generate:hover:not(:disabled) { background: var(--ui-isc-fill) !important; color: var(--ui-isc-ink) !important; }
+.ui-isc__generate:hover:not(:disabled) svg { color: var(--ui-isc-ink); }
+.ui-isc__generate:disabled { cursor: progress; }
+.ui-isc__key { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 10px; border-radius: calc(var(--aui-radius, 7px) + 1px); background: var(--aui-surface, var(--ui-isc-card)); box-shadow: var(--aui-shadow-card, var(--ui-isc-shadow)); transition: background-color 240ms; animation: ui-isc-in 320ms var(--ui-isc-ease); }
+.ui-isc__key[data-new] { background: var(--ui-isc-ok-soft); box-shadow: none; }
+.ui-isc__key code { flex: 1 1 0%; min-width: 0; overflow: hidden; font-family: var(--aui-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; color: var(--ui-isc-ink); }
+.ui-isc__mini { display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; border-radius: calc(var(--aui-radius-sm, 5px) + 1px); transition: background-color 140ms, color 140ms; color: var(--ui-isc-icon) !important; }
+.ui-isc__mini:hover { background: var(--ui-isc-wash) !important; color: var(--ui-isc-ink) !important; }
+.ui-isc__key[data-new] .ui-isc__mini:hover { background: var(--ui-isc-fill) !important; }
+.ui-isc__regen { display: grid; place-items: center; flex: 0 0 auto; min-width: 88px; height: 28px; margin-left: 2px; border-radius: calc(var(--aui-radius-sm, 5px) + 1px); box-shadow: var(--ui-isc-shadow); font-size: 13px; font-weight: 500; transition: box-shadow 140ms; padding: 0 10px !important; background: var(--aui-surface, var(--ui-isc-card)) !important; color: var(--ui-isc-strong) !important; }
+.ui-isc__regen:hover:not(:disabled) { box-shadow: var(--ui-isc-shadow-hover); }
+.ui-isc__regen:disabled { cursor: progress; }
+.ui-isc__note { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--ui-isc-ok); animation: ui-isc-in 240ms var(--ui-isc-ease); }
+.ui-isc__spinner { width: 14px; height: 14px; border: 2px solid transparent; border-top-color: var(--ui-isc-ink); border-radius: 50%; animation: 700ms linear 0s infinite normal none running ui-isc-spin; }
+.ui-isc__field { display: flex; align-items: center; gap: 2px; width: 100%; height: 32px; padding: 0 8px 0 10px; border-radius: calc(var(--aui-radius, 7px) + 1px); background: var(--aui-surface, var(--ui-isc-card)); box-shadow: var(--aui-shadow-card, var(--ui-isc-shadow)); transition: box-shadow 160ms, background-color 160ms; }
+.ui-isc__field:hover { box-shadow: var(--ui-isc-shadow-hover); }
+.ui-isc__field:focus-within { outline: none; box-shadow: var(--ui-isc-shadow-hover); }
+.ui-isc__field[data-invalid] { background: var(--ui-isc-danger-soft); box-shadow: none; }
+.ui-isc__field[data-invalid]:focus-within { box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--aui-red, #f04438) 35%, transparent); }
+.ui-isc__prefix { flex: 0 0 auto; color: var(--ui-isc-faint); }
+.ui-isc__field input { flex: 1 1 0%; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: none; background: transparent; font: inherit; color: var(--ui-isc-ink); }
+.ui-isc__field input::placeholder { color: var(--ui-isc-faint); }
+.ui-isc__ok { display: grid; flex: 0 0 auto; color: var(--ui-isc-ok); animation: ui-isc-in 240ms var(--ui-isc-ease); }
+.ui-isc__hint { overflow-wrap: anywhere; margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--ui-isc-muted); }
+.ui-isc__hint[data-error] { color: var(--ui-isc-danger); }
+.ui-isc__zone { position: relative; }
+.ui-isc__zone-btn { justify-content: space-between; gap: 8px; text-align: left; padding: 0 8px 0 10px !important; background: var(--aui-surface, var(--ui-isc-card)) !important; color: var(--ui-isc-ink) !important; }
+.ui-isc__zone-btn:focus-visible { outline-offset: 2px; }
+.ui-isc__zone-value { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-isc__zone-btn svg { color: var(--ui-isc-icon); }
+.ui-isc__menu { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 10; padding: 4px; border-radius: var(--aui-radius-lg, 10px); background: var(--aui-overlay, var(--ui-isc-card)); box-shadow: var(--ui-isc-shadow-pop); transform-origin: center top; animation: ui-isc-drop 200ms var(--ui-isc-ease); }
+.ui-isc__menu-search { display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 0 4px; padding: 0 8px; border-bottom: 0.5px solid var(--ui-isc-line); color: var(--ui-isc-icon); }
+.ui-isc__menu-search input { flex: 1 1 0%; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: none; background: transparent; font: inherit; color: var(--ui-isc-ink); }
+.ui-isc__menu-search input::placeholder { color: var(--ui-isc-faint); }
+.ui-isc__menu-list { display: grid; gap: 1px; max-height: 200px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ui-isc__option { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; border-radius: calc(var(--aui-radius-sm, 5px) + 1px); background: transparent; text-align: left; transition: background-color 90ms ease-out; padding: 0 8px !important; color: var(--ui-isc-ink) !important; }
+.ui-isc__option:hover { background: var(--aui-subtle, var(--ui-isc-fill)) !important; }
+.ui-isc__option svg { color: var(--ui-isc-accent); animation: ui-isc-pop 260ms var(--ui-isc-ease); }
+.ui-isc__menu-empty { margin: 0; padding: 10px 8px; text-align: center; color: var(--ui-isc-muted); }
+.ui-isc__save { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; transition: grid-template-rows 360ms var(--ui-isc-ease); }
+.ui-isc__save[data-open] { grid-template-rows: 1fr; }
+.ui-isc__save-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 0; overflow: hidden; padding: 0 12px 0 16px; border-top: 0.5px solid var(--ui-isc-line); color: var(--ui-isc-text); }
+.ui-isc__save[data-open] .ui-isc__save-inner { padding-top: 10px; padding-bottom: 10px; }
+.ui-isc__save-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-isc__save-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.ui-isc__btn { height: 28px; border-radius: calc(var(--aui-radius, 7px) - 1px); box-shadow: var(--ui-isc-shadow); font-size: 13px; font-weight: 500; transition: box-shadow 140ms, background-color 140ms; padding: 0 10px !important; background: var(--aui-surface, var(--ui-isc-card)) !important; color: var(--ui-isc-strong) !important; }
+.ui-isc__btn:hover:not(:disabled) { box-shadow: var(--ui-isc-shadow-hover); }
+.ui-isc__btn--primary { min-width: 56px; box-shadow: none; background: var(--ui-isc-solid) !important; color: var(--ui-isc-on-solid) !important; }
+.ui-isc__btn--primary:hover:not(:disabled) { box-shadow: none; background: var(--ui-isc-solid-hover) !important; }
+.ui-isc__btn--primary:disabled { opacity: 0.4; cursor: default; }
+.ui-isc__shimmer { position: relative; display: inline-block; }
+.ui-isc__shimmer::after { content: attr(data-text) / ""; position: absolute; inset: 0; white-space: nowrap; color: transparent; background: linear-gradient(90deg, transparent, var(--ui-isc-shine), transparent) 0 0 / 200% 100% no-repeat; -webkit-background-clip: text; background-clip: text; animation: 1.4s linear 0s infinite normal none running ui-isc-sweep; pointer-events: none; }
+@container (max-width: 400px) {
+  .ui-isc__head { gap: 10px; padding: 14px 14px 14px 12px; }
+  .ui-isc__logo { width: 36px; height: 36px; }
+  .ui-isc__logo svg { width: 20px; height: 20px; }
+  .ui-isc__section { padding: 12px 12px 14px; }
+  .ui-isc__regen { min-width: 0; }
+  .ui-isc__save-inner { padding: 0 10px 0 12px; }
+}
+.ui-isc input:not([type="checkbox"]):not([type="radio"]):focus-visible, .ui-isc textarea:focus-visible, .ui-isc [contenteditable]:focus-visible { outline: none; }
+@media (hover: none) and (pointer: coarse) {
+  .ui-isc__field, .ui-isc__generate { height: 40px; }
+  .ui-isc__field input, .ui-isc__menu-search input { font-size: 16px; }
+  .ui-isc__key { height: 44px; }
+  .ui-isc__mini { width: 36px; height: 36px; }
+  .ui-isc__regen, .ui-isc__btn { height: 36px; }
+  .ui-isc__menu-search { height: 40px; }
+  .ui-isc__option { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-isc *, .ui-isc ::before, .ui-isc ::after { animation: auto ease 0s 1 normal none running none !important; transition: none !important; }
+}
+:where(.dark, [data-theme="dark"]) .ui-isc { --ui-isc-card: #1c1c1e; --ui-isc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9)); --ui-isc-strong: var(--aui-ink, #ffffff); --ui-isc-text: var(--aui-muted, rgba(255, 255, 255, 0.62)); --ui-isc-muted: var(--aui-muted, rgba(255, 255, 255, 0.46)); --ui-isc-faint: var(--aui-placeholder, rgba(255, 255, 255, 0.3)); --ui-isc-icon: var(--aui-muted, rgba(255, 255, 255, 0.5)); --ui-isc-line: var(--aui-border, rgba(255, 255, 255, 0.08)); --ui-isc-fill: rgba(255, 255, 255, 0.08); --ui-isc-fill-strong: rgba(255, 255, 255, 0.13); --ui-isc-wash: var(--aui-subtle, rgba(255, 255, 255, 0.04)); --ui-isc-accent: var(--aui-blue, #4fb0fe); --ui-isc-ok: var(--aui-green, #5fc88a); --ui-isc-ok-soft: color-mix(in srgb, var(--aui-green, #7dcf9f) 14%, transparent); --ui-isc-danger: var(--aui-red, #ff6b5f); --ui-isc-danger-soft: color-mix(in srgb, var(--aui-red, #ff6b5f) 14%, transparent); --ui-isc-solid: var(--aui-primary, rgba(255, 255, 255, 0.9)); --ui-isc-solid-hover: rgba(255, 255, 255, 0.82); --ui-isc-on-solid: var(--aui-on-primary, #161618); --ui-isc-switch-off: rgba(255, 255, 255, 0.16); --ui-isc-shine: #ffffff; --ui-isc-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.4); --ui-isc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(255, 255, 255, 0.16)), 0 1px 2px 0 rgba(0, 0, 0, 0.4); --ui-isc-shadow-pop: var(--aui-shadow-popover, 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -10px rgba(0, 0, 0, 0.6)); --ui-isc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8)); }
+:where(.dark, [data-theme="dark"]) .ui-isc__switch span { background: #f4f4f5; box-shadow: rgba(0, 0, 0, 0.4) 0 1px 2px; }
+:where(.dark, [data-theme="dark"]) .ui-isc__menu { background: var(--aui-overlay, #232326); }
+@keyframes ui-isc-in { 0% { opacity: 0; transform: translateY(2px); } }
+@keyframes ui-isc-drop { 0% { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes ui-isc-pop { 0% { opacity: 0; transform: scale(0.5); } }
+@keyframes ui-isc-spin { 100% { transform: rotate(360deg); } }
+@keyframes ui-isc-sweep { 0% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
+`;

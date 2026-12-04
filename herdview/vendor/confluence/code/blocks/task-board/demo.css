@@ -1,0 +1,8 @@
+.task-board-demo {
+  width: 100%;
+  zoom: .75;
+}
+
+@media (max-width: 767px) {
+  .task-board-demo { zoom: 1; }
+}

@@ -1,0 +1,83 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-fd {
+  @apply [--ui-fd-ease:cubic-bezier(0.2,_0.85,_0.25,_1)];
+  @apply [position:relative];
+  @apply [width:100%];
+  @apply [aspect-ratio:3_/_2];
+  @apply [overflow:hidden];
+  @apply [container-type:inline-size];
+  @apply [font-family:Inter,_ui-sans-serif,_system-ui,_-apple-system,_sans-serif];
+}
+.ui-fd-icon {
+  @apply [position:absolute];
+  @apply [left:50%];
+  @apply [top:50%];
+  @apply [width:40%];
+  @apply [aspect-ratio:6_/_5];
+  @apply [container-type:inline-size];
+  @apply [perspective:220cqw];
+  @apply [perspective-origin:50%_60%];
+  @apply [transform:translate(-50%,_-48%)];
+  @apply [transition:transform_0.6s_var(--ui-fd-ease)];
+}
+.ui-fd-icon:hover {
+  @apply [transform:translate(-50%,_-48%)_scale(1.03)];
+}
+.ui-fd-layer {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [width:100%];
+  @apply [height:100%];
+  @apply [overflow:visible];
+}
+.ui-fd-back {
+  @apply [filter:drop-shadow(rgba(60,_130,_180,_0.28)_0_4cqw_4.6cqw)_drop-shadow(rgba(60,_130,_180,_0.16)_0_1.3cqw_2cqw)_drop-shadow(rgba(60,_130,_180,_0.1)_0_0.3cqw_0.7cqw)];
+}
+.ui-fd-doc {
+  @apply [transform-box:fill-box];
+  @apply [transform-origin:center_center];
+  @apply [filter:drop-shadow(rgba(0,_30,_60,_0.18)_0_3px_4px)];
+  @apply [transition:transform_0.55s_var(--ui-fd-ease)];
+}
+.ui-fd-doc--left { @apply [transform:translate(40px,_80px)_rotate(6deg)]; }
+.ui-fd-doc--right { @apply [transform:translate(280px,_80px)_rotate(6deg)]; }
+.ui-fd-doc--middle { @apply [transform:translate(160px,_66px)_rotate(-4deg)]; }
+.ui-fd-icon:hover .ui-fd-doc--left { @apply [transform:translate(32px,_70px)_rotate(9deg)]; }
+.ui-fd-icon:hover .ui-fd-doc--right { @apply [transform:translate(286px,_76px)_rotate(5deg)]; }
+.ui-fd-icon:hover .ui-fd-doc--middle { @apply [transform:translate(166px,_52px)_rotate(-7deg)]; }
+.ui-fd-front {
+  @apply [position:absolute];
+  @apply [inset:21.6%_0_0];
+  @apply [border-radius:6.333cqw];
+  @apply [background:linear-gradient(rgba(0,_40,_75,_0)_74%,_rgba(0,_40,_75,_0.28)_100%),_linear-gradient(rgba(132,_214,_248,_0.45)_0%,_rgba(69,_170,_220,_0.45)_100%)];
+  @apply [box-shadow:inset_0_0_0_0.67cqw_rgba(255,_255,_255,_0.3),_inset_0_0.25cqw_0_rgba(255,_255,_255,_0.55)];
+  @apply [backdrop-filter:blur(3.3cqw)_saturate(1.1)];
+  @apply [transform-origin:50%_100%];
+  @apply [transition:top_0.6s_var(--ui-fd-ease),_border-radius_0.6s_var(--ui-fd-ease),_transform_0.6s_var(--ui-fd-ease)];
+}
+.ui-fd-icon:hover .ui-fd-front {
+  @apply [top:24.8%];
+  @apply [border-radius:3cqw_3cqw_6.333cqw_6.333cqw];
+  @apply [transform:translateZ(2.33cqw)_rotateX(-9deg)];
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-fd-icon,
+  .ui-fd-doc,
+  .ui-fd-front {
+    @apply [transition:none]!;
+  }
+}
+
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-fd-back-fill { @apply [fill:#3d8fc6]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-paper-top { @apply [stop-color:#34363c]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-paper-bottom { @apply [stop-color:#26292f]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-paper { @apply [stroke:rgba(255,_255,_255,_0.1)]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-line { @apply [fill:rgba(255,_255,_255,_0.16)]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-back { @apply [filter:drop-shadow(rgba(0,_0,_0,_0.45)_0_4cqw_4.6cqw)_drop-shadow(rgba(0,_0,_0,_0.3)_0_1.3cqw_2cqw)]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-doc { @apply [filter:drop-shadow(rgba(0,_0,_0,_0.45)_0_3px_4px)]; }
+:where(.dark, [data-theme="dark"]) .ui-fd-front {
+  @apply [background:linear-gradient(rgba(0,_20,_40,_0)_70%,_rgba(0,_20,_40,_0.4)_100%),_linear-gradient(rgba(100,_190,_235,_0.42)_0%,_rgba(45,_130,_190,_0.5)_100%)];
+  @apply [box-shadow:inset_0_0_0_0.67cqw_rgba(255,_255,_255,_0.14),_inset_0_0.25cqw_0_rgba(255,_255,_255,_0.3)];
+}

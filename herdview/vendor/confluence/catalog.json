@@ -9,7 +9,8 @@
     "stylePath": "/catalog/code/components/ai-answer/index.css",
     "description": "Streamed answer with source cards, citation chips that preview their source, copy, regenerate, feedback and follow-ups",
     "sourceFiles": [
-      "/catalog/code/components/ai-answer/index.css"
+      "/catalog/code/components/ai-answer/index.css",
+      "/catalog/code/components/ai-answer/index.tsx"
     ]
   },
   {
@@ -22,7 +23,8 @@
     "stylePath": "/catalog/code/components/chat-composer/index.css",
     "description": "Prompt composer with model picker, voice input, app connections and approval request",
     "sourceFiles": [
-      "/catalog/code/components/chat-composer/index.css"
+      "/catalog/code/components/chat-composer/index.css",
+      "/catalog/code/components/chat-composer/index.tsx"
     ]
   },
   {
@@ -36,7 +38,8 @@
     "description": "AI working panel with a live timer, searched sources and thinking steps that appear one by one",
     "sourceFiles": [
       "/catalog/code/components/thinking-state/demo.tsx",
-      "/catalog/code/components/thinking-state/index.css"
+      "/catalog/code/components/thinking-state/index.css",
+      "/catalog/code/components/thinking-state/index.tsx"
     ]
   },
   {
@@ -49,7 +52,8 @@
     "stylePath": "/catalog/code/components/writing-assistant/index.css",
     "description": "AI chat card with a soft gradient glow, suggestions, streaming replies and live voice dictation",
     "sourceFiles": [
-      "/catalog/code/components/writing-assistant/index.css"
+      "/catalog/code/components/writing-assistant/index.css",
+      "/catalog/code/components/writing-assistant/index.tsx"
     ]
   },
   {
@@ -277,7 +281,7 @@
     "section": "components",
     "codePath": "/catalog/code/components/tag-input/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/components/tag-input/index.css",
     "description": "Several values in one field as chips",
     "sourceFiles": [
@@ -325,7 +329,7 @@
     "section": "components",
     "codePath": "/catalog/code/components/time-picker/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/components/time-picker/index.css",
     "description": "A time of day you type or pick",
     "sourceFiles": [
@@ -345,7 +349,8 @@
     "stylePath": "/catalog/code/components/combobox/index.css",
     "description": "Pick one or many from a searchable, grouped list – chips with avatars, highlighted matches, create-on-the-fly and full keyboard support",
     "sourceFiles": [
-      "/catalog/code/components/combobox/index.css"
+      "/catalog/code/components/combobox/index.css",
+      "/catalog/code/components/combobox/index.tsx"
     ]
   },
   {
@@ -359,7 +364,8 @@
     "description": "Search and run anything from one field – tool actions with logos and ⌘1–⌘5, everyday commands with icons",
     "sourceFiles": [
       "/catalog/code/components/command-menu/demo.tsx",
-      "/catalog/code/components/command-menu/index.css"
+      "/catalog/code/components/command-menu/index.css",
+      "/catalog/code/components/command-menu/index.tsx"
     ]
   },
   {
@@ -388,7 +394,8 @@
     "stylePath": "/catalog/code/components/date-range-picker/index.css",
     "description": "Presets and two calendars with a hover preview, comparison with the previous period or year, full keyboard control",
     "sourceFiles": [
-      "/catalog/code/components/date-range-picker/index.css"
+      "/catalog/code/components/date-range-picker/index.css",
+      "/catalog/code/components/date-range-picker/index.tsx"
     ]
   },
   {
@@ -401,7 +408,8 @@
     "stylePath": "/catalog/code/components/dropzone/index.css",
     "description": "Drag files in and watch them upload – fanning documents, colored type badges, progress with time left, errors with retry",
     "sourceFiles": [
-      "/catalog/code/components/dropzone/index.css"
+      "/catalog/code/components/dropzone/index.css",
+      "/catalog/code/components/dropzone/index.tsx"
     ]
   },
   {
@@ -459,8 +467,10 @@
     "codePath": "/catalog/code/components/stepper-form/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/stepper-form/index.css",
     "description": "A multi-step flow for onboarding and setup – steps that fill and check off, sliding steps, a card that morphs to each step, inline validation and a success state",
     "sourceFiles": [
+      "/catalog/code/components/stepper-form/index.css",
       "/catalog/code/components/stepper-form/index.tsx"
     ]
   },
@@ -471,8 +481,12 @@
     "codePath": "/catalog/code/components/toaster/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/toaster/index.css",
     "description": "Calm toasts from anywhere – a stack that fans out on hover, promise toasts that morph from spinner to check, swipe to dismiss",
     "sourceFiles": [
+      "/catalog/code/components/toaster/demo.css",
+      "/catalog/code/components/toaster/demo.tsx",
+      "/catalog/code/components/toaster/index.css",
       "/catalog/code/components/toaster/index.tsx"
     ]
   },
@@ -483,8 +497,10 @@
     "codePath": "/catalog/code/components/usage-meter/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/usage-meter/index.css",
     "description": "Plan usage and AI credits – a stacked credits meter by category, daily sparkline, limits and a button that speaks up near the limit",
     "sourceFiles": [
+      "/catalog/code/components/usage-meter/index.css",
       "/catalog/code/components/usage-meter/index.tsx"
     ]
   },
@@ -493,43 +509,46 @@
     "name": "Agent Checkpoints",
     "section": "components",
     "codePath": "/catalog/code/components/agent-checkpoints/index.tsx",
-    "sourceFiles": [
-      "/catalog/code/components/agent-checkpoints/index.css",
-      "/catalog/code/components/agent-checkpoint-run.ts",
-      "/catalog/code/components/agent-checkpoint-icons.tsx"
-    ],
     "access": "pro",
     "status": "done",
+    "stylePath": "/catalog/code/components/agent-checkpoints/index.css",
     "description": "An agent's run as a line of checkpoints, like git for agents – rewind to any of them and a new attempt branches out of it, while the one it left fades back but stays",
-    "stylePath": "/catalog/code/components/agent-checkpoints/index.css"
+    "sourceFiles": [
+      "/catalog/code/components/agent-checkpoints/agent-checkpoint-icons.tsx",
+      "/catalog/code/components/agent-checkpoints/agent-checkpoint-run.ts",
+      "/catalog/code/components/agent-checkpoints/index.css",
+      "/catalog/code/components/agent-checkpoints/index.tsx"
+    ]
   },
   {
     "id": "agent-crew",
     "name": "Agent Crew",
     "section": "components",
     "codePath": "/catalog/code/components/agent-crew/index.tsx",
-    "sourceFiles": [
-      "/catalog/code/components/agent-crew/index.css",
-      "/catalog/code/components/agent-crew-data.ts"
-    ],
     "access": "pro",
     "status": "done",
+    "stylePath": "/catalog/code/components/agent-crew/index.css",
     "description": "A lead and its sub-agents as one live tree of cards – each card shows what the agent does right now, its context and tools, with handoffs running along the connectors",
-    "stylePath": "/catalog/code/components/agent-crew/index.css"
+    "sourceFiles": [
+      "/catalog/code/components/agent-crew/agent-crew-data.ts",
+      "/catalog/code/components/agent-crew/index.css",
+      "/catalog/code/components/agent-crew/index.tsx"
+    ]
   },
   {
     "id": "agent-cursors",
     "name": "Agent Cursors",
     "section": "components",
     "codePath": "/catalog/code/components/agent-cursors/index.tsx",
-    "sourceFiles": [
-      "/catalog/code/components/agent-cursors/demo.tsx",
-      "/catalog/code/components/agent-cursors/index.css"
-    ],
-    "description": "Agents working in a document like teammates in a multiplayer editor – live pointers with names, suggestions typed letter by letter and comments beside the page.",
     "access": "pro",
     "status": "done",
-    "stylePath": "/catalog/code/components/agent-cursors/index.css"
+    "stylePath": "/catalog/code/components/agent-cursors/index.css",
+    "description": "Agents working in a document like teammates in a multiplayer editor – live pointers with names, suggestions typed letter by letter and comments beside the page.",
+    "sourceFiles": [
+      "/catalog/code/components/agent-cursors/demo.tsx",
+      "/catalog/code/components/agent-cursors/index.css",
+      "/catalog/code/components/agent-cursors/index.tsx"
+    ]
   },
   {
     "id": "agent-finder",
@@ -541,10 +560,11 @@
     "stylePath": "/catalog/code/components/agent-finder/index.css",
     "description": "A multi-agent run as a macOS Finder window – every agent a folder, every tool call a document, with Quick Look for what was sent and what came back.",
     "sourceFiles": [
-      "/catalog/code/components/agent-finder/index.css",
-      "/catalog/code/components/agent-finder/icons.tsx",
+      "/catalog/code/components/agent-finder/demo-data.ts",
       "/catalog/code/components/agent-finder/demo.tsx",
-      "/catalog/code/components/agent-finder/demo-data.ts"
+      "/catalog/code/components/agent-finder/icons.tsx",
+      "/catalog/code/components/agent-finder/index.css",
+      "/catalog/code/components/agent-finder/index.tsx"
     ]
   },
   {
@@ -554,10 +574,11 @@
     "codePath": "/catalog/code/components/agent-findings/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "A swarm of agents checking something – one calm row per agent with its progress, and their findings sliding into a short feed as they're found",
     "sourceFiles": [
-      "/catalog/code/components/agent-findings/index.tsx",
-      "/catalog/code/components/agent-findings/demo.tsx"
+      "/catalog/code/components/agent-findings/demo.tsx",
+      "/catalog/code/components/agent-findings/index.tsx"
     ]
   },
   {
@@ -567,13 +588,14 @@
     "codePath": "/catalog/code/components/agent-flame-graph/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": "/catalog/code/components/agent-flame-graph/index.css",
+    "description": "A multi-agent run's call stack as a flame graph – the orchestrator on top, then subagents and their LLM and tool calls, every block as wide as it took.",
     "sourceFiles": [
       "/catalog/code/components/agent-flame-graph/demo.tsx",
       "/catalog/code/components/agent-flame-graph/icons.tsx",
-      "/catalog/code/components/agent-flame-graph/index.css"
-    ],
-    "description": "A multi-agent run's call stack as a flame graph – the orchestrator on top, then subagents and their LLM and tool calls, every block as wide as it took.",
-    "stylePath": "/catalog/code/components/agent-flame-graph/index.css"
+      "/catalog/code/components/agent-flame-graph/index.css",
+      "/catalog/code/components/agent-flame-graph/index.tsx"
+    ]
   },
   {
     "id": "agent-fleet",
@@ -587,7 +609,8 @@
     "sourceFiles": [
       "/catalog/code/components/agent-fleet/demo.tsx",
       "/catalog/code/components/agent-fleet/icons.tsx",
-      "/catalog/code/components/agent-fleet/index.css"
+      "/catalog/code/components/agent-fleet/index.css",
+      "/catalog/code/components/agent-fleet/index.tsx"
     ]
   },
   {
@@ -602,7 +625,8 @@
     "sourceFiles": [
       "/catalog/code/components/agent-graph/demo.tsx",
       "/catalog/code/components/agent-graph/icons.tsx",
-      "/catalog/code/components/agent-graph/index.css"
+      "/catalog/code/components/agent-graph/index.css",
+      "/catalog/code/components/agent-graph/index.tsx"
     ]
   },
   {
@@ -615,7 +639,8 @@
     "stylePath": "/catalog/code/components/agent-handoff/index.css",
     "description": "A task passed from agent to agent like a relay – at every handoff what went along to the next one, and what got lost on the way.",
     "sourceFiles": [
-      "/catalog/code/components/agent-handoff/index.css"
+      "/catalog/code/components/agent-handoff/index.css",
+      "/catalog/code/components/agent-handoff/index.tsx"
     ]
   },
   {
@@ -625,10 +650,11 @@
     "codePath": "/catalog/code/components/agent-inbox/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "All your background agent tasks in one calm list – live status tags, filter tabs, and rows that unfold to the last steps with Approve, Reject, Retry or Open",
     "sourceFiles": [
-      "/catalog/code/components/agent-inbox/index.tsx",
-      "/catalog/code/components/agent-inbox/demo.tsx"
+      "/catalog/code/components/agent-inbox/demo.tsx",
+      "/catalog/code/components/agent-inbox/index.tsx"
     ]
   },
   {
@@ -638,10 +664,11 @@
     "codePath": "/catalog/code/components/agent-issue-stack/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "Issues your agents found or are working on, one card at a time – kind, pull request, priority, users touched and the agent on it, as a stack or a cycling strip",
     "sourceFiles": [
-      "/catalog/code/components/agent-issue-stack/index.tsx",
-      "/catalog/code/components/agent-issue-stack/demo.tsx"
+      "/catalog/code/components/agent-issue-stack/demo.tsx",
+      "/catalog/code/components/agent-issue-stack/index.tsx"
     ]
   },
   {
@@ -649,14 +676,15 @@
     "name": "Agent Lanes",
     "section": "components",
     "codePath": "/catalog/code/components/agent-lanes/index.tsx",
-    "sourceFiles": [
-      "/catalog/code/components/agent-lanes/demo.tsx",
-      "/catalog/code/components/agent-lanes/index.css"
-    ],
-    "description": "Where every agent is right now – a live timeline with a lane per agent, tasks growing into “now”, hand-offs drawn between agents and approvals right on the block.",
     "access": "pro",
     "status": "done",
-    "stylePath": "/catalog/code/components/agent-lanes/index.css"
+    "stylePath": "/catalog/code/components/agent-lanes/index.css",
+    "description": "Where every agent is right now – a live timeline with a lane per agent, tasks growing into “now”, hand-offs drawn between agents and approvals right on the block.",
+    "sourceFiles": [
+      "/catalog/code/components/agent-lanes/demo.tsx",
+      "/catalog/code/components/agent-lanes/index.css",
+      "/catalog/code/components/agent-lanes/index.tsx"
+    ]
   },
   {
     "id": "agent-ledger",
@@ -665,10 +693,11 @@
     "codePath": "/catalog/code/components/agent-ledger/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "Everything an agent changed in your systems, each change with an undo – pointing at Undo shows what builds on it and what can't be taken back",
     "sourceFiles": [
-      "/catalog/code/components/agent-ledger/index.tsx",
-      "/catalog/code/components/agent-ledger/demo.tsx"
+      "/catalog/code/components/agent-ledger/demo.tsx",
+      "/catalog/code/components/agent-ledger/index.tsx"
     ]
   },
   {
@@ -681,8 +710,9 @@
     "stylePath": "/catalog/code/components/agent-loop/index.css",
     "description": "A run of agents working in steps – Plan, Build, QA, Review, Security – as a row of cards, with every time the run went back drawn as a counted arc underneath.",
     "sourceFiles": [
+      "/catalog/code/components/agent-loop/demo-state.tsx",
       "/catalog/code/components/agent-loop/index.css",
-      "/catalog/code/components/agent-loop/demo-state.tsx"
+      "/catalog/code/components/agent-loop/index.tsx"
     ]
   },
   {
@@ -695,7 +725,8 @@
     "stylePath": "/catalog/code/components/agent-metro-map/index.css",
     "description": "A multi-agent run drawn as a metro map – every agent a line, every step a station, lines meeting at an interchange where work is handed over, a train riding each one.",
     "sourceFiles": [
-      "/catalog/code/components/agent-metro-map/index.css"
+      "/catalog/code/components/agent-metro-map/index.css",
+      "/catalog/code/components/agent-metro-map/index.tsx"
     ]
   },
   {
@@ -708,7 +739,8 @@
     "stylePath": "/catalog/code/components/agent-monitor/index.css",
     "description": "One agent at work, as a card – its current step with a clock and the bill so far, the finished steps with each tool's logo, and the exact command when it needs your OK.",
     "sourceFiles": [
-      "/catalog/code/components/agent-monitor/index.css"
+      "/catalog/code/components/agent-monitor/index.css",
+      "/catalog/code/components/agent-monitor/index.tsx"
     ]
   },
   {
@@ -718,10 +750,11 @@
     "codePath": "/catalog/code/components/agent-org-chart/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "An org chart of people and AI agents – people own agents, reporting lines run between them, and an escalation travels up to the person who owns the agent",
     "sourceFiles": [
-      "/catalog/code/components/agent-org-chart/index.tsx",
-      "/catalog/code/components/agent-org-chart/demo.tsx"
+      "/catalog/code/components/agent-org-chart/demo.tsx",
+      "/catalog/code/components/agent-org-chart/index.tsx"
     ]
   },
   {
@@ -731,10 +764,11 @@
     "codePath": "/catalog/code/components/agent-overlap-map/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "Where the work of people's AI agents collides – every agent a chip, every open conflict a badge with a curve to each agent involved, ranked by how urgent it is",
     "sourceFiles": [
-      "/catalog/code/components/agent-overlap-map/index.tsx",
-      "/catalog/code/components/agent-overlap-map/demo.tsx"
+      "/catalog/code/components/agent-overlap-map/demo.tsx",
+      "/catalog/code/components/agent-overlap-map/index.tsx"
     ]
   },
   {
@@ -747,7 +781,8 @@
     "stylePath": "/catalog/code/components/agent-queue/index.css",
     "description": "The work waiting for your agents, and how fast it moves – jobs glide into worker slots and land in Done or Failed, while a depth chart shows the backlog build up and drain.",
     "sourceFiles": [
-      "/catalog/code/components/agent-queue/index.css"
+      "/catalog/code/components/agent-queue/index.css",
+      "/catalog/code/components/agent-queue/index.tsx"
     ]
   },
   {
@@ -761,7 +796,8 @@
     "description": "What the agents did while you were away – the night as a small chart with a peak per event, then a board of what needs you, what failed and what's done, acted on right on the card",
     "sourceFiles": [
       "/catalog/code/components/agent-recap/demo.tsx",
-      "/catalog/code/components/agent-recap/index.css"
+      "/catalog/code/components/agent-recap/index.css",
+      "/catalog/code/components/agent-recap/index.tsx"
     ]
   },
   {
@@ -770,11 +806,12 @@
     "section": "components",
     "codePath": "/catalog/code/components/agent-router/index.tsx",
     "access": "pro",
-    "status": "ready",
+    "status": "done",
     "stylePath": "/catalog/code/components/agent-router/index.css",
     "description": "A router agent sorting incoming requests to the agents that handle them – a light runs to the chosen agent with a confidence, and unsure requests go to a person",
     "sourceFiles": [
-      "/catalog/code/components/agent-router/index.css"
+      "/catalog/code/components/agent-router/index.css",
+      "/catalog/code/components/agent-router/index.tsx"
     ]
   },
   {
@@ -788,7 +825,8 @@
     "description": "One agent run as a sequence diagram – a lifeline for you, every agent and every tool, with calls solid, replies dashed and parallel or retried messages in frames.",
     "sourceFiles": [
       "/catalog/code/components/agent-sequence/demo.tsx",
-      "/catalog/code/components/agent-sequence/index.css"
+      "/catalog/code/components/agent-sequence/index.css",
+      "/catalog/code/components/agent-sequence/index.tsx"
     ]
   },
   {
@@ -801,7 +839,8 @@
     "stylePath": "/catalog/code/components/agent-state-machine/index.css",
     "description": "One agent as a state diagram – every state a card, every transition a line with a count of how often the run took it, retries as loops and the current state glowing",
     "sourceFiles": [
-      "/catalog/code/components/agent-state-machine/index.css"
+      "/catalog/code/components/agent-state-machine/index.css",
+      "/catalog/code/components/agent-state-machine/index.tsx"
     ]
   },
   {
@@ -815,7 +854,8 @@
     "description": "Steer an agent while it works – queue a note for the next step and watch it glide into the plan when the agent picks it up, or interrupt right away",
     "sourceFiles": [
       "/catalog/code/components/agent-steering/demo.tsx",
-      "/catalog/code/components/agent-steering/index.css"
+      "/catalog/code/components/agent-steering/index.css",
+      "/catalog/code/components/agent-steering/index.tsx"
     ]
   },
   {
@@ -829,7 +869,8 @@
     "description": "Where an agent's time went – working, tool calls, waiting on you and idle – as a strip of thin ticks under the total, with every part's time and share below",
     "sourceFiles": [
       "/catalog/code/components/agent-time-split/demo.tsx",
-      "/catalog/code/components/agent-time-split/index.css"
+      "/catalog/code/components/agent-time-split/index.css",
+      "/catalog/code/components/agent-time-split/index.tsx"
     ]
   },
   {
@@ -842,7 +883,8 @@
     "stylePath": "/catalog/code/components/agent-timing/index.css",
     "description": "An agent run as a timing diagram – a signal line per agent that steps up when it thinks or calls a tool, with hand-offs drawn straight between rows",
     "sourceFiles": [
-      "/catalog/code/components/agent-timing/index.css"
+      "/catalog/code/components/agent-timing/index.css",
+      "/catalog/code/components/agent-timing/index.tsx"
     ]
   },
   {
@@ -855,7 +897,8 @@
     "stylePath": "/catalog/code/components/agent-trail/index.css",
     "description": "The steps an agent works through, as one quiet trail – done steps with their time, the current one branching into live sub-steps, approvals waiting with a dashed ring",
     "sourceFiles": [
-      "/catalog/code/components/agent-trail/index.css"
+      "/catalog/code/components/agent-trail/index.css",
+      "/catalog/code/components/agent-trail/index.tsx"
     ]
   },
   {
@@ -869,7 +912,8 @@
     "description": "Who started whom – an orchestrator and its sub-agents as a live tree, with status, cost and time on every card, costs rolling up each branch, and branches that fold to one line",
     "sourceFiles": [
       "/catalog/code/components/agent-tree/demo.tsx",
-      "/catalog/code/components/agent-tree/index.css"
+      "/catalog/code/components/agent-tree/index.css",
+      "/catalog/code/components/agent-tree/index.tsx"
     ]
   },
   {
@@ -882,7 +926,8 @@
     "stylePath": "/catalog/code/components/agent-workbench/index.css",
     "description": "One agent at work: the person who asked, the agent with a work area, the files it was given and its tools as cards, joined by soft connectors with a light on the one in use",
     "sourceFiles": [
-      "/catalog/code/components/agent-workbench/index.css"
+      "/catalog/code/components/agent-workbench/index.css",
+      "/catalog/code/components/agent-workbench/index.tsx"
     ]
   },
   {
@@ -895,7 +940,8 @@
     "stylePath": "/catalog/code/components/approval-gates/index.css",
     "description": "The approval requests of an agent run as a stack of cards – the one to decide now on top with the diff or arguments, approve, reject or change it, then the next rises",
     "sourceFiles": [
-      "/catalog/code/components/approval-gates/index.css"
+      "/catalog/code/components/approval-gates/index.css",
+      "/catalog/code/components/approval-gates/index.tsx"
     ]
   },
   {
@@ -908,7 +954,8 @@
     "stylePath": "/catalog/code/components/autonomy-dial/index.css",
     "description": "How much an agent may do on its own – a three-stop dial, and its real actions gliding between “Runs on its own” and “Asks you first”, with a lock for what always asks",
     "sourceFiles": [
-      "/catalog/code/components/autonomy-dial/index.css"
+      "/catalog/code/components/autonomy-dial/index.css",
+      "/catalog/code/components/autonomy-dial/index.tsx"
     ]
   },
   {
@@ -921,7 +968,8 @@
     "stylePath": "/catalog/code/components/away-summary/index.css",
     "description": "The “While you were away” card for a chat thread – how long you were gone, what needs you, what failed and what's done, with one action per row",
     "sourceFiles": [
-      "/catalog/code/components/away-summary/index.css"
+      "/catalog/code/components/away-summary/index.css",
+      "/catalog/code/components/away-summary/index.tsx"
     ]
   },
   {
@@ -934,7 +982,8 @@
     "stylePath": "/catalog/code/components/cited-answer/index.css",
     "description": "An AI answer wired to its sources – point at a citation to light up its sentence and source, click to unfold the quoted passage with the matching words marked",
     "sourceFiles": [
-      "/catalog/code/components/cited-answer/index.css"
+      "/catalog/code/components/cited-answer/index.css",
+      "/catalog/code/components/cited-answer/index.tsx"
     ]
   },
   {
@@ -964,7 +1013,8 @@
     "description": "What agents actually say to each other – a quiet chat showing who each message is from and for, handoffs and questions for you tagged, files as chips and a composer with @",
     "sourceFiles": [
       "/catalog/code/components/collaboration-stream/demo.tsx",
-      "/catalog/code/components/collaboration-stream/index.css"
+      "/catalog/code/components/collaboration-stream/index.css",
+      "/catalog/code/components/collaboration-stream/index.tsx"
     ]
   },
   {
@@ -977,7 +1027,8 @@
     "stylePath": "/catalog/code/components/compact-breakdown/index.css",
     "description": "A total split into its parts in one small card – numbers roll, the bar glides and the ranked rows trade places when the period changes",
     "sourceFiles": [
-      "/catalog/code/components/compact-breakdown/index.css"
+      "/catalog/code/components/compact-breakdown/index.css",
+      "/catalog/code/components/compact-breakdown/index.tsx"
     ]
   },
   {
@@ -990,7 +1041,8 @@
     "stylePath": "/catalog/code/components/conflict-radar/index.css",
     "description": "Agents on their own branches at once, and where they collide – a row per file, a column per agent, each one's way in a sentence to pick from, and Merge once all are settled",
     "sourceFiles": [
-      "/catalog/code/components/conflict-radar/index.css"
+      "/catalog/code/components/conflict-radar/index.css",
+      "/catalog/code/components/conflict-radar/index.tsx"
     ]
   },
   {
@@ -1003,7 +1055,8 @@
     "stylePath": "/catalog/code/components/context-compaction/index.css",
     "description": "An agent's context window filling up and being compacted – a bar of slices as wide as their tokens, folding into one summary row, or by hand with Compact now",
     "sourceFiles": [
-      "/catalog/code/components/context-compaction/index.css"
+      "/catalog/code/components/context-compaction/index.css",
+      "/catalog/code/components/context-compaction/index.tsx"
     ]
   },
   {
@@ -1017,7 +1070,8 @@
     "description": "What fills an agent's context window, as a living treemap – system prompt, tools, memory, files and chat as tiles that glide as it grows, and compaction squeezing old turns",
     "sourceFiles": [
       "/catalog/code/components/context-map/demo.tsx",
-      "/catalog/code/components/context-map/index.css"
+      "/catalog/code/components/context-map/index.css",
+      "/catalog/code/components/context-map/index.tsx"
     ]
   },
   {
@@ -1031,7 +1085,8 @@
     "description": "What fills the model's context, as a field of cells – hover a part to light it up, remove files, and compact the conversation while its cells shimmer and clear",
     "sourceFiles": [
       "/catalog/code/components/context-window/demo.tsx",
-      "/catalog/code/components/context-window/index.css"
+      "/catalog/code/components/context-window/index.css",
+      "/catalog/code/components/context-window/index.tsx"
     ]
   },
   {
@@ -1044,7 +1099,8 @@
     "stylePath": "/catalog/code/components/cost-waterfall/index.css",
     "description": "Where the money and tokens of an agent run go – every LLM call, tool call and sub-agent as a waterfall step, the most expensive on top, with a switch between cost and tokens",
     "sourceFiles": [
-      "/catalog/code/components/cost-waterfall/index.css"
+      "/catalog/code/components/cost-waterfall/index.css",
+      "/catalog/code/components/cost-waterfall/index.tsx"
     ]
   },
   {
@@ -1057,7 +1113,8 @@
     "stylePath": "/catalog/code/components/critical-path/index.css",
     "description": "An agent run's spans on a timeline, one lane per agent – the critical path that decides when the run ends in full tint, and drag a span to see a what-if",
     "sourceFiles": [
-      "/catalog/code/components/critical-path/index.css"
+      "/catalog/code/components/critical-path/index.css",
+      "/catalog/code/components/critical-path/index.tsx"
     ]
   },
   {
@@ -1070,7 +1127,8 @@
     "stylePath": "/catalog/code/components/decision-card/index.css",
     "description": "An agent's question, asked the way Claude asks one – its own card above the chat composer with numbered options, Approve / Decline, previews and a row for your own words",
     "sourceFiles": [
-      "/catalog/code/components/decision-card/index.css"
+      "/catalog/code/components/decision-card/index.css",
+      "/catalog/code/components/decision-card/index.tsx"
     ]
   },
   {
@@ -1083,7 +1141,8 @@
     "stylePath": "/catalog/code/components/decision-table/index.css",
     "description": "An agent deciding by a DMN decision table – the request on top, rules below checked row by row until the matching rule lights up with its outputs",
     "sourceFiles": [
-      "/catalog/code/components/decision-table/index.css"
+      "/catalog/code/components/decision-table/index.css",
+      "/catalog/code/components/decision-table/index.tsx"
     ]
   },
   {
@@ -1096,7 +1155,8 @@
     "stylePath": "/catalog/code/components/decision-tree/index.css",
     "description": "An agent stuck on a decision lays out its options as a tree – consequences of each branch, risky ones marked, its pick highlighted – and you choose a path or write your own",
     "sourceFiles": [
-      "/catalog/code/components/decision-tree/index.css"
+      "/catalog/code/components/decision-tree/index.css",
+      "/catalog/code/components/decision-tree/index.tsx"
     ]
   },
   {
@@ -1109,7 +1169,8 @@
     "stylePath": "/catalog/code/components/deep-research-progress/index.css",
     "description": "An agent researching a question – the sources it finds on the left, the report taking shape section by section on the right, a line running from each source to the section it feeds",
     "sourceFiles": [
-      "/catalog/code/components/deep-research-progress/index.css"
+      "/catalog/code/components/deep-research-progress/index.css",
+      "/catalog/code/components/deep-research-progress/index.tsx"
     ]
   },
   {
@@ -1122,7 +1183,8 @@
     "stylePath": "/catalog/code/components/delegate-board/index.css",
     "description": "Hand work to your agents by dragging it onto them – each agent previews its new “busy until” time, or switch to Auto and every new task goes to whoever is free first",
     "sourceFiles": [
-      "/catalog/code/components/delegate-board/index.css"
+      "/catalog/code/components/delegate-board/index.css",
+      "/catalog/code/components/delegate-board/index.tsx"
     ]
   },
   {
@@ -1151,7 +1213,8 @@
     "stylePath": "/catalog/code/components/experiment-card/index.css",
     "description": "An A/B test in two lines that quietly unfolds on hover – variants linked to a tiny chart, a metric switch with rolling numbers, and a winner you pick with a click",
     "sourceFiles": [
-      "/catalog/code/components/experiment-card/index.css"
+      "/catalog/code/components/experiment-card/index.css",
+      "/catalog/code/components/experiment-card/index.tsx"
     ]
   },
   {
@@ -1164,7 +1227,8 @@
     "stylePath": "/catalog/code/components/fallback-chain/index.css",
     "description": "One request finding a model that answers, as a flow diagram – it branches to each model in fallback order, failed branches break red, the one that answers runs on to the response",
     "sourceFiles": [
-      "/catalog/code/components/fallback-chain/index.css"
+      "/catalog/code/components/fallback-chain/index.css",
+      "/catalog/code/components/fallback-chain/index.tsx"
     ]
   },
   {
@@ -1177,7 +1241,8 @@
     "stylePath": "/catalog/code/components/fan-out-grid/index.css",
     "description": "One agent hands a big job to many workers – every task a cell on a live grid that fills in as they get through it, with retries, failures, cost and the time left",
     "sourceFiles": [
-      "/catalog/code/components/fan-out-grid/index.css"
+      "/catalog/code/components/fan-out-grid/index.css",
+      "/catalog/code/components/fan-out-grid/index.tsx"
     ]
   },
   {
@@ -1206,7 +1271,8 @@
     "stylePath": "/catalog/code/components/guardrail-funnel/index.css",
     "description": "The guardrails an agent's traffic passes through, as a funnel – input check, PII redaction, tool allowlist, output check – with how many each stage stopped and what it caught",
     "sourceFiles": [
-      "/catalog/code/components/guardrail-funnel/index.css"
+      "/catalog/code/components/guardrail-funnel/index.css",
+      "/catalog/code/components/guardrail-funnel/index.tsx"
     ]
   },
   {
@@ -1219,7 +1285,8 @@
     "stylePath": "/catalog/code/components/handoff-relay/index.css",
     "description": "One task passed from agent to agent like a baton, played back live – every agent a tile with its pixel mark that fills in as the baton travels, and a log of the run",
     "sourceFiles": [
-      "/catalog/code/components/handoff-relay/index.css"
+      "/catalog/code/components/handoff-relay/index.css",
+      "/catalog/code/components/handoff-relay/index.tsx"
     ]
   },
   {
@@ -1233,7 +1300,8 @@
     "description": "Who does what in an agent run, and where work changes hands – a lane per person, agent and tool, handoffs as arrows, approvals as diamonds you can approve in place",
     "sourceFiles": [
       "/catalog/code/components/handoff-swimlanes/demo.tsx",
-      "/catalog/code/components/handoff-swimlanes/index.css"
+      "/catalog/code/components/handoff-swimlanes/index.css",
+      "/catalog/code/components/handoff-swimlanes/index.tsx"
     ]
   },
   {
@@ -1246,8 +1314,10 @@
     "stylePath": "/catalog/code/components/integration-picker/index.css",
     "description": "Integrations page of a command menu – search, a list of services and the picked one with its connection on two tiles",
     "sourceFiles": [
+      "/catalog/code/components/integration-picker/demo.css",
       "/catalog/code/components/integration-picker/demo.tsx",
-      "/catalog/code/components/integration-picker/index.css"
+      "/catalog/code/components/integration-picker/index.css",
+      "/catalog/code/components/integration-picker/index.tsx"
     ]
   },
   {
@@ -1260,7 +1330,10 @@
     "stylePath": "/catalog/code/components/integration-settings/index.css",
     "description": "Settings card for a connected service – on/off switch, API key, validated site address, time zone and a save bar",
     "sourceFiles": [
-      "/catalog/code/components/integration-settings/index.css"
+      "/catalog/code/components/integration-settings/demo.css",
+      "/catalog/code/components/integration-settings/demo.tsx",
+      "/catalog/code/components/integration-settings/index.css",
+      "/catalog/code/components/integration-settings/index.tsx"
     ]
   },
   {
@@ -1273,7 +1346,10 @@
     "stylePath": "/catalog/code/components/judge-bracket/index.css",
     "description": "How an LLM judge picks the best of several attempts, as a tournament – two answers at a time, the preferred one moves on, and every match opens both side by side with why",
     "sourceFiles": [
-      "/catalog/code/components/judge-bracket/index.css"
+      "/catalog/code/components/judge-bracket/demo.css",
+      "/catalog/code/components/judge-bracket/demo.tsx",
+      "/catalog/code/components/judge-bracket/index.css",
+      "/catalog/code/components/judge-bracket/index.tsx"
     ]
   },
   {
@@ -1283,8 +1359,10 @@
     "codePath": "/catalog/code/components/kpi-chart/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/kpi-chart/index.css",
     "description": "Metric card with a multi-line chart and a tooltip that follows the pointer",
     "sourceFiles": [
+      "/catalog/code/components/kpi-chart/index.css",
       "/catalog/code/components/kpi-chart/index.tsx"
     ]
   },
@@ -1295,8 +1373,12 @@
     "codePath": "/catalog/code/components/latency-range/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/latency-range/index.css",
     "description": "How fast an agent answers, hour by hour, like a blood-pressure chart – every hour as a bar from p50 to p95, pink above the target, the latest large and in blue",
     "sourceFiles": [
+      "/catalog/code/components/latency-range/demo.css",
+      "/catalog/code/components/latency-range/demo.tsx",
+      "/catalog/code/components/latency-range/index.css",
       "/catalog/code/components/latency-range/index.tsx"
     ]
   },
@@ -1306,9 +1388,13 @@
     "section": "components",
     "codePath": "/catalog/code/components/memory-graph/index.tsx",
     "access": "pro",
-    "status": "ready",
+    "status": "pending",
+    "stylePath": "/catalog/code/components/memory-graph/index.css",
     "description": "An agent in the middle with what it remembers and the tools it can reach in a ring around it – every memory a card with its source, a light running to each tool it uses",
     "sourceFiles": [
+      "/catalog/code/components/memory-graph/demo.css",
+      "/catalog/code/components/memory-graph/demo.tsx",
+      "/catalog/code/components/memory-graph/index.css",
       "/catalog/code/components/memory-graph/index.tsx"
     ]
   },
@@ -1319,8 +1405,12 @@
     "codePath": "/catalog/code/components/memory-panel/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/memory-panel/index.css",
     "description": "What the assistant remembers about you, grouped and editable – a master switch, category filters, and on every memory edit in place, pause or forget with Undo on the tray",
     "sourceFiles": [
+      "/catalog/code/components/memory-panel/demo.css",
+      "/catalog/code/components/memory-panel/demo.tsx",
+      "/catalog/code/components/memory-panel/index.css",
       "/catalog/code/components/memory-panel/index.tsx"
     ]
   },
@@ -1347,8 +1437,12 @@
     "codePath": "/catalog/code/components/metering-chart/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/metering-chart/index.css",
     "description": "Usage per day as soft gradient bars drifting from blue to lilac, with a live bar for today that keeps growing, a Real-time badge and rolling totals",
     "sourceFiles": [
+      "/catalog/code/components/metering-chart/demo.css",
+      "/catalog/code/components/metering-chart/demo.tsx",
+      "/catalog/code/components/metering-chart/index.css",
       "/catalog/code/components/metering-chart/index.tsx"
     ]
   },
@@ -1359,8 +1453,12 @@
     "codePath": "/catalog/code/components/model-picker/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/model-picker/index.css",
     "description": "The model menu of an AI chat – point at a model and its speed, quality and cost bars fill, switch on extended thinking and its effort unfolds, with first-token time and price",
     "sourceFiles": [
+      "/catalog/code/components/model-picker/demo.css",
+      "/catalog/code/components/model-picker/demo.tsx",
+      "/catalog/code/components/model-picker/index.css",
       "/catalog/code/components/model-picker/index.tsx"
     ]
   },
@@ -1371,8 +1469,12 @@
     "codePath": "/catalog/code/components/model-router/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/model-router/index.css",
     "description": "How a gateway splits its traffic across AI models – streaks of light into each model's line, as wide as its share; pick Cost, Balanced or Quality and the split and price change",
     "sourceFiles": [
+      "/catalog/code/components/model-router/demo.css",
+      "/catalog/code/components/model-router/demo.tsx",
+      "/catalog/code/components/model-router/index.css",
       "/catalog/code/components/model-router/index.tsx"
     ]
   },
@@ -1383,8 +1485,10 @@
     "codePath": "/catalog/code/components/model-usage/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/model-usage/index.css",
     "description": "How much each AI company's models were used – one stacked bar per company with a segment per model, switch between tokens, cost and requests, and see what it all went into",
     "sourceFiles": [
+      "/catalog/code/components/model-usage/index.css",
       "/catalog/code/components/model-usage/index.tsx"
     ]
   },
@@ -1411,8 +1515,12 @@
     "codePath": "/catalog/code/components/parallel-attempts/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/parallel-attempts/index.css",
     "description": "An agent tries the same task several ways at once and the best one wins – every attempt races as a row with its model and live bar, gets a score, and the best is picked",
     "sourceFiles": [
+      "/catalog/code/components/parallel-attempts/demo.css",
+      "/catalog/code/components/parallel-attempts/demo.tsx",
+      "/catalog/code/components/parallel-attempts/index.css",
       "/catalog/code/components/parallel-attempts/index.tsx"
     ]
   },
@@ -1423,8 +1531,12 @@
     "codePath": "/catalog/code/components/permission-request/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/permission-request/index.css",
     "description": "An agent asks for one specific right – who, why and exactly what will happen – and you allow it once, for an hour or always; then it folds into one line with Revoke",
     "sourceFiles": [
+      "/catalog/code/components/permission-request/demo.css",
+      "/catalog/code/components/permission-request/demo.tsx",
+      "/catalog/code/components/permission-request/index.css",
       "/catalog/code/components/permission-request/index.tsx"
     ]
   },
@@ -1435,8 +1547,12 @@
     "codePath": "/catalog/code/components/petri-net/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/petri-net/index.css",
     "description": "Agents working in parallel and waiting on each other, as a Petri net – tokens in places, steps that fire only when every input is ready, a person's step waiting for approval",
     "sourceFiles": [
+      "/catalog/code/components/petri-net/demo.css",
+      "/catalog/code/components/petri-net/demo.tsx",
+      "/catalog/code/components/petri-net/index.css",
       "/catalog/code/components/petri-net/index.tsx"
     ]
   },
@@ -1447,8 +1563,12 @@
     "codePath": "/catalog/code/components/plan-vs-actual/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/plan-vs-actual/index.css",
     "description": "An agent's plan against what really happens – every step's bar grows over its dashed planned ghost, overruns turn amber, and the expected finish moves away from the planned one",
     "sourceFiles": [
+      "/catalog/code/components/plan-vs-actual/demo.css",
+      "/catalog/code/components/plan-vs-actual/demo.tsx",
+      "/catalog/code/components/plan-vs-actual/index.css",
       "/catalog/code/components/plan-vs-actual/index.tsx"
     ]
   },
@@ -1474,8 +1594,12 @@
     "codePath": "/catalog/code/components/project-card/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/project-card/index.css",
     "description": "A two-line project summary that quietly unfolds on hover – a progress ring with one segment per subtask, a people filter and a status picker, all linked by hover",
     "sourceFiles": [
+      "/catalog/code/components/project-card/demo.css",
+      "/catalog/code/components/project-card/demo.tsx",
+      "/catalog/code/components/project-card/index.css",
       "/catalog/code/components/project-card/index.tsx"
     ]
   },
@@ -1486,8 +1610,12 @@
     "codePath": "/catalog/code/components/prompt-library/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/prompt-library/index.css",
     "description": "Saved prompt templates with variables – type straight into the sentence, watch the finished prompt assemble below, and use it once every variable is filled",
     "sourceFiles": [
+      "/catalog/code/components/prompt-library/demo.css",
+      "/catalog/code/components/prompt-library/demo.tsx",
+      "/catalog/code/components/prompt-library/index.css",
       "/catalog/code/components/prompt-library/index.tsx"
     ]
   },
@@ -1498,8 +1626,12 @@
     "codePath": "/catalog/code/components/reasoning-summary/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/reasoning-summary/index.css",
     "description": "How an agent spent its time on one answer, in one small card – a bar with a segment per step, the time per kind, the models that took part and the sources it searched",
     "sourceFiles": [
+      "/catalog/code/components/reasoning-summary/demo.css",
+      "/catalog/code/components/reasoning-summary/demo.tsx",
+      "/catalog/code/components/reasoning-summary/index.css",
       "/catalog/code/components/reasoning-summary/index.tsx"
     ]
   },
@@ -1510,8 +1642,12 @@
     "codePath": "/catalog/code/components/repo-map/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/repo-map/index.css",
     "description": "A codebase as a treemap with coding agents working on it – every file a tile as large as its lines, each agent hopping from file to file and coloring what it edits",
     "sourceFiles": [
+      "/catalog/code/components/repo-map/demo.css",
+      "/catalog/code/components/repo-map/demo.tsx",
+      "/catalog/code/components/repo-map/index.css",
       "/catalog/code/components/repo-map/index.tsx"
     ]
   },
@@ -1522,8 +1658,11 @@
     "codePath": "/catalog/code/components/review-center/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/review-center/index.css",
     "description": "A focused workspace for what your agents want to do – the queue sorted by risk, one item at a time with the shaky spans marked, and Approve, Edit, Reject and Skip on single keys",
     "sourceFiles": [
+      "/catalog/code/components/review-center/demo.tsx",
+      "/catalog/code/components/review-center/index.css",
       "/catalog/code/components/review-center/index.tsx"
     ]
   },
@@ -1534,8 +1673,11 @@
     "codePath": "/catalog/code/components/root-cause-tree/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/root-cause-tree/index.css",
     "description": "How an agent finds out why a run failed, as a fault tree – it checks one hypothesis after another, rules some out, confirms the cause, and the way up to the failure lights up",
     "sourceFiles": [
+      "/catalog/code/components/root-cause-tree/demo.tsx",
+      "/catalog/code/components/root-cause-tree/index.css",
       "/catalog/code/components/root-cause-tree/index.tsx"
     ]
   },
@@ -1546,8 +1688,11 @@
     "codePath": "/catalog/code/components/run-transit/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/run-transit/index.css",
     "description": "An agent carrying a job from one place to another like a flight on its way – where it comes from, where it goes, the time left and a bar its pixel mark rides on",
     "sourceFiles": [
+      "/catalog/code/components/run-transit/demo.tsx",
+      "/catalog/code/components/run-transit/index.css",
       "/catalog/code/components/run-transit/index.tsx"
     ]
   },
@@ -1558,8 +1703,12 @@
     "codePath": "/catalog/code/components/run-window/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/run-window/index.css",
     "description": "When an agent may run, as a block on a time ruler with its pixel mark and a thin line for now – drag the window or its grips to move it",
     "sourceFiles": [
+      "/catalog/code/components/run-window/demo.css",
+      "/catalog/code/components/run-window/demo.tsx",
+      "/catalog/code/components/run-window/index.css",
       "/catalog/code/components/run-window/index.tsx"
     ]
   },
@@ -1570,8 +1719,12 @@
     "codePath": "/catalog/code/components/running-now/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/running-now/index.css",
     "description": "A live status of background agent tasks for a header or sidebar – one quiet pill that opens into the tasks with their steps, Pause and Resume, and Open on the ones waiting for you",
     "sourceFiles": [
+      "/catalog/code/components/running-now/demo.css",
+      "/catalog/code/components/running-now/demo.tsx",
+      "/catalog/code/components/running-now/index.css",
       "/catalog/code/components/running-now/index.tsx"
     ]
   },
@@ -1582,8 +1735,10 @@
     "codePath": "/catalog/code/components/scheduled-runs/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/scheduled-runs/index.css",
     "description": "Agent tasks sorted into a week of sessions – each session has a usage limit, small tasks fill the gaps and big ones are split across sessions",
     "sourceFiles": [
+      "/catalog/code/components/scheduled-runs/index.css",
       "/catalog/code/components/scheduled-runs/index.tsx"
     ]
   },
@@ -1594,8 +1749,12 @@
     "codePath": "/catalog/code/components/stat-card/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/stat-card/index.css",
     "description": "One number with its label, how it changed – green or red, lower can be better – and room for a chart below or beside it; numbers roll, the card can be a link",
     "sourceFiles": [
+      "/catalog/code/components/stat-card/demo.css",
+      "/catalog/code/components/stat-card/demo.tsx",
+      "/catalog/code/components/stat-card/index.css",
       "/catalog/code/components/stat-card/index.tsx"
     ]
   },
@@ -1622,8 +1781,12 @@
     "codePath": "/catalog/code/components/token-budget/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/token-budget/index.css",
     "description": "How many tokens an agent's runs take against a limit – the average per run large, every run as a bar in its model's color, the part above the limit in pink",
     "sourceFiles": [
+      "/catalog/code/components/token-budget/demo.css",
+      "/catalog/code/components/token-budget/demo.tsx",
+      "/catalog/code/components/token-budget/index.css",
       "/catalog/code/components/token-budget/index.tsx"
     ]
   },
@@ -1633,9 +1796,12 @@
     "section": "components",
     "codePath": "/catalog/code/components/token-flow/index.tsx",
     "access": "pro",
-    "status": "ready",
+    "status": "pending",
+    "stylePath": "/catalog/code/components/token-flow/index.css",
     "description": "Where an agent's tokens and cost go, as a Sankey diagram of cards – system prompt, tool results and memory flow into the models and on into answered, retried or cancelled",
     "sourceFiles": [
+      "/catalog/code/components/token-flow/demo.tsx",
+      "/catalog/code/components/token-flow/index.css",
       "/catalog/code/components/token-flow/index.tsx"
     ]
   },
@@ -1646,8 +1812,12 @@
     "codePath": "/catalog/code/components/tool-access-map/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/tool-access-map/index.css",
     "description": "An agent in the middle with every tool it can reach around it – which ones it used, which failed and which it calls right now; open a tool for its calls and replay one on its own",
     "sourceFiles": [
+      "/catalog/code/components/tool-access-map/demo.css",
+      "/catalog/code/components/tool-access-map/demo.tsx",
+      "/catalog/code/components/tool-access-map/index.css",
       "/catalog/code/components/tool-access-map/index.tsx"
     ]
   },
@@ -1658,8 +1828,11 @@
     "codePath": "/catalog/code/components/tool-activity/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/tool-activity/index.css",
     "description": "Which tools an agent used, day by day, as a field of dots – each lights up in its tool's color, the stronger the busier, with today's calls and the total on top",
     "sourceFiles": [
+      "/catalog/code/components/tool-activity/demo.tsx",
+      "/catalog/code/components/tool-activity/index.css",
       "/catalog/code/components/tool-activity/index.tsx"
     ]
   },
@@ -1686,8 +1859,10 @@
     "codePath": "/catalog/code/components/tool-calls-network/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/tool-calls-network/index.css",
     "description": "Every LLM and tool call of an agent run as rows, like the Network tab of DevTools – a waterfall per call, filters, sorting, and each call's request, response and retries as JSON",
     "sourceFiles": [
+      "/catalog/code/components/tool-calls-network/index.css",
       "/catalog/code/components/tool-calls-network/index.tsx"
     ]
   },
@@ -1714,8 +1889,10 @@
     "codePath": "/catalog/code/components/trace-waterfall/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/trace-waterfall/index.css",
     "description": "Where the time and money of an agent run go – every LLM call, tool call and sub-agent as a bar on a live timeline, with cost per step and the slowest call marked",
     "sourceFiles": [
+      "/catalog/code/components/trace-waterfall/index.css",
       "/catalog/code/components/trace-waterfall/index.tsx"
     ]
   },
@@ -1726,8 +1903,13 @@
     "codePath": "/catalog/code/components/trend-chart/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/trend-chart/index.css",
     "description": "The chart on its own for any card or layout – line, area, bars or a sparkline from the same data, with a tooltip and this period against the last",
     "sourceFiles": [
+      "/catalog/code/components/trend-chart/demo-data.ts",
+      "/catalog/code/components/trend-chart/demo.css",
+      "/catalog/code/components/trend-chart/demo.tsx",
+      "/catalog/code/components/trend-chart/index.css",
       "/catalog/code/components/trend-chart/index.tsx"
     ]
   },
@@ -1738,8 +1920,12 @@
     "codePath": "/catalog/code/components/voice-session/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/voice-session/index.css",
     "description": "A live voice call with an agent – both voices as audio waves with the pause between them measured, the words as they are spoken, voice-to-voice latency split up against a budget",
     "sourceFiles": [
+      "/catalog/code/components/voice-session/demo.css",
+      "/catalog/code/components/voice-session/demo.tsx",
+      "/catalog/code/components/voice-session/index.css",
       "/catalog/code/components/voice-session/index.tsx"
     ]
   },
@@ -1753,7 +1939,8 @@
     "stylePath": "/catalog/code/components/approval-card/index.css",
     "description": "An agent asks before it acts – risk badge, preview, Approve and Deny with shortcuts, a pausing countdown, and a smooth morph into a resolved row",
     "sourceFiles": [
-      "/catalog/code/components/approval-card/index.css"
+      "/catalog/code/components/approval-card/index.css",
+      "/catalog/code/components/approval-card/index.tsx"
     ]
   },
   {
@@ -1767,7 +1954,8 @@
     "description": "Stacked bar chart with measure, slice and segment pickers, a hover breakdown and a linked table",
     "sourceFiles": [
       "/catalog/code/components/breakdown-chart/demo.tsx",
-      "/catalog/code/components/breakdown-chart/index.css"
+      "/catalog/code/components/breakdown-chart/index.css",
+      "/catalog/code/components/breakdown-chart/index.tsx"
     ]
   },
   {
@@ -1797,7 +1985,8 @@
     "description": "Spreadsheet-style table: select cells and ranges, edit in place, copy and paste, undo and sort",
     "sourceFiles": [
       "/catalog/code/components/data-table/demo.tsx",
-      "/catalog/code/components/data-table/index.css"
+      "/catalog/code/components/data-table/index.css",
+      "/catalog/code/components/data-table/index.tsx"
     ]
   },
   {
@@ -1826,7 +2015,8 @@
     "stylePath": "/catalog/code/components/flow-builder/index.css",
     "description": "An automation drawn as a top-down flow you build in place – a + on every line adds a step, If / else forks into named paths, and a test run sends a light down the line",
     "sourceFiles": [
-      "/catalog/code/components/flow-builder/index.css"
+      "/catalog/code/components/flow-builder/index.css",
+      "/catalog/code/components/flow-builder/index.tsx"
     ]
   },
   {
@@ -1851,8 +2041,12 @@
     "codePath": "/catalog/code/components/response-stream/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/response-stream/index.css",
     "description": "One agent answer through every state – words streaming in, stopped and continued from the exact word, failed and retried from there, done – with steer and queued messages",
     "sourceFiles": [
+      "/catalog/code/components/response-stream/demo.css",
+      "/catalog/code/components/response-stream/demo.tsx",
+      "/catalog/code/components/response-stream/index.css",
       "/catalog/code/components/response-stream/index.tsx"
     ]
   },
@@ -1863,8 +2057,11 @@
     "codePath": "/catalog/code/components/run-controls/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/run-controls/index.css",
     "description": "Every control a running agent needs, in one composer – stop it, resume from the word it stopped at, retry, steer it mid-answer or queue what's next, with Chat or Act",
     "sourceFiles": [
+      "/catalog/code/components/run-controls/demo.tsx",
+      "/catalog/code/components/run-controls/index.css",
       "/catalog/code/components/run-controls/index.tsx"
     ]
   },
@@ -1921,10 +2118,11 @@
     "codePath": "/catalog/code/components/agent-plan/index.tsx",
     "access": "pro",
     "status": "done",
+    "stylePath": null,
     "description": "An agent's step-by-step plan to review before it runs – rename, drag to reorder, remove or add steps, then watch each one run with live timers and retry from a failed step",
     "sourceFiles": [
-      "/catalog/code/components/agent-plan/index.tsx",
-      "/catalog/code/components/agent-plan/demo.tsx"
+      "/catalog/code/components/agent-plan/demo.tsx",
+      "/catalog/code/components/agent-plan/index.tsx"
     ]
   },
   {
@@ -1937,7 +2135,8 @@
     "stylePath": "/catalog/code/components/billing-schedule/index.css",
     "description": "Build a billing phase – start date, duration, products with repeats and timing, discount, minimum and live totals",
     "sourceFiles": [
-      "/catalog/code/components/billing-schedule/index.css"
+      "/catalog/code/components/billing-schedule/index.css",
+      "/catalog/code/components/billing-schedule/index.tsx"
     ]
   },
   {
@@ -1966,7 +2165,8 @@
     "stylePath": "/catalog/code/components/comments-panel/index.css",
     "description": "Comment feed with filters, runnable /edit commands, resolve and a composer",
     "sourceFiles": [
-      "/catalog/code/components/comments-panel/index.css"
+      "/catalog/code/components/comments-panel/index.css",
+      "/catalog/code/components/comments-panel/index.tsx"
     ]
   },
   {
@@ -1979,7 +2179,8 @@
     "stylePath": "/catalog/code/components/commit-trail/index.css",
     "description": "One line per commit on a blue trail – message, a colored tag for the kind of change and how long ago, open for who wrote it, and merges that fold the commits they brought in",
     "sourceFiles": [
-      "/catalog/code/components/commit-trail/index.css"
+      "/catalog/code/components/commit-trail/index.css",
+      "/catalog/code/components/commit-trail/index.tsx"
     ]
   },
   {
@@ -2018,7 +2219,7 @@
     "section": "components",
     "codePath": "/catalog/code/components/progress-tracker/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/components/progress-tracker/index.css",
     "description": "Onboarding checklist with an animated progress bar, ticks that draw themselves and auto play",
     "sourceFiles": [
@@ -2070,7 +2271,8 @@
     "description": "AI edits to prose shown inline – struck and added words you accept or reject one by one, with keys, a popover and undo",
     "sourceFiles": [
       "/catalog/code/components/inline-diff/demo.tsx",
-      "/catalog/code/components/inline-diff/index.css"
+      "/catalog/code/components/inline-diff/index.css",
+      "/catalog/code/components/inline-diff/index.tsx"
     ]
   },
   {
@@ -2096,8 +2298,11 @@
     "codePath": "/catalog/code/components/setup-guide/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/setup-guide/index.css",
     "description": "Onboarding panel with a progress bar and collapsible task groups that strike through when done",
     "sourceFiles": [
+      "/catalog/code/components/setup-guide/demo.tsx",
+      "/catalog/code/components/setup-guide/index.css",
       "/catalog/code/components/setup-guide/index.tsx"
     ]
   },
@@ -2155,7 +2360,7 @@
     "section": "components",
     "codePath": "/catalog/code/components/scroll-area/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/components/scroll-area/index.css",
     "description": "A box that scrolls the browser's own way with a slim scrollbar of its own",
     "sourceFiles": [
@@ -2175,7 +2380,8 @@
     "stylePath": "/catalog/code/components/diff-timeline/index.css",
     "description": "What an agent changed in a pull request, edit by edit – lines added and removed as two lines laid over each other, a diff bar per file, and every edit's diff on hover",
     "sourceFiles": [
-      "/catalog/code/components/diff-timeline/index.css"
+      "/catalog/code/components/diff-timeline/index.css",
+      "/catalog/code/components/diff-timeline/index.tsx"
     ]
   },
   {
@@ -2201,8 +2407,12 @@
     "codePath": "/catalog/code/components/rate-limit-planner/index.tsx",
     "access": "pro",
     "status": "ready",
+    "stylePath": "/catalog/code/components/rate-limit-planner/index.css",
     "description": "Plan when your agents run so they stay under the API's rate limit – the day's load as a line chart, one row per run to drag; Spread out lowers the peak, overflow hatched red",
     "sourceFiles": [
+      "/catalog/code/components/rate-limit-planner/demo.css",
+      "/catalog/code/components/rate-limit-planner/demo.tsx",
+      "/catalog/code/components/rate-limit-planner/index.css",
       "/catalog/code/components/rate-limit-planner/index.tsx"
     ]
   },
@@ -2244,7 +2454,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/app-shell-flat/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/app-shell-flat/index.tsx"
+    ]
   },
   {
     "id": "app-shell",
@@ -2252,7 +2467,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/app-shell/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/app-shell/index.tsx"
+    ]
   },
   {
     "id": "assistant-home",
@@ -2260,7 +2480,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/assistant-home/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/assistant-home/index.tsx"
+    ]
   },
   {
     "id": "assistant-overview",
@@ -2268,7 +2493,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/assistant-overview/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/assistant-overview/index.tsx"
+    ]
   },
   {
     "id": "agent-chat",
@@ -2276,7 +2506,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-chat/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-chat/index.tsx"
+    ]
   },
   {
     "id": "agent-chat-rail",
@@ -2284,7 +2519,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-chat-rail/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-chat-rail/index.tsx"
+    ]
   },
   {
     "id": "agent-chat-progress",
@@ -2292,7 +2532,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-chat-progress/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-chat-progress/index.tsx"
+    ]
   },
   {
     "id": "agent-run",
@@ -2300,7 +2545,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-run/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-run/index.tsx"
+    ]
   },
   {
     "id": "files",
@@ -2308,7 +2558,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/files/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/files/index.tsx"
+    ]
   },
   {
     "id": "folder",
@@ -2316,7 +2571,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/folder/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/folder/index.tsx"
+    ]
   },
   {
     "id": "integrations",
@@ -2324,7 +2584,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/integrations/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/integrations/index.tsx"
+    ]
   },
   {
     "id": "ai-chat-revenue",
@@ -2332,7 +2597,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/ai-chat-revenue/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/ai-chat-revenue/index.tsx"
+    ]
   },
   {
     "id": "ai-chat-spend",
@@ -2340,7 +2610,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/ai-chat-spend/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/ai-chat-spend/index.tsx"
+    ]
   },
   {
     "id": "ai-chat-agents",
@@ -2348,7 +2623,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/ai-chat-agents/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/ai-chat-agents/index.tsx"
+    ]
   },
   {
     "id": "crm",
@@ -2356,7 +2636,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/crm/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/crm/index.tsx"
+    ]
   },
   {
     "id": "kanban",
@@ -2364,7 +2649,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/kanban/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/kanban/index.tsx"
+    ]
   },
   {
     "id": "workflow-builder",
@@ -2372,7 +2662,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/workflow-builder/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/workflow-builder/index.tsx"
+    ]
   },
   {
     "id": "agent-orchestration",
@@ -2380,7 +2675,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-orchestration/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-orchestration/index.tsx"
+    ]
   },
   {
     "id": "agent-thread",
@@ -2388,7 +2688,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-thread/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-thread/index.tsx"
+    ]
   },
   {
     "id": "agent-tool-calls",
@@ -2396,7 +2701,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-tool-calls/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-tool-calls/index.tsx"
+    ]
   },
   {
     "id": "inbox",
@@ -2404,7 +2714,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/inbox/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/inbox/index.tsx"
+    ]
   },
   {
     "id": "prompt-explorer",
@@ -2412,7 +2727,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/prompt-explorer/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/prompt-explorer/index.tsx"
+    ]
   },
   {
     "id": "agent-inbox-board",
@@ -2420,7 +2740,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-inbox-board/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-inbox-board/index.tsx"
+    ]
   },
   {
     "id": "brand-regions",
@@ -2428,7 +2753,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/brand-regions/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/brand-regions/index.tsx"
+    ]
   },
   {
     "id": "agent-analytics",
@@ -2436,7 +2766,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-analytics/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-analytics/index.tsx"
+    ]
   },
   {
     "id": "agent-handoffs",
@@ -2444,7 +2779,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-handoffs/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-handoffs/index.tsx"
+    ]
   },
   {
     "id": "agents",
@@ -2452,7 +2792,13 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agents/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/screens/agents/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agents/index.css",
+      "/catalog/code/screens/agents/index.tsx"
+    ]
   },
   {
     "id": "agent-run-detail",
@@ -2460,7 +2806,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-run-detail/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-run-detail/index.tsx"
+    ]
   },
   {
     "id": "agent-tasks",
@@ -2468,7 +2819,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-tasks/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-tasks/index.tsx"
+    ]
   },
   {
     "id": "agent-memory",
@@ -2476,7 +2832,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-memory/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-memory/index.tsx"
+    ]
   },
   {
     "id": "agent-permissions",
@@ -2484,7 +2845,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-permissions/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-permissions/index.tsx"
+    ]
   },
   {
     "id": "agent-usage",
@@ -2492,7 +2858,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-usage/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-usage/index.tsx"
+    ]
   },
   {
     "id": "agent-activity",
@@ -2500,7 +2871,13 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-activity/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/screens/agent-activity/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-activity/index.css",
+      "/catalog/code/screens/agent-activity/index.tsx"
+    ]
   },
   {
     "id": "agent-schedules",
@@ -2508,7 +2885,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-schedules/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-schedules/index.tsx"
+    ]
   },
   {
     "id": "agent-skills",
@@ -2516,7 +2898,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-skills/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/agent-skills/index.tsx"
+    ]
   },
   {
     "id": "analytics",
@@ -2524,7 +2911,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/analytics/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/analytics/index.tsx"
+    ]
   },
   {
     "id": "onboarding",
@@ -2532,7 +2924,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/onboarding/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/onboarding/index.tsx"
+    ]
   },
   {
     "id": "onboarding-website",
@@ -2540,7 +2937,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/onboarding-website/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/onboarding-website/index.tsx"
+    ]
   },
   {
     "id": "onboarding-brand",
@@ -2548,7 +2950,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/onboarding-brand/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/onboarding-brand/index.tsx"
+    ]
   },
   {
     "id": "onboarding-tone",
@@ -2556,7 +2963,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/onboarding-tone/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/onboarding-tone/index.tsx"
+    ]
   },
   {
     "id": "onboarding-ready",
@@ -2564,7 +2976,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/onboarding-ready/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/onboarding-ready/index.tsx"
+    ]
   },
   {
     "id": "evals",
@@ -2572,7 +2989,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/evals/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/evals/index.tsx"
+    ]
   },
   {
     "id": "settings-preferences",
@@ -2580,7 +3002,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-preferences/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-preferences/index.tsx"
+    ]
   },
   {
     "id": "settings-notifications",
@@ -2588,7 +3015,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-notifications/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-notifications/index.tsx"
+    ]
   },
   {
     "id": "settings-privacy",
@@ -2596,7 +3028,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-privacy/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-privacy/index.tsx"
+    ]
   },
   {
     "id": "settings-subscription",
@@ -2604,7 +3041,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-subscription/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-subscription/index.tsx"
+    ]
   },
   {
     "id": "settings-general",
@@ -2612,7 +3054,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-general/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-general/index.tsx"
+    ]
   },
   {
     "id": "settings-profile",
@@ -2620,7 +3067,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-profile/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-profile/index.tsx"
+    ]
   },
   {
     "id": "settings-members",
@@ -2628,7 +3080,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-members/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-members/index.tsx"
+    ]
   },
   {
     "id": "settings-models",
@@ -2636,7 +3093,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-models/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-models/index.tsx"
+    ]
   },
   {
     "id": "settings-security",
@@ -2644,7 +3106,12 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/settings-security/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/screens/settings-security/index.tsx"
+    ]
   },
   {
     "id": "client-context",
@@ -2652,7 +3119,13 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/client-context/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/client-context/index.css",
+    "description": "One client's whole context in one place – KPIs with drawn sparklines, a composer with @mentions and attachments, and an activity timeline that answers what happened and when.",
+    "sourceFiles": [
+      "/catalog/code/blocks/client-context/index.css",
+      "/catalog/code/blocks/client-context/index.tsx"
+    ]
   },
   {
     "id": "invoice-credit",
@@ -2660,7 +3133,14 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/invoice-credit/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/invoice-credit/index.css",
+    "description": "An invoice and its credit note stacked like paper – switch between them, pick lines to credit, adjust amounts and issue.",
+    "sourceFiles": [
+      "/catalog/code/blocks/invoice-credit/demo.css",
+      "/catalog/code/blocks/invoice-credit/index.css",
+      "/catalog/code/blocks/invoice-credit/index.tsx"
+    ]
   },
   {
     "id": "logo-marquee",
@@ -2683,7 +3163,19 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/metrics-dashboard/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/metrics-dashboard/index.css",
+    "description": "Sales overview – KPI cards pick the metric, one Trend Chart switches between area and bars, with top products and channels – built from Stat Card and Trend Chart.",
+    "sourceFiles": [
+      "/catalog/code/blocks/metrics-dashboard/demo.css",
+      "/catalog/code/blocks/metrics-dashboard/demo.tsx",
+      "/catalog/code/blocks/metrics-dashboard/index.css",
+      "/catalog/code/blocks/metrics-dashboard/index.tsx",
+      "/catalog/code/blocks/metrics-dashboard/stat-card.css",
+      "/catalog/code/blocks/metrics-dashboard/stat-card.tsx",
+      "/catalog/code/blocks/metrics-dashboard/trend-chart.css",
+      "/catalog/code/blocks/metrics-dashboard/trend-chart.tsx"
+    ]
   },
   {
     "id": "pricing-plans",
@@ -2691,7 +3183,15 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/pricing-plans/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": "/catalog/code/blocks/pricing-plans/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/blocks/pricing-plans/demo.css",
+      "/catalog/code/blocks/pricing-plans/demo.tsx",
+      "/catalog/code/blocks/pricing-plans/index.css",
+      "/catalog/code/blocks/pricing-plans/index.tsx"
+    ]
   },
   {
     "id": "task-board",
@@ -2699,7 +3199,16 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/task-board/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": "/catalog/code/blocks/task-board/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/blocks/task-board/demo.css",
+      "/catalog/code/blocks/task-board/demo.tsx",
+      "/catalog/code/blocks/task-board/dialog.css",
+      "/catalog/code/blocks/task-board/index.css",
+      "/catalog/code/blocks/task-board/index.tsx"
+    ]
   },
   {
     "id": "testimonial-wall",
@@ -2723,7 +3232,21 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/agent-overview/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/agent-overview/index.css",
+    "description": "One agent's dashboard from the six agent chart cards – what it did, what it costs, how fast it is, what it's doing now and when it runs next.",
+    "sourceFiles": [
+      "/catalog/code/blocks/agent-overview/cards/agent-time-split.js",
+      "/catalog/code/blocks/agent-overview/cards/jsx-shim.js",
+      "/catalog/code/blocks/agent-overview/cards/latency-range.js",
+      "/catalog/code/blocks/agent-overview/cards/react-shim.js",
+      "/catalog/code/blocks/agent-overview/cards/run-transit.js",
+      "/catalog/code/blocks/agent-overview/cards/run-window.js",
+      "/catalog/code/blocks/agent-overview/cards/token-budget.js",
+      "/catalog/code/blocks/agent-overview/cards/tool-activity.js",
+      "/catalog/code/blocks/agent-overview/index.css",
+      "/catalog/code/blocks/agent-overview/index.tsx"
+    ]
   },
   {
     "id": "app-directory",
@@ -2731,7 +3254,15 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/app-directory/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/app-directory/index.css",
+    "description": "The tools your team works in, in one calm directory – search and category filters, connected-state toggles with a smooth morph, and tiles that rise into place.",
+    "sourceFiles": [
+      "/catalog/code/blocks/app-directory/index.css",
+      "/catalog/code/blocks/app-directory/index.tsx",
+      "/catalog/code/blocks/app-directory/shim-jsx.js",
+      "/catalog/code/blocks/app-directory/shim-react.js"
+    ]
   },
   {
     "id": "kpi-board",
@@ -2739,7 +3270,18 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/kpi-board/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/kpi-board/index.css",
+    "description": "The top of a dashboard – three trend cards, an overview chart that compares this period with the last, and a focus card; every number rolls when the range changes.",
+    "sourceFiles": [
+      "/catalog/code/blocks/kpi-board/demo.css",
+      "/catalog/code/blocks/kpi-board/index.css",
+      "/catalog/code/blocks/kpi-board/index.tsx",
+      "/catalog/code/blocks/kpi-board/stat-card.css",
+      "/catalog/code/blocks/kpi-board/stat-card.tsx",
+      "/catalog/code/blocks/kpi-board/trend-chart.css",
+      "/catalog/code/blocks/kpi-board/trend-chart.tsx"
+    ]
   },
   {
     "id": "run-inspector",
@@ -2747,7 +3289,14 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/run-inspector/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": "/catalog/code/blocks/run-inspector/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/blocks/run-inspector/demo.tsx",
+      "/catalog/code/blocks/run-inspector/index.css",
+      "/catalog/code/blocks/run-inspector/index.tsx"
+    ]
   },
   {
     "id": "revenue-chat",
@@ -2755,7 +3304,27 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/revenue-chat/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/revenue-chat/index.css",
+    "description": "A chat that answers with charts, on its own – KPI cards, a trend against last year, a split by region or a forecast; drag across a line or click a bar to ask about just that part",
+    "sourceFiles": [
+      "/catalog/code/blocks/revenue-chat/ArrowUpRight01Icon-C9pA22LI.js",
+      "/catalog/code/blocks/revenue-chat/ChartLineData02Icon-CL55iCL7.js",
+      "/catalog/code/blocks/revenue-chat/Copy01Icon-DrPxamgF.js",
+      "/catalog/code/blocks/revenue-chat/Download04Icon-C2-aGxK5.js",
+      "/catalog/code/blocks/revenue-chat/HugeiconsIcon-C2cDExRS.js",
+      "/catalog/code/blocks/revenue-chat/RefreshIcon-C_kyWUfS.js",
+      "/catalog/code/blocks/revenue-chat/ThumbsUpIcon-B82gm2BX.js",
+      "/catalog/code/blocks/revenue-chat/component.clean-BfuQo_-y.js",
+      "/catalog/code/blocks/revenue-chat/component.clean-CjA7w2hF.js",
+      "/catalog/code/blocks/revenue-chat/demo.css",
+      "/catalog/code/blocks/revenue-chat/demo.tsx",
+      "/catalog/code/blocks/revenue-chat/index-B5uIhTLw.js",
+      "/catalog/code/blocks/revenue-chat/index.css",
+      "/catalog/code/blocks/revenue-chat/index.tsx",
+      "/catalog/code/blocks/revenue-chat/jsx-runtime-CTsRTJUX.js",
+      "/catalog/code/blocks/revenue-chat/react-BkAXpnfr.js"
+    ]
   },
   {
     "id": "agent-gallery",
@@ -2763,7 +3332,13 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/agent-gallery/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/agent-gallery/index.css",
+    "description": "Slim gradient panels with one open product screen in the middle – pick a panel and it glides open.",
+    "sourceFiles": [
+      "/catalog/code/blocks/agent-gallery/index.css",
+      "/catalog/code/blocks/agent-gallery/index.tsx"
+    ]
   },
   {
     "id": "mission-control",
@@ -2771,7 +3346,15 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/mission-control/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": "/catalog/code/blocks/mission-control/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/blocks/mission-control/demo.css",
+      "/catalog/code/blocks/mission-control/demo.tsx",
+      "/catalog/code/blocks/mission-control/index.css",
+      "/catalog/code/blocks/mission-control/index.tsx"
+    ]
   },
   {
     "id": "mission-timeline",
@@ -2779,7 +3362,15 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/mission-timeline/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": "/catalog/code/blocks/mission-timeline/index.css",
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/blocks/mission-timeline/demo.css",
+      "/catalog/code/blocks/mission-timeline/demo.tsx",
+      "/catalog/code/blocks/mission-timeline/index.css",
+      "/catalog/code/blocks/mission-timeline/index.tsx"
+    ]
   },
   {
     "id": "live-session",
@@ -2787,7 +3378,15 @@
     "section": "blocks",
     "codePath": "/catalog/code/blocks/live-session/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/blocks/live-session/index.css",
+    "description": "Work with a team of agents while they work – their conversation in the middle, the team's plan ticking off beside it and the shared context under it.",
+    "sourceFiles": [
+      "/catalog/code/blocks/live-session/demo.css",
+      "/catalog/code/blocks/live-session/demo.tsx",
+      "/catalog/code/blocks/live-session/index.css",
+      "/catalog/code/blocks/live-session/index.tsx"
+    ]
   },
   {
     "id": "cover-flow",
@@ -2843,7 +3442,15 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/glow-keyboard/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/glow-keyboard/index.css",
+    "description": "AI chat input that types itself over a glass keyboard, with a wave rising from the gradient floor on every key press",
+    "sourceFiles": [
+      "/catalog/code/illustrations/glow-keyboard/demo.css",
+      "/catalog/code/illustrations/glow-keyboard/demo.tsx",
+      "/catalog/code/illustrations/glow-keyboard/index.css",
+      "/catalog/code/illustrations/glow-keyboard/index.tsx"
+    ]
   },
   {
     "id": "integration-beam",
@@ -2907,7 +3514,14 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/project-flow/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/project-flow/index.css",
+    "description": "Animated scene of a client task branching into subtasks, notes and assigned roles",
+    "sourceFiles": [
+      "/catalog/code/illustrations/project-flow/content.ts",
+      "/catalog/code/illustrations/project-flow/index.css",
+      "/catalog/code/illustrations/project-flow/index.tsx"
+    ]
   },
   {
     "id": "agent-mode",
@@ -2915,7 +3529,13 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/agent-mode/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/agent-mode/index.css",
+    "description": "Close crop of a chat composer on a soft gradient, where a cursor switches on the Agent pill and the placeholder turns into a task",
+    "sourceFiles": [
+      "/catalog/code/illustrations/agent-mode/index.css",
+      "/catalog/code/illustrations/agent-mode/index.tsx"
+    ]
   },
   {
     "id": "region-dach",
@@ -2951,7 +3571,15 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/inspect-agent-card/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/inspect-agent-card/index.css",
+    "description": "An agent card seen like a selection in a design tool – tilted back, with a blue frame, spacing numbers and a red guide walking through its rows",
+    "sourceFiles": [
+      "/catalog/code/illustrations/inspect-agent-card/demo.css",
+      "/catalog/code/illustrations/inspect-agent-card/demo.tsx",
+      "/catalog/code/illustrations/inspect-agent-card/index.css",
+      "/catalog/code/illustrations/inspect-agent-card/index.tsx"
+    ]
   },
   {
     "id": "inspect-composer",
@@ -2959,7 +3587,13 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/inspect-composer/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/inspect-composer/index.css",
+    "description": "A chat composer seen like a selection in a design tool – tilted back, with a blue frame, spacing numbers and a red guide walking through its rows",
+    "sourceFiles": [
+      "/catalog/code/illustrations/inspect-composer/index.css",
+      "/catalog/code/illustrations/inspect-composer/index.tsx"
+    ]
   },
   {
     "id": "integration-flow",
@@ -2967,7 +3601,15 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/integration-flow/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/integration-flow/index.css",
+    "description": "Integration pills rotating along a dashed arc, beaming data into a central analysis hub",
+    "sourceFiles": [
+      "/catalog/code/illustrations/integration-flow/demo.css",
+      "/catalog/code/illustrations/integration-flow/demo.tsx",
+      "/catalog/code/illustrations/integration-flow/index.css",
+      "/catalog/code/illustrations/integration-flow/index.tsx"
+    ]
   },
   {
     "id": "model-menu",
@@ -2975,7 +3617,12 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/model-menu/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/illustrations/model-menu/index.tsx"
+    ]
   },
   {
     "id": "progress-pill",
@@ -2983,7 +3630,14 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/progress-pill/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/progress-pill/index.css",
+    "description": "A progress pill with a shimmering label, busy pixels and a drifting glow",
+    "sourceFiles": [
+      "/catalog/code/illustrations/progress-pill/content.ts",
+      "/catalog/code/illustrations/progress-pill/index.css",
+      "/catalog/code/illustrations/progress-pill/index.tsx"
+    ]
   },
   {
     "id": "voice-capture",
@@ -2991,7 +3645,12 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/voice-capture/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/illustrations/voice-capture/index.tsx"
+    ]
   },
   {
     "id": "voice-orb",
@@ -2999,7 +3658,13 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/voice-orb/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/voice-orb/index.css",
+    "description": "Sphere of dots that breathes, reacts to loudness, collapses into a spinning ring while thinking and ripples while speaking",
+    "sourceFiles": [
+      "/catalog/code/illustrations/voice-orb/index.css",
+      "/catalog/code/illustrations/voice-orb/index.tsx"
+    ]
   },
   {
     "id": "tab-overload",
@@ -3007,7 +3672,7 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/tab-overload/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/illustrations/tab-overload/index.css",
     "description": "Overlapping browser windows where the highlight follows the hovered tab",
     "sourceFiles": [
@@ -3021,7 +3686,13 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/world-map/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/world-map/index.css",
+    "description": "World map with one highlighted continent and a pastel band travelling along its coastline, switchable between all six",
+    "sourceFiles": [
+      "/catalog/code/illustrations/world-map/index.css",
+      "/catalog/code/illustrations/world-map/index.tsx"
+    ]
   },
   {
     "id": "ghosted-chat",
@@ -3071,7 +3742,12 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/outreach-branches/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "waiting",
+    "stylePath": null,
+    "description": "",
+    "sourceFiles": [
+      "/catalog/code/illustrations/outreach-branches/index.tsx"
+    ]
   },
   {
     "id": "glass-folder",
@@ -3079,7 +3755,13 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/glass-folder/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/illustrations/glass-folder/index.css",
+    "description": "Glassy blue folder with documents behind a frosted pocket that tips open on hover",
+    "sourceFiles": [
+      "/catalog/code/illustrations/glass-folder/index.css",
+      "/catalog/code/illustrations/glass-folder/index.tsx"
+    ]
   },
   {
     "id": "side-folder",
@@ -3101,7 +3783,7 @@
     "section": "illustrations",
     "codePath": "/catalog/code/illustrations/team-invite/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/illustrations/team-invite/index.css",
     "description": "Connected teammates",
     "sourceFiles": [
@@ -3159,7 +3841,15 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/blur-crossfade/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/motion/blur-crossfade/index.css",
+    "description": "Content that blurs out and in as it changes, with the box morphing between sizes",
+    "sourceFiles": [
+      "/catalog/code/motion/blur-crossfade/demo.css",
+      "/catalog/code/motion/blur-crossfade/demo.tsx",
+      "/catalog/code/motion/blur-crossfade/index.css",
+      "/catalog/code/motion/blur-crossfade/index.tsx"
+    ]
   },
   {
     "id": "gradient-floor",
@@ -3167,7 +3857,15 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/gradient-floor/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/motion/gradient-floor/index.css",
+    "description": "A blurred colour gradient glowing up from the bottom edge, with two layers that drift and morph",
+    "sourceFiles": [
+      "/catalog/code/motion/gradient-floor/demo.css",
+      "/catalog/code/motion/gradient-floor/demo.tsx",
+      "/catalog/code/motion/gradient-floor/index.css",
+      "/catalog/code/motion/gradient-floor/index.tsx"
+    ]
   },
   {
     "id": "gradient-text",
@@ -3175,7 +3873,15 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/gradient-text/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/motion/gradient-text/index.css",
+    "description": "Letters cut from a liquid, ever-flowing gradient that sweeps in when the text is seen",
+    "sourceFiles": [
+      "/catalog/code/motion/gradient-text/demo.css",
+      "/catalog/code/motion/gradient-text/demo.tsx",
+      "/catalog/code/motion/gradient-text/index.css",
+      "/catalog/code/motion/gradient-text/index.tsx"
+    ]
   },
   {
     "id": "grid-background",
@@ -3183,7 +3889,7 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/grid-background/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/motion/grid-background/index.css",
     "description": "A fine line grid that drifts slowly behind your content and fades out towards the edges",
     "sourceFiles": [
@@ -3199,7 +3905,7 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/number-ticker/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/motion/number-ticker/index.css",
     "description": "Odometer-style numbers",
     "sourceFiles": [
@@ -3215,7 +3921,7 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/shimmer-loader/index.tsx",
     "access": "free",
-    "status": "ready",
+    "status": "pending",
     "stylePath": "/catalog/code/motion/shimmer-loader/index.css",
     "description": "Skeleton blocks that share one soft light sweep, plus shimmering text for “Thinking…” states",
     "sourceFiles": [
@@ -3247,6 +3953,14 @@
     "section": "motion",
     "codePath": "/catalog/code/motion/tilt-card/index.tsx",
     "access": "pro",
-    "status": "waiting"
+    "status": "pending",
+    "stylePath": "/catalog/code/motion/tilt-card/index.css",
+    "description": "A card that tilts in 3D towards the pointer, with a soft glare and a spring back",
+    "sourceFiles": [
+      "/catalog/code/motion/tilt-card/demo.css",
+      "/catalog/code/motion/tilt-card/demo.tsx",
+      "/catalog/code/motion/tilt-card/index.css",
+      "/catalog/code/motion/tilt-card/index.tsx"
+    ]
   }
 ]

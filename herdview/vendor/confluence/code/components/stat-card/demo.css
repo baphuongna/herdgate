@@ -1,0 +1,11 @@
+.stat-demo { --stat-ink: #000000e0; --stat-text: #0000009c; --stat-active: #0000000f; --stat-focus: #0060e2b3; -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 12px; width: 100%; font-family: Inter, InterVariable, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; line-height: 20px; }
+:where(.dark, [data-theme="dark"]) .stat-demo { --stat-ink: #ffffffe6; --stat-text: #ffffff9e; --stat-active: #ffffff1a; --stat-focus: #4d8dffcc; }
+.stat-demo__bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.stat-demo__title { color: var(--stat-ink); font-weight: 500; }
+.stat-demo__seg { display: flex; gap: 2px; }
+.stat-demo__seg button { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--stat-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.stat-demo__seg button:hover { color: var(--stat-ink); }
+.stat-demo__seg button[aria-checked="true"] { background: var(--stat-active); color: var(--stat-ink); }
+.stat-demo__seg button:focus-visible { outline: 2px solid var(--stat-focus); outline-offset: -2px; }
+.stat-demo__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 420px) { .stat-demo__grid { grid-template-columns: minmax(0, 1fr); } }

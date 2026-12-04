@@ -194,7 +194,8 @@ export function ShortcutTips({ tips, onClose }: { tips: readonly ShortcutTip[]; 
   return <TipsPanel title="Try these" tips={tips.map((tip) => ({ ...tip, doneLabel: "Done" }))} onClose={onClose} closeLabel="Hide tips" />;
 }
 
-/** The vendor's three-step form, as is: its fields are fixed (name, workspace, email). */
-export function OnboardingForm({ onSubmit }: { onSubmit: (values: Record<string, string>) => void }) {
-  return <div data-hv-demo=""><StepperForm onSubmit={onSubmit} /></div>;
+/** The vendor's stepper form as is: steps, fields and values are its defaults (TavrixUI 76878b70 made it a four-step flow
+ *  reported through `onComplete`; the earlier image took `onSubmit` with string-only values). */
+export function OnboardingForm({ onComplete }: { onComplete?: (values: Record<string, unknown>) => void | Promise<void> }) {
+  return <div data-hv-demo=""><StepperForm onComplete={onComplete} /></div>;
 }

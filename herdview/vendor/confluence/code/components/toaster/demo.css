@@ -1,0 +1,20 @@
+/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.toaster-demo { --td-card: #fff; --td-ink: #000; --td-muted: #00000073; --td-shadow: 0 0 0 .5px #0000000f, 0 1px 2px #0000000d; display: grid; justify-items: center; width: 100%; min-height: 380px; font: 400 13px/20px var(--aui-font, Inter, ui-sans-serif, system-ui, sans-serif); }
+.toaster-demo *, .toaster-demo *::before, .toaster-demo *::after { box-sizing: border-box; }
+.toaster-demo__col { width: min(356px, 100%); }
+.toaster-demo__card { padding: 12px; border-radius: 10px; background: var(--td-card); box-shadow: var(--td-shadow); }
+.toaster-demo__head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
+.toaster-demo__head > div { display: grid; min-width: 0; }
+.toaster-demo__head b { color: var(--td-ink); font-weight: 500; }
+.toaster-demo__head span:not(.toaster-demo__doc) { color: var(--td-muted); font-size: 12px; line-height: 16px; }
+.toaster-demo__doc { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; box-shadow: var(--td-shadow); color: var(--td-muted); }
+.toaster-demo svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.toaster-demo__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.toaster-demo__grid button { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--td-card); box-shadow: var(--td-shadow); color: var(--td-ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.toaster-demo__grid button svg { color: var(--td-muted); } .toaster-demo__grid button:hover { box-shadow: 0 0 0 1px #8885; } .toaster-demo__grid button:focus-visible { outline: 2px solid #4d8dff; outline-offset: 2px; }
+.toaster-demo p { margin: 0; padding-top: 10px; color: var(--td-muted); font-size: 12px; line-height: 16px; text-align: center; }
+.toaster-demo kbd { padding: 0 5px; border-radius: 4px; background: var(--td-card); box-shadow: var(--td-shadow); color: var(--td-ink); font: inherit; font-size: 11px; }
+.toaster-demo__slot { position: relative; height: 180px; margin-top: 12px; }
+.toaster-demo__slot .ui-tsc { width: 100%; max-width: 100%; }
+:where(.dark, [data-theme="dark"]) .toaster-demo { --td-card: #1c1c1e; --td-ink: #fff; --td-muted: #ffffff73; --td-shadow: 0 0 0 .5px #ffffff1a, 0 1px 2px #0006; }
+@media (hover: none) and (pointer: coarse) { .toaster-demo__grid button { height: 36px; } }

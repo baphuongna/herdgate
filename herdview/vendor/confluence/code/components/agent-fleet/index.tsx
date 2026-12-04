@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type KeyboardEvent, type ReactNode, type RefCallback, type SetStateAction } from "react";
 import "./index.css";
 
-export type FleetStatus = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
+export type FleetStatus = "queued" | "pending" | "running" | "waiting" | "done" | "failed" | "stopped";
 
 export type FleetStep = {
   title: string;
@@ -47,6 +47,7 @@ export type AgentFleetProps = {
 
 const statusLabel: Record<FleetStatus, string> = {
   queued: "Queued",
+  pending: "Pending",
   running: "Running",
   waiting: "Needs you",
   done: "Done",
@@ -85,7 +86,7 @@ const initials = (name: string) =>
 const flatten = (agent: FleetAgent): FleetAgent[] => [agent, ...(agent.children ?? []).flatMap(flatten)];
 const totalCost = (agent: FleetAgent): number => (agent.cost ?? 0) + (agent.children ?? []).reduce((sum, child) => sum + totalCost(child), 0);
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const isMuted = (status: FleetStatus) => status === "queued" || status === "stopped";
+const isMuted = (status: FleetStatus) => status === "queued" || status === "pending" || status === "stopped";
 
 const offsets = (element: HTMLElement, stop: HTMLElement | null) => {
   let x = 0;
@@ -208,6 +209,239 @@ function Time({ since, until, now }: { since: number; until?: number; now?: numb
   return <>{duration((until ?? now ?? fallback) - since)}</>;
 }
 
+type PoppedAgent = { id: string; parentId: string | null };
+type FleetRenderContext = {
+  agents: FleetAgent[];
+  activeId: string | null;
+  renderedId: string | null;
+  uid: string;
+  leaving: boolean;
+  faded: (id: string) => string | undefined;
+  toggle: (id: string) => void;
+  onArrows: (event: KeyboardEvent<HTMLButtonElement>, index: number) => void;
+  focused: string | null;
+  setFocused: Dispatch<SetStateAction<string | null>>;
+  formatCost: (amount: number) => string;
+  now?: number;
+  visiblePopped: string | null;
+  setPopped: Dispatch<SetStateAction<PoppedAgent | null>>;
+  setKeyboardPopped: Dispatch<SetStateAction<boolean>>;
+  keyboardPopped: boolean;
+  onSelect?: (agent: FleetAgent) => void;
+  onResolve?: (agent: FleetAgent, action: FleetResolve) => void;
+  enterDelay: (id: string) => number;
+  exitDelays: Map<string, number>;
+  settleTime: number;
+};
+
+const FleetContext = createContext<FleetRenderContext | null>(null);
+
+function useFleetContext() {
+  const context = useContext(FleetContext);
+  if (!context) throw new Error("AgentFleet cards must be rendered inside AgentFleet.");
+  return context;
+}
+
+function AgentTaskLine({ agent }: { agent: FleetAgent }) {
+  return (
+    <span className="ui-agfc__task" title={agent.task}>
+      {agent.tools && agent.tools.length > 0 && (
+        <span className="ui-agfc__tools" aria-hidden="true">
+          {(agent.tools.length > 4 ? agent.tools.slice(0, 3) : agent.tools).map((tool, index) => (
+            <span className="ui-agfc__tool" key={index}>{tool}</span>
+          ))}
+          {agent.tools.length > 4 && <span className="ui-agfc__tool ui-agfc__tool--more">+{agent.tools.length - 3}</span>}
+        </span>
+      )}
+      <span className="ui-agfc__task-text" dir="auto">{agent.task}</span>
+    </span>
+  );
+}
+
+function AgentTop({ agent }: { agent: FleetAgent }) {
+  return (
+    <span className="ui-agfc__top">
+      <span className="ui-agfc__avatar" data-logo={agent.avatar ? "" : undefined}>{agent.avatar ?? initials(agent.name)}</span>
+      <span className="ui-agfc__who">
+        <span className="ui-agfc__name" dir="auto" title={agent.name}>{agent.name}</span>
+        {agent.model && <span className="ui-agfc__model" title={agent.model}>{agent.model}</span>}
+      </span>
+      <span className="ui-agfc__status" data-status={agent.status}>
+        <StatusIcon status={agent.status} />{statusLabel[agent.status]}
+      </span>
+    </span>
+  );
+}
+
+function AgentCost({ agent, formatCost, now }: { agent: FleetAgent; formatCost: (amount: number) => string; now?: number }) {
+  const untilTime = agent.ended ?? (agent.status === "running" || agent.status === "waiting" ? undefined : agent.started);
+  return (
+    <span className="ui-agfc__cost" title={agent.children?.length ? "With its sub-agents" : undefined}>
+      <span className="ui-agfc__amount" data-live={flatten(agent).some((node) => node.status === "running") ? "" : undefined}>{formatCost(totalCost(agent))}</span>
+      {agent.started && <span className="ui-agfc__time"> · <Time since={agent.started} until={untilTime} now={now} /></span>}
+    </span>
+  );
+}
+
+function FleetMainCard({ agent, index, cardRef }: { agent: FleetAgent; index: number; cardRef?: RefCallback<HTMLElement> }) {
+  const context = useFleetContext();
+  const summary = phrase(agent);
+  const children = flatten(agent).slice(1);
+  const focusedRoot = context.agents.some((item) => item.id === context.focused) ? context.focused : null;
+  const activeRoot = context.activeId && context.agents.some((item) => item.id === context.activeId) ? context.activeId : context.agents[0]?.id;
+  const tabIndex = agent.id === (focusedRoot ?? activeRoot) ? 0 : -1;
+
+  return (
+    <button
+      type="button"
+      className="ui-agfc__main"
+      data-status={agent.status}
+      data-faded={context.faded(agent.id)}
+      data-open={agent.id === context.activeId ? "" : undefined}
+      aria-expanded={agent.id === context.activeId}
+      aria-controls={agent.id === context.renderedId ? `${context.uid}-tree` : undefined}
+      ref={cardRef}
+      onClick={() => context.toggle(agent.id)}
+      onKeyDown={(event) => context.onArrows(event, index)}
+      onFocus={() => context.setFocused(agent.id)}
+      tabIndex={tabIndex}
+    >
+      <AgentTop agent={agent} />
+      <AgentTaskLine agent={agent} />
+      <span className="ui-agfc__foot">
+        <span className="ui-agfc__say" data-kind={summary.kind}>
+          {children.length > 0 && (
+            <svg className="ui-agfc__ring" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+              <circle cx="6" cy="6" r="5.25" className="ui-agfc__ring-edge" />
+              <circle cx="6" cy="6" r="1.75" pathLength={1} className="ui-agfc__ring-pie" style={{ strokeDashoffset: 1 - children.filter((child) => child.status === "done" || child.status === "failed" || child.status === "stopped").length / children.length }} />
+            </svg>
+          )}
+          <span className="ui-agfc__say-text">{summary.text}</span>
+        </span>
+        <AgentCost agent={agent} formatCost={context.formatCost} now={context.now} />
+      </span>
+    </button>
+  );
+}
+
+function FleetSubCard({ agent, cardRef }: { agent: FleetAgent; cardRef?: RefCallback<HTMLElement> }) {
+  const context = useFleetContext();
+  const steps = agent.steps ?? [];
+  const resolveable = Boolean(context.onResolve) && (agent.status === "waiting" || agent.status === "failed");
+  const asking = agent.status === "waiting";
+  const hasPopup = steps.length > 0 || resolveable;
+  const isPopped = context.visiblePopped === agent.id && !context.leaving;
+  const clickable = !context.leaving && (Boolean(context.onSelect) || hasPopup);
+  const doneSteps = steps.filter((step) => (step.status ?? "done") === "done").length;
+  const open = (keyboard = false) => {
+    context.onSelect?.(agent);
+    if (hasPopup) {
+      context.setKeyboardPopped(keyboard);
+      context.setPopped((current) => current?.id === agent.id && current.parentId === context.renderedId ? null : { id: agent.id, parentId: context.renderedId });
+    }
+  };
+
+  return (
+    <div
+      className="ui-agfc__sub"
+      data-status={agent.status}
+      data-faded={context.faded(agent.id)}
+      data-leaving={context.leaving ? "" : undefined}
+      data-popped={isPopped ? "" : undefined}
+      style={{ animationDelay: `${context.leaving ? (context.exitDelays.get(agent.id) ?? 0) : context.enterDelay(agent.id) + RISE_OFFSET}ms` }}
+      ref={cardRef}
+      onClick={clickable ? () => open() : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-haspopup={hasPopup ? "dialog" : undefined}
+      aria-expanded={hasPopup ? isPopped : undefined}
+      onKeyDown={clickable ? (event) => {
+        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          open(true);
+        }
+      } : undefined}
+      data-clickable={clickable ? "" : undefined}
+    >
+      <AgentTop agent={agent} />
+      <AgentTaskLine agent={agent} />
+      <div className="ui-agfc__meta">
+        <AgentCost agent={agent} formatCost={context.formatCost} now={context.now} />
+        {resolveable ? (
+          <button type="button" className="ui-agfc__review" tabIndex={-1} aria-hidden="true" onClick={(event) => { event.stopPropagation(); context.setKeyboardPopped(false); context.setPopped({ id: agent.id, parentId: context.renderedId }); }}>
+            {asking ? "Answer" : "Resolve"}
+          </button>
+        ) : steps.length > 0 ? <span className="ui-agfc__count">{steps.length === 1 ? "1 task" : `${number.format(steps.length)} tasks`}</span> : null}
+      </div>
+      {isPopped && (
+        <div className="ui-agfc__pop" role="dialog" aria-label={resolveable ? `${agent.name}: ${statusLabel[agent.status]}` : `Tasks of ${agent.name}`} onClick={(event) => event.stopPropagation()}>
+          {resolveable && (
+            <div className="ui-agfc__ask">
+              <span className="ui-agfc__ask-label">{asking ? "Needs your answer" : "Failed"}</span>
+              <p className="ui-agfc__ask-text" dir="auto">{(asking ? agent.ask : agent.error) ?? (asking ? "It waits for your go-ahead." : "It stopped with an error.")}</p>
+              <span className="ui-agfc__ask-actions">
+                <button type="button" className="ui-agfc__btn" onClick={() => context.onResolve?.(agent, asking ? "reject" : "dismiss")}>{asking ? "Reject" : "Dismiss"}</button>
+                <button type="button" className="ui-agfc__btn ui-agfc__btn--primary" autoFocus={context.keyboardPopped} onClick={() => context.onResolve?.(agent, asking ? "approve" : "retry")}>{asking ? "Approve" : "Retry"}</button>
+              </span>
+            </div>
+          )}
+          {steps.length > 0 && (
+            <>
+              <div className="ui-agfc__pop-head"><span>Tasks</span><span>{number.format(doneSteps)}/{number.format(steps.length)} done</span></div>
+              <ol className="ui-agfc__steps">
+                {steps.map((step, index) => {
+                  const status = step.status ?? "done";
+                  return (
+                    <li key={index} className="ui-agfc__step" data-status={status} style={{ animationDelay: `${60 + Math.min(index, MAX_DELAY) * 30}ms` }}>
+                      {step.tool && <span className="ui-agfc__tool" aria-hidden="true">{step.tool}</span>}
+                      <span className="ui-agfc__step-title" dir="auto" title={step.title}>{step.title}</span>
+                      <span className="ui-agfc__step-end">
+                        {status === "done" ? <><span className="ui-agfc__sr">Done, </span>{step.took === undefined ? "Done" : duration(step.took)}</> : status === "running" ? <span className="ui-agfc__amount" data-live="">Running</span> : status === "stopped" ? "Skipped" : statusLabel[status]}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FleetTreeItem({ agent, cardRefs }: { agent: FleetAgent; cardRefs: Map<string, RefCallback<HTMLElement>> }) {
+  return (
+    <div className="ui-agfc__hang" role="treeitem" aria-expanded={agent.children?.length ? true : undefined} aria-label={`${agent.name}: ${statusLabel[agent.status]}`}>
+      <FleetSubCard agent={agent} cardRef={cardRefs.get(agent.id)} />
+      {agent.children && agent.children.length > 0 && (
+        <div className="ui-agfc__below" role="group">{agent.children.map((child) => <FleetTreeItem key={child.id} agent={child} cardRefs={cardRefs} />)}</div>
+      )}
+    </div>
+  );
+}
+
+function FleetBranch({ agent, cardRefs, branchRef }: { agent: FleetAgent; cardRefs: Map<string, RefCallback<HTMLElement>>; branchRef: RefCallback<HTMLDivElement> }) {
+  const context = useFleetContext();
+  return (
+    <div
+      ref={branchRef}
+      id={`${context.uid}-tree`}
+      className="ui-agfc__branch"
+      role="tree"
+      aria-label={`Sub-agents of ${agent.name}`}
+      data-leaving={context.leaving ? "" : undefined}
+      style={{ "--ui-agfc-exit": `${context.settleTime}ms` } as CSSProperties}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && !context.leaving) (event.currentTarget as HTMLElement).dataset.settled = "";
+      }}
+    >
+      <div className="ui-agfc__branch-in">
+        {agent.children?.length ? agent.children.map((child) => <FleetTreeItem key={child.id} agent={child} cardRefs={cardRefs} />) : <p className="ui-agfc__empty">No sub-agents yet</p>}
+      </div>
+    </div>
+  );
+}
+
 export default function AgentFleet({
   agents,
   open,
@@ -228,16 +462,20 @@ export default function AgentFleet({
     agent.id === highlight ? [agent.id] : (agent.children ?? []).reduce<string[] | null>((path, child) => path ?? (findPath(child) ? [agent.id, ...(findPath(child) as string[])] : null), null);
   const fadedSet = new Set<string>(highlighted ? (findPath(highlighted) ?? []) : []);
   const faded = (id: string) => (highlighted && !fadedSet.has(id) ? "" : undefined);
+  const [popped, setPopped] = useState<PoppedAgent | null>(null);
+  const [keyboardPopped, setKeyboardPopped] = useState(false);
 
   const activeId = highlighted ? highlighted.id : open === undefined ? localOpen : open;
   const toggle = (id: string) => {
     const next = activeId === id ? null : id;
+    setPopped(null);
+    setKeyboardPopped(false);
     setLocalOpen(next);
     onOpenChange?.(next);
   };
 
   const [renderedId, setRenderedId] = useState(activeId);
-  const [leaving, setLeaving] = useState(false);
+  const leaving = activeId !== renderedId;
   const rendered = agents.find((agent) => agent.id === renderedId) ?? null;
   const subs = rendered ? flatten(rendered).slice(1) : [];
   const settleTime = EXIT + Math.min(Math.max(0, subs.length - 1), MAX_DELAY) * SEGMENT;
@@ -245,46 +483,28 @@ export default function AgentFleet({
 
   useEffect(() => {
     window.clearTimeout(timer.current);
-    if (activeId === renderedId) {
-      setLeaving(false);
-      return;
-    }
-    if (!subs.length || reducedMotion()) {
-      setRenderedId(activeId);
-      setLeaving(false);
-      return;
-    }
-    setLeaving(true);
-    timer.current = window.setTimeout(() => {
-      setRenderedId(activeId);
-      setLeaving(false);
-    }, settleTime + 40);
-  }, [activeId, renderedId]);
+    if (activeId === renderedId) return;
+    timer.current = window.setTimeout(() => setRenderedId(activeId), !subs.length || reducedMotion() ? 0 : settleTime + 40);
+    return () => window.clearTimeout(timer.current);
+  }, [activeId, renderedId, settleTime, subs.length]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const delays = useRef<{ key: string | null; map: Map<string, number>; settled: boolean }>({ key: null, map: new Map(), settled: false });
-  if (delays.current.key !== renderedId) delays.current = { key: renderedId, map: new Map(), settled: false };
-  let order = 0;
-  for (const sub of subs) {
-    if (!delays.current.map.has(sub.id)) delays.current.map.set(sub.id, delays.current.settled ? 0 : Math.min(order++, MAX_DELAY) * SEGMENT);
-  }
-  const enterDelay = (id: string) => delays.current.map.get(id) ?? 0;
+  const enterDelays = new Map(subs.map((sub, index) => [sub.id, Math.min(index, MAX_DELAY) * SEGMENT]));
+  const enterDelay = (id: string) => enterDelays.get(id) ?? 0;
   const exitDelays = new Map(subs.map((sub, index) => [sub.id, Math.min(subs.length - 1 - index, MAX_DELAY) * SEGMENT]));
-
-  const [popped, setPopped] = useState<string | null>(null);
-  const fromKeyboard = useRef(false);
+  const visiblePopped = activeId === renderedId && popped?.parentId === renderedId ? popped.id : null;
   const [focused, setFocused] = useState<string | null>(null);
 
-  useEffect(() => setPopped(null), [activeId, renderedId]);
   useEffect(() => {
-    if (!popped) return;
+    if (!visiblePopped) return;
     const outside = (event: PointerEvent) => {
-      if (!cards.current.get(popped)?.contains(event.target as Node)) setPopped(null);
+      if (!cards.current.get(visiblePopped)?.contains(event.target as Node)) setPopped(null);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
-        cards.current.get(popped)?.focus();
+        cards.current.get(visiblePopped)?.focus();
         setPopped(null);
+        setKeyboardPopped(false);
       }
     };
     document.addEventListener("pointerdown", outside);
@@ -293,17 +513,20 @@ export default function AgentFleet({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [popped]);
+  }, [visiblePopped]);
 
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const branch = useRef<HTMLDivElement>(null);
+  const setBranch = useCallback((element: HTMLDivElement | null) => {
+    branch.current = element;
+  }, []);
   const cards = useRef(new Map<string, HTMLElement>());
-  const setCard = (id: string) => (element: HTMLElement | null) => {
-    if (element) cards.current.set(id, element);
-    else cards.current.delete(id);
-  };
+  const cardRefs = useMemo(() => new Map(agents.flatMap(flatten).map((agent) => [agent.id, (element: HTMLElement | null) => {
+    if (element) cards.current.set(agent.id, element);
+    else cards.current.delete(agent.id);
+  }])), [agents]);
 
   const [wide, setWide] = useState(true);
   const depth = Math.max(1, ...agents.map((agent) => Math.max(0, ...flatten(agent).map((node) => depthOf(agent, node.id)))));
@@ -312,6 +535,18 @@ export default function AgentFleet({
   type Dot = { id: string; at: [number, number]; muted: boolean };
   const [geometry, setGeometry] = useState<{ key: string | null; links: Link[]; dots: Dot[]; w: number; h: number }>({ key: null, links: [], dots: [], w: 0, h: 0 });
   const signature = useRef("");
+  const measureRef = useRef<() => void>(() => {});
+  const until = useRef(0);
+  const frame = useRef(0);
+  function schedule(ms: number) {
+    until.current = Math.max(until.current, performance.now() + ms);
+    if (frame.current) return;
+    const loop = () => {
+      measureRef.current();
+      frame.current = performance.now() < until.current ? requestAnimationFrame(loop) : 0;
+    };
+    frame.current = requestAnimationFrame(loop);
+  }
 
   const measure = () => {
     const stage = body.current;
@@ -377,19 +612,9 @@ export default function AgentFleet({
     }
   };
 
-  const measureRef = useRef(measure);
-  measureRef.current = measure;
-  const until = useRef(0);
-  const frame = useRef(0);
-  const schedule = (ms: number) => {
-    until.current = Math.max(until.current, performance.now() + ms);
-    if (frame.current) return;
-    const loop = () => {
-      measureRef.current();
-      frame.current = performance.now() < until.current ? requestAnimationFrame(loop) : 0;
-    };
-    frame.current = requestAnimationFrame(loop);
-  };
+  useLayoutEffect(() => {
+    measureRef.current = measure;
+  });
 
   useEffect(() => () => {
     cancelAnimationFrame(frame.current);
@@ -397,7 +622,6 @@ export default function AgentFleet({
   }, []);
   useLayoutEffect(() => {
     measure();
-    delays.current.settled = true;
   });
   useLayoutEffect(() => {
     if (!wide) schedule(480);
@@ -426,198 +650,11 @@ export default function AgentFleet({
     cards.current.get(agents[next].id)?.focus();
   };
 
-  const Task = ({ agent }: { agent: FleetAgent }) => (
-    <span className="ui-agfc__task" title={agent.task}>
-      {agent.tools && agent.tools.length > 0 && (
-        <span className="ui-agfc__tools" aria-hidden="true">
-          {(agent.tools.length > 4 ? agent.tools.slice(0, 3) : agent.tools).map((tool, index) => (
-            <span className="ui-agfc__tool" key={index}>{tool}</span>
-          ))}
-          {agent.tools.length > 4 && <span className="ui-agfc__tool ui-agfc__tool--more">+{agent.tools.length - 3}</span>}
-        </span>
-      )}
-      <span className="ui-agfc__task-text" dir="auto">{agent.task}</span>
-    </span>
-  );
-
-  const Top = ({ agent }: { agent: FleetAgent }) => (
-    <span className="ui-agfc__top">
-      <span className="ui-agfc__avatar" data-logo={agent.avatar ? "" : undefined}>{agent.avatar ?? initials(agent.name)}</span>
-      <span className="ui-agfc__who">
-        <span className="ui-agfc__name" dir="auto" title={agent.name}>{agent.name}</span>
-        {agent.model && <span className="ui-agfc__model" title={agent.model}>{agent.model}</span>}
-      </span>
-      <span className="ui-agfc__status" data-status={agent.status}>
-        <StatusIcon status={agent.status} />{statusLabel[agent.status]}
-      </span>
-    </span>
-  );
-
-  const Cost = ({ agent }: { agent: FleetAgent }) => {
-    const untilTime = agent.ended ?? (agent.status === "running" || agent.status === "waiting" ? undefined : agent.started);
-    return (
-      <span className="ui-agfc__cost" title={agent.children?.length ? "With its sub-agents" : undefined}>
-        <span className="ui-agfc__amount" data-live={flatten(agent).some((node) => node.status === "running") ? "" : undefined}>{formatCost(totalCost(agent))}</span>
-        {agent.started && <span className="ui-agfc__time"> · <Time since={agent.started} until={untilTime} now={nowProp} /></span>}
-      </span>
-    );
+  const context: FleetRenderContext = {
+    agents, activeId, renderedId, uid, leaving, faded, toggle, onArrows, focused, setFocused,
+    formatCost, now: nowProp, visiblePopped, setPopped, setKeyboardPopped, keyboardPopped,
+    onSelect, onResolve, enterDelay, exitDelays, settleTime,
   };
-
-  const Main = ({ agent, index }: { agent: FleetAgent; index: number }) => {
-    const summary = phrase(agent);
-    const children = flatten(agent).slice(1);
-    const tabIndex = agent.id === (agents.some((item) => item.id === focused) ? focused : activeId && agents.some((item) => item.id === activeId) ? activeId : agents[0]?.id) ? 0 : -1;
-    return (
-      <button
-        type="button"
-        className="ui-agfc__main"
-        data-status={agent.status}
-        data-faded={faded(agent.id)}
-        data-open={agent.id === activeId ? "" : undefined}
-        aria-expanded={agent.id === activeId}
-        aria-controls={agent.id === renderedId ? `${uid}-tree` : undefined}
-        ref={setCard(agent.id)}
-        onClick={() => toggle(agent.id)}
-        onKeyDown={(event) => onArrows(event, index)}
-        onFocus={() => setFocused(agent.id)}
-        tabIndex={tabIndex}>
-        {Top({ agent })}
-        {Task({ agent })}
-        <span className="ui-agfc__foot">
-          <span className="ui-agfc__say" data-kind={summary.kind}>
-            {children.length > 0 && (
-              <svg className="ui-agfc__ring" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
-                <circle cx="6" cy="6" r="5.25" className="ui-agfc__ring-edge" />
-                <circle
-                  cx="6" cy="6" r="1.75" pathLength={1} className="ui-agfc__ring-pie"
-                  style={{ strokeDashoffset: 1 - children.filter((child) => child.status === "done" || child.status === "failed" || child.status === "stopped").length / children.length }} />
-              </svg>
-            )}
-            <span className="ui-agfc__say-text">{summary.text}</span>
-          </span>
-          {Cost({ agent })}
-        </span>
-      </button>
-    );
-  };
-
-  const Sub = ({ agent }: { agent: FleetAgent }) => {
-    const steps = agent.steps ?? [];
-    const resolveable = Boolean(onResolve) && (agent.status === "waiting" || agent.status === "failed");
-    const asking = agent.status === "waiting";
-    const hasPopup = steps.length > 0 || resolveable;
-    const isPopped = popped === agent.id && !leaving;
-    const clickable = !leaving && (Boolean(onSelect) || hasPopup);
-    const doneSteps = steps.filter((step) => (step.status ?? "done") === "done").length;
-    const open = (keyboard = false) => {
-      fromKeyboard.current = keyboard;
-      onSelect?.(agent);
-      if (hasPopup) setPopped((current) => (current === agent.id ? null : agent.id));
-    };
-
-    return (
-      <div
-        className="ui-agfc__sub"
-        data-status={agent.status}
-        data-faded={faded(agent.id)}
-        data-leaving={leaving ? "" : undefined}
-        data-popped={isPopped ? "" : undefined}
-        style={{ animationDelay: `${leaving ? (exitDelays.get(agent.id) ?? 0) : enterDelay(agent.id) + RISE_OFFSET}ms` }}
-        ref={setCard(agent.id)}
-        onClick={clickable ? () => open() : undefined}
-        tabIndex={clickable ? 0 : undefined}
-        aria-haspopup={hasPopup ? "dialog" : undefined}
-        aria-expanded={hasPopup ? isPopped : undefined}
-        onKeyDown={clickable ? (event) => {
-          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-            event.preventDefault();
-            open(true);
-          }
-        } : undefined}
-        data-clickable={clickable ? "" : undefined}>
-        {Top({ agent })}
-        {Task({ agent })}
-        <div className="ui-agfc__meta">
-          {Cost({ agent })}
-          {resolveable ? (
-            <button type="button" className="ui-agfc__review" tabIndex={-1} aria-hidden="true" onClick={(event) => { event.stopPropagation(); fromKeyboard.current = false; setPopped(agent.id); }}>
-              {asking ? "Answer" : "Resolve"}
-            </button>
-          ) : steps.length > 0 ? <span className="ui-agfc__count">{steps.length === 1 ? "1 task" : `${number.format(steps.length)} tasks`}</span> : null}
-        </div>
-        {isPopped && (
-          <div
-            className="ui-agfc__pop"
-            role="dialog"
-            aria-label={resolveable ? `${agent.name}: ${statusLabel[agent.status]}` : `Tasks of ${agent.name}`}
-            onClick={(event) => event.stopPropagation()}>
-            {resolveable && (
-              <div className="ui-agfc__ask">
-                <span className="ui-agfc__ask-label">{asking ? "Needs your answer" : "Failed"}</span>
-                <p className="ui-agfc__ask-text" dir="auto">
-                  {(asking ? agent.ask : agent.error) ?? (asking ? "It waits for your go-ahead." : "It stopped with an error.")}
-                </p>
-                <span className="ui-agfc__ask-actions">
-                  <button type="button" className="ui-agfc__btn" onClick={() => onResolve?.(agent, asking ? "reject" : "dismiss")}>{asking ? "Reject" : "Dismiss"}</button>
-                  <button type="button" className="ui-agfc__btn ui-agfc__btn--primary" autoFocus={fromKeyboard.current} onClick={() => onResolve?.(agent, asking ? "approve" : "retry")}>{asking ? "Approve" : "Retry"}</button>
-                </span>
-              </div>
-            )}
-            {steps.length > 0 && (
-              <>
-                <div className="ui-agfc__pop-head"><span>Tasks</span><span>{number.format(doneSteps)}/{number.format(steps.length)} done</span></div>
-                <ol className="ui-agfc__steps">
-                  {steps.map((step, index) => {
-                    const status = step.status ?? "done";
-                    return (
-                      <li key={index} className="ui-agfc__step" data-status={status} style={{ animationDelay: `${60 + Math.min(index, MAX_DELAY) * 30}ms` }}>
-                        {step.tool && <span className="ui-agfc__tool" aria-hidden="true">{step.tool}</span>}
-                        <span className="ui-agfc__step-title" dir="auto" title={step.title}>{step.title}</span>
-                        <span className="ui-agfc__step-end">
-                          {status === "done" ? (
-                            <><span className="ui-agfc__sr">Done, </span>{step.took === undefined ? "Done" : duration(step.took)}</>
-                          ) : status === "running" ? (
-                            <span className="ui-agfc__amount" data-live="">Running</span>
-                          ) : status === "stopped" ? "Skipped" : statusLabel[status]}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const TreeItem = ({ agent }: { agent: FleetAgent }) => (
-    <div key={agent.id} className="ui-agfc__hang" role="treeitem" aria-expanded={agent.children?.length ? true : undefined} aria-label={`${agent.name}: ${statusLabel[agent.status]}`}>
-      {Sub({ agent })}
-      {agent.children && agent.children.length > 0 && (
-        <div className="ui-agfc__below" role="group">{agent.children.map((child) => TreeItem({ agent: child }))}</div>
-      )}
-    </div>
-  );
-
-  const Branch = ({ agent }: { agent: FleetAgent }) => (
-    <div
-      ref={branch}
-      id={`${uid}-tree`}
-      className="ui-agfc__branch"
-      role="tree"
-      aria-label={`Sub-agents of ${agent.name}`}
-      data-leaving={leaving ? "" : undefined}
-      style={{ "--ui-agfc-exit": `${settleTime}ms` } as CSSProperties}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && !leaving) (event.currentTarget as HTMLElement).dataset.settled = "";
-      }}>
-      <div className="ui-agfc__branch-in">
-        {agent.children?.length ? agent.children.map((child) => TreeItem({ agent: child })) : <p className="ui-agfc__empty">No sub-agents yet</p>}
-      </div>
-    </div>
-  );
 
   const all = agents.flatMap(flatten);
   const running = all.filter((agent) => agent.status === "running").length;
@@ -626,7 +663,8 @@ export default function AgentFleet({
   const subCount = all.length - agents.length;
 
   return (
-    <div ref={root} className={["ui-agfc", className].filter(Boolean).join(" ")} data-wide={wide ? "" : undefined} style={{ "--ui-agfc-depth": depth } as CSSProperties}>
+    <FleetContext.Provider value={context}>
+      <div ref={root} className={["ui-agfc", className].filter(Boolean).join(" ")} data-wide={wide ? "" : undefined} style={{ "--ui-agfc-depth": depth } as CSSProperties}>
       <header className="ui-agfc__bar">
         <span className="ui-agfc__spark"><Spark /></span>
         <span className="ui-agfc__title" dir="auto" title={title}>{title}</span>
@@ -640,7 +678,7 @@ export default function AgentFleet({
           <span className="ui-agfc__sum-cost"><span className="ui-agfc__amount" data-live={running > 0 ? "" : undefined}>{formatCost(sum)}</span></span>
         </span>
       </header>
-      <div ref={body} className="ui-agfc__body" data-pop={popped ? "" : undefined}>
+      <div ref={body} className="ui-agfc__body" data-pop={visiblePopped ? "" : undefined}>
         <svg className="ui-agfc__links" width={geometry.w} height={geometry.h} aria-hidden="true">
           {geometry.key === renderedId && geometry.links.map((link) => (
             <path
@@ -657,12 +695,12 @@ export default function AgentFleet({
           {agents.length === 0 && <p className="ui-agfc__none">No agents at work</p>}
           {agents.map((agent, index) => (
             <Fragment key={agent.id}>
-              {Main({ agent, index })}
-              {!wide && agent.id === renderedId && Branch({ agent })}
+              <FleetMainCard agent={agent} index={index} cardRef={cardRefs.get(agent.id)} />
+              {!wide && agent.id === renderedId && <FleetBranch agent={agent} cardRefs={cardRefs} branchRef={setBranch} />}
             </Fragment>
           ))}
         </div>
-        {wide && <div className="ui-agfc__side">{rendered && Branch({ agent: rendered })}</div>}
+        {wide && <div className="ui-agfc__side">{rendered && <FleetBranch agent={rendered} cardRefs={cardRefs} branchRef={setBranch} />}</div>}
         <svg className="ui-agfc__links ui-agfc__dots" width={geometry.w} height={geometry.h} aria-hidden="true">
           {geometry.key === renderedId && geometry.dots.map((dot) => (
             <circle
@@ -675,6 +713,7 @@ export default function AgentFleet({
           ))}
         </svg>
       </div>
-    </div>
+      </div>
+    </FleetContext.Provider>
   );
 }

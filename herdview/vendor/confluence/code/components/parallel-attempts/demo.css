@@ -1,0 +1,4 @@
+/* Stage framing from the upstream Clean preview (the .pa-demo rules). */
+.pa-demo { grid-template-columns: minmax(0, 720px); justify-content: center; width: 100%; display: grid; }
+.card__preview .pa-demo { grid-template-columns: auto; align-content: start; padding: 44px 16px 0; position: absolute; inset: 0; }
+.card__preview .pa-demo :is(.ui-pa, .ui-pac) { zoom: 0.42; width: 680px; }

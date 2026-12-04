@@ -1,0 +1,37 @@
+/* Affect UI demo styling, MIT. The stage around Integration Flow. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.integration-flow-demo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 894 / 520;
+  overflow: hidden;
+  container-type: size;
+}
+.integration-flow-demo .ui-if {
+  flex: 0 0 auto;
+  width: max(100cqw, 161.074cqh);
+}
+.integration-flow-demo::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 22%;
+  pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, 0) 0%, #fff 92%);
+}
+:where(.dark, [data-theme="dark"]) .integration-flow-demo::after {
+  background: linear-gradient(rgba(31, 31, 33, 0) 0%, #1f1f21 92%);
+}
+
+/* The upstream stage hugs the illustration instead of padding it, and never
+   grows past the 894px preview width no matter how wide the page column is. */
+div[class*="bg-stage"]:has(.integration-flow-demo):has([class*="animate-catalog-in"]) {
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+  max-width: 894px;
+}

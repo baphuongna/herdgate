@@ -18,7 +18,7 @@ import {
  * column (FLIP). The stylesheet is hoisted by React from the <style> tag in the root.
  */
 
-export type AgentTaskStatus = "running" | "waiting" | "done" | "failed";
+export type AgentTaskStatus = "running" | "waiting" | "done" | "failed" | "pending";
 
 export type AgentStep = {
   label: string;
@@ -82,12 +82,13 @@ const STATUS_WORD: Record<AgentTaskStatus, string> = {
   running: "Running",
   done: "Done",
   failed: "Failed",
+  pending: "Pending",
 };
 
 const isLive = (status: AgentTaskStatus) => status === "running" || status === "waiting";
 
 const normalizeStatus = (value: unknown): AgentTaskStatus =>
-  value === "waiting" || value === "done" || value === "failed" ? value : "running";
+  value === "waiting" || value === "done" || value === "failed" || value === "pending" ? value : "running";
 
 const toTime = (value: unknown): number =>
   value instanceof Date
@@ -183,6 +184,11 @@ function StateIcon({ status }: { status: AgentTaskStatus }) {
       {status === "done" && (
         <svg width="12" height="12" viewBox="0 0 12 12">
           <circle cx="6" cy="6" r="3.4" fill="currentColor" />
+        </svg>
+      )}
+      {status === "pending" && (
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
         </svg>
       )}
       {status === "failed" && (
@@ -368,7 +374,7 @@ export function AgentInbox({
     const expanded = open === task.key;
     const steps = (task.steps ?? []).slice(-4);
     const elapsed = nonNegative(task.elapsed);
-    const showTime = task.status !== "failed" && (task.status !== "done" || elapsed !== undefined);
+    const showTime = task.status === "running" || task.status === "waiting" || (task.status === "done" && elapsed !== undefined);
     const sources = nonNegative(task.sources);
     const tools = nonNegative(task.tools);
     const description = typeof task.description === "string" ? task.description.trim() : "";
@@ -379,8 +385,8 @@ export function AgentInbox({
         ? showTime
           ? "Done in"
           : STATUS_WORD.done
-        : task.status === "failed"
-          ? STATUS_WORD.failed
+        : task.status === "failed" || task.status === "pending"
+          ? STATUS_WORD[task.status]
           : `${STATUS_WORD[task.status]} ·`;
 
     return (

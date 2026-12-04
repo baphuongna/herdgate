@@ -1,0 +1,70 @@
+/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-gt {
+  @apply [--ui-gt-c1:#dd0674];
+  @apply [--ui-gt-c2:#5e3ee0];
+  @apply [--ui-gt-c3:#ff5fae];
+  @apply [--ui-gt-c4:#7c5cff];
+  @apply [--ui-gt-sweep:1100ms];
+  @apply [position:relative];
+  @apply [display:inline-block];
+  @apply [margin:0];
+  @apply [font:inherit];
+  @apply [letter-spacing:inherit];
+}
+.ui-gt__base {
+  @apply [color:inherit];
+  @apply [transition:color_240ms_ease];
+}
+.ui-gt__fill {
+  @apply [position:absolute];
+  @apply [inset:0];
+  @apply [pointer-events:none];
+  @apply [user-select:none];
+  @apply [color:transparent];
+  @apply [-webkit-text-fill-color:transparent];
+  @apply [background-image:radial-gradient(closest-side,var(--ui-gt-c3),transparent),radial-gradient(closest-side,var(--ui-gt-c4),transparent),radial-gradient(closest-side,var(--ui-gt-c1),transparent),linear-gradient(100deg,var(--ui-gt-c1)_10%,var(--ui-gt-c2)_90%)];
+  @apply [background-size:70%_170%,80%_190%,60%_160%,100%_100%];
+  @apply [background-repeat:no-repeat];
+  @apply [background-position:-20%_30%,120%_70%,50%_-40%,0_0];
+  @apply [-webkit-background-clip:text];
+  @apply [background-clip:text];
+  @apply [clip-path:inset(-0.25em)];
+  @apply [animation:ui-gt-flow_var(--ui-gt-speed)_ease-in-out_infinite];
+}
+.ui-gt[data-sweep][data-state="idle"] .ui-gt__fill {
+  @apply [clip-path:inset(-0.25em_100%_-0.25em_-0.25em)];
+}
+.ui-gt[data-sweep] .ui-gt__fill {
+  @apply [transition:clip-path_var(--ui-gt-sweep)_cubic-bezier(0.65,0,0.25,1)];
+}
+.ui-gt[data-state="in"] .ui-gt__base { @apply [color:transparent]; }
+.ui-gt[data-sweep][data-state="in"] .ui-gt__base {
+  @apply [transition-delay:calc(var(--ui-gt-sweep)_-_200ms)];
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-gt .ui-gt__fill,
+  .ui-gt[data-sweep][data-state="idle"] .ui-gt__fill {
+    @apply [animation:none];
+    @apply [transition:none];
+    @apply [clip-path:inset(-0.25em)];
+  }
+  .ui-gt .ui-gt__base,
+  .ui-gt[data-sweep] .ui-gt__base {
+    @apply [color:transparent];
+    @apply [transition:none];
+  }
+}
+:where(.dark, [data-theme="dark"]) .ui-gt {
+  @apply [--ui-gt-c1:#f472b6];
+  @apply [--ui-gt-c2:#a78bfa];
+  @apply [--ui-gt-c3:#f9a8d4];
+  @apply [--ui-gt-c4:#c4b5fd];
+}
+@theme static {
+@keyframes ui-gt-flow {
+  0%, 100% { background-position: -20% 30%, 120% 70%, 50% -40%, 0 0; }
+  25% { background-position: 40% 110%, 60% -10%, 110% 60%, 0 0; }
+  50% { background-position: 120% 40%, -20% 40%, 40% 140%, 0 0; }
+  75% { background-position: 60% -30%, 30% 120%, -10% 30%, 0 0; }
+}
+}

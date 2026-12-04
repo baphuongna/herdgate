@@ -1,0 +1,20 @@
+/* Stage framing from the upstream Clean preview (the .jb-demo rules). */
+.jb-demo {
+  grid-template-columns: minmax(0, 680px);
+  justify-content: center;
+  width: 100%;
+  display: grid;
+}
+.card__preview .jb-demo {
+  grid-template-columns: auto;
+  align-content: start;
+  padding: 50px 16px 0;
+  position: absolute;
+  inset: 0;
+  mask: linear-gradient(#000 82%, transparent 99%);
+}
+.card__preview .jb-demo :is(.ui-jb, .ui-jbc) { zoom: 0.52; width: 680px; }
+.stage .jb-demo { align-self: start; margin-top: 12px; padding-inline: 24px; }
+@media (width <= 760px) {
+  .stage .jb-demo { margin-top: 56px; padding-inline: 0; }
+}
