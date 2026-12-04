@@ -106,9 +106,16 @@ plain bridge `server/main.ts`, `HERDVIEW_PORT`, default 7474).
 
 ### From the npm package
 
-`herdgate view` is documented in the package but **does not run from it yet**: the package ships the
-CLI and the compiled cloud, not the built web app or the compiled Herdview runtime. `view` says so and
-points back to the checkout (see `docs/specs/2026-12-04-herdview-as-app-sdd.md`, S2).
+Starting with Herdgate 0.16.1, the npm package includes the built web app and bridge:
+
+```sh
+npx --yes @bom0792/herdgate@latest view
+```
+
+On Windows, for a per-user command, run `npx --yes @bom0792/herdgate@latest install`, then open a
+new PowerShell and run `herdgate view`. Use Node 22+ and a running Herdr session (desktop app or
+`herdr` on PATH) and/or herd-core. Catalog live previews are bundled; Catalog **Source** requires a
+checkout build.
 
 ### A public operator window
 

@@ -81,8 +81,11 @@ node bin/herdgate.mjs view status | stop | log
 ```
 
   Needs Node 22+ and Herdr 0.9.5+ and/or herd-core 0.1.21+ running on that machine; the bridge finds
-  their sockets by each runtime's own rules. `herdgate view` is not yet usable from the npm package (the
-  package does not ship the built web app — the command says so).
+  their sockets by each runtime's own rules. Use the Herdr desktop app or `herdr` on PATH and/or herd-core.
+- **From npm (0.16.1+)**: `npx --yes @bom0792/herdgate@latest view`. For a Windows per-user command,
+  run `npx --yes @bom0792/herdgate@latest install`, open a new PowerShell, then run `herdgate view`.
+  The web app and bridge are included; Catalog live previews are bundled, but Catalog **Source** is
+  only available from a checkout build.
 - **Measurements and design record**: [docs/specs/2026-12-01-herdview-ux-blueprint.md](docs/specs/2026-12-01-herdview-ux-blueprint.md);
   28 headless-Firefox suites plus 3 against a disposable real Herdr session: `node herdview/scripts/verify.mjs [--real]`.
 

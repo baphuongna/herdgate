@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,30 +17,63 @@ function directory(path) {
   if (!lstatSync(path).isDirectory()) throw new Error(`expected a real directory: ${path}`);
 }
 
-async function inputs() {
-  function files(dir) {
-    return readdirSync(join(source, dir), { withFileTypes: true }).flatMap((file) => {
-      const name = `${dir}/${file.name}`;
-      return file.isDirectory() ? files(name) : file.isFile() ? [name] : [];
-    });
-  }
+function files(root, dir) {
+  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((file) => {
+    const name = `${dir}/${file.name}`;
+    return file.isDirectory() ? files(root, name) : file.isFile() ? [name] : [];
+  });
+}
+
+// Read-only manifest: [release-relative destination, absolute source].
+export async function inputs(root = source) {
   const runtime = ["plugin", "windows"];
   // ZIPs built before the standalone command do not contain these npm assets.
-  for (const dir of ["bin", "app-mod", "templates"]) if (stat(join(source, dir))?.isDirectory()) runtime.push(dir);
-  const assets = runtime.flatMap(files);
+  for (const dir of ["bin", "app-mod", "templates"]) if (stat(join(root, dir))?.isDirectory()) runtime.push(dir);
+  const assets = runtime.flatMap(dir => files(root, dir));
+  const viewRuntime = "dist/view-runtime";
+  const viewDist = "herdview/dist";
+  const hasView = stat(join(root, viewRuntime))?.isDirectory();
+  if (hasView) {
+    for (const name of ["src/host/view.mjs", `${viewRuntime}/herdview/server/bridge.js`,
+      ...["index.html", "manifest.webmanifest", "shell.json", "sw.js", "offline.html"].map(name => `${viewDist}/${name}`)]) {
+      if (!stat(join(root, name))?.isFile()) throw new Error(`incomplete Herdview release: missing ${name}`);
+    }
+    assets.push("src/host/view.mjs", ...files(root, viewRuntime).filter(name => name.endsWith(".js")), ...files(root, viewDist));
+  }
   // The publisher advertises its build via pkgVersion(), which reads the
   // package's own package.json — a staged release must carry it (npm layouts
   // have it; older ZIP bundles may not, hence the guard).
-  if (stat(join(source, "package.json"))?.isFile()) assets.push("package.json");
-  if (stat(join(source, ".agents", "skills"))?.isDirectory()) {
+  if (stat(join(root, "package.json"))?.isFile()) assets.push("package.json");
+  if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
     const { piSkillFiles } = await import("../bin/pi-skills.mjs");
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));
   }
-  return assets.sort();
+  const entries = assets.sort().map(name => [name, join(root, name)]);
+  if (hasView) {
+    let ws;
+    try {
+      ws = dirname(createRequire(join(root, "package.json")).resolve("ws/package.json"));
+    } catch {
+      throw new Error("Herdview release requires ws from the Herdgate npm install; reinstall the package");
+    }
+    const required = ["index.js", "wrapper.mjs", "package.json", "LICENSE", ...[
+      "buffer-util", "constants", "event-target", "extension", "limiter", "permessage-deflate", "receiver",
+      "sender", "stream", "subprotocol", "validation", "websocket", "websocket-server",
+    ].map(name => `lib/${name}.js`)];
+    for (const name of required) {
+      if (!stat(join(ws, name))?.isFile()) throw new Error(`incomplete Herdview ws dependency: missing ${name}; reinstall the package`);
+    }
+    const metadata = JSON.parse(readFileSync(join(ws, "package.json"), "utf8"));
+    if (metadata.name !== "ws" || !/^8\./.test(metadata.version)) throw new Error("Herdview release requires ws 8 from the Herdgate npm install");
+    for (const name of [...new Set([...required, ...files(ws, "lib").filter(name => name.endsWith(".js"))])].sort()) {
+      entries.push([`node_modules/ws/${name}`, join(ws, name)]);
+    }
+  }
+  return entries;
 }
 
 async function installRelease(releases) {
-  const files = (await inputs()).map((name) => [name, readFileSync(join(source, name))]);
+  const files = (await inputs()).map(([name, path]) => [name, readFileSync(path)]);
   const hash = createHash("sha256");
   for (const [name, contents] of files) hash.update(`${name}\0${contents.length}\0`).update(contents);
   const id = `tui-${hash.digest("hex").slice(0, 16)}`;
@@ -57,6 +91,7 @@ async function installRelease(releases) {
       writeFileSync(join(stage, name), data, { flag: "wx" });
     }
     writeFileSync(join(stage, "release.txt"), `${id}\n`);
+    // node_modules/ws/package.json is also the staged dependency metadata, including its version.
     renameSync(stage, dest);
   } finally {
     rmSync(stage, { force: true, recursive: true });
@@ -150,7 +185,7 @@ exit 0`;
   return result.status === 0;
 }
 
-try {
+if (process.argv[1] && samePath(realpathSync(process.argv[1]), realpathSync(fileURLToPath(import.meta.url)))) try {
   if (process.platform === "win32" && typeof globalThis.WebSocket !== "function") throw new Error("run this installer with Node 22+ with WebSocket enabled");
   const args = process.argv.slice(2);
   const defaultRoot = process.platform === "win32" && process.env.LOCALAPPDATA ? resolve(process.env.LOCALAPPDATA, "Herdgate", "cli") : null;

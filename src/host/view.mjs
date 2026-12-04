@@ -54,17 +54,17 @@ function openBrowser(url) {
 
 const isFile = (file) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
 async function localHost() {
-  const dist = resolve(process.env.HERDGATE_VIEW_DIST || join(root, "herdview", "dist"));
+  const source = join(root, "herdview");
+  const checkout = !root.toLowerCase().split(sep).includes("node_modules") && isFile(join(source, "server", "bridge.ts"));
+  const update = "this Herdgate release predates the web app or is incomplete; update or reinstall Herdgate";
+  const dist = resolve(process.env.HERDGATE_VIEW_DIST || join(source, "dist"));
   for (const file of ["index.html", "manifest.webmanifest", "shell.json", "sw.js", "offline.html"]) {
-    if (!isFile(join(dist, file))) throw new Error(`missing Herdview web build (${join(dist, file)}); in a checkout run npm --prefix herdview run build. An npm install needs a package with the built web app.`);
+    if (!isFile(join(dist, file))) throw new Error(`missing Herdview web build (${join(dist, file)}); ${checkout ? "in a checkout run npm --prefix herdview run build" : update}`);
   }
 
   const compiled = join(root, "dist", "view-runtime", "herdview");
-  const source = join(root, "herdview");
   const useCompiled = isFile(join(compiled, "server", "bridge.js"));
-  if (!useCompiled && (root.toLowerCase().split(sep).includes("node_modules") || !isFile(join(source, "server", "bridge.ts")))) {
-    throw new Error("missing compiled Herdview runtime; an npm install needs dist/view-runtime (Node cannot strip TypeScript under node_modules)");
-  }
+  if (!useCompiled && !checkout) throw new Error(`missing compiled Herdview runtime; ${update}`);
   const runtime = useCompiled ? compiled : source;
   const ext = useCompiled ? "js" : "ts";
   const [{ buildCore }, { createBridge }] = await Promise.all(["adapter/index", "server/bridge"].map((name) =>

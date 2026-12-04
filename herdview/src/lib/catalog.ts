@@ -54,8 +54,10 @@ export const libraries: readonly CatalogLibrary[] = [TAVRIX_LIBRARY, ...catalogs
   .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false }))];
 export const tavrixCatalog: readonly CatalogItem[] = tavrixCatalogJson as CatalogItem[];
 
-const libraryCache = new Map<string, Promise<readonly CatalogItem[]>>();
-const sourceCache = new Map<string, Promise<string | null>>();
+export const SOURCE_NOT_PACKAGED = Symbol("catalog source not packaged");
+const libraryCache = new Map<string, Promise<readonly CatalogItem[] | typeof SOURCE_NOT_PACKAGED>>();
+type VendorFile = string | null | typeof SOURCE_NOT_PACKAGED;
+const sourceCache = new Map<string, Promise<VendorFile>>();
 
 /** Share in-flight requests as well as results (including through remounts). Retry errors. */
 function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
@@ -71,10 +73,13 @@ function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Prom
 
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;
 
-export function loadLibraryItems(libraryId: string): Promise<readonly CatalogItem[]> {
+const notPackaged = (response: Response) => response.status === 410 && response.headers.get("x-herdview-source") === "not-packaged";
+
+export function loadLibraryItems(libraryId: string): Promise<readonly CatalogItem[] | typeof SOURCE_NOT_PACKAGED> {
   if (libraryId === "tavrix") return Promise.resolve(tavrixCatalog);
   return cached(libraryCache, libraryId, async () => {
     const response = await fetch(vendorUrl(libraryId, "catalog.json"));
+    if (notPackaged(response)) return SOURCE_NOT_PACKAGED;
     if (!response.ok) throw new Error(`Could not load the catalog (${response.status}).`);
     const items: unknown = await response.json();
     if (!Array.isArray(items) || items.some((item) => !item || typeof item.id !== "string"
@@ -85,7 +90,7 @@ export function loadLibraryItems(libraryId: string): Promise<readonly CatalogIte
   });
 }
 
-export async function loadUpstreamMarkdown(libraryId: string): Promise<string> {
+export async function loadUpstreamMarkdown(libraryId: string): Promise<string | typeof SOURCE_NOT_PACKAGED> {
   return (await loadVendorFileText(libraryId, "UPSTREAM.md")) ?? "No upstream notice was found in the vendor image.";
 }
 
@@ -93,12 +98,13 @@ export function resolveVendorSubpath(rawPath: string | undefined): string | null
   return rawPath?.replace(/^\/catalog\//, "").replace(/^\/+/, "") || null;
 }
 
-export function loadVendorFileText(libraryId: string, rawPath: string | undefined): Promise<string | null> {
+export function loadVendorFileText(libraryId: string, rawPath: string | undefined): Promise<VendorFile> {
   const rel = resolveVendorSubpath(rawPath);
   if (!rel) return Promise.resolve(null);
   const url = vendorUrl(libraryId, rel);
   return cached(sourceCache, url, async () => {
     const response = await fetch(url);
+    if (notPackaged(response)) return SOURCE_NOT_PACKAGED;
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Could not load ${rel} (${response.status}).`);
     return response.text();

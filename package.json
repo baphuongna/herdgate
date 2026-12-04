@@ -1,6 +1,6 @@
 {
   "name": "@bom0792/herdgate",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "Cloud relay hub for herdr-core: every machine dials out, phones and browsers follow (PWA + SSH leg, E2E payloads).",
   "type": "module",
   "engines": {
@@ -13,12 +13,13 @@
     "test": "node --test test/*.test.ts",
     "check": "tsc -p tsconfig.json",
     "build:cloud": "tsc -p tsconfig.cloud.json",
+    "build:view": "node --input-type=module -e \"import { existsSync, rmSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; if (!existsSync('herdview/node_modules/vite/bin/vite.js')) { console.error('Herdview build dependencies missing: run npm --prefix herdview ci'); process.exit(1); } const env = { ...process.env }; delete env.VITE_HERDVIEW_OPERATOR; execFileSync(process.execPath, [process.env.npm_execpath, '--prefix', 'herdview', 'run', 'build'], { env, stdio: ['ignore', 2, 2] }); rmSync('dist/view-runtime', { recursive: true, force: true }); execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.view.json'], { stdio: ['ignore', 2, 2] });\"",
     "build:release": "bash scripts/build-release.sh",
     "ssh-bridge": "node src/cloud/ssh-bridge.ts",
     "ssh-tcp-edge": "node src/cloud/ssh-tcp-edge.ts",
     "mobile-tui": "node src/host/mobile-tui.ts",
     "postinstall": "node scripts/patch-ssh2.mjs && node scripts/install-pi-skills.mjs",
-    "prepack": "npm run build:cloud"
+    "prepack": "npm run build:cloud && npm run build:view"
   },
   "dependencies": {
     "qrcode-terminal": "^0.12.0",
@@ -49,6 +50,8 @@
     "src/web/icons/icon-192.png",
     "src/web/icons/icon-512.png",
     "dist/cloud-runtime/**/*.js",
+    "dist/view-runtime/**/*.js",
+    "herdview/dist/**",
     "herdview/adapter/**/*.ts",
     "herdview/src/lib/protocol/*.ts",
     "app-mod/herdgate/main.js",
@@ -80,8 +83,8 @@
     "templates/cloud/compose.env.example",
     "templates/cloud/compose.yml",
     "templates/cloud/*.service",
-    "tsconfig.json",
-    "tsconfig.cloud.json",
+    "./tsconfig.json",
+    "./tsconfig.cloud.json",
     "windows/*.mjs"
   ]
 }

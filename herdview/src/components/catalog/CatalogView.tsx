@@ -5,10 +5,11 @@ import "@tavrix/components/badge/index.css";
 import { Dialog } from "@tavrix/components/dialog/index";
 import "@tavrix/components/dialog/index.css";
 import {
-  TAVRIX_LIBRARY, tavrixCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
+  TAVRIX_LIBRARY, SOURCE_NOT_PACKAGED, tavrixCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
   isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, usedTavrixCount,
   type CatalogItem, type ScopeFilter,
 } from "@/lib/catalog";
+import { useT } from "@/lib/i18n";
 import { ItemPreview } from "./ItemPreview";
 
 const PAGE_SIZE = 32;
@@ -23,12 +24,13 @@ const field = "min-h-11 w-full min-w-0 rounded-(--aui-radius) border border-(--a
 const action = "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-(--aui-radius) border border-(--aui-border-strong) px-2 text-sm focus-visible:outline-2 focus-visible:outline-(--aui-focus) hover:bg-(--aui-subtle) aria-disabled:cursor-default aria-disabled:text-(--aui-muted)";
 
 type LibraryState =
-  | { kind: "loading" }
+  | { kind: "loading" | "not-packaged" }
   | { kind: "error"; message: string }
   | { kind: "ready"; items: readonly CatalogItem[] };
 const EMPTY: readonly CatalogItem[] = [];
 
 export function CatalogView() {
+  const { t } = useT();
   const [libraryId, setLibraryId] = useState(TAVRIX_LIBRARY.id);
   const library = libraries.find(({ id }) => id === libraryId) ?? TAVRIX_LIBRARY;
   const [data, setData] = useState<LibraryState>({ kind: "ready", items: tavrixCatalog });
@@ -57,7 +59,7 @@ export function CatalogView() {
     if (libraryId === TAVRIX_LIBRARY.id) return;
     let current = true;
     void loadLibraryItems(libraryId).then(
-      (items) => { if (current) setData({ kind: "ready", items }); },
+      (items) => { if (current) setData(items === SOURCE_NOT_PACKAGED ? { kind: "not-packaged" } : { kind: "ready", items }); },
       (error: unknown) => { if (current) setData({ kind: "error", message: errorMessage(error) }); },
     );
     return () => { current = false; };
@@ -90,7 +92,7 @@ export function CatalogView() {
     const title = `${library.dir}/UPSTREAM.md`;
     setNotice({ title, text: "Loading upstream notice…" });
     void loadUpstreamMarkdown(libraryId).then(
-      (text) => { if (noticeRequest.current === request) setNotice({ title, text }); },
+      (text) => { if (noticeRequest.current === request) setNotice({ title, text: text === SOURCE_NOT_PACKAGED ? t("catalog.sourceNotPackaged") : text }); },
       (error: unknown) => { if (noticeRequest.current === request) setNotice({ title, text: `Could not load the notice: ${errorMessage(error)}` }); },
     );
   };
@@ -178,6 +180,7 @@ export function CatalogView() {
           </div>
         </div>
         {data.kind === "loading" && <p role="status" className="p-3">Loading {library.name} catalog…</p>}
+        {data.kind === "not-packaged" && <p role="status" className="p-3">{t("catalog.sourceNotPackaged")}</p>}
         {data.kind === "error" && (
           <div className="grid justify-items-start gap-2 p-3 text-sm">
             <p role="alert">{data.message}</p>

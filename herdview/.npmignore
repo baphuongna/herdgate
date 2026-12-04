@@ -1,0 +1,4 @@
+# npm reads .gitignore when a directory has no .npmignore; the built web app under dist/ ships in the package (files[] herdview/dist/**)
+node_modules/
+.vite/
+*.log

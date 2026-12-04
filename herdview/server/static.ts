@@ -64,6 +64,11 @@ function asset(root: string, file: string): { file: string; size: number } | und
 export function staticFiles(dist: string, vendor: string) {
   return (req: IncomingMessage, res: ServerResponse, pathname: string, cacheOverride?: string): void => {
     const source = pathname.startsWith(VENDOR_PREFIX);
+    if (source && !statSync(vendor, { throwIfNoEntry: false })?.isDirectory()) {
+      res.writeHead(410, { "content-type": "text/plain; charset=utf-8", "x-herdview-source": "not-packaged" })
+        .end("Catalog source ships with the checkout build, not in this package.");
+      return;
+    }
     const root = source ? vendor : dist;
     let path: string;
     try {

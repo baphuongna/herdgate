@@ -15,16 +15,18 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { isBuiltin } from "node:module";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
+import ts from "typescript";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 const repo = join(import.meta.dirname, "..");
 const host = "gate.fixture.invalid";
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_")));
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_") && name !== "NODE_TEST_CONTEXT"));
 
 /** Everything index.html, the service worker and the admin page ask the gate for. */
 const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
@@ -49,6 +51,11 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     // The real tarball — lifecycle scripts included, as `npm publish` runs them.
     const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", stage], { cwd: repo, encoding: "utf8", env, timeout: 90_000 }))[0] as { filename: string; files: { path: string }[] };
     const shipped = new Set(packed.files.map((f) => f.path));
+    const packlist = join(stage, "packlist.json");
+    writeFileSync(packlist, JSON.stringify([...shipped]));
+    execFileSync(process.execPath, ["--test", "test/release-shape.test.ts"], {
+      cwd: repo, env: { ...env, HG_TEST_BUILT_PACKLIST: packlist }, encoding: "utf8", timeout: 20_000,
+    });
 
     const version = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).version as string;
     const pkg = join(stage, "app", "node_modules", "@bom0792", "herdgate");
@@ -57,6 +64,34 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     for (const dep of ["ssh2", "ws", "qrcode-terminal"]) {
       symlinkSync(realpathSync(join(repo, "node_modules", dep)), join(stage, "app", "node_modules", dep), "dir");
     }
+
+    for (const path of ["herdview/dist/index.html", "herdview/dist/shell.json", "herdview/dist/sw.js", "dist/view-runtime/herdview/server/bridge.js"]) {
+      assert.ok(shipped.has(path), path);
+    }
+    for (const path of shipped) {
+      assert.doesNotMatch(path, /^herdview\/(vendor|node_modules|test)\//);
+      if (path.startsWith("herdview/src/")) assert.match(path, /^herdview\/src\/lib\/protocol\/[^/]+\.ts$/);
+      if (!path.startsWith("dist/view-runtime/")) continue;
+      assert.match(path, /\.js$/);
+      const code = readFileSync(join(pkg, path), "utf8");
+      const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+      const check = (node: ts.Node) => {
+        const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
+          : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
+        if (specifier && ts.isStringLiteralLike(specifier)) {
+          const name = specifier.text;
+          if (name.startsWith("./") || name.startsWith("../")) {
+            assert.ok(shipped.has(posix.normalize(`${posix.dirname(path)}/${name}`)), `${path}: missing import ${name}`);
+          } else assert.ok(name === "ws" || isBuiltin(name), `${path}: unexpected bare import ${name}`);
+        }
+        ts.forEachChild(node, check);
+      };
+      check(source);
+    }
+    const view = execFileSync(process.execPath, ["--test", "--test-name-pattern=^packed view", "test/view-command.test.ts"], {
+      cwd: repo, env: { ...env, HG_TEST_PACKED_VIEW: pkg }, encoding: "utf8", timeout: 40_000,
+    });
+    assert.match(view, /# pass 2\b/);
 
     // The compiled cloud has to be IN the tarball: Node will not run the .ts entry from there.
     assert.ok(shipped.has("dist/cloud-runtime/cloud/main.js"), "the tarball carries the compiled cloud");

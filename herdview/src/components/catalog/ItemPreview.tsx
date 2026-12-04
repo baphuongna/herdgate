@@ -5,9 +5,11 @@ import { CodeBlock } from "@tavrix/components/code-block/index";
 import "@tavrix/components/code-block/index.css";
 import {
   errorMessage, hasCss, importPath, isUsed, loadTavrixPreview, loadVendorFileText,
-  previewAvailability, resolveVendorSubpath, type CatalogItem, type CatalogLibrary,
+  previewAvailability, resolveVendorSubpath, SOURCE_NOT_PACKAGED, type CatalogItem, type CatalogLibrary,
   type LoadedPreview, type PreviewAvailability,
 } from "@/lib/catalog";
+
+import { useT } from "@/lib/i18n";
 
 type InspectorTab = "preview" | "source" | "css";
 const WIDTHS = { Small: "480px", Medium: "768px", Large: "1120px", Full: "100%" } as const;
@@ -73,9 +75,10 @@ function languageOf(path: string | null): string {
 }
 
 function SourcePane({ library, item, kind }: { library: CatalogLibrary; item: CatalogItem; kind: "source" | "css" }) {
+  const { t } = useT();
   const path = kind === "css" ? item.stylePath : item.codePath;
   const resolved = resolveVendorSubpath(path);
-  const [result, setResult] = useState<Load<string | null>>({ kind: "loading" });
+  const [result, setResult] = useState<Load<string | null | typeof SOURCE_NOT_PACKAGED>>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
@@ -96,6 +99,7 @@ function SourcePane({ library, item, kind }: { library: CatalogLibrary; item: Ca
       )}
       {result.kind === "loading" ? <StatusPanel title="Loading file…" kind="loading" />
         : result.kind === "error" ? <Failed title="Could not load file" message={result.message} retry={() => { setResult({ kind: "loading" }); setAttempt((n) => n + 1); }} />
+        : result.value === SOURCE_NOT_PACKAGED ? <StatusPanel kind="nosource" title={t("catalog.sourceNotPackaged")} />
         : !result.value?.trim() ? <StatusPanel kind="nosource" title={kind === "css" ? "No stylesheet in the vendor image" : "No source file in the vendor image"} />
         : <CodeBlock code={result.value} language={languageOf(resolved)} filename={`${library.dir}/${resolved}`} showLineNumbers maxHeight="68vh" />}
     </div>

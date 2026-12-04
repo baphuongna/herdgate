@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, dirname, relative, resolve } from "node:path";
+import { join, dirname, matchesGlob, relative, resolve } from "node:path";
 import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -41,6 +41,20 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
     cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
   });
   const packed = new Set((JSON.parse(out)[0].files as { path: string }[]).map((f) => f.path));
+  const { files } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { files: string[] };
+  const npmDefaults = new Set(["package.json", "README.md", "LICENSE"]);
+  assert.deepEqual([...packed].filter(p => !npmDefaults.has(p) && !files.some(glob => matchesGlob(p, glob.replace(/^\.\//, "")))), [], "unexpected tarball paths");
+  assert.deepEqual([...packed].filter(p => /^herdview\/(vendor|node_modules|test)\//.test(p)), []);
+  // npm-pack-boot runs this check after building its real tarball, so a clean checkout
+  // need not build twice and parallel test workers never race to write dist/.
+  if (process.env.HG_TEST_BUILT_PACKLIST) {
+    const actual: string[] = JSON.parse(readFileSync(process.env.HG_TEST_BUILT_PACKLIST, "utf8"));
+    assert.deepEqual([...packed].sort(), actual.sort(), "dry-run packlist matches the real tarball");
+    for (const name of ["index.html", "shell.json", "sw.js", "offline.html", "manifest.webmanifest"]) {
+      assert.ok(packed.has(`herdview/dist/${name}`), `${name} must ship in the built tarball`);
+    }
+    assert.ok(packed.has("dist/view-runtime/herdview/server/bridge.js"));
+  }
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name.startsWith(".")) return [];
     const abs = join(dir, e.name);
@@ -54,6 +68,13 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
   for (const p of ["src/web/index.html", "src/web/admin.html", "src/web/admin.js", "src/web/sw.js", "src/web/icons/icon-192.png"]) {
     assert.ok(packed.has(p), `${p} must be in the npm tarball`);
   }
+});
+
+test("npm files list allows built Herdview but excludes its checkout-only inputs", () => {
+  const { files } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  assert.deepEqual(files.filter((p: string) => /^(herdview\/|dist\/view-runtime\/)/.test(p)).sort(), [
+    "dist/view-runtime/**/*.js", "herdview/adapter/**/*.ts", "herdview/dist/**", "herdview/src/lib/protocol/*.ts",
+  ]);
 });
 
 // And the npm file list must cover everything plugin/server needs transitively.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createServer as socketServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -166,6 +166,74 @@ test("view gives full access to the same-origin WebSocket and nothing to other o
     }
   } finally { fake.close(); f.close(); }
 });
+
+// npm-pack-boot supplies the actual extracted package so the suite only builds one tarball.
+const packedPackage = process.env.HG_TEST_PACKED_VIEW;
+if (packedPackage) {
+  test("packed view inputs contain only the required runtime, web assets and ws files", async () => {
+    const installer = "../windows/install-cli.mjs";
+    const { inputs }: { inputs(root: string): Promise<[string, string][]> } = await import(installer);
+    const entries = new Map(await inputs(packedPackage));
+    for (const name of ["src/host/view.mjs", "herdview/dist/index.html", "dist/view-runtime/herdview/server/bridge.js",
+      "node_modules/ws/index.js", "node_modules/ws/wrapper.mjs", "node_modules/ws/package.json", "node_modules/ws/LICENSE", "node_modules/ws/lib/websocket-server.js"]) {
+      assert.ok(entries.has(name), name);
+    }
+    for (const name of entries.keys()) {
+      if (name.startsWith("node_modules/")) assert.match(name, /^node_modules\/ws\/(index\.js|wrapper\.mjs|package\.json|LICENSE|lib\/.+\.js)$/);
+      if (name.startsWith("src/")) assert.equal(name, "src/host/view.mjs");
+      if (name.startsWith("herdview/")) assert.ok(name.startsWith("herdview/dist/"));
+    }
+    assert.equal(JSON.parse(readFileSync(entries.get("node_modules/ws/package.json")!, "utf8")).license, "MIT");
+    assert.match(readFileSync(entries.get("node_modules/ws/LICENSE")!, "utf8"), /Permission is hereby granted/);
+  });
+
+  test("packed view boots in npm and isolated per-user layouts", { timeout: 30_000 }, async () => {
+    const f = fixture();
+    try {
+      const installRoot = join(f.home, "per user release");
+      const staged = spawnSync(process.execPath, [join(packedPackage, "windows/install-cli.mjs"), "--root", installRoot, "--stage"], { encoding: "utf8", timeout: 10_000 });
+      assert.equal(staged.status, 0, staged.stderr);
+      const id = staged.stdout.match(/tui-[a-f0-9]{16}/)?.[0];
+      assert.ok(id, staged.stdout);
+      const stagedRelease = join(installRoot, "releases", id);
+      // Prove that staging has severed its dependency on the npm install.
+      const parked = `${packedPackage}.parked`;
+      for (const root of [packedPackage, stagedRelease]) {
+        const isolated = root === stagedRelease;
+        if (isolated) renameSync(packedPackage, parked);
+        const env = { ...f.env, HERDGATE_VIEW_DIST: undefined, NODE_PATH: undefined };
+        const entry = join(root, "bin/herdgate.mjs");
+        const run = (...args: string[]) => spawnSync(process.execPath, [entry, "view", ...args], { cwd: f.home, env, encoding: "utf8", timeout: 8000 });
+        const child = spawn(process.execPath, [entry, "view", "--no-open", "--port", "0"], { cwd: f.home, env, stdio: ["ignore", "pipe", "pipe"] });
+        try {
+          const url = await ready(child);
+          const shell = await fetch(url, { signal: AbortSignal.timeout(3000) });
+          assert.equal(shell.status, 200);
+          assert.equal(await shell.text(), readFileSync(join(root, "herdview/dist/index.html"), "utf8"));
+          const health = await fetch(`${url}herdview/health`, { signal: AbortSignal.timeout(3000) });
+          assert.deepEqual(await health.json(), { ok: true, backends: [] });
+          const source = await fetch(`${url}herdview/vendor/tavrix/catalog.json`, { signal: AbortSignal.timeout(3000) });
+          assert.equal(source.status, 410);
+          assert.equal(source.headers.get("x-herdview-source"), "not-packaged");
+          const ws = new WebSocket(`${url.replace("http:", "ws:")}ws`, { origin: new URL(url).origin });
+          try {
+            await once(ws, "open", { signal: AbortSignal.timeout(3000) });
+            assert.equal((await reply(ws, { v: 1, t: "hello" })).scope, "act");
+          } finally { ws.close(); }
+          const status = run("status");
+          assert.equal(status.status, 0, status.stderr);
+          assert.ok(status.stdout.includes(url), status.stdout);
+          const stop = run("stop");
+          assert.equal(stop.status, 0, stop.stderr);
+          if (child.exitCode === null) await once(child, "exit", { signal: AbortSignal.timeout(3000) });
+        } finally {
+          await terminate(child);
+          if (isolated) renameSync(parked, packedPackage);
+        }
+      }
+    } finally { f.close(); }
+  });
+}
 
 async function reply(ws: WebSocket, data: object) {
   const received = once(ws, "message", { signal: AbortSignal.timeout(3000) });
