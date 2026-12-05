@@ -63,6 +63,8 @@ Chọn (a), chia hai lát O.5a → O.5b, thêm `host=<vân tay>`. Cần chủ re
 
 **Chủ repo chọn (a) — 05/12 18:57 ("a").** Còn chờ xác nhận 2 điểm thêm của Cha: vân tay thay chuỗi Gate trong link (điều 1) và thứ tự làm O.5a → O.5b cùng D03 (điều 6).
 
+**Bổ sung đo 05/12 20:30 [Đ]:** HostId cloud thô trong link sẽ dài ~71 ký tự (~81 sau khi mã hóa cho hash), chứa hostname Gate và device id (đo trên độ dài hostname trong `~/.cloudflared/herdgate.yml`: 18–22 ký tự + device id 32 hex); vân tay 12 hex = 12 ký tự, không đọc ra được gì. Thứ tự O.5a → O.5b giữ; D03 đã bỏ nên điều 6 chỉ còn "làm D01 trước".
+
 ## D02 — Giữ frame terminal đã duyệt
 
 **Một câu:** phần terminal đã duyệt ngày 02/12 được giữ nguyên từng byte; 12 vùng thiết kế không đụng vào nó, và việc gì muốn đụng thì phải xin ngoại lệ riêng, kèm phép đo trước/sau.
@@ -201,6 +203,8 @@ Chọn (a), với (ii) cho Đích. Cần chủ repo nói có/không với 3 đi�
 3. Không đổi frame cho phone trong vòng này; E3 để sau O.5.
 
 **Chủ repo chọn (a) — 05/12 19:20 ("a").** Còn chờ: Đích trên phone theo (ii) chip header sẵn có hay (i) hàng riêng.
+
+**Bổ sung đo 05/12 20:30 [Đ] (ảnh phone 390×844@2x chụp 15:01, `/tmp/hv-d01d04/phone-header.png`, thân pane đã che):** header cao **39 px**, chứa logo, khối tiêu đề (tiêu đề pane + ▾, mực chữ rộng 78 px), chip trạng thái (vòng tròn 34 px, chỉ một chấm), và 5 nút icon với **bước 34 px** → các nút header hiện **nhỏ hơn 44×44** (việc 5 của D04). chỗ trống ngang: 28 px (giữa ▾ và chip) + 32 px (giữa chip và nút thứ nhất). Kết luận: chữ "H · P · read" (~75–85 px ở cỡ 13) **không vừa** vào chip như hiện có; (ii) chỉ khả thi nếu chip thành pill ngắn "● act"/"● read" (~60 px tính cả khoảng bên phải) và dời 1–2 nút icon vào menu … để đạt bước 44 px.
 
 ## D05 — Một từ vựng cho trạng thái, kết quả và các con số
 
