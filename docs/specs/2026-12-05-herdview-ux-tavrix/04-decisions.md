@@ -378,3 +378,49 @@ Chọn (a). Cần chủ repo nói có/không với 4 điều:
 1. Mặc định không nhớ (giữ).
 2. Cảnh báo + xác nhận riêng khi nhớ trên máy phục vụ; xác nhận khi Quên; nêu rõ không thu hồi Gate.
 3. Cửa sổ công khai có tiếp tục dùng pairing nhớ trên máy với quyền act (như hiện nay) không — hay chỉ read / pair riêng ((b))?
+
+**Chủ repo chọn (a) — 05/12 19:47 ("a")**: cảnh báo + xác nhận riêng, quên có xác nhận; cửa sổ công khai tiếp tục dùng pairing nhớ trên máy với act như hiện nay.
+
+## D09 — Ai có quyền giao việc và phán quyết; web được làm gì
+
+**Một câu:** web không bao giờ spawn/verdict/retire thay cha; báo cáo và "đã giao tin" chỉ là bằng chứng đầu vào, phán quyết thuộc cha gốc, accept không tự merge. Trong D09 có ba thứ cần core (quyết định có cấu trúc, lịch sử bàn giao) và một thứ chỉ là frontend (chip trả lời).
+
+### 1. Hôm nay [Đ]
+
+- Giao thức web của Agents: 4 lệnh đọc, 5 lệnh điều khiển (`send`, `interrupt`, `close`, `hold`, `unhold`) — **không có** start/restore/verdict/retire (`herdview/src/lib/protocol/subagents.ts:18,23`).
+- `agents.history` là dòng thời gian ghép từ registry: hành động của cha qua CLI + report từng request (`plugin/agents/README.md:170–171`); event không mang `requestId` (`subagents.ts:284–313`) nên không gắn được mốc vào đúng request.
+- `delivery.phase = accepted` nghĩa là Pi cha đã ghi message vào hội thoại, chưa chứng minh cha đã phân tích (`README.md:286–287`).
+- Quyết định có cấu trúc **chưa có**: thẻ câu hỏi chỉ dựng tối đa 3 chip từ mẫu reply (`components/agents/AgentDetail.tsx:65–66`); `agent-inbox` của vendor đổi trạng thái local khi thiếu callback (`vendor/.../agent-inbox/index.tsx:346–366`) — thiết kế loại.
+- Chip trả lời ở Agents gửi thẳng vào pane (`components/AgentsView.tsx:381`).
+
+### 2. D09 đề nghị
+
+| Phần | Nội dung | Cần gì |
+|---|---|---|
+| P1 · chính sách | Web không spawn/verdict/retire; brief là văn bản chép cho cha | không code |
+| P2 · chính sách | Report/delivery là bằng chứng đầu vào; verdict của cha gốc; accept ≠ merge | không code |
+| P3 · chip Agents | Đổi từ gửi thẳng sang chèn nháp, xác nhận gửi ở màn trả lời | frontend, 2–3 giờ |
+| C1 · DecisionRecord | `{decisionId, revision, paneRef, issuer, permittedActor, consequences, options, expiresAt}`; web chỉ hiện lựa chọn do nguồn xác nhận; chọn là ghi có revision, không phải verdict | core: tool cho agent hỏi + registry + RPC adapter + UI; **[T] 3–5 ngày** |
+| C2 · HandoffEvent | `{eventId, workflowId, workerId, requestId, fromId, toId, phase, at, origin}`; vẽ làn theo cạnh đã xác nhận | core: từ log registry + from/to tường minh qua `agents.history`; **[T] 1–2 ngày** |
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Cả D09: P1–P3 + C1 + C2 | đủ hạ tầng cho câu hỏi có cấu trúc | C1 làm ra chưa có agent nào phát DecisionRecord → hạ tầng chưa có người dùng |
+| (b) | P1–P3 + C2; C1 để sau khi có tool agent hỏi | HandoffLanes có cạnh thật sớm; không làm thừa | câu hỏi có cấu trúc vẫn là chữ |
+| (c) | Chỉ P1–P3 | nhanh nhất | không có lịch sử bàn giao theo request |
+
+### 4. Chi phí, rủi ro
+
+- P3: thêm một chạm cho mỗi trả lời nhanh (đánh đổi an toàn/tốc độ — anh quyết).
+- C2 phụ thuộc registry ghi from/to lúc handoff/resume; nếu log cũ thiếu thì chỉ vẽ "chưa xác nhận liên kết".
+- C1 cần cả hai đầu (tool agent trong Pi + RPC web) — anh làm chủ cả hai nên khả thi, nhưng thứ tự nên sau O.7.
+
+### 5. Khuyến nghị [T]
+
+(b). Cần chủ repo nói có/không với 4 điều:
+1. Chính sách: web không spawn/verdict/retire; accept ≠ merge.
+2. Chip Agents đổi sang chèn nháp (thêm một chạm).
+3. C2 làm trong O.7 cùng bằng chứng.
+4. C1 để sau, khi có tool agent hỏi.
