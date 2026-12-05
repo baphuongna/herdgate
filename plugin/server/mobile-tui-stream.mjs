@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { herdrChildEnv } from "./common.mjs";
 
 const maxLine = 1024 * 1024;
 
@@ -26,9 +27,9 @@ export function defaultShell(platform = process.platform, env = process.env, io 
   return null;
 }
 
-export async function openTerminal(bin, id, cols, rows) {
-  const child = spawn(bin, ["terminal", "session", "control", id, "--takeover", "--cols", String(cols), "--rows", String(rows)], {
-    stdio: ["pipe", "pipe", "ignore"], windowsHide: true, shell: false,
+export async function openTerminal(bin, id, cols, rows, spawnImpl = spawn) {
+  const child = spawnImpl(bin, ["terminal", "session", "control", id, "--takeover", "--cols", String(cols), "--rows", String(rows)], {
+    stdio: ["pipe", "pipe", "ignore"], windowsHide: true, shell: false, env: herdrChildEnv(),
   });
   child.on("error", () => child.stdout.destroy());
   child.stdin.on("error", () => child.stdout.destroy());

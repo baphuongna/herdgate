@@ -20,7 +20,7 @@ const OUTSIDE = new Set([
   "bin/home-tui.mjs", // systemctl: Linux only
   "app-mod/herdgate/main.js", // `sh -c` on Android
 ]);
-const CALL = /(?<![A-Za-z0-9_$.])(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\s*\(/g;
+const CALL = /(?<![A-Za-z0-9_$.])(spawn|spawnImpl|spawnSync|execFile|execFileSync|exec|execSync|fork)\s*\(/g;
 
 function* sources(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {

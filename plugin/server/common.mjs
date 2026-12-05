@@ -7,6 +7,13 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+/** A bridge can start the server: its panes need the user's environment, not the publisher's context. */
+export function herdrChildEnv(env = process.env, extra = {}) {
+  const publisherEnv = /^(?:HERDGATE_|HERDR_PLUGIN_|HERDR_(?:ENV|PANE_ID|TAB_ID|WORKSPACE_ID|BIN_PATH)$)/i;
+  const inherited = Object.entries(env).filter(([name]) => !publisherEnv.test(name));
+  return { ...Object.fromEntries(inherited), ...extra };
+}
+
 // The Windows publisher has no console; a background Herdr CLI child must not
 // allocate a visible one on each snapshot tick.
 export function runHerdr(bin, args, options) {

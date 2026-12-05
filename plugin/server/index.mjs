@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, r
 import { join, dirname } from "node:path";
 import { hostname, homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { dirs, readConfig, writeConfig, readState, writeState, herdrSnapshot, summarize, herdrPanes, herdrRead, runHerdr as run, pkgVersion, nextPublishDelay, withTimeout } from "./common.mjs";
+import { dirs, readConfig, writeConfig, readState, writeState, herdrSnapshot, summarize, herdrPanes, herdrRead, runHerdr as run, pkgVersion, nextPublishDelay, withTimeout, herdrChildEnv } from "./common.mjs";
 import { gitRead, diffRepoDir } from "./git-safe.mjs";
 import { createSshBridge } from "./ssh.mjs";
 import { findBody, findReceipt, journalBase as receiptJournalBase, publicReceipt, watchReceipts } from "./pi-receipts.mjs";
@@ -1519,7 +1519,7 @@ async function publisherLoop() {
           if (!argv) {
             return void replyTo({ op: "error", code: "pane.focus", message: "this Herdr has no pane focus command" });
           }
-          const child = spawn(D.herdrBin, [...argv, paneId], { stdio: "ignore", detached: true, windowsHide: true });
+          const child = spawn(D.herdrBin, [...argv, paneId], { stdio: "ignore", detached: true, windowsHide: true, env: herdrChildEnv() });
           child.on("error", (e) => log(`pane: focus spawn failed: ${e.message}`));
           child.unref();
           log(`pane: ${m.device} focus ${paneId} via \`${argv.join(" ")}\``);

@@ -17,6 +17,7 @@ import { MARKER, resolveHerdr, translateHerdr } from "./herdr-ssh.mjs";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { herdrChildEnv } from "./common.mjs";
 
 export const READ_METHODS = new Set([
   "hello",
@@ -311,15 +312,18 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
   };
 
   const start = (device, ch, scope, bin, args, tui = false, closeStdin = false, mobile = false) => {
-    const env = tui || mobile ? { ...process.env, HERDR_SESSION: session } : undefined;
-    if (mobile) {
+    const ownScript = bin === process.execPath;
+    const env = ownScript
+      ? { ...process.env, HERDR_SESSION: session }
+      : herdrChildEnv(process.env, tui ? { HERDR_SESSION: session } : {});
+    if (ownScript) {
       delete env.HERDGATE_ROOM_TOKEN;
       delete env.HERDGATE_ACCOUNT_TOKEN;
       delete env.HERDGATE_BRIDGE_TOKEN;
     }
     let proc;
     try {
-      proc = spawnImpl(bin, args, { stdio: ["pipe", "pipe", "pipe"], shell: false, windowsHide: true, ...(env ? { env } : {}) });
+      proc = spawnImpl(bin, args, { stdio: ["pipe", "pipe", "pipe"], shell: false, windowsHide: true, env });
     } catch (e) {
       send(device, { op: "ssh.denied", ch, reason: `could not start bridged process: ${e.message}` });
       return;
