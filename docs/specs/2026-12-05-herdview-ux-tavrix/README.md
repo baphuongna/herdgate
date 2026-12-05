@@ -39,5 +39,18 @@ code. Tính năng đích nằm ở spec trên (§2), quy tắc component ở §3
     trong chú thích; icon được vẽ inline).
   - File tạm của worker (`.rows-*`, `.audit-*.cjs`, `.audit-*.json`) đã dời ra khỏi repo; bản render lại
     bằng chúng khác văn bản với ba file đã nhận (script là bản dở sau đó), nên không giữ làm provenance.
-- **B — chưa giao**, chờ chủ repo quyết lúc thử lại (provider của `gpt-6.2-astra` đang chạm hạn mức);
-    brief đã soạn: `briefs/B-design.md`.
+- **B — xong, Cha nghiệm thu 17:35 (bản v2).** Cùng worker, cùng phiên (`briefs/B-design.md` → `B-resume.md` →
+  `B2-widen.md`). Bản đầu (16:45, commit `57521acc`) chỉ dùng 17 id TavrixUI nên bị trả lại (*need evidence*).
+  Bản v2 (17:21): 12 vùng, 32 bề mặt × 6 lớp, 13 component mới dựa trên mục chuyên biệt, 171 khoá copy vi/en;
+  160/160 mục `dùng` + `có thể` của bản kiểm kê có kết luận theo vùng; 87 id được dùng (69 có nguồn hiện có,
+  18 sau contract core; 44 `free`, 43 `pro`; không id rỗng/gãy). Cổng của worker `02-check.mjs` PASS B2; cổng
+  riêng của Cha: dựng lại tập ứng viên từ bản kiểm kê (khớp 160, lệch 0), 515 citation trong giới hạn, 22
+  citation đọc đúng. Mô hình đổi trong pane lúc 16:52 từ `gpt-6.2-astra` sang `gpt-6.2-sol` (max) nên phần
+  lớn v2 do `gpt-6.2-sol` làm. Chưa kiểm: runtime, Firefox, frame-diff, a11y, hiệu năng, giấy phép 43 mục `pro`.
+  (Dòng trạng thái này bị sót trong commit nghiệm thu `d058ee52` do lỗi script của Cha; ghi bổ sung lúc rà lại.)
+- **Cha rà lại toàn bộ (18:35, `03-parent-review.md`):** đọc đủ 12 file, đối chiếu ~150/261 khoảng trích,
+  155/200 dòng rà catalog không tầm thường; không trích sai. Kết luận: chắc về hành vi, mỏng về hình ảnh;
+  thiếu vùng Thiết lập. **Phát hiện ngoài thiết kế: dist đang phục vụ có demo của 110 component `pro`**
+  (`kit/insights/shelf.ts`, view Catalog, tab Lab); chưa đo khách công khai có mở được không.
+- **Đọc từ đâu:** `02-design-shell.md` → `02-design-map.json` (bảng phủ, thành phần, D01–D13) → các vùng
+  theo thứ tự Kết nối → … → Học → `03-parent-review.md`.
