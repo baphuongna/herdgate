@@ -511,3 +511,46 @@ Thiếu bản ghi nào thì ô đó hiện "chưa có nguồn", không suy; chi 
 1. Nút Merge ở tab Branches: thêm xác nhận (đích, nguồn, hai SHA) và mặc định ff-only — làm ngay.
 2. Guard SHA nguyên tử cho `git.merge` ở host — làm ngay cùng (1).
 3. ReviewSummary + DiffProof — làm trong O.9, sau O.7.
+
+**Chủ repo chọn (a) — 05/12 20:04 ("a")**: cả ReviewSummary, DiffProof và guard gộp; Cha đề xuất làm guard gộp trước (đóng rủi ro một chạm), rồi DiffProof, rồi ReviewSummary.
+
+## D12 — Phát hành: kiểm thứ đang phục vụ, không chỉ tag đã tạo
+
+**Một câu:** checklist phát hành (bump → tag → package → registry → deploy → probe) trong web chỉ đáng tin khi mỗi bước có **chứng từ do nguồn ghi** (git, npm, runner, probe) gắn theo releaseId/commit; hôm nay các phép chứng minh phát hành là script rời ngoài repo, web chỉ đọc được mốc Git.
+
+### 1. Hôm nay [Đ]
+
+- Trong repo: `herdview/scripts/{deploy,verify,verify-public}.mjs`, `operator-run.sh`; **không có** bước nào ghi một bản ghi phát hành (`ReleaseRecord`) hay chứng từ từng bước (`StepProof`).
+- Ngoài repo: các phép chứng minh phát hành 0.16.7/0.16.8 nằm ở `/tmp/hv-rel/*` (smoke, proof theo file, proof không rò env,…) — dùng một lần rồi thôi, không đọc lại được từ web.
+- Giao thức Git của web có `git.log/show/branches` (`lib/protocol/git.ts:18–21`) → mốc Git và tag → commit đọc được; **không có** gì cho npm registry, tarball, deploy, bytes đang phục vụ (`:18–34` không có bump/tag/package/registry/deploy/probe).
+- Server của web không được gọi URL tuỳ ý (thiết kế: "không cho người dùng nhập URL để server probe").
+
+### 2. D12 đề nghị [T]
+
+| Phần | Nội dung | Công |
+|---|---|---|
+| Bộ thu chứng từ (script/plugin trên host) | chạy 6 bước: version tại commit, tag → commit, `npm view` integrity + cài tarball sạch + suite bắt buộc, registry lan truyền, đối chiếu artifact/nhóm tiến trình sẽ restart + phê duyệt owner, hash bytes đang phục vụ so manifest; ghi `ReleaseRecord` + `StepProof[]` vào kho riêng (kiểu `device-store`, 0600) | 2–3 ngày |
+| RPC đọc | bridge đọc kho, trả theo `releaseId`/cursor; không có RPC chạy | 1 ngày |
+| UI | `ReleaseChecklist` + `ReleaseHistory` (thiết kế Phát hành); thiếu chứng từ → "chưa có nguồn" | 1–2 ngày |
+
+Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha hoặc push thành công **không** chứng minh đã deploy; rollback phải có bản ghi và probe mới.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Đủ D12: bộ thu + RPC + UI (4–6 ngày) | hồ sơ phát hành đọc lại được từ web; không dựa script `/tmp` | nhiều ngày cho một việc chỉ owner dùng |
+| (b) | Tối thiểu: một script ghi `release-proof.json` vào một thư mục chuẩn; bridge phục vụ file đó chỉ-đọc; web checklist hiện "có/không chứng từ" (1–2 ngày) | hết script rời; checklist có nguồn | không có cursor/lịch sử chuẩn, không probe tự động |
+| (c) | Để sau | 0 | chứng từ phát hành tiếp tục nằm ngoài repo |
+
+### 4. Rủi ro
+
+- Bộ thu gọi npm registry từ host: cần giới hạn đầu ra (tên gói cố định), không URL tuỳ ý.
+- "Đã deploy" chỉ khi đối chiếu được nhóm tiến trình/nhóm cgroup sẽ restart — nếu không chứng minh được thì dừng ngoài web (thiết kế đã ghi).
+
+### 5. Khuyến nghị [T]
+
+(b) trước (O.9), (a) chỉ khi anh muốn lịch sử phát hành đọc lại từ web cho nhiều máy. Cần chủ repo nói có/không với 3 điều:
+1. Chính sách: owner duyệt phát hành riêng; accept/push không phải deploy.
+2. Làm (b) tối thiểu trong O.9, hay (a) đủ.
+3. Không bao giờ có RPC chạy release từ web.
