@@ -668,3 +668,14 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 - Suite `feedback-firefox.mjs` **đỏ** khi Cha chạy (bước D còn assert nút "Extend" đã bỏ) — Cha sửa bước D theo hành vi đã chốt và thêm bước D2 (hạn ở quá khứ → khoá cả cửa sổ). Worker không chạy suite này.
 - Lệch brief / việc còn lại: (1) thông báo khoá là `div` inline style, chưa ghép recipe kit — làm ở O.5b; (2) guard dùng shell alias cần `sh` trên host — chưa đo trên host Windows; (3) `npm run dev` trả SPA fallback cho `/__operator/session` nên trang dev hiện "không đọc được hạn phiên" — phiền nhỏ khi phát triển; (4) `readShareExpiry` coi 404 là "không có hạn" (bridge cục bộ), 401 là hết hạn.
 - **O.5a xong đủ 5 mục:** link mang host (D01), hết hạn (D06), guard gộp + xác nhận (D11), Enter-IME, fixture hai host trùng key. Chưa deploy, chưa phát hành: ba lỗi có sẵn đã sửa (treo trang theo link hỏng, văng boot `#pane=%E0`, Merge một chạm) vẫn còn trong bản 0.16.8 đang chạy và trong 0.16.9 đã tag chưa phát hành.
+
+## Bắt đầu O.5b (05/12 23:35)
+
+**Chủ repo (22:58):** "viết brief O.5b rồi giao tiếp ngay; xong O.5b rồi mới bump."
+
+Thứ tự giao, tuần tự trong checkout hiện tại (mỗi worker một lượt, Cha nghiệm thu rồi mới giao tiếp):
+1. `briefs/O5b-1-host-keys.md` → `openai-codex/gpt-6.1-terra` high — tab Git/Files và nháp Files theo host, New… kiểm đích trước khi gửi, thẻ thông báo dùng vân tay, xác nhận nhớ pairing/Quên (D08), chip Agents chèn nháp (D09-P3), `/__operator/session` trả HTML ở dev server.
+2. `briefs/O5b-2-words-loop-notes.md` → `zai/glm-5.4` max — từ vựng 5 làn + kết quả request + số có mẫu số (D05), `loop.status` đọc riêng không log thô + thẻ LoopStatus (D13), ghi chú opt-in/trần 200/RAM ở cửa sổ chia sẻ (D13).
+3. `briefs/O5b-3-phone-frame.md` → `zai/glm-5.4` max — phone: Subagents entry, Explorer sheet, New… sheet, Đích vào chip header (ii), nút header ≥ 44×44 (D04); dịch 14 nhãn frame + phím 44×44, một baseline, ghi ngoại lệ vào AGENTS.md (D02 E1/E3).
+
+Luật trong mọi brief: lệnh bash phải có `timeout`; không heredoc dài. Sau O.5b: bump 0.16.10 (gộp O.5a + O.5b), baseline frame-diff mới lấy từ dist gói 0.16.10.
