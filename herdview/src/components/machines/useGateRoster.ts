@@ -2,10 +2,13 @@
  * Roster host của mỗi Gate mà trình duyệt này có device (đợt 4c; đợt 5 viết lại nguồn).
  *
  * Đợt 5: host cloud đang sống trong fleet nhận `agents[]` — mọi host của tài khoản, kèm online và
- * tên — trong hello của Gate; `cloudOpener` đăng nó vào `rosterStore` (lib). Vì vậy hook này chỉ còn
- * dò những Gate mà không device nào của trình duyệt đang sống: mỗi Gate một device chưa mở, lúc màn
- * mở, mỗi `REFRESH_MS`, và khi người dùng bấm "Kiểm tra lại". Không dò bằng device đang sống: Gate
- * nhận hai socket cùng một device như một sự thay thế, lần dò sẽ đá ngắt kết nối của fleet.
+ * tên — trong hello của Gate; `cloudOpener` đăng nó vào `rosterStore` (lib), và Gate gửi lại roster
+ * (`{ t: "roster" }`) mỗi khi một room của tài khoản lên/xuống, được tạo/đổi tên/xoá (§14.O.2), nên
+ * presence của host chưa pair tự đến trên socket đang sống. Vì vậy hook này chỉ còn dò những Gate mà
+ * không device nào của trình duyệt đang sống (không có socket thì không có gì đẩy tới): mỗi Gate một
+ * device chưa mở, lúc màn mở, mỗi `REFRESH_MS`, và khi người dùng bấm "Kiểm tra lại". Không dò bằng
+ * device đang sống: Gate nhận hai socket cùng một device như một sự thay thế, lần dò sẽ đá ngắt kết
+ * nối của fleet.
  *
  * Secret chỉ nạp ngay lúc dò (`savedDevice`) rồi bỏ đi; hook chỉ giữ kết quả (tên host, online, thời điểm).
  */

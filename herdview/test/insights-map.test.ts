@@ -16,8 +16,10 @@ import {
   toLedgerRows,
   toRecapEvents,
   toTimeSlices,
+  namedOn,
   toToolCalls,
 } from "../src/lib/client/insights-map.ts";
+import { mergedKey, splitMergedKey } from "../src/lib/client/insights-merge.ts";
 import type { Terminal } from "../src/lib/model.ts";
 
 const pane = (key: string, state: string | null, msg?: string, extra: Partial<Terminal> = {}): Terminal => ({
@@ -131,6 +133,25 @@ test("toDecisions offers to open or snooze, never to answer", () => {
   const decisions = toDecisions([pane("hc:a", "blocked", "Approve?"), pane("hc:b", "working")], {});
   assert.equal(decisions.length, 1);
   assert.deepEqual([decisions[0]?.primary, decisions[0]?.secondary, decisions[0]?.detail], ["Open pane", "Later", "Approve?"]);
+});
+
+test("Đợt 5: with the fleet's rows a decision and a recap line say whose pane it is; with one host they say no host", () => {
+  const panes = [pane("0:hc:a", "blocked", "Approve?"), pane("1:tui:b", "blocked"), pane("1:tui:c", "done")];
+  const where = (key: string) => ({ "0:hc:a": "This machine", "1:tui:b": "Second TUI", "1:tui:c": "Second TUI" })[key];
+  // The pane's name is its label — here the merged key itself, as the helper builds it.
+  assert.deepEqual(toDecisions(panes, {}, where).map((r) => r.title), ["0:hc:a on This machine needs you", "1:tui:b on Second TUI needs you"]);
+  assert.deepEqual(toDecisions(panes, {}).map((r) => r.title), ["0:hc:a needs you", "1:tui:b needs you"], "no `where`: the line is as it was");
+  const recap = toRecapEvents(panes, {}, [], 0, undefined, where);
+  assert.deepEqual(recap.map((r) => r.title), ["0:hc:a (This machine) needs you", "1:tui:b (Second TUI) needs you", "1:tui:c (Second TUI) finished"]);
+  assert.equal(namedOn("build", undefined), "build");
+});
+
+test("Đợt 5: a merged key carries its host's seat and the pane's own key, colons inside included", () => {
+  assert.equal(mergedKey(2, "tui:w1:p1"), "2:tui:w1:p1");
+  assert.deepEqual(splitMergedKey("2:tui:w1:p1"), { n: 2, key: "tui:w1:p1" });
+  assert.equal(splitMergedKey("12:"), null, "no pane key is empty");
+  assert.equal(splitMergedKey("tui:p1"), null, "a pane key that merely contains a colon is not a merged key");
+  assert.equal(splitMergedKey("x:tui:p1"), null);
 });
 
 test("countFleet and compareCounts report only what changed, with a tone", () => {

@@ -2,7 +2,7 @@ import { HELLO_TIMEOUT_MS } from "../protocol/envelope.ts";
 import { HV, type DevicePayload, type Hello } from "../protocol/hv.ts";
 import type { Transport, TransportHandlers, TransportStatus } from "./transport.ts";
 import type { CloudDevice } from "./cloudCredentials.ts";
-import { adapterPayload, browserSocket, closeSocket, gateEndpoint, gateHello, receive, sendEnvelope, sequence, type Cursor, type GateHello, type SocketFactory } from "./cloudProtocol.ts";
+import { adapterPayload, browserSocket, closeSocket, gateEndpoint, gateHello, gateRoster, receive, sendEnvelope, sequence, type Cursor, type GateHello, type SocketFactory } from "./cloudProtocol.ts";
 import { rosterOf, rosterStore, type GateHostEntry } from "./gateRoster.ts";
 
 export function cloudOpener(device: CloudDevice, options: {
@@ -11,8 +11,9 @@ export function cloudOpener(device: CloudDevice, options: {
   retryMs?: (attempt: number) => number;
   onInvalidated?: () => void;
   /**
-   * Đợt 5: roster của Gate (mọi host của tài khoản, kèm online) đúng như hello của Gate báo. Mặc
-   * định đăng vào `rosterStore` — cùng dữ liệu mà `probeGate` phải mở socket riêng để đọc.
+   * Đợt 5: roster của Gate (mọi host của tài khoản, kèm online) đúng như hello của Gate báo, và mỗi
+   * lần Gate gửi lại `{ t: "roster" }` khi một room của tài khoản thay đổi presence. Mặc định đăng vào
+   * `rosterStore` — cùng dữ liệu mà `probeGate` phải mở socket riêng để đọc.
    */
   onRoster?: (hosts: GateHostEntry[]) => void;
 } = {}): (url: string, token: string | null, handlers: TransportHandlers) => Transport {
@@ -146,6 +147,13 @@ export function cloudOpener(device: CloudDevice, options: {
           clearTimeout(deadline);
           if (admitted.agents.some((room) => room.roomId === device.roomId && room.online)) ask();
           else set("reconnecting", "Gate authenticated; waiting for the host to come online…");
+          return;
+        }
+        // Đợt 5: the Gate tells its devices when any room of the account comes or goes: the roster of a
+        // Gate with a live host stays current without a second socket (which would replace this one).
+        if (msg.t === "roster") {
+          const rooms = gateRoster(msg);
+          if (rooms) onRoster(rosterOf(device.gate, rooms));
           return;
         }
         if (msg.t !== "frame" && msg.t !== "presence") return;

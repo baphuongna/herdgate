@@ -624,7 +624,7 @@ export function App() {
             else agentsHost.notify({ badge: t("nav.needsYouLabel"), title: t("agents4.open.unconfirmed"),
               text: live.hello !== agentsState.hello || live.status !== "online" ? t("agents4.open.connectionChanged")
                 : t("agents4.open.noLongerWaiting") });
-          }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} hostName={fleetStates.length > 1 ? activeName : undefined} /> : <CatalogView />}
+          }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} openPaneAt={openPaneAt} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
         {expiry.phase !== "off" && (

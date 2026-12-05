@@ -263,20 +263,29 @@ export interface RecapEvent {
   at: number;
 }
 
-/** Panes that need you or finished, plus failure events since `since` — the "while you were away" list. */
+/** The pane's name for a line, with the host it lives on when several are connected ("pi-worker (Second TUI)"). */
+export function namedOn(name: string, where: string | undefined): string {
+  return where === undefined ? name : `${name} (${where})`;
+}
+
+/**
+ * Panes that need you or finished, plus failure events since `since` — the "while you were away" list.
+ * `where` names the host of a pane key (Đợt 5: the fleet's rows); a line then says whose pane it is.
+ */
 export function toRecapEvents(
   terminals: readonly Terminal[],
   metaByKey: Readonly<Record<string, TerminalMeta>>,
   events: readonly InsightEvent[],
   since: number,
   clock?: Clock,
+  where?: (key: string) => string | undefined,
 ): RecapEvent[] {
   const rows: RecapEvent[] = [];
   for (const terminal of terminals) {
     const state = terminal.status?.state;
     if (state !== "blocked" && state !== "done") continue;
     const at = clock?.rows[terminal.key]?.since ?? since;
-    const name = displayTitle(terminal, metaByKey[terminal.key]);
+    const name = namedOn(displayTitle(terminal, metaByKey[terminal.key]), where?.(terminal.key));
     rows.push({
       id: `pane-${terminal.key}`,
       kind: state === "blocked" ? "needs" : "done",
@@ -299,14 +308,22 @@ export interface DecisionRow {
   secondary: string;
 }
 
-/** One decision per pane that needs you. The answers open the pane or snooze it — herdview never answers for you. */
-export function toDecisions(terminals: readonly Terminal[], metaByKey: Readonly<Record<string, TerminalMeta>>): DecisionRow[] {
+/**
+ * One decision per pane that needs you. The answers open the pane or snooze it — herdview never
+ * answers for you. `where` names the host of a pane key (Đợt 5): "pi-worker on Second TUI needs you".
+ */
+export function toDecisions(
+  terminals: readonly Terminal[],
+  metaByKey: Readonly<Record<string, TerminalMeta>>,
+  where?: (key: string) => string | undefined,
+): DecisionRow[] {
   return terminals
     .filter((terminal) => terminal.status?.state === "blocked")
     .map((terminal) => {
+      const host = where?.(terminal.key);
       const row: DecisionRow = {
         id: terminal.key,
-        title: `${displayTitle(terminal, metaByKey[terminal.key])} needs you`,
+        title: `${displayTitle(terminal, metaByKey[terminal.key])}${host === undefined ? "" : ` on ${host}`} needs you`,
         primary: "Open pane",
         secondary: "Later",
       };

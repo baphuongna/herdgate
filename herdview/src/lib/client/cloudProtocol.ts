@@ -45,15 +45,33 @@ export function gateDevice(value: unknown): GateDevice | null {
   return { id: value.id, roomId: value.roomId, name: value.name, scope: value.scope };
 }
 
+/** The Gate's list of an account's rooms; an entry that is not shaped like a room is left out, never guessed. */
+export function gateRooms(value: unknown): GateRoom[] {
+  const agents: GateRoom[] = [];
+  if (!Array.isArray(value)) return agents;
+  for (const room of value as unknown[]) {
+    if (!record(room) || !nonempty(room.roomId) || typeof room.name !== "string" || typeof room.online !== "boolean") continue;
+    agents.push({ roomId: room.roomId, name: room.name, online: room.online, scope: isScope(room.scope) ? room.scope : null });
+  }
+  return agents;
+}
+
+/**
+ * Đợt 5: the roster the Gate sends again while a device is connected (`{ t: "roster", agents }`): the
+ * same list its hello carried, after any room of the account came, went, was created, renamed or
+ * removed. Null for anything else, or for a list with no readable room (an empty roster is never sent).
+ */
+export function gateRoster(msg: Envelope): GateRoom[] | null {
+  if (msg.t !== "roster" || !Array.isArray(msg.agents)) return null;
+  const rooms = gateRooms(msg.agents);
+  return rooms.length > 0 ? rooms : null;
+}
+
 export function gateHello(msg: Envelope): GateHello | null {
   if (msg.t !== "hello" || !nonempty(msg.session) || !Array.isArray(msg.agents)) return null;
   const device = gateDevice(msg.device);
   if (!device && msg.device !== null) return null;
-  const agents: GateRoom[] = [];
-  for (const room of msg.agents as unknown[]) {
-    if (!record(room) || !nonempty(room.roomId) || typeof room.name !== "string" || typeof room.online !== "boolean") continue;
-    agents.push({ roomId: room.roomId, name: room.name, online: room.online, scope: isScope(room.scope) ? room.scope : null });
-  }
+  const agents = gateRooms(msg.agents);
   const s = msg.stream;
   const stream = record(s) && nonempty(s.gen) && sequence(s.seq) ? { gen: s.gen, seq: s.seq, gap: s.gap === true } : undefined;
   return { device, agents, resumed: msg.resumed === true, stream };

@@ -526,8 +526,32 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     };
   };
 
-  const pushPresence = (roomId: string, online: boolean): void => {
-    streamEmit(roomId, { t: "presence", roomId, online });
+  const pushPresence = (room: RoomRecord, online: boolean): void => {
+    streamEmit(room.id, { t: "presence", roomId: room.id, online });
+    pushRoster(room.accountId);
+  };
+
+  /**
+   * The account's rooms as its devices' hello lists them (`agents`), sent again to every device socket
+   * of the account whenever one of them comes, goes, is created, renamed or removed: a browser paired
+   * with one host then sees the others' presence on the socket it already holds. It must not open a
+   * second one for that — the Gate replaces a device's live connection with the newer socket
+   * (Herdview's fleet, blueprint §14.O). A snapshot, not a stream message: nothing to resume.
+   */
+  const pushRoster = (accountId: string): void => {
+    const rooms = state.roomsOfAccount(accountId);
+    for (const c of deviceConns) {
+      if (c.account.id !== accountId) continue;
+      send(c.ws, {
+        t: "roster",
+        agents: rooms.map((r) => ({
+          roomId: r.id,
+          name: r.name,
+          online: agentByRoom.has(r.id),
+          scope: c.device && c.device.roomId === r.id ? c.device.scope : null,
+        })),
+      });
+    }
   };
 
   const agentViews = (accountId: string) =>
@@ -653,7 +677,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         }
         log(`agent ${room.id} (${room.name}) connected`);
         send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits } });
-        pushPresence(room.id, true);
+        pushPresence(room, true);
         return;
       }
 
@@ -682,7 +706,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "presence": {
-          pushPresence(room.id, m.online === true);
+          pushPresence(room, m.online === true);
           return;
         }
         case "pair.response": {
@@ -728,7 +752,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       if (conn && agentByRoom.get(conn.room.id)?.ws === ws) {
         agentByRoom.delete(conn.room.id);
         log(`agent ${conn.room.id} disconnected${closeDetail(code, reason, openedAt)}`);
-        pushPresence(conn.room.id, false);
+        pushPresence(conn.room, false);
         pushRoomUpdate(conn.room.id);
       }
     });
@@ -1184,6 +1208,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         const minted = state.addRoom(account.id, st.hostName ?? "host");
         codes.fulfill(code, minted.token, minted.room.id);
         log(`room ${minted.room.id} (${minted.room.name}) approved by ${account.name}`);
+        pushRoster(account.id);
         json(res, 200, { roomId: minted.room.id, name: minted.room.name });
       });
     }
@@ -1406,6 +1431,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         if (!room) return json(res, 404, { error: "no such room" });
         if (!state.setRoomName(room.id, body?.name)) return json(res, 400, { error: "name must be 1-64 characters without control characters" });
         log(`room ${room.id} renamed to "${room.name}" by ${account.name}`);
+        pushRoster(account.id);
         return json(res, 200, { ok: true, name: room.name });
       });
     }
@@ -1429,6 +1455,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         }
         streams.delete(room.id);
         log(`room ${room.id} (${gone.room.name}) removed by ${account.name} with ${gone.devices.length} device(s)`);
+        pushRoster(account.id);
         return json(res, 200, { ok: true, devicesRemoved: gone.devices.length });
       });
     }

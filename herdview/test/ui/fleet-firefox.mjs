@@ -12,6 +12,8 @@
 //   (d) the Agents board is the fleet's — every host's agent rows on one board, each card naming
 //       its host — its host switch draws the picked host's panes, a switch is not a wave of "Pane
 //       ended" alerts, and a card of the fleet's board opens that host's own board on the card;
+//   (d2) Insights counts and lists every host's panes, a "needs you" line names its host, and its
+//       button opens the pane on that host;
 //   (e) the Machines view has one row per host — a paired host that is connected is not drawn again
 //       as a saved one — and one connection line per host;
 //   (f) on a phone the same fleet is reachable from the header's dot (pick a host, its tree opens)
@@ -260,6 +262,37 @@ try {
       assert.ok((await p.eval(() => document.querySelector('[data-testid="agents4-detail"]')?.innerText ?? "")).includes(theirs), "the detail is the card's");
       await p.screenshot();
 
+      // (d2) Insights is the fleet's: every host's panes counted, every host's "needs you" listed by
+      // its host, and a row opens its pane on that host.
+      await p.textClick("Insights", '[role="radio"]');
+      await p.until(() => document.body.innerText.includes("2 hosts"), "the heading counts the hosts", 15_000);
+      // The ticker keeps a digit strip for its roll; the value is the first word, the label the last.
+      const counters = await p.eval(() => [...document.querySelectorAll(".hv-ins-counter")].map((el) =>
+        `${el.querySelector(".hv-ins-counter__value")?.innerText.split(/\s+/)[0]} ${el.querySelector(".hv-ins-counter__label")?.textContent?.trim()}`));
+      assert.deepEqual(counters.slice(0, 4), ["5 Panes", "1 Working", "2 Need you", "0 Done"], `the counters count every host's panes: ${JSON.stringify(counters)}`);
+      const needs = await p.eval(() => document.querySelector('[aria-label="Decisions"]')?.innerText.replace(/\s+/g, " ") ?? "");
+      assert.match(needs, /pi-worker on Synthetic TUI needs you/, needs);
+      assert.match(needs, /server on Second TUI needs you/, needs);
+      const panes = await p.eval(() => document.querySelector('[aria-label="Every pane"]')?.innerText.replace(/\s+/g, " ") ?? "");
+      assert.match(panes, /Synthetic TUI/); assert.match(panes, /Second TUI/, "every pane's row names its host");
+      await p.screenshot();
+      // "server" is ROOM_B's pane: the Workbench must move to ROOM_B for it, whichever host was on screen.
+      // The vendor's card carries no id: the button is the one under the card whose title is this line.
+      const openedOn = await p.eval((title) => {
+        const line = [...document.querySelectorAll('[aria-label="Decisions"] p')].find((el) => el.textContent?.trim() === title);
+        let card = line;
+        while (card && card.querySelectorAll("button").length < 2) card = card.parentElement;
+        const button = card && [...card.querySelectorAll("button")].find((el) => el.innerText.trim() === "Open pane");
+        if (!button) return false;
+        button.click();
+        return true;
+      }, `server on ${ROOM_B} needs you`);
+      assert.equal(openedOn, true, `the decision of ${ROOM_B}'s pane has an Open pane`);
+      await p.until((host) => document.querySelector("header")?.innerText.includes(host), "the Workbench moved to the pane's host", 15_000, ROOM_B);
+      assert.equal(await headerHost(p), ROOM_B, "a row opens its pane where it lives");
+      await p.until(() => [...document.querySelectorAll(".hv-term-body")].some((el) => el.innerText.includes("server")), "the frame reads that pane", 15_000);
+      await p.screenshot();
+
       // (e) Machines: one row per host, one line per host.
       await p.textClick("Machines", '[role="radio"]');
       await p.until(() => document.querySelectorAll('[data-testid="s6-machine-row"]').length >= 3, "the three host rows", 8000);
@@ -268,7 +301,20 @@ try {
       assert.equal(rows.filter((text) => text.includes("Open Workbench")).length, 3, "one row per host in the fleet");
       assert.equal(await p.eval(() => document.querySelectorAll('[data-testid="s6-stat-connected"]').length), 1);
       assert.match(await p.eval(() => document.querySelector('[data-testid="s6-stat-connected"]')?.innerText ?? ""), /2/, "two hosts connected");
-      console.log(`Firefox ${browser.ver}: fleet desktop — three hosts at once, host card switch, two hosts side by side, the Agents fleet board and its host switch, Machines without duplicate rows`);
+
+      // (e2) presence without a reload: the Gate sends its roster again when a room of the account is
+      // created or comes online — on the socket the fleet already holds, never a second one.
+      const LATE = "Late host";
+      await cloud.addRoom(LATE);
+      await p.until((name) => [...document.querySelectorAll('[data-testid="s6-machine-row"]')].some((row) => row.innerText.includes(name)), `the new room is listed`, 8000, LATE);
+      const lateRow = () => p.eval((name) => [...document.querySelectorAll('[data-testid="s6-machine-row"]')].find((row) => row.innerText.includes(name))?.innerText.replace(/\s+/g, " ") ?? "", LATE);
+      assert.match(await lateRow(), /Offline/, "a room without a host reads offline");
+      await cloud.startHost(true, coreOf("late", "late-api", [{ pane_id: "worker", label: "worker", agent_status: "working" }]), LATE);
+      await cloud.startHost(true, coreOf("late", "late-api", [{ pane_id: "worker", label: "worker", agent_status: "working" }]), LATE);
+      await p.until((name) => /online/i.test([...document.querySelectorAll('[data-testid="s6-machine-row"]')].find((row) => row.innerText.includes(name))?.innerText ?? ""), `${LATE} comes online without a reload`, 8000, LATE);
+      assert.match(await lateRow(), /Online/, "its row reads online — on the socket the fleet already held");
+      assert.equal(await p.eval(() => [...document.querySelectorAll('[data-testid="s6-machine-row"]')].filter((row) => row.innerText.includes("Open Workbench")).length), 3, "the fleet's own three lines were not touched");
+      console.log(`Firefox ${browser.ver}: fleet desktop — three hosts at once, host card switch, two hosts side by side, the Agents fleet board and its host switch, Insights over the fleet, Machines without duplicate rows, a new room listed and online without a reload`);
     } else {
       // (f) the phone: the header's dot is the fleet's door (checked above: the card listed every
       // host and the pick moved the Workbench); the compact frame hides the host's name.

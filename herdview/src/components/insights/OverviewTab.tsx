@@ -29,7 +29,7 @@ function useMonitorTarget(data: InsightsData): string | null {
 }
 
 function MonitorSection({ data, actions }: { data: InsightsData; actions: InsightsActions }) {
-  const { state, clock } = data;
+  const { state, clock, where } = data;
   const target = useMonitorTarget(data);
   const terminal = state.terminals.find((item) => item.key === target);
   const steps = useMemo<MonitorStep[]>(() => {
@@ -44,9 +44,10 @@ function MonitorSection({ data, actions }: { data: InsightsData; actions: Insigh
   }, [terminal, state.events, clock]);
   if (!terminal) return null;
   const name = displayTitle(terminal, state.metaByKey[terminal.key]);
+  const host = where(terminal.key);
   return (
     <section className="hv-ins-section" aria-label="Pane monitor">
-      <SectionHeader as="h3" label={`Watching ${name}`} />
+      <SectionHeader as="h3" label={`Watching ${host === undefined ? name : `${name} on ${host}`}`} />
       <PaneMonitor
         key={terminal.key}
         name={name}
@@ -60,8 +61,8 @@ function MonitorSection({ data, actions }: { data: InsightsData; actions: Insigh
   );
 }
 
-export function OverviewTab({ data, actions, hostName }: { data: InsightsData; actions: InsightsActions; hostName?: string }) {
-  const { state, clock, now, openedAt, baseline, counts, fleet } = data;
+export function OverviewTab({ data, actions }: { data: InsightsData; actions: InsightsActions }) {
+  const { state, clock, now, openedAt, baseline, counts, fleet, sources, where } = data;
   const [tipsHidden, setTipsHidden] = usePrefState<boolean>("insights.tipsHidden", false);
   const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(new Set());
   const [allPanes, setAllPanes] = useState(false);
@@ -74,7 +75,7 @@ export function OverviewTab({ data, actions, hostName }: { data: InsightsData; a
     restoreErrors: Object.keys(state.restoreErrors).length,
     manifestErrors: state.agentManifests.rows.filter((row) => row.warning || row.remoteUpdateError).length + (state.agentManifests.error ? 1 : 0),
   });
-  const decisions = toDecisions(state.terminals, state.metaByKey).filter((row) => !snoozed.has(row.id));
+  const decisions = toDecisions(state.terminals, state.metaByKey, where).filter((row) => !snoozed.has(row.id));
   const tips: ShortcutTip[] = [
     { id: "palette", title: "Find any pane", description: "Ctrl+K opens the command palette from any view.", action: "Open Workbench", onAction: () => actions.switchView("workspaces") },
     { id: "agents", title: "Answer from one list", description: "Agents gathers every pane that needs you.", action: "Open Agents", onAction: () => actions.switchView("agents") },
@@ -88,8 +89,8 @@ export function OverviewTab({ data, actions, hostName }: { data: InsightsData; a
   return (
     <div className="hv-ins-grid">
       <header className="hv-ins-hero">
-        {/* Đợt 5: with several hosts connected the counts are this host's — the heading says whose. */}
-        <RevealHeading text={hostName ? `Your panes at a glance on ${hostName}` : "Your panes at a glance"} />
+        {/* Đợt 5: the rows are every connected host's — the heading says how many. */}
+        <RevealHeading text={sources.length > 1 ? `Your panes at a glance, ${sources.length} hosts` : "Your panes at a glance"} />
         <div className="hv-ins-counters" aria-label="Counts">
           <Counter value={counts.panes} label="Panes" />
           <Counter value={counts.working} label="Working" />
@@ -125,7 +126,7 @@ export function OverviewTab({ data, actions, hostName }: { data: InsightsData; a
         </section>
         <TimeSplitPanel slices={toTimeSlices(clock, now)} live={counts.working > 0} onOpen={() => actions.switchView("agents")} />
         <RecapPanel
-          events={toRecapEvents(state.terminals, state.metaByKey, state.events, openedAt, clock)}
+          events={toRecapEvents(state.terminals, state.metaByKey, state.events, openedAt, clock, where)}
           since={openedAt}
           until={now}
           onOpen={actions.openPane}

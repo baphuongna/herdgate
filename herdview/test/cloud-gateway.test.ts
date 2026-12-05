@@ -201,3 +201,67 @@ test("a maximum-size hc burst arrives intact across the real Gate and can reopen
   assert.equal(connections, 1);
   assert.equal(session.state.status, "online");
 });
+
+test("Đợt 5: a Gate with a live host sends its roster again when another room of the account comes or goes — the fleet reads it on the socket it already holds", { timeout: 20_000 }, async (t) => {
+  const f = await localCloud();
+  await f.addRoom("Other TUI");
+  const session = new Session();
+  const sockets: WS[] = [];
+  const flows: ReturnType<typeof createCloudPairing>[] = [];
+  /** One line per roster this page read, newest last: "Other TUI:off Synthetic TUI:off". */
+  const rosters: string[] = [];
+  const pushes: Record<string, unknown>[] = [];
+  t.after(async () => {
+    session.disconnect();
+    for (const flow of flows) flow.close();
+    for (const ws of sockets) ws.terminate();
+    await f.close();
+  });
+  const socket = (url: string) => {
+    assert.equal(url, f.endpoint);
+    const ws = new WS(url);
+    ws.on("error", () => {});
+    sockets.push(ws);
+    return ws as unknown as WebSocket;
+  };
+  let current: PairState | undefined;
+  const flow = createCloudPairing(f.endpoint, (state) => { current = state; }, { socket });
+  flows.push(flow);
+  f.loadOwner(flow);
+  await waitFor(() => current?.stage === "choose");
+  const listed = current?.stage === "choose" ? current.rooms : [];
+  assert.deepEqual(listed.map((room) => room.name).sort(), ["Other TUI", "Synthetic TUI"], "the pairing list names both rooms of the account");
+  flow.pair(f.roomId, "Browser fixture", "read");
+  await waitFor(() => current?.stage === "paired" || current?.stage === "error");
+  assert.equal(current?.stage, "paired");
+  const device = flow.takeDevice();
+  assert.ok(device);
+  /** The sockets the roster pushes arrived on: one, the fleet's own — nothing was opened to read them. */
+  const pushSockets = new Set<WS>();
+  const fleetSockets = new Set<WS>();
+  session.connect(f.endpoint, null, cloudOpener(device, {
+    socket: (url) => {
+      const ws = socket(url) as unknown as WS;
+      fleetSockets.add(ws);
+      ws.on("message", (data) => { const msg = decode(String(data)); if (msg?.t === "roster") { pushes.push(msg); pushSockets.add(ws); } });
+      return ws as unknown as WebSocket;
+    },
+    onRoster: (hosts) => rosters.push(hosts.map((host) => `${host.name}:${host.online ? "on" : "off"}`).sort().join(" ")),
+  }));
+  // Neither room has a host yet: the hello's roster says so, and the line waits for its own host.
+  await waitFor(() => rosters.length >= 1);
+  assert.equal(rosters[0], "Other TUI:off Synthetic TUI:off", "the hello's roster lists both rooms, neither online");
+  assert.equal(session.state.status, "reconnecting");
+  await f.startHost(true, undefined, "Other TUI");
+  await waitFor(() => rosters.includes("Other TUI:on Synthetic TUI:off"));
+  assert.equal(session.state.status, "reconnecting", "the other room's host is not this device's: its own line still waits");
+  await f.startHost(true, undefined, "Synthetic TUI");
+  await waitFor(() => rosters.includes("Other TUI:on Synthetic TUI:on"));
+  await waitFor(() => session.state.status === "online");
+  f.stopHost();
+  await waitFor(() => rosters.at(-1) === "Other TUI:off Synthetic TUI:off");
+  assert.ok(pushes.length >= 4, `each edge is one message on the socket this page already holds (${pushes.length})`);
+  assert.deepEqual(Object.keys(pushes[0]!).sort(), ["agents", "t", "v"], "a roster is a plain snapshot: no seq, nothing to resume");
+  assert.equal(pushSockets.size, 1, "every roster came on one socket — the fleet's own; nothing was opened to read it");
+  assert.equal(fleetSockets.has([...pushSockets][0]!), true, "the socket the pushes came on is the fleet's own");
+});
