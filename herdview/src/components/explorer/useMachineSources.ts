@@ -9,7 +9,8 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { hosts, useHosts, type HostSession } from "@/lib/client/hosts";
-import { browserCredentialStorage, type CloudDevice } from "@/lib/client/cloudCredentials";
+import { type CloudDevice } from "@/lib/client/cloudCredentials";
+import { credentialStorage } from "@/lib/client/credential-sync";
 import { savedDevice, savedHosts, type SavedHost } from "@/lib/client/cloudHosts";
 import { cloudOpener } from "@/lib/client/cloudTransport";
 import { forgetDevice } from "@/lib/client/fleet-boot";
@@ -100,7 +101,7 @@ export function useMachineSources(): MachineSources {
   const bumpVersion = fleet.active.state.status;
   const hostCount = fleet.hosts.length;
   // `state.status` cũng là phụ thuộc: một lần ghép đôi ghi credential mà không phát sự kiện nào.
-  const saved = useMemo(() => savedHosts(browserCredentialStorage()), [version, bumpVersion, hostCount]);
+  const saved = useMemo(() => savedHosts(credentialStorage()), [version, bumpVersion, hostCount]);
   const cached = useMemo(() => decodeCaches(getPref<string[]>(HOST_CACHE_KEY, [])), [version]);
   const live = useMemo<LiveSource[]>(() => hostList.map((host) => ({ host, state: host.state, active: hostActive(host) })), [hostList, statesVersion]);
   const active = live.find((item) => item.host === fleet.active) ?? live[0]!;
@@ -159,10 +160,10 @@ export type ConnectResult = "ok" | "gone";
  * đọc lúc bấm. Host vừa mở hiện lên Workbench.
  */
 export function connectSaved(host: Pick<SavedHost, "gate" | "deviceId">, options: { activate?: boolean } = {}): ConnectResult {
-  const device = savedDevice(host.gate, host.deviceId, browserCredentialStorage());
+  const device = savedDevice(host.gate, host.deviceId, credentialStorage());
   if (!device) return "gone";
   hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope }, {
-    opener: cloudOpener(device, { onInvalidated: () => forgetDevice(device, browserCredentialStorage()) }),
+    opener: cloudOpener(device, { onInvalidated: () => forgetDevice(device, credentialStorage()) }),
     fromSaved: true,
     ...(options.activate === false ? { activate: false } : {}),
   });
@@ -181,7 +182,7 @@ export function retryHost(host: HostSession): ConnectResult {
 
 /** Xoá host đã lưu khỏi trình duyệt này (credential + cache). Không đụng host từ xa. */
 export function forgetSaved(host: Pick<SavedHost, "gate" | "deviceId">, cacheKey: string): void {
-  const storage = browserCredentialStorage();
+  const storage = credentialStorage();
   const device = savedDevice(host.gate, host.deviceId, storage);
   if (device) forgetDevice(device, storage);
   const current = decodeCaches(getPref<string[]>(HOST_CACHE_KEY, []));
@@ -190,5 +191,5 @@ export function forgetSaved(host: Pick<SavedHost, "gate" | "deviceId">, cacheKey
 
 /** Cùng lối mở device với hộp thoại kết nối (để các nơi khác gọi nếu cần). */
 export function openerFor(device: CloudDevice) {
-  return cloudOpener(device, { onInvalidated: () => forgetDevice(device, browserCredentialStorage()) });
+  return cloudOpener(device, { onInvalidated: () => forgetDevice(device, credentialStorage()) });
 }

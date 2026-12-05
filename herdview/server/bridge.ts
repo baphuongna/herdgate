@@ -5,6 +5,7 @@ import type { HerdviewCore } from "../adapter/core.ts";
 import { Pacer } from "../adapter/pacer.ts";
 import { decode, encode, HELLO_TIMEOUT_MS, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S, type Scope } from "../src/lib/protocol/envelope.ts";
 import { staticFiles } from "./static.ts";
+import type { DeviceStore } from "./device-store.ts";
 
 interface BridgeAccess {
   http(req: IncomingMessage, res: ServerResponse, serve: (path: string) => void): void;
@@ -21,11 +22,17 @@ interface BridgeOptions {
   devOrigin?: string;
   helloTimeoutMs?: number;
   access?: BridgeAccess;
+  /** §14.O.3: the pairings this machine remembers; without one the page keeps them in its browser only. */
+  credentials?: DeviceStore;
   log?: (line: string) => void;
 }
 
 const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HTTP_ORIGIN = /^(https?):\/\/(\[[\da-f:]+\]|[a-z\d.-]+)(?::\d+)?$/i;
+/** §14.O.3: the pairings this machine remembers, read and changed by the pages this server serves. */
+export const CREDENTIALS_PATH = "/herdview/credentials";
+/** One entry is at most 4 KiB (device-store.ts); the JSON envelope around it stays well inside this. */
+const CREDENTIALS_BODY_MAX = 8192;
 /** Failed hellos one address may make in a window before its new sockets are refused. */
 const HELLO_FAILURE_LIMIT = 10;
 const HELLO_FAILURE_WINDOW_MS = 60_000;
@@ -84,7 +91,7 @@ function browserOriginAllowed(origin: string | undefined, host: string | undefin
   return target !== undefined && browser.origin === target.origin && (!loopback || LOCAL_NAMES.has(target.hostname));
 }
 
-export function createBridge({ core, dist, vendor, scope, token, loopback, devOrigin, helloTimeoutMs = HELLO_TIMEOUT_MS, access, log = () => {} }: BridgeOptions) {
+export function createBridge({ core, dist, vendor, scope, token, loopback, devOrigin, helloTimeoutMs = HELLO_TIMEOUT_MS, access, credentials, log = () => {} }: BridgeOptions) {
   const allowedDevOrigin = devOrigin === undefined ? undefined : httpOrigin(devOrigin)?.origin;
   if (devOrigin !== undefined && allowedDevOrigin === undefined) throw new Error("HERDVIEW_DEV_ORIGIN must be a single HTTP(S) origin without a path");
 
@@ -98,6 +105,57 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
   // of the protocol's deadline for the peer to send hello.
   let pendingStatus: ReturnType<HerdviewCore["hello"]> | undefined;
   const status = () => pendingStatus ??= core.hello(scope).finally(() => { pendingStatus = undefined; });
+  /** The Host names a loopback server answers to; a name that merely resolves here (rebinding) is not one. */
+  const loopbackHost = (host: string | undefined): boolean => {
+    try {
+      return LOCAL_NAMES.has(new URL(`http://${host}`).hostname);
+    } catch {
+      return false;
+    }
+  };
+  // §14.O.3. Reading is a GET like any file on this origin — and on a loopback server the Host must be a
+  // loopback name, so a page that rebound a name to this port cannot read the memory. A change (PUT,
+  // DELETE) also needs an `Origin` the upgrade path would accept: a browser always sends one with
+  // these methods. Behind an access layer (the operator) that layer has authenticated the call and
+  // checked the origin itself. Never cached: the answer is different for every machine and moment.
+  const credentialsCall = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const end = (status: number, body = "", headers: Record<string, string> = {}): void => {
+      if (!res.destroyed) res.writeHead(status, { "cache-control": "no-store", ...headers }).end(body);
+    };
+    if (!credentials) return end(404);
+    if (!access && loopback && !loopbackHost(req.headers.host)) return end(403);
+    if (!access && req.headers.origin !== undefined && !browserOriginAllowed(req.headers.origin, req.headers.host, loopback, allowedDevOrigin)) return end(403);
+    if (req.method === "GET" || req.method === "HEAD") {
+      const body = JSON.stringify({ entries: credentials.entries() });
+      return end(200, req.method === "HEAD" ? "" : body, { "content-type": "application/json; charset=utf-8", "content-length": String(Buffer.byteLength(body)) });
+    }
+    if (req.method !== "PUT" && req.method !== "DELETE") return end(405, "", { allow: "GET, HEAD, PUT, DELETE" });
+    if (!access && (req.headers.origin === undefined || !browserOriginAllowed(req.headers.origin, req.headers.host, loopback, allowedDevOrigin))) return end(403);
+    if (req.method === "DELETE") {
+      const key = new URL(req.url ?? "/", "http://x").searchParams.get("key");
+      return key ? end(credentials.remove(key) ? 204 : 500) : end(400);
+    }
+    const type = req.headers["content-type"]?.split(";", 1)[0];
+    if (type !== "application/json") return end(415);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    // Do not destroy the request before the 413 has gone out.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      size += chunk.length;
+      if (size > CREDENTIALS_BODY_MAX) return end(413);
+      chunks.push(chunk);
+    }
+    let body: unknown = null;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      return end(400);
+    }
+    const { key, value } = (body ?? {}) as { key?: unknown; value?: unknown };
+    if (typeof key !== "string" || typeof value !== "string") return end(400);
+    const result = credentials.put(key, value);
+    return end(result === "stored" ? 204 : result === "invalid" ? 400 : result === "full" ? 507 : 500);
+  };
   // After admission, both listeners serve the same app routes and files.
   const serve = (req: IncomingMessage, res: ServerResponse, pathname: string | undefined, cacheOverride?: string) => {
     // Origin-form HTTP targets only. Use the path without parsing a client-controlled authority.
@@ -109,6 +167,12 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       void status().then((hello) => {
         if (res.destroyed) return;
         res.writeHead(200, { "content-type": "application/json", "cache-control": cacheOverride ?? "no-store" }).end(JSON.stringify(healthOf(hello)));
+      });
+      return;
+    }
+    if (pathname === CREDENTIALS_PATH) {
+      void credentialsCall(req, res).catch(() => {
+        if (!res.destroyed) res.destroy();
       });
       return;
     }
@@ -129,7 +193,7 @@ export function createBridge({ core, dist, vendor, scope, token, loopback, devOr
       access.http(req, res, (pathname) => serve(req, res, pathname, "private, no-store"));
       return;
     }
-    if (req.method !== "GET" && req.method !== "HEAD") {
+    if (req.method !== "GET" && req.method !== "HEAD" && !(credentials && req.url?.split("?", 1)[0] === CREDENTIALS_PATH)) {
       res.writeHead(405, { allow: "GET, HEAD" }).end();
       return;
     }

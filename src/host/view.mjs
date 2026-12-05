@@ -106,7 +106,7 @@ async function localHost() {
   if (!useCompiled && !checkout) throw new Error(`missing compiled Herdview runtime; ${update}`);
   const runtime = useCompiled ? compiled : source;
   const ext = useCompiled ? "js" : "ts";
-  const [{ buildCore }, { createBridge }, { clientSocketPath, tuiSocketPath }] = await Promise.all(["adapter/index", "server/bridge", "adapter/discovery"].map((name) =>
+  const [{ buildCore }, { createBridge }, { clientSocketPath, tuiSocketPath }, { fileDeviceStore }] = await Promise.all(["adapter/index", "server/bridge", "adapter/discovery", "server/device-store"].map((name) =>
     import(pathToFileURL(join(runtime, `${name}.${ext}`)).href)));
   const backends = (process.env.HERDGATE_HERDVIEW_BACKENDS ?? process.env.HERDVIEW_BACKENDS ?? "hc,tui").split(",").filter(Boolean);
   if (backends.some((name) => name !== "hc" && name !== "tui")) throw new Error("HERDGATE_HERDVIEW_BACKENDS must be a comma list of hc,tui (or empty)");
@@ -114,13 +114,16 @@ async function localHost() {
   const tui = backends.includes("tui");
   const herdr = tui ? findHerdr() : null;
   const core = buildCore({ backends, tuiTerminalBin: herdr ?? undefined });
-  const bridge = await createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true });
+  // Pairings are remembered on this machine, in the view's own state directory (the operator window
+  // of the same machine uses the same file); HERDVIEW_DEVICE_STORE=0 leaves them in each browser.
+  const credentials = process.env.HERDVIEW_DEVICE_STORE === "0" ? null : fileDeviceStore(join(statePaths().dir, "devices.json"));
+  const bridge = await createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true, credentials: credentials ?? undefined });
   // The socket the live terminal also needs (Herdr's client socket beside the session's), for the line below.
   const session = tui ? tuiSocketPath() : null;
-  return { ...bridge, herdr: tui ? { path: herdr, wanted: wantedVariable(process.env), client: session ? clientSocketPath(session) : null } : null };
+  return { ...bridge, herdr: tui ? { path: herdr, wanted: wantedVariable(process.env), client: session ? clientSocketPath(session) : null } : null, devices: credentials?.file ?? null };
 }
 
-function statePaths() {
+export function statePaths() {
   const env = process.env;
   const base = process.platform === "win32" ? env.LOCALAPPDATA || join(homedir(), "AppData", "Local")
     : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
@@ -157,6 +160,8 @@ const herdrFacts = (info) => ({
   path: text(info.herdr?.path), wanted: text(info.herdr?.wanted), client: text(info.herdr?.client),
   native: info.native === true ? true : info.native === false ? false : null,
 });
+/** Where the pairings are remembered, or the one line saying each browser holds its own. */
+const devicesLine = (info) => text(info.devices) ? `Pairings remembered in ${info.devices}` : "Pairings stay in each browser (no device store)";
 /** The line, or nothing when there is no TUI backend to describe (or an older instance file kept no facts). */
 const herdrText = (info) => (info.herdr == null ? "" : herdrLine(herdrFacts(info)));
 /** How long the start waits for the first hello before printing the Herdr line without it. */
@@ -198,11 +203,12 @@ async function serve(options, ready) {
     // What the first hello offers decides the wording; a backend that is down must not hold the start.
     const hello = bridge.herdr === null ? null : await Promise.race([bridge.status().catch(() => null), delay(HERDR_PROBE_MS, undefined, { ref: false })]);
     const native = hello ? hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal) : null;
-    const info = { id, port: server.address().port, scope: "act", pid: process.pid, herdr: bridge.herdr, native }; // what `status` repeats later
+    const info = { id, port: server.address().port, scope: "act", pid: process.pid, herdr: bridge.herdr, native, devices: bridge.devices ?? null }; // what `status` repeats later
     const pending = join(paths.run, "starting.json");
     writeFileSync(pending, JSON.stringify(info), { mode: 0o600 });
     renameSync(pending, paths.info);
     log(`Herdview: ${summary(info)}`);
+    log(devicesLine(info));
     const herdrNote = herdrText(info);
     if (herdrNote) log(herdrNote);
     for (const signal of signals) process.once(signal, stop);
@@ -242,7 +248,7 @@ async function manage(command) {
     // Presence of the instance, not health of the app's static files (an update can move them).
     if (res.headers.get("x-herdgate-view-instance") !== info.id) throw stale(paths.run);
   } catch { throw stale(paths.run); }
-  if (command === "status") { console.log([`Herdview running: ${summary(info)}`, herdrText(info)].filter(Boolean).join("\n")); return; }
+  if (command === "status") { console.log([`Herdview running: ${summary(info)}`, herdrText(info), info.devices === undefined ? "" : devicesLine(info)].filter(Boolean).join("\n")); return; }
   writeFileSync(join(paths.run, `stop-${info.id}`), "", { mode: 0o600 });
   for (let i = 0; i < 50; i++) {
     let current;
@@ -286,6 +292,7 @@ export async function runView(args) {
   const options = parse(args);
   const announce = (info) => {
     console.log(`Herdview: ${summary(info)}`);
+    console.log(devicesLine(info));
     const herdrNote = herdrText(info);
     if (herdrNote) console.log(herdrNote);
     if (options.open) openBrowser(address(info));

@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { HerdviewCore } from "../adapter/core.ts";
 import { Pacer } from "../adapter/pacer.ts";
-import { createBridge } from "./bridge.ts";
+import { CREDENTIALS_PATH, createBridge } from "./bridge.ts";
+import type { DeviceStore } from "./device-store.ts";
 
 const COOKIE = "__Host-herdview_operator";
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
@@ -34,10 +35,12 @@ interface OperatorOptions {
   origin: string;
   password: string;
   expiresAt: number;
+  /** §14.O.3: the pairings this machine remembers for whoever signs in here. */
+  credentials?: DeviceStore;
 }
 
 /** The local app behind a short-lived login on a Cloudflare Tunnel origin. Bind only to loopback. */
-export function createOperator({ core, dist, vendor = join(dist, "vendor"), origin, password, expiresAt }: OperatorOptions) {
+export function createOperator({ core, dist, vendor = join(dist, "vendor"), origin, password, expiresAt, credentials }: OperatorOptions) {
   const url = new URL(origin);
   if (url.origin !== origin || url.protocol !== "https:") throw new Error("An exact HTTPS origin is required");
   if (!/^[\w-]{32,96}$/.test(password)) throw new Error("Use a random base64url operator password (at least 32 chars)");
@@ -126,8 +129,12 @@ export function createOperator({ core, dist, vendor = join(dist, "vendor"), orig
       res.setHeader("location", "/");
       return end(303);
     }
-    if (req.method !== "GET" && req.method !== "HEAD") return end(405);
     const pathname = path?.split("?", 1)[0];
+    // §14.O.3: the machine's remembered pairings change through PUT/DELETE on one path — behind the
+    // same lease as everything else below, and from this origin only (the bridge checks the entry).
+    const remembered = pathname === CREDENTIALS_PATH && (req.method === "PUT" || req.method === "DELETE");
+    if (req.method !== "GET" && req.method !== "HEAD" && !remembered) return end(405);
+    if (remembered && req.headers.origin !== origin) return end(403);
     if (!pathname?.startsWith("/") || pathname.startsWith("//")) return end(400);
     // S3c: the page cannot read its HttpOnly cookie, so the endpoint answers the one number the
     // session banner needs — when this lease ends. Same lease as the upgrade path; `no-store` is
@@ -151,7 +158,7 @@ export function createOperator({ core, dist, vendor = join(dist, "vendor"), orig
     }
     serve(pathname);
   };
-  const bridge = createBridge({ core, dist, vendor, scope: "act", token: null, loopback: true, access: {
+  const bridge = createBridge({ core, dist, vendor, scope: "act", token: null, loopback: true, credentials, access: {
     http: (req, res, serve) => { void handle(req, res, serve).catch(() => res.headersSent ? res.destroy() : res.writeHead(400).end()); },
     upgrade: (req) => {
       if (req.headers.host !== url.host || req.url !== "/ws" || req.headers.origin !== origin || !secure(req)) return null;

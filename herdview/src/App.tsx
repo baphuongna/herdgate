@@ -31,6 +31,7 @@ import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { HostProvider, hosts, useHost, useHosts, useHostState, useSession, type HostId, hostLabelOf } from "@/lib/client/hosts";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
+import { adoptMachineCredentials } from "@/lib/client/credential-sync";
 import { HostMenu, Notices, toast, Toaster, type HostMenuItem } from "@/components/kit";
 import { formatRoute, parseRoute, sameRoute } from "@/lib/client/route";
 import { AwaySummary } from "@/components/feedback/AwaySummary";
@@ -123,11 +124,15 @@ export function App() {
   useEffect(() => {
     // Đợt 5: the local bridge and every saved host, all connected at once; the saved list is kept in
     // step with this tab's writes and other tabs' storage events (a pairing, a Forget).
-    bootFleet({ offline: new URLSearchParams(location.search).has("offline") });
+    const offline = new URLSearchParams(location.search).has("offline");
+    bootFleet({ offline });
     const sync = (): void => syncFleet();
     const unsubscribe = subscribePrefs(sync);
     window.addEventListener("storage", sync);
     sync();
+    // §14.O.3: a page served with a device store takes over the machine's remembered pairings; the
+    // fleet then follows the saved list again (hosts.syncSaved adds what this browser did not have).
+    if (!offline) void adoptMachineCredentials().then((adopted) => { if (adopted) sync(); });
     return () => {
       unsubscribe();
       window.removeEventListener("storage", sync);

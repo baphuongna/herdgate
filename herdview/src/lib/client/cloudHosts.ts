@@ -8,7 +8,8 @@
  * reader of the secret, and pairing/credentials semantics are unchanged.
  */
 
-import { CloudDevice, browserCredentialStorage, type CredentialStorage } from "./cloudCredentials.ts";
+import { CloudDevice, type CredentialStorage } from "./cloudCredentials.ts";
+import { credentialStorage } from "./credential-sync.ts";
 import type { Scope } from "../protocol/envelope.ts";
 
 /** One saved device as the roster may show it: Gate, identity and the scope the Gate granted. */
@@ -39,7 +40,7 @@ export function gateHostOf(gate: string): string {
  * Every Gate this browser has a saved device for, in first-seen storage order, each with its saved
  * devices. A malformed or unreadable entry is skipped, never surfaced as a host.
  */
-export function savedGates(storage: CredentialStorage | null = browserCredentialStorage()): Array<{ gate: string; hosts: SavedHost[] }> {
+export function savedGates(storage: CredentialStorage | null = credentialStorage()): Array<{ gate: string; hosts: SavedHost[] }> {
   if (!storage) return [];
   // The device key starts with `herdview.cloud.device.v1:<encoded gate>:`, so the gates are the
   // distinct prefixes; `CloudDevice.saved` then parses each one's entries for us.
@@ -68,7 +69,7 @@ export function savedGates(storage: CredentialStorage | null = browserCredential
 }
 
 /** Every saved host across Gates, one row per device, in storage order. */
-export function savedHosts(storage: CredentialStorage | null = browserCredentialStorage()): SavedHost[] {
+export function savedHosts(storage: CredentialStorage | null = credentialStorage()): SavedHost[] {
   return savedGates(storage).flatMap((group) => group.hosts);
 }
 
@@ -76,7 +77,7 @@ export function savedHosts(storage: CredentialStorage | null = browserCredential
  * The saved device for an exact (Gate, device) pair, loaded on demand so a connection attempt is the
  * only thing that ever holds its secret. `null` when it was forgotten or the entry is malformed.
  */
-export function savedDevice(gate: string, deviceId: string, storage: CredentialStorage | null = browserCredentialStorage()): CloudDevice | null {
+export function savedDevice(gate: string, deviceId: string, storage: CredentialStorage | null = credentialStorage()): CloudDevice | null {
   const found = CloudDevice.saved(gate, storage).find((device) => device.id === deviceId);
   return found ?? null;
 }

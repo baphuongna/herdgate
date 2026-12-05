@@ -5,7 +5,8 @@
  * run the registry with fakes.
  */
 import { hosts, type HostSession } from "./hosts.ts";
-import { browserCredentialStorage, type CloudDevice } from "./cloudCredentials.ts";
+import { type CloudDevice } from "./cloudCredentials.ts";
+import { credentialStorage } from "./credential-sync.ts";
 import { savedDevice, savedHosts } from "./cloudHosts.ts";
 import { cloudOpener } from "./cloudTransport.ts";
 import type { CredentialStorage } from "./cloudCredentials.ts";
@@ -15,7 +16,7 @@ import { defaultUrl } from "./bridge-url.ts";
 export function openSavedHost(host: HostSession): boolean {
   const identity = host.identity;
   if (!identity) return false;
-  const store = browserCredentialStorage();
+  const store = credentialStorage();
   const device = savedDevice(identity.gate, identity.deviceId, store);
   if (!device) return false;
   // Opened by the fleet on its own (boot, a sync, a retry): a device the Gate definitively rejects
@@ -30,14 +31,14 @@ export function openSavedHost(host: HostSession): boolean {
  * Forget a device everywhere at once: its saved record, and its host in the fleet (this tab's, and
  * every other tab's through the storage event). Also what a revoked device's line does.
  */
-export function forgetDevice(device: CloudDevice, storage: CredentialStorage | null = browserCredentialStorage()): boolean {
+export function forgetDevice(device: CloudDevice, storage: CredentialStorage | null = credentialStorage()): boolean {
   const removed = device.forget(storage);
   syncFleet();
   return removed;
 }
 
 /** A device remembered while pairing joins the saved list the fleet is kept in step with. */
-export function rememberDevice(device: CloudDevice, storage: CredentialStorage | null = browserCredentialStorage()): boolean {
+export function rememberDevice(device: CloudDevice, storage: CredentialStorage | null = credentialStorage()): boolean {
   const kept = device.remember(storage);
   if (kept) syncFleet();
   return kept;
@@ -45,10 +46,10 @@ export function rememberDevice(device: CloudDevice, storage: CredentialStorage |
 
 /** Boot: the local bridge and every saved host, all connected at once (see `Hosts.start`). */
 export function bootFleet(options: { offline?: boolean } = {}): void {
-  hosts.start({ localUrl: defaultUrl(), saved: savedHosts(browserCredentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
+  hosts.start({ localUrl: defaultUrl(), saved: savedHosts(credentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
 }
 
 /** Keep the fleet in step with the saved devices (another tab, Forget, a new pairing). */
 export function syncFleet(): void {
-  hosts.syncSaved(savedHosts(browserCredentialStorage()));
+  hosts.syncSaved(savedHosts(credentialStorage()));
 }

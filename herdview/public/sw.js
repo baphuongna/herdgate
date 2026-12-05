@@ -36,7 +36,7 @@ const FALLBACK_VERSION = "unversioned";
 /** Requests the worker must never answer itself. */
 function isLive(url) {
   return url.pathname === "/ws" || url.pathname.startsWith("/v1/") || url.pathname.startsWith("/__operator") ||
-    url.pathname === "/herdview/health" || url.pathname.startsWith("/herdview/vendor/") ||
+    url.pathname === "/herdview/health" || url.pathname === "/herdview/credentials" || url.pathname.startsWith("/herdview/vendor/") ||
     url.pathname === "/sw.js" || url.pathname === SHELL_MANIFEST;
 }
 

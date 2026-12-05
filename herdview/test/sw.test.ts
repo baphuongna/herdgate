@@ -267,7 +267,7 @@ function createEnv(options: EnvOptions = {}) {
 
 test("live requests never reach respondWith, whatever their method or origin", async () => {
   const env = createEnv();
-  for (const pathname of ["/ws", "/v1/anything", "/__operator/login", "/herdview/health", "/herdview/vendor/a.js", "/sw.js", "/shell.json"]) {
+  for (const pathname of ["/ws", "/v1/anything", "/__operator/login", "/herdview/health", "/herdview/credentials", "/herdview/vendor/a.js", "/sw.js", "/shell.json"]) {
     assert.equal((await env.fireFetch(pathname)).handled, false, `${pathname} must not be intercepted`);
   }
   // D1 (04/12): the icons are precached but a favicon load must not be intercepted — the app swaps the

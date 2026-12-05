@@ -127,6 +127,8 @@ export default defineConfig({
       "/v1": { target: process.env["HERDGATE_GATE_URL"] ?? "http://localhost:8787", ws: true, changeOrigin: false },
       // the local bridge (node server/main.ts) runs the adapter core itself; HERDVIEW_URL=ws://host:port/ws points elsewhere.
       "/ws": { target: process.env["HERDVIEW_URL"] ?? "ws://127.0.0.1:7474", ws: true, changeOrigin: false },
+      // the pairings the bridge's machine remembers (§14.O.3): same bridge as /ws, over HTTP
+      "/herdview/credentials": { target: (process.env["HERDVIEW_URL"] ?? "ws://127.0.0.1:7474").replace(/^ws/, "http").replace(/\/ws$/, ""), changeOrigin: false },
     },
   },
   define: {

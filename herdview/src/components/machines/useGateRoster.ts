@@ -13,7 +13,7 @@
  * Secret chỉ nạp ngay lúc dò (`savedDevice`) rồi bỏ đi; hook chỉ giữ kết quả (tên host, online, thời điểm).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
+import { credentialStorage } from "@/lib/client/credential-sync";
 import { savedDevice, type SavedHost } from "@/lib/client/cloudHosts";
 import { probeGate, rosterStore, type GateProbe } from "@/lib/client/gateRoster";
 import { useHosts } from "@/lib/client/hosts";
@@ -74,7 +74,7 @@ export function useGateRoster(saved: readonly SavedHost[]): GateRosterState {
     setChecking(true);
     try {
       const results = await Promise.all(targets.map(async (host): Promise<GateProbe> => {
-        const device = savedDevice(host.gate, host.deviceId, browserCredentialStorage());
+        const device = savedDevice(host.gate, host.deviceId, credentialStorage());
         if (!device) return { gate: host.gate, ok: false, at: Date.now(), error: "This browser no longer has a device for this Gate." };
         try {
           return await probeGate(device);

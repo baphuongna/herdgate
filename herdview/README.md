@@ -185,6 +185,13 @@ key bar sits above the keyboard.
   `herdgate view`.
 - **Local `view`.** Loopback only, no token: any process of your user can open it. That is the design —
   it is the same trust as your shell — not an oversight.
+- **Remembered pairings (from 0.16.7).** A pairing is remembered on the machine that serves the page
+  (`herdgate view`, the operator window), not only in the browser that made it: `<state
+  dir>/devices.json`, mode `0600`, at most 64 devices, never logged; the browser keeps no copy. Every
+  page that machine serves boots those hosts and offers their Forget. On the HTTPS share that means
+  whoever signs in can use the remembered pairings — `act` on those rooms — without pairing: the same
+  trust as the share itself. `HERDVIEW_DEVICE_STORE=0` keeps pairings per browser instead (static
+  hosting always does).
 - **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `76878b70`; the 75 Free
   items are MIT (notice shipped with them); the other 193 — flagged `access: "pro"` in its manifest, though
   its site badges them "Free" — are TavrixUI's local demos and reconstructions with no licence stated — see `vendor/tavrix/UPSTREAM.md`.

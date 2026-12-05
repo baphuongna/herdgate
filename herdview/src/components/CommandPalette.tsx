@@ -8,7 +8,7 @@ import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
 import { hosts, useHost, useHosts, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
 import { forgetDevice } from "@/lib/client/fleet-boot";
-import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
+import { credentialStorage } from "@/lib/client/credential-sync";
 import { savedDevice, savedHosts } from "@/lib/client/cloudHosts";
 import {
   HOST_CACHE_KEY, RECENT_HOSTS_KEY, activeHostKey, cachedSource, decodeCaches, fleetRows, hostActive, recentHosts, rememberHost, rememberOpenedHost,
@@ -113,7 +113,7 @@ export function CommandPalette(props: Props) {
   const wantsHosts = !!needle && !prefix && !paneMode;
   const typed = query.trim() !== "";
   const showViews = wantsActions && typed;
-  const saved = useMemo(() => savedHosts(browserCredentialStorage()), [state, mode]);
+  const saved = useMemo(() => savedHosts(credentialStorage()), [state, mode]);
   // Đợt 4c: the connected host is named the way the Machines table names it — from the Gate roster the
   // Machines view / sidebar probe. The palette probes nothing itself: it reads the last results.
   const gateProbes = useSyncExternalStore(rosterStore.subscribe, rosterStore.get, rosterStore.get);
@@ -180,11 +180,11 @@ export function CommandPalette(props: Props) {
   // onto the screen — then shows the Machines view where its row is.
   const openHost = (gate: string, deviceId: string) => {
     if (onOpenHost) return onOpenHost(gate, deviceId);
-    const device = savedDevice(gate, deviceId, browserCredentialStorage());
+    const device = savedDevice(gate, deviceId, credentialStorage());
     if (!device) return;
     rememberOpenedHost({ gate: device.gate, deviceId: device.id, roomId: device.roomId, deviceName: device.name });
     hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope },
-      { opener: cloudOpener(device, { onInvalidated: () => forgetDevice(device, browserCredentialStorage()) }), fromSaved: true });
+      { opener: cloudOpener(device, { onInvalidated: () => forgetDevice(device, credentialStorage()) }), fromSaved: true });
     onSwitchView("machines");
   };
 

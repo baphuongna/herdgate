@@ -120,6 +120,18 @@ or a write RPC. To end the remote share early, run `systemctl --user stop
 herdview-operator.service`. Closing that listener does not stop a direct
 `herdgate view` on loopback.
 
+**Remembered pairings (from 0.16.7).** `herdgate view` and the operator window remember pairings
+on the machine, not only in the browser that made them: the file
+`<state dir>/devices.json` under the view's state directory (`~/.local/state/herdgate/view/` on
+Linux, `%LOCALAPPDATA%\herdgate\view\` on Windows; `HERDGATE_VIEW_STATE` moves the whole
+directory), mode `0600`, owner-only, at most 64 devices, never logged. A browser that ticks
+"Remember" hands its device to that file and keeps no copy; every page this machine serves boots
+those hosts and offers their Forget. Through the operator window that means **whoever signs in can
+use the remembered pairings — `act` on those rooms — without pairing**; the same password already
+gives `act` on this machine. `HERDVIEW_DEVICE_STORE=0` in the unit's (or shell's) environment turns
+it off: pages then keep pairings per browser, as before. `herdgate view status` prints where the
+file is.
+
 ## Source checkout behind cloudflared
 
 If you are developing or already run from the checkout, bind the cloud to

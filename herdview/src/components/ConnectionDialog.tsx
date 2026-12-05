@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Globe, Laptop, Plug, ShieldCheck, Unplug } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
@@ -13,7 +13,9 @@ import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
 import { forgetDevice, rememberDevice } from "@/lib/client/fleet-boot";
-import { CloudDevice, browserCredentialStorage } from "@/lib/client/cloudCredentials";
+import { CloudDevice } from "@/lib/client/cloudCredentials";
+import { credentialMode, credentialStorage, subscribeCredentials } from "@/lib/client/credential-sync";
+import { savedGates } from "@/lib/client/cloudHosts";
 import { createCloudPairing, type PairState } from "@/lib/client/cloudPairing";
 import { gateEndpoint } from "@/lib/client/cloudProtocol";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -28,6 +30,15 @@ type Preset = "bridge" | "gate";
 /** The tab the last connection was made from. The dialog is mounted per open (DialogHost), so this
  *  is where "Host connection…" learns to reopen on the tab of the live connection. */
 let lastPreset: Preset | null = null;
+/**
+ * The one Gate this page's memory holds saved devices for, or "" with none or several: a browser that
+ * never typed the Gate — the machine remembers the pairing, not the browser (§14.O.3) — still finds
+ * the saved devices and their Forget on the Gate tab, without typing it first.
+ */
+function theRememberedGate(): string {
+  const gates = savedGates(credentialStorage());
+  return gates.length === 1 ? gates[0]!.gate : "";
+}
 
 /** Every state of this dialog is a Sheet on a ≤ 560 px frame (blueprint §5.4, §7.3). */
 function useSheetFrame(): boolean {
@@ -56,8 +67,10 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const [preset, setPreset] = useState<Preset>("bridge");
   const [bridge, setBridge] = useState(() => activeUrl ?? defaultUrl());
   // Reopened on the Gate tab of a live cloud session, the field starts as that Gate, so the saved
-  // devices of the connection in use (and their Forget) are listed without typing it again.
-  const [gate, setGate] = useState(() => (lastPreset === "gate" && activeUrl) || "");
+  // devices of the connection in use (and their Forget) are listed without typing it again. With the
+  // fleet the live host may be the local bridge: its URL is not a Gate (it landed in the field once
+  // the Gate tab had been viewed — §14.O.3). Else the one Gate the memory holds saved devices for.
+  const [gate, setGate] = useState(() => (lastPreset === "gate" && hosts.active.kind === "cloud" ? activeUrl : null) || theRememberedGate());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pairState, setPairState] = useState<PairState | null>(null);
@@ -114,7 +127,9 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     }
   }, [status, activeUrl]);
 
-  const storage = browserCredentialStorage();
+  const storage = credentialStorage();
+  // §14.O.3: who remembers a ticked pairing — this browser, or the machine serving the page.
+  const memory = useSyncExternalStore(subscribeCredentials, credentialMode, credentialMode);
   const PRESET_OPTIONS: SegmentOption<Preset>[] = [
     { value: "bridge", label: t("machines.presetBridge"), icon: <Laptop className="size-3.5" aria-hidden="true" /> },
     { value: "gate", label: t("machines.presetGate"), icon: <Globe className="size-3.5" aria-hidden="true" /> },
@@ -180,7 +195,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     activeDevice.current = null;
   };
   const openDevice = (device: CloudDevice, fromSaved = false) => {
-    const store = browserCredentialStorage();
+    const store = credentialStorage();
     if (activeDevice.current !== device) activeDevice.current?.discard();
     activeDevice.current = device;
     lastPreset = "gate";
@@ -223,7 +238,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
           setPairedName(device.name);
           notifyOk(t("notify.paired", { device: device.name })); // S3c: the one success worth a 3 s toast.
           if (persistGrant.current) {
-            if (rememberDevice(device, browserCredentialStorage())) setSavedId(device.id);
+            if (rememberDevice(device, credentialStorage())) setSavedId(device.id);
             else setNotice("Storage is unavailable. This device will be temporary.");
           }
           persistGrant.current = false;
@@ -268,7 +283,9 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     if (activeDevice.current?.gate === device.gate && activeDevice.current.id === device.id) disconnect();
     const removed = forgetDevice(device, storage);
     device.discard();
-    if (removed) setNotice("Device forgotten on this browser. To revoke it on the Gate, use Gate administration.");
+    if (removed) setNotice(memory === "browser"
+      ? "Device forgotten on this browser. To revoke it on the Gate, use Gate administration."
+      : "Device forgotten on this machine — for every browser that opens this page. To revoke it on the Gate, use Gate administration.");
     else setError("Could not remove the saved credential from this browser.");
     setSavedId("");
   };
@@ -389,8 +406,8 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
             </label>
             {!room?.online && <p className="m-0 text-xs text-(--aui-muted)">You can pair for read now. Herdview will wait for the host to come online.</p>}
             <label className="flex items-start gap-2 text-xs">
-              <input type="checkbox" checked={remember} disabled={waiting || !storage} onChange={(e) => setRemember(e.target.checked)} />
-              Remember device on this browser. Its secret will persist in this site’s storage and is accessible to scripts on this site. Avoid on shared browsers.
+              <input type="checkbox" checked={memory === "readonly" ? false : remember} disabled={waiting || !storage || memory === "readonly"} onChange={(e) => setRemember(e.target.checked)} />
+              {t(memory === "machine" ? "machines.remember.machine" : memory === "readonly" ? "machines.remember.readonly" : "machines.remember.browser")}
             </label>
             <p className="m-0 text-xs text-(--aui-muted)">Temporary by default: the credential is lost on disconnect or reload. Forgetting locally does not revoke the Gate’s device.</p>
             <p className="m-0 text-xs text-(--aui-muted)">Host status was checked when you loaded the list. Cancel and load again to update it.</p>

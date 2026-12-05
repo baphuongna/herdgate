@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog, Empty, Row, RowAction, Select, SettingRow, SettingsSection, Switch, toast, type RowState } from "@/components/kit";
-import { browserCredentialStorage } from "@/lib/client/cloudCredentials";
+import { credentialStorage } from "@/lib/client/credential-sync";
 import { savedDevice } from "@/lib/client/cloudHosts";
 import { HOST_CACHE_KEY, type HostHealth, type HostRow } from "@/lib/client/machines";
 import { clearPref, getPref } from "@/lib/client/prefs";
@@ -48,7 +48,7 @@ export function MachinesSection() {
   const forget = (device: Forgettable) => {
     try {
       const saved = savedDevice(device.gate, device.deviceId);
-      const ok = saved ? forgetDevice(saved, browserCredentialStorage()) : false;
+      const ok = saved ? forgetDevice(saved, credentialStorage()) : false;
       saved?.discard();
       if (defaultMachine === device.key) setDefaultMachine("");
       toast(ok ? { tone: "ok", message: t("devices.forgotten") } : { tone: "danger", message: t("set4.machines.forgetFailed", { name: device.label }) });

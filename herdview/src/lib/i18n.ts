@@ -1440,6 +1440,11 @@ const EN = {
   "error.timeout": "That took too long",
   "error.act": "This view is read-only. Reconnect with control to run that.",
   "error.denied": "This endpoint does not allow that action.",
+  // §14.O.3 — the pairings a machine remembers (credential-sync.ts); the checkbox names who holds the secret.
+  "error.deviceStore": "This machine could not remember the pairing; the device lasts for this page only.",
+  "machines.remember.browser": "Remember device on this browser. Its secret will persist in this site’s storage and is accessible to scripts on this site. Avoid on shared browsers.",
+  "machines.remember.machine": "Remember on this machine. The Herdview server on this machine keeps the secret, so every browser that opens this page can use it. Do not pair for act on a machine others can sign in to.",
+  "machines.remember.readonly": "This machine cannot remember pairings right now; the device lasts for this page only.",
   "notify.copied": "Copied",
   "notify.refreshed": "Refreshed",
   "notify.paired": "Paired {device}",
@@ -2901,6 +2906,11 @@ const VI: Messages = {
   "error.timeout": "Hành động quá lâu",
   "error.act": "Khung nhìn này chỉ đọc. Kết nối lại với quyền điều khiển để thực hiện.",
   "error.denied": "Điểm cuối này không cho phép hành động đó.",
+  // §14.O.3 — pair mà máy này ghi nhớ (credential-sync.ts); ô tick nói rõ ai giữ khóa.
+  "error.deviceStore": "Máy này không ghi nhớ được pair; thiết bị chỉ còn hiệu lực trong trang này.",
+  "machines.remember.browser": "Ghi nhớ thiết bị trên trình duyệt này. Khóa được lưu trong bộ nhớ của trang này và các script trên trang đọc được. Tránh dùng trên trình duyệt dùng chung.",
+  "machines.remember.machine": "Ghi nhớ trên máy này. Máy phục vụ Herdview trên máy này giữ khóa, nên mọi trình duyệt mở trang này đều dùng được. Đừng pair act trên máy mà người khác cũng đăng nhập được.",
+  "machines.remember.readonly": "Máy này hiện không ghi nhớ được pair; thiết bị chỉ còn hiệu lực trong trang này.",
   "notify.copied": "Đã sao chép",
   "notify.refreshed": "Đã làm mới",
   "notify.paired": "Đã ghép {device}",
