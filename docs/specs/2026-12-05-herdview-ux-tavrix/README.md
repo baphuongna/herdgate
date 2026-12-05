@@ -24,3 +24,20 @@ code. Tính năng đích nằm ở spec trên (§2), quy tắc component ở §3
   — dùng trong repo là quyết định của chủ repo; trước khi công khai phải rà (blueprint §12.1).
 - Thư viện ngoài: Herdview không có `motion`/`framer-motion`/`radix-ui`; component nào cần thì thiết kế
   phải nêu dependency và chi phí thêm.
+
+## Trạng thái
+
+- **A — xong, Cha nghiệm thu 16:05.** Worker `f59aba50` (`openai-codex/gpt-6.2-astra`, `max`) ghi xong ba
+  file lúc 15:49–15:53 rồi dừng vì `usage_limit` của provider lúc 15:55, không kịp gửi tin `FINDINGS` cuối.
+  Phương pháp của nó: duyệt cú pháp toàn bộ nguồn bằng TypeScript API (export, props, import, thuộc tính
+  a11y, motion, CSS) rồi tự đọc và ghi nhận xét từng mục — không suy từ `description`.
+  - Cổng của worker: `node docs/specs/2026-12-05-herdview-ux-tavrix/01-check.mjs` → `PASS 268/268 id;
+    748 file; 49 mục 0 byte`; dùng 44 / có thể 116 / không 108; cờ: chỉ demo 39, gãy 3, gãy inspector 2.
+  - Cổng riêng của Cha (script ngoài repo): 773 tên export trích dẫn kèm dòng đều có mặt ở đúng dòng đó
+    (0 lệch); 219 mục có nguồn đều trỏ `file:dòng` trong giới hạn; 13 mục đọc và đối chiếu code — 13 đúng.
+  - Toàn bộ catalog **không import package ngoài React** (các chuỗi `@hugeicons/core-free-icons` chỉ nằm
+    trong chú thích; icon được vẽ inline).
+  - File tạm của worker (`.rows-*`, `.audit-*.cjs`, `.audit-*.json`) đã dời ra khỏi repo; bản render lại
+    bằng chúng khác văn bản với ba file đã nhận (script là bản dở sau đó), nên không giữ làm provenance.
+- **B — chưa giao**, chờ chủ repo quyết lúc thử lại (provider của `gpt-6.2-astra` đang chạm hạn mức);
+    brief đã soạn: `briefs/B-design.md`.
