@@ -153,3 +153,7 @@ Chọn (a); làm trace (i)+(ii) ngay trong O.5 cùng D01, vì nếu mất ở br
 2. Biên nhận 4 trạng thái ngoài frame; không thêm ACK giả.
 3. Làm trace tầng cục bộ + Gate giả ngay, không đụng hạ tầng thật.
 4. Tầng thật (đếm ở publisher laptop): duyệt hay để sau.
+
+**Câu hỏi của chủ repo (19:10):** sao cần trace 600 ký tự khi terminal đã cuộn xem được lịch sử như terminal thật?
+**Trả lời của Cha [Đ]:** màn hình mirror là của PTY nên *có mất hay không* thì nhìn là biết (khi chương trình có echo); trace chỉ trả lời *mất ở đâu*, chỉ cần khi định sửa. Số đo 95/600 là ở tốc độ tự động hoá — mỗi phím một khung `attach.input`, ước 30–60 phím/giây; gom ~18 phím/giây thì đủ. Paste là **một** sự kiện (`attach.ts:233` → `onPaste`, Herdr đóng khung) → một khung; "Gửi kèm Enter" cũng một khung qua hàng đợi; gõ tay ≤ ~12 phím/giây. Vậy chưa có bằng chứng mất chữ ở tốc độ người.
+**[T] Thu hẹp D03:** bỏ trace ba tầng, bỏ InputReceipt 4 trạng thái, bỏ ngân sách byte (chưa có số). Giữ: không gửi lại; nhãn trung thực "Đã gửi tới host · chưa xác nhận tại pane" + "Xem pane"; lỗi khi `input()` trả `false` (đã có). Làm một phép đo 15 phút ở tốc độ người (10 và 20 phím/giây × 600) qua bridge local; mất 0 thì đóng D03, chỉ mở lại khi có báo cáo mất chữ thật.
