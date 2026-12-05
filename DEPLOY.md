@@ -345,6 +345,21 @@ npx --yes @bom0792/herdgate@latest migrate
 npx --yes @bom0792/herdgate@latest status
 ```
 
+**A restart ends everything in the unit's cgroup — list it first.** systemd stops a unit by
+signalling every process in its cgroup, children of children included. Herdr's remote client
+starts `herdr server` itself when none is running, from a bridge that is the publisher's child:
+on such a machine the Herdr server and every pane's program live in the publisher's cgroup and
+die with it (measured 05/12: a publisher restart took a 9-pane Herdr TUI down; the phone's
+reconnect started a new server 23 s later — the layout came back, the running programs did not).
+Before any restart or `update`, read the whole cgroup, not only what a name pattern finds:
+
+```sh
+cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user-$(id -u).service/app.slice/herdgate-home-tui.service/cgroup.procs
+```
+
+Either run the Herdr server under its own unit, or set `KillMode=process` on the publisher unit
+so a publisher restart leaves the Herdr server alone.
+
 For a new host with no previous publisher unit, use `herdgate setup` after
 pairing instead. Migration only adopts the known legacy Herdgate home unit.
 It stages the publisher under `${XDG_DATA_HOME:-$HOME/.local/share}/herdgate/home-tui/releases`,
