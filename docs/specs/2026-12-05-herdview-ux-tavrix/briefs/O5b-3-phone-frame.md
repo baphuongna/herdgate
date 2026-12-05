@@ -21,6 +21,12 @@ e. Mọi control ngoài frame ≥ 44×44, không hover-only, không gesture riê
    không lấy thêm hàng của terminal.
 Đo và báo: bounding box từng nút header sau sửa; chiều cao thân pane trước/sau ở 390×844; số chạm để vào Subagents.
 
+## 1b. Việc chuyển từ O5b-1: chip trả lời nhanh mở luôn màn trả lời
+[Đ] Sau O5b-1 (`1e419e0b`), chip ở Agents chèn text vào nháp của pane rồi đưa người dùng về pane (`AgentsView.tsx` ~`:354`,
+`retry(...)`), nhưng người dùng còn phải bấm **Reply…** để mở composer rồi mới bấm Gửi (suite `s4-agents` còn bước `textClick('Reply…')`).
+Làm: sau khi chèn, mở luôn composer của pane đó (màn trả lời) để chỉ còn bấm Gửi; giữ đúng pane, đúng host;
+không gửi thay. Sửa suite `s4-agents` cho khớp.
+
 ## 2. Dịch nhãn frame (D02 E1)
 [Đ] `src/components/terminal/PaneToolbar.tsx` 0 lời `t()`, nhãn cứng: `:168` "Pane view", `:184, 346` "Find in pane",
 `:196` "Re-read pane", `:198` "Keyboard", `:248, 251, 358, 362` "Pane tools", `:331` title "Back to the live viewport".

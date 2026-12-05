@@ -679,3 +679,10 @@ Thứ tự giao, tuần tự trong checkout hiện tại (mỗi worker một lư
 3. `briefs/O5b-3-phone-frame.md` → `zai/glm-5.4` max — phone: Subagents entry, Explorer sheet, New… sheet, Đích vào chip header (ii), nút header ≥ 44×44 (D04); dịch 14 nhãn frame + phím 44×44, một baseline, ghi ngoại lệ vào AGENTS.md (D02 E1/E3).
 
 Luật trong mọi brief: lệnh bash phải có `timeout`; không heredoc dài. Sau O.5b: bump 0.16.10 (gộp O.5a + O.5b), baseline frame-diff mới lấy từ dist gói 0.16.10.
+
+### O5b-1 nghiệm thu (06/12 00:05, commit `1e419e0b`)
+
+- Worker `6989df84` (terra high) hai lượt: lượt 1 tự dừng sau 3 phút với 2/7 mục (hoãn); lượt 2 làm nốt. Một chỗ Cha bắt sửa: `paneToolItems` gọi hook `useHost()` trong hàm thường — đổi thành tham số, `TerminalPane.tsx:254` đổi đúng một dòng, frame-diff vẫn identical.
+- Đã có: tab Git/Files và nháp Files theo host; New… ghi host lúc mở, kiểm host/online/act ngay trước khi gửi, đổi đích thì bỏ form (`create.targetChanged`), lỗi tạo thì mở Explorer của host đó, không Thử lại; nhớ pairing trên máy phục vụ có cảnh báo + ConfirmDialog riêng; Quên có xác nhận nêu không thu hồi tại Gate; chip Agents chèn nháp (kể cả `read`), bỏ đường gửi thẳng; thẻ thông báo dùng vân tay; dev server trả HTML coi là không có hạn.
+- Cha kiểm: `tsc` sạch; herdview 830 / 827 pass / 2 fail có sẵn / 1 skipped; 9 suite Firefox trên build Cha tự dựng pass (`cloud` đỏ vì bước Forget chưa có xác nhận — Cha sửa); frame-diff identical 8 cỡ.
+- **Lệch brief, chuyển sang O5b-3:** chip chèn nháp nhưng chưa mở composer; người dùng còn bấm Reply… rồi Gửi.
