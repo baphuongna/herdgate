@@ -114,6 +114,8 @@ Cần chủ repo nói có/không với 4 điều:
 
 **Chủ repo chọn (a) — 05/12 19:03 ("a").** Còn chờ xác nhận: E1 ngay (điều 3), E2/E3 sau O.5 (điều 4).
 
+**Chủ repo chốt 05/12 20:58 — (c).** E1 (dịch 14 nhãn cứng ở toolbar/keybar + baseline frame-diff mới) và E3 (ô phím phone 44×44 trong frame) làm **cùng lúc trong O.5b**, một lần chạm frame, một baseline. E2 bỏ vì D03 đã bỏ. Cha lưu ý: hai thay đổi frame gộp một lát → nếu frame-diff lệch, tách commit để xác định nguyên nhân.
+
 ## D03 — "Đã gửi" nghĩa là gì; có sửa đường input không
 
 **Một câu:** hôm nay "đã gửi" chỉ nghĩa là trình duyệt đã đẩy khung ra; không ai biết chữ đã tới pane chưa; D03 giữ nguyên cách gửi (không tự gửi lại), nói rõ 4 trạng thái cho người dùng, đặt ngân sách theo byte, và chỉ sửa đường gửi khi có trace tái lập được lỗi mất chữ.
@@ -612,7 +614,7 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 | Quyết | Anh chọn | Việc sẽ làm | Công [T] |
 |---|---|---|---|
 | D01 | (a) | link `#host=<vân tay>&pane=`, resolver, Back/thông báo mang host; khoá tool/nháp/pin/New… theo host | 2–3 ngày |
-| D02 | (a) | frame giữ; E1 dịch nhãn toolbar/keybar + baseline mới; E3 44×44 hàng phím phone (sau O.5); **E2 bỏ** (D03 đã bỏ) | E1 0,5 ngày; E3 0,5–1 ngày |
+| D02 | (a) + (c) | frame giữ; E1 dịch nhãn toolbar/keybar và E3 ô phím 44×44 hàng phím phone **cùng làm trong O.5b**, một baseline; **E2 bỏ** (D03 đã bỏ) | E1 0,5 ngày; E3 0,5–1 ngày |
 | D03 | bỏ | không làm | 0 |
 | D04 | (a) | Subagents entry, Explorer sheet, Cần bạn trước, New… sheet, 44×44 ngoài frame | 2–3 ngày |
 | D05 | (a) | từ vựng 5 trạng thái pane / kết quả request / số có mẫu số; HealthSample (core) | 1 ngày + 2–3 ngày |
@@ -629,12 +631,11 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 
 **Thứ tự đề xuất [T] (đổi so với roadmap cũ ở chỗ kéo guard gộp lên sớm vì là rủi ro hiện hữu):**
 1. **O.5a — đúng đích (3–4 ngày):** D01 link/resolver/Back/thông báo; D06; D11 guard gộp + xác nhận nút Merge; sửa Enter-IME ở New…; fixture hai host trùng key.
-2. **O.5b — đúng chữ/đủ đích (5–7 ngày):** D01 khoá tool/nháp/pin/New…; D02 E1; D05 từ vựng; D04 phone; D08; D09 chip; D13 LoopSnapshot + ghi chú.
+2. **O.5b — đúng chữ/đủ đích (5–7 ngày):** D01 khoá tool/nháp/pin/New…; D02 E1 + E3 (một baseline); D05 từ vựng; D04 phone (Đích vào chip header); D08; D09 chip; D13 LoopSnapshot + ghi chú.
 3. **O.7 — bằng chứng (10–12 ngày, core):** D10 VerifyProof → RunUsage → RunEvent; D09 HandoffEvent.
 4. **O.8 — đo và tối ưu (3 ngày):** D05 HealthSample; ngân sách §4.
-5. **O.9 — duyệt, phát hành, học (12–15 ngày, core):** D11 DiffProof + ReviewSummary; D12; D13 chỉ mục + MetricSeries; D09 DecisionRecord; D02 E3.
+5. **O.9 — duyệt, phát hành, học (12–15 ngày, core):** D11 DiffProof + ReviewSummary; D12; D13 chỉ mục + MetricSeries; D09 DecisionRecord.
 
 **Đã chốt thêm (05/12 20:52):** D01 link dùng vân tay 12 hex; D04 Đích trên phone theo (ii) chip header thành pill.
 
-**Còn chờ anh nói rõ (Cha không tự giả định):**
-- D02: E1 (dịch nhãn toolbar/keybar + baseline frame-diff mới) làm ngay trong O.5b, E3 (ô phím 44×44 trong frame) sau O.5?
+**Chốt nốt 05/12 20:58:** D02 E1 + E3 cùng làm trong O.5b (một baseline). **D01–D13 chốt sạch; không còn điểm chờ.**
