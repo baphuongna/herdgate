@@ -337,3 +337,44 @@ Chọn (a). Cần chủ repo nói có/không với 4 điều:
 3. Thay 5 chỗ dùng trong sản phẩm bằng bản độc lập (Subagents tree + 4 panel Insights).
 4. Gửi câu hỏi lên TavrixUI/Affect UI về giấy phép nhóm "reconstructed".
 5. Trong thiết kế: giữ nguyên "mục pro chỉ là căn cứ"; 13 component mới viết độc lập.
+
+**Chủ repo chọn (c) — 05/12 19:40 ("c"): giữ nguyên, chấp nhận rủi ro.** Ghi nhận để sử dụng sau: 74 mục không giấy phép và thiếu notice MIT vẫn tiếp tục trong dist và gói npm public; việc rẻ nhất nếu đổi ý là thêm notice (nửa ngày), không phụ thuộc việc nào khác.
+
+## D08 — Nhớ pairing ở đâu: trình duyệt hay máy phục vụ
+
+**Một câu:** mặc định không nhớ (như hiện nay); khi tích "nhớ trên máy phục vụ" thì cảnh báo và xác nhận riêng, vì mọi trình duyệt mở trang đó — kể cả cửa sổ công khai — dùng được pairing, với cả quyền act; Quên có xác nhận và không thu hồi ở Gate.
+
+### 1. Hôm nay [Đ]
+
+- `remember` mặc định `false` (`components/ConnectionDialog.tsx:86`); nơi nhớ khi tích là "trình duyệt" hoặc "máy phục vụ" theo chế độ hiện có (`:132`), hoặc "không nhớ được" (`machines.remember.readonly`).
+- "Máy phục vụ" = file riêng 0600 do tiến trình phục vụ trang giữ (`server/device-store.ts:1–15`): "**hai server dùng chung một file** (herdgate view local và cửa sổ công khai của cùng máy)"; mọi trang nó phục vụ đọc từ đó. Đã đo trong phiên: Cha dùng laptop qua Gate từ cửa sổ công khai mà không phải pair.
+- Chữ cảnh báo hiện có: browser — "…accessible to scripts on this site. Avoid on shared browsers."; machine — "…every browser that opens this page can use it. Do not pair for act on a machine others can sign in to." (`lib/i18n.ts:1445–1446`).
+- Quên: "Device forgotten on this browser / on this machine — for every browser… To revoke it on the Gate, use Gate administration." (`ConnectionDialog.tsx:286–288`).
+
+### 2. D08 đề nghị [T]
+
+1. Giữ mặc định không nhớ.
+2. Tích "nhớ trên máy phục vụ": hiện cảnh báo đủ nghĩa + `ConfirmDialog` riêng (nêu: mọi trình duyệt mở trang này, kể cả cửa sổ công khai, đều dùng được, kể cả act).
+3. Quên: xác nhận, nêu rõ không thu hồi tại Gate; quên trên máy ảnh hưởng mọi trình duyệt mở trang.
+4. Không đổi quy tắc cấp quyền của Gate.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Như thiết kế: cảnh báo + xác nhận riêng, quên có xác nhận | ~2–3 giờ, dùng `ConfirmDialog` sẵn có | người có mật khẩu cửa sổ công khai vẫn dùng được pairing act nhớ trên máy |
+| (b) | (a) + cửa sổ công khai chỉ dùng pairing nhớ trên máy ở `read`, muốn `act` phải pair riêng trong trình duyệt đó | tách bạch ai được act | mất cách dùng hiện nay (anh dùng laptop qua cửa sổ công khai không cần pair); + nửa ngày (`server/operator.ts`, `device-store`, test `operator-credentials`) |
+| (c) | Giữ nguyên | 0 công | chỉ dựa vào một dòng chữ nhỏ |
+
+### 4. Chi phí, rủi ro
+
+- **[T] (a) ≈ 2–3 giờ:** copy, `ConfirmDialog`, test `credentials-firefox`, `herdr-machines-firefox`, đơn vị `operator-credentials`. Không đụng frame.
+- **[T] (b) + nửa ngày.**
+- Rủi ro của (a): nếu mật khẩu cửa sổ công khai lộ, kẻ đó có quyền act trên mọi host nhớ trên máy. Anh từng báo lộ token trong ảnh chụp (tuỳ anh xoay); đây là lớp thứ hai cần ý thức.
+
+### 5. Khuyến nghị [T]
+
+(a) bây giờ; cân nhắc (b) nếu cửa sổ công khai sẽ cho người khác dùng. Cần chủ repo nói có/không với 3 điều:
+1. Mặc định không nhớ (giữ).
+2. Cảnh báo + xác nhận riêng khi nhớ trên máy phục vụ; xác nhận khi Quên; nêu rõ không thu hồi Gate.
+3. Cửa sổ công khai có tiếp tục dùng pairing nhớ trên máy với quyền act (như hiện nay) không — hay chỉ read / pair riêng ((b))?
