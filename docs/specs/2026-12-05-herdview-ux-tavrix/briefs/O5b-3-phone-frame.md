@@ -3,6 +3,9 @@
 Chủ repo (05/12 22:58): "viết brief O.5b rồi giao tiếp ngay; xong O.5b rồi mới bump." D04 = (a) + **(ii)** (Đích vào chip
 header); D02 = E1 + E3 **cùng làm, một baseline**. Số đo: `docs/specs/2026-12-05-herdview-ux-tavrix/04-decisions.md` §D04
 (bổ sung đo 20:30), §D02; thiết kế: `02-design-shell.md`, `02-design-act.md`. **Đọc `herdview/AGENTS.md` trước.**
+Trạng thái khi giao (06/12 01:45): HEAD `5a18df30`; O5b-1 (`1e419e0b`), O5b-2 (`070e78c8`), O5b-2b (`27c29094`) đã nằm trong cây;
+cây sạch trừ `docs/research/2026-12-05-crossdesk/` (không phải của em). Từ vựng trạng thái giờ ở
+`src/lib/client/pane-lane.ts` — chữ trạng thái em dùng phải lấy từ đó qua `t()`, không tự viết chữ mới.
 Việc nặng về thiết kế: em quyết chi tiết trong phạm vi dưới, mỗi lựa chọn nêu lý do + số đo.
 
 ## 1. Phone (D04) — không đổi bố cục frame
@@ -48,7 +51,8 @@ identical). Thêm vào `herdview/AGENTS.md` một đoạn "Exception (05/12/2026
 kỳ vọng; baseline mới sẽ là dist gói 0.16.10 (Cha chụp khi bump) — ghi vậy.
 
 ## Test
-- `npm run typecheck`, `npm test` sạch (2 fail có sẵn: `hc-backend-robust`, `s6-rpc-count`).
+- `npm run typecheck` sạch; `node --test "test/*.test.ts"` chỉ 2 fail có sẵn ở HEAD (`hc-backend-robust` "a failed reopen…",
+  `s6-rpc-count` "a real backend counts…"). Chạy từng suite Firefox một, không song song (`s6c-machines` đã flake dưới tải).
 - Suite Firefox: cập nhật selector theo nhãn; suite phone (fit/s8-shell/workbench) đo 44×44 cho nút header và phím; thêm
   bước vào Subagents trên phone; New… trong sheet.
 - Ảnh chụp sau sửa ở 390×844 và 1440×900 (lưu `/tmp/hv-o5b3/shots/`), liệt kê trong trả lời.
