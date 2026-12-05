@@ -424,3 +424,48 @@ Chọn (a). Cần chủ repo nói có/không với 4 điều:
 2. Chip Agents đổi sang chèn nháp (thêm một chạm).
 3. C2 làm trong O.7 cùng bằng chứng.
 4. C1 để sau, khi có tool agent hỏi.
+
+**Chủ repo chọn (a) — 05/12 19:53 ("a")**: cả DecisionRecord lẫn HandoffEvent; thứ tự Cha đề xuất: chính sách + chip → HandoffEvent → DecisionRecord (sau O.7).
+
+## D10 — Bằng chứng kiểm chứng gắn với đúng request, đúng SHA
+
+**Một câu:** bảng "Đã xác minh" chỉ được sáng khi có bản ghi kiểm gắn đúng request, đúng HEAD, có hash của `report.json`, exit code, từng suite pass/fail/skip kèm lý do; thêm hai bản ghi nữa: dòng thời gian lượt chạy và chỉ số token/chi phí. Cả ba đều lấy từ dữ liệu đã có, chưa có đường đưa vào web.
+
+### 1. Hôm nay [Đ]
+
+- Runner đã có: `herdview/scripts/verify.mjs` ghi `report.json` (jobs, `summary` pass/fail/timeout/refused/skipped, `exit`), `hash` = SHA-256 của đúng file `report.json` đã lưu (`:402–417`). **Chưa ghi** HEAD/dirty của repo lúc chạy (không có trường git nào trong report).
+- CLI của cha: `results --verify` cho `request.verify` (`match` khi khớp `workflowId/workerId/requestId` với registry), `status`, `source` registry|transcript, `unverified` kèm chữ chưa xác minh (`plugin/agents/README.md:156–160`).
+- Web: `agents.report` chỉ có `requestId, phase, outcome, reply (≤ 4 000 ký tự), truncated, errorClass, progress (≤ 2 000), verdict, source…` (`herdview/src/lib/protocol/subagents.ts:262–300`) — **không có** hash, HEAD, exit, suite. Vì vậy web không thể hiện "đã xác minh tại SHA" từ nguồn; chỉ hiện được "chưa xác minh".
+- Transcript của Pi ghi `usage` từng lượt (`input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost{…}`) — đo trên phiên của Cha: 9 596 bản ghi usage → token/chi phí **có nguồn** (do Pi tự tính theo bảng giá của nó, không phải hoá đơn).
+
+### 2. D10 đề nghị [T]
+
+| Bản ghi | Nội dung | Lấy từ | Công |
+|---|---|---|---|
+| VerifyProof | `requestRef, reportHash, headSha, dirty, exit, suites[{name,status,reason}], findings, ranAt, runner` | `verify.mjs` (+ thêm HEAD/dirty lúc bắt đầu), registry, RPC `agents.report` mở rộng | 2–3 ngày |
+| RunUsage | `contextUsed/limit, inputTokens, outputTokens, cost (minor + currency), complete, source` | transcript Pi của worker (plugin đã biết file: `transcript.mjs`) | 1–2 ngày |
+| RunEvent | `eventId, kind, toolName, status, startAt, endAt, parentEventId, detailRef` | transcript Pi → sự kiện có lọc (không log thô) | 3–5 ngày |
+
+Thiếu bản ghi nào thì ô đó hiện "chưa có nguồn", không suy; chi phí chỉ hiện khi nguồn báo; web không tự chấm theo input tự do.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Cả ba bản ghi | hồ sơ bằng chứng đầy đủ (thiết kế EvidencePanel + RunTimeline + RunMetrics) | 6–10 ngày core trước khi O.7 có thứ gì |
+| (b) | VerifyProof + RunUsage trước; RunEvent sau | có "đã xác minh tại SHA" và token sớm (~4 ngày) | dòng thời gian chưa có |
+| (c) | Chỉ VerifyProof | tối thiểu cho "bằng chứng trước nút duyệt" (~3 ngày) | không có token, không có timeline |
+| (d) | Để sau toàn bộ | 0 | O.7 không có gì để现 |
+
+### 4. Chi phí, rủi ro
+
+- Mọi bản ghi đều đi qua adapter (allow-list RPC) + plugin; không đụng frame.
+- Rủi ro: hash/HEAD đúng nhưng runner chạy ở worktree khác với cái cha gộp → VerifyProof phải mang `worktreeRef`; thiết kế đã nêu.
+- Chi phí từ Pi là *ước tính theo bảng giá*, không phải hoá đơn — nhãn "chi phí được nguồn báo".
+
+### 5. Khuyến nghị [T]
+
+(b). Cần chủ repo nói có/không với 3 điều:
+1. VerifyProof (thêm HEAD/dirty vào `verify.json`, mở rộng `agents.report`) — làm trong O.7.
+2. RunUsage từ transcript — làm cùng O.7.
+3. RunEvent (timeline) — sau O.7.
