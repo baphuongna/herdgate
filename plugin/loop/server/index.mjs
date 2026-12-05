@@ -132,7 +132,7 @@ function herdr(method, params) {
   const argv = ["--session", process.env.HERDR_SESSION ?? "default", "remote-api-bridge"];
   const cmd = bin.endsWith(".mjs") ? [process.execPath, bin, ...argv] : [bin, ...argv];
   return new Promise((resolve) => {
-    const child = spawn(cmd[0], cmd.slice(1), { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(cmd[0], cmd.slice(1), { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "", err = "", settled = false;
     const finish = (r) => {
       if (settled) return;
@@ -173,7 +173,7 @@ const wsLabel = (label) => `⚙ ${label}`;
 // "unknown" (no repo, git failure, empty window) never moves the streak:
 // without evidence the old nudge behavior stands — no punishment by guesswork.
 function classifyCycle(cfg, sinceMs, now) {
-  const r = spawnSync("git", ["-C", cfg.cwd, "log", `--since=${new Date(sinceMs).toISOString()}`, `--until=${new Date(now).toISOString()}`, "--format=%s"], { timeout: 10_000, encoding: "utf8" });
+  const r = spawnSync("git", ["-C", cfg.cwd, "log", `--since=${new Date(sinceMs).toISOString()}`, `--until=${new Date(now).toISOString()}`, "--format=%s"], { timeout: 10_000, encoding: "utf8", windowsHide: true });
   if (r.error || r.status !== 0) return "unknown";
   const subjects = r.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
   if (subjects.length === 0) return "unknown";
@@ -487,7 +487,7 @@ function scheduleDeferred(state, atMs) {
   }
   const id = randomUUID();
   saveState({ ...state, deferredUntil: atMs, deferredId: id });
-  spawn(process.execPath, [SELF, "deferred-nudge", "--id", id], { detached: true, stdio: "ignore" }).unref();
+  spawn(process.execPath, [SELF, "deferred-nudge", "--id", id], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   return { kept: false, id, atMs };
 }
 

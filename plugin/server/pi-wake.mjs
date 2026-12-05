@@ -313,7 +313,7 @@ export function watchSpawnDeaths({ spawnBase, run, listPanes, agentState, agentP
 export function herdrRunner() {
   const bin = process.env.HERDR_BIN_PATH ?? 'herdr';
   return (...args) => {
-    const out = execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+    const out = execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
     try { return JSON.parse(out); } catch { return { raw: out }; }
   };
 }

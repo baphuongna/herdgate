@@ -155,7 +155,7 @@ stored. (Add --cloud <name> when more than one cloud is configured.)`);
 // drift in a future Herdr, we warn and leave the app untouched — the panel still
 // opens with `pane.split`.
 function do_(args) {
-  const r = spawnSync("herdr-app", ["do", ...args], { encoding: "utf8" });
+  const r = spawnSync("herdr-app", ["do", ...args], { encoding: "utf8", windowsHide: true });
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
 }
 
@@ -166,15 +166,15 @@ function verifyTabs(home, live) {
   const main = join(dir, "main.js");
   if (!existsSync(main)) return false;
   if (live) {
-    const r = spawnSync("herdr-app", ["check", dir], { encoding: "utf8" });
+    const r = spawnSync("herdr-app", ["check", dir], { encoding: "utf8", windowsHide: true });
     return r.status === 0 && !/failed|error/i.test(`${r.stdout}${r.stderr}`);
   }
-  const r = spawnSync(process.execPath, ["--check", main], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, ["--check", main], { encoding: "utf8", windowsHide: true });
   return r.status === 0;
 }
 
 function integrate(home) {
-  const probe = spawnSync("herdr-app", ["status"], { encoding: "utf8" });
+  const probe = spawnSync("herdr-app", ["status"], { encoding: "utf8", windowsHide: true });
   const live = probe.status === 0;
   // 1. clone the tabs mod and add our button. Live: the app's own command (it also
   // registers the clone). Offline: shipped mods are plain files — copy them; a
@@ -533,7 +533,7 @@ async function connectController() {
     mkdirSync(sshDir, { recursive: true, mode: 0o700 });
     const keyFile = join(sshDir, `herdgate_${cloudKey}`);
     if (!existsSync(keyFile)) {
-      const r = spawnSync("ssh-keygen", ["-t", "ed25519", "-N", "", "-q", "-f", keyFile], { shell: false });
+      const r = spawnSync("ssh-keygen", ["-t", "ed25519", "-N", "", "-q", "-f", keyFile], { shell: false, windowsHide: true });
       if (r.status !== 0) throw new Error(`could not create ${keyFile} with ssh-keygen; create an ed25519 key there and re-run`);
     }
     const pubKey = readFileSync(`${keyFile}.pub`, "utf8").trim();

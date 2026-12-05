@@ -50,6 +50,9 @@ class SessionChild {
     this.#child = spawn(bin, ["terminal", "session", mode, pane, "--cols", String(terminalSize(cols, 80)), "--rows", String(terminalSize(rows, 24))], {
       env: herdrClientEnv(socket),
       stdio: ["pipe", "pipe", "pipe"],
+      // The publisher runs detached on Windows, without a console: a console child started otherwise
+      // gets a window of its own there — one Windows Terminal per pane in view (05/12/2026, the owner's laptop).
+      windowsHide: true,
     });
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     this.ready = promise;

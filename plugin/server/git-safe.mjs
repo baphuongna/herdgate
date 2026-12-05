@@ -141,5 +141,5 @@ export async function gitRead(args, cwd = diffRepoDir(), timeoutMs = 10_000, max
       `gitRead refuses cwd ${cwd}: git reads run only in the plugin dir or HERDGATE_DIFF_REPO_DIR`,
     );
   }
-  return execFile("git", buildArgv(args), { cwd: startDir, timeout: timeoutMs, maxBuffer, env: scrubEnv() });
+  return execFile("git", buildArgv(args), { cwd: startDir, timeout: timeoutMs, maxBuffer, env: scrubEnv(), windowsHide: true });
 }

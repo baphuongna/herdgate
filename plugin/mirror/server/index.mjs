@@ -298,8 +298,8 @@ async function herdrApi(method, params) {
   // A .mjs stub (tests) is not executable on its own — it rides the node binary.
   const argv = ["--session", session, "remote-api-bridge"];
   const child = bin.endsWith(".mjs")
-    ? spawn(process.execPath, [bin, ...argv], { stdio: ["pipe", "pipe", "pipe"] })
-    : spawn(bin, argv, { stdio: ["pipe", "pipe", "pipe"] });
+    ? spawn(process.execPath, [bin, ...argv], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+    : spawn(bin, argv, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   return new Promise((resolve, reject) => {
     let out = "";
     const timer = setTimeout(() => { try { child.kill(); } catch {} reject(new Error(`api ${method} timeout`)); }, 8_000);

@@ -268,6 +268,7 @@ async function serve() {
     child = spawn(process.execPath, [SELF, "serve"], {
       env: { ...process.env, HERDGATE_PUBLISHER_SUPERVISOR: "1" },
       detached: true,
+      windowsHide: true,
       stdio: ["ignore", logFd, logFd],
     });
   } finally {
@@ -350,6 +351,7 @@ async function supervisorLoop() {
     const child = spawn(process.execPath, [SELF, "serve"], {
       env,
       detached: true,
+      windowsHide: true,
       stdio: "inherit", // → publisher.log, via the fd serve handed down
     });
     child.unref();
@@ -1517,7 +1519,7 @@ async function publisherLoop() {
           if (!argv) {
             return void replyTo({ op: "error", code: "pane.focus", message: "this Herdr has no pane focus command" });
           }
-          const child = spawn(D.herdrBin, [...argv, paneId], { stdio: "ignore", detached: true });
+          const child = spawn(D.herdrBin, [...argv, paneId], { stdio: "ignore", detached: true, windowsHide: true });
           child.on("error", (e) => log(`pane: focus spawn failed: ${e.message}`));
           child.unref();
           log(`pane: ${m.device} focus ${paneId} via \`${argv.join(" ")}\``);
