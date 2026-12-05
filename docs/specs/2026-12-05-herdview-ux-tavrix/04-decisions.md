@@ -611,6 +611,8 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 
 **Chủ repo chọn (a) — 05/12 20:11 ("a")**: cả bốn phần; Cha đề xuất LoopSnapshot + ghi chú trước, chỉ mục và chuỗi sau D10/D12.
 
+**Sửa mục Ghi chú — 06/12 01:05 (chủ repo chọn (a) sau khi thấy hệ quả):** "opt-in" nghĩa là *tắt mặc định* làm ghi chú, đánh giá, phản ứng người dùng đã lưu **biến mất khỏi màn hình** cho tới khi bật công tắc. Chốt lại: **mặc định BẬT trong app cá nhân; chỉ nháp RAM ở cửa sổ chia sẻ** (vẫn đạt mục tiêu riêng tư — chưa có namespace người dùng ở cửa sổ công khai). Tắt công tắc phải xác nhận và xoá kho đã lưu. Triển khai: O5b-2b, commit `27c29094`.
+
 ## Tổng hợp (05/12 20:15) và thứ tự đề xuất
 
 | Quyết | Anh chọn | Việc sẽ làm | Công [T] |
@@ -686,3 +688,13 @@ Luật trong mọi brief: lệnh bash phải có `timeout`; không heredoc dài.
 - Đã có: tab Git/Files và nháp Files theo host; New… ghi host lúc mở, kiểm host/online/act ngay trước khi gửi, đổi đích thì bỏ form (`create.targetChanged`), lỗi tạo thì mở Explorer của host đó, không Thử lại; nhớ pairing trên máy phục vụ có cảnh báo + ConfirmDialog riêng; Quên có xác nhận nêu không thu hồi tại Gate; chip Agents chèn nháp (kể cả `read`), bỏ đường gửi thẳng; thẻ thông báo dùng vân tay; dev server trả HTML coi là không có hạn.
 - Cha kiểm: `tsc` sạch; herdview 830 / 827 pass / 2 fail có sẵn / 1 skipped; 9 suite Firefox trên build Cha tự dựng pass (`cloud` đỏ vì bước Forget chưa có xác nhận — Cha sửa); frame-diff identical 8 cỡ.
 - **Lệch brief, chuyển sang O5b-3:** chip chèn nháp nhưng chưa mở composer; người dùng còn bấm Reply… rồi Gửi.
+
+### O5b-2 nghiệm thu (06/12 00:55, commit `070e78c8`) và O5b-2b (06/12 01:35, commit `27c29094`)
+
+- Worker `1cd4aae7` (glm-5.4 max), brief `briefs/O5b-2-words-loop-notes.md`, 23:51 → 00:45, một lượt trả `CANDIDATE` đầy đủ.
+- Đã có: **một từ vựng** (`src/lib/client/pane-lane.ts`) — đang chạy · cần bạn · xong việc · rảnh · chưa biết — đọc ở explorer, bảng/list Agents (5 từ treo lên bảng 3 làn của vendor qua biến CSS, không sửa `vendor/`), kit Row/TabStrip/PaneSummary/WorkspaceTree/AgentDetail, báo động; kết quả request qua `request-outcome.ts` + `request-words.ts`; **mẫu số được đếm** (`fleet-counts.ts`): "Host kết nối n/N", "Máy herdr-core n", chưa xác nhận thì ghi "chưa xác nhận", không bao giờ thành 0; máy herdr-core không còn cộng vào "Host kết nối". **`loop.status`** (D13): RPC chỉ đọc ở `src/lib/protocol/loop.ts` + `adapter/loop-status.ts`, đọc `state.json` của plugin vòng lặp trên host, trần 64 KB, không sửa `plugin/**`, không đọc `logTail`; thẻ `LoopStatus` trong Insights vẽ chữ không chỉ màu. **Ghi chú** (D13): `notes-store.ts` thuần, trần 200 có hỏi, cửa sổ chia sẻ luôn chỉ RAM, poll vòng lặp 30 s.
+- Cha kiểm (env sạch): `tsc` sạch; 869 test / 866 pass / 2 fail có sẵn ở HEAD / 1 skipped. `npm run verify` đầy đủ **đỏ 2 suite mà worker không báo**: `s6c-machines` "DOM timeout: table remove confirmation" — chạy riêng pass, chuỗi `removeTitle` không đổi → flake dưới tải; `cloud` "the roster's Machines row" — test đòi chữ "online", dòng giờ là "Hosts connected n/N" → Cha sửa `cloud-firefox.mjs:62`. Frame-diff với dist 0.16.5 identical 8 cỡ.
+- Việc mở Cha bắt được khi đọc code: tắt công tắc **xoá kho đã lưu không hỏi**; mặc định tắt **ẩn dữ liệu cũ**. Worker được hold, chủ repo chọn **(a)** (xem D13 §5), request tiếp theo `briefs/O5b-2b-consent.md` (00:58 → 01:25): consent mặc định BẬT, `"0"` mới là tắt; tắt → `ConfirmDialog` (ghi chú, đánh giá, phản ứng), Hủy giữ nguyên, xác nhận xoá 3 pref và giữ nội dung làm nháp RAM; `carryOver`/`carryOverRecord` mang nháp vào prefs khi đổi nhà ram → prefs; bỏ chữ "saved" lặp ở `herdr.notice.count`; bỏ key không dùng `ux.learn.auditError`.
+- Cha kiểm O5b-2b: `tsc` sạch; 872 / 869 pass / 2 fail có sẵn; `npm run verify` đầy đủ **34 pass / 0 fail / 3 skipped**, gồm suite mới `insights-notes` (dữ liệu cũ hiện mà không đụng công tắc; tắt có hỏi; bật lại carry-over, tải lại còn; cửa sổ chia sẻ không ghi; rời cửa sổ chia sẻ mang nháp về prefs); frame-diff identical 8 cỡ. Verdict `accept` 01:37, worker đóng.
+- Chấp nhận hai điểm còn lại: chuỗi rỗng "tắt" của bản `070e78c8` (chưa phát hành) đọc thành bật; bỏ đánh giá lúc ở RAM không để tombstone — chỉ chạm được ở cửa sổ chia sẻ, nơi đánh giá đã lưu của chủ phải còn nguyên.
+- Chưa kiểm: hiển thị thật của `LoopStatus` với `state.json` thật của host; bản dịch trên màn hình (Cha chỉ đọc chuỗi i18n).
