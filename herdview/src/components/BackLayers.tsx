@@ -7,8 +7,10 @@
  *  2. Settings as a *modal* (the tavrix `Dialog`) with one history entry — the browser's Back
  *     closes the modal instead of leaving the app, and the in-modal Back walks section → index →
  *     leave; it never replaces the pane under it;
- *  3. the deep-link router: `#pane=<key>` selects that pane once its inventory is `current`, and
- *     `#settings/<section>` opens the page without a reload;
+ *  3. the deep-link router: a `#pane=<key>` or `#host=<fp>&pane=<key>` link selects its pane once
+ *     its inventory is `current` — on the one host the link names, or the one host the fleet
+ *     leaves (D01) — and otherwise asks with the chooser (`DeepLinkChooser`); `#settings/<section>`
+ *     opens the page without a reload;
  *  4. the "Update ready" chip from the shell worker (I02).
  *
  * Session state is read here rather than passed in, which is why `App` needs no new props.
@@ -21,12 +23,13 @@ import "@tavrix/components/dialog/index.css";
 import { Sheet } from "@/components/kit/Sheet";
 import "@/styles/kit.css";
 import {
-  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, applyPaneDeepLink, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, paneLink,
-  LEGACY_SECTIONS, parseDeepLink, settingsLink, useBackLayer, type LegacySettingsSection, type SettingsSection,
+  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, followDeepLink, paneLink,
+  LEGACY_SECTIONS, parseDeepLink, settingsLink, useBackLayer, type DeepLink, type DeepLinkAsk, type LegacySettingsSection, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
 import { useT } from "@/lib/i18n";
-import { useSession } from "@/lib/client/hosts";
+import { useHost, useSession, type PaneRef } from "@/lib/client/hosts";
+import { DeepLinkChooser } from "@/components/DeepLinkChooser";
 import "@/styles/s8.css";
 
 /**
@@ -163,6 +166,9 @@ function CrashProbe(): never {
   throw new Error("Herdview test error from Settings → About");
 }
 
+/** True for the two pane links (the old `#pane=` and D01's `#host=&pane=`). */
+const isPaneLink = (link: DeepLink): boolean => link !== null && (link.kind === "pane" || link.kind === "host-pane");
+
 /** The settings route for the rest of the shell: opening through it adds no history entry of its own. */
 export interface SettingsRouteApi {
   openSettings: (section?: SettingsSection | LegacySettingsSection | null) => void;
@@ -177,11 +183,19 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
   const shell = useShell();
   const { t } = useT();
   const state = useSession();
+  const host = useHost();
   const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia(PHONE).matches);
+  // D01: the question a pane link leaves when it cannot pick its host, and whether a link is still
+  // being followed (the address bar is not rewritten under a link that has not opened yet).
+  const [ask, setAsk] = useState<DeepLinkAsk | null>(null);
+  const [following, setFollowing] = useState(false);
+  const closeAsk = useCallback(() => setAsk(null), []);
 
   // One history entry for the page: Back closes it before the browser leaves the app (D08).
   // This runs before the two effects below, so the entry is pushed onto a *normalised* URL.
   useBackLayer(route.open, route.closeSettings);
+  // The chooser is a layer too: browser Back closes it before leaving the app.
+  useBackLayer(ask !== null, closeAsk);
 
   // Menus, the palette, the guide and the tips open Settings through the route. Writing `#settings`
   // into the address bar instead would add an entry *below* the layer's own, so Back (and Escape,
@@ -214,14 +228,27 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
     return () => media.removeEventListener("change", onChange);
   }, []);
 
-  // `#pane=<key>`: select only what the current inventory confirms, and never before it is current.
+  // A pane link: select only what the current inventory confirms, never before it is current, and
+  // never on a guessed host (D01). `main.tsx` follows the same link before the first paint for the
+  // case that needs no question; a question can only be asked from here.
   useEffect(() => {
     let stop: (() => void) | null = null;
     const run = (): void => {
       const link = parseDeepLink(location.hash);
       stop?.();
       stop = null;
-      if (link?.kind === "pane") stop = applyPaneDeepLink(link.target);
+      setAsk(null);
+      if (!isPaneLink(link)) {
+        setFollowing(false);
+        return;
+      }
+      setFollowing(true);
+      stop = followDeepLink(link, {
+        onResult: (result) => {
+          setFollowing(false);
+          if (result.kind === "ask") setAsk(result);
+        },
+      });
     };
     run();
     window.addEventListener("hashchange", run);
@@ -261,11 +288,25 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
-  // Keep the address bar on the selected pane, without pushing history entries.
+  // Keep the address bar on the selected pane, without pushing history entries. D01: the link
+  // written is `#host=<fingerprint>&pane=<key>` of the host on screen, so a copied URL keeps its
+  // host; a link still being followed, or one whose question is open, is left as it arrived
+  // (the pane the page shows meanwhile is the remembered one, not the link's).
   useEffect(() => {
-    if (route.open || !state.selected || typeof history === "undefined") return;
-    if (parseDeepLink(location.hash)?.kind === "pane") history.replaceState(history.state, "", paneLink(state.selected));
-  }, [state.selected, route.open]);
+    if (following || ask !== null || route.open || !state.selected || typeof history === "undefined") return;
+    if (!isPaneLink(parseDeepLink(location.hash))) return;
+    history.replaceState(history.state, "", paneLink({ host: host.id, key: state.selected }));
+  }, [state.selected, host.id, route.open, following, ask]);
+
+  // A pick in the chooser. The chooser is a history layer: closing it walks back to the app's own
+  // entry, and the link is written *there*, on that popstate — written now, it would land on the
+  // entry the layer is leaving and be gone with it.
+  const picked = useCallback((ref: PaneRef) => {
+    window.addEventListener("popstate", () => {
+      if (isPaneLink(parseDeepLink(location.hash))) history.replaceState(history.state, "", paneLink(ref));
+    }, { once: true });
+    setAsk(null);
+  }, []);
 
   return (
     <>
@@ -300,6 +341,9 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
       )}
 
       {crash && <CrashProbe />}
+
+      {/* D01: the link could not pick its host; one row per candidate, one tap to open, nothing picked on its own. */}
+      {ask && <DeepLinkChooser ask={ask} onClose={closeAsk} onPick={picked} compact={compact} />}
 
       {/*
        * Settings is a **modal**, not a screen: the tavrix `Dialog` (size `lg`, a close ×, Esc and

@@ -84,3 +84,12 @@ export function deliverable(events: readonly NotifyEvent[], prefs: NotifyPrefs, 
   if (prefs.quiet && isQuietNow(prefs.quietStart, prefs.quietEnd, date)) return [];
   return events.filter((event) => (event.kind === "waiting" ? prefs.waiting : prefs.disconnected));
 }
+
+/**
+ * The OS notification's `tag`: repeats for one pane fold into one notification instead of a
+ * stack, so it names the host too (D01) — two hosts of the fleet hold panes with the same key
+ * (`tui:w8:p1` on a laptop and on its desk), and they are two panes, not one.
+ */
+export function notificationTag(hostId: string, event: { kind: NotifyKind; terminalKey?: string }): string {
+  return `${hostId}|${event.terminalKey || event.kind}`;
+}

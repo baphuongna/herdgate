@@ -5,7 +5,8 @@
  * Three concerns live here because the slice may only add files named in its brief:
  *  1. History layers (D08): a layer (sheet, dialog, settings page) pushes one history entry and
  *     closes when the browser goes Back, so Back unwinds one layer at a time instead of leaving.
- *  2. Deep links (D12): `#pane=<key|id>` and `#settings/<section>`.
+ *  2. Deep links (D12, D01): `#pane=<key|id>`, `#host=<fingerprint>&pane=<key|id>` and
+ *     `#settings/<section>`, and the resolver that says which host a pane link opens on.
  *  3. Chrome (I05/I06): theme pref → concrete `data-theme`, density, interface scale, and the
  *     `--aui-*` palette import whose values are only ever plain CSS custom properties.
  *
@@ -15,7 +16,11 @@
 
 import { useEffect, useRef } from "react";
 import { getPref, setPref, subscribePrefs } from "./prefs.ts";
-import { hosts, type HostSession } from "./hosts.ts";
+import { hosts, type HostId, type PaneRef } from "./hosts.ts";
+import { hostFingerprint, isFingerprint } from "./host-fingerprint.ts";
+import type { Backend } from "../protocol/hv.ts";
+import type { InventoryStatus } from "./session.ts";
+import type { TransportStatus } from "./transport.ts";
 import type { MessageKey } from "../i18n.ts";
 
 /* ---------- Chrome: theme, density, interface scale (I05, I06) ---------- */
@@ -418,7 +423,10 @@ export function guideSteps(state: {
 }
 
 export type DeepLink =
+  /** `#pane=<key|id>` — the old link: names a pane, not its host. */
   | { kind: "pane"; target: string }
+  /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. */
+  | { kind: "host-pane"; host: string; target: string }
   | { kind: "settings"; section: SettingsSection | null }
   | null;
 
@@ -432,7 +440,27 @@ export function canonicalSection(value: string): SettingsSection | null {
   return Object.hasOwn(LEGACY_SECTIONS, value) ? LEGACY_SECTIONS[value as LegacySettingsSection] : null;
 }
 
-/** `#pane=<key|id>`, `#settings`, `#settings/<section>`. Anything else is not a deep link. */
+const MAX_TARGET = 256;
+const FIELD = /^([a-z]+)=(.*)$/;
+
+const decode = (raw: string): string | null => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * `#pane=<key|id>`, `#host=<fingerprint>&pane=<key|id>`, `#settings`, `#settings/<section>`.
+ * Anything else is not a deep link.
+ *
+ * The D01 link carries its fields one after the other (`name=value`, each value encoded on its
+ * own), and is parsed once, strictly: both fields, each exactly once, no other field, a 12-hex
+ * fingerprint. A missing, repeated or unknown field, or a broken escape, is not a link (nothing
+ * is thrown and nothing opens) — the app only ever writes well-formed ones. The old `#pane=`
+ * form keeps its lenient reading (an undecodable key simply matches no pane).
+ */
 export function parseDeepLink(hash: string): DeepLink {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash;
   if (!raw) return null;
@@ -444,21 +472,32 @@ export function parseDeepLink(hash: string): DeepLink {
     const section = (rest[0] ?? "").trim();
     return { kind: "settings", section: section ? canonicalSection(section) : null };
   }
+  if (raw.includes("&")) {
+    const fields = new Map<string, string>();
+    for (const part of raw.split("&")) {
+      const match = FIELD.exec(part);
+      if (!match || fields.has(match[1])) return null;
+      const value = decode(match[2]);
+      if (value === null) return null;
+      fields.set(match[1], value);
+    }
+    const host = fields.get("host");
+    const target = fields.get("pane");
+    if (fields.size !== 2 || !isFingerprint(host) || !target || target.length > MAX_TARGET) return null;
+    return { kind: "host-pane", host, target };
+  }
   const pane = /^pane=(.*)$/.exec(raw);
   if (pane) {
-    let target = pane[1] ?? "";
-    try {
-      target = decodeURIComponent(target);
-    } catch {
-      /* keep the raw text; an undecodable key simply matches nothing */
-    }
-    return target ? { kind: "pane", target: target.slice(0, 256) } : null;
+    // A malformed escape is kept literally rather than throwing (it simply matches no pane).
+    const target = decode(pane[1]) ?? pane[1] ?? "";
+    return target ? { kind: "pane", target: target.slice(0, MAX_TARGET) } : null;
   }
   return null;
 }
 
-export function paneLink(keyOrId: string): string {
-  return `#pane=${encodeURIComponent(keyOrId)}`;
+/** The link of one pane of one host: `#host=<fingerprint>&pane=<key>`, the only form the app writes. */
+export function paneLink(ref: PaneRef): string {
+  return `#host=${hostFingerprint(ref.host)}&pane=${encodeURIComponent(ref.key)}`;
 }
 
 export function settingsLink(section?: SettingsSection | LegacySettingsSection | null): string {
@@ -471,46 +510,169 @@ export function absoluteLink(hash: string): string {
   return origin + hash;
 }
 
-/**
- * Waits for an inventory to confirm `target` before selecting it: a deep link must never open a
- * pane the current snapshot has not confirmed (trust rule), and never before the first inventory.
- * Đợt 5: any host in the fleet may hold the pane; the first confirmed one is shown, on its host.
- */
-export function applyPaneDeepLink(target: string, timeoutMs = 10_000): () => void {
-  let settled = false;
-  let stops: Array<() => void> = [];
-  const match = (): { host: HostSession; key: string } | null => {
-    for (const host of hosts.list) {
-      const state = host.state;
-      if (state.status !== "online") continue;
-      const terminal = state.terminals.find((t) => t.key === target || t.id === target);
-      if (!terminal) continue;
-      // A host that has the pane but cannot confirm it yet makes the link wait, not look elsewhere.
-      return state.inventory[terminal.backend] === "current" ? { host, key: terminal.key } : null;
-    }
-    return null;
+/* ---------- Resolving a link against the fleet (D01) ---------- */
+
+/** What the resolver reads of a host — a `HostSession` fits, and so does a plain object in a test. */
+export interface LinkHost {
+  readonly id: HostId;
+  readonly state: {
+    readonly status: TransportStatus;
+    /** Non-null once the host said hello; until then its inventory says nothing. */
+    readonly hello: unknown;
+    readonly inventory: Readonly<Record<Backend, InventoryStatus>>;
+    readonly terminals: readonly { readonly key: string; readonly id: string; readonly backend: Backend }[];
   };
+}
+
+const BACKENDS: readonly Backend[] = ["hc", "tui"];
+
+/**
+ * A host has *settled* when it is online and every inventory it has is `current` (a backend the
+ * host does not have reads `unavailable` after its hello, and lists nothing). Only then does a
+ * missing pane mean the pane is not there; a host that has not settled cannot be ruled out.
+ */
+export function hostSettled(host: LinkHost): boolean {
+  if (host.state.status !== "online" || host.state.hello == null) return false;
+  return BACKENDS.every((backend) => {
+    const status = host.state.inventory[backend];
+    return status === "current" || status === "unavailable";
+  });
+}
+
+export type AskReason =
+  /** The old link names no host, and another host could not be ruled out. */
+  | "legacy"
+  /** The fingerprint matches more than one host of this fleet. */
+  | "ambiguous"
+  /** The host is trying to connect (or was not opened yet: a saved host waits its turn). */
+  | "connecting"
+  /** The host is closed, or has been silent past `HOST_QUIET_MS`. */
+  | "offline"
+  /** The host is online but its inventory is not `current` (still listing, or a list that failed). */
+  | "inventory"
+  /** The fingerprint names no host of this fleet (never paired here, or the `local` of another install). */
+  | "unknown-host";
+
+export type DeepLinkResult =
+  | { kind: "open"; host: HostId; key: string }
+  /** `matched`: the hosts the fingerprint named (empty for the old link); `candidates`: the hosts that hold the pane and can open it now. */
+  | { kind: "ask"; reason: AskReason; matched: readonly HostId[]; candidates: readonly PaneRef[] }
+  | { kind: "reject"; reason: "not-a-link" | "not-found" };
+/** The question the chooser shows. */
+export type DeepLinkAsk = Extract<DeepLinkResult, { kind: "ask" }>;
+
+/** The key of the pane `target` (a key or an id) names on this host, when the host has confirmed it. */
+function confirmedKey(host: LinkHost, target: string): string | null {
+  const terminal = host.state.terminals.find((item) => item.key === target || item.id === target);
+  if (!terminal || host.state.status !== "online") return null;
+  return host.state.inventory[terminal.backend] === "current" ? terminal.key : null;
+}
+
+/** Why a host that is not settled cannot be relied on yet. */
+function unsettledReason(host: LinkHost): AskReason {
+  if (host.state.status === "online") return "inventory";
+  return host.state.status === "idle" || host.state.status === "offline" ? "offline" : "connecting";
+}
+
+/** The most alive reason leads when several hosts are still unknown. */
+const ALIVENESS: Record<AskReason, number> = { connecting: 0, inventory: 1, offline: 2, legacy: 3, ambiguous: 4, "unknown-host": 5 };
+
+/**
+ * Pure: what a pane link means for this fleet, right now. No DOM, no clock, no connection — it
+ * never pairs, never opens a host, and never guesses: a host is chosen only when the link names
+ * it, or when the fleet leaves exactly one possibility. Otherwise the user is asked.
+ *
+ *   - `#host=<fp>&pane=<k>`: one host matches the fingerprint → `open` when it is online, has the
+ *     pane and its inventory confirms it; `ask` while it is connecting, offline or still listing
+ *     (the caller decides how long to wait before showing the question); `reject` when it has
+ *     settled and the pane is not there. No match → `ask` (unknown host); two or more → `ask`.
+ *   - `#pane=<k>`: `open` only when exactly one host holds the pane *and* every other host has
+ *     settled without it. Otherwise `ask` with the hosts that hold it — never "the first host".
+ *     Nothing holds it → `reject` once every host has settled; until then `ask`.
+ */
+export function resolveDeepLink(link: DeepLink, fleet: readonly LinkHost[]): DeepLinkResult {
+  if (link === null || link.kind === "settings") return { kind: "reject", reason: "not-a-link" };
+  const ask = (reason: AskReason, matched: readonly LinkHost[], candidates: readonly LinkHost[]): DeepLinkResult => ({
+    kind: "ask", reason, matched: matched.map((host) => host.id),
+    candidates: candidates.map((host) => ({ host: host.id, key: confirmedKey(host, link.target) ?? link.target })),
+  });
+  if (link.kind === "host-pane") {
+    const matched = fleet.filter((host) => hostFingerprint(host.id) === link.host);
+    if (matched.length === 0) return ask("unknown-host", [], []);
+    const holding = matched.filter((host) => confirmedKey(host, link.target) !== null);
+    if (matched.length > 1) return ask("ambiguous", matched, holding);
+    const [host] = matched;
+    const key = confirmedKey(host, link.target);
+    if (key !== null) return { kind: "open", host: host.id, key };
+    return hostSettled(host) ? { kind: "reject", reason: "not-found" } : ask(unsettledReason(host), [host], []);
+  }
+  const holding = fleet.filter((host) => confirmedKey(host, link.target) !== null);
+  if (holding.length === 1 && fleet.every((host) => host.id === holding[0].id || hostSettled(host))) {
+    return { kind: "open", host: holding[0].id, key: confirmedKey(holding[0], link.target) ?? link.target };
+  }
+  if (holding.length > 0) return ask("legacy", [], holding);
+  const pending = fleet.filter((host) => !hostSettled(host));
+  if (pending.length === 0) return { kind: "reject", reason: "not-found" };
+  // Nothing holds the pane yet, and some host cannot be ruled out: the most alive reason leads.
+  const reason = pending.map(unsettledReason).reduce((best, next) => (ALIVENESS[next] < ALIVENESS[best] ? next : best));
+  return ask(reason, pending, []);
+}
+
+/**
+ * True while some host may still change the answer: one that has not settled and is still trying
+ * (connecting, or a saved host waiting its turn, or one that is listing). A host that reads
+ * `offline` is not waited for.
+ */
+export function fleetProgressing(fleet: readonly LinkHost[]): boolean {
+  return fleet.some((host) => !hostSettled(host) && host.state.status !== "offline");
+}
+
+/**
+ * Follows a pane link: opens it the moment the resolver is sure, and otherwise keeps reading the
+ * fleet until it stops moving — or `timeoutMs` (10 s, as before) passes — and then hands the
+ * question to `onResult`. A deep link must never open a pane the current snapshot has not
+ * confirmed (trust rule), never before the first inventory, and never on a guessed host.
+ * Returns the stop function; `onResult` runs at most once.
+ *
+ * Subscriptions are rebuilt only from the fleet's own notification, in a microtask — never from
+ * inside a host's notification. A listener that is removed and added again while its own Set is
+ * being iterated is visited again by that iteration, forever (the old `applyPaneDeepLink` did
+ * exactly that and never returned when a host came online under a link to a missing pane).
+ */
+export function followDeepLink(link: DeepLink, handlers: { onResult?: (result: DeepLinkResult) => void; timeoutMs?: number } = {}): () => void {
+  let done = false;
+  let timedOut = false;
+  let stops: Array<() => void> = [];
+  let stopFleet = (): void => {};
+  const timer = setTimeout(() => { timedOut = true; attempt(); }, handlers.timeoutMs ?? 10_000);
+  /** Removing listeners is safe inside a notification (a removed entry is skipped); adding is not. */
   const stopAll = (): void => {
     for (const stop of stops) stop();
     stops = [];
+    stopFleet();
   };
   const attempt = (): void => {
-    if (settled) return;
-    // A host may have joined the fleet since the last attempt.
+    if (done) return;
+    const result = resolveDeepLink(link, hosts.list);
+    // A question is only worth asking once the fleet has stopped moving, or the time is up.
+    if (result.kind === "ask" && !timedOut && fleetProgressing(hosts.list)) return;
+    // Closed before `show()`: the selection's own notifications must not re-enter here.
+    done = true;
     stopAll();
-    stops = hosts.list.map((host) => host.listen(attempt));
-    const found = match();
-    if (!found) return;
-    settled = true;
-    found.host.show(found.key);
-    stopAll();
-    stopFleet();
     clearTimeout(timer);
+    if (result.kind === "open") hosts.get(result.host)?.show(result.key);
+    handlers.onResult?.(result);
   };
-  const stopFleet = hosts.listen(attempt);
-  const timer = setTimeout(() => { settled = true; stopAll(); stopFleet(); }, timeoutMs);
+  const resubscribe = (): void => {
+    if (done) return;
+    for (const stop of stops) stop();
+    // A host may have joined the fleet since the last time.
+    stops = hosts.list.map((host) => host.listen(attempt));
+  };
+  stopFleet = hosts.listen(() => { queueMicrotask(resubscribe); attempt(); });
+  resubscribe();
   attempt();
-  return () => { settled = true; stopAll(); stopFleet(); clearTimeout(timer); };
+  return () => { done = true; stopAll(); clearTimeout(timer); };
 }
 
 /* ---------- Workspace identity in the tab (G12) ---------- */

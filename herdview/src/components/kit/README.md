@@ -12,14 +12,14 @@ talks to a backend.
 
 | # | Recipe (file) | Free base (`@tavrix/components/…`) | Used by (from wave S1+ on) |
 |---|---|---|---|
-| 1 | `Row.tsx` (+`RowAction`) | `button` | Explorer, Agents, Machines, palette, Settings index |
+| 1 | `Row.tsx` (+`RowAction`) | `button` | Explorer, Agents, Machines, palette, Settings index, link chooser |
 | 2 | `SectionHeader.tsx` | `separator` | every list |
 | 3 | `StatusPill.tsx` | `badge` | header pill, dock chip, tab dot |
 | 4 | `Segmented.tsx` | `segmented-control` | view switch, Viewport/History/Live, Agents filter |
 | 5 | `Picker.tsx` (`Picker`, `PickerItem`, `PickerGroup`) | `dialog`, `text-field`, `kbd` | command palette, phone pane picker, Side by side, Attach |
 | 6 | `Menu.tsx` (`Menu`, `ContextMenu`, `orderMenuItems`) | `dropdown-menu`, `context-menu` | tab ⋯, pane ⋯, rail ⋯, header ⋯ |
-| 7 | `Dialog.tsx` | `dialog` | New…, Connection, Diagnostics, Settings (400/560/900) |
-| 8 | `Sheet.tsx` | `dialog` | every dialog on ≤ 560 px frames (70dvh, grab handle) |
+| 7 | `Dialog.tsx` | `dialog` | New…, Connection, Diagnostics, Settings (400/560/900), link chooser |
+| 8 | `Sheet.tsx` | `dialog` | every dialog on ≤ 560 px frames (70dvh, grab handle), the link chooser on a compact frame |
 | 10 | `Composer.tsx` | `text-area`, `kbd`, `button`, `spinner` | the one write box, Terminal + chat |
 | 11 | `DecisionCard.tsx` | `badge`, `button` (Free `decision-inbox` pattern) | reply surface, header pill entry |
 | 9 | `Peek.tsx` | `hover-card`, `popover` | pane/agent peek |

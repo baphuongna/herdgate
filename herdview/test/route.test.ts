@@ -19,7 +19,7 @@ describe("hash routes", () => {
   });
 
   test("legacy deep links and junk are not routes", () => {
-    for (const hash of ["", "#", "#pane=w1:p2", "#settings/terminal", "#/nope", "#/agents/x", "#/machines/a/b", "#/machines/%E0"]) {
+    for (const hash of ["", "#", "#pane=w1:p2", "#host=0123456789ab&pane=w1%3Ap2", "#settings/terminal", "#/nope", "#/agents/x", "#/machines/a/b", "#/machines/%E0"]) {
       assert.equal(parseRoute(hash), null, hash);
     }
   });

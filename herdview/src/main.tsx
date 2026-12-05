@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { applyLang, currentLang } from "@/lib/i18n";
-import { applyChrome, readChrome, watchChrome, applyPaneDeepLink } from "@/lib/client/back-layers";
+import { applyChrome, followDeepLink, parseDeepLink, readChrome, watchChrome } from "@/lib/client/back-layers";
 import "@/styles/themes.css";
 import "@/styles.css";
 // The terminal frame keeps its own geometry under the shell's restyled class names (see the file).
@@ -17,13 +17,11 @@ applyChrome(readChrome(), systemPrefersDark);
 applyLang(currentLang());
 watchChrome();
 
-// A deep link may name a pane before the first inventory exists: wait for `current`, then select.
-const linked = new URLSearchParams();
-if (location.hash.startsWith("#pane=")) {
-  const target = decodeURIComponent(location.hash.slice("#pane=".length).slice(0, 256));
-  if (target) linked.set("pane", target);
-}
-if (linked.get("pane")) applyPaneDeepLink(linked.get("pane") ?? "");
+// A deep link may name a pane before the first inventory exists: wait for `current`, then select
+// (D01: on the one host the link names, or the one host the fleet leaves). `BackLayers` follows the
+// same link through the same resolver and is the one that asks when no host can be picked.
+const link = parseDeepLink(location.hash);
+if (link !== null && (link.kind === "pane" || link.kind === "host-pane")) followDeepLink(link);
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root");

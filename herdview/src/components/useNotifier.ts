@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 import { chime } from "@/lib/client/alerts";
 import { getPref } from "@/lib/client/prefs";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS } from "@/lib/client/settings-data";
-import { deliverable, emptyWatch, watchStep, type NotifyEvent, type NotifyPrefs, type Watch } from "@/lib/client/notifier";
+import { deliverable, emptyWatch, notificationTag, watchStep, type NotifyEvent, type NotifyPrefs, type Watch } from "@/lib/client/notifier";
 import { type HostId, hostLabelOf } from "@/lib/client/hosts";
 import { useFleetStates } from "@/components/explorer/useMachineSources";
 import { displayTitle } from "@/lib/model";
@@ -76,21 +76,22 @@ export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
       if (prefs.os && canPostOs() && document.visibilityState === "hidden") {
         const name = several ? hostLabelOf(item.host, translate("explorer4.localHost")) : undefined;
         const openThere = (key: string): void => (openAt ? openAt(item.host.id, key) : item.host.show(key));
-        for (const event of events) postOs(event, translate, openThere, name);
+        // D01: the tag names the host too, so two hosts with the same pane key are two notifications.
+        for (const event of events) postOs(event, translate, openThere, name, item.host.id);
       }
     }
     for (const id of [...watches.current.keys()]) if (!known.has(id)) watches.current.delete(id);
   }, [live]);
 }
 
-function postOs(event: NotifyEvent, t: ReturnType<typeof useT>["t"], open: (key: string) => void, host?: string): void {
+function postOs(event: NotifyEvent, t: ReturnType<typeof useT>["t"], open: (key: string) => void, host?: string, hostId?: string): void {
   const waiting = event.kind === "waiting";
   const title = waiting ? t("shell4.notify.waiting") : t("shell4.notify.disconnected");
   const body = waiting ? t("shell4.notify.waitingBody", { title: event.title }) : t("shell4.notify.disconnectedBody");
   const text = host ? t("shell4.notify.onHost", { body, host }) : body;
   try {
-    // `tag` folds repeats for one pane into one notification instead of a stack.
-    const note = new Notification(title, { body: text, tag: event.terminalKey ? `${event.terminalKey}` : event.kind });
+    // `tag` folds repeats for one pane of one host into one notification instead of a stack.
+    const note = new Notification(title, { body: text, tag: hostId === undefined ? (event.terminalKey || event.kind) : notificationTag(hostId, event) });
     note.onclick = () => {
       window.focus();
       if (event.terminalKey) open(event.terminalKey);

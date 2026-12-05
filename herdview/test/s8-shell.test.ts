@@ -86,9 +86,10 @@ test("deep links parse panes and settings sections, and reject everything else",
 });
 
 test("links and sections round-trip", () => {
-  const roundTrip = parseDeepLink(paneLink("hc:a b"));
-  assert.equal(roundTrip?.kind === "pane" ? roundTrip.target : null, "hc:a b", "the key is URL-encoded on the way out");
-  assert.equal(paneLink("hc:abc"), "#pane=hc%3Aabc");
+  // D01: the link the app writes names the host by its fingerprint; the key is URL-encoded on the way out.
+  const roundTrip = parseDeepLink(paneLink({ host: "local", key: "hc:a b" }));
+  assert.equal(roundTrip?.kind === "host-pane" ? roundTrip.target : null, "hc:a b", "the key is URL-encoded on the way out");
+  assert.match(paneLink({ host: "local", key: "hc:abc" }), /^#host=[0-9a-f]{12}&pane=hc%3Aabc$/);
   assert.equal(settingsLink(), "#settings");
   assert.equal(settingsLink("devices"), "#settings/devices");
   for (const section of SETTINGS_SECTIONS) {
