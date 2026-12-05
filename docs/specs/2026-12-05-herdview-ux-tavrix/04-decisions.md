@@ -286,3 +286,54 @@ Chọn (a). Cần chủ repo nói có/không với 4 điều:
 2. Không làm API gia hạn cho người xem.
 3. Bộ đọc trả loại trạng thái thay vì `null`.
 4. Hết hạn không thu hồi thiết bị đã ghép.
+
+**Chủ repo chọn (a) — 05/12 19:33 ("a").**
+
+## D07 — Quyền phân phối TavrixUI: 110 mục `pro` đã nằm trong bản công khai
+
+**Một câu:** cờ `pro` của catalog không nói giấy phép; phải đọc đầu file từng component. 36 có header MIT, 54 là "reconstructed" từ bundle demo công khai và 20 không có header — hai nhóm sau **không có giấy phép**, đã được phát hành công khai trên web lẫn npm, và cả phần MIT cũng chưa kèm notice.
+
+### 1. Sự thật đo được [Đ]
+
+- Nguồn上游 (README TavrixUI tại commit ghim): "193 entries are marked Pro… their source is not in this repository and they are not installable"; "Free items are adapted from an MIT-licensed registry; keep the MIT notice… Local demos carry the source headers used in their files." → demo địa phương **lấy giấy phép theo đầu file của chúng**.
+- `herdview/vendor/tavrix/UPSTREAM.md:6`: "TavrixUI has no root LICENSE/COPYING file and states no license for this material; public visibility is not permission to redistribute."
+- **Đọc đầu file 110 component `pro` mà `herdview/src` đang import:**
+
+| Nhóm | Số | Ví dụ |
+|---|---|---|
+| Header "Adapted from Affect UI …, MIT. See /catalog/AFFECTUI-LICENSE.txt." | 36 | agent-inbox, trend-chart, stepper-form, review-center, stat-card |
+| "Reconstructed from the public affectUI demo bundle" — không ghi giấy phép | 54 | agent-tree, agent-recap, agent-time-split, decision-card, handoff-swimlanes |
+| Không có header | 20 | agent-fleet, agent-monitor, agent-loop, plan-vs-actual |
+
+- **Đang dùng ở bề mặt sản phẩm (không chỉ Lab):** Agents board ← `agent-inbox` (MIT ✓); Subagents ← `agent-tree` (reconstructed); Insights ← `agent-fleet`, `agent-monitor` (không header), `agent-recap`, `agent-time-split` (reconstructed); `kit/insights/Everyday.tsx` ← `stepper-form` (MIT ✓).
+- **Phát hành công khai:** `herdview/dist` (603 asset) chứa chunk của các mục này; dist của cửa sổ công khai giống hệt (cùng 603 asset); **gói npm `@bom0792/herdgate` là public** (`npm view` không cần auth trả 0.16.8) và `files` gồm `herdview/dist/**` → 0.16.8 đã phát tán 74 component không giấy phép, và sẽ lặp lại với 0.16.9.
+- **Notice MIT chưa được ship:** không có file licence/notice nào trong `herdview/dist` (gốc và 2 cấp) và không có trong danh sách file của gói npm (`npm pack --dry-run` tại HEAD) → chưa đúng điều kiện MIT ngay với 51 mục `free` + 36 mục có header.
+- **[?] Chưa đo:** Affect UI (tác giả Florian Höller / adfects) bán các mục Pro dưới điều khoản gì; trang không lấy được trong lượt này.
+
+### 2. D07 trong thiết kế nói gì
+
+12 vùng đều ghi: mục `pro` **chỉ là căn cứ thiết kế**, không nhập mã cho tới khi xác minh quyền; giữ recipe kit hoặc viết độc lập; không thêm dependency; trước khi ship công khai phải có căn cứ cấp phép và giữ notice, hoặc thay độc lập (`UPSTREAM.md:3–7`). 13 component mới của thiết kế đều là bản viết độc lập. Thiết kế **không biết** tới 110 mục pro đã có trong sản phẩm.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | **Theo header từng file:** 36 MIT + 51 free được dùng, kèm notice; 74 mục không giấy phép bị loại khỏi bản phát hành (Lab/Catalog chỉ hiện mục có giấy phép; thay 5 chỗ dùng trong sản phẩm bằng bản độc lập) | đúng luật ngay với mọi thứ đang ship; không phụ thuộc bên thứ ba | Lab thu nhỏ (~150 → ~87 mục); thay Subagents tree + 4 panel Insights: ước 2–4 ngày |
+| (b) | Hỏi tác giả TavrixUI/Affect UI xin tuyên bố giấy phép cho nhóm "reconstructed"; chờ trả lời, trong lúc đó làm (a) với nhóm không header | có thể giữ được 54 mục nếu được phép | thời gian không kiểm soát; câu trả lời có thể là "không" |
+| (c) | Giữ nguyên | 0 công | rủi ro khiếu nại bản quyền với 74 mục, trên web công khai và npm; MIT chưa kèm notice |
+
+### 4. Chi phí, rủi ro
+
+- **[T] Ngay lập tức, nửa ngày:** thêm `THIRD-PARTY-NOTICES.txt` (gồm `AFFECTUI-LICENSE.txt` và `INTER-LICENSE.txt`) vào `herdview/dist` và gói npm; thêm một đường dẫn `/licenses` tĩnh. Nên làm **trước khi phát hành 0.16.9**.
+- **[T] (a) 2–4 ngày:** lọc Lab/Catalog theo giấy phép (đọc header lúc build); thay `agent-tree` trong `kit/SubagentTree.tsx` bằng danh sách Row phân cấp (thiết kế Giao đã chuẩn bị phương án); thay `agent-fleet`/`agent-monitor`/`agent-recap`/`agent-time-split` trong `kit/insights/AgentPanels.tsx` bằng panel độc lập; suite `catalog-imports`, `s4-agents`, `kit-firefox`.
+- Rủi ro (c): nếu tác giả Affect UI khiếu nại, npm có thể gỡ gói; mức phạt pháp lý tùy quy mô — không phải Cha đánh giá được, nhưng hiện trạng là **phân phối công khai không giấy phép**.
+- Thiết kế mới không làm vấn đề xấu đi (13 component mới độc lập), nhưng đang dựa vào 43 mục pro làm căn cứ — hợp lệ, vì căn cứ ≠ nhập mã.
+
+### 5. Khuyến nghị [T]
+
+(a) bây giờ, và (b) song song để cố giữ 54 mục "reconstructed". Cần chủ repo nói có/không với 5 điều:
+1. Thêm notice MIT vào dist và gói npm **trước khi phát hành 0.16.9**.
+2. Loại 74 mục không giấy phép khỏi bản phát hành (Lab/Catalog chỉ hiện mục có giấy phép).
+3. Thay 5 chỗ dùng trong sản phẩm bằng bản độc lập (Subagents tree + 4 panel Insights).
+4. Gửi câu hỏi lên TavrixUI/Affect UI về giấy phép nhóm "reconstructed".
+5. Trong thiết kế: giữ nguyên "mục pro chỉ là căn cứ"; 13 component mới viết độc lập.
