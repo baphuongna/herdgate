@@ -596,3 +596,36 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 1. LoopSnapshot (đọc riêng, không log thô) — làm ngay.
 2. Ghi chú: opt-in, chỉ thiết bị; cửa sổ công khai chỉ nháp RAM.
 3. Chỉ mục mốc + MetricSeries — sau D10/D12.
+
+**Chủ repo chọn (a) — 05/12 20:11 ("a")**: cả bốn phần; Cha đề xuất LoopSnapshot + ghi chú trước, chỉ mục và chuỗi sau D10/D12.
+
+## Tổng hợp (05/12 20:15) và thứ tự đề xuất
+
+| Quyết | Anh chọn | Việc sẽ làm | Công [T] |
+|---|---|---|---|
+| D01 | (a) | link `#host=&pane=`, resolver, Back/thông báo mang host; khoá tool/nháp/pin/New… theo host | 2–3 ngày |
+| D02 | (a) | frame giữ; E1 dịch nhãn toolbar/keybar + baseline mới; E3 44×44 hàng phím phone (sau O.5); **E2 bỏ** (D03 đã bỏ) | E1 0,5 ngày; E3 0,5–1 ngày |
+| D03 | bỏ | không làm | 0 |
+| D04 | (a) | Subagents entry, Explorer sheet, Cần bạn trước, New… sheet, 44×44 ngoài frame | 2–3 ngày |
+| D05 | (a) | từ vựng 5 trạng thái pane / kết quả request / số có mẫu số; HealthSample (core) | 1 ngày + 2–3 ngày |
+| D06 | (a) | bỏ "Gia hạn", bộ đọc trả loại, khoá khi hết hạn | 0,5–1 ngày |
+| D07 | (c) | không làm (rủi ro ghi nhận) | 0 |
+| D08 | (a) | cảnh báo + xác nhận nhớ trên máy; xác nhận Quên | 2–3 giờ |
+| D09 | (a) | chính sách; chip → chèn nháp; HandoffEvent (core); DecisionRecord (core, sau O.7) | 2–3 giờ + 1–2 ngày + 3–5 ngày |
+| D10 | (a) | VerifyProof → RunUsage → RunEvent (core) | 6–10 ngày |
+| D11 | (a) | guard gộp SHA + xác nhận nút Merge (làm sớm); DiffProof; ReviewSummary (core) | 3–4 ngày |
+| D12 | (a) | bộ thu chứng từ phát hành + RPC đọc + UI | 4–6 ngày |
+| D13 | (a) | LoopSnapshot; ghi chú opt-in; chỉ mục mốc; MetricSeries | 1 ngày + 4–6 ngày |
+
+**Tổng ước tính:** ~35–40 ngày công, trong đó core (plugin/adapter/runner) ~25 ngày.
+
+**Thứ tự đề xuất [T] (đổi so với roadmap cũ ở chỗ kéo guard gộp lên sớm vì là rủi ro hiện hữu):**
+1. **O.5a — đúng đích (3–4 ngày):** D01 link/resolver/Back/thông báo; D06; D11 guard gộp + xác nhận nút Merge; sửa Enter-IME ở New…; fixture hai host trùng key.
+2. **O.5b — đúng chữ/đủ đích (5–7 ngày):** D01 khoá tool/nháp/pin/New…; D02 E1; D05 từ vựng; D04 phone; D08; D09 chip; D13 LoopSnapshot + ghi chú.
+3. **O.7 — bằng chứng (10–12 ngày, core):** D10 VerifyProof → RunUsage → RunEvent; D09 HandoffEvent.
+4. **O.8 — đo và tối ưu (3 ngày):** D05 HealthSample; ngân sách §4.
+5. **O.9 — duyệt, phát hành, học (12–15 ngày, core):** D11 DiffProof + ReviewSummary; D12; D13 chỉ mục + MetricSeries; D09 DecisionRecord; D02 E3.
+
+**Còn chờ anh nói rõ (Cha không tự giả định):**
+- D01: link dùng vân tay thay chuỗi Gate?
+- D04: Đích trên phone vào chip header sẵn có (ii) hay hàng riêng (i)?

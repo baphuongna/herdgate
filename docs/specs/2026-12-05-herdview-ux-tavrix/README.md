@@ -52,5 +52,6 @@ code. Tính năng đích nằm ở spec trên (§2), quy tắc component ở §3
   155/200 dòng rà catalog không tầm thường; không trích sai. Kết luận: chắc về hành vi, mỏng về hình ảnh;
   thiếu vùng Thiết lập. **Phát hiện ngoài thiết kế: dist đang phục vụ có demo của 110 component `pro`**
   (`kit/insights/shelf.ts`, view Catalog, tab Lab); chưa đo khách công khai có mở được không.
+- **Quyết định D01–D13 đã chốt (20:11):** `04-decisions.md` — phân tích từng quyết định (vấn đề đo được, lựa chọn, chi phí) và lựa chọn của chủ repo: 12 quyết định chọn phương án đầy đủ, D03 bỏ, D07 giữ nguyên (rủi ro ghi nhận). Tổng ước tính ~35–40 ngày công; thứ tự đề xuất O.5a → O.5b → O.7 → O.8 → O.9. Còn 2 điểm chờ nói rõ: vân tay host trong link (D01), chỗ đặt Đích trên phone (D04).
 - **Đọc từ đâu:** `02-design-shell.md` → `02-design-map.json` (bảng phủ, thành phần, D01–D13) → các vùng
   theo thứ tự Kết nối → … → Học → `03-parent-review.md`.
