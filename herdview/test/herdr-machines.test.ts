@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { isHerdrMachinesParams, parseHerdrMachines, readHerdrMachines, HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { createHerdrMachines, herdrEnv } from "../adapter/herdr-machines.ts";
-import { herdrMachinesNote, herdrMachinesNotice } from "../src/lib/client/herdr-machines-state.ts";
+import { herdrMachinesCount, herdrMachinesNote, herdrMachinesNotice } from "../src/lib/client/herdr-machines-state.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 
 const LIST = [{ id: "328f45bf21ddf9de2be6e4c1f2399618", label: "laptop", target: "herdgate-laptop", session: "default", enabled: true, selected: false }];
@@ -125,10 +125,25 @@ test("the section is never simply absent: it waits while the session connects, s
   assert.equal(herdrMachinesNote(tuiUp, { machines: 0, error: false, loading: true }), "ready");
   assert.equal(herdrMachinesNote(tuiUp, { machines: 1, error: false, loading: false }), "ready");
   assert.equal(herdrMachinesNote(tuiUp, { machines: 0, error: true, loading: false }), "ready");
-  assert.equal(herdrMachinesNotice("waiting", 0, false), "Waiting for the bridge to connect…");
-  assert.equal(herdrMachinesNotice("offline", 0, false), "Needs the Herdr TUI backend, which is not connected.");
-  assert.equal(herdrMachinesNotice("ready", 0, true), "Reading…");
-  assert.equal(herdrMachinesNotice("ready", 1, false), "1 saved.");
+  assert.deepEqual(herdrMachinesNotice("waiting", empty), { key: "herdr.notice.waiting" });
+  assert.deepEqual(herdrMachinesNotice("offline", empty), { key: "herdr.notice.offline" });
+  assert.deepEqual(herdrMachinesNotice("ready", { machines: 0, error: false, loading: true }), { key: "herdr.notice.reading" });
+  assert.deepEqual(herdrMachinesNotice("ready", { machines: 1, error: false, loading: false }), { key: "herdr.notice.count", n: 1 });
+  assert.deepEqual(herdrMachinesNotice("hidden", empty), { key: "herdr.notice.count", n: 0 }, "an answered empty list is a measured zero");
+});
+
+test("D05: a failed read is an unconfirmed count — never 'None saved.', a 0 nobody measured", () => {
+  const online = { status: "online", hello: { backends: [{ backend: "tui", online: true }] } };
+  const failed = { machines: 0, error: true, loading: false };
+  assert.equal(herdrMachinesNote(online, failed), "ready");
+  assert.equal(herdrMachinesCount("ready", failed), null);
+  assert.deepEqual(herdrMachinesNotice("ready", failed), { key: "herdr.notice.unconfirmed" });
+  // A list that was read, then a refresh that failed: the old rows may stay on screen, but the count is not claimed.
+  assert.equal(herdrMachinesCount("ready", { machines: 2, error: true, loading: false }), null);
+  assert.equal(herdrMachinesCount("ready", { machines: 2, error: false, loading: true }), null, "still loading: nothing confirmed yet");
+  assert.equal(herdrMachinesCount("ready", { machines: 2, error: false, loading: false }), 2);
+  assert.equal(herdrMachinesCount("waiting", { machines: 0, error: false, loading: false }), null);
+  assert.equal(herdrMachinesCount("offline", { machines: 0, error: false, loading: false }), null);
 });
 
 test("adapter: a non-JSON answer is herdr_machines_unavailable and never reaches a device raw", async () => {

@@ -8,7 +8,7 @@ import "@tavrix/components/badge/index.css";
 
 export type StatusPillProps = {
   tone?: BadgeTone;
-  /** The glossary word, e.g. t("kit.needsYou") — "Needs you" / "Cần bạn" */
+  /** The glossary word, e.g. t("pane.lane.waiting") — "Needs you" / "Cần bạn" */
   label: string;
   count?: number;
   /** Soft pulse for a live state (running) */

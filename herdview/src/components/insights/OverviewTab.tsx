@@ -10,6 +10,8 @@ import {
 } from "@/components/kit/insights";
 import { SectionHeader } from "@/components/kit";
 import { usePrefState } from "@/components/settings/shared";
+import { useT } from "@/lib/i18n";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { eventAction, compareCounts, recommendations, setupSteps, toDecisions, toRecapEvents, toTimeSlices } from "@/lib/client/insights-map";
 import { displayTitle } from "@/lib/model";
 import type { InsightsData } from "./useInsights";
@@ -63,6 +65,10 @@ function MonitorSection({ data, actions }: { data: InsightsData; actions: Insigh
 
 export function OverviewTab({ data, actions }: { data: InsightsData; actions: InsightsActions }) {
   const { state, clock, now, openedAt, baseline, counts, fleet, sources, where } = data;
+  const { t } = useT();
+  // D05: herdr-core machines are their own unit; the count is confirmed only by a current hc inventory
+  // (or a host that has no hc at all) — otherwise the counter says so instead of drawing 0.
+  const hcMachines = state.inventory.hc === "current" || state.inventory.hc === "unavailable" ? state.machines.length : null;
   const [tipsHidden, setTipsHidden] = usePrefState<boolean>("insights.tipsHidden", false);
   const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(new Set());
   const [allPanes, setAllPanes] = useState(false);
@@ -91,12 +97,16 @@ export function OverviewTab({ data, actions }: { data: InsightsData; actions: In
       <header className="hv-ins-hero">
         {/* Đợt 5: the rows are every connected host's — the heading says how many. */}
         <RevealHeading text={sources.length > 1 ? `Your panes at a glance, ${sources.length} hosts` : "Your panes at a glance"} />
+        {/* D05: the five pane lanes in the lane table's words — the same words and the same counts as the
+            Agents board ("Finished" is Herdr's done; "Idle" is its own lane; no state is "Unknown"). */}
         <div className="hv-ins-counters" aria-label="Counts">
           <Counter value={counts.panes} label="Panes" />
-          <Counter value={counts.working} label="Working" />
-          <Counter value={counts.waiting} label="Need you" />
-          <Counter value={counts.done} label="Done" />
-          <Counter value={counts.machines} label="Machines" />
+          <Counter value={counts.working} label={t(LANE_WORD_KEY.running)} />
+          <Counter value={counts.waiting} label={t(LANE_WORD_KEY.waiting)} />
+          <Counter value={counts.done} label={t(LANE_WORD_KEY.done)} />
+          <Counter value={counts.idle} label={t(LANE_WORD_KEY.idle)} />
+          <Counter value={counts.unknown} label={t(LANE_WORD_KEY.unknown)} />
+          <Counter value={hcMachines} label={t("fleet.hcMachines")} unconfirmed={t("fleet.unconfirmed")} />
         </div>
         <MachineAvatars machines={state.machines} />
       </header>
@@ -111,7 +121,7 @@ export function OverviewTab({ data, actions }: { data: InsightsData; actions: In
       <div className="hv-ins-col hv-ins-col--wide">
         {decisions.length > 0 && (
           <section className="hv-ins-section" aria-label="Decisions">
-            <SectionHeader as="h3" label="Needs you" count={decisions.length} />
+            <SectionHeader as="h3" label={t(LANE_WORD_KEY.waiting)} count={decisions.length} />
             <DecisionPanel rows={decisions} onOpen={actions.openPane} onLater={(key) => setSnoozed((prev) => new Set(prev).add(key))} />
           </section>
         )}

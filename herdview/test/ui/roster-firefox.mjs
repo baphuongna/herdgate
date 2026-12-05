@@ -63,7 +63,10 @@ try {
   const machinesRow = () => page.eval(() => document.querySelector('[data-testid="s4-machines"]')?.innerText.replace(/\s+/g, " ") ?? "");
   const initialMachines = await page.until(() => (document.querySelector('[data-testid="s4-machines"]')?.innerText.match(/Machines/) ? document.querySelector('[data-testid="s4-machines"]').innerText.replace(/\s+/g, " ") : null), "the Machines row", 5500);
   assert.match(initialMachines, /Machines/, JSON.stringify(initialMachines));
-  assert.match(initialMachines, /2 online/, `two confirmed online groups (local machine, Herdr session): ${JSON.stringify(initialMachines)}`);
+  // D05: two units, said apart — the Herdr host ("Hosts connected 1/1") and the hc machine it confirmed
+  // ("herdr-core machines 1"); they used to be added into "2 online".
+  // The machine unit is the fleet hc reports (three here, connected or not); the row claims no reachability.
+  assert.match(initialMachines, /Hosts connected 1\/1, herdr-core machines 3$/, `two confirmed units, never added: ${JSON.stringify(initialMachines)}`);
   assert.doesNotMatch(initialMachines, /not-for-ui\.internal/);
   assert.equal(await page.eval(() => document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth + 1), true);
   // hc 0.1.21 event shape, captured from the real core: a rename from another client.
@@ -72,9 +75,10 @@ try {
   hcCanRead = false;
   hcEvent();
   await waitingButtons(1);
-  // A stale source keeps its machines but not its word: the count drops the unverified machine
-  // instead of keeping it "online" on cached faith.
-  await page.until(() => /1 online/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "cached machine stops counting as online", 5500);
+  // A stale source keeps its machines but not its word: the count is no longer confirmed — "unconfirmed",
+  // never the stale 1 on cached faith and never a made-up 0 (D05).
+  await page.until(() => /herdr-core machines unconfirmed/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "a stale source makes the machine count unconfirmed", 5500);
+  assert.doesNotMatch(await machinesRow(), /herdr-core machines \d/, `no stale count kept: ${JSON.stringify(await machinesRow())}`);
   broken = true;
   tuiEvent();
   await waitingButtons(0);

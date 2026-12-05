@@ -246,8 +246,9 @@ try {
       const claimed = document.querySelector('[data-testid="s7-outcome"]');
       return { state: claimed?.getAttribute("data-state") ?? null, text: claimed?.innerText.replace(/\s+/g, " ") ?? null };
     });
-    assert.equal(badge.state, "idle", "the pane reported idle, so the badge says Ready");
-    assert.match(badge.text ?? "", /Ready/);
+    assert.equal(badge.state, "idle", "the pane reported idle, so the badge says so in the lane's word (D05)");
+    assert.match(badge.text ?? "", /^Idle/, "idle is its own lane — not Ready, not Finished");
+    assert.doesNotMatch(badge.text ?? "", /Ready|Finished/, `no guessed word: ${badge.text}`);
     for (const verdict of ["Sent", "Success", "Failed", "Passed", "OK"]) {
       assert.equal((badge.text ?? "").includes(verdict), false, `no verdict about a command: ${verdict}`);
     }

@@ -8,8 +8,10 @@
  * dependency-free in the Node sense except for `prefs.ts`, so its readers are unit-tested directly.
  */
 
-import { formatSince, stateWord } from "./agent-clock.ts";
+import { formatSince, stateWordKey } from "./agent-clock.ts";
+import { LANE_WORD_KEY } from "./pane-lane.ts";
 import { getPref, setPref, subscribePrefs, type PrefValue } from "./prefs.ts";
+import type { MessageKey } from "../i18n.ts";
 
 /** F19: the device's quick-reply strings, in the order they are offered. */
 export const QUICK_REPLIES_PREF = "s7.quickReplies";
@@ -210,11 +212,11 @@ export function peekReadParams(backend: "hc" | "tui", id: string, lines = 200): 
 
 // ---- F39: what an outcome badge may claim from a pane's reported state ----
 
-export type OutcomeWord = "Working" | "Waiting" | "Finished" | "Ready" | "Failed";
 export type OutcomeState = "working" | "blocked" | "done" | "idle";
 
 export interface OutcomeBadge {
-  word: OutcomeWord;
+  /** The badge's word, as the pane lane's i18n key (D05: the same table every state surface reads). */
+  wordKey: MessageKey;
   state: OutcomeState;
   /** The agent's own `msg`, the turn count, or how long the state has held. */
   detail?: string;
@@ -244,20 +246,22 @@ export function outcomeOf(input: {
   const held = input.since !== null ? formatSince(input.since) : null;
   const msg = input.status?.msg?.trim();
   if (state === "blocked") {
-    return { word: "Waiting", state, ...(msg ? { detail: msg } : held ? { detail: `waiting ${held}` } : {}), tone: "warning" };
+    return { wordKey: LANE_WORD_KEY.waiting, state, ...(msg ? { detail: msg } : held ? { detail: `waiting ${held}` } : {}), tone: "warning" };
   }
   if (state === "working") {
-    return { word: "Working", state, ...(msg ? { detail: msg } : held ? { detail: `working ${held}` } : {}), tone: "info" };
+    return { wordKey: LANE_WORD_KEY.running, state, ...(msg ? { detail: msg } : held ? { detail: `working ${held}` } : {}), tone: "info" };
   }
-  if (state === "done") return { word: "Finished", state, ...(held ? { detail: `finished ${held}` } : {}), tone: "success" };
-  // `idle` is at rest: a pane that came back to rest after this page watched it work finished a turn.
+  if (state === "done") return { wordKey: LANE_WORD_KEY.done, state, ...(held ? { detail: `finished ${held}` } : {}), tone: "success" };
+  // `idle` is at rest: a pane that came back to rest after this page watched it work finished a turn
+  // (an edge this page saw, so the finished word is sourced); otherwise it is simply "rảnh".
   return input.restedAt != null
-    ? { word: "Finished", state, detail: `at rest after ${formatSince(input.now - input.restedAt)}`, tone: "success" }
-    : { word: "Ready", state, ...(held ? { detail: `ready ${held}` } : {}), tone: "neutral" };
+    ? { wordKey: LANE_WORD_KEY.done, state, detail: `at rest after ${formatSince(input.now - input.restedAt)}`, tone: "success" }
+    : { wordKey: LANE_WORD_KEY.idle, state, ...(held ? { detail: `ready ${held}` } : {}), tone: "neutral" };
 }
 
-/** The word a row's own state maps to, for a plain-text fallback (no badge, no claim). */
-export function outcomeWordOf(state: string | null | undefined): string {
+/** The i18n key of the word a row's own state maps to, for a plain-text fallback (no badge, no claim):
+ *  a reported state is its lane's word, no state is "chưa biết". */
+export function outcomeWordKeyOf(state: string | null | undefined): MessageKey {
   const known = knownState(state);
-  return known ? stateWord(known) : "No status yet";
+  return known ? stateWordKey(known) : LANE_WORD_KEY.unknown;
 }

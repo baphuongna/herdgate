@@ -13,17 +13,19 @@
  */
 
 import type { MessageKey } from "../i18n.ts";
+import { LANE_WORD_KEY } from "./pane-lane.ts";
 
 export const ALERT_KINDS = ["blocked", "done", "ended"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 /**
- * The message key of each kind's word (§9.1: "Needs you", "Done"; "Pane ended" is an event, not a state).
- * Only the key lives here — this module has no language; the chip and the Options menu translate it.
+ * The message key of each kind's word (§9.1, D05: the pane lanes' own words — "Needs you", "Finished";
+ * "Pane ended" is an event, not a state). Only the key lives here — this module has no language; the
+ * chip and the Options menu translate it.
  */
 export const ALERT_WORD_KEY: Record<AlertKind, MessageKey> = {
-  blocked: "pane.state.needsYou",
-  done: "pane.state.done",
+  blocked: LANE_WORD_KEY.waiting,
+  done: LANE_WORD_KEY.done,
   ended: "agents4.alert.ended",
 };
 

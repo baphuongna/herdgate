@@ -9,6 +9,8 @@
  * Luật: mục LUÔN có mặt và nói đúng nó đang chờ gì. Chỉ ẩn khi bridge đã trả lời và Herdr không có máy nào.
  */
 
+import { herdrMachineCount } from "./fleet-counts.ts";
+
 /** `hidden` (Herdr không có máy nào) · `waiting` (phiên chưa online) · `offline` (bridge không nối được Herdr TUI) · `ready`. */
 export type HerdrMachinesNote = "hidden" | "waiting" | "offline" | "ready";
 
@@ -33,9 +35,26 @@ export function herdrMachinesNote(session: HerdrMachinesSessionLike, view: Herdr
   return "ready";
 }
 
+/** What the section's first line ends with: an i18n key (the screen translates), or a confirmed count. */
+export type HerdrMachinesNotice =
+  | { key: "herdr.notice.waiting" | "herdr.notice.offline" | "herdr.notice.reading" | "herdr.notice.unconfirmed" }
+  | { key: "herdr.notice.count"; n: number };
+
+/**
+ * "Máy SSH do Herdr lưu n" (D05): the count is confirmed only by a bridge that answered with a read that
+ * did not fail and is not still loading. A failed read is "chưa xác nhận" — it used to read "None saved.",
+ * a 0 nobody had measured. Zero is said only when Herdr answered with an empty list.
+ */
+export function herdrMachinesCount(note: HerdrMachinesNote, view: HerdrMachinesView): number | null {
+  if (note !== "ready" && note !== "hidden") return null;
+  return herdrMachineCount(!view.error, view.loading, view.machines);
+}
+
 /** The count/notice the section's first line ends with, in the note's terms. */
-export function herdrMachinesNotice(note: HerdrMachinesNote, machines: number, loading: boolean): string {
-  if (note === "waiting") return "Waiting for the bridge to connect…";
-  if (note === "offline") return "Needs the Herdr TUI backend, which is not connected.";
-  return machines === 0 ? (loading ? "Reading…" : "None saved.") : `${machines} saved.`;
+export function herdrMachinesNotice(note: HerdrMachinesNote, view: HerdrMachinesView): HerdrMachinesNotice {
+  if (note === "waiting") return { key: "herdr.notice.waiting" };
+  if (note === "offline") return { key: "herdr.notice.offline" };
+  if (note === "ready" && view.loading && !view.error) return { key: "herdr.notice.reading" };
+  const count = herdrMachinesCount(note, view);
+  return count === null ? { key: "herdr.notice.unconfirmed" } : { key: "herdr.notice.count", n: count };
 }

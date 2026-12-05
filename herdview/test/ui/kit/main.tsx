@@ -79,7 +79,7 @@ function KitPage() {
 
       {/* 2+3 — pill and segmented share the header band */}
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <StatusPill tone="warning" label={t("kit.needsYou")} count={3} testId="kit-pill" />
+        <StatusPill tone="warning" label={t("pane.lane.waiting")} count={3} testId="kit-pill" />
         <Segmented
           label="Pane view" kind="tabs" value={view} onChange={setView} testId="kit-segmented"
           options={[

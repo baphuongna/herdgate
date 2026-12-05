@@ -73,6 +73,15 @@
 .hv-ins-link:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
 
 .hv-ins-notes { border-left: 3px solid var(--hv-ins-accent); padding-left: var(--hv-space-sm); }
+/* D13: the consent line under the Notes heading — the switch and one sentence on where notes live. */
+.hv-ins-consent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-sm) var(--hv-space-md); }
+.hv-ins-consent .hv-ins-note { margin: 0; font-size: 0.75rem; line-height: 1.25rem; color: var(--aui-muted, #6b6b74); }
+.hv-ins-note { margin: 0; font-size: 0.75rem; line-height: 1.25rem; color: var(--aui-muted, #6b6b74); }
+/* D13 LoopStatus: a short fact list — label, then the value in the reading direction. */
+.hv-ins-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--hv-space-xs) var(--hv-space-md); margin: 0; }
+.hv-ins-fact { display: flex; flex-direction: column; min-width: 0; }
+.hv-ins-fact dt { font-size: 0.6875rem; color: var(--aui-muted, #6b6b74); }
+.hv-ins-fact dd { margin: 0; font-size: 0.8125rem; overflow-wrap: anywhere; }
 .hv-ins-report { display: flex; flex-direction: column; align-items: stretch; gap: var(--hv-space-xs); }
 .hv-ins-report__text {
   min-width: 0;

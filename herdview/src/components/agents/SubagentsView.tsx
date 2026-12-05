@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useHost, useSession } from "@/lib/client/hosts";
+import { requestLine } from "@/lib/client/request-words";
 import { Empty, ErrorState, Loading, SubagentTree } from "@/components/kit";
 import { buildSubagentTrees, subagentCounts, workerOfNode, type SubagentWords } from "@/lib/client/subagents";
 import type { Subagent } from "@/lib/protocol/subagents";
@@ -18,25 +19,14 @@ type Translate = ReturnType<typeof useT>["t"];
 
 const KNOWN_ROLES = new Set(["advisor", "rca", "critic", "handoff"]);
 const KNOWN_MODES = new Set(["committee", "advisor", "handoff"]);
-const KNOWN_PHASES = new Set(["dispatching", "submitted", "working", "blocked", "response_observed", "unverified", "scheduled"]);
-const KNOWN_ATTENTION = new Set(["parent_gone", "blocked_too_long", "request_too_long"]);
-
-/** Một dòng "đang ở đâu" cho worker: cờ cần chú ý > lỗi model > lỗi worker > phase request. */
-function taskLine(worker: Subagent, t: Translate): string | undefined {
-  if (worker.attention && KNOWN_ATTENTION.has(worker.attention)) return t(`agents5.attention.${worker.attention}` as MessageKey);
-  if (worker.request?.errorClass) return t("agents5.errorClass", { class: worker.request.errorClass });
-  if (worker.error) return worker.error;
-  const phase = worker.request?.phase;
-  if (!phase || worker.status === "closed") return undefined;
-  return KNOWN_PHASES.has(phase) ? t(`agents5.phase.${phase}` as MessageKey) : t("agents5.phase.other", { phase });
-}
 
 export function subagentWords(t: Translate): SubagentWords {
   return {
     parent: (pane) => pane,
     role: (role) => (KNOWN_ROLES.has(role) ? t(`agents5.role.${role}` as MessageKey) : role),
     mode: (mode) => (KNOWN_MODES.has(mode) ? t(`agents5.mode.${mode}` as MessageKey) : mode),
-    task: (worker) => taskLine(worker, t),
+    // D05: dòng của cây dùng bộ từ kết quả request (request-outcome.ts), không phải trạng thái pane.
+    task: (worker) => requestLine(t, worker),
   };
 }
 

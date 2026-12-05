@@ -18,6 +18,7 @@
  */
 
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
+import { LOOP_STATUS_METHOD } from "./loop.ts";
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
@@ -110,6 +111,9 @@ export const TUI_READ_METHODS = [
   ...SUBAGENT_READ_METHODS,
   // Đợt 6: git trong repo Herdr liệt kê — adapter tự chạy git trên host (adapter/git.ts).
   ...GIT_READ_METHODS,
+  // D13: trạng thái vòng lặp của plugin dev.herdgate.loop — adapter tự đọc `state.json` trên host
+  // (adapter/loop-status.ts), không qua socket Herdr, không lấy logTail (protocol/loop.ts).
+  LOOP_STATUS_METHOD,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",

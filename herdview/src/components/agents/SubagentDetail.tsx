@@ -12,6 +12,8 @@ import {
   readSubagentHistory, readSubagentReport, type Subagent, type SubagentEvent, type SubagentMethod, type SubagentReport,
 } from "@/lib/protocol/subagents";
 import { useHost } from "@/lib/client/hosts";
+import { outcomeOf } from "@/lib/client/request-outcome";
+import { outcomeWord, verdictLine } from "@/lib/client/request-words";
 import { messageOf } from "./useSubagents";
 import { useNarrow } from "./AgentDetail";
 
@@ -89,13 +91,17 @@ function Facts({ worker, report }: { worker: Subagent; report: SubagentReport | 
   const hold = worker.hold == null ? null
     : worker.hold.mode === "next-result" ? t("agents5.detail.holdNext")
       : worker.hold.until != null ? t("agents5.detail.holdUntil", { time: clock(worker.hold.until) }) : t("agents5.detail.holdManual");
+  // D05: kết quả request bằng từ của bộ kết quả ("Đã giao tin" ≠ "đã duyệt"); một delivery `accepted`
+  // từng hiện nguyên chuỗi "accepted" ở đây và đọc như một lời duyệt.
+  const outcome = outcomeOf(worker, report);
   const rows: [string, string][] = [
     [t("agents5.detail.model"), [worker.request?.model ?? worker.model ?? worker.profileModel, worker.thinking].filter(Boolean).join(" · ")],
     [t("agents5.detail.branch"), worker.worktree?.branch ?? worker.branch ?? ""],
     [t("agents5.detail.worktree"), worker.worktree?.state ?? ""],
     [t("agents5.detail.hold"), hold ?? ""],
-    [t("agents5.detail.delivery"), worker.request?.delivery ?? ""],
-    [t("agents5.detail.verdict"), report?.verdict ? [report.verdict.decision, report.verdict.note].filter(Boolean).join(" — ") : worker.request?.verdict ?? ""],
+    [t("agents5.detail.outcome"), outcomeWord(t, outcome, worker)],
+    // Phán quyết là lời của cha; chỉ hiện khi cha đã viết.
+    [t("agents5.detail.verdict"), outcome.verdict ? verdictLine(t, outcome.verdict) : ""],
     [t("agents5.detail.evidence"), worker.evidence?.exit != null ? t("agents5.detail.evidenceExit", { code: worker.evidence.exit, head: (worker.evidence.head ?? "").slice(0, 8) }) : ""],
   ];
   const shown = rows.filter(([, value]) => value !== "");

@@ -7,16 +7,18 @@ import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
 import { Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import type { MachineNode, PaneLeaf, SpaceNode } from "@/lib/client/explorer-model";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { lastSeenLine, paneName, paneRowState } from "./labels";
 
 /** Số terminal hiện trong rail trước khi gom thành "+N nữa" (trang chi tiết hiện đủ). */
 export const RAIL_TERMINAL_LIMIT = 12;
 
 type LeafState = NonNullable<ReturnType<typeof paneRowState>>;
-/* Glyph của Herdr (ui/status.rs): ◉ đang chờ, ● đang chạy, ○ rảnh. */
-const LEAF_GLYPH: Record<LeafState, string> = { waiting: "◉", running: "●", idle: "○", off: "·" };
-const LEAF_TONE: Record<LeafState, string> = { waiting: "warning", running: "info", idle: "neutral", off: "muted" };
-const LEAF_STATE_KEY = { waiting: "kit.needsYou", running: "kit.running", idle: "kit.idle", off: "kit.off" } as const satisfies Record<LeafState, string>;
+/* Glyph của Herdr (ui/status.rs): ◉ đang chờ, ● đang chạy hoặc xong việc, ○ rảnh; một agent không báo
+   trạng thái thì không có glyph của Herdr — dấu "·" mờ, cùng chữ "chưa biết" của bảng làn (D05). */
+const LEAF_GLYPH: Record<LeafState, string> = { waiting: "◉", running: "●", done: "●", idle: "○", unknown: "·", off: "·" };
+const LEAF_TONE: Record<LeafState, string> = { waiting: "warning", running: "info", done: "success", idle: "neutral", unknown: "muted", off: "muted" };
+const LEAF_STATE_KEY = { ...LANE_WORD_KEY, off: "kit.off" } as const satisfies Record<LeafState, string>;
 
 export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false, label, heading }: {
   leaves: readonly PaneLeaf[];
@@ -51,7 +53,7 @@ export function TerminalList({ leaves, canOpen, onOpen, selected, dimmed = false
         meta: (
           <span className="hv-x-meta">
             {leaf.detail && <span className="hv-x-sub">{leaf.detail}</span>}
-            {leaf.waiting && <span className="hv-x-needs">{t("kit.needsYou")}</span>}
+            {leaf.waiting && <span className="hv-x-needs">{t(LANE_WORD_KEY.waiting)}</span>}
           </span>
         ),
       } : {}),

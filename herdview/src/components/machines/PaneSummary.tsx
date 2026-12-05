@@ -7,6 +7,7 @@ import { SquareTerminal } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
 import { useT } from "@/lib/i18n";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { paneLabel } from "@/lib/client/pane-label";
 import { paneName } from "@/components/explorer/labels";
 import type { Terminal, TerminalMeta } from "@/lib/model";
@@ -60,8 +61,8 @@ export function PaneSummary({ panes, metaByKey, openable, confirmed, onOpenPane,
                 <span className="hv-s6-pane-label">{name}</span>
                 {where !== "" && <span className="hv-s6-pane-meta">{where}</span>}
                 {isWaiting(pane) && (confirmed(pane)
-                  ? <Badge size="sm" tone="warning">{t("pane.state.needsYou")}</Badge>
-                  : <Badge size="sm" tone="neutral">{t("pane.state.needsYou")}, {t("unverified").toLowerCase()}</Badge>)}
+                  ? <Badge size="sm" tone="warning">{t(LANE_WORD_KEY.waiting)}</Badge>
+                  : <Badge size="sm" tone="neutral">{t(LANE_WORD_KEY.waiting)}, {t("unverified").toLowerCase()}</Badge>)}
               </button>
             </li>
           );

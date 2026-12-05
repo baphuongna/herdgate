@@ -7,13 +7,23 @@ import { useMemo, useState } from "react";
 import { DayField, EventCalls, EventLedger, FindingsPanel, Pager } from "@/components/kit/insights";
 import { Empty, SectionHeader } from "@/components/kit";
 import { pageOf, toFindings, toLedgerRows, toToolCalls } from "@/lib/client/insights-map";
-import type { InsightsData } from "./useInsights";
+import { useLoopStatus } from "@/lib/client/loop-status";
+import { useT } from "@/lib/i18n";
+import type { InsightsData, InsightsSource } from "./useInsights";
 import type { InsightsActions } from "./InsightsView";
+import { LoopStatus } from "./LoopStatus";
+
+/** One host's development loop (D13): read-only, per host, because the plugin's state lives on that machine. */
+function LoopCard({ source }: { source: InsightsSource }) {
+  const reading = useLoopStatus(source.host);
+  return <LoopStatus host={source.name} reading={reading} testId={`ins-loop-${source.seat}`} />;
+}
 
 const sameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 export function ActivityTab({ data, actions }: { data: InsightsData; actions: InsightsActions }) {
+  const { t } = useT();
   const { state, now } = data;
   const [day, setDay] = useState<Date | null>(null);
   const [page, setPage] = useState(1);
@@ -52,6 +62,13 @@ export function ActivityTab({ data, actions }: { data: InsightsData; actions: In
         </section>
       </div>
       <div className="hv-ins-col">
+        {/* D13: the dev-loop plugin's state per connected host — only fields state.json really has. */}
+        {data.sources.length > 0 && (
+          <section className="hv-ins-section" aria-label={t("ux.learn.loops")} data-testid="ins-loops">
+            <SectionHeader as="h3" label={t("ux.learn.loops")} count={data.sources.length} />
+            {data.sources.map((source) => <LoopCard key={source.host.id} source={source} />)}
+          </section>
+        )}
         <section className="hv-ins-section" aria-label="Findings">
           <SectionHeader as="h3" label="Worth a look" count={findings.length} />
           {findings.length === 0

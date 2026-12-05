@@ -12,6 +12,9 @@
  * two confirmed observations — the same working → at-rest edge Ovis counts in its session stats.
  */
 
+import type { MessageKey } from "../i18n.ts";
+import { LANE_WORD_KEY } from "./pane-lane.ts";
+
 /** Longer silence than this is a page that was not running, not time the row spent in its state. */
 export const BLIND_MS = 90_000;
 
@@ -19,20 +22,23 @@ export const BLIND_MS = 90_000;
 export const STATE_ORDER = ["blocked", "working", "done", "idle", "unknown"] as const;
 export type ClockState = (typeof STATE_ORDER)[number];
 
-const STATE_WORDS: Record<ClockState, string> = {
-  blocked: "Waiting",
-  working: "Working",
-  done: "Done",
-  idle: "Ready",
-  unknown: "No state",
+/** Each state's word is its pane lane's word (D05, `pane-lane.ts`) — one vi and one en word for a lane,
+ *  wherever it is shown. Kept as an i18n key so this file stays free of React and of a language. */
+export const STATE_WORD_KEY: Record<ClockState, MessageKey> = {
+  blocked: LANE_WORD_KEY.waiting,
+  working: LANE_WORD_KEY.running,
+  done: LANE_WORD_KEY.done,
+  idle: LANE_WORD_KEY.idle,
+  unknown: LANE_WORD_KEY.unknown,
 };
 
 export function clockState(state: string | null | undefined): ClockState {
   return state === "blocked" || state === "working" || state === "done" || state === "idle" ? state : "unknown";
 }
 
-export function stateWord(state: string | null | undefined): string {
-  return STATE_WORDS[clockState(state)];
+/** The i18n key of the word for a reported state; no state is "chưa biết", never "ready". */
+export function stateWordKey(state: string | null | undefined): MessageKey {
+  return STATE_WORD_KEY[clockState(state)];
 }
 
 /**
@@ -190,13 +196,14 @@ export function formatDuration(ms: number): string {
 
 export interface ClockGroup {
   state: ClockState;
-  label: string;
+  /** The group heading's i18n key: the lane's word (D05). */
+  wordKey: MessageKey;
   keys: string[];
 }
 
 /**
- * Rows ordered by state (F02): waiting first, then working, then finished, ready, and rows with no
- * word. Inside a state the longest-held first, so the oldest wait leads. Unknown rows last.
+ * Rows ordered by state (F02): needs you first, then running, finished, idle, and rows with no
+ * reported state. Inside a state the longest-held first, so the oldest wait leads. Unknown rows last.
  */
 export function groupByState(clock: Clock, now: number, keys?: readonly string[]): ClockGroup[] {
   const wanted = keys === undefined ? Object.keys(clock.rows) : keys.filter((key) => key in clock.rows);
@@ -206,7 +213,7 @@ export function groupByState(clock: Clock, now: number, keys?: readonly string[]
   const held = (key: string): number => clock.rows[key]!.since;
   return STATE_ORDER.map((state) => ({
     state,
-    label: STATE_WORDS[state],
+    wordKey: STATE_WORD_KEY[state],
     keys: groups.get(state)!.sort((a, b) => held(a) - held(b)),
   })).filter((group) => group.keys.length > 0);
 }

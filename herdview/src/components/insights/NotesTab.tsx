@@ -1,29 +1,31 @@
 /*
- * Insights › Notes: what you keep about your panes, on this device only — a note thread per pane,
- * a thumbs rating for finished panes, reactions on notices, a status update to paste elsewhere,
- * and a daily digest time (a toast at that time while herdview is open).
+ * Insights › Notes: what you keep about your panes — a note thread per pane, a thumbs rating for
+ * finished panes, reactions on notices, a status update to paste elsewhere, and a daily digest time.
+ *
+ * D13 — where they live. Nothing of yours is written to this device until the switch "Lưu ghi chú trên
+ * thiết bị này" is turned on (it is off by default): until then notes, ratings and reactions are drafts
+ * in memory, lost on reload, and the tab says so. In a share window (`readShareExpiry()` ≠ none) they
+ * are always memory-only — everyone viewing shares one store of the origin. At 200 notes a new one asks
+ * before the oldest is dropped (`notes-store.ts` holds the rules; this file only wires them).
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
-  ColorField, CopyAction, NoteThread, NoticeReactions, StatusDraft, ThumbsField, TimeField, type NoteMessage,
+  ColorField, CopyAction, NoteThread, NoticeReactions, StatusDraft, ThumbsField, TimeField,
 } from "@/components/kit/insights";
-import { Empty, SectionHeader, Select, toast } from "@/components/kit";
+import { ConfirmDialog, Empty, SectionHeader, Select, Switch, toast } from "@/components/kit";
 import { usePrefState } from "@/components/settings/shared";
 import { statusReport } from "@/lib/client/insights-map";
+import { addAfterConfirm, addNote, clampNotes, consentOf, isShareWindow, MAX_NOTES, NOTES_SAVE_PREF, notesHome, parseNotes, type StoredNote } from "@/lib/client/notes-store";
+import { useShareWindow } from "@/lib/client/share-window";
+import { useT } from "@/lib/i18n";
 import { displayTitle } from "@/lib/model";
-import { parseJsonList, parseJsonRecord, type InsightsData } from "./useInsights";
+import { parseJsonRecord, type InsightsData } from "./useInsights";
 
-type StoredNote = NoteMessage & { pane: string };
-type Reactions = { like?: { count: number; active?: boolean }; comment?: { count: number; active?: boolean } };
+type Thumbs = Record<string, "up" | "down">;
+type Reactions = Record<string, { like?: { count: number; active?: boolean }; comment?: { count: number; active?: boolean } }>;
 
-const isNote = (value: unknown): value is StoredNote => {
-  const note = value as Partial<StoredNote> | null;
-  return !!note && typeof note.id === "string" && typeof note.pane === "string" && typeof note.text === "string" && typeof note.at === "number";
-};
 const isThumb = (value: unknown): value is "up" | "down" => value === "up" || value === "down";
-const isReactions = (value: unknown): value is Reactions => !!value && typeof value === "object";
-/** Notes kept per device; the oldest are dropped past this. */
-const MAX_NOTES = 200;
+const isReactions = (value: unknown): value is NonNullable<Reactions[string]> => !!value && typeof value === "object";
 const DIGEST_FIRED = "insights.digestFired";
 
 async function copyText(text: string): Promise<void> {
@@ -56,19 +58,53 @@ function useDailyDigest(time: string, summary: string): void {
 }
 
 export function NotesTab({ data }: { data: InsightsData }) {
+  const { t } = useT();
   const { state, counts, fleet } = data;
+  const [consentRaw, setConsentRaw] = usePrefState<string>(NOTES_SAVE_PREF, "");
+  const consent = consentOf(consentRaw);
+  const share = useShareWindow();
+  // Unknown yet counts as a share window: nothing is written until the page knows it may.
+  const inShareWindow = !share.known || isShareWindow(share.value);
+  const home = notesHome(consent, share.known ? share.value : null);
   const [rawNotes, setRawNotes] = usePrefState<string>("insights.notes", "[]");
   const [rawThumbs, setRawThumbs] = usePrefState<string>("insights.thumbs", "{}");
   const [rawReactions, setRawReactions] = usePrefState<string>("insights.reactions", "{}");
+  const [ramNotes, setRamNotes] = useState<StoredNote[]>([]);
+  const [ramThumbs, setRamThumbs] = useState<Thumbs>({});
+  const [ramReactions, setRamReactions] = useState<Reactions>({});
+  const [pending, setPending] = useState<StoredNote | null>(null);
   const [digest, setDigest] = usePrefState<string>("insights.digestAt", "");
   const [accent, setAccent] = usePrefState<string>("insights.noteColour", "#2563eb");
   const [chosen, setPane] = useState<string>(() => state.selected ?? "");
-  const notes = useMemo(() => parseJsonList(rawNotes, isNote), [rawNotes]);
-  const thumbs = useMemo(() => parseJsonRecord(rawThumbs, isThumb), [rawThumbs]);
-  const reactions = useMemo(() => parseJsonRecord(rawReactions, isReactions), [rawReactions]);
+  const storedNotes = useMemo(() => parseNotes(rawNotes), [rawNotes]);
+  const notes = home === "prefs" ? storedNotes : ramNotes;
+  const thumbs = useMemo(() => home === "prefs" ? parseJsonRecord(rawThumbs, isThumb) : ramThumbs, [home, rawThumbs, ramThumbs]);
+  const reactions = useMemo(() => home === "prefs" ? parseJsonRecord(rawReactions, isReactions) : ramReactions, [home, rawReactions, ramReactions]);
   const report = statusReport(counts, fleet, new Date());
   const summary = `${counts.working} working, ${counts.waiting} need you, ${counts.done} done.`;
   useDailyDigest(digest, summary);
+
+  // One place decides where a write goes, so a note, a rating and a reaction never split between homes.
+  const writeNotes = (next: StoredNote[]): void => { if (home === "prefs") setRawNotes(JSON.stringify(next)); else setRamNotes(next); };
+  const writeThumbs = (next: Thumbs): void => { if (home === "prefs") setRawThumbs(JSON.stringify(next)); else setRamThumbs(next); };
+  const writeReactions = (next: Reactions): void => { if (home === "prefs") setRawReactions(JSON.stringify(next)); else setRamReactions(next); };
+  const setConsent = (on: boolean): void => {
+    setConsentRaw(on ? "1" : "");
+    if (on) {
+      // The drafts on screen become the saved notes (within the cap); the switch does not hide them.
+      setRawNotes(JSON.stringify(clampNotes(ramNotes)));
+      setRawThumbs(JSON.stringify(ramThumbs));
+      setRawReactions(JSON.stringify(ramReactions));
+    } else {
+      // Consent withdrawn: the device keeps nothing of this. What was saved stays on screen as drafts.
+      setRamNotes(storedNotes);
+      setRamThumbs(parseJsonRecord(rawThumbs, isThumb));
+      setRamReactions(parseJsonRecord(rawReactions, isReactions));
+      setRawNotes("[]");
+      setRawThumbs("{}");
+      setRawReactions("{}");
+    }
+  };
 
   const paneOptions = state.terminals.map((terminal) => ({ value: terminal.key, label: displayTitle(terminal, state.metaByKey[terminal.key]) }));
   // Until a pane is chosen (or after the chosen one closed), notes follow the Workbench's pane, else the first.
@@ -77,13 +113,21 @@ export function NotesTab({ data }: { data: InsightsData }) {
   const paneLabel = paneOptions.find((option) => option.value === pane)?.label;
   const finished = state.terminals.filter((terminal) => terminal.status?.state === "done");
 
-  const addNote = (text: string): void => {
+  const onAddNote = (text: string): void => {
     const note: StoredNote = { id: `${Date.now()}-${notes.length}`, pane, text, at: Date.now() };
-    setRawNotes(JSON.stringify([...notes, note].slice(-MAX_NOTES)));
+    const result = addNote(notes, note);
+    // At the cap nothing is written silently: the dialog asks, and only its confirm drops the oldest.
+    if (result.full) { setPending(note); return; }
+    writeNotes(result.notes);
+  };
+  const confirmAdd = (): void => {
+    if (!pending) return;
+    writeNotes(addAfterConfirm(notes, pending).notes);
+    setPending(null);
   };
   const rate = (key: string, value: "up" | "down" | null) => {
     const { [key]: _old, ...rest } = thumbs;
-    setRawThumbs(JSON.stringify(value ? { ...rest, [key]: value } : rest));
+    writeThumbs(value ? { ...rest, [key]: value } : rest);
   };
 
   return (
@@ -91,13 +135,22 @@ export function NotesTab({ data }: { data: InsightsData }) {
       <div className="hv-ins-col hv-ins-col--wide">
         <section className="hv-ins-section hv-ins-notes" aria-label="Notes">
           <SectionHeader as="h3" label="Notes on a pane" count={notes.filter((note) => note.pane === pane).length} />
+          <div className="hv-ins-consent" data-testid="ins-notes-consent">
+            <Switch label={t("insights.notes.save")} checked={consent && !inShareWindow} onChange={setConsent} showLabel disabled={inShareWindow} testId="ins-notes-save" />
+            <span className="hv-ins-note" role="status" data-testid="ins-notes-home" data-home={home}>
+              {inShareWindow ? t("insights.notes.shareRam") : home === "ram" ? t("insights.notes.ramOnly") : t("insights.notes.savedTo")}
+            </span>
+          </div>
+          <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null); }}
+            title={t("insights.notes.fullTitle", { n: MAX_NOTES })} description={t("insights.notes.fullBody")}
+            confirmLabel={t("insights.notes.fullConfirm")} onConfirm={confirmAdd} testId="ins-notes-full" />
           {paneOptions.length === 0 ? <Empty message="No panes" text="Notes attach to a pane; open one first." /> : (
             <>
               <div className="hv-ins-toolbar">
                 <Select label="Pane" value={pane} options={paneOptions} onChange={setPane} />
                 <ColorField label="Note colour" value={accent} onChange={setAccent} />
               </div>
-              <NoteThread title={paneLabel ?? pane} notes={notes.filter((note) => note.pane === pane)} onAdd={addNote} />
+              <NoteThread title={paneLabel ?? pane} notes={notes.filter((note) => note.pane === pane)} onAdd={onAddNote} />
             </>
           )}
         </section>
@@ -127,7 +180,7 @@ export function NotesTab({ data }: { data: InsightsData }) {
               <strong>{notice.title}</strong>
               <span>{notice.text}</span>
               <NoticeReactions reactions={reactions[notice.id] ?? {}} onReact={(key, next) => {
-                setRawReactions(JSON.stringify({ ...reactions, [notice.id]: { ...reactions[notice.id], [key]: next } }));
+                writeReactions({ ...reactions, [notice.id]: { ...reactions[notice.id], [key]: next } });
               }} />
             </div>
           ))}

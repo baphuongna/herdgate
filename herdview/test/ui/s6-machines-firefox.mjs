@@ -116,17 +116,23 @@ const cards = (p) => p.eval((sel) => {
     const card = document.querySelector(`${sel} [data-testid="${id}"]`);
     if (!card) return null;
     const buttons = [...card.querySelectorAll("button")];
-    return { value: card.querySelector(".hv-statcard__value")?.textContent ?? "", buttons: buttons.length, action: buttons.map((b) => b.innerText.trim()).join("|") };
+    return { value: card.querySelector(".hv-statcard__value")?.textContent ?? "", label: card.querySelector(".hv-statcard__label")?.textContent ?? "",
+      buttons: buttons.length, action: buttons.map((b) => b.innerText.trim()).join("|") };
   };
   // Read cards and rows in the same browser task: Gate presence can update between RPCs.
   return { connected: read("s6-stat-connected"), saved: read("s6-stat-saved"), unreachable: read("s6-stat-unreachable"),
     rows: [...document.querySelectorAll(`${sel} tr[data-kind]`)].map((row) => ({ kind: row.dataset.kind, health: row.dataset.health })) };
 }, machines);
-const cardCounts = (list) => ({
-  connected: String(list.filter((row) => row.kind === "active" && row.health === "online").length),
-  saved: String(list.filter((row) => row.kind === "saved").length),
-  unreachable: String(list.filter((row) => row.health === "offline" || row.health === "unknown").length),
-});
+// D05: the cards count hosts only (a herdr-core machine row is another unit and stays out), and the
+// connected card carries its denominator: "online/known" once the Gate roster has answered.
+const cardCounts = (list) => {
+  const hosts = list.filter((row) => row.kind !== "fleet");
+  return {
+    connected: `${hosts.filter((row) => row.kind === "herdr" && row.health === "online").length}/${hosts.length}`,
+    saved: String(hosts.filter((row) => row.kind === "saved").length),
+    unreachable: String(hosts.filter((row) => row.health === "offline" || row.health === "unknown").length),
+  };
+};
 // S2d: the pairing stepper inside the connection dialog, with its progress bar.
 const stepper = (p) => p.eval(() => {
   const el = document.querySelector('dialog[open] [data-testid="s6-pair-stepper"]');
@@ -146,7 +152,16 @@ const assertCards = async (p, label) => {
   const drawn = await cards(p);
   const expected = cardCounts(drawn.rows);
   assert.ok(drawn.connected && drawn.saved && drawn.unreachable, `${label}: the three StatCards are drawn`);
-  assert.deepEqual({ connected: drawn.connected.value, saved: drawn.saved.value, unreachable: drawn.unreachable.value }, expected,
+  // D05: the connected card says "online/known" with its plain label, or "online" alone with a label that
+  // says the total is unconfirmed (a Gate still being asked, or one that did not answer) — never a made-up N.
+  const [online] = expected.connected.split("/");
+  if (drawn.connected.label === "Hosts connected") {
+    assert.equal(drawn.connected.value, expected.connected, `${label}: the connected card is online/known`);
+  } else {
+    assert.equal(drawn.connected.label, `Hosts connected ${online}, total unconfirmed`, `${label}: the unconfirmed form names the online count and says the total is unconfirmed`);
+    assert.equal(drawn.connected.value, online, `${label}: no denominator is drawn while it is unconfirmed`);
+  }
+  assert.deepEqual({ saved: drawn.saved.value, unreachable: drawn.unreachable.value }, { saved: expected.saved, unreachable: expected.unreachable },
     `${label}: the card numbers are the row counts they name`);
   for (const card of [drawn.connected, drawn.saved, drawn.unreachable]) {
     assert.equal(card.buttons, 1, `${label}: each card carries exactly one action`);

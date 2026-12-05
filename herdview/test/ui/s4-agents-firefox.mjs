@@ -166,9 +166,11 @@ const search = (page, value) => page.eval((next) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, next);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }, value);
-/** The lane counts the board draws, by lane name. */
-const laneCounts = (page) => page.eval((sel) => Object.fromEntries([...document.querySelectorAll(`${sel} section.ui-aic__lane`)]
-  .map((lane) => [lane.getAttribute("aria-label"), Number(lane.querySelector(".ui-aic__count")?.textContent.trim() ?? NaN)])), BOARD);
+/** The lane counts the board draws, by instance (D05: needs/running/done, then idle, then unknown) and lane name. */
+const laneCounts = (page) => page.eval((sel) => Object.fromEntries(
+  ["main", "idle", "unknown"].map((group) => [group, Object.fromEntries([...document.querySelectorAll(`${sel} .hv-agent-board[data-group="${group === "main" ? "main" : "tail"}"]${group === "main" ? ":not([data-lane])" : `[data-lane="${group}"]`} section.ui-aic__lane`)]
+    .map((lane) => [lane.getAttribute("aria-label"), Number(lane.querySelector(".ui-aic__count")?.textContent.trim() ?? NaN)]))])), BOARD);
+const MAIN = '[data-testid="agents4-board"] .hv-agent-board[data-group="main"]';
 const detailOpen = (page, ms = 4000) => page.until(() => !!document.querySelector('[data-testid="s4-detail"]'), "the detail panel opened", ms);
 
 let browser;
@@ -180,14 +182,29 @@ try {
     const { hc, tui, bridge, page } = await open(browser, "read");
     const view = "section.hv-s4";
     step("board");
-    // One board holds every openable pane: 7 cards, the lanes counting needs/running/done.
+    // One board holds every openable pane: 7 cards, the lanes counting needs/running/done — and, since D05,
+    // "rảnh" (idle) and "chưa biết" (no reported state) as lanes of their own: nothing finished is filed
+    // as idle and nothing idle as finished.
     await cards(page, 7, "every openable pane is one card", 8000);
     // The vendor board moves a card to its lane after a short settle; wait for the lane counts.
     await page.until((sel) => {
-      const count = (name) => document.querySelector(`${sel} section.ui-aic__lane[aria-label="${name}"] .ui-aic__count`)?.textContent.trim();
-      return count("Needs you") === "2" && count("Running") === "1" && count("Done") === "4";
+      const main = document.querySelector(`${sel} .hv-agent-board[data-group="main"]`);
+      const count = (root, name) => root.querySelector(`section.ui-aic__lane[aria-label="${name}"] .ui-aic__count`)?.textContent.trim();
+      const tail = (lane) => main.parentElement.querySelector(`.hv-agent-board[data-lane="${lane}"]`);
+      return count(main, "Needs you") === "2" && count(main, "Running") === "1" && count(main, "Done") === "0"
+        && count(tail("idle"), "Done") === "3" && count(tail("unknown"), "Done") === "1";
     }, "the lane counts", 6000, BOARD);
-    assert.deepEqual(await laneCounts(page), { "Needs you": 2, Running: 1, Done: 4 }, "two waits (hc same + tui hold), one working, four done");
+    assert.deepEqual(await laneCounts(page), {
+      main: { "Needs you": 2, Running: 1, Done: 0 }, idle: { Done: 3 }, unknown: { Done: 1 },
+    }, "two waits (hc same + tui hold), one working, three idle (hc later, hc expired, tui same), one with no reported state (tui start) — none finished");
+    // The lane words are the pane-lane table's, swapped in over the vendor's English by kit.css: read the
+    // computed `content` of the lane names (the vendor's own text sits at font-size 0).
+    const laneWords = await page.eval((sel) => [...document.querySelectorAll(`${sel} .ui-aic__lane`)].map((lane) => ({
+      group: lane.closest(".hv-agent-board")?.getAttribute("data-lane") ?? "main",
+      shown: getComputedStyle(lane.querySelector(".ui-aic__lane-name"), "::after").content.replace(/^"|"$/g, ""),
+    })), BOARD);
+    assert.deepEqual(laneWords.filter((lane) => lane.group === "main").map((lane) => lane.shown), ["Needs you", "Running", "Finished"], "the main instance's three lanes");
+    assert.deepEqual(laneWords.filter((lane) => lane.group !== "main").map((lane) => lane.shown), ["Idle", "Unknown"], "the tails say their own lane");
     // Dropped: "Needs you is the default tab" — there are no tabs; the Needs you lane always leads the board.
     // The pill in the status bar reads the same waitingKeys the lane counts (the bar starts folded).
     if (!(await page.eval(() => !!document.querySelector('[data-testid="s5-statusbar"]')))) {
@@ -196,7 +213,8 @@ try {
     }
     assert.equal(await page.eval(() => document.querySelector('[data-testid="s5-statusbar"] .hv-s5-statusbar-waiting')?.innerText.trim()), "Needs you 2", "the status bar pill agrees with the Needs you lane");
     // The screen-reader line of the board says the same counts in words.
-    assert.match(await page.eval((sel) => document.querySelector(`${sel} .ui-aic__sr`)?.textContent ?? "", BOARD), /^2 need you, 1 running$/, "the board announces its counts");
+    assert.match(await page.eval((sel) => document.querySelector(`${sel} .ui-aic__sr`)?.textContent ?? "", BOARD), /^2 need you, 1 running$/, "the board announces its counts (the main instance's line)");
+    assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} .ui-aic__sr`).length, BOARD), 3, "each instance announces its own");
     // Every waiting card is a waiting card in the DOM too (the state is a word, never colour alone),
     // and its in-card Approve/Reject is hidden: answers belong to the detail panel's decision card.
     const cardShape = await page.eval((sel) => {
@@ -231,7 +249,7 @@ try {
     await page.eval(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     await page.until(() => document.activeElement?.getAttribute("aria-checked") === "true", "Enter picked the option", 4000);
     await cards(page, 2, "the Needs you filter keeps the two waits");
-    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s9.agents.filter")), JSON.stringify(["state\u0000needs"]), "the filter is a per-device preference");
+    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s9.agents.filter")), JSON.stringify(["state\u0000waiting"]), "the filter is a per-device preference, in the lane's id (D05)");
     assert.equal(await text(page, ".hv-a4-count"), "2 of 7", "the toolbar says how many are shown");
     await clearFilter(page);
     await cards(page, 7, "Clear all shows every card again");
@@ -313,7 +331,7 @@ try {
     await clearFilter(page);
     await closeFilter(page);
     await cards(page, 7, "every card again");
-    // Dropped: the Done tab's own empty state — Done is a lane now (4 cards here); a search that
+    // Dropped: the Done tab's own empty state — Done is a lane now (idle is its own lane too since D05); a search that
     // matches nothing is this board's empty state, one sentence and one action.
     await search(page, "no such agent");
     await page.until(() => document.querySelectorAll('[data-testid="agents4-nothing"]').length === 1, "the nothing-matches state", 4000);
@@ -340,9 +358,11 @@ try {
     })));
     // 04/12 (R1, §9.1): the kinds read in the glossary's words — "Needs you" / "Done" (the chips and the lanes
     // say the same), "Pane ended" stays; the chime toggle no longer calls the chips "alerts".
-    assert.deepEqual(menu.map(({ label }) => label), ["Needs you", "Done", "Pane ended", "Play a chime"],
+    // D05: the finished kind reads the lane's word ("Finished", Herdr's done) — never "Done", which an idle
+    // agent used to share.
+    assert.deepEqual(menu.map(({ label }) => label), ["Needs you", "Finished", "Pane ended", "Play a chime"],
       `the options menu: ${JSON.stringify(menu)}`);
-    assert.deepEqual(menu.filter(({ checked }) => checked).map(({ label }) => label), ["Needs you", "Done", "Pane ended"],
+    assert.deepEqual(menu.filter(({ checked }) => checked).map(({ label }) => label), ["Needs you", "Finished", "Pane ended"],
       "the default kinds are checked, the chime is off");
     // A kind toggle filters the chips; the preference stays per device.
     hcState.get("busy").status = "blocked";
@@ -386,7 +406,10 @@ try {
       hosts: document.querySelectorAll("li.hv-s4-host").length,
       action: document.querySelector('[data-testid="s4-open-machines"]')?.getAttribute("aria-label") ?? "",
     }));
-    assert.match(machines.text, /Machines\s*2 online/, JSON.stringify(machines.text));
+    // D05: the row counts each unit apart — hosts with a denominator ("Hosts connected 1/1"), then the fake
+    // hc's one machine as its own unit ("herdr-core machines 1"); they used to be added into "2 online".
+    assert.match(machines.text, /Machines\s*Hosts connected 1\/1, herdr-core machines 1$/, JSON.stringify(machines.text));
+    assert.doesNotMatch(machines.text, /\b2\b/, `no host and machine added together: ${JSON.stringify(machines.text)}`);
     assert.equal(machines.hosts, 0, "the machine inventory is the Machines view's, not this one's");
     assert.equal(machines.action, "Open Machines", "the row's action opens the Machines view");
     await page.click('[data-testid="s4-open-machines"]');

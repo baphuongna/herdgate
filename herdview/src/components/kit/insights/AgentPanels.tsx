@@ -24,6 +24,7 @@ import "@tavrix/components/decision-inbox/index.css";
 import { ToolCallCard, ToolCallGroup } from "@tavrix/components/tool-call-card/index";
 import "@tavrix/components/tool-call-card/index.css";
 import type { ComponentType } from "react";
+import { useT } from "@/lib/i18n";
 import type {
   DecisionRow, FindingRow, FleetRow, LedgerRow, RecapEvent, TimeSlice, ToolCallRow,
 } from "@/lib/client/insights-map";
@@ -42,7 +43,9 @@ export function FleetPanel({ rows, now, onOpen, title = "Panes" }: { rows: reado
 
 /** Where the watched time went, summed over panes. `live` while any pane is working. */
 export function TimeSplitPanel({ slices, live, onOpen }: { slices: readonly TimeSlice[]; live: boolean; onOpen?: () => void }) {
-  return <AgentTimeSplit title="Time across panes" slices={slices} live={live} actionLabel="Open Agents" onAction={onOpen}
+  // D05: a slice is named by its pane lane's word, in the screen's language.
+  const { t } = useT();
+  return <AgentTimeSplit title="Time across panes" slices={slices.map((slice) => ({ ...slice, label: t(slice.wordKey) }))} live={live} actionLabel="Open Agents" onAction={onOpen}
     icon={undefined} className={undefined} />;
 }
 

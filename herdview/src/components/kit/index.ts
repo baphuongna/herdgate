@@ -30,7 +30,7 @@ export { TagField, tagProblem, type TagFieldProps } from "./TagField.tsx";
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.tsx";
 export { FilterMenu, isFilterEmpty, pickedCount, type FilterMenuProps, type FilterGroup, type FilterValue } from "./FilterMenu.tsx";
 export { Notices, type NoticesProps, type Notice } from "./Notices.tsx";
-export { AgentBoard, boardWords, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardView } from "./AgentBoard.tsx";
+export { AgentBoard, boardLane, boardWords, groupOf, toAgentTask, recheckingStatus, type AgentBoardProps, type AgentBoardItem, type AgentBoardState, type AgentBoardLane, type AgentBoardView, type BoardGroup } from "./AgentBoard.tsx";
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
 export { SubagentTree, treeWords, type SubagentTreeProps } from "./SubagentTree.tsx";
 export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";

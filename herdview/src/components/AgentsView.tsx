@@ -9,9 +9,11 @@ import {
   advanceAlerts, ALERT_KINDS, ALERT_WORD_KEY, chime, dismissAlert, emptyAlerts, parseAlertKinds,
   shownAlerts, unlockSound, type AlertKind,
 } from "@/lib/client/alerts";
+import { LANE_WORD_KEY, laneWords, type PaneLane } from "@/lib/client/pane-lane";
+import { hcMachineCount, hostsConnected } from "@/lib/client/fleet-counts";
 import { isUnread } from "@/lib/client/seen";
 import {
-  applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, encodeFilter, filterGroups, historyOf, isAgentRow, isFilterActive, sortRows, toBoardItem,
+  applyFilter, boardStateOf, decodeFilter, encodeFilter, filterGroups, historyOf, isAgentRow, isFilterActive, laneOf, sortRows, toBoardItem,
   type AgentRowInput, type AgentsFilter,
 } from "@/lib/client/agents-board";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -50,13 +52,7 @@ const PREF = {
 type Translate = ReturnType<typeof useT>["t"];
 const TICK_MS = 15_000;
 
-/** The row's own word for its state (§9.1): the glyph is never the only signal. */
-const STATE_KEY: Record<string, MessageKey> = {
-  blocked: "pane.state.needsYou",
-  working: "pane.state.running",
-  done: "pane.state.done",
-  idle: "pane.state.idle",
-};
+/** The row's own word for its state (§9.1, D05): the glyph is never the only signal — the lane table's word. */
 const HISTORY_KEY: Record<AlertKind, MessageKey> = {
   blocked: "agents4.history.blocked",
   done: "agents4.history.done",
@@ -311,7 +307,8 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const items = rows.map((row) => toBoardItem(row, { waitingFallback: t("agents4.detail.waitingFallback"), history: overview ? undefined : historyFor(row.key) }));
   const filterMenuGroups = filterGroups(allRows, {
     groups: { state: t("agents4.filter.state"), machine: t("agents4.filter.machine"), space: t("agents4.filter.space") },
-    lanes: { needs: t("agents.tab.needsYou"), running: t("agents.tab.running"), done: t("agents.tab.done") },
+    // D05: the five lanes in the lane table's words — the same words the board's lanes and cards carry.
+    lanes: laneWords(t),
     rechecking: t("agents4.filter.rechecking"),
   });
   const filtering = isFilterActive(filter) || query.trim() !== "";
@@ -369,10 +366,21 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   };
 
   const summary = summaryKey(state, roster, visibleAlerts.length > 0);
-  // The fleet's board counts every host's machines; a host that is not connected still lists none.
-  const machineOnline = overview && fleet
-    ? fleet.hosts.reduce((sum, host) => sum + buildRoster(host.state).groups.filter((group) => group.reachability === "Online").length, 0)
-    : groups.filter((group) => group.reachability === "Online").length;
+  // D05: the row below the board counts hosts with a denominator ("Hosts connected 1/3"), never machines
+  // and hosts added together. The fleet's board counts every host; a host's own board is that host alone.
+  const hostsKnown = overview && fleet
+    ? hostsConnected(fleet.hosts.filter((host) => host.state.status === "online").length, fleet.hosts.length)
+    : hostsConnected(status === "online" ? 1 : 0, 1);
+  // "Máy herdr-core n": the hc fleets of the hosts that are online, confirmed only when every one of them has
+  // a current (or absent) hc inventory; otherwise "chưa xác nhận" — a stale source's machines are not 0 and
+  // are not counted. Herdr's own SSH machines are the Machines view's subject (reading them probes SSH).
+  const hcMachines = hcMachineCount(overview && fleet
+    ? fleet.hosts.map((host) => ({ online: host.state.status === "online", hc: host.state.inventory.hc, machines: host.state.machines.length }))
+    : [{ online: status === "online", hc: state.inventory.hc, machines: state.machines.length }]);
+  const machinesMeta = [
+    hostsKnown.known === null ? t("fleet.hostsConnectedOpen", { n: hostsKnown.online }) : t("fleet.hostsConnected", { n: hostsKnown.online, total: hostsKnown.known }),
+    hcMachines === null ? t("fleet.hcMachinesUnconfirmed") : t("fleet.hcMachinesCount", { n: hcMachines }),
+  ].join(", ");
   const openMachines = (): void => onSwitchView("machines");
   const offline = !overview && (status === "offline" || status === "reconnecting");
   // On the fleet's board the page waits for any host: one confirmed host draws rows, the rest follow.
@@ -459,8 +467,8 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
         <div className="hv-s4-machines">
           <Row
             label={t("machinesTitle")}
-            meta={t("agents.machinesOnline", { n: machineOnline })}
-            state={machineOnline > 0 ? "running" : "off"}
+            meta={machinesMeta}
+            state={hostsKnown.online > 0 ? "running" : "off"}
             actions={<RowAction label={t("agents.openMachines")} icon={<Server size={13} aria-hidden="true" />} onSelect={openMachines} testId="s4-open-machines" />}
             onPick={openMachines}
             testId="s4-machines"
@@ -482,7 +490,10 @@ function buildDetail(terminal: Terminal, row: AgentRowInput, context: {
 }): AgentDetailModel {
   const { t, now, receipt } = context;
   const boardState = boardStateOf(row.state, row.rechecking);
-  const word = row.state != null && row.state in STATE_KEY ? t(STATE_KEY[row.state]!) : row.rechecking ? t("pane.state.rechecking") : t("pane.state.idle");
+  // D05: the panel's word is the lane's word — "Xong việc" only when Herdr says done, "Rảnh" for idle,
+  // "Chưa biết" when nothing was reported (it used to read "Rảnh" for every unreported state).
+  const lane: PaneLane = laneOf(boardState, row.state === "rechecking" ? row.knownState : undefined);
+  const word = t(LANE_WORD_KEY[lane]);
   const message = row.msg?.trim() || undefined;
   return {
     key: row.key,
@@ -490,11 +501,7 @@ function buildDetail(terminal: Terminal, row: AgentRowInput, context: {
     machine: row.machineLabel,
     space: row.space,
     stateWord: word,
-    // A re-checking row reads as what it last was confirmed to be (nothing confirmed yet: running).
-    stateTone: (() => {
-      const shown = boardState === "rechecking" ? (row.knownState == null ? "working" : boardStateOfConfirmed(row.knownState)) : boardState;
-      return shown === "waiting" ? "waiting" : shown === "working" ? "running" : "idle";
-    })(),
+    stateTone: lane,
     held: row.since === undefined ? null : formatSince(now - row.since),
     waiting: boardState === "waiting",
     rechecking: row.rechecking === true,

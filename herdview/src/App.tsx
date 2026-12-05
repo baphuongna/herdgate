@@ -38,7 +38,7 @@ import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
 import { notifyError, setToastSink } from "./lib/client/notify.ts";
 import { useAwaySummary } from "./lib/client/use-away-summary.ts";
-import { expiryView, readShareExpiry, shareExpired, SESSION_POLL_MS, type ShareExpiry } from "./lib/client/session-expiry.ts";
+import { expiryView, publishShareWindow, readShareExpiry, shareExpired, SESSION_POLL_MS, type ShareExpiry } from "./lib/client/session-expiry.ts";
 import "@/styles/kit.css";
 import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
@@ -389,6 +389,7 @@ export function App() {
       const at = Date.now();
       if (shareExpired(result, at)) { expiredRef.current = true; setLocked(true); }
       setShare(result);
+      publishShareWindow(result);
       setSessionPoll((prior) => result.kind === "at" ? { at, expiresAt: result.at } : prior && { ...prior, at });
     }); };
     poll();

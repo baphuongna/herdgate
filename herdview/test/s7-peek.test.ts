@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromHcRead, statusOf } from "../src/lib/model.ts";
-import { compareScroll, knownState, outcomeOf, peekReadParams, scrollMark } from "../src/lib/client/s7-prefs.ts";
+import { compareScroll, knownState, outcomeOf, outcomeWordKeyOf, peekReadParams, scrollMark } from "../src/lib/client/s7-prefs.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 
 test("the peek's two reads are both classified as reads, so scope never makes them writes", () => {
@@ -52,26 +52,26 @@ test("the outcome badge says nothing it cannot source: no status, unknown state,
   assert.equal(outcomeOf({ ...base, status: null }), null, "no reported status draws no badge");
   assert.equal(outcomeOf({ ...base, status: status("unknown") }), null, "`unknown` is not a state to claim");
   assert.equal(outcomeOf({ ...base, confirmed: false, status: status("working") }), null, "a stale inventory claims no result");
-  assert.equal(outcomeOf({ ...base, status: status("idle", { msg: "" }) })?.word, "Ready");
+  assert.equal(outcomeOf({ ...base, status: status("idle", { msg: "" }) })?.wordKey, "pane.lane.idle");
 });
 
 test("every reported state becomes a word, and 'Finished' only follows a working → at-rest edge", () => {
   const base = { confirmed: true, now: 10_000, since: 4_000 };
   const working = outcomeOf({ ...base, status: status("working", { msg: "auditing" }) });
-  assert.equal(working?.word, "Working");
+  assert.equal(working?.wordKey, "pane.lane.running");
   assert.equal(working?.detail, "auditing", "the agent's own message, verbatim");
   assert.equal(working?.tone, "info");
 
   const waiting = outcomeOf({ ...base, status: status("blocked") });
-  assert.equal(waiting?.word, "Waiting");
+  assert.equal(waiting?.wordKey, "pane.lane.waiting");
   assert.equal(waiting?.detail, "waiting 4s", "no message means the badge only reports how long");
   assert.equal(waiting?.tone, "warning");
 
-  assert.equal(outcomeOf({ ...base, status: status("done") })?.word, "Finished");
-  // idle with no edge this page watched is Ready, not a finished turn.
-  assert.equal(outcomeOf({ ...base, status: status("idle") })?.word, "Ready");
-  // idle after a working edge this page watched is the finished turn.
-  assert.equal(outcomeOf({ ...base, status: status("idle"), restedAt: 9_000 })?.word, "Finished");
+  assert.equal(outcomeOf({ ...base, status: status("done") })?.wordKey, "pane.lane.done");
+  // idle with no edge this page watched is "rảnh" (its own lane), not a finished turn.
+  assert.equal(outcomeOf({ ...base, status: status("idle") })?.wordKey, "pane.lane.idle");
+  // idle after a working edge this page watched is the finished turn — an edge this page saw, so sourced.
+  assert.equal(outcomeOf({ ...base, status: status("idle"), restedAt: 9_000 })?.wordKey, "pane.lane.done");
   assert.match(outcomeOf({ ...base, status: status("idle"), restedAt: 9_000 })?.detail ?? "", /at rest after 1s/);
 });
 
@@ -79,11 +79,15 @@ test("the badge's words are the pane's, never a verdict on a command's output", 
   const words = new Set<string>();
   for (const state of ["working", "blocked", "done", "idle"]) {
     const badge = outcomeOf({ confirmed: true, now: 1_000, since: 0, status: status(state) });
-    if (badge) words.add(badge.word);
+    if (badge) words.add(badge.wordKey);
   }
-  assert.deepEqual([...words].sort(), ["Finished", "Ready", "Waiting", "Working"]);
+  assert.deepEqual([...words].sort(), ["pane.lane.done", "pane.lane.idle", "pane.lane.running", "pane.lane.waiting"], "the pane lanes' own keys, nothing else");
   // There is no "sent", "ok", "success" or "failed" word the badge could claim from output.
   for (const banned of ["Sent", "OK", "Success", "Failed", "Passed"]) assert.equal(words.has(banned), false, banned);
+  // D05: the plain-text fallback is the same table — a reported state is its lane, no state is "chưa biết".
+  assert.equal(outcomeWordKeyOf("blocked"), "pane.lane.waiting");
+  assert.equal(outcomeWordKeyOf("bogus"), "pane.lane.unknown");
+  assert.equal(outcomeWordKeyOf(null), "pane.lane.unknown");
   assert.equal(knownState("blocked"), "blocked");
   assert.equal(knownState("bogus"), null);
 });

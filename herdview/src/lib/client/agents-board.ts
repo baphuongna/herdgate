@@ -1,3 +1,5 @@
+import { PANE_LANES, type PaneLane } from "./pane-lane.ts";
+
 /*
  * Agents board (blueprint §13.6): the pure half of the Agents view — roster rows become board
  * items, the filter menu's groups are derived from the rows themselves (state, machine, space),
@@ -7,8 +9,9 @@
 
 /** The board's own states (the kit `AgentBoardState`, repeated so this file stays pure). `rechecking`
  *  is a wait a re-checking source reports that no current snapshot confirmed yet (blueprint §14 A5):
- *  the card keeps the lane of its last confirmed state and is never counted as a fresh wait. */
-export type BoardState = "waiting" | "working" | "idle" | "error" | "rechecking";
+ *  the card keeps the lane of its last confirmed state and is never counted as a fresh wait.
+ *  D05: `done` (Herdr báo done) and `idle` are two states; a row with no reported state is `unknown`. */
+export type BoardState = "waiting" | "working" | "done" | "idle" | "unknown" | "error" | "rechecking";
 
 /** Structurally the kit `AgentBoardItem`: the view passes these straight to `AgentBoard`. */
 export interface BoardItem {
@@ -49,9 +52,9 @@ export interface AgentRowInput {
   activity?: string | null;
 }
 
-/** One lane of the board, which is also the "state" filter's option id. */
-export type LaneId = "needs" | "running" | "done";
-export const LANES: readonly LaneId[] = ["needs", "running", "done"];
+/** One lane of the board, which is also the "state" filter's option id: the five pane lanes of D05 (`pane-lane.ts`). */
+export type LaneId = PaneLane;
+export const LANES: readonly LaneId[] = PANE_LANES;
 
 export const FILTER_GROUPS = ["state", "machine", "space"] as const;
 export type FilterGroupId = (typeof FILTER_GROUPS)[number];
@@ -73,8 +76,11 @@ export interface FilterLabels {
   rechecking: string;
 }
 
-/** The state filter's option ids: the three lanes, plus `rechecking`. */
+/** The state filter's option ids: the five lanes, plus `rechecking`. */
 export const STATE_OPTIONS = [...LANES, "rechecking"] as const;
+
+/** Option ids a device stored before D05 (three lanes); read back as the lane they named. */
+const LEGACY_LANE: Readonly<Record<string, LaneId>> = { needs: "waiting" };
 
 /** Separates a group id from an option id when the filter is stored as a flat string list. */
 const PREF_SEPARATOR = "\u0000";
@@ -84,19 +90,25 @@ export function boardStateOf(state: string | null | undefined, rechecking = fals
   return boardStateOfConfirmed(state);
 }
 
-/** The state of a row a current snapshot confirmed. */
+/** The state of a row a current snapshot confirmed (D05: no reported state is `unknown`, never `idle`). */
 export function boardStateOfConfirmed(state: string | null | undefined): BoardState {
   if (state === "blocked") return "waiting";
   if (state === "working") return "working";
-  return "idle";
+  if (state === "done") return "done";
+  if (state === "idle") return "idle";
+  return "unknown";
 }
 
 /** The lane of a board state. A re-checking row keeps the lane of the last state a current snapshot
- *  confirmed for it; one this page never saw confirmed runs (A5). */
+ *  confirmed for it; one this page never saw confirmed is "chưa biết" (D05: no data is not guessed —
+ *  it used to be placed among the running rows). */
 export function laneOf(state: BoardState, knownState?: string | null): LaneId {
-  if (state === "rechecking") return knownState == null ? "running" : laneOf(boardStateOfConfirmed(knownState));
-  if (state === "waiting" || state === "error") return "needs";
-  return state === "working" ? "running" : "done";
+  if (state === "rechecking") return knownState == null ? "unknown" : laneOf(boardStateOfConfirmed(knownState));
+  if (state === "waiting" || state === "error") return "waiting";
+  if (state === "working") return "running";
+  if (state === "done") return "done";
+  if (state === "idle") return "idle";
+  return "unknown";
 }
 
 const laneOfRow = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState">): LaneId =>
@@ -132,10 +144,10 @@ export function detailOf(row: Pick<AgentRowInput, "msg" | "state" | "rechecking"
   const msg = row.msg?.trim();
   if (msg) return msg;
   // A re-checking row that last waited keeps the lane and the fallback; one this page never saw confirmed runs.
-  return laneOfRow(row) === "needs" ? waitingFallback : undefined;
+  return laneOfRow(row) === "waiting" ? waitingFallback : undefined;
 }
 
-/** Lane first (needs → running → done), then the longest-held state first; ties keep the title order. */
+/** Lane first (cần bạn → đang chạy → xong việc → rảnh → chưa biết), then the longest-held state first; ties keep the title order. */
 export function sortRows(rows: readonly AgentRowInput[]): AgentRowInput[] {
   const rank = (row: AgentRowInput): number => LANES.indexOf(laneOfRow(row));
   return [...rows].sort((a, b) =>
@@ -235,7 +247,8 @@ export function decodeFilter(stored: readonly unknown[]): AgentsFilter {
     const at = entry.indexOf(PREF_SEPARATOR);
     if (at <= 0) continue;
     const group = entry.slice(0, at);
-    const id = entry.slice(at + 1);
+    let id = entry.slice(at + 1);
+    if (group === "state" && LEGACY_LANE[id]) id = LEGACY_LANE[id]!;
     if (!(FILTER_GROUPS as readonly string[]).includes(group) || id === "") continue;
     const ids = filter[group] ?? [];
     if (!ids.includes(id)) filter[group] = [...ids, id];

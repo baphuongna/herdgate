@@ -58,10 +58,13 @@ export function paneName(label: { primary: string; untitled?: boolean }, t: Tran
   return n === null ? t("pane.state.shell") : t("explorer.untitledPane", { n });
 }
 
-/** Glyph của kit Row cho một pane: đang chờ > đang chạy > rảnh; shell trơn không có glyph. */
+/** Glyph của kit Row cho một pane theo bảng làn (D05): đang chờ > đang chạy > xong việc > rảnh > chưa biết;
+ *  shell trơn (backend không báo trạng thái) không có glyph. `done` và `idle` là hai glyph khác nhau. */
 export function paneRowState(leaf: PaneLeaf): RowState | undefined {
-  if (leaf.waiting) return "waiting";
+  if (leaf.waiting || leaf.state === "blocked") return "waiting";
   if (leaf.state === "working") return "running";
-  if (leaf.state === "idle" || leaf.state === "done") return "idle";
+  if (leaf.state === "done") return "done";
+  if (leaf.state === "idle") return "idle";
+  if (leaf.state === "unknown") return "unknown";
   return undefined;
 }

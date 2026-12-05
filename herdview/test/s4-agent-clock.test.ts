@@ -14,9 +14,11 @@ import {
   isTurnEnd,
   sinceOf,
   STATE_ORDER,
-  stateWord,
+  STATE_WORD_KEY,
+  stateWordKey,
   type ClockSnapshot,
 } from "../src/lib/client/agent-clock.ts";
+import { LANE_WORD_KEY, laneOfState } from "../src/lib/client/pane-lane.ts";
 
 const term = (key: string, state: string | null, backend = "hc") => ({ key, backend, status: state === null ? null : { state } });
 const snapshot = (at: number, terminals: ReturnType<typeof term>[], inventory: Record<string, string> = { hc: "current", tui: "current" }): ClockSnapshot => ({ at, terminals, inventory });
@@ -104,13 +106,13 @@ test("groups read waiting first, longest-held first inside a state, and unknown 
     term("hc:none", null), term("hc:done", "done"), term("hc:blocked-new", "blocked"),
   ]), 3_000);
   clock = { ...clock, rows: { ...clock.rows, "hc:blocked-new": { ...clock.rows["hc:blocked-new"]!, since: 3_000 } } };
-  const groups = groupByState(clock, 5_000).map((group) => [group.label, group.keys]);
+  const groups = groupByState(clock, 5_000).map((group) => [group.wordKey, group.keys]);
   assert.deepEqual(groups, [
-    ["Waiting", ["hc:blocked-old", "hc:blocked-new"]],
-    ["Working", ["hc:working"]],
-    ["Done", ["hc:done"]],
-    ["Ready", ["hc:idle"]],
-    ["No state", ["hc:none"]],
+    ["pane.lane.waiting", ["hc:blocked-old", "hc:blocked-new"]],
+    ["pane.lane.running", ["hc:working"]],
+    ["pane.lane.done", ["hc:done"]],
+    ["pane.lane.idle", ["hc:idle"]],
+    ["pane.lane.unknown", ["hc:none"]],
   ]);
   assert.deepEqual(groupByState(clock, 5_000, ["hc:idle"]).map((group) => group.keys), [["hc:idle"]], "a subset keeps only its rows");
 });
@@ -127,8 +129,13 @@ test("badges are short and rounded down; the session total names two units", () 
   assert.equal(formatDuration(0), "0s");
   assert.equal(formatDuration(90_000), "1m 30s");
   assert.equal(formatDuration(3_900_000), "1h 05m");
-  assert.equal(stateWord("blocked"), "Waiting");
-  assert.equal(stateWord("weird"), "No state");
+  // D05: the clock's words are the shared pane-lane table's, one key per lane; nothing is guessed.
+  assert.equal(stateWordKey("blocked"), "pane.lane.waiting");
+  assert.equal(stateWordKey("idle"), "pane.lane.idle");
+  assert.equal(stateWordKey("weird"), "pane.lane.unknown");
+  assert.equal(stateWordKey(null), "pane.lane.unknown");
+  assert.deepEqual(STATE_ORDER.map((state) => STATE_WORD_KEY[state]), [LANE_WORD_KEY.waiting, LANE_WORD_KEY.running, LANE_WORD_KEY.done, LANE_WORD_KEY.idle, LANE_WORD_KEY.unknown]);
+  assert.deepEqual(STATE_ORDER.map((state) => laneOfState(state)), ["waiting", "running", "done", "idle", "unknown"]);
 });
 
 test("F01: the three indicator sets draw a mark per state, and an unknown stored value is the plain one", () => {

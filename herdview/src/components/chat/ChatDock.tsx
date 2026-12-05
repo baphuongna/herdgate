@@ -28,7 +28,7 @@ import { useT } from "@/lib/i18n";
 import { getPref, setPref } from "@/lib/client/prefs.ts";
 import { useSession } from "@/lib/client/hosts.ts";
 import { speechRecognitionConstructor } from "@/lib/client/speech.ts";
-import { caretAfterInsert, insertIntoDraft, knownState, outcomeWordOf } from "@/lib/client/s7-prefs.ts";
+import { caretAfterInsert, insertIntoDraft, knownState, outcomeWordKeyOf } from "@/lib/client/s7-prefs.ts";
 import type { Drafts } from "@/components/terminal/shared";
 import type { Terminal, TerminalMeta } from "@/lib/model.ts";
 import { CommandOutcome } from "./CommandOutcome";
@@ -182,7 +182,7 @@ export function ChatDock({ terminal, meta, drafts }: {
       >
         {/* A pane with no reported state says nothing here: "No status yet · Nothing is waiting" was
             two lines of noise on every idle shell (03/12/2026, owner: the footer is too busy). */}
-        {state !== null && <span className="hv-s7-collapsed__status" data-state={state}>{outcomeWordOf(terminal.status?.state)}</span>}
+        {state !== null && <span className="hv-s7-collapsed__status" data-state={state}>{t(outcomeWordKeyOf(terminal.status?.state))}</span>}
         <span className="hv-s7-collapsed__action">{t("session.open")}</span>
         <span className="hv-s7-collapsed__glyph">
           <ChevronUp className="size-3.5" aria-hidden="true" />
@@ -449,7 +449,7 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
           </span>
         </div>
         <span className="hv-s7-note" data-testid="s7-state">
-          pane reports {outcomeWordOf(terminal.status?.state)}
+          pane reports {t(outcomeWordKeyOf(terminal.status?.state))}
         </span>
       </section>
 

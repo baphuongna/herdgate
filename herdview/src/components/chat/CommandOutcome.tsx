@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@tavrix/components/badge/index";
+import { useT } from "@/lib/i18n";
 import { formatSince } from "@/lib/client/agent-clock.ts";
 import { knownState, outcomeOf, type OutcomeBadge, type OutcomeState } from "@/lib/client/s7-prefs.ts";
 import type { Terminal } from "@/lib/model.ts";
@@ -24,6 +25,7 @@ import "@/styles/s7.css";
  * inventory is not current, and says so in the same line: an absent badge with a note, never a guess.
  */
 export function CommandOutcome({ terminal }: { terminal: Terminal }) {
+  const { t } = useT();
   const { inventory, snapshotAt, status: connection } = useSession();
   const confirmed = inventory[terminal.backend] === "current" && snapshotAt !== null && connection === "online";
   const current = knownState(terminal.status?.state ?? null);
@@ -80,7 +82,7 @@ export function CommandOutcome({ terminal }: { terminal: Terminal }) {
       aria-live="polite"
       title={badge.detail ?? "Reported by the pane's own status"}
     >
-      <Badge size="sm" tone={badge.tone}>{badge.word}</Badge>
+      <Badge size="sm" tone={badge.tone}>{t(badge.wordKey)}</Badge>
       {badge.detail && <span className="hv-s7-note">{badge.detail}</span>}
     </span>
   );

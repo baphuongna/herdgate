@@ -43,11 +43,14 @@ import "@tavrix/motion/text-reveal/index.css";
 import type { MetricChange, Recommendation, SetupStep } from "@/lib/client/insights-map";
 
 /** A count that rolls to its new value (motion `number-ticker`). */
-export function Counter({ value, label }: { value: number; label: string }) {
+/** D05: `value: null` is a count the source has not confirmed — a dash and the word, never a 0. */
+export function Counter({ value, label, unconfirmed }: { value: number | null; label: string; unconfirmed?: string }) {
   return (
-    <div className="hv-ins-counter">
-      <NumberTicker value={value} className="hv-ins-counter__value" />
-      <span className="hv-ins-counter__label">{label}</span>
+    <div className="hv-ins-counter" data-unconfirmed={value === null || undefined}>
+      {value === null
+        ? <span className="hv-ins-counter__value">—</span>
+        : <NumberTicker value={value} className="hv-ins-counter__value" />}
+      <span className="hv-ins-counter__label">{label}{value === null && unconfirmed ? ` · ${unconfirmed}` : ""}</span>
     </div>
   );
 }

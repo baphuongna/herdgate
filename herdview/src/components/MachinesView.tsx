@@ -24,6 +24,7 @@ import { MachinePage } from "@/components/machines/MachinePage";
 import { MachinesTable, HostHead } from "@/components/machines/MachinesTable";
 import { useGateRoster } from "@/components/machines/useGateRoster";
 import { hostLabelOf } from "@/lib/client/hosts";
+import { hostsConnected } from "@/lib/client/fleet-counts";
 import { connectSaved, useHostCacheWriter, useMachineSources } from "@/components/explorer/useMachineSources";
 import { machineTableRows, rowHealth, tableRowHidden, toggleTableHidden, visibleTableRows } from "@/lib/client/machines-table";
 
@@ -153,11 +154,17 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMach
   const waiting = waitingKeys.size;
   const connecting = hosts.some((item) => item.state.status === "connecting" || item.state.status === "reconnecting");
 
-  // S2d (§8.5): three StatCards over the roster — the open host, the saved ones, the ones this
+  // S2d (§8.5): three StatCards over the roster — the connected hosts, the saved ones, the ones this
   // browser cannot reach. Each card is the row count it names, so the numbers and the table agree.
-  const connectedCount = rows.filter((row) => row.kind === "node" && row.node.state === "online").length;
+  // D05: the cards count *hosts* only. A herdr-core machine is its own row and its own unit; it used to
+  // be added into "Connected" and "Unreachable", so two hosts and two machines read as four connected.
+  const hostRows = rows.filter((row) => row.kind === "gate" || row.node.kind !== "fleet");
+  const connectedCount = hostRows.filter((row) => row.kind === "node" && row.node.kind === "herdr" && row.node.state === "online").length;
   const savedCount = rows.filter((row) => row.kind === "node" && row.node.kind === "saved").length;
-  const unreachableCount = rows.filter((row) => { const health = rowHealth(row); return health === "offline" || health === "unknown"; }).length;
+  const unreachableCount = hostRows.filter((row) => { const health = rowHealth(row); return health === "offline" || health === "unknown"; }).length;
+  // "Host kết nối n/N": the denominator is every host the roster knows. While a Gate is still being asked,
+  // or one did not answer, the hosts only that Gate knows are missing — the total is unconfirmed, not N.
+  const hostsKnown = hostsConnected(connectedCount, gateRoster.checking || failedProbes.length > 0 ? null : hostRows.length);
   const firstSaved = drawn.find((row) => row.kind === "node" && row.node.kind === "saved" && row.node.saved) ?? null;
   return (
     <section className="hv-s6" aria-label={t("machinesTitle")}>
@@ -179,7 +186,8 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMach
 
         {/* §8.5: three cards, one action each — the card is never the button (a11y §10). */}
         <div className="hv-s6-cards">
-          <StatCard testId="s6-stat-connected" value={connectedCount} label={t("machines.stat.connected")}
+          <StatCard testId="s6-stat-connected" value={hostsKnown.known === null ? hostsKnown.online : `${hostsKnown.online}/${hostsKnown.known}`}
+            label={hostsKnown.known === null ? t("fleet.hostsConnectedOpen", { n: hostsKnown.online }) : t("machines.stat.connected")}
             action={{ label: t("openWorkbench"), onSelect: () => onSwitchView("workspaces") }} />
           <StatCard testId="s6-stat-saved" value={savedCount} label={t("machines.stat.saved")}
             action={savedCount === 0

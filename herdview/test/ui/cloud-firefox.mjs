@@ -59,7 +59,7 @@ try {
   await p.textClick("Agents", '[role="radio"]');
   // S3b: the machine inventory left the Agents view for the Machines view's own subject; here it
   // is one row that says how much of it is online, drawn from the paired host's inventory.
-  await p.until(() => /Machines[\s\S]*online/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "the roster's Machines row", 8000);
+  await p.until(() => /Machines[\s\S]*connected/.test(document.querySelector('[data-testid="s4-machines"]')?.innerText ?? ""), "the roster's Machines row", 8000);
   await p.textClick("Herdview menu");
   await p.textClick("Host connection…", '[role="menuitem"]');
   await p.textClick("Forget");

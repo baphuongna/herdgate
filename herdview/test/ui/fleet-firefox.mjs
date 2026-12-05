@@ -269,7 +269,11 @@ try {
       // The ticker keeps a digit strip for its roll; the value is the first word, the label the last.
       const counters = await p.eval(() => [...document.querySelectorAll(".hv-ins-counter")].map((el) =>
         `${el.querySelector(".hv-ins-counter__value")?.innerText.split(/\s+/)[0]} ${el.querySelector(".hv-ins-counter__label")?.textContent?.trim()}`));
-      assert.deepEqual(counters.slice(0, 4), ["5 Panes", "1 Working", "2 Need you", "0 Done"], `the counters count every host's panes: ${JSON.stringify(counters)}`);
+      // D05: the five pane lanes in the lane table's words — "Finished" is Herdr's done, "Idle" its own lane,
+      // "Unknown" no reported state — then herdr-core machines as their own unit (never added to the panes).
+      assert.deepEqual(counters.slice(0, 6), ["5 Panes", "1 Running", "2 Needs you", "0 Finished", "2 Idle", "0 Unknown"], `the counters count every host's panes in the lane words: ${JSON.stringify(counters)}`);
+      assert.equal(counters.length, 7, "one counter per lane plus herdr-core machines");
+      assert.match(counters[6] ?? "", /herdr-core machines$/, `the last counter is the machine unit, apart: ${JSON.stringify(counters)}`);
       const needs = await p.eval(() => document.querySelector('[aria-label="Decisions"]')?.innerText.replace(/\s+/g, " ") ?? "");
       assert.match(needs, /pi-worker on Synthetic TUI needs you/, needs);
       assert.match(needs, /server on Second TUI needs you/, needs);

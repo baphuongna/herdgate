@@ -20,6 +20,7 @@ import {
   toToolCalls,
 } from "../src/lib/client/insights-map.ts";
 import { mergedKey, splitMergedKey } from "../src/lib/client/insights-merge.ts";
+import { laneOfState } from "../src/lib/client/pane-lane.ts";
 import type { Terminal } from "../src/lib/model.ts";
 
 const pane = (key: string, state: string | null, msg?: string, extra: Partial<Terminal> = {}): Terminal => ({
@@ -74,6 +75,9 @@ test("toTimeSlices sums confirmed work and the open stretch of each resting stat
     d: row("done", 11_000),
   }), 10_000);
   assert.deepEqual(slices.map((s) => [s.id, s.ms]), [["work", 4_000], ["wait", 3_000], ["done", 0], ["idle", 1_000]]);
+  // D05: a slice is named by its pane lane's word key, never an English literal of its own.
+  assert.deepEqual(slices.map((s) => s.wordKey), ["pane.lane.running", "pane.lane.waiting", "pane.lane.done", "pane.lane.idle"]);
+  assert.equal("label" in slices[0]!, false, "no untranslated label travels with the slice");
 });
 
 test("eventAction reads a backend event type as a sentence", () => {
@@ -157,23 +161,34 @@ test("Đợt 5: a merged key carries its host's seat and the pane's own key, col
 test("countFleet and compareCounts report only what changed, with a tone", () => {
   const before = countFleet([pane("hc:a", "blocked"), pane("hc:b", "working")], []);
   const after = countFleet([pane("hc:b", "done")], [{ id: "m", name: "m" }]);
-  assert.deepEqual(after, { panes: 1, working: 0, waiting: 0, done: 1, machines: 1 });
+  assert.deepEqual(after, { panes: 1, working: 0, waiting: 0, done: 1, idle: 0, unknown: 0, machines: 1 });
   const changes = compareCounts(before, after);
   assert.deepEqual(changes.map((c) => [c.label, c.change, c.tone]), [
     ["Panes that need you", "−1", "good"],
-    ["Panes working", "−1", "neutral"],
-    ["Panes done", "+1", "neutral"],
+    ["Panes running", "−1", "neutral"],
+    ["Panes finished", "+1", "neutral"],
     ["Panes open", "−1", "neutral"],
-    ["Machines", "+1", "neutral"],
+    ["herdr-core machines", "+1", "neutral"],
   ]);
   assert.deepEqual(compareCounts(after, after), []);
 });
 
+test("countFleet keeps the five lanes apart: idle is not done, and no reported state is unknown (D05)", () => {
+  const counts = countFleet([pane("hc:a", "done"), pane("hc:b", "idle"), pane("hc:c", ""), pane("hc:d", "unknown")], []);
+  assert.deepEqual([counts.done, counts.idle, counts.unknown, counts.working, counts.waiting], [1, 1, 2, 0, 0]);
+  // The Agents board's lanes and Insights read one table: the same state gives the same lane.
+  assert.deepEqual([laneOfState("done"), laneOfState("idle"), laneOfState(null), laneOfState("unknown")], ["done", "idle", "unknown", "unknown"]);
+});
+
 test("setupSteps and recommendations read the session, strongest signal first", () => {
   const base = { online: true, inventory: { hc: "current", tui: "unavailable" }, machines: 0, panes: 2, manifests: 0 };
-  assert.deepEqual(setupSteps(base).map((s) => s.done), [true, true, false, true, false]);
+  // D05: with a host online the machine step is done and nothing suggests adding one (it used to).
+  assert.deepEqual(setupSteps(base).map((s) => s.done), [true, true, true, true, false]);
   const recs = recommendations({ ...base, waiting: 1, restoreErrors: 0, manifestErrors: 1 });
-  assert.deepEqual(recs.map((r) => r.id), ["answer", "manifests", "machine"]);
+  assert.deepEqual(recs.map((r) => r.id), ["answer", "manifests"]);
+  assert.deepEqual(recommendations({ ...base, online: false, waiting: 0, restoreErrors: 0, manifestErrors: 0 }).map((r) => r.id), ["machine"], "no host online, the machine step is still offered");
+  assert.deepEqual(recommendations({ ...base, online: false, inventory: { hc: "offline", tui: "unavailable" }, waiting: 0, restoreErrors: 0, manifestErrors: 0 }).map((r) => r.id), ["backend", "machine"], "no backend and no host: both steps");
+  assert.deepEqual(setupSteps({ ...base, online: false }).map((s) => s.done), [false, true, false, true, false], "offline: neither the connection nor the machine step is done");
   assert.equal(recommendations({ ...base, machines: 1, waiting: 0, restoreErrors: 0, manifestErrors: 0 }).length, 0);
   assert.ok(recommendations({ ...base, inventory: { hc: "offline" }, machines: 1, waiting: 0, restoreErrors: 0, manifestErrors: 0 })
     .some((r) => r.id === "backend"));
@@ -190,6 +205,9 @@ test("pageOf clamps the page and never divides by zero", () => {
 test("statusReport lists counts and the panes waiting on an answer", () => {
   const rows = toFleetRows([pane("hc:a", "blocked", "Allow?")], {});
   const text = statusReport(countFleet([pane("hc:a", "blocked")], []), rows, new Date(0));
-  assert.match(text, /1 pane on 0 machines: 0 working, 1 need you, 0 done\./);
+  assert.match(text, /1 pane: 0 running, 1 need you, 0 finished, 0 idle\./);
+  assert.match(text, /herdr-core machines: unconfirmed/, "an unconfirmed count is said, not written as 0");
+  assert.match(statusReport(countFleet([], []), [], new Date(0), 0), /herdr-core machines: 0/, "a confirmed zero is a zero");
+  assert.match(statusReport(countFleet([pane("hc:b", "")], []), [], new Date(0), 2), /1 pane: 0 running, 0 need you, 0 finished, 0 idle, 1 with no reported state\./);
   assert.match(text, /- hc:a: Allow\?/);
 });

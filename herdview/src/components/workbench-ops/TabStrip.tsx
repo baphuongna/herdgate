@@ -18,6 +18,7 @@ import { backendOnline, opAvailable } from "@/components/workbench/availability"
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import { ConfirmDialog } from "@/components/kit";
 import { useT } from "@/lib/i18n";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { PaneToolTabs, paneTools, usePaneTabs } from "@/components/pane-tools/paneTools";
 import { paneTabShown } from "@/lib/client/pane-tabs";
 import "@/styles/s5.css";
@@ -207,7 +208,7 @@ export function TabStrip(): React.ReactNode {
               role="tab"
               tabIndex={selectedTab ? 0 : -1}
               aria-selected={selectedTab}
-              aria-label={`${tab.number ?? index + 1} ${name}${waits ? `, ${t("nav.needsYouLabel")}` : runs ? `, ${t("tab.running")}` : ""}`}
+              aria-label={`${tab.number ?? index + 1} ${name}${waits ? `, ${t(LANE_WORD_KEY.waiting)}` : runs ? `, ${t(LANE_WORD_KEY.running)}` : ""}`}
               className="hv-s5-tabstrip-tab"
               data-dragging={dragging === tab.id || undefined}
               data-droptarget={isDrop || undefined}

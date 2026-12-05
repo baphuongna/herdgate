@@ -14,9 +14,9 @@ export interface AgentDetailModel {
   title: string;
   machine: string;
   space: string;
-  /** The row's own state word ("Needs you", "Running", …) and how long it has held it. */
+  /** The row's own state word (the lane's word, D05: "Needs you", "Running", "Finished", "Idle", "Unknown") and how long it has held it. */
   stateWord: string;
-  stateTone: "waiting" | "running" | "idle";
+  stateTone: "waiting" | "running" | "done" | "idle" | "unknown";
   held: string | null;
   waiting: boolean;
   rechecking: boolean;
@@ -55,7 +55,7 @@ export function useNarrow(): boolean {
   return narrow;
 }
 
-const PILL_TONE = { waiting: "warning", running: "info", idle: "neutral" } as const;
+const PILL_TONE = { waiting: "warning", running: "info", done: "success", idle: "neutral", unknown: "neutral" } as const;
 
 /** The answer block: the kit DecisionCard when there is a real reply path, else why there is none. */
 function Answer({ model, actions }: { model: AgentDetailModel; actions: AgentDetailActions }) {

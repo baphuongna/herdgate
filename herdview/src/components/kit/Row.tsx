@@ -4,8 +4,9 @@
  * Screens compose this row in Explorer, Agents, Machines, the palette and Settings (later waves);
  * they never re-assemble primitives into their own row.
  *
- * Glyph: one 10 px dot for waiting / running / idle / off — colour is never the only signal, the
- * state word is also read out in the row's accessible name. Meta is 11 px muted and path-shaped
+ * Glyph: one 10 px dot for waiting / running / done / idle / unknown / off — colour is never the only signal, the
+ * state word is also read out in the row's accessible name. D05: `done` and `idle` are two states, and `unknown`
+ * is a pane that reported nothing (a hollow, fainter ring — never filed with either). Meta is 11 px muted and path-shaped
  * values are truncated in the middle (§9.2: machine paths only on the second reading). Actions
  * surface on hover/focus/selected. A context menu gives touch users a second way to reach them.
  */
@@ -13,15 +14,19 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import { Pin } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { Spinner } from "./Feedback";
 
-export type RowState = "waiting" | "running" | "idle" | "off";
+/** The glyph's state: the five pane lanes of D05 (one word each, `pane-lane.ts`) plus `off`. */
+export type RowState = "waiting" | "running" | "done" | "idle" | "unknown" | "off";
 
-const STATE_KEY: Record<RowState, "kit.needsYou" | "kit.running" | "kit.idle" | "kit.off"> = {
-  waiting: "kit.needsYou",
-  running: "kit.running",
-  idle: "kit.idle",
+const STATE_KEY: Record<RowState, MessageKey> = {
+  waiting: LANE_WORD_KEY.waiting,
+  running: LANE_WORD_KEY.running,
+  done: LANE_WORD_KEY.done,
+  idle: LANE_WORD_KEY.idle,
+  unknown: LANE_WORD_KEY.unknown,
   off: "kit.off",
 };
 

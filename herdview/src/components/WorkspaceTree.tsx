@@ -64,6 +64,7 @@ import { applyOrder, branchOf, mergeOrder, moveKey, type WorktreeRef } from "@/c
 import { PREFS, branchesOn, followFocusOn, windowNameOf } from "@/components/workbench/s5Prefs";
 import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
 import { setPref } from "@/lib/client/prefs";
+import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
 import { groupByRepository, orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
 import "@/styles/s5.css";
 
@@ -93,13 +94,13 @@ function paneState(terminal: Terminal, waiting: ReadonlySet<string>): PaneState 
   return "unknown";
 }
 
-/** The state words are labels (glyph name for AT and hover), so they go through i18n (§9.1). */
+/** The state words are labels (glyph name for AT and hover), so they are the lane table's words (§9.1, D05):
+ *  "xong việc" and "rảnh" read apart; a pane with no reported state is named below, never called "rảnh". */
 const STATE_TEXT: Partial<Record<PaneState, MessageKey>> = {
-  blocked: "pane.state.needsYou",
-  working: "pane.state.running",
-  done: "pane.state.done",
-  idle: "pane.state.idle",
-  unknown: "pane.state.shell",
+  blocked: LANE_WORD_KEY.waiting,
+  working: LANE_WORD_KEY.running,
+  done: LANE_WORD_KEY.done,
+  idle: LANE_WORD_KEY.idle,
 };
 
 function stateText(state: PaneState, t: Translator["t"], terminal?: Terminal, inventory?: SessionState["inventory"]): string {
@@ -645,11 +646,11 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       return {
         id: term.key,
         label: paneName(named, t),
-        icon: <StateGlyph state={state} agent={hasAgent} text={state === "unknown" && hasAgent ? t("pane.state.agent") : stateText(state, t, term, inventory)} />,
+        icon: <StateGlyph state={state} agent={hasAgent} text={state === "unknown" ? (hasAgent ? t(LANE_WORD_KEY.unknown) : t("pane.state.shell")) : stateText(state, t, term, inventory)} />,
         meta: (
           <span className="hv-x-meta">
             {sub && <span className="hv-x-sub" title={title}>{sub}</span>}
-            {state === "blocked" && <span className="hv-x-needs">{t("pane.state.needsYou")}</span>}
+            {state === "blocked" && <span className="hv-x-needs">{t(LANE_WORD_KEY.waiting)}</span>}
             {/* UX2 (G67): the marks are glyphs already used in this tree, named for AT and hover. */}
             {isSplitPane && (
               <span className="hv-s5-row-badge" data-testid="s5-split" role="img" aria-label={t("explorer.splitBadge")} title={t("explorer.splitBadge")}>
@@ -829,7 +830,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   }, [peek, clearPeek]);
 
   const followOn = followFocusOn();
-  const filterLabel: Record<TreeFilter, MessageKey> = { all: "explorer.filterAll", working: "pane.state.running", blocked: "pane.state.needsYou", hc: "explorer.filterHc", tui: "explorer.filterHerdr" };
+  const filterLabel: Record<TreeFilter, MessageKey> = { all: "explorer.filterAll", working: LANE_WORD_KEY.running, blocked: LANE_WORD_KEY.waiting, hc: "explorer.filterHc", tui: "explorer.filterHerdr" };
 
   // Everything the header once laid out as rows of its own – the state/backend filter, the tree
   // switches, expand/collapse and refresh – is one menu. A filter in force shows as one chip, so the

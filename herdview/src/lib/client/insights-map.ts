@@ -8,7 +8,10 @@
  */
 
 import { displayTitle, type MachineSummary, type Terminal, type TerminalMeta } from "../model.ts";
+import type { MessageKey } from "../i18n.ts";
+import { LANE_WORD_KEY } from "./pane-lane.ts";
 import type { Clock } from "./agent-clock.ts";
+import { laneOfState } from "./pane-lane.ts";
 
 /** The narrow event shape these mappers read (`SessionEventRecord` satisfies it). */
 export interface InsightEvent {
@@ -100,8 +103,10 @@ export function toFleetRows(
 // Time split (agent-time-split)
 
 export interface TimeSlice {
+  /** work · wait · done · idle — the id the panel translates `wordKey` by. */
   id: string;
-  label: string;
+  /** The slice's word is its pane lane's (D05): running · waiting · done · idle. */
+  wordKey: MessageKey;
   ms: number;
 }
 
@@ -120,10 +125,10 @@ export function toTimeSlices(clock: Clock, now: number): TimeSlice[] {
     else if (row.state === "done") totals.done += current;
   }
   return [
-    { id: "work", label: "Working", ms: totals.working },
-    { id: "wait", label: "Waiting on you", ms: totals.blocked },
-    { id: "done", label: "Done, not reviewed", ms: totals.done },
-    { id: "idle", label: "Idle", ms: totals.idle },
+    { id: "work", wordKey: LANE_WORD_KEY.running, ms: totals.working },
+    { id: "wait", wordKey: LANE_WORD_KEY.waiting, ms: totals.blocked },
+    { id: "done", wordKey: LANE_WORD_KEY.done, ms: totals.done },
+    { id: "idle", wordKey: LANE_WORD_KEY.idle, ms: totals.idle },
   ];
 }
 
@@ -336,21 +341,32 @@ export function toDecisions(
 // ---------------------------------------------------------------------------------------------
 // Counts, change summary (change-summary), setup (progress-tracker), recommendations
 
+/** `machines` counts herdr-core machines only (its own unit, D05): never added to hosts or to Herdr's SSH machines. */
 export interface FleetCounts {
   panes: number;
   working: number;
   waiting: number;
   done: number;
+  /** At rest, no task reported done (`idle`). */
+  idle: number;
+  /** No state reported at all. */
+  unknown: number;
   machines: number;
 }
 
+/**
+ * D05: the same five lanes the Agents board counts (`pane-lane.ts`), so "Xong việc n" here is "n" there.
+ * A pane with no reported state is counted as unknown, never as idle or done.
+ */
 export function countFleet(terminals: readonly Terminal[], machines: readonly MachineSummary[]): FleetCounts {
-  const counts: FleetCounts = { panes: terminals.length, working: 0, waiting: 0, done: 0, machines: machines.length };
+  const counts: FleetCounts = { panes: terminals.length, working: 0, waiting: 0, done: 0, idle: 0, unknown: 0, machines: machines.length };
   for (const terminal of terminals) {
-    const state = terminal.status?.state;
-    if (state === "working") counts.working++;
-    else if (state === "blocked") counts.waiting++;
-    else if (state === "done") counts.done++;
+    const lane = laneOfState(terminal.status?.state);
+    if (lane === "running") counts.working++;
+    else if (lane === "waiting") counts.waiting++;
+    else if (lane === "done") counts.done++;
+    else if (lane === "idle") counts.idle++;
+    else counts.unknown++;
   }
   return counts;
 }
@@ -366,10 +382,11 @@ export interface MetricChange {
 export function compareCounts(before: FleetCounts, after: FleetCounts): MetricChange[] {
   const rows: { key: keyof FleetCounts; label: string; better: "down" | "none" }[] = [
     { key: "waiting", label: "Panes that need you", better: "down" },
-    { key: "working", label: "Panes working", better: "none" },
-    { key: "done", label: "Panes done", better: "none" },
+    { key: "working", label: "Panes running", better: "none" },
+    { key: "done", label: "Panes finished", better: "none" },
+    { key: "idle", label: "Panes idle", better: "none" },
     { key: "panes", label: "Panes open", better: "none" },
-    { key: "machines", label: "Machines", better: "none" },
+    { key: "machines", label: "herdr-core machines", better: "none" },
   ];
   const changes: MetricChange[] = [];
   for (const { key, label, better } of rows) {
@@ -402,7 +419,9 @@ export function setupSteps(input: SetupInput): SetupStep[] {
   return [
     { id: "host", label: "Connect to the host", done: input.online },
     { id: "backend", label: "Reach herdr-core or Herdr", done: reachable(input.inventory["hc"]) || reachable(input.inventory["tui"]) },
-    { id: "machine", label: "Add a machine", done: input.machines > 0 },
+    // D05: a connected host is a working setup — the step is about herdr-core's fleet, which nobody
+    // needs to use Herdview; it is done once a machine exists or a host is online.
+    { id: "machine", label: "Add a machine", done: input.machines > 0 || input.online },
     { id: "pane", label: "Open a pane", done: input.panes > 0 },
     { id: "agent", label: "Install an agent manifest", done: input.manifests > 0 },
   ];
@@ -422,7 +441,9 @@ export function recommendations(input: SetupInput & { waiting: number; restoreEr
   if (input.restoreErrors > 0) rows.push({ id: "restore", label: "Look at the panes Herdr did not restore", reason: `${input.restoreErrors} pane${input.restoreErrors === 1 ? "" : "s"} came back without a restore.`, signal: 2 });
   if (input.manifestErrors > 0) rows.push({ id: "manifests", label: "Check the agent manifests", reason: "A manifest reported a warning or a failed update.", signal: 2 });
   if (!reachable(input.inventory["hc"]) && !reachable(input.inventory["tui"])) rows.push({ id: "backend", label: "Start herdr-core or Herdr", reason: "Neither backend answered the last read.", signal: 1 });
-  if (input.machines === 0) rows.push({ id: "machine", label: "Add a machine", reason: "Panes on other computers show up once a machine is added.", signal: 1 });
+  // D05 (P1-máy): no "Add a machine" while a host is online — herdr-core's fleet is optional, and a
+  // Herdr-only setup used to be told its working host had "0 machines".
+  if (input.machines === 0 && !input.online) rows.push({ id: "machine", label: "Add a machine", reason: "Panes on other computers show up once a machine is added.", signal: 1 });
   return rows.sort((a, b) => b.signal - a.signal);
 }
 
@@ -437,11 +458,17 @@ export function pageOf<T>(items: readonly T[], page: number, size: number): { ro
   return { rows: items.slice((current - 1) * perPage, current * perPage), page: current, pages };
 }
 
-/** A plain-text status update a person can paste anywhere; it names panes, never hosts or paths. */
-export function statusReport(counts: FleetCounts, rows: readonly FleetRow[], at: Date): string {
+/**
+ * A plain-text status update a person can paste anywhere; it names panes, never hosts or paths.
+ * D05: panes are counted in the five lanes, and herdr-core machines are their own unit — `machines`
+ * is null when that count is not confirmed (never a made-up 0).
+ */
+export function statusReport(counts: FleetCounts, rows: readonly FleetRow[], at: Date, machines: number | null = null): string {
   const lines = [
     `Status at ${at.toLocaleString()}`,
-    `${counts.panes} pane${counts.panes === 1 ? "" : "s"} on ${counts.machines} machine${counts.machines === 1 ? "" : "s"}: ${counts.working} working, ${counts.waiting} need you, ${counts.done} done.`,
+    `${counts.panes} pane${counts.panes === 1 ? "" : "s"}: ${counts.working} running, ${counts.waiting} need you, ${counts.done} finished, ${counts.idle} idle` +
+      (counts.unknown > 0 ? `, ${counts.unknown} with no reported state` : "") + ".",
+    `herdr-core machines: ${machines === null ? "unconfirmed" : machines}`,
   ];
   const waiting = rows.filter((row) => row.status === "waiting");
   if (waiting.length > 0) {

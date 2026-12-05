@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, detailOf, encodeFilter, filterGroups, historyOf, isFilterActive,
-  cardLineOf, isAgentRow, laneOf, placeOf, sortRows, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
+  cardLineOf, isAgentRow, laneOf, LANES, placeOf, sortRows, STATE_OPTIONS, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
 } from "../src/lib/client/agents-board.ts";
+import { LANE_WORD_KEY, PANE_LANES } from "../src/lib/client/pane-lane.ts";
 
 const LABELS: FilterLabels = {
   groups: { state: "State", machine: "Machine", space: "Space" },
-  lanes: { needs: "Needs you", running: "Running", done: "Done" },
+  lanes: { waiting: "Needs you", running: "Running", done: "Finished", idle: "Idle", unknown: "Unknown" },
   rechecking: "Re-checking",
 };
 
@@ -26,35 +27,54 @@ const ROWS: AgentRowInput[] = [
 ];
 
 describe("state mapping", () => {
-  test("blocked rows wait; working runs; everything else rests; a re-checking row is its own state", () => {
+  test("blocked rows wait; working runs; done and idle are two states; a re-checking row is its own state", () => {
     assert.equal(boardStateOf("blocked"), "waiting");
     assert.equal(boardStateOf("working"), "working");
-    assert.equal(boardStateOf("done"), "idle");
-    assert.equal(boardStateOf(undefined), "idle");
+    assert.equal(boardStateOf("done"), "done");
+    assert.equal(boardStateOf("idle"), "idle");
     assert.equal(boardStateOf("blocked", true), "rechecking");
     assert.equal(boardStateOf("idle", true), "rechecking");
+    assert.equal(boardStateOfConfirmed("done"), "done");
+    assert.equal(boardStateOfConfirmed("idle"), "idle");
   });
 
-  test("each board state falls in exactly one lane", () => {
-    assert.equal(laneOf("waiting"), "needs");
-    assert.equal(laneOf("error"), "needs");
+  test("no reported state is unknown — never guessed idle, never guessed running (D05)", () => {
+    assert.equal(boardStateOf(undefined), "unknown");
+    assert.equal(boardStateOf(null), "unknown");
+    assert.equal(boardStateOf(""), "unknown");
+    assert.equal(boardStateOf("something-new"), "unknown", "a word this page does not know is not guessed either");
+  });
+
+  test("each board state falls in exactly one lane, and together they cover the five pane lanes", () => {
+    assert.equal(laneOf("waiting"), "waiting");
+    assert.equal(laneOf("error"), "waiting");
     assert.equal(laneOf("working"), "running");
-    assert.equal(laneOf("idle"), "done");
+    assert.equal(laneOf("done"), "done");
+    assert.equal(laneOf("idle"), "idle");
+    assert.equal(laneOf("unknown"), "unknown");
+    const states = ["waiting", "working", "done", "idle", "unknown", "error"] as const;
+    assert.deepEqual([...new Set(states.map((state) => laneOf(state)))].sort(), [...PANE_LANES].sort());
   });
 
-  test("a re-checking row keeps the lane of its last confirmed state; one never confirmed runs (§14 A5)", () => {
-    assert.equal(laneOf("rechecking", "blocked"), "needs");
+  test("the board's lanes are the shared pane-lane table, in its order, with its words", () => {
+    assert.deepEqual(LANES, PANE_LANES);
+    assert.deepEqual(STATE_OPTIONS, [...PANE_LANES, "rechecking"]);
+    assert.deepEqual(PANE_LANES.map((lane) => LANE_WORD_KEY[lane]), ["pane.lane.waiting", "pane.lane.running", "pane.lane.done", "pane.lane.idle", "pane.lane.unknown"]);
+  });
+
+  test("a re-checking row keeps the lane of its last confirmed state; one never confirmed is unknown (§14 A5, D05)", () => {
+    assert.equal(laneOf("rechecking", "blocked"), "waiting");
     assert.equal(laneOf("rechecking", "working"), "running");
     assert.equal(laneOf("rechecking", "done"), "done");
-    assert.equal(laneOf("rechecking", "idle"), "done");
-    assert.equal(laneOf("rechecking", null), "running");
-    assert.equal(laneOf("rechecking", undefined), "running");
+    assert.equal(laneOf("rechecking", "idle"), "idle");
+    assert.equal(laneOf("rechecking", null), "unknown");
+    assert.equal(laneOf("rechecking", undefined), "unknown");
   });
 
   test("blocked → re-checking keeps the row where it was, so the needs count does not move", () => {
     const before = [row({ key: "a", state: "blocked" }), row({ key: "b", state: "blocked" }), row({ key: "c", state: "idle" })];
     const during = [row({ key: "a", state: "blocked", rechecking: true, knownState: "blocked" }), row({ key: "b", state: "blocked" }), row({ key: "c", state: "idle" })];
-    const needs = (rows: AgentRowInput[]) => rows.filter((r) => laneOf(boardStateOf(r.state, r.rechecking), r.knownState) === "needs").length;
+    const needs = (rows: AgentRowInput[]) => rows.filter((r) => laneOf(boardStateOf(r.state, r.rechecking), r.knownState) === "waiting").length;
     assert.equal(needs(before), 2);
     assert.equal(needs(during), 2, "the re-checking row is still in the lane it was confirmed in");
     assert.equal(boardStateOf(during[0]!.state, during[0]!.rechecking), "rechecking", "and is marked as re-checking, not as a fresh wait");
@@ -67,9 +87,11 @@ describe("toBoardItem", () => {
     assert.deepEqual(item, { id: "hc:b", title: "reviewer", state: "waiting", detail: "Apply the patch? — Laptop › herdgate", where: "Laptop › herdgate", since: 200 });
   });
 
-  test("a waiting row without a message gets the fallback; a resting one gets none", () => {
+  test("a waiting row without a message gets the fallback; a finished, idle or unknown one gets none", () => {
     assert.equal(toBoardItem(row({ key: "x", state: "blocked" }), { waitingFallback: "Waiting for input" }).detail, "Waiting for input — Laptop › herdgate");
     assert.equal(detailOf(row({ key: "y", state: "done" }), "Waiting for input"), undefined);
+    assert.equal(detailOf(row({ key: "i", state: "idle" }), "Waiting for input"), undefined);
+    assert.equal(detailOf(row({ key: "u", state: null }), "Waiting for input"), undefined);
   });
 
   test("a re-checking row carries its last confirmed state, and the waiting fallback only while it keeps the needs lane", () => {
@@ -151,8 +173,9 @@ describe("filterGroups", () => {
   test("state is always offered; machines and spaces come from the rows, unique and sorted", () => {
     const groups = filterGroups(ROWS, LABELS);
     assert.deepEqual(groups.map((group) => group.id), ["state", "machine", "space"]);
-    assert.deepEqual(groups[0]!.options.map((option) => option.id), ["needs", "running", "done", "rechecking"]);
-    assert.equal(groups[0]!.options[3]!.label, "Re-checking");
+    assert.deepEqual(groups[0]!.options.map((option) => option.id), ["waiting", "running", "done", "idle", "unknown", "rechecking"]);
+    assert.deepEqual(groups[0]!.options.slice(0, 5).map((option) => option.label), ["Needs you", "Running", "Finished", "Idle", "Unknown"]);
+    assert.equal(groups[0]!.options[5]!.label, "Re-checking");
     assert.deepEqual(groups[1]!.options, [{ id: "m1", label: "Laptop" }, { id: "m2", label: "Server" }]);
     assert.deepEqual(groups[2]!.options.map((option) => option.id), ["herdgate", "site"]);
   });
@@ -169,8 +192,9 @@ describe("applyFilter", () => {
   });
 
   test("options OR inside a group, groups AND together", () => {
-    assert.deepEqual(applyFilter(ROWS, { state: ["needs", "done"] }).map((r) => r.key), ["hc:b", "hc:c", "tui:d"]);
-    assert.deepEqual(applyFilter(ROWS, { state: ["needs"], machine: ["m1"] }).map((r) => r.key), ["hc:b", "tui:d"]);
+    assert.deepEqual(applyFilter(ROWS, { state: ["waiting", "done"] }).map((r) => r.key), ["hc:b", "hc:c", "tui:d"]);
+    assert.deepEqual(applyFilter(ROWS, { state: ["waiting"], machine: ["m1"] }).map((r) => r.key), ["hc:b", "tui:d"]);
+    assert.deepEqual(applyFilter(ROWS, { state: ["idle", "unknown"] }), [], "no idle or unknown row in the fixture");
     assert.deepEqual(applyFilter(ROWS, { space: ["site"], state: ["running"] }), []);
     assert.equal(isFilterActive({ space: ["site"] }), true);
   });
@@ -182,8 +206,9 @@ describe("applyFilter", () => {
       row({ key: "c", state: "blocked" }),
     ];
     assert.deepEqual(applyFilter(rows, { state: ["rechecking"] }).map((r) => r.key), ["a", "b"]);
-    assert.deepEqual(applyFilter(rows, { state: ["needs"] }).map((r) => r.key), ["a", "c"], "the never-confirmed row is not in needs");
-    assert.deepEqual(applyFilter(rows, { state: ["running"] }).map((r) => r.key), ["b"]);
+    assert.deepEqual(applyFilter(rows, { state: ["waiting"] }).map((r) => r.key), ["a", "c"], "the never-confirmed row is not among the needs");
+    assert.deepEqual(applyFilter(rows, { state: ["running"] }), [], "a never-confirmed row is not guessed running either");
+    assert.deepEqual(applyFilter(rows, { state: ["unknown"] }).map((r) => r.key), ["b"]);
     assert.deepEqual(applyFilter(rows, { state: ["rechecking", "done"] }).map((r) => r.key), ["a", "b"]);
   });
 
@@ -196,13 +221,19 @@ describe("applyFilter", () => {
 
 describe("filter preference", () => {
   test("round-trips through a flat string list", () => {
-    const filter = { state: ["needs"], machine: ["m1", "m2"], space: [] };
-    assert.deepEqual(decodeFilter(encodeFilter(filter)), { state: ["needs"], machine: ["m1", "m2"] });
+    const filter = { state: ["waiting"], machine: ["m1", "m2"], space: [] };
+    assert.deepEqual(decodeFilter(encodeFilter(filter)), { state: ["waiting"], machine: ["m1", "m2"] });
   });
 
   test("drops unknown groups, malformed entries, duplicates and non-strings", () => {
-    const stored = ["state\u0000needs", "state\u0000needs", "color\u0000red", "nonsense", "\u0000x", "space\u0000", 7];
-    assert.deepEqual(decodeFilter(stored), { state: ["needs"] });
+    const stored = ["state\u0000waiting", "state\u0000waiting", "color\u0000red", "nonsense", "\u0000x", "space\u0000", 7];
+    assert.deepEqual(decodeFilter(stored), { state: ["waiting"] });
+  });
+
+  test("a filter stored before D05 (three lanes) reads back as the lane it named; nothing else is guessed", () => {
+    assert.deepEqual(decodeFilter(["state\u0000needs"]), { state: ["waiting"] });
+    assert.deepEqual(decodeFilter(["state\u0000needs", "state\u0000waiting"]), { state: ["waiting"] }, "one lane, once");
+    assert.deepEqual(decodeFilter(["state\u0000unknown"]), { state: ["unknown"] });
   });
 });
 

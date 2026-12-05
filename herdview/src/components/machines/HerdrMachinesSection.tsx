@@ -19,9 +19,10 @@ import "@tavrix/components/button/index.css";
 import { toast } from "@/components/kit";
 import { readHerdrMachines, HERDR_MACHINE_METHOD, type HerdrMachine } from "@/lib/protocol/herdr-machines";
 import { useHost, useSession } from "@/lib/client/hosts";
-import { herdrMachinesNote, herdrMachinesNotice, type HerdrMachinesNote } from "@/lib/client/herdr-machines-state";
+import { herdrMachinesNote, herdrMachinesNotice, type HerdrMachinesNote, type HerdrMachinesNotice } from "@/lib/client/herdr-machines-state";
+import { useT, type Translator } from "@/lib/i18n";
 
-export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | null; loading: boolean; reload: () => void; note: HerdrMachinesNote; notice: string; tuiOnline: boolean } {
+export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | null; loading: boolean; reload: () => void; note: HerdrMachinesNote; notice: HerdrMachinesNotice; tuiOnline: boolean } {
   const session = useHost();
   const state = useSession();
   const [machines, setMachines] = useState<HerdrMachine[]>([]);
@@ -43,8 +44,14 @@ export function useHerdrMachines(): { machines: HerdrMachine[]; error: string | 
   const reload = useCallback(() => setTick((n) => n + 1), []);
   // What the section shows is decided in one pure place (measured 04/12: on the public site the session took
   // 5–20 s to come online, and a section rendered only once `tui` was online was simply absent until then).
-  const note = herdrMachinesNote(state, { machines: machines.length, error: !!error, loading });
-  return { machines, error, loading, reload, note, notice: herdrMachinesNotice(note, machines.length, loading), tuiOnline };
+  const view = { machines: machines.length, error: !!error, loading };
+  const note = herdrMachinesNote(state, view);
+  return { machines, error, loading, reload, note, notice: herdrMachinesNotice(note, view), tuiOnline };
+}
+
+/** The count line in the screen's language: "Máy SSH do Herdr lưu: 4", or "chưa xác nhận" — never a made-up 0. */
+export function noticeText(t: Translator["t"], notice: HerdrMachinesNotice): string {
+  return notice.key === "herdr.notice.count" ? t("herdr.notice.count", { n: notice.n }) : t(notice.key);
 }
 
 /** `herdr --machine <label> …` is Herdr's own way in; the label is what the user named it. */
@@ -65,7 +72,10 @@ const stateOf = (machine: HerdrMachine): { tone: "success" | "danger" | "warning
 const reasonOf = (machine: HerdrMachine): string | null => machine.error;
 
 export function HerdrMachinesSection() {
+  const { t } = useT();
   const { machines, error, reload, note, notice, tuiOnline } = useHerdrMachines();
+  const countText = noticeText(t, notice);
+  const confirmed = notice.key === "herdr.notice.count";
   const copy = (machine: HerdrMachine): void => {
     const clipboard = globalThis.navigator?.clipboard;
     if (!clipboard) { toast({ tone: "warning", message: "Copy failed — the clipboard is not available here." }); return; }
@@ -78,11 +88,11 @@ export function HerdrMachinesSection() {
   // none. While the session connects, or the Herdr TUI backend is offline, the section stays and says so.
   if (note === "hidden") return null;
   return (
-    <section className="hv-s6-note" aria-label="Herdr TUI machines" data-testid="s6-herdr-machines">
+    <section className="hv-s6-note" aria-label={t("fleet.herdrMachines")} data-testid="s6-herdr-machines" data-count={confirmed ? notice.n : "unconfirmed"}>
       <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-(--aui-muted)">
-        <span className="flex items-center gap-1.5"><Laptop size={13} aria-hidden="true" className="shrink-0" /><span>Herdr TUI machines</span></span>
+        <span className="flex items-center gap-1.5"><Laptop size={13} aria-hidden="true" className="shrink-0" /><span>{t("fleet.herdrMachines")}</span></span>
         <span>— saved SSH machines of this Herdr (<code>herdr machine list</code>).</span>{" "}
-        <span className={note === "ready" ? "whitespace-nowrap" : undefined}>{notice}</span>
+        <span className={note === "ready" ? "whitespace-nowrap" : undefined} data-testid="s6-herdr-machines-count">{countText}</span>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={12} aria-hidden="true" />} aria-label="Refresh Herdr machines" onClick={reload} disabled={!tuiOnline} />
       </p>
       {error && (

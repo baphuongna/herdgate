@@ -63,3 +63,33 @@ export async function readShareExpiry(): Promise<ShareExpiry> {
     return { kind: "unreadable", why: "network" };
   }
 }
+
+/*
+ * Cửa sổ chia sẻ (D13): kết quả lần đọc gần nhất, cho mọi màn cần biết "có phải cửa sổ chia sẻ không"
+ * (ghi chú chỉ RAM ở đó). App poll và publish; một màn vào sau đọc lại nếu chưa có gì. Thuần, không React.
+ */
+export interface ShareWindowSnapshot {
+  /** Đã có kết quả đọc chưa; chưa có thì coi như cửa sổ chia sẻ (an toàn: không ghi gì xuống origin). */
+  known: boolean;
+  value: ShareExpiry;
+}
+
+const UNKNOWN_WINDOW: ShareWindowSnapshot = { known: false, value: { kind: "none" } };
+let windowSnapshot: ShareWindowSnapshot = UNKNOWN_WINDOW;
+const windowListeners = new Set<() => void>();
+
+export function readShareWindow(): ShareWindowSnapshot {
+  return windowSnapshot;
+}
+
+export function publishShareWindow(value: ShareExpiry): void {
+  windowSnapshot = { known: true, value };
+  for (const listener of windowListeners) listener();
+}
+
+export function subscribeShareWindow(listener: () => void): () => void {
+  windowListeners.add(listener);
+  return () => {
+    windowListeners.delete(listener);
+  };
+}

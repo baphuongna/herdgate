@@ -17,6 +17,8 @@ import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
 import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { createHerdrMachines, type HerdrMachines } from "./herdr-machines.ts";
+import { LOOP_STATUS_METHOD } from "../src/lib/protocol/loop.ts";
+import { createLoopStatus, type LoopStatus } from "./loop-status.ts";
 import { isFsMethod } from "../src/lib/protocol/fs.ts";
 import { createFs } from "./fs.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
@@ -68,6 +70,9 @@ export interface TuiBackendOptions {
   fs?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay phần đọc máy SSH của Herdr TUI (test). Mặc định chạy `herdr machine list/status --json`. */
   herdrMachines?: HerdrMachines;
+  /** D13: trả lời `loop.status` (thay được trong test); `loopEnv` là env để tìm state.json của plugin vòng lặp. */
+  loopStatus?: LoopStatus;
+  loopEnv?: NodeJS.ProcessEnv;
   /** Nền tảng để tìm socket client của Herdr (Windows: pipe theo tên); test truyền `win32` để chạy nhánh đó ở đâu cũng được. */
   platform?: NodeJS.Platform;
   /** Windows: tên dưới `\\.\pipe\` (test bơm vào; mặc định liệt kê trực tiếp). */
@@ -143,6 +148,7 @@ export class TuiBackend implements BackendHandler {
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
   readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
   readonly #herdrMachines: HerdrMachines;
+  readonly #loopStatus: LoopStatus;
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
@@ -155,6 +161,8 @@ export class TuiBackend implements BackendHandler {
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#fs = options.fs ?? createFs({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: this.#terminalBin, log: this.#log });
+    // D13: the dev-loop plugin's state.json on this machine — a read, never a Herdr call, never its log.
+    this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
   }
 
   get socketPath(): string | null {
@@ -206,6 +214,7 @@ export class TuiBackend implements BackendHandler {
     if (isFsMethod(method)) return this.#fs.call(method, params ?? {});
     // Máy SSH của Herdr TUI: Herdr chưa mở qua socket, adapter chạy lệnh CLI read-only của nó.
     if (method === HERDR_MACHINE_METHOD) return this.#herdrMachines.call();
+    if (method === LOOP_STATUS_METHOD) return this.#loopStatus.call();
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);

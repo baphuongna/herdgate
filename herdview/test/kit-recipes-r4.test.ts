@@ -71,16 +71,47 @@ describe("pure helpers", () => {
     assert.equal(idle.startedAt, undefined, "a finished task has no running clock");
   });
 
-  test("a re-checking item takes the status of its last confirmed state, or runs when nothing was confirmed (§14 A5)", () => {
+  test("a re-checking item takes the status of its last confirmed state; nothing confirmed is unknown, not guessed running (§14 A5, D05)", () => {
     assert.equal(kit.recheckingStatus("blocked"), "waiting");
     assert.equal(kit.recheckingStatus("working"), "running");
     assert.equal(kit.recheckingStatus("done"), "done");
-    assert.equal(kit.recheckingStatus(null), "running");
-    assert.equal(kit.toAgentTask({ id: "r1", title: "r1", state: "rechecking", knownState: "blocked", since: 50 }).status, "waiting");
-    const fresh = kit.toAgentTask({ id: "r2", title: "r2", state: "rechecking", knownState: null, since: 50 });
-    assert.equal(fresh.status, "running");
-    assert.equal(fresh.startedAt, 50, "an unconfirmed wait is still live on the clock");
+    assert.equal(kit.recheckingStatus(null), "done");
+    const keptItem = { id: "r1", title: "r1", state: "rechecking", knownState: "blocked", since: 50 };
+    const kept = kit.toAgentTask(keptItem);
+    assert.equal(kept.status, "waiting");
+    assert.equal(kit.boardLane(keptItem), "waiting");
+    assert.equal(kept.startedAt, 50, "a confirmed wait is still live on the clock");
+    const freshItem = { id: "r2", title: "r2", state: "rechecking", knownState: null, since: 50 };
+    const fresh = kit.toAgentTask(freshItem);
+    assert.equal(fresh.status, "done", "settled in the vendor, in the unknown instance");
+    assert.equal(kit.boardLane(freshItem), "unknown");
+    assert.equal(fresh.startedAt, undefined, "no state is known to have begun, so no clock");
     assert.equal(kit.toAgentTask({ id: "r3", title: "r3", state: "rechecking", knownState: "done" }).status, "done");
+    const errorItem = { id: "r4", title: "r4", state: "error", since: 5 };
+    const error = kit.toAgentTask(errorItem);
+    assert.equal(error.status, "failed");
+    assert.equal(kit.boardLane(errorItem), "waiting", "an error asks for a person");
+    assert.equal(error.startedAt, undefined, "a failure is not on the clock");
+  });
+
+  test("the five lanes are dealt to three vendor instances: the three that ask for a person, then idle and unknown (D05)", () => {
+    const laneOf = (state: string, knownState?: string | null) => kit.boardLane({ id: "x", title: "x", state, knownState });
+    assert.deepEqual(
+      ["waiting", "error", "working", "done", "idle", "unknown"].map((state) => [state, laneOf(state), kit.groupOf(laneOf(state))]),
+      [
+        ["waiting", "waiting", "main"], ["error", "waiting", "main"], ["working", "running", "main"],
+        ["done", "done", "main"], ["idle", "idle", "idle"], ["unknown", "unknown", "unknown"],
+      ],
+    );
+    assert.equal(laneOf("rechecking", "idle"), "idle");
+    assert.equal(laneOf("rechecking", "done"), "done");
+    assert.equal(laneOf("rechecking", null), "unknown");
+    // Idle and unknown cards are settled in the vendor (its one settled status), with no clock.
+    for (const state of ["idle", "unknown"]) {
+      const task = kit.toAgentTask({ id: "s", title: "s", state, since: 5 });
+      assert.equal(task.status, "done");
+      assert.equal(task.startedAt, undefined);
+    }
   });
 });
 
@@ -90,33 +121,46 @@ describe("AgentBoard words (blueprint §14 A3)", () => {
     const words = (lang: "en" | "vi") => kit.boardWords((key: string, vars?: Record<string, string | number>) => translate(lang, key, vars));
     const en = words("en"), vi = words("vi");
     assert.deepEqual(Object.keys(en), [
-      "--hv-aic-lane-waiting", "--hv-aic-lane-working", "--hv-aic-lane-idle", "--hv-aic-lane-empty",
-      "--hv-aic-word-waiting", "--hv-aic-word-working", "--hv-aic-word-idle", "--hv-aic-word-idle-in", "--hv-aic-word-error",
+      "--hv-aic-lane-waiting", "--hv-aic-lane-working", "--hv-aic-lane-done", "--hv-aic-lane-empty",
+      "--hv-aic-word-waiting", "--hv-aic-word-working", "--hv-aic-word-done", "--hv-aic-word-error",
       "--hv-aic-view-board", "--hv-aic-view-list",
     ]);
     // Every value is a CSS string token — `content: var(--…)` takes nothing else — that parses back
     // to the plain word.
     const plain = (value: string) => { assert.match(value, /^".*"$/s, `${value} is a quoted CSS string`); return JSON.parse(value) as string; };
     for (const words of [en, vi]) for (const [key, value] of Object.entries(words) as [string, string][]) assert.equal(typeof plain(value), "string", `${key} parses back`);
-    // The vendor's own words, so the swap is a swap and not a rewrite …
+    // The lane words are the shared pane-lane table's (D05): the same word the Explorer, the kit Row and
+    // the tab show. "Finished" is not "Done": Herdr's `done` and an idle agent are two lanes.
+    const { translate: tr } = await vite.ssrLoadModule("/src/lib/i18n.ts");
+    const { LANE_WORD_KEY } = await vite.ssrLoadModule("/src/lib/client/pane-lane.ts");
     assert.equal(plain(en["--hv-aic-lane-waiting"]), "Needs you");
     assert.equal(plain(en["--hv-aic-lane-working"]), "Running");
-    assert.equal(plain(en["--hv-aic-lane-idle"]), "Done");
+    assert.equal(plain(en["--hv-aic-lane-done"]), "Finished");
     assert.equal(plain(en["--hv-aic-lane-empty"]), "Nothing here");
-    assert.equal(plain(en["--hv-aic-word-waiting"]), "Waiting for you");
-    assert.equal(plain(en["--hv-aic-word-idle-in"]), "Done in");
+    for (const key of ["--hv-aic-lane-waiting", "--hv-aic-word-waiting"]) assert.equal(plain(en[key]), tr("en", LANE_WORD_KEY.waiting), `${key} is the waiting lane's word`);
+    for (const key of ["--hv-aic-lane-working", "--hv-aic-word-working"]) assert.equal(plain(en[key]), tr("en", LANE_WORD_KEY.running), `${key} is the running lane's word`);
+    for (const key of ["--hv-aic-lane-done", "--hv-aic-word-done"]) assert.equal(plain(en[key]), tr("en", LANE_WORD_KEY.done), `${key} is the done lane's word`);
     // … and Vietnamese reads Vietnamese on every one of them.
     for (const key of Object.keys(en)) assert.ok(vi[key as keyof typeof vi] && vi[key as keyof typeof vi] !== en[key as keyof typeof en], `${key} reads Vietnamese, got ${vi[key as keyof typeof vi]}`);
     assert.equal(plain(vi["--hv-aic-lane-waiting"]), "Cần bạn");
-    assert.equal(plain(vi["--hv-aic-word-idle-in"]), "Xong sau");
+    assert.equal(plain(vi["--hv-aic-lane-working"]), "Đang chạy");
+    assert.equal(plain(vi["--hv-aic-lane-done"]), "Xong việc");
   });
 
-  test("the board's root carries the words as inline custom properties, and the vendor markup underneath is untouched", () => {
+  test("the board's root carries the words as inline custom properties, the two tail instances their own, and the vendor markup underneath is untouched", () => {
     const html = render(createElement(kit.AgentBoard, { title: "Agents", items: [], onOpen: () => {} }));
-    const root = /<div class="hv-agent-board"[^>]*>/.exec(html)?.[0] ?? "";
+    const root = /<div class="hv-agent-lanes"[^>]*>/.exec(html)?.[0] ?? "";
     assert.match(root, /data-answers="none"/);
     assert.match(root, /style="--hv-aic-lane-waiting:/);
     assert.match(html, /--hv-aic-view-list:/);
+    // Three vendor instances (D05): the lanes that ask for a person, then "rảnh" and "chưa biết", each
+    // overriding the vendor's one settled word with its own lane word.
+    assert.equal((html.match(/class="hv-agent-board"/g) ?? []).length, 3);
+    assert.match(html, /<div class="hv-agent-board" data-group="main">/);
+    assert.match(html, /<div class="hv-agent-board" data-group="tail" data-lane="idle" style="--hv-aic-lane-done:&quot;Idle&quot;;--hv-aic-word-done:&quot;Idle&quot;">/);
+    assert.match(html, /<div class="hv-agent-board" data-group="tail" data-lane="unknown" style="--hv-aic-lane-done:&quot;Unknown&quot;;--hv-aic-word-done:&quot;Unknown&quot;">/);
+    assert.equal((html.match(/aria-label="Needs you"/g) ?? []).length, 1, "only the main instance draws the needs lane");
+    assert.equal((html.match(/aria-label="Done"/g) ?? []).length, 3, "every instance draws the vendor's settled lane");
     // The vendor still renders its English (kit.css swaps it out visually); nothing in vendor/ is edited for this.
     assert.match(html, /<section class="ui-aic__lane" aria-label="Needs you">/);
     assert.match(html, /<span class="ui-aic__lane-name">Needs you<\/span>/);
