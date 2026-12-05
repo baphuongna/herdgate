@@ -10,6 +10,9 @@ import type { GitFailure, GitLoad } from "./useGit";
 
 /** Chữ cho người đọc từ một lỗi git: câu riêng cho mã đã biết, lời git cho phần còn lại. */
 export function failureText(t: Translator["t"], failure: GitFailure): string {
+  if (failure.code === "targetMoved" || failure.code === "sourceMoved" || failure.code === "guardFailedAfterMerge") {
+    return `${t(`git.guard.${failure.code}`)} (${failure.message})`;
+  }
   const known = knownGitError(failure.code);
   return known ? t(`git.error.${known}`) : failure.message || t("git.error.generic");
 }

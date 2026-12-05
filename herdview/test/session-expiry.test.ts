@@ -2,7 +2,7 @@
 // JSON is worth. Pure; the operator's ≤ 2 h lifetime itself is a server decision this never touches.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { expiryView, parseExpiry, SESSION_URGENT_MS, SESSION_WARN_MS } from "../src/lib/client/session-expiry.ts";
+import { expiryView, parseExpiry, readShareExpiry, shareExpired, SESSION_URGENT_MS, SESSION_WARN_MS } from "../src/lib/client/session-expiry.ts";
 
 const minute = 60_000;
 
@@ -25,6 +25,33 @@ test("inside the last minute the tone changes and never reads zero", () => {
   assert.deepEqual(expiryView(0, 0), { phase: "off", minutes: 0 }, "the server 410s itself at the end; no countdown remains");
   assert.deepEqual(expiryView(0, -5_000), { phase: "off", minutes: 0 });
   assert.ok(SESSION_WARN_MS === 10 * minute && SESSION_URGENT_MS === minute, "the gates are the blueprint's 10 min and 1 min");
+});
+
+test("expiry reader distinguishes absence, failure and expired sessions", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const reply = (response: Response) => { globalThis.fetch = async () => response; };
+  reply(new Response(null, { status: 204 }));
+  assert.deepEqual(await readShareExpiry(), { kind: "none" });
+  reply(new Response(null, { status: 404 }));
+  assert.deepEqual(await readShareExpiry(), { kind: "none" });
+  for (const status of [401, 410]) {
+    reply(new Response(null, { status }));
+    const result = await readShareExpiry();
+    assert.deepEqual(result, { kind: "unreadable", why: "expired" });
+    assert.equal(shareExpired(result, 0), true);
+  }
+  reply(Response.json({ expiresAt: "2026-12-01T12:00:00.000Z" }));
+  const at = Date.parse("2026-12-01T12:00:00.000Z");
+  assert.deepEqual(await readShareExpiry(), { kind: "at", at });
+  assert.equal(shareExpired({ kind: "at", at }, at - 1), false);
+  assert.equal(shareExpired({ kind: "at", at }, at), true);
+  reply(new Response("bad json"));
+  assert.deepEqual(await readShareExpiry(), { kind: "unreadable", why: "json" });
+  reply(new Response(null, { status: 500 }));
+  assert.deepEqual(await readShareExpiry(), { kind: "unreadable", why: "http" });
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  assert.deepEqual(await readShareExpiry(), { kind: "unreadable", why: "network" });
 });
 
 test("the endpoint's JSON is an epoch, or nothing usable", () => {

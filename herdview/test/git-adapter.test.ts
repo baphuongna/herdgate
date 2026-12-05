@@ -182,6 +182,42 @@ describe("TuiBackend", () => {
   });
 });
 
+describe("merge SHA guard", () => {
+  test("checks both refs, merges the pinned SHA, and honors ff-only", async (t) => {
+    const { spawnSync } = await import("node:child_process");
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(resolve(tmpdir(), "hv-merge-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const sh = (...args: string[]) => {
+      const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    sh("init", "-q", "-b", "main"); sh("config", "user.name", "Test"); sh("config", "user.email", "test@example.invalid");
+    writeFileSync(resolve(dir, "base"), "base"); sh("add", "."); sh("commit", "-qm", "base");
+    const base = sh("rev-parse", "HEAD"); sh("switch", "-qc", "feature");
+    writeFileSync(resolve(dir, "feature"), "x"); sh("add", "."); sh("commit", "-qm", "feature");
+    const source = sh("rev-parse", "HEAD"); sh("switch", "-q", "main");
+    const git = createGit({ listWorktrees: async () => [{ path: dir }] });
+    const params = { path: dir, branch: "feature", expectedTargetSha: base, expectedSourceSha: source };
+    await rejectsWith(git.call("git.merge", { ...params, expectedTargetSha: "a".repeat(40) }), "targetMoved");
+    assert.equal(sh("rev-parse", "HEAD"), base);
+    await rejectsWith(git.call("git.merge", { ...params, expectedSourceSha: "b".repeat(40) }), "sourceMoved");
+    await rejectsWith(git.call("git.merge", { path: dir, branch: "feature" }), "invalid_params");
+    await git.call("git.merge", params);
+    assert.equal(sh("rev-parse", "HEAD"), source);
+    sh("reset", "--hard", base);
+    writeFileSync(resolve(dir, "target"), "y"); sh("add", "."); sh("commit", "-qm", "target");
+    const moved = sh("rev-parse", "HEAD");
+    await rejectsWith(git.call("git.merge", params), "targetMoved");
+    assert.equal(sh("rev-parse", "HEAD"), moved);
+    await assert.rejects(git.call("git.merge", { ...params, expectedTargetSha: moved }), (e: unknown) => e instanceof AdapterError && e.code === "git_failed" && /fast-forward/i.test(e.message));
+    await git.call("git.merge", { ...params, expectedTargetSha: moved, ffOnly: false });
+    assert.equal(sh("rev-parse", "HEAD^"), moved);
+  });
+});
+
 describe("real git (integration)", () => {
   test("status, stage, commit, log, branches and diff on a throwaway repo", async (t) => {
     const { spawnSync } = await import("node:child_process");

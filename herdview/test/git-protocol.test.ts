@@ -44,6 +44,16 @@ describe("parseGitCall", () => {
     assert.throws(() => parseGitCall("git.checkout", { path: P, branch: "-f" }), GitParamError);
   });
 
+  test("merge requires two full SHAs and defaults to ff-only", () => {
+    const target = "a".repeat(40), source = "b".repeat(40);
+    const params = { path: P, branch: "feature", expectedTargetSha: target, expectedSourceSha: source };
+    assert.deepEqual(parseGitCall("git.merge", params), { method: "git.merge", ...params, ffOnly: true });
+    assert.equal((parseGitCall("git.merge", { ...params, ffOnly: false }) as { ffOnly: boolean }).ffOnly, false);
+    for (const key of ["expectedTargetSha", "expectedSourceSha"]) for (const bad of [undefined, "abc", "g".repeat(40)]) {
+      assert.throws(() => parseGitCall("git.merge", { ...params, [key]: bad }), GitParamError);
+    }
+  });
+
   test("commit needs a message unless it amends; message keeps newlines but drops controls", () => {
     assert.throws(() => parseGitCall("git.commit", { path: P, message: "  " }), GitParamError);
     assert.deepEqual(parseGitCall("git.commit", { path: P, amend: true }), { method: "git.commit", path: P, message: "", amend: true });

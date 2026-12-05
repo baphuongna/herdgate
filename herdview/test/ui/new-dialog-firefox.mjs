@@ -171,6 +171,17 @@ try {
   // the designed surface (adapter/core.ts #publicError). The message already points to that log.
   tui.rpcError = null;
 
+  // IME Enter (including the legacy 229 signal) must not create while composing.
+  const beforeIme = writes.filter(({ method }) => method === "workspace.create").length;
+  await p.eval(() => {
+    const input = document.querySelector('dialog[open] input[type="text"]');
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(writes.filter(({ method }) => method === "workspace.create").length, beforeIme, "IME Enter does not create");
+
   // Enter in a field creates; Escape closes and returns focus to the opener.
   await p.eval(() => {
     const input = document.querySelector('dialog[open] input[type="text"]');

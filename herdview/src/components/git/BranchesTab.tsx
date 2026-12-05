@@ -48,6 +48,9 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
   const [picked, setPicked] = useState<string | null>(null);
   const [remove, setRemove] = useState<GitBranch | null>(null);
   const [force, setForce] = useState(false);
+  const [merge, setMerge] = useState<{ source: GitBranch; target: GitBranch } | null>(null);
+  const [allowMergeCommit, setAllowMergeCommit] = useState(false);
+  const current = branches.find((branch) => branch.current) ?? null;
   const selected = branches.find((branch) => branch.name === picked) ?? null;
   const node = (branch: GitBranch): TreeNode => ({
     id: branch.name,
@@ -72,12 +75,28 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
       {selected && canAct && (
         <div className="hv-git-row" data-testid="git-branch-actions">
           {!selected.current && selected.remote === null && <Btn tone="primary" disabled={busy !== null} onClick={() => doIt(t("git.branches.checkout"), "git.checkout", { branch: selected.name })}>{t("git.branches.checkout")}</Btn>}
-          {!selected.current && <Btn disabled={busy !== null} onClick={() => doIt(t("git.branches.merge"), "git.merge", { branch: selected.name })}>{t("git.branches.merge")}</Btn>}
+          {!selected.current && <Btn disabled={busy !== null || !current} onClick={() => { if (current) { setAllowMergeCommit(false); setMerge({ source: selected, target: current }); } }}>{t("git.branches.merge")}</Btn>}
           {!selected.current && selected.remote === null && <Btn tone="danger" disabled={busy !== null} onClick={() => { setForce(false); setRemove(selected); }}>{t("git.branches.delete")}</Btn>}
         </div>
       )}
       {selected?.subject && <p className="hv-git-note">{selected.subject}</p>}
       {canAct ? <NewBranch path={path} branches={branches} busy={busy} run={run} /> : <ReadOnlyNote />}
+      <ConfirmDialog
+        open={merge !== null}
+        onOpenChange={(open) => { if (!open) setMerge(null); }}
+        title={t("git.branches.mergeTitle", { source: merge?.source.name ?? "", target: merge?.target.name ?? "" })}
+        description={t("git.branches.mergeBody", { source: merge?.source.head.slice(0, 7) ?? "", target: merge?.target.head.slice(0, 7) ?? "" })}
+        confirmLabel={t("git.branches.merge")}
+        onConfirm={async () => {
+          if (!merge) return;
+          await run("merge", () => gitCall(session, "git.merge", path, { branch: merge.source.name, expectedTargetSha: merge.target.head, expectedSourceSha: merge.source.head, ffOnly: !allowMergeCommit })).then((raw) => report.ok(raw, t("git.branches.merge")), report.fail);
+          setMerge(null);
+        }}
+        testId="git-branch-merge"
+      >
+        <p title={merge?.source.head}>{merge?.source.head}</p><p title={merge?.target.head}>{merge?.target.head}</p>
+        <label className="hv-git-check"><input type="checkbox" checked={allowMergeCommit} onChange={(event) => setAllowMergeCommit(event.target.checked)} />{t("git.branches.allowMergeCommit")}</label>
+      </ConfirmDialog>
       <ConfirmDialog
         open={remove !== null}
         onOpenChange={(open) => { if (!open) setRemove(null); }}

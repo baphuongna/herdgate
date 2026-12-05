@@ -151,7 +151,7 @@ export type GitCall =
   | { method: "git.checkout"; path: string; branch: string }
   | { method: "git.branchCreate"; path: string; name: string; from?: string; checkout: boolean }
   | { method: "git.branchDelete"; path: string; name: string; force: boolean }
-  | { method: "git.merge"; path: string; branch: string; ffOnly: boolean }
+  | { method: "git.merge"; path: string; branch: string; ffOnly: boolean; expectedTargetSha: string; expectedSourceSha: string }
   | { method: "git.stashPush"; path: string; message?: string; untracked: boolean }
   | { method: "git.stashApply" | "git.stashPop" | "git.stashDrop"; path: string; index: number }
   | { method: "git.fetch"; path: string; remote?: string; prune: boolean }
@@ -199,8 +199,14 @@ export function parseGitCall(method: string, raw: unknown): GitCall {
     }
     case "git.branchDelete":
       return { method, path, name: branch(params, "name"), force: flag(params, "force") };
-    case "git.merge":
-      return { method, path, branch: branch(params), ffOnly: flag(params, "ffOnly") };
+    case "git.merge": {
+      const sha = (key: string): string => {
+        const value = params[key];
+        if (typeof value !== "string" || !/^[0-9a-f]{40}$/.test(value)) throw new GitParamError(`${key} must be a 40-character commit SHA`);
+        return value;
+      };
+      return { method, path, branch: branch(params), ffOnly: params["ffOnly"] !== false, expectedTargetSha: sha("expectedTargetSha"), expectedSourceSha: sha("expectedSourceSha") };
+    }
     case "git.stashPush": {
       const message = text(params, "message", false);
       return { method, path, ...(message ? { message } : {}), untracked: flag(params, "untracked") };

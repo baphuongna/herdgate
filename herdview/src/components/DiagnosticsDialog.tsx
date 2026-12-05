@@ -76,7 +76,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
     if (!open) return;
     let live = true;
     void shellVersionOf().then((value) => { if (live) setVersion(value ?? __HV_VERSION__); });
-    void readShareExpiry().then((at) => { if (live) setExpiresAt(at === null ? null : new Date(at).toISOString()); });
+    void readShareExpiry().then((result) => { if (live) setExpiresAt(result.kind === "at" ? new Date(result.at).toISOString() : null); });
     return () => { live = false; };
   }, [open]);
 

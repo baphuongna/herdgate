@@ -38,7 +38,7 @@ import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
 import { notifyError, setToastSink } from "./lib/client/notify.ts";
 import { useAwaySummary } from "./lib/client/use-away-summary.ts";
-import { expiryView, readShareExpiry, SESSION_POLL_MS } from "./lib/client/session-expiry.ts";
+import { expiryView, readShareExpiry, shareExpired, SESSION_POLL_MS, type ShareExpiry } from "./lib/client/session-expiry.ts";
 import "@/styles/kit.css";
 import "@/styles/s3c.css";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
@@ -91,6 +91,7 @@ export function App() {
   const drafts = fleet.active.drafts;
   const activeName = hostLabelOf(fleet.active, t("explorer4.localHost"));
   const logout = useRef<HTMLFormElement>(null);
+  const expiredRef = useRef(false);
   const switchView = (next: AppView) => {
     // A view tab opens the view's top: Machines is the list, not the last machine page.
     setMachineId(undefined);
@@ -287,6 +288,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (expiredRef.current) return;
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return;
       const key = event.key.toLowerCase();
       const target = event.target;
@@ -363,24 +365,31 @@ export function App() {
 
   // An authenticated share adds session controls, not a different app. The expiry belongs to
   // the current web origin, not to whichever terminal host the user connects to in the app.
+  const [share, setShare] = useState<ShareExpiry>({ kind: "none" });
   const [sessionPoll, setSessionPoll] = useState<{ at: number; expiresAt: number } | null>(null);
+  const [locked, setLocked] = useState(false);
   useEffect(() => {
     let stopped = false;
-    const poll = () => { void readShareExpiry().then((expiresAt) => {
-      if (stopped) return;
+    let generation = 0;
+    const poll = () => { const sequence = ++generation; void readShareExpiry().then((result) => {
+      if (stopped || sequence !== generation || expiredRef.current) return;
       const at = Date.now();
-      // Keep the sign-in controls if a known share is temporarily down or its session just ended.
-      setSessionPoll((prior) => expiresAt === null ? prior && { ...prior, at } : { at, expiresAt });
+      if (shareExpired(result, at)) { expiredRef.current = true; setLocked(true); }
+      setShare(result);
+      setSessionPoll((prior) => result.kind === "at" ? { at, expiresAt: result.at } : prior && { ...prior, at });
     }); };
     poll();
     const every = window.setInterval(poll, SESSION_POLL_MS);
     document.addEventListener("visibilitychange", poll);
-    return () => {
-      stopped = true;
-      window.clearInterval(every);
-      document.removeEventListener("visibilitychange", poll);
-    };
+    return () => { stopped = true; window.clearInterval(every); document.removeEventListener("visibilitychange", poll); };
   }, []);
+  useEffect(() => {
+    if (!sessionPoll || locked) return;
+    const remaining = sessionPoll.expiresAt - Date.now();
+    if (remaining <= 0) { expiredRef.current = true; setLocked(true); return; }
+    const timer = window.setTimeout(() => { expiredRef.current = true; setLocked(true); }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [sessionPoll, locked]);
   const expiry = sessionPoll ? expiryView(sessionPoll.at, sessionPoll.expiresAt) : { phase: "off" as const, minutes: 0 };
   // Waiting panes are driven by the current snapshot in Agents, not retained as historical toasts.
   const notices = state.notices.filter((n) => !n.terminalKey);
@@ -494,6 +503,8 @@ export function App() {
   } : undefined;
   // App-wide OS notifications and chime (Settings → Notifications); the Agents view chimes itself.
   useNotifier({ chimeHere: view !== "agents", onOpenPane: openPane, onOpenPaneAt: openPaneAt });
+
+  if (locked) return <div role="alert" data-testid="session-expired" style={{ position: "fixed", inset: 0, zIndex: 2147483647, display: "grid", placeItems: "center", background: "var(--aui-bg, #111)", color: "var(--aui-fg, #fff)", padding: "2rem", textAlign: "center" }}>{t("session.expired")}</div>;
 
   return (
     <DialogHostProvider host={dialogs} onSwitchView={switchView} onCreated={() => setView("workspaces")}>
@@ -632,10 +643,10 @@ export function App() {
           }} onOpenWorkbench={() => { agentsHost.show(agentsHost.state.selected); setView("workspaces"); }} /></HostProvider> : view === "machines" ? <MachinesView view={view} onSwitchView={switchView} onOpenPane={openPane} onOpenPaneAt={openPaneAt} machineId={machineId} onOpenMachine={openMachine} onBack={() => setMachineId(undefined)} /> : view === "insights" ? <InsightsView openPane={openPane} openPaneAt={openPaneAt} onSwitchView={switchView} onOpenDiagnostics={() => dialogs.open({ kind: "diagnostics" })} /> : <CatalogView />}
         </Suspense>
         {/* S3c: the operator session's last ten minutes, one thin line above the status bar. */}
-        {expiry.phase !== "off" && (
+        {(expiry.phase !== "off" || share.kind === "unreadable") && (
           <ExpiryBanner
             view={expiry}
-            onExtend={() => { location.assign("/__operator/login"); }}
+            unreadable={share.kind === "unreadable"}
             onLogout={() => { logout.current?.requestSubmit(); }}
           />
         )}

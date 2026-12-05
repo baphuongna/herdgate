@@ -132,8 +132,29 @@ async function dispatch(call: GitCall, git: Exec, rows: WorktreeRow[]): Promise<
         : ["branch", call.name, ...(call.from ? [call.from] : [])]));
     case "git.branchDelete":
       return outcome(await git(["branch", call.force ? "-D" : "-d", call.name]));
-    case "git.merge":
-      return outcome(await git(["merge", "--no-edit", ...(call.ffOnly ? ["--ff-only"] : []), call.branch]));
+    case "git.merge": {
+      // Git's shell alias keeps checks and merge in one host-side shell. There remains a very short
+      // race between check and merge; the default --ff-only is the primary protection against it.
+      const script = `!f() {
+        target=$(git rev-parse --verify 'HEAD^{commit}') || exit 1
+        if test "$target" != "$2"; then printf 'HV_GUARD targetMoved %s\\n' "$target"; exit 97; fi
+        source=$(git rev-parse --verify "$1^{commit}" 2>/dev/null) || source=
+        if test "$source" != "$3"; then printf 'HV_GUARD sourceMoved %s\\n' "$source"; exit 98; fi
+        if test "$4" = true; then git merge --no-edit --ff-only "$3"; else git merge --no-edit "$3"; fi || exit $?
+        head=$(git rev-parse --verify HEAD) || exit 1
+        source_sha=$3
+        parents=$(git rev-list --parents -n 1 "$head") || exit 1
+        set -- $parents
+        if test "$head" != "$target" && test "$head" != "$source_sha" && test "$#" -gt 2 && test "$2" != "$target"; then printf 'HV_GUARD guardFailedAfterMerge %s\\n' "$2"; exit 99; fi
+      }; f`;
+      const result = await git(["-c", `alias.hvguard=${script}`, "hvguard", call.branch, call.expectedTargetSha, call.expectedSourceSha, String(call.ffOnly)], { okCodes: [0, 97, 98, 99] });
+      if (result.code !== 0) {
+        const marker = result.stdout.match(/(?:^|\n)HV_GUARD (targetMoved|sourceMoved|guardFailedAfterMerge) ([0-9a-f]*)\n?$/);
+        if (marker) throw new AdapterError(marker[1]!, marker[2] || "unavailable");
+        throw new AdapterError("git_failed", gitMessage(result.stdout, result.stderr) || `git exited with ${result.code}`);
+      }
+      return outcome(result);
+    }
     case "git.mergeAbort":
       return outcome(await git(["merge", "--abort"]));
     case "git.stashPush":

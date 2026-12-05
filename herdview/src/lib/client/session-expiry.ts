@@ -40,12 +40,25 @@ export function parseExpiry(payload: unknown): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-/** The local app has no expiring web login and may answer 204, 404 or a dev server's SPA fallback. */
-export async function readShareExpiry(): Promise<number | null> {
+export type ShareExpiry = { kind: "none" } | { kind: "at"; at: number } | { kind: "unreadable"; why: "expired" | "network" | "http" | "json" };
+
+/** A known expiry locks at its deadline; 401/410 also lock immediately. */
+export function shareExpired(value: ShareExpiry, now: number): boolean {
+  return value.kind === "at" ? now >= value.at : value.kind === "unreadable" && value.why === "expired";
+}
+
+/** 204/404 identify the local bridge; other failures must not masquerade as no expiry. */
+export async function readShareExpiry(): Promise<ShareExpiry> {
   try {
     const res = await fetch("/__operator/session", { cache: "no-store" });
-    return res.ok && res.status !== 204 ? parseExpiry(await res.json()) : null;
+    if (res.status === 401 || res.status === 410) return { kind: "unreadable", why: "expired" };
+    if (res.status === 204 || res.status === 404) return { kind: "none" };
+    if (!res.ok) return { kind: "unreadable", why: "http" };
+    try {
+      const at = parseExpiry(await res.json());
+      return at === null ? { kind: "unreadable", why: "json" } : { kind: "at", at };
+    } catch { return { kind: "unreadable", why: "json" }; }
   } catch {
-    return null;
+    return { kind: "unreadable", why: "network" };
   }
 }

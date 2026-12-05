@@ -8,6 +8,7 @@ import { backendOnline, opAvailable } from "@/components/workbench/availability"
 import { NewSessionDialog } from "@/components/chat/NewSession";
 import { folderChoices, PREFS, pushRecent } from "@/components/workbench/s5Prefs";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
+import { shouldEnterCreate } from "@/lib/client/enter-create";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
@@ -182,8 +183,8 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
   };
   /** Enter in a field creates — one form, one primary action (§8.9 C). */
   const enterCreates = {
-    onKeyDown: (event: { key: string; defaultPrevented: boolean; preventDefault: () => void }) => {
-      if (event.key === "Enter" && !event.defaultPrevented) {
+    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (shouldEnterCreate({ key: event.key, defaultPrevented: event.defaultPrevented, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode })) {
         event.preventDefault();
         void submit();
       }

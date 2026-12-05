@@ -8,8 +8,10 @@
 //     wide frame and above the composer + key bar on a phone — measured, not eyeballed;
 //  C. the away summary: hidden > 5 min with a waiting edge while gone → one card, ≤ 3 lines,
 //     Escape and the 12 s timer both close it, "Open Agents" goes to the Agents view;
-//  D. the operator session banner: a faked `/__operator/session` answer five minutes out draws
-//     the thin line with Extend and Log out, and Extend returns to the login (no renew API).
+//  D. the operator session banner (D06, 05/12: no renew API, so no "Extend"): a faked
+//     `/__operator/session` answer five minutes out draws the thin line with Log out and the
+//     sentence to ask the host for a new window; an answer in the past locks the whole window
+//     behind one full-screen notice with nothing to press.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -285,14 +287,40 @@ try {
     assert.match(banner.text, /Session ends in 5 min/, banner.text);
     assert.equal(banner.phase, "warn");
     assert.ok(Math.abs(banner.height - 28) <= 1, `the banner is one thin 28 px line (got ${banner.height})`);
-    assert.deepEqual(banner.buttons, ["Extend", "Log out"]);
+    // D06: the line offers the way out and the sentence — there is no renew API and no "Extend".
+    assert.deepEqual(banner.buttons, ["Log out"]);
+    assert.match(banner.text, /ask the host to open a new window/, banner.text);
     await writeFileSync(shot("after-desktop-expiry.png"), await page.screenshot());
 
-    // Extend is honest: there is no renew API, so it opens the sign-in page. Where it goes is
-    // measured here; that GET /__operator/login serves the password form is proven in the operator
-    // unit test (this fixture is a plain bridge, which has no operator login page to serve).
-    await page.textClick("Extend", '[data-testid="s3c-expiry"] button');
-    await page.until(() => location.pathname === "/__operator/login", "Extend returns to the login", 8000);
+    /* ---------- D2: an expiry in the past locks the window ---------- */
+
+    // The deadline passing between two polls is the same answer: one full-screen notice, none of
+    // the app behind it, no button — the host has to open a new window.
+    await page.eval(() => {
+      const real = window.fetch.bind(window);
+      window.fetch = (url, init) => String(url) === "/__operator/session"
+        ? Promise.resolve(Response.json({ expiresAt: new Date(Date.now() - 60_000).toISOString() }))
+        : real(url, init);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.until(() => !!document.querySelector('[data-testid="session-expired"]'), "the expired lock", 6000);
+    const lock = await page.eval(() => {
+      const el = document.querySelector('[data-testid="session-expired"]');
+      const r = el.getBoundingClientRect();
+      return {
+        text: el.innerText, role: el.getAttribute("role"), top: r.top, left: r.left,
+        width: Math.round(r.width), height: Math.round(r.height), vw: innerWidth, vh: innerHeight,
+        buttons: el.querySelectorAll("button").length,
+        app: !!document.querySelector(".hv-workbench-shell"), banner: !!document.querySelector('[data-testid="s3c-expiry"]'),
+      };
+    });
+    assert.match(lock.text, /Session expired — ask the host to open a new window/, lock.text);
+    assert.equal(lock.role, "alert");
+    assert.equal(lock.top, 0); assert.equal(lock.left, 0);
+    assert.equal(lock.width, lock.vw, "the lock covers the width"); assert.equal(lock.height, lock.vh, "the lock covers the height");
+    assert.equal(lock.buttons, 0, "nothing to press");
+    assert.equal(lock.app, false, "the app is not drawn behind the lock"); assert.equal(lock.banner, false);
+    await writeFileSync(shot("after-desktop-expired-lock.png"), await page.screenshot());
     assert.deepEqual(page.err(), [], "no desktop browser errors");
   }
   await page.close();
@@ -348,7 +376,7 @@ try {
   await phone.close();
 
   console.log(`Phone toast offset: closed ${phoneClosed.bottom}px; open ${phoneToaster.bottom}px; desktop ${desktopPlace.bottom}px`);
-  console.log(`Firefox ${browser.ver}: S3c — one danger toast per failure (Retry, inline kept, ${Math.round(dangerMs)} ms), a repeat inside 10 s stays one toast, a copied ID is a ${Math.round(okGone - okStart)} ms ok toast above the status line (bottom ${desktopPlace.bottom}px), the phone stack clears composer + key bar (bottom ${phoneToaster.bottom}px, z ${phoneToaster.z}), the away card draws ≤ 3 lines with Escape/12 s/"Open Agents" all working, and the operator banner reads "Session ends in 5 min" at 28 px with Extend returning to the login`);
+  console.log(`Firefox ${browser.ver}: S3c — one danger toast per failure (Retry, inline kept, ${Math.round(dangerMs)} ms), a repeat inside 10 s stays one toast, a copied ID is a ${Math.round(okGone - okStart)} ms ok toast above the status line (bottom ${desktopPlace.bottom}px), the phone stack clears composer + key bar (bottom ${phoneToaster.bottom}px, z ${phoneToaster.z}), the away card draws ≤ 3 lines with Escape/12 s/"Open Agents" all working, and the operator banner reads "Session ends in 5 min" at 28 px with Log out only (no renew API), and an expiry in the past locks the whole window`);
 } finally {
   await browser?.close();
   bridge.close();
