@@ -94,13 +94,13 @@ try {
 
   // The preview: space › tab › pane, tracking what is typed.
   await p.textClick("Tab", 'dialog[open] [role="radio"]');
-  await p.until(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent === "sample-app › new tab › pane 1", "preview before typing");
+  await p.until(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent.endsWith("sample-app › new tab › pane 1"), "preview before typing");
   await p.eval(() => {
     const input = document.querySelector('dialog[open] input[type="text"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Useful logs");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  assert.equal(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), "sample-app › Useful logs › pane 1", "the preview follows the tab label");
+  assert.match(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), /sample-app › Useful logs › pane 1$/, "the preview follows the tab label");
 
   // The worktree is a Tab option, not a fifth kind: its fields appear only when it is checked.
   assert.equal(await p.eval(() => document.querySelector('dialog[open] input[type="checkbox"]') != null), true, "the worktree option is offered under Tab");
@@ -118,7 +118,7 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await p.until(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent === "herdr-core › new terminal", "terminal preview");
+  await p.until(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent.endsWith("herdr-core › new terminal"), "terminal preview");
   assert.equal(await p.eval(() => [...document.querySelectorAll('dialog[open] input[type="text"]')].length), 2, "the Terminal kind shows the label and the initial command");
   await p.textClick("Local host (default)", 'dialog[open] button');
   await p.until(() => [...document.querySelectorAll('[role="option"]')].some((o) => o.textContent.trim().includes("Lab machine")), "machine list opened");
@@ -129,7 +129,7 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Ops shell");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  assert.equal(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), "herdr-core › Ops shell", "the terminal preview follows its label");
+  assert.match(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), /herdr-core › Ops shell$/, "the terminal preview follows its label");
 
   await p.key("\uE00C");
   await gone(p);
@@ -140,7 +140,7 @@ try {
   await p.until(() => !!document.querySelector("dialog[open]"), "dialog from tab +");
   await p.until(() => !!document.querySelector('dialog[open] [data-testid="hv-new-kind"]'), "kind segmented");
   assert.equal(await checkedKind(p), "Tab", "the tab strip door opens on Tab");
-  assert.equal(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), "sample-app › new tab › pane 1", "the tab strip targets the current space");
+  assert.match(await p.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), /sample-app › new tab › pane 1$/, "the tab strip targets the current space");
   await p.textClick("Cancel", 'dialog[open] button');
   await gone(p);
 
@@ -170,6 +170,21 @@ try {
   // and the code/backend stay in the local log line ("<device> tui pane.create failed: …"), which is
   // the designed surface (adapter/core.ts #publicError). The message already points to that log.
   tui.rpcError = null;
+  assert.ok(await p.eval(() => [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.includes('Open this host in Explorer'))), 'error offers Explorer');
+  const afterFailure = writes.filter(({ method }) => method === 'workspace.create').length;
+  await p.eval(() => document.querySelector('dialog[open] input[type="text"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(writes.filter(({ method }) => method === 'workspace.create').length, afterFailure, 'Enter does not retry after a creation failure');
+  await p.textClick('Cancel', 'dialog[open] button');
+  await gone(p);
+  await openFromMenu();
+  await p.textClick('Space', 'dialog[open] [role="radio"]');
+  await p.until(() => !!document.querySelector('dialog[open] input[type="text"]'), 'space name field again');
+  await p.eval(() => {
+    const input = document.querySelector('dialog[open] input[type="text"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Explore labs');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // IME Enter (including the legacy 229 signal) must not create while composing.
   const beforeIme = writes.filter(({ method }) => method === "workspace.create").length;
@@ -225,7 +240,7 @@ try {
   });
   assert.deepEqual(handle.map((n) => n > 0), [true, true], "the Sheet has a grab handle");
   await phone.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Pane"), "Pane checked by default");
-  assert.equal(await phone.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), "sample-app › main › pane 3", "the split preview names the tab and the next pane");
+  assert.match(await phone.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), /sample-app › main › pane 3$/, "the split preview names the tab and the next pane");
   await phone.textClick("Create Pane", 'dialog[open] button'); taps++;
   await until(() => writes.some(({ method }) => method === "pane.split"), 8000);
   assert.ok(taps <= 3, `a pane from the Workbench took ${taps} taps`);

@@ -273,6 +273,19 @@ export function App() {
     history.pushState(history.state, "", formatRoute(next));
   }, [view, machineId]);
 
+  useEffect(() => {
+    const openExplorer = (event: Event): void => {
+      const id = (event as CustomEvent<unknown>).detail;
+      if (typeof id !== "string" || !hosts.get(id)) return;
+      hosts.setActive(id);
+      setView("workspaces");
+      if (compact) setExplorerOpen(true);
+      else setSidebarOpen(true);
+    };
+    window.addEventListener("herdview:open-explorer", openExplorer);
+    return () => window.removeEventListener("herdview:open-explorer", openExplorer);
+  }, [compact]);
+
   const toggleExplorer = useCallback(() => {
     setView("workspaces");
     if (compact) setExplorerOpen(true);

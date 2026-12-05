@@ -46,6 +46,8 @@ test("expiry reader distinguishes absence, failure and expired sessions", async 
   assert.deepEqual(await readShareExpiry(), { kind: "at", at });
   assert.equal(shareExpired({ kind: "at", at }, at - 1), false);
   assert.equal(shareExpired({ kind: "at", at }, at), true);
+  reply(new Response("<html></html>", { headers: { "content-type": "text/html; charset=utf-8" } }));
+  assert.deepEqual(await readShareExpiry(), { kind: "none" }, "dev server SPA fallback");
   reply(new Response("bad json"));
   assert.deepEqual(await readShareExpiry(), { kind: "unreadable", why: "json" });
   reply(new Response(null, { status: 500 }));

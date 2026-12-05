@@ -251,7 +251,7 @@ function SingleTerminalFrame({
         ]
       : []),
     // Đợt 6–7: Git và Files của worktree chứa thư mục pane (chỉ pane TUI có cwd, chỉ bản thiết bị).
-    ...paneToolItems(terminal, title),
+    ...paneToolItems(terminal, title, session.id),
     {
       label: "Refresh snapshot",
       divider: true,

@@ -63,6 +63,9 @@ try {
   await p.textClick("Herdview menu");
   await p.textClick("Host connection…", '[role="menuitem"]');
   await p.textClick("Forget");
+  // D08 (05/12): Forget asks first — the confirmation says what a forget does and does not revoke.
+  await p.until(() => !!document.querySelector('[data-testid="forget-confirm"][open]'), "forget confirmation");
+  await p.textClick("Forget pairing", '[data-testid="forget-confirm"] button');
   await p.until(() => document.querySelector("dialog[open]")?.textContent.includes("Device forgotten on this browser"), "local Forget");
   assert.equal(await savedCount(p), 0);
   assert.deepEqual(p.err(), []);

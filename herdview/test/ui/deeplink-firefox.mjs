@@ -33,12 +33,12 @@ const LINK_KEY = encodeURIComponent(KEY);
 function coreOf(tag, label, panes) {
   const tui = new FakeBackend("tui");
   const rpc = tui.rpc.bind(tui);
-  const all = panes.map((pane) => ({ ...pane, workspace_id: `${tag}w`, tab_id: `${tag}t` }));
+  const all = panes.map((pane) => ({ ...pane, cwd: `/fixture/${tag}`, workspace_id: "w8", tab_id: "t8" }));
   tui.rpc = (method, params, scope) => {
     tui.rpcError = null;
     tui.rpcResult = method === "session.snapshot" ? { snapshot: {
-      focused_pane_id: all[0].pane_id, panes: all, workspaces: [{ workspace_id: `${tag}w`, label }],
-      tabs: [{ workspace_id: `${tag}w`, tab_id: `${tag}t`, label: `${tag} tab` }],
+      focused_pane_id: all[0].pane_id, panes: all, workspaces: [{ workspace_id: "w8", label }],
+      tabs: [{ workspace_id: "w8", tab_id: "t8", label: `${tag} tab` }],
     } } : method === "terminal.list" ? { terminals: [] }
       : method === "pane.read" ? { text: `[${tag}] ${params?.pane_id ?? ""}\r\n$ ` } : {};
     return rpc(method, params, scope);
@@ -162,6 +162,19 @@ try {
       await p.until((expected) => location.hash === expected, "the address bar keeps the link", 4000, linkB);
       assert.equal(await chooser(p).then((state) => state.open), false, "no question: the link named its host");
       await p.screenshot();
+
+      /* Same workspace and pane key: tool tabs and their cwd belong to their host. */
+      await p.eval((hash) => { location.hash = hash; }, `#host=${fpA}&pane=${LINK_KEY}`);
+      await p.until((pattern) => (document.querySelector('.hv-term-body')?.innerText ?? '').includes(pattern), 'A shared pane', 15000, '[a] w8:p1');
+      await p.click('button[aria-label="Pane tools"]');
+      await p.textClick('Git…', '[role="menuitem"]');
+      await p.until(() => document.querySelector('[data-testid="git-tab"]')?.getAttribute('title') === '/fixture/a', 'A Git tab cwd');
+      await p.eval((hash) => { location.hash = hash; }, linkB);
+      await p.until((pattern) => (document.querySelector('.hv-term-body')?.innerText ?? '').includes(pattern), 'B shared pane without A tool', 15000, '[b] w8:p1');
+      assert.equal(await p.eval(() => !!document.querySelector('[data-testid="git-tab"]')), false, 'B does not inherit A Git tab');
+      await p.click('button[aria-label="Pane tools"]');
+      await p.textClick('Git…', '[role="menuitem"]');
+      await p.until(() => document.querySelector('[data-testid="git-tab"]')?.getAttribute('title') === '/fixture/b', 'B Git tab cwd');
 
       /* ---------- (e) a fingerprint of no host of this fleet asks, and offers nothing ---------- */
       await p.navigate(`${cloud.base}/#host=000000000000&pane=${LINK_KEY}`);

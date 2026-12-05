@@ -14,6 +14,7 @@
  * Pure and DOM-free so node:test covers it; the delivery lives in components/useNotifier.ts.
  */
 import { isQuietNow } from "./settings-data.ts";
+import { hostFingerprint } from "./host-fingerprint.ts";
 
 export type NotifyKind = "waiting" | "disconnected";
 
@@ -91,5 +92,5 @@ export function deliverable(events: readonly NotifyEvent[], prefs: NotifyPrefs, 
  * (`tui:w8:p1` on a laptop and on its desk), and they are two panes, not one.
  */
 export function notificationTag(hostId: string, event: { kind: NotifyKind; terminalKey?: string }): string {
-  return `${hostId}|${event.terminalKey || event.kind}`;
+  return `${hostFingerprint(hostId)}|${event.terminalKey || event.kind}`;
 }

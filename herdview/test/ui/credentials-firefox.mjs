@@ -93,6 +93,9 @@ const pair = async (p) => {
   // (a) the tick says who keeps the secret.
   assert.match(await rememberLabel(p), /Remember on this machine/);
   await p.click('dialog[open] input[type=checkbox]');
+  await p.until(() => !!document.querySelector('[data-testid="remember-confirm"][open]'), "remember confirmation");
+  assert.match(await p.eval(() => document.querySelector('[data-testid="remember-confirm"]').textContent), /public windows.*act access/i);
+  await p.textClick("Remember pairing", '[data-testid="remember-confirm"] button');
   await p.textClick("Pair device");
   await p.until(() => document.querySelector("dialog[open]")?.textContent.includes("Adapter ready"), "adapter hello");
   await p.textClick("Close", "dialog[open] button");
@@ -163,6 +166,9 @@ try {
   step("c: Forget in browser B");
   await hostConnection(b);
   await b.textClick("Forget");
+  await b.until(() => !!document.querySelector('[data-testid="forget-confirm"][open]'), "forget confirmation");
+  assert.match(await b.eval(() => document.querySelector('[data-testid="forget-confirm"]').textContent), /every browser.*does not revoke/i);
+  await b.textClick("Forget pairing", '[data-testid="forget-confirm"] button');
   await b.until(() => document.querySelector("dialog[open]")?.textContent.includes("Device forgotten on this machine"), "the Forget says where");
   await stored(0);
   await closeDialog(b);

@@ -18,16 +18,17 @@ export interface FilesMemory {
 }
 
 const memory = new Map<string, FilesMemory>();
-const keyOf = (workspaceId: string, cwd: string): string => `${workspaceId}\n${cwd}`;
+const prefixOf = (host: string, workspaceId: string): string => `${JSON.stringify([host, workspaceId]).slice(0, -1)},`;
+const keyOf = (host: string, workspaceId: string, cwd: string): string => JSON.stringify([host, workspaceId, cwd]);
 
 export const filesMemory = {
-  get: (workspaceId: string, cwd: string): FilesMemory | undefined => memory.get(keyOf(workspaceId, cwd)),
-  set: (workspaceId: string, cwd: string, value: FilesMemory): void => { memory.set(keyOf(workspaceId, cwd), value); },
+  get: (host: string, workspaceId: string, cwd: string): FilesMemory | undefined => memory.get(keyOf(host, workspaceId, cwd)),
+  set: (host: string, workspaceId: string, cwd: string, value: FilesMemory): void => { memory.set(keyOf(host, workspaceId, cwd), value); },
   /** Có file nào của workspace đang sửa dở không. */
-  hasUnsaved: (workspaceId: string): boolean =>
-    [...memory.entries()].some(([key, value]) => key.startsWith(`${workspaceId}\n`) && value.opened !== null && value.opened.text !== value.text),
+  hasUnsaved: (host: string, workspaceId: string): boolean =>
+    [...memory.entries()].some(([key, value]) => key.startsWith(prefixOf(host, workspaceId)) && value.opened !== null && value.opened.text !== value.text),
   /** Đóng tab: quên mọi phiên của workspace. */
-  forget: (workspaceId: string): void => {
-    for (const key of [...memory.keys()]) if (key.startsWith(`${workspaceId}\n`)) memory.delete(key);
+  forget: (host: string, workspaceId: string): void => {
+    for (const key of [...memory.keys()]) if (key.startsWith(prefixOf(host, workspaceId))) memory.delete(key);
   },
 };

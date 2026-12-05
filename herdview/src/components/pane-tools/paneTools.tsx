@@ -22,6 +22,8 @@ import {
   type PaneTabs, type PaneTool, type PaneToolTarget,
 } from "@/lib/client/pane-tabs";
 import { filesMemory } from "@/components/files/filesMemory";
+import { useHost } from "@/lib/client/hosts";
+import { createHostPaneTabs } from "@/lib/client/host-pane-tabs";
 
 const PaneGit = lazy(() => import("@/components/git/PaneGit").then((m) => ({ default: m.PaneGit })));
 const PaneFiles = lazy(() => import("@/components/files/PaneFiles").then((m) => ({ default: m.PaneFiles })));
@@ -31,11 +33,11 @@ const ICONS: Record<PaneTool, (size: number) => ReactNode> = {
   files: (size) => <FileText size={size} aria-hidden="true" />,
 };
 
-let tabs: PaneTabs = NO_PANE_TABS;
+const tabs = createHostPaneTabs();
 const listeners = new Set<() => void>();
-const update = (next: PaneTabs): void => {
-  if (next === tabs) return;
-  tabs = next;
+const update = (host: string, next: PaneTabs): void => {
+  if (next === tabs.get(host)) return;
+  tabs.set(host, next);
   for (const listener of listeners) listener();
 };
 const subscribe = (listener: () => void): (() => void) => {
@@ -44,18 +46,19 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 
 export const paneTools = {
-  show: (workspaceId: string, tool: PaneTool, paneKey: string): void => update(showPaneTab(tabs, workspaceId, tool, paneKey)),
-  hide: (workspaceId: string): void => update(hidePaneTab(tabs, workspaceId)),
+  show: (host: string, workspaceId: string, tool: PaneTool, paneKey: string): void => update(host, showPaneTab(tabs.get(host), workspaceId, tool, paneKey)),
+  hide: (host: string, workspaceId: string): void => update(host, hidePaneTab(tabs.get(host), workspaceId)),
   /** Đóng ngay, không hỏi (hỏi là việc của nút ✕, xem `useCloseTool`). */
-  close: (workspaceId: string, tool: PaneTool): void => {
-    if (tool === "files") filesMemory.forget(workspaceId);
-    update(closePaneTab(tabs, workspaceId, tool));
+  close: (host: string, workspaceId: string, tool: PaneTool): void => {
+    if (tool === "files") filesMemory.forget(host, workspaceId);
+    update(host, closePaneTab(tabs.get(host), workspaceId, tool));
   },
 };
 
 /** Trạng thái mọi tab công cụ, cho hàng tab. */
 export function usePaneTabs(): PaneTabs {
-  return useSyncExternalStore(subscribe, () => tabs, () => NO_PANE_TABS);
+  const host = useHost().id;
+  return useSyncExternalStore(subscribe, () => tabs.get(host), () => NO_PANE_TABS);
 }
 
 /** Công cụ nào cần hiện trong thân pane này (null = hiện terminal như thường). */
@@ -67,7 +70,7 @@ export function usePaneToolShown(terminal: Terminal): { tool: PaneTool; target: 
  * Mục "Git…" và "Files…" cho menu ⋯ của pane. Chỉ pane Herdr TUI có thư mục làm việc và workspace
  * mới có, vì cả hai chạy trên host TUI và chỉ trong worktree Herdr biết.
  */
-export function paneToolItems(terminal: Terminal, title: string): DropdownMenuItem[] {
+export function paneToolItems(terminal: Terminal, title: string, host: string): DropdownMenuItem[] {
   const { cwd, workspaceId } = terminal;
   if (terminal.backend !== "tui" || !cwd || !workspaceId) return [];
   const lang = currentLang();
@@ -75,7 +78,7 @@ export function paneToolItems(terminal: Terminal, title: string): DropdownMenuIt
     label,
     description: cwd,
     icon: ICONS[tool](14),
-    onSelect: () => update(openPaneTab(tabs, workspaceId, tool, terminal.key, { cwd, title })),
+    onSelect: () => update(host, openPaneTab(tabs.get(host), workspaceId, tool, terminal.key, { cwd, title })),
   });
   return [item("git", translate(lang, "git.open")), item("files", translate(lang, "files.open"))];
 }
@@ -83,10 +86,11 @@ export function paneToolItems(terminal: Terminal, title: string): DropdownMenuIt
 /** ✕ của một tab: Files còn chỗ sửa dở thì hỏi trước. Trả hàm bấm và hộp xác nhận cần vẽ. */
 function useCloseTool(workspaceId: string): { ask: (tool: PaneTool) => void; dialog: ReactNode } {
   const { t } = useT();
+  const host = useHost().id;
   const [asking, setAsking] = useState(false);
   const ask = (tool: PaneTool): void => {
-    if (tool === "files" && filesMemory.hasUnsaved(workspaceId)) setAsking(true);
-    else paneTools.close(workspaceId, tool);
+    if (tool === "files" && filesMemory.hasUnsaved(host, workspaceId)) setAsking(true);
+    else paneTools.close(host, workspaceId, tool);
   };
   const dialog = (
     <ConfirmDialog
@@ -96,7 +100,7 @@ function useCloseTool(workspaceId: string): { ask: (tool: PaneTool) => void; dia
       description={t("files.closeUnsaved")}
       confirmLabel={t("files.discard")}
       danger
-      onConfirm={() => { setAsking(false); paneTools.close(workspaceId, "files"); }}
+      onConfirm={() => { setAsking(false); paneTools.close(host, workspaceId, "files"); }}
       testId="files-close-unsaved"
     />
   );
@@ -107,6 +111,7 @@ function useCloseTool(workspaceId: string): { ask: (tool: PaneTool) => void; dia
 export function PaneToolTabs({ workspaceId, paneKey }: { workspaceId: string; paneKey: string }) {
   const { t } = useT();
   const state = usePaneTabs();
+  const host = useHost().id;
   const { ask, dialog } = useCloseTool(workspaceId);
   const shown = paneTabShown(state, workspaceId, paneKey);
   const open = openPaneTools(state, workspaceId);
@@ -114,7 +119,7 @@ export function PaneToolTabs({ workspaceId, paneKey }: { workspaceId: string; pa
   const onKey = (tool: PaneTool) => (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    paneTools.show(workspaceId, tool, paneKey);
+    paneTools.show(host, workspaceId, tool, paneKey);
   };
   return (
     <>
@@ -131,7 +136,7 @@ export function PaneToolTabs({ workspaceId, paneKey }: { workspaceId: string; pa
             className="hv-s5-tabstrip-tab hv-pane-tool-tab"
             title={target.cwd}
             data-testid={`${tool}-tab`}
-            onClick={() => paneTools.show(workspaceId, tool, paneKey)}
+            onClick={() => paneTools.show(host, workspaceId, tool, paneKey)}
             onKeyDown={onKey(tool)}
           >
             {ICONS[tool](12)}
@@ -160,11 +165,12 @@ export function PaneToolTabs({ workspaceId, paneKey }: { workspaceId: string; pa
  */
 export function PaneToolBody({ tool, target, workspaceId }: { tool: PaneTool; target: PaneToolTarget; workspaceId: string }) {
   const { t } = useT();
+  const host = useHost().id;
   const { ask, dialog } = useCloseTool(workspaceId);
   return (
     <div className="hv-pane-tool" data-testid={`${tool}-tab-body`}>
       <div className="hv-pane-tool__phonebar">
-        <button type="button" className="hv-git-btn" onClick={() => paneTools.hide(workspaceId)} data-testid={`${tool}-tab-back`}>
+        <button type="button" className="hv-git-btn" onClick={() => paneTools.hide(host, workspaceId)} data-testid={`${tool}-tab-back`}>
           <ArrowLeft size={14} aria-hidden="true" />
           {t("git.backToTerminal")}
         </button>
@@ -176,7 +182,7 @@ export function PaneToolBody({ tool, target, workspaceId }: { tool: PaneTool; ta
       <Suspense fallback={<Loading rows={4} />}>
         {tool === "git"
           ? <PaneGit key={target.cwd} cwd={target.cwd} />
-          : <PaneFiles key={target.cwd} cwd={target.cwd} workspaceId={workspaceId} />}
+          : <PaneFiles key={JSON.stringify([host, target.cwd])} cwd={target.cwd} workspaceId={workspaceId} />}
       </Suspense>
       {dialog}
     </div>

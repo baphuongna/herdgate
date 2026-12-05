@@ -8,7 +8,7 @@ import { Card, CardContent } from "@tavrix/components/card/index";
 import "@tavrix/components/card/index.css";
 import { TextField } from "@tavrix/components/text-field/index";
 import "@tavrix/components/text-field/index.css";
-import { Dialog, ErrorState, Segmented, Sheet, Stepper, type SegmentOption, type StepperStep } from "@/components/kit";
+import { ConfirmDialog, Dialog, ErrorState, Segmented, Sheet, Stepper, type SegmentOption, type StepperStep } from "@/components/kit";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
@@ -84,6 +84,8 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const [scope, setScope] = useState<Scope>("read");
   const [name, setName] = useState("Herdview browser");
   const [remember, setRemember] = useState(false);
+  const [confirmRemember, setConfirmRemember] = useState(false);
+  const [confirmForget, setConfirmForget] = useState(false);
   const [savedId, setSavedId] = useState("");
   const ownerInput = useRef<HTMLInputElement>(null);
   const bridgeInput = useRef<HTMLInputElement>(null);
@@ -168,6 +170,8 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
     setPairState(null);
     setPairStage(null);
     setRemember(false);
+    setConfirmRemember(false);
+    setConfirmForget(false);
     persistGrant.current = false;
   };
   const changeOpen = (next: boolean) => {
@@ -368,7 +372,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
             </label>
             <div className="flex gap-2">
               <Button variant="primary" size="sm" onClick={() => savedAction("connect")}>Connect saved device</Button>
-              <Button variant="secondary" size="sm" onClick={() => savedAction("forget")}>Forget</Button>
+              <Button variant="secondary" size="sm" onClick={() => setConfirmForget(true)}>Forget</Button>
             </div>
             <p className="m-0 text-xs text-(--aui-muted)">Disconnect keeps saved devices. After reload, connect again here. Use a separate pairing for each concurrent tab.</p>
           </div>}
@@ -406,9 +410,13 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
             </label>
             {!room?.online && <p className="m-0 text-xs text-(--aui-muted)">You can pair for read now. Herdview will wait for the host to come online.</p>}
             <label className="flex items-start gap-2 text-xs">
-              <input type="checkbox" checked={memory === "readonly" ? false : remember} disabled={waiting || !storage || memory === "readonly"} onChange={(e) => setRemember(e.target.checked)} />
+              <input type="checkbox" checked={memory === "readonly" ? false : remember} disabled={waiting || !storage || memory === "readonly"} onChange={(e) => {
+                if (e.target.checked && memory === "machine") setConfirmRemember(true);
+                else setRemember(e.target.checked);
+              }} />
               {t(memory === "machine" ? "machines.remember.machine" : memory === "readonly" ? "machines.remember.readonly" : "machines.remember.browser")}
             </label>
+            {memory === "machine" && <p className="m-0 text-xs text-(--aui-muted)">{t("machines.remember.warning")}</p>}
             <p className="m-0 text-xs text-(--aui-muted)">Temporary by default: the credential is lost on disconnect or reload. Forgetting locally does not revoke the Gate’s device.</p>
             <p className="m-0 text-xs text-(--aui-muted)">Host status was checked when you loaded the list. Cancel and load again to update it.</p>
             {waiting ? <p role="status" className="m-0 text-sm">{scope === "act" ? "Waiting for the host to approve act…" : "Waiting for the Gate to pair…"}</p>
@@ -443,6 +451,12 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
           </CardContent>
         </Card>
       </div>
+      <ConfirmDialog open={confirmRemember} onOpenChange={setConfirmRemember}
+        title={t("machines.remember.confirmTitle")} description={t("machines.remember.warning")}
+        confirmLabel={t("machines.remember.confirm")} onConfirm={() => { setRemember(true); setConfirmRemember(false); }} testId="remember-confirm" />
+      <ConfirmDialog open={confirmForget} onOpenChange={setConfirmForget}
+        title={t("machines.forget.confirmTitle")} description={t(memory === "machine" ? "machines.forget.machine" : "machines.forget.browser")}
+        confirmLabel={t("machines.forget.confirm")} danger onConfirm={() => { setConfirmForget(false); savedAction("forget"); }} testId="forget-confirm" />
     </DialogShell>
   );
 }

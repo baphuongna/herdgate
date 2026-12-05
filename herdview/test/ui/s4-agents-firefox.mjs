@@ -1,9 +1,8 @@
 // node test/ui/s4-agents-firefox.mjs <isolated build>
 // Agents v4 (§13.6): one board of lanes (Needs you / Running / Done) with a filter menu and a
 // search instead of tabs; a picked card opens the detail panel (state + wait time + Open, the
-// decision card's reply options = exactly one pane.send_input + Enter, Handled, Retry, seen/unread),
-// the Options menu and alert chips — on a read connection (nothing written) and an act one
-// (terminal.label and the one reply send only).
+// decision card's reply options insert a draft without sending, Handled, Retry, seen/unread),
+// the Options menu and alert chips — on a read connection (nothing written) and an act one.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -15,7 +14,7 @@ import { firefox } from "./firefox.mjs";
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
 
-// "hold" is the tui pane that waits for a decision: the reply chips send to it.
+// "hold" is the tui pane that waits for a decision: the reply chips insert its draft.
 const panes = [
   { pane_id: "start", label: "Start pane" },
   { pane_id: "same", label: "TUI target", agent_status: "idle" },
@@ -275,7 +274,7 @@ try {
     assert.equal(detail.open, "Open pi · hc same", "an Open action");
     assert.ok(detail.buttons.includes("Handled"), `a Handled action: ${JSON.stringify(detail.buttons)}`);
     assert.equal(detail.question, "Waiting for your input", "the decision card falls back to a plain question");
-    assert.equal(detail.options, 0, "a read connection offers no reply options");
+    assert.equal(detail.options, 3, "a read connection can insert a reply into a draft");
     assert.ok(detail.readOnly, "the read connection says why there is no answer here");
     // Opening a card reads nothing new: pane.read is the Workbench's call, not this view's.
     assert.equal(tui.rpcCalls.filter(({ method }) => method === "pane.read").length, readsBefore, "no pane.read from opening a card");
@@ -393,6 +392,15 @@ try {
     await page.click('[data-testid="s4-open-machines"]');
     await page.until(() => !!document.querySelector('section[aria-label="Machines"]'), "the Machines view opened", 6000);
 
+    await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true, bubbles: true })));
+    await cards(page, 7, "agents again on read scope", 8000);
+    await pickCard(page, "pi · Hold pane");
+    await page.until(() => document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt').length === 3, "read offers draft replies");
+    await page.eval(() => document.querySelector('[data-testid="agents4-decision"] .hv-decision__opt')?.click());
+    await page.until(() => !document.querySelector('section.hv-s4') && !!document.querySelector('.hv-term-body'), "read target opened", 8000);
+    await page.textClick('Reply…');
+    await page.until(() => document.querySelector('[data-composer-pane="tui:hold"] textarea')?.value === 'yes', "read reply inserted as draft", 4000);
+
     step("read-scope asserts");
     // Read scope: no write RPC, no input, no resize, no focus, and no attach anywhere.
     const writes = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ scope }) => scope !== "read");
@@ -410,7 +418,7 @@ try {
     console.log("read: board + lane counts + pill, keyboard filter, cards open the panel (time + Open), zero notes, menu, Handled, Machines row, nothing written");
   }
 
-  // ---- act scope: seen/unread through terminal.label, one reply option through send_input ----
+  // ---- act scope: seen/unread through terminal.label; reply inserts a draft ----
   {
     const { hc, tui, bridge, page } = await open(browser, "act");
     step("seen");
@@ -453,18 +461,18 @@ try {
       "a terminal whose program ended takes no herdr.seen write");
 
     step("reply option");
-    // One option press on the waiting tui pane is exactly one `pane.send_input` — the reply text and
-    // a distinct Enter — through the session this page already has. Nothing else is written.
+    // One option press opens the waiting pane with its text in the draft, without sending.
     await pickCard(page, "pi · Hold pane");
     await page.until(() => document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt').length === 3, "at most three reply options", 4000);
     assert.deepEqual(await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt')].map((el) => el.innerText.replace(/\s+/g, " ").trim())), ["1 yes", "2 no", "3 continue"]);
     await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt')]
       .find((el) => el.innerText.replace(/\s+/g, " ").trim() === "1 yes")?.click());
-    await until(() => tui.rpcCalls.some(({ method }) => method === "pane.send_input"), 6000);
-    const sends = tui.rpcCalls.filter(({ method }) => method === "pane.send_input");
-    assert.equal(sends.length, 1, `exactly one send for one option, got ${JSON.stringify(sends)}`);
-    assert.deepEqual(sends[0].params, { pane_id: "hold", text: "yes", keys: ["Enter"] }, "text, then a distinct Enter");
-    await page.until(() => document.querySelector('[data-testid="s4-detail"] .hv-a4-delivery')?.textContent.trim() === "Sent", "the panel says the reply was sent", 4000);
+    await page.until(() => !document.querySelector('section.hv-s4') && !!document.querySelector('.hv-term-body'), "the target pane opened", 8000);
+    assert.deepEqual(tui.rpcCalls.filter(({ method }) => method === "pane.send_input"), [], "the chip did not send");
+    await page.textClick('Reply…');
+    await page.until(() => document.querySelector('[data-composer-pane="tui:hold"] textarea')?.value === 'yes', "reply is in the target pane draft", 4000);
+    await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true, bubbles: true })));
+    await cards(page, 7, "agents again", 8000);
     assert.deepEqual(hc.rpcCalls.filter(({ method }) => method === "terminal.send"), [], "the hc pane the board also waits on is left to its own Open");
     for (const backend of [hc, tui]) {
       assert.deepEqual(backend.inputs, []);
@@ -487,14 +495,14 @@ try {
     // Act scope changes exactly the methods a reply and a seen mark need, and never the TUI's labels.
     const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label", "pane.send_input"]);
     const unexpected = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ method }) => !permitted.has(method));
-    assert.deepEqual(unexpected.map(({ method }) => method), [], "only inventory reads, terminal.label and the one reply send reach a backend");
+    assert.deepEqual(unexpected.map(({ method }) => method), [], "only inventory reads and terminal.label reach a backend");
     assert.deepEqual(tui.rpcCalls.filter(({ method, scope }) => method === "pane.send_input" && scope === "read"), [], "a reply never sends on a read scope");
     assert.deepEqual(tui.rpcCalls.filter(({ method }) => method === "terminal.label"), [], "the TUI has no seen label");
     assert.deepEqual(hc.rpcCalls.filter(({ method }) => /^terminal\.(keys|run|kill)$/.test(method)), []);
     assert.deepEqual(page.err(), []);
     await page.close();
     bridge.close();
-    console.log("act: seen/unread through terminal.label, one option = one pane.send_input + Enter, Retry opens without writing");
+    console.log("act: seen/unread through terminal.label, one option inserts a draft without sending, Retry opens without writing");
   }
 
   // ---- 390 × 740: 26 px fine Machines row, 40 px + 44 px targets once the frame is a touch one ----
@@ -537,7 +545,7 @@ try {
     bridge.close();
     console.log("phone: 26 px fine, 40 px coarse Machines row, 44 px options, no sideways scroll, detail in a sheet");
   }
-  console.log(`Firefox ${browser.ver}: Agents v4 — board + filter, card detail, one reply send, Handled, Retry, seen`);
+  console.log(`Firefox ${browser.ver}: Agents v4 — board + filter, card detail, reply drafts, Handled, Retry, seen`);
 } finally {
   await browser?.close();
 }

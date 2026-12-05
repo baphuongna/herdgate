@@ -10,7 +10,8 @@ import { folderChoices, PREFS, pushRecent } from "@/components/workbench/s5Prefs
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { shouldEnterCreate } from "@/lib/client/enter-create";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { useHost, useSession } from "@/lib/client/hosts";
+import { hostLabelOf, hosts, useHost, useHosts, useSession } from "@/lib/client/hosts";
+import { createTargetAllowed } from "@/lib/client/create-target";
 import { notifyError } from "@/lib/client/notify";
 import "@/styles/s5.css";
 
@@ -61,6 +62,12 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
   const session = useHost();
   const { t } = useT();
   const state = useSession();
+  const fleet = useHosts();
+  const openedHost = useRef<{ id: string; label: string; invalid: boolean } | null>(null);
+  if (open && !openedHost.current) openedHost.current = { id: session.id, label: hostLabelOf(session, t("explorer4.localHost")), invalid: false };
+  if (open && openedHost.current && fleet.active.id !== openedHost.current.id) openedHost.current.invalid = true;
+  if (!open) openedHost.current = null;
+  const [creationFailed, setCreationFailed] = useState(false);
   const [openedWith] = useState(() => session.state.hello);
   const [anchor, setAnchor] = useState<{ key: string; hello: typeof openedWith } | null>(null);
   const { hello, status, machines, workspaces, terminals, metaByKey, selected } = state;
@@ -119,12 +126,17 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
     if (!open) {
       setDraft(blank);
       setError(null);
+      setCreationFailed(false);
       setAnchor(null);
+    } else if (openedHost.current?.invalid) {
+      setDraft(blank);
+      setAnchor(null);
+      setError(t("create.targetChanged"));
     } else if (!draft.kind) {
       setAnchor(canSplit && pane ? { key: pane.key, hello } : null);
       setDraft({ ...blank, kind: kind ?? activeKind, workspaceId: spaceId ?? defaultWorkspace });
     }
-  }, [open, draft.kind, kind, activeKind, defaultWorkspace, spaceId, canSplit, pane, hello]);
+  }, [open, draft.kind, kind, activeKind, defaultWorkspace, spaceId, canSplit, pane, hello, fleet.active.id, t]);
 
   const dismiss = () => { if (!inFlight.current) onOpenChange(false); };
   const useFolder = (path: string) => {
@@ -132,7 +144,15 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
     session.prefs.writeList(PREFS.recentFolders, pushRecent(session.prefs.readList(PREFS.recentFolders), path));
   };
   const submit = async () => {
-    if (!open || inFlight.current || unavailable || !draft.kind) return;
+    if (!open || inFlight.current || creationFailed) return;
+    const target = openedHost.current;
+    if (!target || target.invalid || !createTargetAllowed(target.id, hosts.active.id, session.state.status, session.canAct)) {
+      if (target && target.id !== hosts.active.id) target.invalid = true;
+      setDraft(blank);
+      setError(t("create.targetChanged"));
+      return;
+    }
+    if (unavailable || !draft.kind) return;
     const live = session.state;
     if (staleParent || (spaceId && (live.inventory.tui !== "current" || live.hello !== openedWith))) {
       setError(t("explorer.creationStale"));
@@ -174,6 +194,7 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
       onCreated?.();
       onOpenChange(false);
     } catch (err) {
+      setCreationFailed(true);
       setError(t("create.errorTpl", { error: err instanceof Error ? err.message : String(err) }));
       notifyError(err); // S3c: the dialog keeps its inline detail; the toast is the sentence.
     } finally {
@@ -239,16 +260,17 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
         </>
       }
       footerPrimary={
-        <Button variant="primary" size="sm" loading={busy} disabled={busy || unavailable !== null} icon={<Plus size={14} />} onClick={() => void submit()}>
+        <Button variant="primary" size="sm" loading={busy} disabled={busy || creationFailed || unavailable !== null || openedHost.current?.invalid === true} icon={<Plus size={14} />} onClick={() => void submit()}>
           {busy ? t("common.creating") : t("create.submit", { kind: t(KIND_LABEL[activeKind]) })}
         </Button>
       }
     >
       <div className="flex flex-col gap-3 text-sm">
+        {!openedHost.current?.invalid && <>
         <Segmented<NewKind>
           label={t("create.createA")}
           testId="hv-new-kind"
-          options={KINDS.map((item) => ({ value: item, label: t(KIND_LABEL[item]), disabled: busy || kindReason[item] != null }))}
+          options={KINDS.map((item) => ({ value: item, label: t(KIND_LABEL[item]), disabled: busy || creationFailed || kindReason[item] != null }))}
           value={activeKind}
           onChange={(next) => { setDraft((previous) => ({ ...previous, kind: next })); setError(null); }}
         />
@@ -331,9 +353,15 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
           </>
         )}
         <p data-testid="hv-new-preview" aria-label={t("create.preview.aria")} className="m-0 text-[11px] text-(--aui-muted)">
-          {preview.join(" › ")}
+          {openedHost.current?.label}<br />{preview.join(" › ")}
         </p>
-        {unavailable && <p role="status" className="m-0 text-xs text-(--aui-muted)">{unavailable}</p>}
+        </>}
+        {error && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{error}</p>}
+        {creationFailed && openedHost.current && <Button variant="secondary" size="sm" onClick={() => {
+          window.dispatchEvent(new CustomEvent("herdview:open-explorer", { detail: openedHost.current?.id }));
+          onOpenChange(false);
+        }}>{t("create.openExplorer")}</Button>}
+        {!openedHost.current?.invalid && unavailable && <p role="status" className="m-0 text-xs text-(--aui-muted)">{unavailable}</p>}
       </div>
       <NewSessionDialog open={wizard} onOpenChange={setWizard} onCreated={onCreated} />
     </DialogSurface>

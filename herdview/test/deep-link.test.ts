@@ -399,11 +399,11 @@ test("followDeepLink stops at once for a link that is not one, and a stopped fol
 
 test("the notification tag carries the host, so two hosts with the same key never fold into one notification", () => {
   const waiting = { kind: "waiting" as const, terminalKey: "tui:w8:p1" };
-  assert.equal(notificationTag(LOCAL, waiting), `${LOCAL}|tui:w8:p1`);
+  assert.equal(notificationTag(LOCAL, waiting), `${hostFingerprint(LOCAL)}|tui:w8:p1`);
   assert.notEqual(notificationTag(A, waiting), notificationTag(B, waiting), "same key, two hosts: two tags");
   assert.notEqual(notificationTag(A, waiting), notificationTag(LOCAL, waiting), "the local host and a paired one");
   assert.equal(notificationTag(A, waiting), notificationTag(A, waiting), "one host, one pane: repeats still fold");
-  assert.equal(notificationTag(A, { kind: "disconnected" }), `${A}|disconnected`, "a host-level event is tagged per host too");
+  assert.equal(notificationTag(A, { kind: "disconnected" }), `${hostFingerprint(A)}|disconnected`, "a host-level event is tagged per host too");
   assert.notEqual(notificationTag(A, { kind: "disconnected" }), notificationTag(B, { kind: "disconnected" }));
-  assert.equal(notificationTag(A, { kind: "waiting" }), `${A}|waiting`, "an event without a pane keeps its kind");
+  assert.equal(notificationTag(A, { kind: "waiting" }), `${hostFingerprint(A)}|waiting`, "an event without a pane keeps its kind");
 });

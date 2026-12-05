@@ -54,6 +54,7 @@ export async function readShareExpiry(): Promise<ShareExpiry> {
     if (res.status === 401 || res.status === 410) return { kind: "unreadable", why: "expired" };
     if (res.status === 204 || res.status === 404) return { kind: "none" };
     if (!res.ok) return { kind: "unreadable", why: "http" };
+    if (/^text\/html(?:\s*;|\s*$)/i.test(res.headers.get("content-type") ?? "")) return { kind: "none" };
     try {
       const at = parseExpiry(await res.json());
       return at === null ? { kind: "unreadable", why: "json" } : { kind: "at", at };

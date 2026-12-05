@@ -17,6 +17,7 @@ import {
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { paneLabel } from "@/lib/client/pane-label";
+import { insertIntoDraft } from "@/lib/client/s7-prefs";
 import { agentEntryOf, agentTitle } from "@/lib/client/agent-roster";
 import { paneName } from "@/components/explorer/labels";
 import { useQuickReplies } from "@/components/chat/QuickReplies";
@@ -27,7 +28,7 @@ import {
 import { AlertChips } from "@/components/agents/s4-bits";
 import { AgentsToolbar, type AgentsMode } from "@/components/agents/AgentsToolbar";
 import { SubagentsView } from "@/components/agents/SubagentsView";
-import { AgentDetailPanel, type AgentDetailActions, type AgentDetailModel, type ReplyDelivery } from "@/components/agents/AgentDetail";
+import { AgentDetailPanel, type AgentDetailActions, type AgentDetailModel } from "@/components/agents/AgentDetail";
 import { useSeenReceipts } from "@/components/agents/useSeenReceipts";
 import "@/styles/kit.css";
 import "@/styles/s4.css";
@@ -47,8 +48,6 @@ const PREF = {
   filter: "s9.agents.filter", view: "s9.agents.view",
 } as const;
 type Translate = ReturnType<typeof useT>["t"];
-/** How long "Sent" stays under the answers before the card is ready again. */
-const SENT_RESET_MS = 2_000;
 const TICK_MS = 15_000;
 
 /** The row's own word for its state (§9.1): the glyph is never the only signal. */
@@ -176,31 +175,6 @@ function useAgentSignals(state: SessionState, chosen: readonly AlertKind[], mute
   return { clock, alerts, visible, dismiss: (id: string) => setAlerts((prev) => dismissAlert(prev, id)) };
 }
 
-/** One reply at a time: text and a distinct Enter, never an inferred approval. */
-function useReply(canAct: boolean, waitingKeys: ReadonlySet<string>) {
-  const session = useHost();
-  const { t } = useT();
-  const [delivery, setDelivery] = useState<{ key: string; state: ReplyDelivery } | null>(null);
-  useEffect(() => {
-    if (delivery?.state !== "sent") return;
-    const timer = window.setTimeout(() => setDelivery(null), SENT_RESET_MS);
-    return () => window.clearTimeout(timer);
-  }, [delivery]);
-  const send = async (terminal: Terminal, text: string): Promise<void> => {
-    if (!canAct || !session.canAct || !waitingKeys.has(terminal.key) || delivery?.state === "sending") return;
-    setDelivery({ key: terminal.key, state: "sending" });
-    try {
-      await session.sendPromptOrText(terminal, text);
-      setDelivery({ key: terminal.key, state: "sent" });
-    } catch (error) {
-      setDelivery({ key: terminal.key, state: "failed" });
-      session.notify({ badge: t("nav.needsYouLabel"), title: t("agents.replyFailed"), text: (error as Error).message, terminalKey: terminal.key });
-    }
-  };
-  const stateOf = (key: string): ReplyDelivery => (delivery?.key === key ? delivery.state : "idle");
-  return { send, stateOf };
-}
-
 /** Đợt 5: the fleet's hosts as the toolbar's switch draws them ("all" first: the whole fleet on one board). */
 export interface AgentsHosts {
   options: SegmentOption<string>[];
@@ -257,7 +231,6 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const chosen = parseAlertKinds(kinds);
   const { clock, alerts, visible: visibleAlerts, dismiss } = useAgentSignals(state, chosen, muted, sound, session.id);
   const seen = useSeenReceipts({ terminals, openableKeys, snapshotAt, online: status === "online", canAct });
-  const reply = useReply(canAct, waitingKeys);
   const filter = useMemo(() => decodeFilter(storedFilter), [storedFilter]);
   const setFilter = (next: AgentsFilter): void => setStoredFilter(encodeFilter(next));
   const view: AgentBoardView = storedView === "list" ? "list" : "board";
@@ -377,8 +350,14 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const actions: AgentDetailActions | null = selectedTerminal === undefined ? null : {
     canAct,
     replies,
-    delivery: reply.stateOf(selectedTerminal.key),
-    onReply: (text) => void reply.send(selectedTerminal, text),
+    delivery: "idle",
+    onReply: (text) => {
+      if (!openableKeys.has(selectedTerminal.key)) return;
+      const drafts = session.drafts;
+      drafts.values.set(selectedTerminal.key, insertIntoDraft(drafts.values.get(selectedTerminal.key) ?? "", text));
+      drafts.changed();
+      retry(selectedTerminal);
+    },
     onOpen: openableKeys.has(selectedTerminal.key) ? () => onOpenTerminal(selectedTerminal.key) : undefined,
     onRetry: () => retry(selectedTerminal),
     onHandled: waitingKeys.has(selectedTerminal.key)

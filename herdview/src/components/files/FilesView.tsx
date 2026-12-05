@@ -13,6 +13,7 @@ import "@/styles/git.css";
 import "@/styles/files.css";
 import { ConfirmDialog, Empty, ErrorState, Loading } from "@/components/kit";
 import { useT } from "@/lib/i18n";
+import { useHost } from "@/lib/client/hosts";
 import { ancestorsOf, isDirty, lineCount, parentOf } from "@/lib/client/files";
 import { Btn } from "@/components/git/shared";
 import { filesMemory } from "./filesMemory";
@@ -36,7 +37,8 @@ type Pending = { kind: "open"; file: string } | { kind: "reload" } | { kind: "cl
 
 export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) {
   const { t } = useT();
-  const remembered = filesMemory.get(workspaceId, cwd);
+  const host = useHost().id;
+  const remembered = filesMemory.get(host, workspaceId, cwd);
   const [expanded, setExpanded] = useState<readonly string[]>(remembered?.expanded ?? ancestorsOf(startDir));
   const [folder, setFolder] = useState(remembered?.folder ?? startDir);
   const [version, setVersion] = useState(0);
@@ -47,8 +49,8 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
   const dirty = isDirty(editor.opened, editor.text);
 
   useEffect(() => {
-    filesMemory.set(workspaceId, cwd, { expanded, folder, file: editor.file, opened: editor.opened, text: editor.text });
-  }, [workspaceId, cwd, expanded, folder, editor.file, editor.opened, editor.text]);
+    filesMemory.set(host, workspaceId, cwd, { expanded, folder, file: editor.file, opened: editor.opened, text: editor.text });
+  }, [host, workspaceId, cwd, expanded, folder, editor.file, editor.opened, editor.text]);
 
   /** Mở file — hỏi trước nếu đang có chỗ sửa dở ở file khác. */
   const request = (next: Pending): void => {

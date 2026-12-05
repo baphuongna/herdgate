@@ -62,14 +62,15 @@ function Answer({ model, actions }: { model: AgentDetailModel; actions: AgentDet
   const { t } = useT();
   const question = model.message ?? t("agents4.detail.waitingFallback");
   if (model.rechecking) return <p className="hv-a4-note">{t("agents4.detail.rechecking")}</p>;
-  const options: DecisionOption[] = actions.canAct
+  const options: DecisionOption[] = actions.onOpen
     ? actions.replies.slice(0, 3).map((text) => ({ id: text, label: text, onSelect: () => actions.onReply(text) }))
     : [];
   return (
     <div className="hv-a4-answer" aria-busy={actions.delivery === "sending" || undefined}>
       <DecisionCard who={model.title} ago={model.held ?? undefined} question={question} options={options} testId="agents4-decision" />
       {!actions.canAct && <p className="hv-a4-note">{t("agents4.detail.readOnly")}</p>}
-      {actions.canAct && options.length === 0 && <p className="hv-a4-note">{t("agents4.detail.noReplies")}</p>}
+      {options.length === 0 && <p className="hv-a4-note">{t("agents4.detail.noReplies")}</p>}
+      {options.length > 0 && <p className="hv-a4-note">{t("agents4.detail.draftReply")}</p>}
       <p className="hv-a4-delivery" role="status">
         {actions.delivery === "sent" ? t("agents4.detail.sent") : actions.delivery === "failed" ? t("agents.replyFailed") : null}
       </p>

@@ -92,8 +92,8 @@ export function TabStrip(): React.ReactNode {
     const pane = focusPaneOf(tabId);
     if (pane) session.select(pane.key);
     // Bấm một tab Herdr luôn đưa terminal về, kể cả khi đó là tab đang có công cụ đè lên.
-    if (workspaceId) paneTools.hide(workspaceId);
-  }, [focusPaneOf, workspaceId]);
+    if (workspaceId) paneTools.hide(session.id, workspaceId);
+  }, [focusPaneOf, session, workspaceId]);
 
   const reorder = useCallback(async (tabId: string, delta: number) => {
     if (move !== "ok") {
