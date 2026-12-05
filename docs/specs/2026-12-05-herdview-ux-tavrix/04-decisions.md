@@ -469,3 +469,45 @@ Thiếu bản ghi nào thì ô đó hiện "chưa có nguồn", không suy; chi 
 1. VerifyProof (thêm HEAD/dirty vào `verify.json`, mở rộng `agents.report`) — làm trong O.7.
 2. RunUsage từ transcript — làm cùng O.7.
 3. RunEvent (timeline) — sau O.7.
+
+**Chủ repo chọn (a) — 05/12 19:59 ("a")**: cả VerifyProof, RunUsage, RunEvent (Cha đề xuất thứ tự: VerifyProof → RunUsage → RunEvent, cùng O.7).
+
+## D11 — Duyệt và gộp: hàng chờ theo request, diff theo SHA, guard gộp ở host
+
+**Một câu:** gộp từ web chỉ bật khi có ba thứ — hàng chờ duyệt theo request, bằng chứng diff theo cặp SHA, và guard gộp nguyên tử theo SHA ở host. Riêng nút Merge đang có trong tab Branches là **một chạm, theo tên nhánh, không xác nhận, không ff-only** — rủi ro hiện hữu, không chờ thiết kế mới.
+
+### 1. Hôm nay [Đ]
+
+- Tab Branches: nút "Merge vào nhánh hiện tại" gọi thẳng `git.merge { branch }` (`components/git/BranchesTab.tsx:75`, `:65–66`): **không** `ConfirmDialog` (xóa nhánh thì có, `:81–97`), **không** `ffOnly`, **không** SHA.
+- Adapter: `git merge --no-edit [--ff-only] <tên nhánh>` (`adapter/git.ts:135–136`) — không kiểm HEAD đích, không kiểm nhánh nguồn đã dịch; `git.merge` trong giao thức chỉ `{path, branch, ffOnly}` (`lib/protocol/git.ts:154`).
+- `git.diff` chỉ có bản làm việc/staged theo file (`lib/protocol/git.ts:145`); không có diff `baseSha → candidateSha`.
+- `agents.list` chỉ mang request hiện tại của worker; registry có verdict/report của mọi request nhưng web chưa có RPC đọc theo host.
+
+### 2. D11 đề nghị [T]
+
+| Phần | Nội dung | Công |
+|---|---|---|
+| C1 · ReviewSummary | RPC đọc mới (theo host, cursor): `requestRef, asOf, delivery, verdict?, proofRef?, candidateSha?, worktreeRef?, sourceState` | 1–2 ngày |
+| C2 · DiffProof | RPC đọc mới `git.diffRange { path, baseSha, candidateSha }` với cờ `truncated`, adapter cap kích thước | 1 ngày |
+| C3 · Guard gộp | `git.merge` nhận `expectedTargetSha` + `expectedSourceSha`; adapter kiểm cả hai **trong một lệnh** rồi gộp theo SHA nguồn; mặc định `ff-only`; nút Merge ở Branches đi qua cùng guard + `ConfirmDialog` nêu đích, nguồn, hai SHA | 1–1,5 ngày |
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Cả ba ngay (3–4 ngày) | web merge đủ điều kiện bật ngay khi có VerifyProof | làm hàng chờ trước khi có bằng chứng (D10) để lấp nó |
+| (b) | C3 ngay; C1 + C2 trong O.9 sau O.7 | đóng rủi ro một-chạm hiện nay trong hơn một ngày; hàng chờ làm khi đã có proof | web merge bật trễ hơn O.7 một lát |
+| (c) | Để sau toàn bộ | 0 | nút Merge một chạm, theo tên, tiếp tục |
+
+### 4. Chi phí, rủi ro
+
+- C3 không đụng frame (tab Git là công cụ của pane, ngoài frame terminal).
+- Guard phải nằm trong **một** lệnh ở host; đọc lại SHA trong UI trước khi bấm không đủ (race ở host — thiết kế đã nêu).
+- `ff-only` mặc định làm một số merge thất bại thay vì tạo merge commit — đúng ý "không tự tạo lịch sử".
+
+### 5. Khuyến nghị [T]
+
+(b). Cần chủ repo nói có/không với 3 điều:
+1. Nút Merge ở tab Branches: thêm xác nhận (đích, nguồn, hai SHA) và mặc định ff-only — làm ngay.
+2. Guard SHA nguyên tử cho `git.merge` ở host — làm ngay cùng (1).
+3. ReviewSummary + DiffProof — làm trong O.9, sau O.7.
