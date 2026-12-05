@@ -107,3 +107,49 @@ Cần chủ repo nói có/không với 4 điều:
 2. Ngoại lệ xin riêng; bằng chứng tối thiểu: frame-diff 8 tổ hợp trước/sau, suite `terminal-*`/`s2-reading`/`s3-input` xanh, ảnh 1440/390 đã che.
 3. Duyệt E1 (dịch nhãn toolbar/keybar) ngay, kèm baseline mới.
 4. E2 (D03) và E3 (44×44) xếp sau O.5.
+
+**Chủ repo chọn (a) — 05/12 19:03 ("a").** Còn chờ xác nhận: E1 ngay (điều 3), E2/E3 sau O.5 (điều 4).
+
+## D03 — "Đã gửi" nghĩa là gì; có sửa đường input không
+
+**Một câu:** hôm nay "đã gửi" chỉ nghĩa là trình duyệt đã đẩy khung ra; không ai biết chữ đã tới pane chưa; D03 giữ nguyên cách gửi (không tự gửi lại), nói rõ 4 trạng thái cho người dùng, đặt ngân sách theo byte, và chỉ sửa đường gửi khi có trace tái lập được lỗi mất chữ.
+
+### 1. Hôm nay [Đ]
+
+- Phím gõ và paste đi **thẳng**: mỗi `onData` một khung `attach.input` riêng (`lib/client/attach.ts:793–798`); không qua hàng đợi.
+- Hàng đợi (`lib/client/input-queue.ts:1–8,40–60`) chỉ dành cho nút composer/keybar: gom 25 ms, một lượt bay một lúc, **không retry**; một lượt lỗi thì bỏ phần còn lại của lô, không phát lại.
+- `input()` trả `false` khi không có `act` / thế hệ cũ / stream chưa sẵn / > 64 KiB (`lib/client/session.ts:771–774`); `send` chỉ kiểm tra `readyState === OPEN` (`lib/client/transport.ts:33`), không nhìn `bufferedAmount`.
+- Không có ack cho input. Ack chỉ có cho khung **output**, gửi sau khi xterm vẽ xong (`attach.ts:738–739`).
+- Adapter giải mã rồi đưa thẳng cho backend (`adapter/core.ts:325–333`): không đếm, không xếp hàng.
+- Đo duy nhất (05/12, qua cửa sổ công khai → Gate → laptop): gõ 600 ký tự một lượt mất ~95; góm từng lô 24 ký tự thì đủ. **[?]** Chưa biết mất ở chặng nào (trình duyệt → tunnel → operator → bridge → Gate → laptop → Herdr).
+
+### 2. D03 đề nghị [T]
+
+1. Mặc định giữ: gửi thẳng, ACK output, không retry.
+2. Biên nhận 4 trạng thái, đặt **ngoài frame**: đang chờ gửi · chưa gửi vào pane · đã chuyển frame, chưa xác nhận tại pane · có thể đã gửi một phần. Chỉ dựng khi nguồn phân biệt được từng lần gửi; không tự chế ACK.
+3. Ngân sách input theo byte UTF-8 và số đang bay; đầy thì báo phần chưa nhận, dừng trước Enter, không cắt thầm. Con số chốt sau trace.
+4. Chỉ mở đường sửa `TerminalComposer`/`attach.ts`/`session.ts` (ngoại lệ E2 của D02) sau khi có trace tái lập mất chữ.
+5. Không chứng minh được đúng chữ thì không mở nút ghi mới (trả lời, gửi kèm Enter).
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | D03 như thiết kế: giữ, biên nhận, ngân sách sau trace | không làm mờ nguyên nhân; mỗi sửa đổi có số trước/sau | mất chữ còn tới khi trace xong |
+| (b) | Sửa ngay: đưa phím gõ vào hàng đợi như composer (gom 25 ms), kiểm `bufferedAmount` | 600 khung → ít khung hơn; có thể giảm mất chữ | chưa biết mất ở đâu nên có thể sửa nhầm chỗ; chạm frame trước khi có số |
+| (c) | Để nguyên, chỉ thêm chữ cảnh báo | 0 công | người dùng không biết chữ có tới không |
+
+### 4. Chi phí, rủi ro, cần đo
+
+- **[T] Trace mất chữ** — thí nghiệm 600 ký tự × 10 lượt, cỡ lô 1/24/200/600, ở ba tầng: (i) trình duyệt → bridge local → Herdr local; (ii) thêm Gate giả (`test/fixtures/cloud-local.ts` đã có); (iii) qua Gate thật tới laptop — tầng này cần bộ đếm ở publisher trên laptop, tức cài và restart: **phải chủ repo duyệt**. (i)+(ii) làm trong sandbox, ước nửa đến một ngày.
+- Rủi ro của biên nhận: cho cảm giác "đã tới" khi mới chỉ "đã chuyển frame" → nhãn bắt buộc "chưa xác nhận tại pane".
+- Rủi ro của (b): đổi hành vi gõ trong frame khi chưa có số đo thì không biết sửa gì có hiệu lực.
+
+### 5. Khuyến nghị [T]
+
+Chọn (a); làm trace (i)+(ii) ngay trong O.5 cùng D01, vì nếu mất ở bridge/Gate thì sửa ở trình duyệt vô ích. Cần chủ repo nói có/không với 4 điều:
+
+1. Giữ cách gửi hiện tại (không retry, ACK output) tới khi có trace.
+2. Biên nhận 4 trạng thái ngoài frame; không thêm ACK giả.
+3. Làm trace tầng cục bộ + Gate giả ngay, không đụng hạ tầng thật.
+4. Tầng thật (đếm ở publisher laptop): duyệt hay để sau.
