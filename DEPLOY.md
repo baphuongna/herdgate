@@ -358,7 +358,12 @@ cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user-$(id -u).service/app.slic
 ```
 
 Either run the Herdr server under its own unit, or set `KillMode=process` on the publisher unit
-so a publisher restart leaves the Herdr server alone.
+so a publisher restart leaves the Herdr server alone (the server is started with `setsid`, and
+the bridge that started it may end at any time — it is meant to outlive the bridge). With
+`KillMode=process` the publisher's own shutdown still ends its bridges (`ssh.closeAll()`), and
+systemd logs one "remains running after unit stopped" / "Found left-over process … Ignoring"
+line per surviving process at each restart: noise, not an error. The mobile-tui-control unit
+deserves the same drop-in: a remote client can start a Herdr server under any publisher.
 
 For a new host with no previous publisher unit, use `herdgate setup` after
 pairing instead. Migration only adopts the known legacy Herdgate home unit.
