@@ -47,6 +47,7 @@ Tests: node (hàm thuần: consent, trần 200, cửa sổ chia sẻ); Firefox: 
   frame-diff (ghi rõ).
 
 ## Ràng buộc
+- Trong checkout có thể có thư mục chưa commit không phải của em (ví dụ `docs/research/…`, `docs/` của Cha) — không đọc, không sửa, không xóa, không `git add`/`stash`/`checkout` gì.
 - Sửa trong `herdview/src`, `herdview/test`; được thêm tên RPC đọc vào `src/lib/protocol/hv.ts` và chỗ gọi ở adapter TUI
   (không đổi attach frames). Không sửa file frame terminal (danh sách trong AGENTS.md), `vendor/`, `server/operator*.ts`,
   `plugin/`. **Không commit, không push, không bump.**

@@ -54,6 +54,7 @@ kỳ vọng; baseline mới sẽ là dist gói 0.16.10 (Cha chụp khi bump) —
 - Ảnh chụp sau sửa ở 390×844 và 1440×900 (lưu `/tmp/hv-o5b3/shots/`), liệt kê trong trả lời.
 
 ## Ràng buộc
+- Trong checkout có thể có thư mục chưa commit không phải của em (ví dụ `docs/research/…`, `docs/` của Cha) — không đọc, không sửa, không xóa, không `git add`/`stash`/`checkout` gì.
 - **Được sửa file frame:** `terminal/PaneToolbar.tsx`, `terminal/KeyBar.tsx`, `src/styles/phone-compact.css` và CSS shell
   của header. **Không sửa** `lib/client/{attach,session}.ts`, `terminal/{TuiTerminalView,XtermView,TerminalComposer}.tsx`,
   `TerminalPane.tsx`, `adapter/`, `vendor/`, `server/`, `plugin/`. **Không commit, không push, không bump.**
