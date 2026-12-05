@@ -157,3 +157,45 @@ Chọn (a); làm trace (i)+(ii) ngay trong O.5 cùng D01, vì nếu mất ở br
 **Câu hỏi của chủ repo (19:10):** sao cần trace 600 ký tự khi terminal đã cuộn xem được lịch sử như terminal thật?
 **Trả lời của Cha [Đ]:** màn hình mirror là của PTY nên *có mất hay không* thì nhìn là biết (khi chương trình có echo); trace chỉ trả lời *mất ở đâu*, chỉ cần khi định sửa. Số đo 95/600 là ở tốc độ tự động hoá — mỗi phím một khung `attach.input`, ước 30–60 phím/giây; gom ~18 phím/giây thì đủ. Paste là **một** sự kiện (`attach.ts:233` → `onPaste`, Herdr đóng khung) → một khung; "Gửi kèm Enter" cũng một khung qua hàng đợi; gõ tay ≤ ~12 phím/giây. Vậy chưa có bằng chứng mất chữ ở tốc độ người.
 **[T] Thu hẹp D03:** bỏ trace ba tầng, bỏ InputReceipt 4 trạng thái, bỏ ngân sách byte (chưa có số). Giữ: không gửi lại; nhãn trung thực "Đã gửi tới host · chưa xác nhận tại pane" + "Xem pane"; lỗi khi `input()` trả `false` (đã có). Làm một phép đo 15 phút ở tốc độ người (10 và 20 phím/giây × 600) qua bridge local; mất 0 thì đóng D03, chỉ mở lại khi có báo cáo mất chữ thật.
+**Chủ repo: "bỏ đi" (19:12)** → D03 đóng, không làm gì: giữ cách gửi hiện tại, không trace, không đo, không đổi nhãn, không biên nhận. Mở lại chỉ khi có báo cáo mất chữ thật ở tốc độ người; khi đó đo ở tốc độ người trước khi định sửa. (Cha hiểu "bỏ đi" là bỏ cả D03, kể cả phép đo; nếu chỉ bỏ phép đo thì báo lại.)
+
+## D04 — Trên điện thoại: làm việc qua sheet/menu ngoài frame
+
+**Một câu:** mọi việc mới trên điện thoại (Explorer, Cần bạn, Subagents, New…, trả lời) đi bằng sheet hoặc menu **ngoài** frame terminal; không đổi bố cục frame; Đích và Cần bạn phải với tới được.
+
+### 1. Hôm nay [Đ]
+
+- Dưới 768 px nút chuyển Board/Danh sách/Subagents bị ẩn (`styles/agents4.css:46`, ba lựa chọn ở `components/agents/AgentsToolbar.tsx:30–34`) → điện thoại **không có lối vào Subagents**.
+- Ở ≤ 560 px hoặc cao < 500 px: thanh tab ẩn, thao tác pane gom vào một menu ⋯, chat dock và chip trạng thái dời vào ô header (`lib/client/use-phone.ts:14`; `workbench-ops/StatusBar.tsx:66–68`; `chat/ChatDock.tsx:79–81`) — ngoại lệ 03/12.
+- Hàng phím terminal cao 18 px, rộng tối thiểu 40 px (`styles/phone-compact.css:29–33`) — trong frame, thuộc E3.
+- Thân pane chiếm 783/844 px [K, ảnh nghiên cứu].
+
+### 2. D04 đề nghị [T]
+
+1. Subagents có mục riêng trên điện thoại (menu Ứng dụng), không phụ thuộc nút chuyển đang ẩn.
+2. Explorer là sheet; Cần bạn đứng trước pin và gần đây.
+3. New… dùng cùng một form, một sheet, một nút chính.
+4. Đích + quyền luôn với tới; tên dài gập vào sheet.
+5. Mọi control ngoài frame ≥ 44×44, không hover, không gesture riêng; bàn phím mềm không che nút chính.
+6. Không thêm nút New, không đổi split trong frame, không lấy hàng từ terminal. Trong frame chỉ có E3 (hàng phím 44×44), làm sau O.5.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Sheet/menu ngoài frame như thiết kế | không đụng frame; làm được ngay | sheet nhiều tầng; mỗi việc thêm một chạm |
+| (b) | Bố cục phone riêng trong frame (hàng Đích/Cần bạn/New trong pane header) | ít chạm hơn | 3–4 ngoại lệ frame cùng lúc; chậm O.5 |
+| (c) | Không làm phone vòng này | 0 công | P1 phone nguyên: không vào Subagents được |
+
+### 4. Chi phí, rủi ro
+
+- **[T]** 2–3 ngày công cho 4 lối (Subagents, Explorer sheet, Cần bạn, New…) + suite Firefox 390 px với fixture touch.
+- Rủi ro: sheet chồng sheet làm mất con trỏ soạn thảo; bàn phím mềm che CTA — thiết kế đã nêu "chân sheet nâng theo bàn phím".
+- **[T] Một chỗ cần anh chọn:** Đích + quyền trên điện thoại đặt ở đâu — (i) một hàng riêng phía trên pane (~40 px, bớt của terminal), hay (ii) vào **chip trạng thái đã có** trong ô header (`StatusBar` đã gập vào đó, không tốn chiều cao). Cha nghiêng về (ii); cần chụp thử xem chip đủ chỗ cho "H · P · read" không.
+
+### 5. Khuyến nghị [T]
+
+Chọn (a), với (ii) cho Đích. Cần chủ repo nói có/không với 3 điều:
+1. Duyệt mô hình sheet/menu ngoài frame cho mọi việc mới trên điện thoại.
+2. Đích + quyền: chip header sẵn có (ii), hay hàng riêng (i).
+3. Không đổi frame cho phone trong vòng này; E3 để sau O.5.
