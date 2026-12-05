@@ -199,3 +199,47 @@ Chọn (a), với (ii) cho Đích. Cần chủ repo nói có/không với 3 đi�
 1. Duyệt mô hình sheet/menu ngoài frame cho mọi việc mới trên điện thoại.
 2. Đích + quyền: chip header sẵn có (ii), hay hàng riêng (i).
 3. Không đổi frame cho phone trong vòng này; E3 để sau O.5.
+
+**Chủ repo chọn (a) — 05/12 19:20 ("a").** Còn chờ: Đích trên phone theo (ii) chip header sẵn có hay (i) hàng riêng.
+
+## D05 — Một từ vựng cho trạng thái, kết quả và các con số
+
+**Một câu:** pane "rảnh", request "đã có phán quyết" và máy "herdr-core/SSH" là ba thứ khác nhau; D05 chốt tên và mẫu số cho từng thứ, cấm gộp hoặc suy số 0, và phần đo sức khoẻ (latency/quota/queue) để sau vì cần core.
+
+### 1. Hôm nay [Đ]
+
+- **Pane:** mọi trạng thái khác `blocked`/`working` thành `idle` (`lib/client/agents-board.ts:88–91`); lane của `idle` là `done` (`:96–100`); kit đổi `idle → "done"` cho vendor (`components/kit/AgentBoard.tsx:55`); nhãn `agents4.lane.idle` = "Done"/"Xong" (`lib/i18n.ts:1384,2853`).
+- **Insights** dùng bảng khác: `done → done`, `idle → stopped` (`lib/client/insights-map.ts:49–57`) → cùng lúc Agents "Xong 6", Insights "Xong 0" (ảnh nghiên cứu).
+- **Máy:** Insights đếm `input.machines` (chỉ herdr-core), bằng 0 thì vẫn gợi ý "Add a machine" (`insights-map.ts:347–354,401–426`); Agents nói "3 online"; Machines có ba thẻ: host đang mở / đã lưu / không tới được (`components/MachinesView.tsx:156–192`). Máy SSH của Herdr chỉ liệt kê + chép lệnh (`components/machines/HerdrMachinesSection.tsx:98–116`).
+- Không có nguồn latency/quota/queue theo host trong `HostSession`.
+
+### 2. D05 đề nghị [T]
+
+| Thứ | Từ vựng (vi) | Quy tắc |
+|---|---|---|
+| Trạng thái pane | đang chạy · cần bạn · xong việc (Herdr báo `done`) · rảnh (`idle`) · chưa biết | "xong việc" và "rảnh" là hai làn riêng; không gọi cả hai là "Xong" |
+| Kết quả request của worker | đang chạy · chờ nhận · đã giao tin · đã kiểm · phán quyết (chấp nhận / từ chối / cần bằng chứng / hoãn) | đây không phải trạng thái pane; "đã giao tin" ≠ "đã duyệt" |
+| Số có mẫu số | host kết nối n/N · máy herdr-core n · máy SSH do Herdr lưu n | thiếu mẫu số → "chưa xác nhận", không ghi 0; không cộng các đơn vị |
+
+Phần cần core (để sau): `HealthSample` (latency p50/p95 theo loại probe, quota, hàng đợi) do adapter/collector cấp; chưa có thì chỉ hiện trạng thái và lần xác nhận cuối.
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Cả D05: từ vựng + HealthSample | đủ dữ liệu cho Vận hành/Sức khoẻ | 2–3 ngày core (adapter/collector/protocol) trước khi có giá trị dùng ngay |
+| (b) | D05a từ vữngng bây giờ; D05b HealthSample để lát sau | sửa P1 "Xong" và "0 Machines" trong ~1 ngày, chỉ frontend | sức khoẻ fleet chưa có số đo |
+| (c) | Chỉ đổi nhãn "Xong" → "Rảnh" | 1 dòng + test | Insights và Agents vẫn hai bảng; "0 Machines" vẫn gợi ý thêm máy |
+
+### 4. Chi phí, rủi ro
+
+- **[T] D05a ≈ 1 ngày:** `agents-board.ts` (thêm trạng thái `done` riêng), kit `AgentBoard`, `insights-map.ts` (dùng chung một bảng), i18n, bỏ gợi ý "Add a machine" khi host đang online, số có mẫu số ở Insights/Machines/Agents; test `agents-board`, `insights-map`, Firefox `s4-agents`, `fleet`.
+- Rủi ro: anh quen nhãn "Xong"; suite `s4-agents` đang kiểm chữ này → cập nhật; không đụng frame.
+- **[T] D05b ≈ 2–3 ngày core** + quy định đơn vị/cửa sổ; chưa cần cho P0/P1.
+
+### 5. Khuyến nghị [T]
+
+Chọn (b). Cần chủ repo nói có/không với 3 điều:
+1. Từ vựng ở bảng trên (năm trạng thái pane; "xong việc" ≠ "rảnh").
+2. Làm D05a ngay trong O.6 (sau O.5), chỉ frontend.
+3. D05b (HealthSample) để lát sau, không chặn gì.
