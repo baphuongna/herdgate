@@ -56,6 +56,9 @@ d. Test: `test/session-expiry.test.ts` (kiểu trả về; khoá theo thời gia
    `test/ui/share-firefox.mjs` đã có fixture hết hạn.
 
 ## Ràng buộc
+- **Mọi lệnh bash phải có thời hạn** (chủ repo, 05/12 22:09): bọc bằng `timeout <giây>` — test ≤ 180 s,
+  build ≤ 300 s, suite Firefox ≤ 900 s. Không dùng heredoc `<<EOF` cho script dài: ghi file `.mjs`/`.py` rồi chạy
+  (21:22 một lệnh heredoc của worker O5a-1 treo 46 phút, chủ repo phải tự ngắt).
 - Sửa trong `herdview/src`, `herdview/adapter/git.ts`, `herdview/test`. Không sửa file của frame terminal (danh
   sách trong AGENTS.md), `vendor/`, `server/`, adapter khác. **Không commit, không push, không bump** — Cha
   nghiệm thu rồi commit.
