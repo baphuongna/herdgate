@@ -1,0 +1,916 @@
+{
+  "areas": [
+    {
+      "id": "shell",
+      "file": "02-design-shell.md",
+      "surfaces": [
+        {
+          "name": "Thanh Đích và điều hướng",
+          "tavrix": [
+            "components/breadcrumb"
+          ],
+          "kit": [
+            "HostMenu",
+            "Menu",
+            "Sheet",
+            "Picker"
+          ],
+          "newComponents": [
+            {
+              "name": "TargetLabel",
+              "basedOn": "components/breadcrumb",
+              "props": [
+                {
+                  "name": "target",
+                  "type": "TargetRef",
+                  "required": true
+                },
+                {
+                  "name": "scope",
+                  "type": "ScopeOrUnknown",
+                  "required": true
+                },
+                {
+                  "name": "freshness",
+                  "type": "Freshness",
+                  "required": true
+                },
+                {
+                  "name": "onInspect",
+                  "type": "() => void",
+                  "required": false
+                },
+                {
+                  "name": "kind",
+                  "type": "host / pane / unresolved",
+                  "required": true
+                }
+              ],
+              "states": [
+                "chưa phân giải",
+                "hiện hành",
+                "bản cũ",
+                "mất đích",
+                "chỉ cấp host"
+              ],
+              "a11y": [
+                "nav có tên Đích và scope bằng chữ",
+                "nút xem đầy đủ dùng Enter/Space",
+                "mở sheet focus tiêu đề, Esc/Back trả về nút",
+                "không live-announce mỗi frame"
+              ],
+              "i18nKeys": [
+                "ux.target.name",
+                "ux.target.full",
+                "ux.target.none",
+                "ux.target.read",
+                "ux.target.act",
+                "ux.target.unknown",
+                "ux.target.hostOnly"
+              ]
+            }
+          ],
+          "states": {
+            "loading": "Giữ chiều cao nhãn, ghi đang đối chiếu; mở Picker được, không ghi trước inventory.",
+            "empty": "Chưa chọn pane: giữ tên host, mở Explorer/Kết nối; không tự nhắm pane đầu.",
+            "error": "Ref không giải được: nói đích đã đổi, cho chọn lại; không tự chuyển sang host khác.",
+            "offline": "Giữ nhãn, mốc xác nhận cũ; cho xem nguồn cache, đổi host có chủ ý; không ghi.",
+            "readAct": "read: chỉ xem/chọn, nói host cấp act; act: chỉ hiện action khi ref, inventory, capability và lease cần thiết còn đúng."
+          }
+        },
+        {
+          "name": "Thông báo và hạn cửa sổ",
+          "tavrix": [
+            "components/notification-stack"
+          ],
+          "kit": [
+            "Notices",
+            "Dialog",
+            "Sheet",
+            "StatusPill"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ vị trí banner nếu đã biết hạn; nguồn chưa trả thì không báo 0 tin.",
+            "empty": "Hộp nói chưa có thông báo; đóng về chuông. Không hiện banner ở local.",
+            "error": "Không kiểm được hạn: giữ hạn cuối nếu có, đọc lại khi người dùng yêu cầu; không hứa gia hạn.",
+            "offline": "Notice cũ vẫn có Đích và giờ; chỉ mở chi tiết cũ, không tự nối/gửi vào pane.",
+            "readAct": "Cả hai xem/đóng thông báo; không có action ghi trong thông báo."
+          }
+        }
+      ],
+      "decisions": [
+        "D01: Dùng định danh host tường minh cho link, lịch sử và mọi đích ghi; link cũ mơ hồ đi qua Picker, không di trú nháp sang host đoán.",
+        "D02: Theo `herdview/AGENTS.md:15–44`, giữ KeyBar (một hàng touch), PaneToolbar (menu pane), TerminalComposer (auto/direct và prompt gập), TuiTerminalView (mirror/native), XtermView (hc), TerminalPane (split/host), attach.ts (ACK output), session.ts (generation/scope). Không thay phần nào bằng vendor; mọi đổi byte/frame phải được duyệt riêng và có frame-diff + suite trước/sau.",
+        "D03: Chỉ mở lại phạm vi sửa input sau trace tái lập sai chữ; gửi frame ≠ đã nhận ở PTY, không replay bất kể kết quả.",
+        "D04: Duyệt lối Cần bạn/Subagents và nhãn đích bên ngoài frame trên phone; nếu 44×44 không đạt trong frame thì dừng, xin ngoại lệ trước khi chuyển bố cục.",
+        "D05: Một từ vựng cho trạng thái pane, kết quả request và số host/backend/máy SSH; không suy Done hay số 0.",
+        "D06: Thay lời hứa Gia hạn bằng deadline của riêng cửa sổ và luồng xin cửa sổ mới; không tự kéo dài hoặc thu hồi thiết bị.",
+        "D07: Chỉ recipe kit hoặc viết tương đương độc lập; không thêm package. Các mục pro của loạt 02 phải có căn cứ cấp phép phân phối và giữ notice theo yêu cầu, hoặc được thay độc lập trước khi ship công khai (`herdview/vendor/tavrix/UPSTREAM.md:3–7`)."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P0-chữ",
+        "P1-done",
+        "P1-phone",
+        "P1-máy",
+        "P1-hết-hạn"
+      ]
+    },
+    {
+      "id": "connect",
+      "file": "02-design-connect.md",
+      "surfaces": [
+        {
+          "name": "Chọn đường kết nối",
+          "tavrix": [
+            "components/profile-menu"
+          ],
+          "kit": [
+            "HostMenu",
+            "Segmented",
+            "Dialog",
+            "Sheet",
+            "Row"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ hàng host và nhãn đang kết nối; cho hủy hoặc chuyển về host khác, không mở pane theo cache.",
+            "empty": "Không có bản nhớ: chỉ local nếu dùng được và lối ghép mới; không tính là 0 host đang chạy.",
+            "error": "Nêu lỗi bridge/đăng nhập/Gate đúng nguồn; thử lại đúng endpoint, không fallback sang host khác.",
+            "offline": "Gắn mốc cuối của host, vẫn chuyển sang host khác online được; không gửi lệnh.",
+            "readAct": "read chỉ xem inventory và ai có quyền cấp; act vẫn phải có inventory mới. Việc ghép ban đầu không phải lệnh trên pane."
+          }
+        },
+        {
+          "name": "Ghép thiết bị Gate",
+          "tavrix": [
+            "components/form-field"
+          ],
+          "kit": [
+            "Stepper",
+            "Field",
+            "TextField",
+            "Select",
+            "Checkbox",
+            "ErrorState"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ bước và mã trong form khi tải room; chỉ Hủy, tránh hai lần ghép.",
+            "empty": "Danh sách room xác nhận rỗng: hướng dẫn chủ host tạo room rồi tải lại.",
+            "error": "Sai mã/không được duyệt: đứng ở bước lỗi, sửa hoặc hủy; không in mã trong lỗi.",
+            "offline": "Room vắng: chỉ ghép read nếu Gate cho phép; chờ host, không suy ra act hay hello.",
+            "readAct": "Mặc định read; yêu cầu act là yêu cầu phê duyệt cho pairing mới, không phải nâng quyền của kết nối read hiện tại."
+          }
+        }
+      ],
+      "decisions": [
+        "D08: Giữ tạm thời mặc định; duyệt lời cảnh báo và xác nhận riêng cho nhớ/quên trên máy phục vụ, không thay quy tắc cấp quyền Gate.",
+        "D06: Cửa sổ HTTPS là lớp xác thực, không phải lựa chọn backend thứ ba hay API gia hạn.",
+        "D07: Hai căn cứ trực tiếp là free; giữ notice, không thêm dependency hoặc sửa frame."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-máy",
+        "P1-hết-hạn"
+      ]
+    },
+    {
+      "id": "find",
+      "file": "02-design-find.md",
+      "surfaces": [
+        {
+          "name": "Explorer theo host",
+          "tavrix": [
+            "components/tree-view"
+          ],
+          "kit": [
+            "Row",
+            "SectionHeader",
+            "Menu",
+            "Sheet"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ hàng host, loader ở nhánh đang đối chiếu; mở nhánh khác, không chọn pane chưa xác nhận.",
+            "empty": "Không có pane đã xác nhận: mở Kết nối hoặc bỏ lọc; pin hỏng hiện kèm đích chứ không đổi host.",
+            "error": "Nhánh lỗi kèm nguyên nhân và đọc lại đúng host; các nhánh tốt vẫn dùng.",
+            "offline": "Cache kèm mốc cuối; cho xem metadata, chỉ mở lại sau inventory mới.",
+            "readAct": "read/act đều duyệt cây; nhóm Cần bạn cho mở xem ở read, không có lệnh ghi."
+          }
+        },
+        {
+          "name": "Picker và link không đủ đích",
+          "tavrix": [
+            "components/text-field"
+          ],
+          "kit": [
+            "Picker",
+            "Dialog",
+            "Sheet",
+            "Empty"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ query và chiều cao kết quả; cho hủy chờ; không tự chọn lúc host đầu trả lời.",
+            "empty": "Không khớp: bỏ lọc, sửa tên hoặc xem host; không chạy mục gần nhất.",
+            "error": "Link sai định dạng hoặc pane mất: chọn lại trong Picker; không mở key cùng tên.",
+            "offline": "Hiện ứng viên cũ có giờ và cách kết nối; không dùng kết quả cũ để tự phân giải.",
+            "readAct": "read chỉ thấy tác vụ điều hướng; act chỉ thấy tác vụ đủ capability và vẫn xác nhận ở nơi thực hiện."
+          }
+        }
+      ],
+      "decisions": [
+        "D01: Chốt cú pháp fragment, xử lý link/pin cũ không host, khôi phục Back bằng ref; không tự nối host chưa chọn.",
+        "D04: Duyệt sheet Explorer và ưu tiên Cần bạn trên 390 px, không lấy hàng từ terminal.",
+        "D07: Căn cứ trực tiếp free; không thêm thư viện ảo hóa trước khi trace chứng minh cần."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-phone"
+      ]
+    },
+    {
+      "id": "read",
+      "file": "02-design-read.md",
+      "surfaces": [
+        {
+          "name": "Workbench và công cụ đọc",
+          "tavrix": [
+            "components/scroll-area"
+          ],
+          "kit": [
+            "Menu",
+            "Sheet",
+            "Row"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ grid và tên đích; Find/Copy chờ frame đầu, có thể quay về Explorer.",
+            "empty": "Chưa có output khác pane đã đóng; giữ vùng đọc, đọc lại hoặc chọn pane.",
+            "error": "Nêu nguồn mirror/native/hc hỏng; đọc lại đúng pane, không tự chuyển sang control.",
+            "offline": "Màn cuối đã được phép xem có mốc thời gian; chỉ tìm trong phần đang có, không gửi phím để tìm.",
+            "readAct": "read có Find/Copy/Zoom cục bộ, không focus/resize/input ở backend; act muốn control phải focus thật theo lease."
+          }
+        },
+        {
+          "name": "Tab Git và Files của pane",
+          "tavrix": [
+            "components/code-block"
+          ],
+          "kit": [
+            "Segmented",
+            "SectionHeader",
+            "Dialog",
+            "ErrorState"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ cột tên file/chi tiết; chưa biết worktree thì không gọi diff hoặc fs.",
+            "empty": "Git sạch nói rõ không có thay đổi; thư mục rỗng nói rỗng chỉ sau đáp ứng; không có repo thì chọn lại pane.",
+            "error": "Hiện lỗi đọc/giới hạn file; cho quay lại cây. Xung đột mtime chỉ tải lại/so bản nháp, không ghi đè tự động.",
+            "offline": "Git giữ bản đã xác nhận và giờ; đóng dữ liệu Files khi không xác nhận được act; không lưu hay đồng bộ nháp ngầm.",
+            "readAct": "read chỉ Git đọc; Files là giải thích yêu cầu act, **không fs RPC**. act + inventory mới mới được mở Files."
+          }
+        }
+      ],
+      "decisions": [
+        "D01: Đổi khóa tool/nháp và chính sách bỏ dữ liệu không rõ host; chủ repo duyệt mất nháp cũ thay vì lộ chéo.",
+        "D02: Giữ PaneToolbar, TuiTerminalView, XtermView, TerminalPane và attach.ts hiện tại; không bọc/làm lại renderer. Khác biệt frame khi sửa quyền/focus/phone phải mở ngoại lệ và chạy lại frame-diff, không tự giải bằng WebGL.",
+        "D07: Các căn cứ trực tiếp free; không thêm highlighter hay thư viện renderer."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-phone"
+      ]
+    },
+    {
+      "id": "act",
+      "file": "02-design-act.md",
+      "surfaces": [
+        {
+          "name": "Cần bạn và câu hỏi",
+          "tavrix": [
+            "components/agent-inbox"
+          ],
+          "kit": [
+            "Row",
+            "SectionHeader",
+            "Sheet",
+            "DecisionCard"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ hàng đang xác minh, xem Đích; không hiện câu hỏi giả.",
+            "empty": "Không có pane đang chờ sau inventory mới: về Workbench; chưa biết không ghi 0.",
+            "error": "Khi pane mất hoặc câu hỏi đổi, giải thích và về danh sách thay vì nhảy sang pane mới.",
+            "offline": "Giờ chờ là của bản cuối; đọc metadata, không cho trả lời hay hoãn ở backend.",
+            "readAct": "read chỉ xem; act xem câu hỏi và lựa chọn thật nếu capability/inventory hiện hành."
+          }
+        },
+        {
+          "name": "Trả lời và biên nhận gửi",
+          "tavrix": [
+            "components/text-area",
+            "components/badge"
+          ],
+          "kit": [
+            "Composer",
+            "StatusPill",
+            "Sheet"
+          ],
+          "newComponents": [
+            {
+              "name": "InputReceipt",
+              "basedOn": "components/badge",
+              "props": [
+                {
+                  "name": "target",
+                  "type": "PaneRef",
+                  "required": true
+                },
+                {
+                  "name": "attemptId",
+                  "type": "string",
+                  "required": true
+                },
+                {
+                  "name": "phase",
+                  "type": "InputPhase",
+                  "required": true
+                },
+                {
+                  "name": "onInspect",
+                  "type": "() => void",
+                  "required": true
+                },
+                {
+                  "name": "detail",
+                  "type": "SafeReason",
+                  "required": false
+                }
+              ],
+              "states": [
+                "đang chờ gửi",
+                "chưa gửi",
+                "đã chuyển frame",
+                "kết quả chưa rõ"
+              ],
+              "a11y": [
+                "role=status chỉ đọc khi phase đổi",
+                "Tab tới xem pane, Enter mở chế độ quan sát",
+                "không chuyển focus khi nháp chuyển trạng thái"
+              ],
+              "i18nKeys": [
+                "ux.act.queued",
+                "ux.act.notSent",
+                "ux.act.frame",
+                "ux.act.unknown",
+                "ux.act.inspect"
+              ]
+            }
+          ],
+          "states": {
+            "loading": "Chưa current/ready: chỉ giữ nháp đúng ref, chờ xác nhận trước khi gửi.",
+            "empty": "Nháp trắng: chỉ đọc câu hỏi; phím Enter đơn lẻ không gửi nháp rỗng.",
+            "error": "Phân biệt chưa gửi và có thể đã gửi một phần; kiểu sau chỉ xem pane, không Retry.",
+            "offline": "Giữ kết quả không chắc nếu đã dispatch; không outbox bền, không replay khi reconnect.",
+            "readAct": "read tháo composer/nút ghi, nói ai cấp act; act gửi rõ mode sau kiểm tra lại đích."
+          }
+        }
+      ],
+      "decisions": [
+        "D03: Chốt semantics biên nhận và ngân sách input trước khi cho sửa TerminalComposer, attach.ts hoặc session.ts. Mặc định giữ raw input, ACK output và no-retry; nếu không chứng minh đúng chữ thì dừng nút ghi mới.",
+        "D02: Không thay KeyBar/PaneToolbar hay frame; receipt ngoài frame. Đụng đường input cần frame-diff và suite input riêng, so với ngoại lệ 03/12.",
+        "D05: Tách trạng thái pane khỏi kết quả request; không dùng “Done” cho rảnh hoặc một reply đã chuyển.",
+        "D07: `components/agent-inbox` là pro; nếu chưa có quyền, chỉ dùng Row/Sheet độc lập, không ship nguồn pro. Không dependency mới."
+      ],
+      "fixesDiagnosis": [
+        "P0-chữ",
+        "P0-đích",
+        "P1-done",
+        "P1-phone"
+      ]
+    },
+    {
+      "id": "create",
+      "file": "02-design-create.md",
+      "surfaces": [
+        {
+          "name": "New theo ngữ cảnh",
+          "tavrix": [
+            "components/select",
+            "components/form-field"
+          ],
+          "kit": [
+            "Dialog",
+            "Sheet",
+            "Segmented",
+            "TextField",
+            "Select",
+            "Checkbox",
+            "Field"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ form và preview; khi inventory chưa current chỉ cho Hủy; khi đã dispatch khóa submit, không diễn đạt đóng form là hủy được thao tác trên host.",
+            "empty": "Chưa có workspace: đề nghị Space nếu có quyền và TUI online; hc online với 0 máy từ xa vẫn có đích localhost của hc. Nếu máy đã chọn biến mất, không tự rơi về localhost.",
+            "error": "Lỗi trước gửi: cạnh trường thiếu, sửa và xem lại. Mất phản hồi sau gửi: nêu kết quả chưa rõ, mở Explorer của đúng host để đối chiếu.",
+            "offline": "Đích cũ + giờ cuối; giữ nội dung form trong lần mở đó, không tạo ngoại tuyến hoặc phát khi quay lại online.",
+            "readAct": "read không có New/nút Tạo, kể cả palette; mở link cũ chỉ thấy yêu cầu host cấp act. act chỉ hiện kind đúng khả năng, một CTA tại một thời điểm."
+          }
+        }
+      ],
+      "decisions": [
+        "D01: Chốt preview đóng băng theo host và nguyên tắc đối chiếu khi tạo không rõ kết quả. UI chỉ ngăn dispatch trùng của intent, không hứa exactly-once xuyên transport.",
+        "D04: Cùng form cho phone, không thay split/frame để thêm nút New.",
+        "D07: Select và FormField free; tái dùng kit, không dependency mới."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-phone"
+      ]
+    },
+    {
+      "id": "delegate",
+      "file": "02-design-delegate.md",
+      "surfaces": [
+        {
+          "name": "Brief và bàn giao cho cha",
+          "tavrix": [
+            "components/text-area"
+          ],
+          "kit": [
+            "Field",
+            "TextField",
+            "Select",
+            "Composer",
+            "Sheet"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ 4 trường gắn với nháp, chờ xác nhận cha; chưa có ID không báo đã giao.",
+            "empty": "Chưa có cha hợp lệ: lưu nháp trong bộ nhớ cửa sổ; giải thích cần cha gốc, không spawn.",
+            "error": "Thiếu base/phạm vi hoặc >12 KiB: lỗi cạnh trường, vẫn sửa được; clipboard bị chặn thì chọn text.",
+            "offline": "Nháp có nhãn chưa giao, chỉ đọc lại trong cùng cửa sổ; không xếp hàng gửi.",
+            "readAct": "read xem brief đã lọc, không form submit/spawn; act chuẩn bị/chuyển brief, vẫn cần cha gốc thực hiện."
+          }
+        },
+        {
+          "name": "Cây workflow và request",
+          "tavrix": [
+            "components/agent-tree"
+          ],
+          "kit": [
+            "SubagentTree",
+            "Row",
+            "Sheet",
+            "ConfirmDialog"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ chiều cao nhóm, chỉ hiện dữ liệu đã xác nhận; chờ registry, không tự mở worker.",
+            "empty": "Registry current và rỗng: giải thích chưa có workflow, qua brief khi được phép.",
+            "error": "Plugin không trả/role lạ: nêu nguồn và đọc lại; lỗi send không phát lại; role lạ chỉ đọc.",
+            "offline": "Giữ cây có mốc cuối, mở metadata cũ; không send/hold/interrupt/close.",
+            "readAct": "read chỉ list/report/history/read được phép; act chỉ lộ controls hiện có, không cấp quyền cha."
+          }
+        }
+      ],
+      "decisions": [
+        "D09: Bàn giao cho cha bằng văn bản, không web spawn/verdict/retire; mọi đề nghị RPC mới phải có hợp đồng chứng minh cha gốc và phê duyệt riêng.",
+        "D04: Duyệt đường vào Subagents trên phone và sheet riêng, không thay frame terminal.",
+        "D07: `components/agent-tree` pro; chỉ dùng recipe nếu có quyền và tên SR đúng ngôn ngữ, không thì dùng Row độc lập; không thêm dependency."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-phone",
+        "P1-done"
+      ]
+    },
+    {
+      "id": "evidence",
+      "file": "02-design-evidence.md",
+      "surfaces": [
+        {
+          "name": "Hồ sơ bằng chứng theo request",
+          "tavrix": [
+            "components/code-block",
+            "components/badge"
+          ],
+          "kit": [
+            "SectionHeader",
+            "Row",
+            "StatusPill",
+            "Sheet",
+            "Segmented",
+            "ErrorState"
+          ],
+          "newComponents": [
+            {
+              "name": "EvidencePanel",
+              "basedOn": "components/code-block",
+              "props": [
+                {
+                  "name": "refKey",
+                  "type": "RequestRef",
+                  "required": true
+                },
+                {
+                  "name": "report",
+                  "type": "ReportLoad",
+                  "required": true
+                },
+                {
+                  "name": "verification",
+                  "type": "VerifyLoad",
+                  "required": true
+                },
+                {
+                  "name": "currentHead",
+                  "type": "string | null",
+                  "required": true
+                },
+                {
+                  "name": "onReload",
+                  "type": "(ref: RequestRef) => void",
+                  "required": true
+                },
+                {
+                  "name": "onOpenDiff",
+                  "type": "(ref: DiffRef) => void",
+                  "required": false
+                }
+              ],
+              "states": [
+                "đang đọc",
+                "chỉ có tiến độ",
+                "báo cáo bị cắt",
+                "chưa có verify",
+                "sai ref/hash/HEAD",
+                "kiểm thất bại",
+                "đã xác minh",
+                "bản cũ"
+              ],
+              "a11y": [
+                "region có heading mang request ID",
+                "đổi request focus heading và aria-busy khi đọc",
+                "Tab tới diff cuộn được, Esc về hàng request",
+                "chỉ thông báo kết quả kiểm một lần"
+              ],
+              "i18nKeys": [
+                "ux.evidence.title",
+                "ux.evidence.progress",
+                "ux.evidence.partial",
+                "ux.evidence.missing",
+                "ux.evidence.mismatch",
+                "ux.evidence.failed",
+                "ux.evidence.verified",
+                "ux.evidence.skipped",
+                "ux.evidence.source"
+              ]
+            }
+          ],
+          "states": {
+            "loading": "Giữ khung hai cột, hiển thị ref đang nạp; mở metadata ID được nhưng không giữ reply trước hay enable bước duyệt.",
+            "empty": "Có progress nhưng chưa reply → “Tiến độ, chưa phải kết quả”; không có cả hai → chưa có báo cáo, quay về request. Thiếu verify → nêu mục thiếu.",
+            "error": "Report lỗi khác runner lỗi: giữ phần đọc được, ghi nguồn lỗi, cho đọc lại đúng request; không coi suite không đọc được là pass.",
+            "offline": "Hiện phần đã được phép xem + mốc cuối nếu còn phiên; đánh dấu chưa tái đối chiếu SHA, không cho ghi hoặc dùng trạng thái xanh cũ.",
+            "readAct": "read và act cùng đọc hồ sơ đã lọc; read không có nút chạy; act không tự cấp quyền runner/cha. Chỉ chuyển sang màn Duyệt để đối chiếu."
+          }
+        }
+      ],
+      "decisions": [
+        "D10: Chốt bản ghi verify tối thiểu ràng buộc request, full SHA/hash, dirty, exit, bộ suite và nguồn đọc đã lọc; thiếu hợp đồng thì giữ trạng thái chưa xác minh, chuyển bước kiểm cho cha/runner.",
+        "D09: Report và delivery chỉ là bằng chứng đầu vào; quyền verdict vẫn của cha gốc.",
+        "D07: Căn cứ trực tiếp free, không nhúng terminal/log viewer hay dependency mới."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-done"
+      ]
+    },
+    {
+      "id": "review",
+      "file": "02-design-review.md",
+      "surfaces": [
+        {
+          "name": "Phán quyết theo request",
+          "tavrix": [
+            "components/badge"
+          ],
+          "kit": [
+            "StatusPill",
+            "Row",
+            "SectionHeader",
+            "Sheet"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ ref đang xem, chưa gắn verdict của R trước; mở lại chứng cứ khi sẵn sàng.",
+            "empty": "Chưa có phán quyết: trở lại bằng chứng/chuyển ref cho cha; không mặc định defer hay accept.",
+            "error": "Không đối chiếu được request của verdict: ghi rõ, đọc lại nguồn cha; không mở đường gộp.",
+            "offline": "Bản verdict có mốc cuối; xem bản cũ, không coi HEAD còn đúng.",
+            "readAct": "Hai scope được xem verdict đã lọc; không scope nào đại diện cha gốc."
+          }
+        },
+        {
+          "name": "Kiểm tra gộp trong Git",
+          "tavrix": [
+            "components/dialog"
+          ],
+          "kit": [
+            "ConfirmDialog",
+            "Row",
+            "ErrorState",
+            "Sheet"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ chỗ cho hai SHA và diff; chưa có HEAD không có CTA gộp.",
+            "empty": "Worktree/nhánh mất hoặc không có candidate: giải thích; chọn lại từ request, không đoán repo.",
+            "error": "Mismatch/dirty/conflict: hiển thị giá trị mong đợi và giá trị thật; đọc lại diff. Timeout sau submit: xem status/log, không retry write.",
+            "offline": "Giữ preview đánh dấu cũ; tháo confirm và khóa mutation, không queue khi reconnect.",
+            "readAct": "read chỉ xem Git. act chỉ có Gộp khi đủ bằng chứng **và** host hỗ trợ guard; thiếu thì chuyển giao thủ công."
+          }
+        }
+      ],
+      "decisions": [
+        "D09: Chỉ cha gốc ra verdict; accept mở bước đối chiếu, không kích hoạt thao tác Git.",
+        "D11: Chốt fail-closed/CLI cho đường gộp theo evidence tới khi có guard SHA nguyên tử ở host; chốt fast-forward, dirty và cách làm với Merge hiện có ở Branches để không có đường vòng từ màn này. Không tự đổi Git protocol.",
+        "D07: Căn cứ trực tiếp free, không dependency mới; không thay frame terminal."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-done"
+      ]
+    },
+    {
+      "id": "release",
+      "file": "02-design-release.md",
+      "surfaces": [
+        {
+          "name": "Checklist và chứng từ phát hành",
+          "tavrix": [
+            "components/progress-tracker"
+          ],
+          "kit": [
+            "Stepper",
+            "Row",
+            "SectionHeader",
+            "StatusPill",
+            "Sheet",
+            "Empty"
+          ],
+          "newComponents": [
+            {
+              "name": "ReleaseChecklist",
+              "basedOn": "components/progress-tracker",
+              "props": [
+                {
+                  "name": "release",
+                  "type": "ReleaseRef",
+                  "required": true
+                },
+                {
+                  "name": "records",
+                  "type": "readonly StepProof[]",
+                  "required": true
+                },
+                {
+                  "name": "availability",
+                  "type": "SourceState",
+                  "required": true
+                },
+                {
+                  "name": "onInspect",
+                  "type": "(step: StepId) => void",
+                  "required": true
+                },
+                {
+                  "name": "onReread",
+                  "type": "(ref: ReleaseRef) => void",
+                  "required": false
+                }
+              ],
+              "states": [
+                "thiếu nguồn",
+                "chưa bắt đầu",
+                "đang chờ registry",
+                "chứng từ đạt",
+                "chứng từ lệch",
+                "cần owner",
+                "bản cũ"
+              ],
+              "a11y": [
+                "ol sáu bước và heading cho chứng từ",
+                "nút xem có tên bước + trạng thái, không role checkbox",
+                "Enter mở, Esc/Back trả bước",
+                "status chỉ thông báo chuyển bước thật"
+              ],
+              "i18nKeys": [
+                "ux.release.title",
+                "ux.release.bump",
+                "ux.release.tag",
+                "ux.release.package",
+                "ux.release.registry",
+                "ux.release.deploy",
+                "ux.release.probe",
+                "ux.release.wait",
+                "ux.release.pending",
+                "ux.release.matched",
+                "ux.release.owner",
+                "ux.release.missing",
+                "ux.release.mismatch",
+                "ux.release.receipt",
+                "ux.release.rollback"
+              ]
+            }
+          ],
+          "states": {
+            "loading": "Giữ sáu hàng và ref release; đọc từng nguồn, cho mở chứng từ đã có đúng ref, không đếm mục chưa đọc.",
+            "empty": "Chưa có release liên kết: xem candidate trong Git hoặc nhờ owner cung cấp release ID; không tạo tag.",
+            "error": "Nêu bước, nguồn lỗi, expected/observed; mismatch chặn trạng thái đạt. Registry chưa lan truyền là chờ, có đọc lại, không phải lỗi build.",
+            "offline": "Dấu thời gian lần probe cuối, gỡ nhãn đang phục vụ hiện tại; so bằng chứng đã có nhưng không phát hành lại.",
+            "readAct": "Cả read và act chỉ đọc checklist, không nút publish/deploy/rollback. Quyền xuất bản thuộc owner, ngoài act của pane."
+          }
+        }
+      ],
+      "decisions": [
+        "D12: Chốt owner/nguồn đọc cho từng bước, quy trình ký duyệt phát hành, gate cài sạch, probe và rollback. Trước khi có nguồn chỉ hiện thiếu chứng từ; không API chạy release từ web.",
+        "D07: Base trực tiếp free; không thêm pipeline SDK/dependency. Chặn ship tài sản pro chưa xử lý notice/quyền dù các bước kỹ thuật khác đạt."
+      ],
+      "fixesDiagnosis": [
+        "P0-đích",
+        "P1-done"
+      ]
+    },
+    {
+      "id": "operate",
+      "file": "02-design-operate.md",
+      "surfaces": [
+        {
+          "name": "Sổ máy phân lớp",
+          "tavrix": [
+            "components/badge"
+          ],
+          "kit": [
+            "Row",
+            "StatusPill",
+            "SectionHeader",
+            "FilterMenu",
+            "Empty"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ slot từng loại và ghi đang đối chiếu; các host đã trả độc lập, chưa hiện tổng 0.",
+            "empty": "Inventory current nhưng hc không có máy: nói riêng cho hc; host/pane TUI vẫn dùng. Chưa ghép host thì mở Kết nối.",
+            "error": "Sai Gate roster không xóa hàng local; chỉ lỗi ở lớp đó và đọc lại, không reset toàn fleet.",
+            "offline": "Host A có last-confirmed, không ghi; host B current vẫn mở pane và vận hành độc lập.",
+            "readAct": "read thấy số và nguồn; không thêm/xóa/đổi tên máy. act thấy quản lý hc đúng host nếu capability hiện hành."
+          }
+        },
+        {
+          "name": "Chi tiết host và cửa sổ đang xem",
+          "tavrix": [
+            "components/profile-menu"
+          ],
+          "kit": [
+            "HostMenu",
+            "Sheet",
+            "Row",
+            "ConfirmDialog",
+            "StatusPill"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ header host, lấy scope từ hello; chỉ xem nguồn đã biết, không lộ action khi chưa xác nhận.",
+            "empty": "Không có SSH đã lưu hoặc không hỗ trợ liệt kê là hai trạng thái khác nhau; giải thích, về danh sách host.",
+            "error": "Lỗi backend ghi tên backend + thời điểm; xem nguồn khác, không đề xuất gia hạn Gate để chữa lỗi backend.",
+            "offline": "A có bản gần nhất kèm giờ; mở metadata hoặc retry kết nối A. Không có read/write RPC máy cho đến inventory mới.",
+            "readAct": "read xem path/scope và copy hướng dẫn SSH, không chạy lệnh. act chỉ thao tác đã hỗ trợ, xóa/quên có xác nhận nơi ảnh hưởng."
+          }
+        }
+      ],
+      "decisions": [
+        "D05: Chốt tên và mẫu số ba lớp; bỏ gợi ý thêm máy chỉ vì fleet hc rỗng; SSH web tiếp tục chỉ liệt kê/copy.",
+        "D06: Phân biệt deadline, lỗi xác thực và host offline; giữ cửa sổ độc lập với quyền thiết bị Gate.",
+        "D07: Căn cứ trực tiếp free, không thêm backend/SDK quản lý máy, không sửa frame terminal."
+      ],
+      "fixesDiagnosis": [
+        "P1-máy",
+        "P1-hết-hạn",
+        "P0-đích"
+      ]
+    },
+    {
+      "id": "learn",
+      "file": "02-design-learn.md",
+      "surfaces": [
+        {
+          "name": "Thay đổi và mốc quyết định",
+          "tavrix": [
+            "components/change-summary",
+            "components/badge"
+          ],
+          "kit": [
+            "MetricChanges",
+            "SectionHeader",
+            "Row",
+            "StatusPill",
+            "Sheet",
+            "Empty"
+          ],
+          "newComponents": [
+            {
+              "name": "LoopStatus",
+              "basedOn": "components/badge",
+              "props": [
+                {
+                  "name": "hostId",
+                  "type": "HostId",
+                  "required": true
+                },
+                {
+                  "name": "snapshot",
+                  "type": "LoopSnapshot | null",
+                  "required": true
+                },
+                {
+                  "name": "sourceState",
+                  "type": "SourceState",
+                  "required": true
+                },
+                {
+                  "name": "onInspect",
+                  "type": "(ref: LoopRef) => void",
+                  "required": false
+                }
+              ],
+              "states": [
+                "thiếu nguồn",
+                "đã đọc",
+                "tạm dừng",
+                "lỗi hạ tầng",
+                "chưa biết kết quả audit",
+                "bản cũ"
+              ],
+              "a11y": [
+                "region có tên vòng cải tiến và host",
+                "status bằng chữ không chỉ màu",
+                "Enter mở mốc khi có ref, Esc trả focus, không control chạy hoặc tạm dừng"
+              ],
+              "i18nKeys": [
+                "ux.learn.loop",
+                "ux.learn.noLoop",
+                "ux.learn.paused",
+                "ux.learn.running",
+                "ux.learn.auditError",
+                "ux.learn.auditUnknown",
+                "ux.learn.inspect"
+              ]
+            }
+          ],
+          "states": {
+            "loading": "Giữ khung nguồn/mốc; cho tìm theo ID sẵn có, chưa vẽ delta khi chưa đủ snapshot.",
+            "empty": "Lần xem đầu: chưa có mốc so. Không nguồn loop/release khác với nguồn trả không có sự kiện; mở hồ sơ theo ID nếu biết.",
+            "error": "Audit/runner hỏng: nêu nguồn lỗi và thời điểm, đọc lại; ref không còn thì không chọn ref khác cùng tên.",
+            "offline": "Giữ mốc đã phép xem cùng last-confirmed; không tính delta mới hay suy loop đã dừng.",
+            "readAct": "Hai scope chỉ xem timeline/loop đã lọc; không pause/resume/audit hay ra verdict ở đây."
+          }
+        },
+        {
+          "name": "Ghi chú cá nhân theo đích",
+          "tavrix": [
+            "components/comment-thread"
+          ],
+          "kit": [
+            "Row",
+            "Field",
+            "Composer",
+            "Sheet"
+          ],
+          "newComponents": [],
+          "states": {
+            "loading": "Giữ đích, đợi kho thiết bị; không tạm hiển thị note của host trước.",
+            "empty": "Chưa có note ở đích này: cho xem mốc thật; chỉ mở nháp khi phù hợp policy lưu cá nhân.",
+            "error": "Storage bị chặn/đầy: giữ nháp trong form, báo chưa lưu và cho chép có chủ ý; không đánh dấu đã lưu.",
+            "offline": "Chỉ xem note thiết bị tại đích đã xác nhận, không đồng bộ host hoặc lưu ngầm nháp đang gõ.",
+            "readAct": "read chỉ đọc, không nút lưu/sửa; act + opt-in mới hiện lưu thiết bị. Note không phải tác vụ, không thay verdict."
+          }
+        }
+      ],
+      "decisions": [
+        "D13: Chốt retention/quyền đọc chỉ mục ID, consent/namespace note theo thiết bị và nguồn read-only LoopStatus riêng cho Herdview; không dựa vào Gate PWA hoặc phơi log. Chưa có nguồn thì không có bằng chứng bền qua reload.",
+        "D05: Đơn vị delta phải thống nhất với Agents/Machines; pane done, verdict accept và release qua probe không cộng chung.",
+        "D07: Căn cứ trực tiếp free, không thêm thư viện biểu đồ/lưu trữ hay dùng UI demo."
+      ],
+      "fixesDiagnosis": [
+        "P1-done",
+        "P1-máy",
+        "P0-đích"
+      ]
+    }
+  ]
+}
