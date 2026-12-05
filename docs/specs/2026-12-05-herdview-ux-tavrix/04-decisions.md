@@ -65,6 +65,8 @@ Chọn (a), chia hai lát O.5a → O.5b, thêm `host=<vân tay>`. Cần chủ re
 
 **Bổ sung đo 05/12 20:30 [Đ]:** HostId cloud thô trong link sẽ dài ~71 ký tự (~81 sau khi mã hóa cho hash), chứa hostname Gate và device id (đo trên độ dài hostname trong `~/.cloudflared/herdgate.yml`: 18–22 ký tự + device id 32 hex); vân tay 12 hex = 12 ký tự, không đọc ra được gì. Thứ tự O.5a → O.5b giữ; D03 đã bỏ nên điều 6 chỉ còn "làm D01 trước".
 
+**Chủ repo chốt 05/12 20:52 — vân tay.** Link dùng `#host=<vân tay 12 hex>&pane=<tên>`; bộ tra đối chiếu vân tay với gate+deviceId của các máy trong fleet (đã pair hoặc đang kết nối); không rõ thì hỏi, không tự pair.
+
 ## D02 — Giữ frame terminal đã duyệt
 
 **Một câu:** phần terminal đã duyệt ngày 02/12 được giữ nguyên từng byte; 12 vùng thiết kế không đụng vào nó, và việc gì muốn đụng thì phải xin ngoại lệ riêng, kèm phép đo trước/sau.
@@ -205,6 +207,8 @@ Chọn (a), với (ii) cho Đích. Cần chủ repo nói có/không với 3 đi�
 **Chủ repo chọn (a) — 05/12 19:20 ("a").** Còn chờ: Đích trên phone theo (ii) chip header sẵn có hay (i) hàng riêng.
 
 **Bổ sung đo 05/12 20:30 [Đ] (ảnh phone 390×844@2x chụp 15:01, `/tmp/hv-d01d04/phone-header.png`, thân pane đã che):** header cao **39 px**, chứa logo, khối tiêu đề (tiêu đề pane + ▾, mực chữ rộng 78 px), chip trạng thái (vòng tròn 34 px, chỉ một chấm), và 5 nút icon với **bước 34 px** → các nút header hiện **nhỏ hơn 44×44** (việc 5 của D04). chỗ trống ngang: 28 px (giữa ▾ và chip) + 32 px (giữa chip và nút thứ nhất). Kết luận: chữ "H · P · read" (~75–85 px ở cỡ 13) **không vừa** vào chip như hiện có; (ii) chỉ khả thi nếu chip thành pill ngắn "● act"/"● read" (~60 px tính cả khoảng bên phải) và dời 1–2 nút icon vào menu … để đạt bước 44 px.
+
+**Chủ repo chốt 05/12 20:52 — (ii).** Đích + quyền trên phone vào ô header: chip trạng thái thành pill ngắn "● act"/"● read", host · pane ở khối tiêu đề sẵn có (▾ để đổi), dời 1–2 nút icon vào menu … để mọi nút header ≥ 44×44; không thêm hàng riêng, không lấy chiều cao của terminal.
 
 ## D05 — Một từ vựng cho trạng thái, kết quả và các con số
 
@@ -607,7 +611,7 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 
 | Quyết | Anh chọn | Việc sẽ làm | Công [T] |
 |---|---|---|---|
-| D01 | (a) | link `#host=&pane=`, resolver, Back/thông báo mang host; khoá tool/nháp/pin/New… theo host | 2–3 ngày |
+| D01 | (a) | link `#host=<vân tay>&pane=`, resolver, Back/thông báo mang host; khoá tool/nháp/pin/New… theo host | 2–3 ngày |
 | D02 | (a) | frame giữ; E1 dịch nhãn toolbar/keybar + baseline mới; E3 44×44 hàng phím phone (sau O.5); **E2 bỏ** (D03 đã bỏ) | E1 0,5 ngày; E3 0,5–1 ngày |
 | D03 | bỏ | không làm | 0 |
 | D04 | (a) | Subagents entry, Explorer sheet, Cần bạn trước, New… sheet, 44×44 ngoài frame | 2–3 ngày |
@@ -630,6 +634,7 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 4. **O.8 — đo và tối ưu (3 ngày):** D05 HealthSample; ngân sách §4.
 5. **O.9 — duyệt, phát hành, học (12–15 ngày, core):** D11 DiffProof + ReviewSummary; D12; D13 chỉ mục + MetricSeries; D09 DecisionRecord; D02 E3.
 
+**Đã chốt thêm (05/12 20:52):** D01 link dùng vân tay 12 hex; D04 Đích trên phone theo (ii) chip header thành pill.
+
 **Còn chờ anh nói rõ (Cha không tự giả định):**
-- D01: link dùng vân tay thay chuỗi Gate?
-- D04: Đích trên phone vào chip header sẵn có (ii) hay hàng riêng (i)?
+- D02: E1 (dịch nhãn toolbar/keybar + baseline frame-diff mới) làm ngay trong O.5b, E3 (ô phím 44×44 trong frame) sau O.5?
