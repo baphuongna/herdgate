@@ -12,10 +12,10 @@ Mức: **[Đ]** Cha đo/đọc code · **[T]** đề xuất · **[?]** chưa đo
 | Nơi | Nhớ gì | Hệ quả khi có ≥ 2 host | Dòng |
 |---|---|---|---|
 | Link | `#pane=<key>`; mở ở **host đứng đầu** trong `hosts.list` có key đó và inventory đã current | host nào đứng trước thắng; sau khi mở, URL bị viết lại thành `#pane=<key>` nên chép URL luôn mất host | `lib/client/back-layers.ts:436–461,479–491`; `components/BackLayers.tsx:267`; hai cửa vào: `main.tsx:20–26`, `BackLayers.tsx:221–224` |
-| Thông báo | chỉ `terminalKey` | bấm thông báo tìm theo key | `lib/client/notifier.ts:25,73` |
+| Thông báo hệ điều hành | sự kiện chỉ mang `terminalKey`, nhưng tầng hook đã theo host | **không mở nhầm** (sửa lại 21:10); còn sót: `Notification.tag` chỉ theo key nên hai host cùng key gộp một thông báo | `lib/client/notifier.ts:25,73`; `components/useNotifier.ts:46–83,93`; `App.tsx:476,496` |
 | Tab Git/Files của pane | biến module theo `(workspaceId, key)` | pane khác host cùng key hiện chung một tab | `components/pane-tools/paneTools.tsx:34,62–63,71–76` |
 | Nháp Files | `Map` theo `workspaceId\ncwd`, **chỉ trong RAM** | nháp hiện ở workspace khác cùng cwd; reload là mất sẵn | `components/files/filesMemory.ts:19–31` |
-| Pin, thứ tự, mute, "pane cuối của cửa sổ" | danh sách key/id trong prefs thiết bị | pin trỏ tới pane sai | `components/workbench/s5Prefs.ts:15–24` |
+| Pin, thứ tự, mute, lock | danh sách key/id, **lưu theo namespace của host** (host cloud có tiền tố `<hostId>:`) | **không trỏ sai** (sửa lại 21:10) | `lib/client/hosts.ts:71–72,128–135`; `components/workbench/s5Prefs.ts:15–24` |
 | New… xem trước | `[space, tab, pane]`, không host | tạo xong mở nhầm host | `components/NewTerminalDialog.tsx:193–209` |
 
 Đã mang host rồi (không cần đổi): `PaneRef {host, key}` (`lib/client/hosts.ts:45–48`); palette (`hostKey`, `CommandPalette.tsx:173`); trả lời ở Agents gửi qua terminal đã chọn (`AgentsView.tsx:381`).
@@ -23,6 +23,8 @@ Mức: **[Đ]** Cha đo/đọc code · **[T]** đề xuất · **[?]** chưa đo
 - HostId có hai dạng: `local` và `cloud:<encodeURIComponent(gate)>:<deviceId>` (`hosts.ts:52–55`).
 - Tình trạng thực tế: hôm nay trình duyệt của chủ repo có ≥ 2 host (local và laptop qua Gate — Cha đã mở/đóng tab trên laptop từ Herdview). **[Đ] Đo 18:58, hai host TRÙNG key ngay bây giờ:** `herdr api snapshot` (local) và `herdr --machine laptop api snapshot` (qua máy SSH Herdr đã lưu) — local 8 pane, laptop 47 pane, **trùng 2 id: `w8:p1` và `wR:p1`** (`wR:p1` ở local chính là pane Phiên Cha này). Vậy link `#pane=wR:p1` chép từ laptop mở nhầm phiên Cha nếu local đứng trước.
 - Mất gì: mở/nhầm đọc pane host khác; gửi nhầm nếu đi theo key; nhìn nháp ở nơi khác.
+
+**Sửa lại 05/12 21:10 [Đ] — Cha rút hai dòng trên.** Khi soát lại code trước khi viết brief O.5a: thông báo hệ điều hành đã mở đúng host (`useNotifier.ts:78` gọi `openPaneAt(item.host.id, key)`), và các danh sách `s5.*` đã lưu theo namespace host (`hosts.ts:128`). Hai dòng gốc nói "bấm thông báo tìm theo key" và "pin trỏ tới pane sai" là **sai**; D01 còn đúng ở: link/URL/bộ tra, tab Git/Files, nháp Files, xem trước New… (và `Notification.tag`). O.5a vì vậy nhỏ hơn Cha đã báo: ~1 ngày.
 
 ### 2. D01 đề nghị (gom từ 4 vùng) [T]
 
@@ -613,7 +615,7 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 
 | Quyết | Anh chọn | Việc sẽ làm | Công [T] |
 |---|---|---|---|
-| D01 | (a) | link `#host=<vân tay>&pane=`, resolver, Back/thông báo mang host; khoá tool/nháp/pin/New… theo host | 2–3 ngày |
+| D01 | (a) | link `#host=<vân tay>&pane=`, bộ tra, URL mang host, `Notification.tag` mang host; khoá tab tool/nháp Files/New… theo host (pin và thông báo đã theo host sẵn — sửa lại 21:10) | ~2 ngày |
 | D02 | (a) + (c) | frame giữ; E1 dịch nhãn toolbar/keybar và E3 ô phím 44×44 hàng phím phone **cùng làm trong O.5b**, một baseline; **E2 bỏ** (D03 đã bỏ) | E1 0,5 ngày; E3 0,5–1 ngày |
 | D03 | bỏ | không làm | 0 |
 | D04 | (a) | Subagents entry, Explorer sheet, Cần bạn trước, New… sheet, 44×44 ngoài frame | 2–3 ngày |
@@ -639,3 +641,12 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 **Đã chốt thêm (05/12 20:52):** D01 link dùng vân tay 12 hex; D04 Đích trên phone theo (ii) chip header thành pill.
 
 **Chốt nốt 05/12 20:58:** D02 E1 + E3 cùng làm trong O.5b (một baseline). **D01–D13 chốt sạch; không còn điểm chờ.**
+
+## Bắt đầu O.5a (05/12 21:10)
+
+**Chủ repo:** "viết brief cho O.5a rồi bắt đầu ngay; tận dụng subagent **glm-5.4 max** cho các công việc nặng, nếu chỉ impl theo mô tả có sẵn thì dùng **gpt-6.1-terra high**."
+
+- Brief `briefs/O5a-1-target.md` (việc nặng: vân tay, bộ tra, link, fixture hai host) → `zai/glm-5.4 --thinking max`.
+- Brief `briefs/O5a-2-guard.md` (impl theo mô tả: guard gộp SHA, Enter-IME, hết hạn) → `openai-codex/gpt-6.1-terra --thinking high`.
+- Baseline frame-diff cho worker: `/tmp/hv-baseline/package/herdview/dist` (tarball npm 0.16.5, 603 asset).
+- Model id đo từ `~/.pi/agent/models-store.json`: `zai/glm-5.4` (thinking low/high/max), `openai-codex/gpt-6.1-terra` (low…max).
