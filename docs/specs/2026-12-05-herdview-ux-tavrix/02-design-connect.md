@@ -12,9 +12,16 @@ Biết mình đang dùng cầu local, một cửa sổ HTTPS hay một thiết b
 ## 3. Màn và bề mặt đích
 
 ### 3.1 Chọn đường kết nối
-- Tavrix: `components/profile-menu`
-- Kit: `HostMenu`, `Segmented`, `Dialog`, `Sheet`, `Row`
+- Tavrix: `components/profile-menu`, `components/badge`, `components/card`, `components/setup-guide`, `components/dropdown-menu`
+- Kit: `HostMenu`, `Segmented`, `Dialog`, `Sheet`, `Row`, `StatusPill`, `Loading`, `Empty`, `ErrorState`
 - Mới: —
+- Nguồn: `herdview/src/App.tsx:583–592`, `herdview/src/components/ConnectionDialog.tsx:131–146`, `herdview/src/components/ConnectionDialog.tsx:430–445`.
+- Bố cục: `Dialog`, `Sheet`, `components/card`
+- Điều hướng: `HostMenu`, `components/profile-menu`, `components/dropdown-menu`, `Segmented`
+- Hiển thị: `Row`, `StatusPill`, `components/badge`, `components/setup-guide`
+- Nhập liệu: không cần: lựa host theo danh sách có sẵn; endpoint và mã ở màn Ghép.
+- Phản hồi: `Loading`, `Empty`, `ErrorState`
+- Xác nhận: không cần: chọn host không sửa credential; quên thiết bị xác nhận ở màn Ghép.
 
 ```
 1440×900                                390×844
@@ -25,9 +32,16 @@ Biết mình đang dùng cầu local, một cửa sổ HTTPS hay một thiết b
 Menu ưu tiên host đang xem, host đã lưu (đúng Gate + device ID), sau đó Kết nối. Chọn host online chỉ đổi view; kết nối từ bản nhớ phải đợi hello và inventory. Local: hiển thị endpoint cầu trên máy đó; không gợi ý loopback của điện thoại là máy tính của chủ. HTTPS: hiển thị origin và hạn đã lọc; vào qua link của chủ host, không biến URL cửa sổ thành endpoint ghép. `herdview/vendor/tavrix/code/components/profile-menu/index.tsx:11–18` có id/label/onSelect; `herdview/vendor/tavrix/code/components/profile-menu/index.tsx:71–85` hỗ trợ phím mũi tên/Home/End. Qua HostMenu, truyền danh sách tường minh; không lộ token/email hay item mẫu.
 
 ### 3.2 Ghép thiết bị Gate
-- Tavrix: `components/form-field`
-- Kit: `Stepper`, `Field`, `TextField`, `Select`, `Checkbox`, `ErrorState`
+- Tavrix: `components/form-field`, `components/text-field`, `components/select`, `components/checkbox`, `components/stepper-form`, `components/spinner`, `components/empty-state`, `components/button`, `components/dialog`, `components/permission-request`
+- Kit: `Stepper`, `Field`, `TextField`, `Select`, `Checkbox`, `Spinner`, `Empty`, `ErrorState`, `ConfirmDialog`, `RowAction`, `Sheet`
 - Mới: —
+- Nguồn: `herdview/src/components/ConnectionDialog.tsx:177–210`, `herdview/src/components/ConnectionDialog.tsx:271–285`, `herdview/src/components/ConnectionDialog.tsx:376–428`.
+- Bố cục: `components/stepper-form`, `Sheet`
+- Điều hướng: `Stepper`
+- Hiển thị: `components/permission-request`
+- Nhập liệu: `Field`, `TextField`, `Select`, `Checkbox`, `components/form-field`, `components/text-field`, `components/select`, `components/checkbox`
+- Phản hồi: `Spinner`, `components/spinner`, `Empty`, `components/empty-state`, `ErrorState`
+- Xác nhận: `ConfirmDialog`, `components/dialog`, `RowAction`, `components/button`
 
 ```
 1440×900                                390×844
@@ -36,6 +50,43 @@ Menu ưu tiên host đang xem, host đã lưu (đúng Gate + device ID), sau đ�
 [Hủy]                    [Ghép thiết bị] [Hủy] [Ghép thiết bị]
 ```
 Mã chỉ dùng để liệt kê/ghép; credential của device dùng cho kết nối tiếp. Không ghi mã vào URL, notice, log, nháp hay clipboard tự động. Một room có thể chọn sẵn nhưng luôn hiện tên/ID; nhiều room có placeholder bắt buộc. Chờ duyệt act hiển thị host cần thao tác, không tự hạ về read để báo thành công. Xong nêu **scope thực nhận**, nơi nhớ và bước mở host. FormField nối hint/error vào control (`herdview/vendor/tavrix/code/components/form-field/index.tsx:60–84`); Stepper kit dùng `aria-current=step` (`herdview/src/components/kit/Stepper.tsx:46–55`).
+
+Đối chiếu trạng thái setup với hello và credential nhớ được, không đọc từ danh sách tích tay (`herdview/vendor/tavrix/code/components/setup-guide/index.tsx:33–40`). Mượn tách ba bước và lỗi promise của `herdview/vendor/tavrix/code/components/stepper-form/index.tsx:203–215`, **không** lấy `onComplete` chạy sẵn: Stepper kit lấy trạng thái từ flow Ghép, không chấm đạt trước ack. Thẻ scope mượn phần chia rủi ro/phạm vi ở `herdview/vendor/tavrix/code/components/permission-request/index.tsx:94–97`, nhưng chỉ hiển thị read/act, deadline nếu Gate có và người duyệt host; không dùng Once/Always hoặc nút approve local.
+
+### Rà catalog
+
+| ID Tavrix | Quyết định | Màn | Lý do của vùng | Cách dùng / thay thế |
+|---|---|---|---|---|
+| button | dùng | 2 | Ghép cần một CTA rõ, tách Quên khỏi Ghép. | Busy và guard flow, không xin hai lần. |
+| icon-button | không | 2 | Nút chỉ có icon không diễn giải được hậu quả Quên trên máy. | CTA có chữ. |
+| tooltip | không | 2 | Nơi lưu credential là thông tin trước submit, không nhốt trong hover. | Hint luôn thấy cạnh Checkbox. |
+| kbd | không | 2 | Không quảng cáo Enter tắt bước chọn room. | Nút Ghép rõ tên; giữ IME. |
+| separator | không | 1 | Các tuyến local/Gate đã phân nhóm bằng tiêu đề, không chia thêm phone. | Segmented và text nguồn. |
+| skeleton | không | 2 | Room đến cùng bước đã biết, không dùng hàng giả như danh sách sẵn. | Spinner có trạng thái và nút Hủy. |
+| spinner | dùng | 2 | Đang tải room khác đang chờ host duyệt. | Một label cho đúng phase, không chạy khi error. |
+| empty-state | dùng | 2 | Room list có thể thực sự rỗng. | Một bước xin chủ host thêm room rồi đọc lại. |
+| card | dùng | 1 | Nguồn kết nối và hello cần nhóm thông tin cùng đích. | Card tĩnh, không giả toàn thẻ là button. |
+| badge | dùng | 1 | Scope nhận được phải tách khỏi scope đang yêu cầu. | Badge chỉ theo hello nêu dữ liệu thực. |
+| dialog | dùng | 2 | Quên trên máy tác động các trình duyệt dùng chung. | ConfirmDialog tập trung Hủy, không gọi revoke. |
+| popover | không | 1 | Chọn host dài và có chi tiết scope, không giới hạn mini peek. | HostMenu hiện có và Sheet khi coarse. |
+| dropdown-menu | dùng | 1 | Host đã nhớ và Ghép thêm là các lựa chọn khác nhau. | Menu entry theo ID ổn định, không vị trí. |
+| context-menu | không | 1 | Hành động kết nối phải hiện, không cần click phải để tìm. | HostMenu có nút rõ tên. |
+| switch | không | 2 | Read/act không phải một toggle nâng quyền. | Select và phần xem quyền yêu cầu/đã nhận. |
+| checkbox | dùng | 2 | Nhớ là opt-in thật tùy nơi lưu. | Không tự check và không enable nếu storage readonly. |
+| avatar | không | 1 | Avatar tài khoản không biết host room nào được chọn. | Tên room/host bằng chữ. |
+| select | dùng | 2 | Hai room thật không được auto-pick. | Controlled `roomId` nullable; đổi room reset read. |
+| text-field | dùng | 2 | Gate/thiết bị có tên và validation thật. | Không bật copy cho token; secret ô password riêng. |
+| otp-input | không | 2 | Token Gate không có contract số hoặc độ dài cố định. | Password field chuẩn, không chia sáu ô. |
+| stepper-form | dùng | 2 | Flow code/approve/done đã có sự kiện thật. | Chỉ mượn chuyển bước sau kết quả, kit Stepper. |
+| fallback-chain | không | 1 | Ghép đang có đích rõ, tự thử endpoint khác có thể sai host. | Báo đúng đường hỏng, retry theo lựa chọn. |
+| form-field | dùng | 2 | Lỗi token/room phải gắn được vào control đúng. | ID, hint và error; không đọc token. |
+| integration-picker | không | 1 | Capability adapter đã qua hello, không có app catalog liên kết. | HostMenu không hiện toggle giả đã ghép. |
+| permission-request | dùng | 2 | Có scope read/act và chờ host thật trong form hiện tại. | Chỉ mượn mô tả quyền và đích; bỏ scope Always và mọi handler approve. |
+| profile-menu | dùng | 1 | Chọn thiết bị theo ID đã lưu chứ không email. | Giữ host được chọn khi room list refresh. |
+| setup-guide | dùng | 1 | Người mới cần biết đang vướng bước bridge hay Gate. | Nhóm việc và số bước từ hello/pairing, không lưu trạng thái tích riêng. |
+| frost-cloud | không | 2 | Room offline vẫn có thể pair read, tranh không nói rõ quyền. | Empty/StatusPill và câu giải thích. |
+| integration-beam | không | 1 | Nét sync không chứng minh bridge hoặc Gate thông. | Nguồn và thời điểm đã xác nhận. |
+| integration-grid | không | 1 | Số slot logo không bằng số host và che nhiều room. | Danh sách tên thật. |
 
 ## 4. Bảng trạng thái
 
@@ -79,7 +130,7 @@ Lazy nội dung ghép lần đầu mở; đóng thì dừng subscription của f
 
 - D08: Giữ tạm thời mặc định; duyệt lời cảnh báo và xác nhận riêng cho nhớ/quên trên máy phục vụ, không thay quy tắc cấp quyền Gate.
 - D06: Cửa sổ HTTPS là lớp xác thực, không phải lựa chọn backend thứ ba hay API gia hạn.
-- D07: Hai căn cứ trực tiếp là free; giữ notice, không thêm dependency hoặc sửa frame.
+- D07: `components/stepper-form`, `components/setup-guide`, `components/permission-request` là tham chiếu pro; giữ Stepper/Row/Field tương đương nếu chưa có quyền. Giữ notice của phần free, không thêm dependency hoặc sửa frame.
 
 ## 10. Cổng nghiệm thu UI
 

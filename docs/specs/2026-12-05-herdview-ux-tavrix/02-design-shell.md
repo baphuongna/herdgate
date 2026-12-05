@@ -13,9 +13,16 @@ Trước khi đọc, trả lời hay xác nhận, thấy **Đích: host · works
 ## 3. Màn và bề mặt đích
 
 ### 3.1 Thanh Đích và điều hướng
-- Tavrix: `components/breadcrumb`
-- Kit: `HostMenu`, `Menu`, `Sheet`, `Picker`
+- Tavrix: `components/breadcrumb`, `components/profile-menu`, `components/resizable`, `components/separator`, `components/badge`, `components/popover`
+- Kit: `HostMenu`, `Menu`, `Sheet`, `Picker`, `Peek`, `Loading`, `Empty`, `ErrorState`
 - Mới: `TargetLabel`
+- Nguồn: `herdview/src/lib/client/hosts.ts:45–55`, `herdview/src/App.tsx:583–623`.
+- Bố cục: `components/resizable`, `components/separator`, `Sheet`
+- Điều hướng: `HostMenu`, `Menu`, `Picker`, `Peek`, `components/popover`, `components/profile-menu`, `components/breadcrumb`
+- Hiển thị: `TargetLabel`, `components/badge`
+- Nhập liệu: `Picker`
+- Phản hồi: `Loading`, `Empty`, `ErrorState`
+- Xác nhận: không cần: chọn host hoặc pane chỉ đổi màn; xác nhận lệnh ở màn đích.
 
 ```
 1440×900                                   390×844
@@ -23,14 +30,21 @@ Trước khi đọc, trả lời hay xác nhận, thấy **Đích: host · works
 [Explorer] [Workbench / split ở đích H2]   [pane đã duyệt; tự cuộn như cũ]
 [Trạng thái]                               [sheet khi mở: H / W / P / scope]
 ```
-Quy ước đọc cả bộ: *Tavrix* là ID nguồn trực tiếp chọn từ kiểm kê 268 mục (mượn hành vi không đồng nghĩa nhập mã); *Kit* là recipe; *Mới* là API phải viết. Không liệt kê lại import bắc cầu của kit hay dùng screen rỗng làm khung. Màu có nghĩa lấy từ `--aui-*`, chữ/khoảng cách/lớp phủ từ `--hv-*`, chỉ áp vào chrome ngoài frame.
+Quy ước cả bộ: *Tavrix* là căn cứ trực tiếp, không đồng nghĩa nhập mã hay có quyền phát hành; *Kit* là recipe; *Mới* là API phải viết. Trong **Rà catalog**, số màn trỏ tới 3.n; ID ngắn tra trong [A](01-catalog-audit.md). Map ghi đầy đủ `section/id` và đính vị trí bằng chứng của A vào mỗi lượt rà. Mẫu số mỗi vùng là 17 mục nền ∪ verdict tích cực có từ/cụm từ vùng trong toàn `fit` (kể cả lời nhắc ngoài nhãn); mục xét thêm báo riêng. **Dùng** = có nguồn thật hoặc tác vụ cục bộ thật (có thể chỉ mượn mẫu UI); **điều chỉnh** = màn/contract đã phác nhưng cần core, chưa bật; **không** = không nằm trong sáu lớp. Không liệt kê lại import bắc cầu của kit hay dùng screen rỗng làm khung. Màu có nghĩa lấy từ `--aui-*`, chữ/khoảng cách/lớp phủ từ `--hv-*`, chỉ áp vào chrome ngoài frame.
 
 Chọn rail chỉ thay view; Back đóng lớp trên cùng rồi về đúng ref, không phát action. Vào Agents có cả Cần bạn và Subagents; Machines tách host đã kết nối, runtime hc và máy SSH đã lưu. “Rảnh” là trạng thái pane; chỉ kết quả có nguồn mới vào số công việc hoàn tất. Trước mọi CTA ghi, lặp lại Đích *trong* xác nhận. Với thao tác cấp host, ghi rõ không áp dụng cho workspace/pane; chưa biết scope không suy ra read hay act. Nếu đổi đích giữa chừng, tháo CTA cũ, không chuyển nháp theo.
 
 ### 3.2 Thông báo và hạn cửa sổ
-- Tavrix: `components/notification-stack`
-- Kit: `Notices`, `Dialog`, `Sheet`, `StatusPill`
+- Tavrix: `components/notification-stack`, `components/dialog`, `components/skeleton`, `components/empty-state`
+- Kit: `Notices`, `Dialog`, `Sheet`, `StatusPill`, `Loading`, `Empty`, `ErrorState`
 - Mới: —
+- Nguồn: `herdview/src/App.tsx:365–386`, `herdview/src/App.tsx:635–656`, `herdview/src/lib/client/notifier.ts:5–12`, `herdview/server/operator.ts:99`.
+- Bố cục: `Dialog`, `components/dialog`, `Sheet`
+- Điều hướng: `Notices`
+- Hiển thị: `StatusPill`, `Notices`, `components/notification-stack`
+- Nhập liệu: không cần: không có bộ lọc hay trả lời trong danh sách thông báo.
+- Phản hồi: `Loading`, `components/skeleton`, `Empty`, `components/empty-state`, `ErrorState`, `StatusPill`
+- Xác nhận: không cần: bỏ thông báo chỉ thay danh sách cục bộ, không ghi vào pane.
 
 ```
 1440×900                                   390×844
@@ -40,21 +54,83 @@ Chọn rail chỉ thay view; Back đóng lớp trên cùng rồi về đúng ref
 ```
 Tách chuông (mở ref, không phản hồi thay người dùng) khỏi banner không thể bỏ qua khi hết hạn. Gộp theo host + pane/request nếu có + loại cạnh; tôn trọng mute/giờ yên; bỏ notice chỉ bỏ khỏi danh sách. `herdview/vendor/tavrix/code/components/notification-stack/index.tsx:67–79` gọi dismiss trước timer 320 ms; `herdview/vendor/tavrix/code/components/notification-stack/index.tsx:96–114` làm thẻ sau inert. Không dùng timer làm mốc xử lý công việc. Banner lấy deadline đã xác nhận của origin; đồng hồ cục bộ tính lại lúc foreground và ngay trước write. Lỗi đọc hạn ≠ hết hạn; local không có countdown. Với origin đã biết là cửa sổ, không xác nhận được quyền phiên thì không mở đường ghi; 401 trước deadline đưa về đăng nhập cho *thời gian còn lại*. SR chỉ báo khi bước qua ngưỡng, không đọc mỗi phút. Deadline đã qua hoặc 410 của *cửa sổ* → khóa toàn cửa sổ, không đổi trạng thái từng host, không revoke Gate.
 
+### 3.3 Lối điều hướng gọn và phím tắt
+- Tavrix: `components/command-menu`, `components/dropdown-menu`, `components/context-menu`, `components/segmented-control`, `components/tooltip`, `components/kbd`, `components/icon-button`, `components/button`
+- Kit: `Picker`, `Menu`, `ContextMenu`, `Segmented`, `RowAction`, `Sheet`, `Loading`, `Empty`, `ErrorState`
+- Mới: —
+- Nguồn: `herdview/src/App.tsx:548–596`, `herdview/src/components/agents/AgentsToolbar.tsx:30–40`, `herdview/src/components/CommandPalette.tsx:265–281`.
+- Bố cục: `Sheet`
+- Điều hướng: `Menu`, `ContextMenu`, `Segmented`, `components/dropdown-menu`, `components/context-menu`, `components/segmented-control`
+- Hiển thị: `components/kbd`, `components/tooltip`, `RowAction`, `components/icon-button`, `components/button`
+- Nhập liệu: `Picker`, `components/command-menu`
+- Phản hồi: `Loading`, `Empty`, `ErrorState`
+- Xác nhận: không cần: palette chỉ chuyển sang cửa thực hiện có guard, không dispatch ghi.
+
+```
+1440×900                                390×844
+[Workbench / Agents / Machines][Mod+K]  [Cần bạn] [Ứng dụng]
+[menu nhóm · tên · phím |]              [sheet: Tìm / Subagents / Thiết lập]
+```
+Đưa Subagents và Tìm vào thứ tự cố định ở menu Ứng dụng; thanh tab ngoài terminal hiển thị cùng tập đích. Phím tắt chỉ khi focus ngoài textbox/IME hoặc shortcut đã đăng ký; phím mở menu ngữ cảnh có nút tương đương touch. Mượn `groups/onRun` của nguồn `herdview/vendor/tavrix/code/components/command-menu/index.tsx:514–524` cho Picker đang có, **không** nạp nhóm mặc định hay bundle pro vào shell.
+
+### Rà catalog
+
+| ID Tavrix | Quyết định | Màn | Lý do của vùng | Cách dùng / thay thế |
+|---|---|---|---|---|
+| button | dùng | 3 | Cần bạn là nút dẫn tới danh sách, không phải dot trang trí. | Nút có chữ và count từ snapshot hiện hành. |
+| icon-button | dùng | 3 | Icon Ứng dụng phải khác ⋯ pane và có tên. | `RowAction` và tên từ i18n. |
+| tooltip | dùng | 3 | Desktop cần giải thích phím tắt không che pane. | Chỉ bổ trợ focus/hover; 390 px có tên. |
+| kbd | dùng | 3 | Gợi Mod+K theo nền tảng cho Picker. | Không nối glyph vào PTY. |
+| separator | dùng | 1 | Chia rail và nhóm Đích không thêm tab stop. | Vạch trang trí, không làm handle. |
+| skeleton | dùng | 2 | Notice chưa trả không phải 0. | Giữ chỗ khi đọc dữ liệu cũ/mới. |
+| spinner | không | 2 | Countdown không phải việc đang chạy; xoay liên tục gây hiểu nhầm. | Loading theo vùng và mốc thời gian bằng chữ. |
+| empty-state | dùng | 2 | Chuông có thể rỗng sau dismiss. | Empty đã kiểm số tin, CTA quay về. |
+| card | không | 2 | Một deadline không cần card chồng lên lưới terminal. | Giữ banner shell mảnh và sheet chi tiết. |
+| badge | dùng | 1 | Read/act cần nhìn được ngay cả khi breadcrumb thu gọn. | Truyền scope từ hello, không pulse. |
+| dialog | dùng | 2 | Desktop mở thông báo cần tên vùng và trả focus. | Một dialog, không bọc thêm một dialog trong sheet. |
+| popover | dùng | 1 | Peek Đích đầy đủ mà không chuyển pane. | Đóng trả nút đang mở; coarse vào Sheet. |
+| dropdown-menu | dùng | 3 | Menu Ứng dụng chứa Subagents lúc nút view ẩn. | Dùng Menu, phân biệt menu pane. |
+| context-menu | dùng | 3 | Rail shell có lối menu bằng Shift+F10 ngoài click phải. | Cùng ID và nhãn như nút menu chạm. |
+| switch | không | 1 | Scope không phải tùy chọn thiết bị có thể bật tại shell. | StatusPill chỉ đọc. |
+| checkbox | không | 2 | Dismiss tin riêng không có khái niệm đã xử lý hàng loạt. | Nút có tên thông báo, không mark worker hoàn thành. |
+| avatar | không | 1 | Người ghép trình duyệt không phải tên host đang thao tác. | Tên host kèm ID ngắn và scope. |
+| breadcrumb | dùng | 1 | Split cần biết đủ phân cấp của pane được focus. | Scope đặt ngoài nếp gập. |
+| command-menu | dùng | 3 | Palette thật đã có nhóm theo host. | Chỉ mượn hợp đồng nhóm và run từ core hiện có. |
+| segmented-control | dùng | 3 | Chọn view ngoài frame, không điều khiển pane. | Dùng Segmented title đã dịch. |
+| agent-graph | không | 1 | Shell chỉ phân giải một đích, không có đồ thị phụ thuộc worker. | Mở Giao nếu cần quan hệ. |
+| agent-issue-stack | không | 2 | Tự lật thẻ có thể đổi câu hỏi ngay trước chạm trên phone. | Chuông tĩnh mở đúng ref. |
+| delegate-board | không | 3 | Điều hướng ứng dụng không có hành động chuyển chủ task. | Mở Giao, không kéo trên rail. |
+| handoff-swimlanes | không | 3 | Lan thuộc workflow, không phải một mục trong thanh phone. | Dẫn tới màn Giao. |
+| metering-chart | không | 1 | Scope và Đích không có số usage theo chuỗi ở shell. | Không chart trong đường tải lạnh. |
+| number-input | không | 3 | Cỡ chữ thuộc Settings/Đọc, không đặt steppers cạnh nút pane. | Link Settings ngoài frame. |
+| profile-menu | dùng | 1 | HostMenu có ID ổn định, không lấy tên tài khoản. | Chỉ truyền host; bỏ mẫu account/setup. |
+| running-now | không | 2 | Chuông nhận cạnh waiting/disconnected, không phải hàng việc đang chạy. | Mở danh sách Agents riêng. |
+| agent-plan | không | 3 | Menu không chạy/tạo plan; quyền và phạm vi ở màn Giao. | Chỉ điều hướng. |
+| toggle-group | không | 3 | View chính chọn duy nhất; không có bộ lọc đa chọn ở shell. | Segmented đồng nhất bàn phím. |
+| decision-inbox | không | 2 | Bỏ tin nhìn thấy không giải quyết yêu cầu. | Không dùng timer bỏ card thay xác nhận backend. |
+| resizable | dùng | 1 | Desktop có rail Explorer đổi bề rộng, pane giữ mount. | Chỉ chỉnh rail hiện có, phone mở sheet. |
+| agents | không | 3 | Screen đặt sẵn builder và mẫu, dễ tạo shell Agents thứ hai. | Routes hiện có. |
+| tab-overload | không | 3 | Tranh không giúp tìm pane trùng ID và làm chật 390 px. | Nút Tìm có tên. |
+| blur-crossfade | không | 1 | Hai nhãn Đích cùng tồn tại trong transition tăng nguy cơ đọc nhầm. | Đổi tức thì. |
+| notification-stack | dùng | 2 | App có notice thật; dismiss theo host và id. | Chuông riêng deadline; hàng sau inert. |
+| agent-workbench | không | 1 | Cảnh tự chạy không đại diện frame hay inventory pane. | Theo D02, không dùng code vào Workbench. |
+
 ## 4. Bảng trạng thái
 
-| Trạng thái | Thanh Đích và điều hướng | Thông báo và hạn cửa sổ |
-|---|---|---|
-| loading | Giữ chiều cao nhãn, ghi đang đối chiếu; mở Picker được, không ghi trước inventory. | Giữ vị trí banner nếu đã biết hạn; nguồn chưa trả thì không báo 0 tin. |
-| empty | Chưa chọn pane: giữ tên host, mở Explorer/Kết nối; không tự nhắm pane đầu. | Hộp nói chưa có thông báo; đóng về chuông. Không hiện banner ở local. |
-| error | Ref không giải được: nói đích đã đổi, cho chọn lại; không tự chuyển sang host khác. | Không kiểm được hạn: giữ hạn cuối nếu có, đọc lại khi người dùng yêu cầu; không hứa gia hạn. |
-| offline | Giữ nhãn, mốc xác nhận cũ; cho xem nguồn cache, đổi host có chủ ý; không ghi. | Notice cũ vẫn có Đích và giờ; chỉ mở chi tiết cũ, không tự nối/gửi vào pane. |
-| readAct | read: chỉ xem/chọn, nói host cấp act; act: chỉ hiện action khi ref, inventory, capability và lease cần thiết còn đúng. | Cả hai xem/đóng thông báo; không có action ghi trong thông báo. |
-| expiry | Khóa thao tác ở deadline dù transport còn online; che dữ liệu riêng, không đưa sang cửa sổ mới. | 10 phút báo nhẹ; ≤1 phút khẩn; 0 giữ lý do và hướng dẫn xin chủ host mở cửa sổ mới. |
+| Trạng thái | Thanh Đích và điều hướng | Thông báo và hạn cửa sổ | Lối điều hướng gọn và phím tắt |
+|---|---|---|---|
+| loading | Giữ chiều cao nhãn, ghi đang đối chiếu; mở Picker được, không ghi trước inventory. | Giữ vị trí banner nếu đã biết hạn; nguồn chưa trả thì không báo 0 tin. | Menu tĩnh vẫn mở Settings; giữ chỗ nhóm host/pane chưa nạp. |
+| empty | Chưa chọn pane: giữ tên host, mở Explorer/Kết nối; không tự nhắm pane đầu. | Hộp nói chưa có thông báo; đóng về chuông. Không hiện banner ở local. | Không tìm thấy: bỏ lọc, quay về mục Tìm. |
+| error | Ref không giải được: nói đích đã đổi, cho chọn lại; không tự chuyển sang host khác. | Không kiểm được hạn: giữ hạn cuối nếu có, đọc lại khi người dùng yêu cầu; không hứa gia hạn. | Route lỗi giữ menu; về danh sách, không mở route gần nhất. |
+| offline | Giữ nhãn, mốc xác nhận cũ; cho xem nguồn cache, đổi host có chủ ý; không ghi. | Notice cũ vẫn có Đích và giờ; chỉ mở chi tiết cũ, không tự nối/gửi vào pane. | Cho đổi host hoặc mở cài đặt; pane stale không tự mở điều khiển. |
+| readAct | read: chỉ xem/chọn, nói host cấp act; act: chỉ hiện action khi ref, inventory, capability và lease cần thiết còn đúng. | Cả hai xem/đóng thông báo; không có action ghi trong thông báo. | read chỉ lối đọc; act chuyển tới nơi có xác nhận, không gửi qua phím toàn cục. |
+| expiry | Khóa thao tác ở deadline dù transport còn online; che dữ liệu riêng, không đưa sang cửa sổ mới. | 10 phút báo nhẹ; ≤1 phút khẩn; 0 giữ lý do và hướng dẫn xin chủ host mở cửa sổ mới. | Đóng menu/palette có dữ liệu riêng; chỉ còn đường hỗ trợ phiên. |
 
 ## 5. Component viết mới
 
 ### TargetLabel
 - Gốc: `components/breadcrumb` — `herdview/vendor/tavrix/code/components/breadcrumb/index.tsx:30–46` tách label/href/callback; `herdview/vendor/tavrix/code/components/breadcrumb/index.tsx:59–73` giữ đầu/cuối khi gập. Mượn phân cấp, không nhập menu overflow hard-code tiếng Anh. Scope nằm ngoài chuỗi gập.
+- Gốc: `components/profile-menu` — `herdview/vendor/tavrix/code/components/profile-menu/index.tsx:11–18,72–85` tách ID/nút/di chuyển focus; chỉ dùng cho chọn và xem host rõ danh tính, không dùng nguyên header Account/email.
 - Props: `target: TargetRef`, `scope: ScopeOrUnknown`, `freshness: Freshness`, `onInspect?: () => void`. Không có `?` là bắt buộc. TargetRef phân biệt `kind: host / pane / unresolved`: host chỉ cần hostId; pane cần hostId + paneKey (workspaceId có thể null với hc); unresolved không thể dispatch. Freshness gồm trạng thái + lastConfirmedAt. Dùng tên thật để hiển thị, ID đầy đủ để chọn; không nhận credential.
 - Trạng thái: chưa phân giải; hiện hành; bản cũ; mất đích; chỉ cấp host
 - A11y: nav có tên Đích và scope bằng chữ; nút xem đầy đủ dùng Enter/Space; mở sheet focus tiêu đề, Esc/Back trả về nút; không live-announce mỗi frame
@@ -97,12 +173,12 @@ Shell chỉ mang nhãn và trigger; lazy-load nội dung dialog, Machines và sh
 ## 9. Quyết định cần chủ repo chốt
 
 - D01: Dùng định danh host tường minh cho link, lịch sử và mọi đích ghi; link cũ mơ hồ đi qua Picker, không di trú nháp sang host đoán.
-- D02: Theo `herdview/AGENTS.md:15–44`, giữ KeyBar (một hàng touch), PaneToolbar (menu pane), TerminalComposer (auto/direct và prompt gập), TuiTerminalView (mirror/native), XtermView (hc), TerminalPane (split/host), attach.ts (ACK output), session.ts (generation/scope). Không thay phần nào bằng vendor; mọi đổi byte/frame phải được duyệt riêng và có frame-diff + suite trước/sau.
+- D02: Theo `herdview/AGENTS.md:15–44`, giữ KeyBar (một hàng touch), PaneToolbar (menu pane), TerminalComposer (auto/direct và prompt gập), TuiTerminalView (mirror/native), XtermView (hc), TerminalPane (split/host), attach.ts (ACK output), session.ts (generation/scope). Không thay phần nào bằng vendor; loại `components/agent-workbench` vì timer diễn tập tự đổi cảnh (`herdview/vendor/tavrix/code/components/agent-workbench/index.tsx:1313–1324`). Mọi đổi byte/frame phải được duyệt riêng và có frame-diff + suite trước/sau.
 - D03: Chỉ mở lại phạm vi sửa input sau trace tái lập sai chữ; gửi frame ≠ đã nhận ở PTY, không replay bất kể kết quả.
 - D04: Duyệt lối Cần bạn/Subagents và nhãn đích bên ngoài frame trên phone; nếu 44×44 không đạt trong frame thì dừng, xin ngoại lệ trước khi chuyển bố cục.
 - D05: Một từ vựng cho trạng thái pane, kết quả request và số host/backend/máy SSH; không suy Done hay số 0.
 - D06: Thay lời hứa Gia hạn bằng deadline của riêng cửa sổ và luồng xin cửa sổ mới; không tự kéo dài hoặc thu hồi thiết bị.
-- D07: Chỉ recipe kit hoặc viết tương đương độc lập; không thêm package. Các mục pro của loạt 02 phải có căn cứ cấp phép phân phối và giữ notice theo yêu cầu, hoặc được thay độc lập trước khi ship công khai (`herdview/vendor/tavrix/UPSTREAM.md:3–7`).
+- D07: `components/command-menu` pro chỉ là căn cứ thiết kế; giữ Picker nếu chưa có quyền. Chỉ recipe kit hoặc viết tương đương độc lập; không thêm package. Các mục pro của loạt 02 phải có căn cứ cấp phép phân phối và giữ notice theo yêu cầu, hoặc được thay độc lập trước khi ship công khai (`herdview/vendor/tavrix/UPSTREAM.md:3–7`).
 
 ## 10. Cổng nghiệm thu UI
 
