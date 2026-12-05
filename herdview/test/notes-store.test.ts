@@ -5,23 +5,72 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  addAfterConfirm, addNote, clampNotes, consentOf, evictOldest, isNote, isShareWindow, MAX_NOTES, notesHome, parseNotes, type StoredNote,
+  addAfterConfirm, addNote, carryOver, carryOverRecord, clampNotes, consentOf, consentPref, evictOldest, isNote, isShareWindow, MAX_NOTES, notesHome,
+  parseNotes, type StoredNote,
 } from "../src/lib/client/notes-store.ts";
 import { publishShareWindow, readShareWindow, subscribeShareWindow } from "../src/lib/client/session-expiry.ts";
 
 const note = (n: number, at = n): StoredNote => ({ id: `n${n}`, pane: "hc:p1", text: `note ${n}`, at });
 const many = (count: number): StoredNote[] => Array.from({ length: count }, (_, index) => note(index + 1, index + 1));
 
-test("consent is opt-in: only the stored \"1\" is a yes; missing, empty or anything else is no", () => {
+test("consent is on by default (O5b-2b): a missing pref or \"1\" is yes; only \"0\" is no", () => {
   assert.equal(consentOf("1"), true);
-  assert.equal(consentOf(""), false);
-  assert.equal(consentOf(null), false);
-  assert.equal(consentOf(undefined), false);
-  assert.equal(consentOf("true"), false);
+  assert.equal(consentOf(null), true, "never touched: on");
+  assert.equal(consentOf(undefined), true);
+  assert.equal(consentOf(""), true, "the empty string an earlier build wrote for off reads as never touched");
   assert.equal(consentOf("0"), false);
+  assert.equal(consentOf("false"), true, "an unknown value is not a no — only the written \"0\" is");
+  assert.equal(consentPref(true), "1");
+  assert.equal(consentPref(false), "0");
+  assert.equal(consentOf(consentPref(false)), false);
+  assert.equal(consentOf(consentPref(true)), true);
 });
 
-test("where notes live: no consent → RAM; consent → prefs; a share window → RAM whatever the switch says", () => {
+test("home with the default: personal app → prefs; share window → ram whatever the switch says; not known yet → ram", () => {
+  assert.equal(notesHome(consentOf(null), { kind: "none" }), "prefs");
+  assert.equal(notesHome(consentOf("0"), { kind: "none" }), "ram");
+  assert.equal(notesHome(consentOf("1"), { kind: "at", at: 1 }), "ram");
+  assert.equal(notesHome(consentOf(null), null), "ram");
+});
+
+test("carry-over from drafts to the saved store: nothing is lost, the draft wins on the same id", () => {
+  // prefs trống + nháp 2 ghi chú → prefs có 2.
+  assert.deepEqual(carryOver([note(1, 10), note(2, 20)], []), [note(1, 10), note(2, 20)]);
+  // prefs có 3 + nháp 0 → giữ 3.
+  const stored = [note(1, 10), note(2, 20), note(3, 30)];
+  assert.deepEqual(carryOver([], stored), stored);
+  // cùng id ở cả hai → nháp thắng, giữ chỗ của bản đã lưu; bản chỉ có ở nháp đi cuối.
+  const draft = [{ ...note(2, 20), text: "rewritten in RAM" }, note(4, 40)];
+  assert.deepEqual(carryOver(draft, stored), [note(1, 10), { ...note(2, 20), text: "rewritten in RAM" }, note(3, 30), note(4, 40)]);
+  // The cap holds after a carry-over: the oldest saved notes go first, drafts just written stay.
+  const full = many(200);
+  const carried = carryOver([note(201, 201)], full);
+  assert.equal(carried.length, 200);
+  assert.equal(carried.at(-1)?.id, "n201");
+  assert.equal(carried.some((item) => item.id === "n1"), false);
+  // Pure: the inputs are not touched.
+  assert.equal(stored.length, 3);
+  assert.equal(draft.length, 2);
+});
+
+test("carry-over for the two record stores: a draft key is added or wins; an object value merges one level", () => {
+  type Thumb = "up" | "down";
+  const storedThumbs: Record<string, Thumb> = { "hc:a": "up", "hc:b": "down" };
+  const draftThumbs: Record<string, Thumb> = { "hc:c": "up", "hc:b": "up" };
+  assert.deepEqual(carryOverRecord(draftThumbs, storedThumbs), { "hc:a": "up", "hc:b": "up", "hc:c": "up" });
+  assert.deepEqual(carryOverRecord({}, storedThumbs), storedThumbs);
+  type Reaction = { like?: { count: number; active?: boolean }; comment?: { count: number; active?: boolean } };
+  const storedReactions: Record<string, Reaction> = { n1: { comment: { count: 2 } } };
+  const draftReactions: Record<string, Reaction> = { n1: { like: { count: 1, active: true } }, n2: { like: { count: 1, active: true } } };
+  assert.deepEqual(carryOverRecord(draftReactions, storedReactions), {
+    n1: { comment: { count: 2 }, like: { count: 1, active: true } }, n2: { like: { count: 1, active: true } },
+  }, "the draft's like does not erase the saved comment of the same notice");
+  // A key the draft merely lacks is not a decision: the saved value stays (un-rating while in memory
+  // is not carried as a tombstone — see the handoff's residual notes).
+  assert.deepEqual(carryOverRecord({ "hc:c": "up" }, storedThumbs), { ...storedThumbs, "hc:c": "up" });
+});
+
+test("where notes live: consent off → RAM; on → prefs; a share window → RAM whatever the switch says", () => {
   assert.equal(notesHome(false, { kind: "none" }), "ram", "the default: drafts in memory");
   assert.equal(notesHome(true, { kind: "none" }), "prefs");
   assert.equal(notesHome(true, { kind: "at", at: Date.now() }), "ram", "a share window is never a place to keep someone's notes");

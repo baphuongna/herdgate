@@ -4,16 +4,19 @@
  * `readShareExpiry()` vào. Test: test/notes-store.test.ts.
  *
  * Luật:
- * - Công tắc "Lưu ghi chú trên thiết bị này" MẶC ĐỊNH TẮT. Tắt → ghi chú chỉ là nháp trong RAM (tải lại
- *   là mất); bật → mới ghi vào prefs của thiết bị.
+ * - Công tắc "Lưu ghi chú trên thiết bị này" MẶC ĐỊNH BẬT trong app cá nhân (O5b-2b: mặc định tắt làm ghi
+ *   chú đã lưu biến mất khỏi màn hình tới khi bật). Tắt → hỏi trước khi xoá; xoá rồi thì ghi chú chỉ là
+ *   nháp trong RAM (tải lại là mất).
  * - Ở cửa sổ chia sẻ (`readShareExpiry()` ≠ {kind:"none"}) LUÔN chỉ RAM: mọi người xem dùng chung một
  *   kho của origin, chưa có namespace người dùng.
+ * - Đổi nhà ram → prefs (bật lại, hoặc cửa sổ chia sẻ vừa rõ là "không chia sẻ"): nháp RAM phải đi vào
+ *   prefs, không mất im lặng (`carryOver`); cùng id ở cả hai kho → nháp thắng.
  * - Đủ 200 mà thêm ghi chú mới → hỏi; đồng ý mới đẩy bớt cũ nhất. Không tự cắt im lặng.
  */
 
 import type { ShareExpiry } from "./session-expiry.ts";
 
-/** Pref của sự đồng ý; `"1"` là đã bật. Mặc định (không có) là tắt. */
+/** Pref của sự đồng ý: `"1"` bật, `"0"` tắt; thiếu (chưa từng đụng) là bật. */
 export const NOTES_SAVE_PREF = "insights.notes.save";
 /** Trần ghi chú trên một thiết bị [T]. */
 export const MAX_NOTES = 200;
@@ -41,8 +44,42 @@ export function parseNotes(raw: string | null | undefined): StoredNote[] {
   }
 }
 
+/** Thiếu pref hoặc `"1"` → bật; chỉ `"0"` là tắt. Chuỗi rỗng cũ (bản trước O5b-2b) coi như chưa đụng: bật. */
 export function consentOf(stored: string | null | undefined): boolean {
-  return stored === "1";
+  return stored !== "0";
+}
+
+/** Giá trị pref để ghi cho một vị trí công tắc. */
+export function consentPref(on: boolean): "1" | "0" {
+  return on ? "1" : "0";
+}
+
+/**
+ * Chuyển nháp RAM vào kho đã lưu khi nhà đổi từ ram sang prefs: giữ mọi thứ đã lưu, thêm những gì chỉ có
+ * ở nháp, và ở cùng một id nháp thắng (người dùng vừa viết lại). Kết quả cắt về trần, giữ thứ tự đã lưu
+ * rồi đến nháp mới. Không ghi gì cả — trả về danh sách để nơi gọi lưu.
+ */
+export function carryOver(draft: readonly StoredNote[], stored: readonly StoredNote[], limit = MAX_NOTES): StoredNote[] {
+  const kept = stored.map((note) => draft.find((item) => item.id === note.id) ?? note);
+  const storedIds = new Set(stored.map((note) => note.id));
+  const added = draft.filter((note) => !storedIds.has(note.id));
+  return clampNotes([...kept, ...added], limit);
+}
+
+/**
+ * Cùng luật cho hai kho bản ghi (đánh giá, phản ứng): khoá chỉ có ở nháp được thêm, khoá ở cả hai lấy
+ * nháp; một giá trị object ở cả hai kho được gộp một tầng (phản ứng "like" của nháp không xoá "comment"
+ * đã lưu của cùng thông báo).
+ */
+export function carryOverRecord<T extends Record<string, unknown>>(draft: T, stored: T): T {
+  const out: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(draft)) {
+    const old = out[key];
+    out[key] = value !== null && typeof value === "object" && !Array.isArray(value) && old !== null && typeof old === "object" && !Array.isArray(old)
+      ? { ...(old as Record<string, unknown>), ...(value as Record<string, unknown>) }
+      : value;
+  }
+  return out as T;
 }
 
 /** Ghi chú sống ở đâu: prefs của thiết bị, hay chỉ trong RAM. */

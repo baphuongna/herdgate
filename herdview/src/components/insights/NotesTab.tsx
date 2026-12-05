@@ -2,20 +2,24 @@
  * Insights › Notes: what you keep about your panes — a note thread per pane, a thumbs rating for
  * finished panes, reactions on notices, a status update to paste elsewhere, and a daily digest time.
  *
- * D13 — where they live. Nothing of yours is written to this device until the switch "Lưu ghi chú trên
- * thiết bị này" is turned on (it is off by default): until then notes, ratings and reactions are drafts
- * in memory, lost on reload, and the tab says so. In a share window (`readShareExpiry()` ≠ none) they
- * are always memory-only — everyone viewing shares one store of the origin. At 200 notes a new one asks
- * before the oldest is dropped (`notes-store.ts` holds the rules; this file only wires them).
+ * D13 — where they live. In the personal app the switch "Lưu ghi chú trên thiết bị này" is on by default
+ * (O5b-2b): notes, ratings and reactions are kept in this browser. Turning it off asks first — what was
+ * saved is deleted from the device, and what is on screen stays as drafts in memory until the page is
+ * reloaded, and the tab says so. In a share window (`readShareExpiry()` ≠ none) they are always
+ * memory-only — everyone viewing shares one store of the origin. Whenever the home changes from memory
+ * to prefs (the switch back on, or a window that was not known to be shared turning out personal) the
+ * drafts are carried into prefs, never dropped silently. At 200 notes a new one asks before the oldest
+ * is dropped (`notes-store.ts` holds the rules; this file only wires them).
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ColorField, CopyAction, NoteThread, NoticeReactions, StatusDraft, ThumbsField, TimeField,
 } from "@/components/kit/insights";
 import { ConfirmDialog, Empty, SectionHeader, Select, Switch, toast } from "@/components/kit";
 import { usePrefState } from "@/components/settings/shared";
 import { statusReport } from "@/lib/client/insights-map";
-import { addAfterConfirm, addNote, clampNotes, consentOf, isShareWindow, MAX_NOTES, NOTES_SAVE_PREF, notesHome, parseNotes, type StoredNote } from "@/lib/client/notes-store";
+import { addAfterConfirm, addNote, carryOver, carryOverRecord, consentOf, consentPref, isShareWindow, MAX_NOTES, NOTES_SAVE_PREF, notesHome, parseNotes, type StoredNote } from "@/lib/client/notes-store";
+import { clearPref } from "@/lib/client/prefs";
 import { useShareWindow } from "@/lib/client/share-window";
 import { useT } from "@/lib/i18n";
 import { displayTitle } from "@/lib/model";
@@ -73,13 +77,38 @@ export function NotesTab({ data }: { data: InsightsData }) {
   const [ramThumbs, setRamThumbs] = useState<Thumbs>({});
   const [ramReactions, setRamReactions] = useState<Reactions>({});
   const [pending, setPending] = useState<StoredNote | null>(null);
+  // Turning the switch off asks first; nothing is deleted until the dialog is confirmed.
+  const [offAsk, setOffAsk] = useState(false);
   const [digest, setDigest] = usePrefState<string>("insights.digestAt", "");
   const [accent, setAccent] = usePrefState<string>("insights.noteColour", "#2563eb");
   const [chosen, setPane] = useState<string>(() => state.selected ?? "");
   const storedNotes = useMemo(() => parseNotes(rawNotes), [rawNotes]);
+  const storedThumbs = useMemo(() => parseJsonRecord(rawThumbs, isThumb), [rawThumbs]);
+  const storedReactions = useMemo(() => parseJsonRecord(rawReactions, isReactions), [rawReactions]);
   const notes = home === "prefs" ? storedNotes : ramNotes;
-  const thumbs = useMemo(() => home === "prefs" ? parseJsonRecord(rawThumbs, isThumb) : ramThumbs, [home, rawThumbs, ramThumbs]);
-  const reactions = useMemo(() => home === "prefs" ? parseJsonRecord(rawReactions, isReactions) : ramReactions, [home, rawReactions, ramReactions]);
+  const thumbs = home === "prefs" ? storedThumbs : ramThumbs;
+  const reactions = home === "prefs" ? storedReactions : ramReactions;
+  // When the home changes, what is on screen moves with it — before paint, so nothing blinks out:
+  //   ram → prefs: the drafts are carried into what was saved (a draft wins on the same id);
+  //   prefs → ram (a share window appears): the saved content becomes this page's drafts. When the switch
+  //   was turned off, the confirm handler already made the snapshot before deleting; nothing to do here.
+  const previousHome = useRef(home);
+  useLayoutEffect(() => {
+    const from = previousHome.current;
+    previousHome.current = home;
+    if (from === home) return;
+    if (home === "prefs" && from === "ram") {
+      setRawNotes(JSON.stringify(carryOver(ramNotes, storedNotes)));
+      setRawThumbs(JSON.stringify(carryOverRecord(ramThumbs, storedThumbs)));
+      setRawReactions(JSON.stringify(carryOverRecord(ramReactions, storedReactions)));
+    } else if (home === "ram" && from === "prefs" && consent) {
+      setRamNotes(storedNotes);
+      setRamThumbs(storedThumbs);
+      setRamReactions(storedReactions);
+    }
+    // Only a change of home moves content; the stores are read as of that render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [home]);
   const report = statusReport(counts, fleet, new Date());
   const summary = `${counts.working} working, ${counts.waiting} need you, ${counts.done} done.`;
   useDailyDigest(digest, summary);
@@ -88,22 +117,23 @@ export function NotesTab({ data }: { data: InsightsData }) {
   const writeNotes = (next: StoredNote[]): void => { if (home === "prefs") setRawNotes(JSON.stringify(next)); else setRamNotes(next); };
   const writeThumbs = (next: Thumbs): void => { if (home === "prefs") setRawThumbs(JSON.stringify(next)); else setRamThumbs(next); };
   const writeReactions = (next: Reactions): void => { if (home === "prefs") setRawReactions(JSON.stringify(next)); else setRamReactions(next); };
+  // On: the drafts are carried into prefs by the home change above. Off: ask first.
   const setConsent = (on: boolean): void => {
-    setConsentRaw(on ? "1" : "");
-    if (on) {
-      // The drafts on screen become the saved notes (within the cap); the switch does not hide them.
-      setRawNotes(JSON.stringify(clampNotes(ramNotes)));
-      setRawThumbs(JSON.stringify(ramThumbs));
-      setRawReactions(JSON.stringify(ramReactions));
-    } else {
-      // Consent withdrawn: the device keeps nothing of this. What was saved stays on screen as drafts.
-      setRamNotes(storedNotes);
-      setRamThumbs(parseJsonRecord(rawThumbs, isThumb));
-      setRamReactions(parseJsonRecord(rawReactions, isReactions));
-      setRawNotes("[]");
-      setRawThumbs("{}");
-      setRawReactions("{}");
-    }
+    if (on) { setConsentRaw(consentPref(true)); return; }
+    setOffAsk(true);
+  };
+  const cancelOff = (): void => setOffAsk(false);
+  const confirmOff = (): void => {
+    // The device keeps nothing of this: the three stores are deleted, not emptied. What was on screen
+    // is snapshotted into memory first — the dialog promised it stays until the page is reloaded.
+    setRamNotes(storedNotes);
+    setRamThumbs(storedThumbs);
+    setRamReactions(storedReactions);
+    clearPref("insights.notes");
+    clearPref("insights.thumbs");
+    clearPref("insights.reactions");
+    setConsentRaw(consentPref(false));
+    setOffAsk(false);
   };
 
   const paneOptions = state.terminals.map((terminal) => ({ value: terminal.key, label: displayTitle(terminal, state.metaByKey[terminal.key]) }));
@@ -144,6 +174,9 @@ export function NotesTab({ data }: { data: InsightsData }) {
           <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null); }}
             title={t("insights.notes.fullTitle", { n: MAX_NOTES })} description={t("insights.notes.fullBody")}
             confirmLabel={t("insights.notes.fullConfirm")} onConfirm={confirmAdd} testId="ins-notes-full" />
+          <ConfirmDialog open={offAsk} onOpenChange={(open) => { if (!open) cancelOff(); }}
+            title={t("insights.notes.offTitle")} description={t("insights.notes.offBody")}
+            confirmLabel={t("insights.notes.offConfirm")} danger onConfirm={confirmOff} testId="ins-notes-off-confirm" />
           {paneOptions.length === 0 ? <Empty message="No panes" text="Notes attach to a pane; open one first." /> : (
             <>
               <div className="hv-ins-toolbar">

@@ -78,7 +78,7 @@ try {
   await p.until((sel) => !!document.querySelector(sel), "the section exists before any machine is listed", 8000, section);
   await p.until((sel) => document.querySelectorAll(`${sel} [data-testid="s6-herdr-machine"]`).length === 4, "four Herdr machines listed", 8000, section);
   const head = await p.eval((sel) => document.querySelector(`${sel} > p`)?.innerText.replace(/\s+/g, " ") ?? "", section);
-  assert.match(head, /SSH machines saved in Herdr.*4 saved/, "the first line names the section and its unit, and ends with the count, on one line");
+  assert.match(head, /SSH machines saved in Herdr[^]*\b4\s*$/, "the first line names the section and its unit, and ends with the bare count (no second 'saved', O5b-2b)");
   assert.equal(await p.eval((sel) => document.querySelector(sel)?.dataset.count ?? "", section), "4", "the count is confirmed by the bridge's answer (D05)");
   // The harness JSON-encodes what the page function returns, so it must be a plain array of plain objects.
   const rows = await p.eval((sel) => {
