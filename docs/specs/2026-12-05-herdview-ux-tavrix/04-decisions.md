@@ -554,3 +554,45 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 1. Chính sách: owner duyệt phát hành riêng; accept/push không phải deploy.
 2. Làm (b) tối thiểu trong O.9, hay (a) đủ.
 3. Không bao giờ có RPC chạy release từ web.
+
+**Chủ repo chọn (a) — 05/12 20:08 ("a")**: đủ D12 (bộ thu chứng từ + RPC đọc + UI); không RPC chạy release từ web.
+
+## D13 — Học: tìm lại lý do theo ID, trạng thái vòng lặp, xu hướng
+
+**Một câu:** "Học" cần bốn thứ — chỉ mục mốc (để reload vẫn tìm lại verdict/release theo ID), trạng thái vòng lặp đọc riêng cho Herdview, chuỗi số liệu theo thời gian, và chính sách ghi chú cá nhân. Hai thứ đầu rẻ, hai thứ sau phụ thuộc D10/D12.
+
+### 1. Hôm nay [Đ]
+
+- `loop.status` chỉ là op của Gate PWA (`src/web/app.js:1828`; handler ở `plugin/server/index.mjs:960–998`) — đọc `state.json` của plugin vòng lặp (`plugin/loop/server/index.mjs:15–64`) + đuôi log có giới hạn; Herdview không có đường đọc này.
+- Insights là ảnh chụp trong phiên: `useInsights.ts:77–105`, `away-summary.ts`, `agent-clock.ts` — không có chuỗi theo thời gian; reload là mất.
+- Ghi chú: prefs thiết bị, cắt theo `MAX_NOTES` (`NotesTab.tsx:60–82`); chưa có consent/namespace; ở cửa sổ công khai mọi người xem dùng chung một kho của origin.
+- Mốc: registry của plugin Agents đã lưu request/verdict/report (SQL) — nhưng web chỉ đọc được request hiện tại của từng worker.
+
+### 2. D13 đề xuất [T]
+
+| Phần | Nội dung | Công | Phụ thuộc |
+|---|---|---|---|
+| LoopSnapshot | RPC đọc riêng cho Herdview, dùng lại trình đọc `state.json` (status, cycles, lastAudit, logTail **không** đưa thô); `auditError` khác `auditUnknown` | 0,5–1 ngày | — |
+| Chỉ mục mốc | RPC đọc gộp registry Agents (+ ReleaseRecord của D12): `{hostId, workflowId, workerId, requestId, kind, releaseId?, sourceRef, at}` theo cursor | 2–3 ngày | D12 để có mốc release |
+| MetricSeries | mẫu có `observedAt`, phạm vi, `complete`; lấy từ VerifyProof (D10) và StepProof (D12); retention/cursor | 2–3 ngày | D10, D12 |
+| Ghi chú | opt-in, chỉ trên thiết bị, trần 200 [T] với xác nhận khi đẩy bớt; cửa sổ công khai chưa có namespace người dùng → chỉ nháp trong RAM | 2–3 giờ (UI) | — |
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Cả bốn | đủ "Học" như thiết kế | MetricSeries phải chờ D10/D12 mới có mẫu |
+| (b) | LoopSnapshot + ghi chú ngay; chỉ mục và chuỗi số liệu sau D10/D12 | vòng lặp và ghi chú có ngay (~1 ngày); không làm chuỗi rỗng | lịch sử theo ID trễ hơn O.7 |
+| (c) | Chỉ ghi chú | tối thiểu | Insights vẫn là ảnh chụp |
+
+### 4. Rủi ro
+
+- `logTail` của vòng lặp có thể chứa dữ liệu riêng → chỉ đưa `status`, số chu kỳ, lý do tạm dừng, kết quả audit; không đưa log.
+- Ghi chú ở cửa sổ công khai: nếu sau này có namespace người dùng thì mới bật kho bền; hiện tại RAM-only.
+
+### 5. Khuyến nghị [T]
+
+(b). Cần chủ repo nói có/không với 3 điều:
+1. LoopSnapshot (đọc riêng, không log thô) — làm ngay.
+2. Ghi chú: opt-in, chỉ thiết bị; cửa sổ công khai chỉ nháp RAM.
+3. Chỉ mục mốc + MetricSeries — sau D10/D12.
