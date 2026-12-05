@@ -651,3 +651,11 @@ Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha ho�
 - Baseline frame-diff cho worker: `/tmp/hv-baseline/package/herdview/dist` (tarball npm 0.16.5, 603 asset).
 - Model id đo từ `~/.pi/agent/models-store.json`: `zai/glm-5.4` (thinking low/high/max), `openai-codex/gpt-6.1-terra` (low…max).
 - **Diễn biến:** `195bb365` giao 21:09:36 (glm-5.4 max, checkout hiện tại). 21:22 một lệnh bash heredoc không có timeout treo 46 phút; 22:08:41 chủ repo tự ngắt (request `6658dc1e` kết thúc `interrupted`, không có `CANDIDATE`) rồi nhắn thẳng vào pane worker "hãy luôn có timeout". Tại 22:12 checkout có thay đổi chưa commit: `lib/client/host-fingerprint.ts` (131 dòng), `back-layers.ts` (+200/−39), `notifier.ts` (+9), `test/deep-link.test.ts` (392 dòng); Cha chạy file test đó trong env sạch với trần 90 s: không chạy xong, test 14 `not ok` — là ảnh chụp lúc worker đang sửa, chưa nghiệm thu. Luật mới cho mọi brief: lệnh bash phải có `timeout`.
+
+### O.5a — phần D01 nghiệm thu (05/12 22:50, commit `915eb038`)
+
+- Worker `195bb365` trả `CANDIDATE` 22:33 trong lượt trả lời tin nhắn trực tiếp của chủ repo (vì vậy không có callback). Cha kiểm lại trong chính checkout này, env sạch: `tsc` sạch; `node --test` 823 / 820 pass / 2 fail / 1 skipped — 2 fail **y hệt ở HEAD** (worktree tách rời, cần herdr-core thật); vân tay = `node:crypto` trên vector cố định và quét độ dài (script của Cha); suite mới `deeplink` (desktop + phone) và `fleet`, `workbench`, `s8-shell` pass trên build Cha tự dựng; frame-diff với dist 0.16.5 **identical ở 8 cỡ**.
+- Đã có: link `#host=<vân tay>&pane=<tên>` (12 hex; `local` muối theo id bản cài), bộ tra thuần, trình chọn (Dialog/Sheet + Row), URL ghi dạng mới, `Notification.tag` mang host, 9 khóa i18n vi/en.
+- Sửa kèm hai lỗi có sẵn: `applyPaneDeepLink` treo trang khi theo link tới pane không tồn tại và một host đổi trạng thái; `main.tsx` văng lúc boot với `#pane=%E0`.
+- Còn cho O.5b: tab Git/Files, nháp Files, xem trước New… vẫn theo (workspace, pane/cwd) không host.
+- Ghi chú nhỏ: `Notification.tag` dùng id host thô (dài, chứa chuỗi Gate) — chỉ là nhãn nội bộ, không hiển thị; có thể đổi sang vân tay ở O.5b.
