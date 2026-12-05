@@ -243,3 +243,46 @@ Chọn (b). Cần chủ repo nói có/không với 3 điều:
 1. Từ vựng ở bảng trên (năm trạng thái pane; "xong việc" ≠ "rảnh").
 2. Làm D05a ngay trong O.6 (sau O.5), chỉ frontend.
 3. D05b (HealthSample) để lát sau, không chặn gì.
+
+**Chủ repo chọn (a) — 05/12 19:27 ("a"): cả từ vựng lẫn HealthSample.** Cha giữ thứ tự đề xuất: từ vựng trước (O.6), HealthSample ngay sau (cần adapter/collector); từ vựng coi như chấp nhận theo bảng trên trừ khi anh sửa.
+
+## D06 — Hết cửa sổ HTTPS không phải mất host
+
+**Một câu:** cửa sổ công khai có hạn riêng (tối đa 2 giờ, do chủ host mở); D06 bỏ nút "Gia hạn" chỉ đăng nhập lại, báo đúng 10/1/0 phút, và khi hết thì khoá kèm lời "xin chủ host mở cửa sổ mới", không đụng quyền thiết bị đã ghép.
+
+### 1. Hôm nay [Đ]
+
+- Banner chỉ hiện khi còn hạn: `expiryView` trả `off` cả khi chưa biết hạn lẫn khi **đã quá hạn** (`lib/client/session-expiry.ts:6–32`) → hết hạn là banner biến mất, trông như mất kết nối (nguyên nhân sự cố 12:50 hôm nay).
+- Nút "Gia hạn"/"Extend" (`i18n.ts:1471,2934`) chỉ làm `location.assign("/__operator/login")` (`App.tsx:635–640`), tức đăng nhập lại.
+- Server: 410 khi hết (`server/operator.ts:99`); cấp lại cookie cho **thời gian còn lại**, không có API gia hạn, trần 2 giờ (`:145–149`).
+- Bộ đọc trả `null` cho mọi lỗi (`session-expiry.ts:44–51`) nên trang không phân biệt được local / chưa đăng nhập / hết hạn / không tới được.
+- Biểu tượng cảnh báo: 10 phút (`warn`), 1 phút (`urgent`), hỏi lại mỗi 60 s (`:5–11`).
+
+### 2. D06 đề nghị [T]
+
+1. Bỏ nút "Gia hạn". Thay bằng hai lối: 401 **trước** hạn → "Đăng nhập lại cho thời gian còn lại"; đã quá hạn hoặc 410 → khoá toàn cửa sổ, "Cửa sổ đã hết hạn. Hãy xin chủ host mở cửa sổ mới", không còn nút ghi.
+2. Bộ đọc trả loại trạng thái: `local` / `unauthenticated` / `expired` / `unreachable` / `{expiresAt}` — không diễn giải `null` là 410.
+3. Hết cửa sổ không thu hồi thiết bị, không đổi trạng thái từng host: ghi rõ "cửa sổ hết, host vẫn online".
+4. Không làm API gia hạn cho người xem. Muốn dài hơn: chủ host mở lại cửa sổ (như hiện nay).
+
+### 3. Lựa chọn
+
+| | Nội dung | Được | Mất |
+|---|---|---|---|
+| (a) | Như thiết kế: bỏ "Gia hạn", đọc đúng loại, khoá khi hết | hết hạn không còn trông như mất host; không đổi server | người xem phải xin cửa sổ mới khi hết 2 giờ |
+| (b) | Thêm API gia hạn thật (chủ host cho phép kéo dài) | khỏi xin lại | đổi `operator.ts` + soát bảo mật; trần 2 giờ là giới hạn có chủ đích |
+| (c) | Giữ nguyên | 0 công | lặp lại hiểu nhầm 12:50 |
+
+### 4. Chi phí, rủi ro
+
+- **[T] (a) ≈ nửa đến một ngày:** `session-expiry.ts` (kiểu trạng thái), `ExpiryBanner` (chữ và hành vi), test `operator.test.ts`, `session-expiry`, Firefox `share`, `feedback`. Không đụng frame, không đổi server.
+- Rủi ro: đồng hồ máy khách lệch → thiết kế đã ghi "deadline của origin, tính lại lúc foreground và ngay trước khi ghi".
+- (b) cộng 1–2 ngày và một lần rà bảo mật; không khuyến nghị lúc này.
+
+### 5. Khuyến nghị [T]
+
+Chọn (a). Cần chủ repo nói có/không với 4 điều:
+1. Bỏ "Gia hạn"; hai lối: đăng nhập lại khi 401 trước hạn, xin cửa sổ mới khi hết hạn.
+2. Không làm API gia hạn cho người xem.
+3. Bộ đọc trả loại trạng thái thay vì `null`.
+4. Hết hạn không thu hồi thiết bị đã ghép.
