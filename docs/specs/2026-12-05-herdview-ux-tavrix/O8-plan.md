@@ -93,3 +93,30 @@ kế nói `session-expiry.ts:44–51` trả null nhiều loại, O5b-3 đã sử
 O8-1 → O8-2 → O8-3a (harness) → O8-3 (đo lại, chỉ giữ phương án đạt ngân sách trên máy thật). Mỗi lát:
 mọi lệnh có `timeout`, env sạch, không build vào `herdview/dist`, một suite Firefox một lúc; báo cáo
 `file:dòng`, đo/suy, lệch nói thẳng, một dòng `CANDIDATE` cuối.
+
+## O8-3a xong (Cha nghiệm thu 06/12 21:25 — `6732738a`) — số đo hôm nay
+
+Driver trong repo: `herdview/test/perf/perf-driver.mjs` (fixtureUp + harness). H đo được lại sau khi sửa hai chỗ
+cũ của harness (selector `dialog[open] select`, chữ "Live · interactive"). **Số của Cha** (env sạch, build riêng,
+loadavg 2,2 lúc bắt đầu, Firefox 152 headless kết xuất phần mềm, fixture Herdr `hv-e2e` + hc):
+
+| Đường nóng (SDD §4) | H · hc attach | V · pane TUI mirror | G · qua Gate loopback (`act`) |
+|---|---|---|---|
+| phím→echo t2−t0 p50 / p95 / max (n=90) | **11 / 24 / 26** ms | 42 / 149 / 244 ms (worker) | 37 / 71 / 239 ms (worker) |
+| sentinel seq 20 000 | 405 ms | 118 ms | 120 ms (`pane.read` 208) |
+| burst 600 ký tự (một task): đúng/lượt · đầu→cuối p50 / p95 | **0/10** · 10/10 bị bridge đóng 1008 "rate" ở t+55…143 ms, nối lại sau ~1005 ms, chỉ ~123/600 ký tự hiện | **10/10** · 187 / 275 ms | **10/10** · 191 ms (worker) |
+| CPU server % (10 s `yes`, một lõi) | hc **45,3**, bridge **10,6** | herdr 37,4, bridge 3,0 (worker) | không đo |
+| longtask ms | 0 | 0 | — |
+| tải đầu (build HEAD) | JS entry 1 103 785 B raw / **331 124 B gz** (ngân sách ≤ 210 KiB → **+54 %**); CSS 326 733 / **55 786 B gz** (≤ 35 KiB → **+55 %**); 337 file JS 4,91 MB raw | | |
+
+**Phát hiện [Đ] — H không đạt "600/600 đúng thứ tự, không lặp":** đường hc-live gửi mỗi `onData` một frame
+`attach.input` (`herdview/src/lib/client/session.ts:843–846`, `attach.ts:792`); bridge đặt `Pacer(RATE_MSG_PER_S
+60, RATE_BURST 120)` cho mỗi socket thiết bị (`herdview/server/bridge.ts:254`, hằng ở `src/protocol/envelope.ts:21–22`)
+và vượt là `disconnect(1008, "rate")` (`:285`) → phần nhập còn lại mất, app tự nối lại sau ~1 s. Đường TUI đi qua
+`TerminalInputQueue` (`TuiTerminalView.tsx:141–158`) nên qua. **Phạm vi thực [T]:** 600 sự kiện trong một task là
+tình huống tổng hợp — dán thật là một sự kiện, gõ tay ≤ ~30 phím/s; rủi ro thật ở bàn phím ảo/IME/công cụ trợ năng
+đưa nhiều sự kiện nhỏ trong một giây. Ứng viên cho O8-3: gom byte nhập liền kề ở `session.input` (file của frame →
+cổng frame-diff + 4 suite).
+
+**Vẫn chưa đo:** INP (không có harness tự chạy), bộ nhớ heap/PSS (`measure.mjs` Chrome/CDP), burst qua Gate thật,
+H với nhịp thưa/dán.
