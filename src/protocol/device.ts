@@ -8,6 +8,11 @@
  * docs/specs/2026-12-06-gate-device-key/G2-device-key-core.md). A device that dropped its
  * secret is key-only. Pairing creates the device record inside one room, and the client
  * re-presents its device id on reconnect.
+ *
+ * A browser that has never paired has a fourth way IN, to one end only (G2-3, §3b/§3d): it proves a
+ * key it has just made (`hello` with `kid` + `pub`), proposes to join a room (`pair.propose`), and an
+ * `act` device of that room approves by typing the code shown on the browser's screen
+ * (`pair.approve`, signed by the phone's own registered key). `act` still asks the host.
  */
 
 import type { Scope } from "./envelope.ts";
@@ -68,6 +73,39 @@ export interface KeyRemove {
 export interface SecretDrop {
   t: "secret.drop";
 }
+/** G2-3, the third hello: a browser that has never paired, with a key it has just made. No device,
+ *  secret or token; `pub` is exactly four JWK members and `kid` its own. The gate answers
+ *  `hello.challenge`; the proof is the same `hello.prove` envelope, signed over
+ *  `["pair.propose", kid, challengeId, challenge]` by that very key. */
+export interface ProposerHello {
+  t: "hello";
+  kid: string;
+  pub: SignPub;
+  name?: string;
+}
+/** G2-3: the proved browser's one proposal on that socket. */
+export interface PairPropose {
+  t: "pair.propose";
+  roomId: string;
+  name: string;
+  scope: Scope;
+}
+/** G2-3: a phone approves. `kid` is a key registered on the phone's own record; `code` is what the
+ *  person typed off the browser's screen (case and hyphens do not matter); `sig` = ES256 over
+ *  `["pair.approve", approverDeviceId, approverKid, offerId, code, roomId, scope, name, pubCanonical]`
+ *  with `code` normalised and `pubCanonical = "EC.P-256." + x + "." + y` of the browser's key. */
+export interface PairApprove {
+  t: "pair.approve";
+  offerId: string;
+  code: string;
+  kid: string;
+  sig: string;
+}
+/** G2-3: a phone refuses. The browser is told; the phone needs no answer. */
+export interface PairDeny {
+  t: "pair.deny";
+  offerId: string;
+}
 export interface DeviceFrame {
   t: "frame";
   payload: unknown;
@@ -83,7 +121,7 @@ export interface DevicePing {
   t: "ping";
   n: number;
 }
-export type DeviceToCloud = DeviceHello | DeviceHelloProve | KeyChallenge | KeyAdd | KeyRemove | SecretDrop | DeviceFrame | PairBegin | DevicePing;
+export type DeviceToCloud = DeviceHello | DeviceHelloProve | KeyChallenge | KeyAdd | KeyRemove | SecretDrop | DeviceFrame | PairBegin | ProposerHello | PairPropose | PairApprove | PairDeny | DevicePing;
 
 // ---- cloud → device ----
 
@@ -153,8 +191,55 @@ export interface PairGranted {
   deviceSecret?: string;
 }
 export interface PairDenied {
-  t:"pair.denied";
+  t: "pair.denied";
   reason: string;
+}
+/** G2-3: the third hello's answer once the proof verified. Never a device connection: `device` is
+ *  null and `agents` empty; only `pair.propose` and `ping` are heard on this socket. */
+export interface ProposerHelloAck {
+  t: "hello";
+  session: string;
+  device: null;
+  agents: never[];
+  proposer: true;
+}
+/** G2-3: the browser's proposal is open. `code` is shown on the browser's screen for a phone to type —
+ *  it travels nowhere else; `approvers` counts the room's `act` devices online right now. */
+export interface PairOffered {
+  t: "pair.offered";
+  offerId: string;
+  code: string;
+  expiresAt: string;
+  approvers: number;
+}
+/** G2-3: what an `act` device of the offered room hears — everything about the offer but the code. */
+export interface PairOffer {
+  t: "pair.offer";
+  offerId: string;
+  roomId: string;
+  roomName: string;
+  name: string;
+  scope: Scope;
+  kid: string;
+  /** The browser's public key: the approval signature binds it, and a kid is only a hash of it. */
+  pub: SignPub;
+  expiresAt: string;
+}
+/** G2-3: the phone's approve/deny did not go through. Reasons: `no such offer`, `act scope required`,
+ *  `key not registered`, `code mismatch`, `bad proof`, `proposer gone`. */
+export interface PairRefused {
+  t: "pair.refused";
+  offerId: string;
+  reason: "no such offer" | "act scope required" | "key not registered" | "code mismatch" | "bad proof" | "proposer gone";
+}
+/** G2-3: how the browser's proposal ended, to the phone that approved it. */
+export type PairResult =
+  | { t: "pair.result"; offerId: string; ok: true; deviceId: string }
+  | { t: "pair.result"; offerId: string; ok: false; reason: string };
+/** G2-3: the browser's `pair.granted` — the device is born `password+key`, and both are said once. */
+export interface PairGrantedByKey extends PairGranted {
+  deviceSecret: string;
+  key: { kid: string };
 }
 export interface PresenceUpdate {
   t: "presence";
@@ -167,7 +252,13 @@ export type CloudToDevice =
   | KeyChallengeReply
   | CloudFrameDevice
   | PairGranted
+  | PairGrantedByKey
   | PairDenied
+  | PairOffered
+  | PairOffer
+  | PairRefused
+  | PairResult
+  | ProposerHelloAck
   | KeyAdded
   | KeyRemoved
   | SecretDropped

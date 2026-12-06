@@ -7,7 +7,9 @@
  *   GET  /v1/agent/code/:code/status  the host polls for its room token
  *   GET  /v1/agent/ws                 host-agent leg  (hello-first, room token)
  *   GET  /v1/device/ws                device leg      (hello-first: account token, or the device's
- *                                     secret, or one of its sign-in keys — challenge then proof, G2)
+ *                                     secret, or one of its sign-in keys — challenge then proof, G2;
+ *                                     or, G2-3, a browser that has never paired proves a fresh key
+ *                                     and proposes — `pair.propose` → a phone of the room approves)
  *   GET  /v1/auth/challenge           a sign-in key's challenge for the HTTP routes below
  *   POST/DELETE /v1/device/push       device's push subscription  (device secret, key proof, or account token)
  *   GET/POST/DELETE /v1/device/sshkey device's SSH public keys    (same three identities)
@@ -39,12 +41,13 @@ import {
   SSH_STREAM_LIMITS,
   type DeviceView,
   type Envelope,
+  type Scope,
 } from "../protocol/index.ts";
 import { AgentCodes } from "./pairing.ts";
-import { ChallengeStore, KID, SIGN_ALG, parseSignKey, verifyProof } from "./keys.ts";
+import { ChallengeStore, KID, SIGN_ALG, kidOf, parseSignPub, parseSignKey, verifyProof, type SignPub } from "./keys.ts";
 import { parseAuthorizedKey, sshKeyFingerprint } from "./sshd.ts";
 import { type Account, type DeviceRecord, type RoomRecord, SIGN_KEYS_MAX, type SignKeyRecord, State } from "./stores.ts";
-import { cleanName, pruneBudget, readJsonBody, randomId, sameSecret, sha256Hex } from "./util.ts";
+import { cleanName, pruneBudget, randomCode, randomId, readJsonBody, sameSecret, sha256Hex } from "./util.ts";
 import { serveStatic } from "./static.ts";
 import { EventRing } from "./events.ts";
 import { startSshd, type SshHandle, type SshConfig } from "./sshd.ts";
@@ -125,6 +128,16 @@ export interface CloudConfig {
   deviceKeys?: boolean;
   /** How long a sign-in key's challenge may be answered. Default 30 s. */
   keyChallengeTtlMs?: number;
+  /** G2-3 (pairing by phone): how long a browser that proved a fresh key may wait before its
+   *  `pair.propose`; then the socket closes (4001 `no proposal`). Default 60 s. */
+  proposerIdleMs?: number;
+  /** G2-3: how long a pairing offer may wait for a phone's approval. Default 5 min. */
+  pairOfferTtlMs?: number;
+  /** G2-3: cap on pairing offers waiting for a phone. Default 256. */
+  maxPendingOffers?: number;
+  /** How long the host has to answer an `act` pairing (`pair.request`). Default `PAIR_ANSWER_MS`
+   *  (60 s); a test seam only. */
+  pairAnswerMs?: number;
   /** The budget for bridged stream frames on an agent socket (SSH_STREAM_LIMITS); a partial
    *  override for small hosts and for tests, filled in field by field. */
   sshStreamLimits?: Partial<SshStreamLimits>;
@@ -140,6 +153,8 @@ interface AgentConn {
 }
 interface DeviceConn {
   ws: WebSocket;
+  /** The client's address as the abuse limits key it (strikes for a bad approval proof). */
+  ip: string;
   account: Account;
   device: DeviceRecord | null;
   /** True when this socket authenticated with a device secret, not the account token. */
@@ -259,6 +274,68 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const cancelPairs = (ws: WebSocket, side: "host" | "owner", reason?: string): void => {
     for (const pair of pendingPairs.values()) if (pair[side] === ws) pair.finish(false, reason);
   };
+
+  // ---- pairing by phone (G2-3; contract §3b third hello, §3d) ----
+  // A browser that has never paired proves a key it has just made (a third hello: kid + pub, then a
+  // proof by that very key) and proposes to join a room. An `act` device of that room reads the code
+  // off the browser's screen, types it, and approves with one of its own registered keys. The
+  // proposer's socket is never a device connection: it has no account, and `pushRoster` reads
+  // `account.id` off every element of `deviceConns`.
+  interface ProposerConn {
+    ws: WebSocket;
+    ip: string;
+    kid: string;
+    pub: SignPub;
+    /** Set once the proof verified; until then only `hello.prove` is heard. */
+    proved: boolean;
+    /** The one proposal this socket may make, while it lives. */
+    offer: PairOffer | null;
+    idle: NodeJS.Timeout | null;
+  }
+  interface PairOffer {
+    id: string;
+    /** What the phone must type; it never travels to the phone in a `pair.offer`. */
+    code: string;
+    room: RoomRecord;
+    name: string;
+    scope: Scope;
+    kid: string;
+    pub: SignPub;
+    proposer: ProposerConn;
+    expiresAt: number;
+    timer: NodeJS.Timeout | null;
+    /** Taken by the first valid approval: no second phone may approve, and the browser going away
+     *  from here on is what ends it (the phone then hears `proposer gone`). */
+    approved: boolean;
+    approver: { device: DeviceRecord; ws: WebSocket } | null;
+  }
+  const PROPOSERS_PER_KID = 2;
+  const PROPOSERS_MAX = 256;
+  const PROPOSALS_PER_KID = 5;
+  const PROPOSAL_WINDOW_MS = 10 * 60_000;
+  const PROPOSALS_MAX = 4_096;
+  /** Per client address (the abuse-budget key): proposer sockets proving or proved, and open offers.
+   *  The ceilings above are per key and in all — and a key is free to make, so one address could otherwise
+   *  hold every slot for a minute, or five with an offer. Refused `busy`, never struck. */
+  const PROPOSERS_PER_IP = 4;
+  const OFFERS_PER_IP = 2;
+  /** Third-hello sockets, proving or proved: never in `deviceConns`. */
+  const proposers = new Map<WebSocket, ProposerConn>();
+  /** Open offers by id; RAM only. */
+  const pairOffers = new Map<string, PairOffer>();
+  /** Proposals per key per window, shaped like `mints` and bounded the same way. */
+  const proposals = new Map<string, { n: number; until: number; at: number }>();
+  /** Devices of `room` that may approve an offer: `act`, authenticated as themselves, still on record. */
+  const approversOf = (room: RoomRecord): DeviceConn[] =>
+    [...deviceConns].filter((c) => c.device?.roomId === room.id && c.device.scope === "act" && (c.viaDeviceSecret || c.viaKey) && state.deviceById(c.device.id) === c.device);
+  /** What a phone hears about an offer: everything but the code. `pub` (the browser's public key, four
+   *  members) rides along because the approval signature names it — a kid is a hash of it, so a phone
+   *  that got only the kid could not sign (contract §3d; not in the brief's field list — reported). */
+  const offerView = (o: PairOffer): Record<string, unknown> => ({
+    t: "pair.offer", offerId: o.id, roomId: o.room.id, roomName: o.room.name, name: o.name, scope: o.scope, kid: o.kid, pub: o.pub, expiresAt: new Date(o.expiresAt).toISOString(),
+  });
+  /** An id for the log: the gate's own shape or a question mark — never what a client typed. */
+  const idForLog = (id: unknown): string => (typeof id === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(id) ? id : "?");
 
   // ---- SSH bridges: a reachable front door for the SSH leg --------------------
   // A bridge runs on any host with an open port (e.g. a tiny VPS), dials the cloud
@@ -973,6 +1050,11 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     // socket is still unauthenticated: the hello clock runs on and only `hello.prove` is heard.
     let pendingKey: { device: DeviceRecord; kid: string; challengeId: string; challenge: string; resume: unknown } | null = null;
     let proving = false;
+    // G2-3: the third hello — a browser that has never paired proves a key it has just made, then
+    // may propose (§3b, §3d). `proposer` from the first message; `pendingPropose` until the proof is in.
+    let proposer: ProposerConn | null = null;
+    let pendingPropose: { conn: ProposerConn; challengeId: string; challenge: string } | null = null;
+    let provingPropose = false;
     // Challenges this socket asked for and may leave unused: dropped when it goes, not left to
     // expire (bounded: at most 8 can pend per device and asker, plus the one before hello).
     const asked: string[] = [];
@@ -1010,13 +1092,48 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         admit(account, device, { secret: false, key: p.kid }, p.resume);
       })();
     };
+    /** G2-3, step two of the third hello: the challenge is spent on first look whatever the proof
+     *  turns out to be; the proof is checked with the key the browser PROPOSED — nothing is stored
+     *  until a phone approves. A failure strikes once and closes once, like `proveHello`. */
+    const provePropose = (m: Envelope): void => {
+      const pend = pendingPropose!;
+      const p = pend.conn;
+      const c = challenges.take(m.challengeId);
+      const quoted = !!c && c.deviceId === "" && c.kid === p.kid && c.channel === "ws" && c.challenge === pend.challenge;
+      provingPropose = true;
+      void (async () => {
+        const ok = quoted && (await verifyProof(p.pub, ["pair.propose", p.kid, pend.challengeId, pend.challenge], m.sig));
+        provingPropose = false;
+        // The hello clock or a close got there first, or the socket moved on.
+        if (done || conn || ws.readyState !== WebSocket.OPEN || pendingPropose !== pend) return;
+        if (!ok) {
+          strike(ip);
+          refuse("device", ip, quoted ? "bad proof" : "unknown challenge", "hello");
+          return ws.close(4001, quoted ? "bad proof" : "unknown challenge");
+        }
+        pendingPropose = null;
+        asked.length = 0;
+        done = true;
+        clearTimeout(helloTimer);
+        p.proved = true;
+        send(ws, { t: "hello", session: randomId("s"), device: null, agents: [], proposer: true });
+        // Proved, the browser has a while to name a room; then the socket goes.
+        p.idle = setTimeout(() => {
+          p.idle = null;
+          if (p.offer || proposer !== p || ws.readyState !== WebSocket.OPEN) return;
+          refuse("device", ip, "no proposal", "timeout");
+          ws.close(4001, "no proposal");
+        }, cfg.proposerIdleMs ?? 60_000);
+        p.idle.unref?.();
+      })();
+    };
     ws.on("message", (data, isBinary) => {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
       if (isBinary) return ws.close(1003, "text only");
       // Size is enforced by `maxPayload` on the server; decode still guards shape.
-      if (conn && !take()) {
+      if ((conn || proposer) && !take()) {
         refuse("device", ip, "rate", "rate");
         return ws.close(1008, "rate");
       }
@@ -1024,6 +1141,24 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
 
       if (!conn) {
+        if (pendingPropose) {
+          // The proof of a fresh key, and nothing else before it.
+          if (provingPropose || m.t !== "hello.prove") {
+            strike(ip);
+            refuse("device", ip, "bad hello", "hello");
+            return ws.close(4001, "bad hello");
+          }
+          return provePropose(m);
+        }
+        if (proposer) {
+          // A browser that proved a fresh key: its one proposal, and pings. Anything else is
+          // refused without a strike — this socket can do no harm.
+          switch (m.t) {
+            case "pair.propose": return propose(proposer, m);
+            case "ping": return send(ws, { t: "pong", n: m.n ?? 0 });
+            default: return fail(ws, "proposer", "an unpaired browser may only pair.propose or ping");
+          }
+        }
         if (pendingKey) {
           // Only the proof, once: anything else before it is checked is a bad hello.
           if (proving || m.t !== "hello.prove") {
@@ -1058,6 +1193,34 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           }
           asked.push(c.id);
           pendingKey = { device, kid: key.kid, challengeId: c.id, challenge: c.challenge, resume: m.resume };
+          return send(ws, { t: "hello.challenge", challengeId: c.id, challenge: c.challenge, alg: SIGN_ALG, expiresMs: challenges.ttlMs });
+        }
+        // The third hello (G2-3): a browser that has never paired, with a key it has just made.
+        // No device, no secret, no token. The key must be well formed and the kid its own; the
+        // proof is checked against this very public key. Ceilings first (2 sockets per key, 256 in
+        // all): refused without a strike — a second tab is not an attack. With the emergency switch
+        // off this is not a hello shape at all: the bad hello below says so.
+        const wantsPropose = keyPathsOn() && typeof m.kid === "string" && m.pub !== undefined && typeof m.device !== "string" && typeof m.deviceSecret !== "string" && typeof m.accountToken !== "string";
+        if (wantsPropose) {
+          const pub = parseSignPub(m.pub);
+          if (!pub || kidOf(pub) !== m.kid) {
+            strike(ip);
+            refuse("device", ip, "bad hello", "hello");
+            return ws.close(4001, "bad hello");
+          }
+          if ([...proposers.values()].filter((p) => p.kid === m.kid).length >= PROPOSERS_PER_KID || [...proposers.values()].filter((q) => q.ip === ip).length >= PROPOSERS_PER_IP || proposers.size >= PROPOSERS_MAX) {
+            refuse("device", ip, "busy", "hello");
+            return ws.close(4001, "busy");
+          }
+          const c = challenges.issue("", m.kid, "ws", ip);
+          if (!c) {
+            refuse("device", ip, "busy", "hello");
+            return ws.close(4001, "busy");
+          }
+          asked.push(c.id);
+          proposer = { ws, ip, kid: m.kid, pub, proved: false, offer: null, idle: null };
+          proposers.set(ws, proposer);
+          pendingPropose = { conn: proposer, challengeId: c.id, challenge: c.challenge };
           return send(ws, { t: "hello.challenge", challengeId: c.id, challenge: c.challenge, alg: SIGN_ALG, expiresMs: challenges.ttlMs });
         }
         const wantsDevice = typeof m.device === "string" && typeof m.deviceSecret === "string";
@@ -1194,6 +1357,16 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           log(`device ${device.id} dropped its secret (key-only)`);
           return send(ws, { t: "secret.dropped", keyOnly: true });
         }
+        // ---- pairing by phone (G2-3) — the phone's side; the browser's side lives in `propose` ----
+        case "pair.propose":
+          // A socket that hello'd as the owner or as a device is not an unpaired browser.
+          return fail(ws, "not-paired", "pair.propose comes from a browser that has not paired: hello with kid and pub");
+        case "pair.approve":
+          approveOffer(conn, m);
+          return;
+        case "pair.deny":
+          denyOffer(conn, m);
+          return;
         case "ping":
           return send(ws, { t: "pong", n: m.n ?? 0 });
         default:
@@ -1205,6 +1378,13 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       cancelPairs(ws, "owner");
       // A socket that leaves with a challenge unanswered gives it back (G2).
       challenges.forget(asked);
+      // A proposer that leaves takes its offer with it (G2-3); a phone that had approved hears why.
+      const p = proposer;
+      if (p) {
+        proposers.delete(ws);
+        if (p.idle) clearTimeout(p.idle);
+        if (p.offer) offerCancelled(p.offer);
+      }
       if (conn) {
         deviceConns.delete(conn);
         if (conn.device) pushRoomUpdate(conn.device.roomId);
@@ -1217,7 +1397,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       done = true;
       clearTimeout(helloTimer);
       pendingKey = null;
-      conn = { ws, account, device, viaDeviceSecret: via.secret, viaKey: via.key !== null, kid: via.key, addedKey: false };
+      conn = { ws, ip, account, device, viaDeviceSecret: via.secret, viaKey: via.key !== null, kid: via.key, addedKey: false };
       deviceConns.add(conn);
       if (device) markSeen(device.id, "web");
       if (via.key) {
@@ -1289,8 +1469,31 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           })(),
         });
       }
-      if (device) pushRoomUpdate(device.roomId);
+      if (device) {
+        pushRoomUpdate(device.roomId);
+        // A phone of this room that comes online while a pairing offer is open hears it now (G2-3).
+        deliverOffers(ws, device, via);
+      }
     };
+  };
+
+  /** `act` needs the host's answer: `pair.request` up, `pair.response` down, `PAIR_ANSWER_MS` at
+   *  most, and nothing done if `waiter` has gone by then. The owner's `pair.begin` and a phone-approved
+   *  pairing offer (G2-3) both stand on this leg; `onDenied` carries the host's reason. */
+  const askHostThen = (waiter: WebSocket, room: RoomRecord, name: string, scope: "read" | "act", onOk: () => void, onDenied: (reason: string) => void): void => {
+    const agent = agentByRoom.get(room.id);
+    if (agent?.ws.readyState !== WebSocket.OPEN) return onDenied("host offline");
+    const requestId = randomId("pr");
+    const complete = (ok: boolean, reason = "denied on the host"): void => {
+      clearTimeout(timer);
+      pendingPairs.delete(requestId);
+      if (waiter.readyState !== WebSocket.OPEN) return;
+      if (ok) onOk();
+      else onDenied(reason);
+    };
+    const timer = setTimeout(() => complete(false, "host did not answer"), cfg.pairAnswerMs ?? PAIR_ANSWER_MS);
+    pendingPairs.set(requestId, { host: agent.ws, owner: waiter, finish: complete });
+    send(agent.ws, { t: "pair.request", requestId, device: { name }, scope });
   };
 
   /** `read` pairs at once; `act` needs the host's answer while this socket waits. */
@@ -1310,19 +1513,176 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       log(`device ${rec.id} paired to ${room.id} (${scope})`);
     };
     if (scope === "read") return finish();
-    const agent = agentByRoom.get(room.id);
-    if (agent?.ws.readyState !== WebSocket.OPEN) return send(conn.ws, { t: "pair.denied", reason: "host offline" });
-    const requestId = randomId("pr");
-    const complete = (ok: boolean, reason = "denied on the host"): void => {
-      clearTimeout(timer);
-      pendingPairs.delete(requestId);
-      if (conn.ws.readyState !== WebSocket.OPEN) return;
-      if (ok) finish();
-      else send(conn.ws, { t: "pair.denied", reason });
+    askHostThen(conn.ws, room, name, scope, finish, (reason) => send(conn.ws, { t: "pair.denied", reason }));
+  };
+
+  // ---- pairing by phone (G2-3): the browser's proposal, the phone's verdict, the grant ----
+
+  /** The end of an offer, whichever way it went: gone from the table, its clock stopped, the
+   *  proposer's socket no longer owns it. Idempotent. */
+  const endOffer = (o: PairOffer): void => {
+    if (pairOffers.get(o.id) === o) pairOffers.delete(o.id);
+    if (o.timer) {
+      clearTimeout(o.timer);
+      o.timer = null;
+    }
+    if (o.proposer.offer === o) o.proposer.offer = null;
+  };
+  /** Bad news for the browser, then its socket goes: one proposal per socket, so it has nothing
+   *  left to wait for (and must not sit on a proposer slot). */
+  const denyProposer = (o: PairOffer, reason: string): void => {
+    const ws = o.proposer.ws;
+    if (ws.readyState !== WebSocket.OPEN) return;
+    send(ws, { t: "pair.denied", reason });
+    ws.close(1000, "offer ended");
+  };
+  /** The browser went away with its offer open: the offer is gone, and a phone that had already
+   *  approved hears why (a host question still pending finds the waiter gone and does nothing). */
+  const offerCancelled = (o: PairOffer): void => {
+    endOffer(o);
+    log(`pair offer ${o.id} cancelled (proposer gone)`);
+    if (o.approver) send(o.approver.ws, { t: "pair.refused", offerId: o.id, reason: "proposer gone" });
+  };
+  /** A phone of the room coming online while an offer is open hears it at once (Cha, 07/12 00:40). */
+  const deliverOffers = (ws: WebSocket, device: DeviceRecord, via: { secret: boolean; key: string | null }): void => {
+    if (device.scope !== "act" || !(via.secret || via.key) || state.deviceById(device.id) !== device) return;
+    for (const o of pairOffers.values()) if (!o.approved && o.room.id === device.roomId) send(ws, offerView(o));
+  };
+
+  /** `pair.propose {roomId, name, scope}` from a proved proposer: its one proposal. The code is told
+   *  to the browser alone — a phone reads it off the browser's screen and types it. */
+  const propose = (p: ProposerConn, m: Envelope): void => {
+    if (p.offer) return fail(p.ws, "bad-message", "one proposal per connection");
+    const roomId = typeof m.roomId === "string" ? m.roomId : null;
+    // The name ends up in a log line (law 7): the strict cleaner, not a bare trim.
+    const name = cleanName(m.name) ?? "";
+    const scope = m.scope;
+    const room = roomId ? state.rooms.find((r) => r.id === roomId) : null;
+    if (!room) return fail(p.ws, "no-such-room", "roomId is not a room of this gate");
+    if (!name) return fail(p.ws, "bad-message", "pair.propose.name");
+    if (!isScope(scope)) return fail(p.ws, "bad-message", "pair.propose.scope");
+    if (!keyPathsOn()) return fail(p.ws, "unsupported", "device keys are off on this gate");
+    // Five proposals per key per ten minutes — counted when an offer is made (as `mints` counts
+    // codes minted): a proposal the gate refused for want of room is not held against the key.
+    const pending = [...pairOffers.values()].filter((o) => !o.approved).length;
+    if (pending >= (cfg.maxPendingOffers ?? 256)) return fail(p.ws, "busy", "too many pairing offers pending");
+    if ([...pairOffers.values()].filter((o) => !o.approved && o.proposer.ip === p.ip).length >= OFFERS_PER_IP) return fail(p.ws, "busy", "too many pairing offers from this address");
+    pruneBudget(proposals, PROPOSALS_MAX, PROPOSAL_WINDOW_MS);
+    const now = Date.now();
+    const mint = proposals.get(p.kid) ?? { n: 0, until: 0, at: now };
+    if (mint.until > now) return fail(p.ws, "busy", "too many pairing proposals from this key; retry later");
+    if (now - mint.at > PROPOSAL_WINDOW_MS) mint.n = 0;
+    if (mint.n >= PROPOSALS_PER_KID) {
+      mint.until = now + PROPOSAL_WINDOW_MS;
+      proposals.set(p.kid, mint);
+      return fail(p.ws, "busy", "too many pairing proposals from this key; retry later");
+    }
+    mint.n += 1;
+    mint.at = now;
+    proposals.set(p.kid, mint);
+    const id = randomId("po");
+    const offer: PairOffer = { id, code: randomCode(8), room, name, scope, kid: p.kid, pub: p.pub, proposer: p, expiresAt: now + (cfg.pairOfferTtlMs ?? 300_000), timer: null, approved: false, approver: null };
+    pairOffers.set(id, offer);
+    p.offer = offer;
+    if (p.idle) {
+      clearTimeout(p.idle);
+      p.idle = null;
+    }
+    log(`pair offer ${id} room ${room.id} (${name}, ${scope}, key ${p.kid}) by ${p.ip}`);
+    const approvers = approversOf(room);
+    for (const c of approvers) send(c.ws, offerView(offer));
+    send(p.ws, { t: "pair.offered", offerId: id, code: offer.code, expiresAt: new Date(offer.expiresAt).toISOString(), approvers: approvers.length });
+    offer.timer = setTimeout(() => {
+      offer.timer = null;
+      // Approved offers end with the host's answer, not with the clock.
+      if (offer.approved || pairOffers.get(id) !== offer) return;
+      endOffer(offer);
+      log(`pair offer ${id} expired`);
+      denyProposer(offer, "offer expired");
+    }, Math.max(1, offer.expiresAt - now));
+    offer.timer.unref?.();
+  };
+
+  /** The device is created, the browser is told (once, with its password and key) and let go, the
+   *  phone hears the outcome. The tail is `grantPair`'s: seen, roster, log. */
+  const grantOffer = (offer: PairOffer): void => {
+    endOffer(offer);
+    const { device: rec, secret } = state.addDevice(offer.room, offer.name, offer.scope, { kid: offer.kid, alg: SIGN_ALG, pub: offer.pub, at: new Date().toISOString() });
+    markSeen(rec.id, "web");
+    log(`pair offer ${offer.id} approved by device ${offer.approver!.device.id} → device ${rec.id}`);
+    const ws = offer.proposer.ws;
+    send(ws, {
+      t: "pair.granted",
+      device: { id: rec.id, name: rec.name, scope: rec.scope, roomId: rec.roomId },
+      // password + key (Cha, 06/12 18:45): a password as every pairing gives one, returned once.
+      deviceSecret: secret,
+      key: { kid: offer.kid },
+    });
+    // The browser comes back on a device hello; this socket was never a device connection.
+    ws.close(1000, "paired");
+    send(offer.approver!.ws, { t: "pair.result", offerId: offer.id, ok: true, deviceId: rec.id });
+    pushRoomUpdate(offer.room.id);
+  };
+
+  /** `pair.approve {offerId, code, kid, sig}` from a socket authenticated as a device: the table of
+   *  §3d, answered `pair.refused {offerId, reason}`. The signature is the phone's, over the offer as
+   *  the browser named it and the code as the phone typed it. */
+  const approveOffer = (conn: DeviceConn, m: Envelope): void => {
+    const device = pairedDevice(conn);
+    if (!device) return;
+    if (typeof m.offerId !== "string" || typeof m.code !== "string" || typeof m.kid !== "string") return fail(conn.ws, "bad-message", "pair.approve needs offerId, code, kid, sig");
+    const refused = (reason: string): void => {
+      log(`device ${device.id} refused offer ${idForLog(m.offerId)} (${reason})`);
+      send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason });
     };
-    const timer = setTimeout(() => complete(false, "host did not answer"), PAIR_ANSWER_MS);
-    pendingPairs.set(requestId, { host: agent.ws, owner: conn.ws, finish: complete });
-    send(agent.ws, { t: "pair.request", requestId, device: { name }, scope });
+    const offer = pairOffers.get(m.offerId) ?? null;
+    if (!offer || offer.approved) return refused("no such offer");
+    if (device.roomId !== offer.room.id || device.scope !== "act") return refused("act scope required");
+    const key = state.deviceSignKey(device.id, m.kid);
+    if (!key) return refused("key not registered");
+    const code = m.code.toUpperCase().replace(/-/g, "");
+    if (code !== offer.code) return refused("code mismatch");
+    const ip = conn.ip;
+    const ws = conn.ws;
+    void verifyProof(key.pub, ["pair.approve", device.id, m.kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig).then((ok) => {
+      if (!ok) {
+        strike(ip);
+        refuse("device", ip, "bad proof", "hello");
+        return refused("bad proof");
+      }
+      // First valid approval wins.
+      if (pairOffers.get(offer.id) !== offer || offer.approved) return refused("no such offer");
+      offer.approved = true;
+      offer.approver = { device, ws };
+      if (offer.proposer.ws.readyState !== WebSocket.OPEN) return offerCancelled(offer);
+      if (state.rooms.find((r) => r.id === offer.room.id) !== offer.room) {
+        endOffer(offer);
+        log(`pair offer ${offer.id} cancelled (room removed)`);
+        denyProposer(offer, "no such room");
+        return send(ws, { t: "pair.result", offerId: offer.id, ok: false, reason: "no such room" });
+      }
+      if (offer.scope === "read") return grantOffer(offer);
+      askHostThen(offer.proposer.ws, offer.room, offer.name, offer.scope, () => grantOffer(offer), (reason) => {
+        if (offer.proposer.ws.readyState !== WebSocket.OPEN) return offerCancelled(offer);
+        endOffer(offer);
+        log(`pair offer ${offer.id} denied (${reason})`);
+        denyProposer(offer, reason);
+        send(ws, { t: "pair.result", offerId: offer.id, ok: false, reason });
+      });
+    });
+  };
+
+  /** `pair.deny {offerId}` from a device of the room that may approve: the browser is told, and let go. */
+  const denyOffer = (conn: DeviceConn, m: Envelope): void => {
+    const device = pairedDevice(conn);
+    if (!device) return;
+    if (typeof m.offerId !== "string") return fail(conn.ws, "bad-message", "pair.deny.offerId");
+    const offer = pairOffers.get(m.offerId) ?? null;
+    if (!offer || offer.approved) return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "no such offer" });
+    if (device.roomId !== offer.room.id || device.scope !== "act") return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "act scope required" });
+    endOffer(offer);
+    log(`device ${device.id} denied offer ${offer.id}`);
+    denyProposer(offer, "denied on the phone");
   };
 
   // ---- HTTP ----
@@ -1714,6 +2074,13 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           try { agent.ws.close(4001, "unknown room token"); } catch { /* already gone */ }
         }
         streams.delete(room.id);
+        // Offers to join this room die with it (G2-3): the browsers are told and let go.
+        for (const o of [...pairOffers.values()]) {
+          if (o.room.id !== room.id) continue;
+          endOffer(o);
+          log(`pair offer ${o.id} cancelled (room removed)`);
+          denyProposer(o, "no such room");
+        }
         log(`room ${room.id} (${gone.room.name}) removed by ${account.name} with ${gone.devices.length} device(s)`);
         pushRoster(account.id);
         return json(res, 200, { ok: true, devicesRemoved: gone.devices.length });
