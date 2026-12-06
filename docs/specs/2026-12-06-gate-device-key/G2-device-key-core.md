@@ -4,7 +4,7 @@
 > `src/web/*`, `plugin/**`, `herdview/**`. Mọi `file:dòng` đo tại HEAD `fe1bbd29`; nguồn không đổi tới
 > `32014b42` [Đ: `git diff --stat fe1bbd29 HEAD -- src bin plugin test` rỗng]. **[Đ]** = đo trong lượt
 > này, **[T]** = suy/đề xuất. Brief: `briefs/G2-0-device-key-contract.md`. Kế hoạch lát: `G2-plan.md`.
-> Lát kế tiếp: `briefs/G2-1-gate-protocol.md`. G1 (`../2026-12-06-gate-owner-token-web.md`) tạm gác.
+> Lát kế tiếp: G2-3 (ghép trình duyệt mới bằng điện thoại — brief chưa viết). G1 (`../2026-12-06-gate-owner-token-web.md`) tạm gác.
 
 ## 0. Mặc định Cha đặt [T] — chủ repo có thể đổi
 
@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15 — nghiệm thu ở cuối `G2-plan.md`); G2-2 (PWA) kế tiếp.
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 (ghép bằng điện thoại) kế tiếp.
 
 ## 1. Hiện trạng [Đ]
 

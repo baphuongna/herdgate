@@ -129,3 +129,51 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
   `x-herdgate-key` / `x-herdgate-challenge` / `x-herdgate-signature`; lỗi: 401 `bad key proof`, 404
   `no such device key`, 429 `rate limited` / `busy`.
 - Chưa kiểm: sau cloudflared thật; trình duyệt thật (IndexedDB giữ `extractable=false` sau mở lại) — G2-2.
+
+## G2-2 nghiệm thu (Cha, 06/12 23:30 — commit `80e8693a`)
+
+- **Request `0ba3d76b`** (worker `643e15f3`, 21:17 → 22:35). 10 file +1592/−59: `src/web/devicekey.js` (mới, 167 d — chạy
+  được cả trong Node, cùng byte với test và trình duyệt), `app.js` (+579/−57 glue), `index.html`, `app.css`, `sw.js` (v20, SHELL
+  += `/devicekey.js`), `test/web-devicekey.test.ts` (mới, 13 test: 4 Node — vectơ §3.0 khớp Gate từng byte, mỗi bên xác minh
+  chữ ký của bên kia, mỗi trường một độ dài, khoá không extract; 7 vm trước Gate loopback thật + WebSocket thật + WebCrypto
+  của Node + IndexedDB giả có structured-clone; 1 tĩnh + kiểm `KEY_ERRORS` hai chiều với chữ của Gate), hai danh sách
+  `npm-pack-boot`/`web-admin` thêm `/devicekey.js`.
+- **Quyết 1–8 của brief đều có test:** khoá chỉ sinh khi bấm hoặc ở bước tự động sau hello bằng mật khẩu; một cặp mỗi Gate
+  (`extractable=false`, `["sign"]`); xoay = gắn cặp mới trên socket này, bỏ khoá cũ trên kết nối mới (luật 4.8); "Key only" có
+  xác nhận, một chiều; hello ba dạng; `deviceFetch` hai bước (ký METHOD + path, không body; thử thách một lần dùng, gắn
+  method); close 4001 `unknown device key` → bỏ kid khỏi pairing; "Đã ghép" = deviceId + (mật khẩu hoặc khoá); không
+  `innerHTML` mới, không giá trị lên URL ngoài `?device=`/`?kid=`, không bí mật trong log/localStorage.
+- **Bug worker tự bắt khi viết test (đã sửa):** mọi frame `error` hủy gắn khoá đang chờ; `connect()` không token không mở
+  socket khi có mật khẩu mà store chưa có khoá; "Key only" trên socket vừa gắn khoá bị `rotate-on-a-new-connection`;
+  boot không token không chọn phòng; cảnh báo key-only trong Forget token tính sau khi reset state.
+- **Cha đo lại, tree worker nguyên trạng (env sạch):** cả bộ một file một lúc **699 = 683 pass / 0 fail / 16 skip** (648,8 s).
+- **Cha sửa thêm 5 chỗ, mỗi chỗ đỏ → xanh (trong cùng commit):**
+  1. `scripts/build-release.sh:24` thiếu `devicekey.js` (worker báo: ngoài phạm vi ghi) → bản release dựng bằng script này có
+     PWA chết vì `app.js` import `/devicekey.js`. `test/cloud-release.test.ts` giờ kiểm mọi file `index.html`/`app.js`/SHELL
+     nêu đều nằm trong release set (đỏ: "/devicekey.js is in the release set").
+  2. Lời Gate từ chối (`busy`, `too-many-keys`…) bị gộp vào "trình duyệt không giữ được khoá" → Settings nói "not available"
+     và **giấu cả ba nút** cho đến bước khoá thành công kế tiếp — không bấm được nữa. Tách `state.keyRefusal` (một dòng "Last
+     key step did not go through: …", không giấu nút) khỏi `state.keyError` (môi trường).
+  3. `key.remove` trả `no-such-key` giữ pending → gửi lại mỗi lần nối + báo lỗi dai dẳng. Giờ coi là đã xong (xoá pending, prune store).
+  4. Token chủ chết (4001) gọi `forgetToken()` **có hỏi** → hộp thoại bật lúc đăng xuất tự động. Giờ `{ ask: false }`.
+  5. `KEY_ERRORS` thiếu `unsupported-alg` (mã của parser `src/cloud/keys.ts:81`, khác `unsupported` của công tắc).
+- **Tree sau sửa của Cha:** cả bộ **702 = 685 pass / 1 fail / 16 skip** (640,0 s); fail duy nhất `agents-plugin.test.ts:3516`
+  (flaky có sẵn, chạy song song Firefox lúc đó) — chạy riêng **92/92**. `web-devicekey` **13/13** (10 worker + 3 Cha);
+  `cloud-release` 1/1; `build:cloud` 0 lỗi; `npm run check` 239 lỗi = đúng số nền (0 mới).
+- **Firefox 152 headless thật — Cha tự chạy lại script của worker (`/tmp/g22/ff.mts`) trên tree cuối, Gate loopback
+  `startCloud({ webRoot: src/web })`:** sau "Create and attach": bản ghi IndexedDB `privateKey {private, extractable:false,
+  usages:["sign"], alg:ECDSA}`, `exportKey("jwk", privateKey)` → `InvalidAccessError`; **reload thật** → cùng kid, cùng cờ;
+  export public của Firefox có **7** thành viên → chiếu 4 là bắt buộc; localStorage không có sig/challenge/`d`. Đăng nhập chỉ
+  bằng khoá (không token, mật khẩu rỗng) → `online`, log Gate **`device d_… (owner) connected by key k_…`**. HTTP: 4 cặp
+  `/v1/auth/challenge` → `/v1/device/sshkey` (GET, POST thêm khoá SSH — chủ thấy qua API). Key-only: ghi chú thay nút "Show
+  this device's key"; "← Machines" ẩn Add machine, không nút Pair; Settings ẩn "Key only", hiện "Rotate key". 0 page error.
+- **Mutant 15** (devicekey.js: chiếu 4 trường, bỏ số field, chuỗi kid, extractable, SHA-512, verify luôn đúng; app.js:
+  `deviceFetch` một bước, purpose hello, bỏ confirm, bỏ tự gắn, `isPaired` bỏ khoá, `KEY_ERRORS` bỏ `unsupported-alg`,
+  `no-such-key` không prune, token chết có hỏi, ký cả URL): **15/15 bị giết**. Cha sửa test để thất bại không treo tiến trình
+  (`t.after` đóng Gate/filler — trước đó 5 mutant exit 124).
+- **Chưa đo:** bấm "Key only" + `confirm()` thật và xoá khoá trên Firefox (chỉ trong vm trước Gate thật); Chrome/Safari/iOS;
+  offline qua service worker với `/devicekey.js`; sau cloudflared thật. **Lệch đã nhận:** `pickSignInRoom`; "Key only" nối lại
+  rồi drop; ẩn "Pair"/"Add machine" với thiết bị không token; `forgetToken` tự động xoá khoá luôn (đi cùng xoá pairing);
+  chuỗi UI tiếng Anh (quyết i18n ở G2-4).
+- **Kế tiếp:** G2-3 (ghép trình duyệt mới bằng điện thoại — brief chưa viết); để khoá lên Gate thật cần **release 0.16.11 +
+  đổi unit + restart** (Gate đang chạy 0.16.6) — chờ chủ repo.
