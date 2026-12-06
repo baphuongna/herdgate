@@ -6,7 +6,12 @@
  *   POST /v1/agent/approve            approve a code (account token)
  *   GET  /v1/agent/code/:code/status  the host polls for its room token
  *   GET  /v1/agent/ws                 host-agent leg  (hello-first, room token)
- *   GET  /v1/device/ws                device leg      (hello-first, account token)
+ *   GET  /v1/device/ws                device leg      (hello-first: account token, or the device's
+ *                                     secret, or one of its sign-in keys — challenge then proof, G2)
+ *   GET  /v1/auth/challenge           a sign-in key's challenge for the HTTP routes below
+ *   POST/DELETE /v1/device/push       device's push subscription  (device secret, key proof, or account token)
+ *   GET/POST/DELETE /v1/device/sshkey device's SSH public keys    (same three identities)
+ *   DELETE /v1/device/signkey         forget one of a device's sign-in keys (account token)
  *
  * Deployment: bind 127.0.0.1, publish through `cloudflared` (DEPLOY.md). The
  * cloud is the identity provider — no Cloudflare Access in front is required,
@@ -36,9 +41,10 @@ import {
   type Envelope,
 } from "../protocol/index.ts";
 import { AgentCodes } from "./pairing.ts";
+import { ChallengeStore, KID, SIGN_ALG, parseSignKey, verifyProof } from "./keys.ts";
 import { parseAuthorizedKey, sshKeyFingerprint } from "./sshd.ts";
-import { type Account, type DeviceRecord, type RoomRecord, State } from "./stores.ts";
-import { pruneBudget, readJsonBody, randomId, sameSecret, sha256Hex } from "./util.ts";
+import { type Account, type DeviceRecord, type RoomRecord, SIGN_KEYS_MAX, type SignKeyRecord, State } from "./stores.ts";
+import { cleanName, pruneBudget, readJsonBody, randomId, sameSecret, sha256Hex } from "./util.ts";
 import { serveStatic } from "./static.ts";
 import { EventRing } from "./events.ts";
 import { startSshd, type SshHandle, type SshConfig } from "./sshd.ts";
@@ -113,6 +119,12 @@ export interface CloudConfig {
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
+  /** Device sign-in keys (G2, keys.ts): `false` is the emergency off switch — a hello by key is a
+   *  bad hello, `key.*` answers `unsupported`, `/v1/auth/challenge` is 404 — while passwords and
+   *  tokens carry on exactly as before. Default on. */
+  deviceKeys?: boolean;
+  /** How long a sign-in key's challenge may be answered. Default 30 s. */
+  keyChallengeTtlMs?: number;
   /** The budget for bridged stream frames on an agent socket (SSH_STREAM_LIMITS); a partial
    *  override for small hosts and for tests, filled in field by field. */
   sshStreamLimits?: Partial<SshStreamLimits>;
@@ -132,6 +144,12 @@ interface DeviceConn {
   device: DeviceRecord | null;
   /** True when this socket authenticated with a device secret, not the account token. */
   viaDeviceSecret: boolean;
+  /** G2: true when a device sign-in key got this socket in (challenge, then proof); `kid` is that key. */
+  viaKey: boolean;
+  kid: string | null;
+  /** G2: this socket has done `key.add`. It may not then remove a key or drop the password
+   *  (law 4.8): a taken-over session must not finish the takeover in one go. */
+  addedKey: boolean;
 }
 
 export interface Cloud {
@@ -411,6 +429,12 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     return !!f && f.until > Date.now();
   };
 
+  // Pending device-key challenges (G2): RAM only, one use, short-lived (keys.ts). Both legs share
+  // the store, but a challenge is bound to its channel: one asked for over HTTP cannot finish a
+  // websocket hello, nor the reverse.
+  const challenges = new ChallengeStore(cfg.keyChallengeTtlMs ?? 30_000);
+  const keyPathsOn = (): boolean => cfg.deviceKeys !== false;
+
   // Per-client pairing-code mint rate (audit pairing:unbounded-code-mint).
   const MINT_PER_KEY = 10;
   const MINT_WINDOW_MS = 10 * 60_000;
@@ -451,6 +475,26 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       scope: d.scope,
       connected: [...deviceConns].some((c) => c.device?.id === d.id) || sshLive.has(d.id),
     }));
+
+  /** A device's sign-in keys as the wire lists them: ids and names — there is nothing more to list. */
+  const signKeyViews = (d: DeviceRecord | null): { kid: string; name: string; at: string }[] =>
+    (d?.signKeys ?? []).map((k) => ({ kid: k.kid, name: k.name ?? "", at: k.at }));
+
+  /** The device a `key.*` command is about (G2): the socket must be authenticated *as a paired device
+   *  that still stands* — by its secret or by one of its keys. The owner's socket hears `device-only`:
+   *  keys belong to a device, and the owner has their own route. Says the error; `null` once said. */
+  const pairedDevice = (conn: DeviceConn): DeviceRecord | null => {
+    const d = conn.device;
+    if (!d || !(conn.viaDeviceSecret || conn.viaKey)) {
+      fail(conn.ws, "device-only", "sign-in keys belong to a device: connect with its secret or one of its keys");
+      return null;
+    }
+    if (state.deviceById(d.id) !== d) {
+      fail(conn.ws, "not-paired", "the device was revoked");
+      return null;
+    }
+    return d;
+  };
 
   const pushRoomUpdate = (roomId: string): void => {
     const a = agentByRoom.get(roomId);
@@ -497,6 +541,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         legs,
         lastSeen: deviceSeen.get(d.id) ?? null,
         keys: (d.sshKeys ?? []).length,
+        // G2: the sign-in keys the admin lists and may forget, and whether the password is gone.
+        signKeys: (d.signKeys ?? []).map((k) => ({ kid: k.kid, name: k.name ?? "", at: k.at, lastUsedAt: k.lastUsedAt ?? null })),
+        keyOnly: !d.secretHash,
         created: d.created,
         push: !!d.push,
         payload: canPayload(d.push),
@@ -922,6 +969,13 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     let conn: DeviceConn | null = null;
     let done = false;
     const take = bucket();
+    // G2: hello by sign-in key takes two messages — the challenge, then the proof. Between them the
+    // socket is still unauthenticated: the hello clock runs on and only `hello.prove` is heard.
+    let pendingKey: { device: DeviceRecord; kid: string; challengeId: string; challenge: string; resume: unknown } | null = null;
+    let proving = false;
+    // Challenges this socket asked for and may leave unused: dropped when it goes, not left to
+    // expire (bounded: at most 8 can pend per device and asker, plus the one before hello).
+    const asked: string[] = [];
     const helloTimer = setTimeout(() => {
       if (!done) {
         refuse("device", ip, "hello timeout", "timeout");
@@ -929,6 +983,33 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
     }, cfg.helloTimeoutMs ?? HELLO_TIMEOUT_MS);
     keepAlive(ws);
+    /** G2, step two of a key hello: take the challenge (one use, whatever the proof turns out to
+     *  be), check the signature with the key's own public half, and in. A failure strikes once and
+     *  closes once. */
+    const proveHello = (m: Envelope): void => {
+      const p = pendingKey!;
+      const c = challenges.take(m.challengeId);
+      const quoted = !!c && c.deviceId === p.device.id && c.kid === p.kid && c.channel === "ws" && c.challenge === p.challenge;
+      proving = true;
+      void (async () => {
+        const key = quoted ? state.deviceSignKey(p.device.id, p.kid) : null;
+        const ok = !!key && (await verifyProof(key.pub, ["device.hello", p.device.id, p.kid, p.challengeId, p.challenge], m.sig));
+        proving = false;
+        // The hello clock or a close got there first, or the socket moved on.
+        if (done || conn || ws.readyState !== WebSocket.OPEN || pendingKey !== p) return;
+        if (!ok) {
+          strike(ip);
+          refuse("device", ip, quoted ? "bad proof" : "unknown challenge", "hello");
+          return ws.close(4001, quoted ? "bad proof" : "unknown challenge");
+        }
+        asked.length = 0;
+        const device = state.deviceById(p.device.id);
+        const account = device ? state.accountById(device.accountId) : null;
+        // Revoked between the two messages: not the client's doing, so no strike.
+        if (!device || !account) return ws.close(4001, "unknown device");
+        admit(account, device, { secret: false, key: p.kid }, p.resume);
+      })();
+    };
     ws.on("message", (data, isBinary) => {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
@@ -943,12 +1024,42 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
 
       if (!conn) {
+        if (pendingKey) {
+          // Only the proof, once: anything else before it is checked is a bad hello.
+          if (proving || m.t !== "hello.prove") {
+            strike(ip);
+            refuse("device", ip, "bad hello", "hello");
+            return ws.close(4001, "bad hello");
+          }
+          return proveHello(m);
+        }
         if (m.t !== "hello") {
           strike(ip);
           refuse("device", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
         }
-        // Two identities: the owner (account token) or a paired device (id + its own secret).
+        // Three identities: the owner (account token), a paired device (id + its own secret), or a
+        // paired device's sign-in key (G2: id + kid, then a proof). Secret and kid together take
+        // the secret path, as today. With the emergency switch off a key hello is just a bad hello.
+        const wantsKey = keyPathsOn() && typeof m.device === "string" && typeof m.kid === "string" && typeof m.deviceSecret !== "string" && typeof m.accountToken !== "string";
+        if (wantsKey) {
+          const device = state.deviceById(m.device as string);
+          const key = device ? state.deviceSignKey(device.id, m.kid as string) : null;
+          if (!device || !key) {
+            strike(ip);
+            refuse("device", ip, "unknown device key", "hello");
+            return ws.close(4001, "unknown device key");
+          }
+          const c = challenges.issue(device.id, key.kid, "ws", ip);
+          if (!c) {
+            strike(ip);
+            refuse("device", ip, "busy", "hello");
+            return ws.close(4001, "busy");
+          }
+          asked.push(c.id);
+          pendingKey = { device, kid: key.kid, challengeId: c.id, challenge: c.challenge, resume: m.resume };
+          return send(ws, { t: "hello.challenge", challengeId: c.id, challenge: c.challenge, alg: SIGN_ALG, expiresMs: challenges.ttlMs });
+        }
         const wantsDevice = typeof m.device === "string" && typeof m.deviceSecret === "string";
         if (!wantsDevice && typeof m.accountToken !== "string") {
           strike(ip);
@@ -980,77 +1091,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
             if (!device) return fail(ws, "unknown-device", "device id does not belong to this account");
           }
         }
-        done = true;
-        clearTimeout(helloTimer);
-        conn = { ws, account: account!, device, viaDeviceSecret };
-        deviceConns.add(conn);
-        if (device) markSeen(device.id, "web");
-        log(`device ${device ? device.id : "?"} (${account!.name}${viaDeviceSecret ? ", device key" : ""}) connected`);
-        const agents = state.roomsOfAccount(account!.id).map((r) => {
-          const mine = device && device.roomId === r.id ? device.scope : null;
-          return { roomId: r.id, name: r.name, online: agentByRoom.has(r.id), scope: mine };
-        });
-        const helloMsg: Record<string, unknown> = {
-          t: "hello",
-          session: randomId("s"),
-          device: device ? { id: device.id, name: device.name, scope: device.scope, roomId: device.roomId } : null,
-          agents,
-        };
-
-        // Resume: a returning device replays what it missed (bounded, best effort).
-        // No match (no resume, wrong room, stale gen, seq from another life) falls
-        // through to a fresh hello — the device re-requests state on its own.
-        const wantResume = ((): { room: string; device: string; gen: string; seq: number } | null => {
-          if (!device) return null;
-          const r = m.resume;
-          if (typeof r !== "object" || r === null) return null;
-          const room = (r as { room?: unknown }).room;
-          const gen = (r as { gen?: unknown }).gen;
-          const seq = (r as { seq?: unknown }).seq;
-          if (room !== device.roomId || typeof gen !== "string") return null;
-          if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) return null;
-          return { room, device: device.id, gen, seq };
-        })();
-        const resuming = ((): { replay: StreamMsg[]; gap: boolean } | null => {
-          if (!wantResume) return null;
-          const s = streams.get(wantResume.room);
-          if (!s || s.gen !== wantResume.gen || wantResume.seq > s.seq) return null;
-          const tail = s.buf.filter((b) => b.seq > wantResume.seq);
-          const replay = tail.filter((b) => b.device === undefined || b.device === wantResume.device);
-          // Missed more than we kept: say so, the device re-syncs its state.
-          const gap = tail.length < s.seq - wantResume.seq;
-          return { replay, gap };
-        })();
-
-        if (resuming && device) {
-          const s = streamOf(device.roomId);
-          send(ws, {
-            ...helloMsg,
-            resumed: true,
-            stream: { gen: s.gen, seq: s.seq, gap: resuming.gap },
-          });
-          for (const b of resuming.replay) {
-            send(ws, b.msg);
-          }
-          if (resuming.gap) log(`device ${device.id} resumed with a gap (re-requests state)`);
-        } else {
-          const s = device ? streamOf(device.roomId) : null;
-          send(ws, {
-            ...helloMsg,
-            resumed: false,
-            ...(s ? { stream: { gen: s.gen, seq: s.seq } } : {}),
-            ...((): Record<string, unknown> => {
-              // A live bridge with an advertised address wins: phones reach the bridge,
-              // not the gate machine (which may sit behind NAT with no IPv6).
-              if (!cfg.ssh) return {};
-              for (const b of bridges) if (b.advertise) return { ssh: { ...b.advertise } };
-              // The real port (the listener may be ephemeral), falling back to config.
-              return { ssh: { port: cfg.sshPublicPort ?? sshd?.port ?? cfg.ssh.port, ...(cfg.sshHost ? { host: cfg.sshHost } : {}) } };
-            })(),
-          });
-        }
-        if (device) pushRoomUpdate(device.roomId);
-        return;
+        return admit(account!, device, { secret: viaDeviceSecret, key: null }, m.resume);
       }
 
       switch (m.t) {
@@ -1065,7 +1106,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "pair.begin": {
-          if (conn.viaDeviceSecret) return fail(ws, "owner-only", "pairing uses the account token");
+          // Pairing is the owner's. A device is a device however it got in — secret or key (G2).
+          if (conn.viaDeviceSecret || conn.viaKey) return fail(ws, "owner-only", "pairing uses the account token");
           const roomId = typeof m.roomId === "string" ? m.roomId : null;
           const name = typeof m.name === "string" ? m.name.trim().slice(0, 64) : "";
           const scope = m.scope;
@@ -1076,6 +1118,82 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           grantPair(conn, room, name, scope);
           return;
         }
+        // ---- sign-in keys (G2) — for a paired device, on a socket authenticated as that device ----
+        case "key.challenge": {
+          const device = pairedDevice(conn);
+          if (!device) return;
+          if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
+          const kid = typeof m.kid === "string" && KID.test(m.kid) ? m.kid : "";
+          if (!kid) return fail(ws, "bad-key", "key.challenge.kid");
+          const c = challenges.issue(device.id, kid, "ws", ip);
+          if (!c) return fail(ws, "busy", "too many challenges pending");
+          asked.push(c.id);
+          if (asked.length > 16) asked.shift();
+          return send(ws, { t: "key.challenge", challengeId: c.id, challenge: c.challenge, alg: SIGN_ALG, expiresMs: challenges.ttlMs });
+        }
+        case "key.add": {
+          const device = pairedDevice(conn);
+          if (!device) return;
+          if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
+          // Shape first, as the contract orders: the client's mistake, so the challenge is not
+          // spent and nothing is struck.
+          const parsed = parseSignKey(m.key);
+          if (!parsed.ok) return fail(ws, parsed.code, `key.add: ${parsed.code}`);
+          const { kid, pub } = parsed.key;
+          const held = device.signKeys?.find((k) => k.kid === kid) ?? null;
+          if (held && (held.pub.x !== pub.x || held.pub.y !== pub.y)) return fail(ws, "kid-collision", "this kid names another key");
+          if (!held && (device.signKeys?.length ?? 0) >= SIGN_KEYS_MAX) return fail(ws, "too-many-keys", `a device holds at most ${SIGN_KEYS_MAX} sign-in keys`);
+          // Then the challenge, spent on first look; then the proof, by the new key itself — a
+          // wrong key cannot be attached to a device.
+          const c = challenges.take(m.challengeId);
+          if (!c || c.deviceId !== device.id || c.kid !== kid || c.channel !== "ws") {
+            strike(ip);
+            return fail(ws, "unknown challenge", "key.add: the challenge is unknown, expired, or already used");
+          }
+          const me: DeviceConn = conn;
+          void verifyProof(pub, ["key.add", device.id, kid, c.id, c.challenge], m.sig).then((ok) => {
+            // The socket may have gone, or the device been revoked, while the signature was checked.
+            if (!deviceConns.has(me) || state.deviceById(device.id) !== device) return;
+            if (!ok) {
+              strike(ip);
+              refuse("device", ip, "bad proof", "hello");
+              return fail(me.ws, "bad-proof", "key.add: the signature does not verify");
+            }
+            const name = cleanName(m.name);
+            const rec: SignKeyRecord = { kid, alg: SIGN_ALG, pub, ...(name ? { name } : {}), at: new Date().toISOString() };
+            const st = state.addDeviceSignKey(device.id, rec);
+            if (st !== "added" && st !== "present") return fail(me.ws, st === "collision" ? "kid-collision" : st === "full" ? "too-many-keys" : "not-paired", `key.add: ${st}`);
+            if (st === "added") log(`device ${device.id} attached key ${kid}${name ? ` (${name})` : ""}`);
+            me.addedKey = true;
+            return send(me.ws, { t: "key.added", kid, keys: signKeyViews(state.deviceById(device.id)) });
+          });
+          return;
+        }
+        case "key.remove": {
+          const device = pairedDevice(conn);
+          if (!device) return;
+          if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
+          if (conn.addedKey) return fail(ws, "rotate-on-a-new-connection", "this connection added a key; reconnect before removing one or dropping the secret");
+          const kid = typeof m.kid === "string" ? m.kid : "";
+          if (!state.deviceSignKey(device.id, kid)) return fail(ws, "no-such-key", "the device holds no such key");
+          if (!device.secretHash && (device.signKeys?.length ?? 0) <= 1) return fail(ws, "last-credential", "the device would have no way in; revoke it instead");
+          if (!state.removeDeviceSignKey(device.id, kid)) return fail(ws, "not-paired", "the device is gone");
+          log(`device ${device.id} removed key ${kid}`);
+          return send(ws, { t: "key.removed", kid, keys: signKeyViews(state.deviceById(device.id)) });
+        }
+        case "secret.drop": {
+          const device = pairedDevice(conn);
+          if (!device) return;
+          // With keys off, a device that dropped its password could never get back in.
+          if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
+          if (conn.addedKey) return fail(ws, "rotate-on-a-new-connection", "this connection added a key; reconnect before removing one or dropping the secret");
+          // Already key-only: answered, not argued with.
+          if (!device.secretHash) return send(ws, { t: "secret.dropped", keyOnly: true });
+          if (!device.signKeys?.length) return fail(ws, "key-required", "attach a sign-in key before dropping the secret");
+          if (!state.dropDeviceSecret(device.id)) return fail(ws, "not-paired", "the device is gone");
+          log(`device ${device.id} dropped its secret (key-only)`);
+          return send(ws, { t: "secret.dropped", keyOnly: true });
+        }
         case "ping":
           return send(ws, { t: "pong", n: m.n ?? 0 });
         default:
@@ -1085,11 +1203,94 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     ws.on("close", () => {
       clearTimeout(helloTimer);
       cancelPairs(ws, "owner");
+      // A socket that leaves with a challenge unanswered gives it back (G2).
+      challenges.forget(asked);
       if (conn) {
         deviceConns.delete(conn);
         if (conn.device) pushRoomUpdate(conn.device.roomId);
       }
     });
+
+    /** The tail every device hello ends in, kept whole for the third identity (G2): the connection
+     *  record, the roster, resume, the stream's head, the advertised ssh address, presence. */
+    const admit = (account: Account, device: DeviceRecord | null, via: { secret: boolean; key: string | null }, resume: unknown): void => {
+      done = true;
+      clearTimeout(helloTimer);
+      pendingKey = null;
+      conn = { ws, account, device, viaDeviceSecret: via.secret, viaKey: via.key !== null, kid: via.key, addedKey: false };
+      deviceConns.add(conn);
+      if (device) markSeen(device.id, "web");
+      if (via.key) {
+        state.touchSignKeyUsed(device!.id, via.key);
+        log(`device ${device!.id} (${account.name}) connected by key ${via.key}`);
+      } else {
+        log(`device ${device ? device.id : "?"} (${account.name}${via.secret ? ", device secret" : ""}) connected`);
+      }
+      const agents = state.roomsOfAccount(account.id).map((r) => {
+        const mine = device && device.roomId === r.id ? device.scope : null;
+        return { roomId: r.id, name: r.name, online: agentByRoom.has(r.id), scope: mine };
+      });
+      const helloMsg: Record<string, unknown> = {
+        t: "hello",
+        session: randomId("s"),
+        device: device ? { id: device.id, name: device.name, scope: device.scope, roomId: device.roomId } : null,
+        agents,
+      };
+
+      // Resume: a returning device replays what it missed (bounded, best effort).
+      // No match (no resume, wrong room, stale gen, seq from another life) falls
+      // through to a fresh hello — the device re-requests state on its own.
+      const wantResume = ((): { room: string; device: string; gen: string; seq: number } | null => {
+        if (!device) return null;
+        const r = resume;
+        if (typeof r !== "object" || r === null) return null;
+        const room = (r as { room?: unknown }).room;
+        const gen = (r as { gen?: unknown }).gen;
+        const seq = (r as { seq?: unknown }).seq;
+        if (room !== device.roomId || typeof gen !== "string") return null;
+        if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) return null;
+        return { room, device: device.id, gen, seq };
+      })();
+      const resuming = ((): { replay: StreamMsg[]; gap: boolean } | null => {
+        if (!wantResume) return null;
+        const s = streams.get(wantResume.room);
+        if (!s || s.gen !== wantResume.gen || wantResume.seq > s.seq) return null;
+        const tail = s.buf.filter((b) => b.seq > wantResume.seq);
+        const replay = tail.filter((b) => b.device === undefined || b.device === wantResume.device);
+        // Missed more than we kept: say so, the device re-syncs its state.
+        const gap = tail.length < s.seq - wantResume.seq;
+        return { replay, gap };
+      })();
+
+      if (resuming && device) {
+        const s = streamOf(device.roomId);
+        send(ws, {
+          ...helloMsg,
+          resumed: true,
+          stream: { gen: s.gen, seq: s.seq, gap: resuming.gap },
+        });
+        for (const b of resuming.replay) {
+          send(ws, b.msg);
+        }
+        if (resuming.gap) log(`device ${device.id} resumed with a gap (re-requests state)`);
+      } else {
+        const s = device ? streamOf(device.roomId) : null;
+        send(ws, {
+          ...helloMsg,
+          resumed: false,
+          ...(s ? { stream: { gen: s.gen, seq: s.seq } } : {}),
+          ...((): Record<string, unknown> => {
+            // A live bridge with an advertised address wins: phones reach the bridge,
+            // not the gate machine (which may sit behind NAT with no IPv6).
+            if (!cfg.ssh) return {};
+            for (const b of bridges) if (b.advertise) return { ssh: { ...b.advertise } };
+            // The real port (the listener may be ephemeral), falling back to config.
+            return { ssh: { port: cfg.sshPublicPort ?? sshd?.port ?? cfg.ssh.port, ...(cfg.sshHost ? { host: cfg.sshHost } : {}) } };
+          })(),
+        });
+      }
+      if (device) pushRoomUpdate(device.roomId);
+    };
   };
 
   /** `read` pairs at once; `act` needs the host's answer while this socket waits. */
@@ -1141,6 +1342,54 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     const token = h.startsWith("Bearer ") ? h.slice(7) : "";
     if (!token) return null;
     return cfg.accounts.find((a) => sameSecret(a.token, token)) ?? null;
+  };
+  const headerOf = (req: IncomingMessage, name: string): string => {
+    const raw = req.headers[name];
+    return (Array.isArray(raw) ? raw[0] : raw) ?? "";
+  };
+
+  /** The identity of a device-scoped HTTP request, in one place (G2): the device's own secret, then
+   *  a proof by one of its sign-in keys, then the owner's token — the first and third exactly as they
+   *  were before the second existed. `null` once the answer (401/403) has been sent.
+   *
+   *  The proof signs `["device.http", device, kid, challengeId, challenge, METHOD, path]`, so a
+   *  captured signature is worth nothing on another request, and its challenge is spent on first
+   *  look whatever the signature turns out to be. */
+  const deviceByRequest = async (req: IncomingMessage, res: ServerResponse, deviceId: string, deviceSecret: string, path: string): Promise<DeviceRecord | null> => {
+    if (deviceId && deviceSecret) {
+      const bySecret = state.deviceByCredentials(deviceId, deviceSecret);
+      if (bySecret) return bySecret;
+    }
+    const kid = headerOf(req, "x-herdgate-key");
+    const challengeId = headerOf(req, "x-herdgate-challenge");
+    const signature = headerOf(req, "x-herdgate-signature");
+    if (keyPathsOn() && (kid || challengeId || signature)) {
+      const device = deviceId ? state.deviceById(deviceId) : null;
+      const signKey = device ? state.deviceSignKey(device.id, kid) : null;
+      const c = signKey ? challenges.take(challengeId) : null;
+      const bound = !!c && c.deviceId === deviceId && c.kid === kid && c.channel === "http";
+      const ok = bound && !!signKey && (await verifyProof(signKey.pub, ["device.http", deviceId, kid, c!.id, c!.challenge, req.method ?? "", path], signature));
+      if (!ok) {
+        const key = clientKeyOf(req);
+        strike(key);
+        refuse("device", key, bound ? "bad proof" : "unknown challenge", "hello");
+        json(res, 401, { error: "bad key proof" });
+        return null;
+      }
+      state.touchSignKeyUsed(device!.id, kid);
+      return device;
+    }
+    const account = accountByAuth(req);
+    if (!account) {
+      json(res, 401, { error: "device credentials or account token required" });
+      return null;
+    }
+    const owned = deviceId ? state.deviceById(deviceId) : null;
+    if (!owned || owned.accountId !== account.id) {
+      json(res, 403, { error: "not one of this account's devices" });
+      return null;
+    }
+    return owned;
   };
 
   /** On every answer, whatever its status. HSTS only once the trusted edge says the client
@@ -1224,20 +1473,36 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     if (cfg.push && req.method === "GET" && path === "/v1/push/key") {
       return json(res, 200, { publicKey: cfg.push.keys.publicBase64Url });
     }
+    // A sign-in key's challenge for the two device routes below (G2, contract §3c option B): ask,
+    // then send the request signed over method + path. Not cached (every answer here is no-store).
+    // An unknown (device, kid) pair is a probe: refused like a wrong password — struck, and all.
+    if (keyPathsOn() && path === "/v1/auth/challenge") {
+      const key = clientKeyOf(req);
+      if (blocked(key)) return json(res, 429, { error: "rate limited" });
+      if (req.method !== "GET") return json(res, 405, { error: "method not allowed" });
+      const deviceId = url.searchParams.get("device") ?? "";
+      const kid = url.searchParams.get("kid") ?? "";
+      const device = deviceId ? state.deviceById(deviceId) : null;
+      const signKey = device ? state.deviceSignKey(device.id, kid) : null;
+      if (!device || !signKey) {
+        strike(key);
+        refuse("device", key, "unknown device key", "hello");
+        return json(res, 404, { error: "no such device key" });
+      }
+      const c = challenges.issue(device.id, signKey.kid, "http", key);
+      if (!c) return json(res, 429, { error: "busy", message: "too many challenges pending" });
+      return json(res, 200, { challengeId: c.id, challenge: c.challenge, alg: SIGN_ALG, expiresMs: challenges.ttlMs });
+    }
     if (cfg.push && path === "/v1/device/push") {
       if (blocked(clientKeyOf(req))) return json(res, 429, { error: "rate limited" });
-      // Two identities, same as the WS leg: the paired device (id + its own secret in
-      // the body) or the owner (account token in Authorization, device id in the body).
-      return void readJsonBody(req).then((body) => {
+      // Three identities, same as the WS leg: the paired device (id + its own secret in the
+      // body), the paired device by a sign-in key's proof (headers; G2), or the owner (account
+      // token in Authorization, device id in the body).
+      return void readJsonBody(req).then(async (body) => {
         const deviceId = typeof body?.device === "string" ? body.device : "";
         const deviceSecret = typeof body?.deviceSecret === "string" ? body.deviceSecret : "";
-        let device: DeviceRecord | null = deviceId && deviceSecret ? state.deviceByCredentials(deviceId, deviceSecret) : null;
-        if (!device) {
-          const account = accountByAuth(req);
-          if (!account) return json(res, 401, { error: "device credentials or account token required" });
-          device = deviceId ? state.deviceById(deviceId) : null;
-          if (!device || device.accountId !== account.id) return json(res, 403, { error: "not one of this account's devices" });
-        }
+        const device = await deviceByRequest(req, res, deviceId, deviceSecret, path);
+        if (!device) return;
         if (req.method === "DELETE") {
           state.setDevicePush(device.id, null);
           return json(res, 200, { ok: true });
@@ -1285,7 +1550,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
               ...(live.has(d.id) ? ["web"] : []),
               ...(sshLive.has(d.id) ? ["ssh"] : []),
             ];
-            return { id: d.id, name: d.name, scope: d.scope, connected: legs.length > 0, legs, lastSeen: deviceSeen.get(d.id) ?? null, keys: (d.sshKeys ?? []).length, created: d.created, push: !!d.push, payload: canPayload(d.push) };
+            return { id: d.id, name: d.name, scope: d.scope, connected: legs.length > 0, legs, lastSeen: deviceSeen.get(d.id) ?? null, keys: (d.sshKeys ?? []).length, signKeys: (d.signKeys ?? []).map((k) => ({ kid: k.kid, name: k.name ?? "", at: k.at, lastUsedAt: k.lastUsedAt ?? null })), keyOnly: !d.secretHash, created: d.created, push: !!d.push, payload: canPayload(d.push) };
           }),
       });
     }
@@ -1309,24 +1574,19 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     }
 
     // Device SSH public keys: register the key of the machine that will `hc machine
-    // add` this device, so system ssh logs in without a password prompt. Same two
-    // identities as /v1/device/push (the device's own secret, or the owner's token).
+    // add` this device, so system ssh logs in without a password prompt. Same three
+    // identities as /v1/device/push (the device's own secret, a sign-in key's proof, or the owner's token).
     if (path === "/v1/device/sshkey") {
       if (blocked(clientKeyOf(req))) return json(res, 429, { error: "rate limited" });
-      return void readJsonBody(req).then((body) => {
+      return void readJsonBody(req).then(async (body) => {
         // GET carries no body: the device id rides the query, its secret a header
         // (never a query string — those end up in proxy logs).
         const q = new URL(req.url ?? "/", "http://x").searchParams;
         const headerSecret = req.headers["x-herdgate-secret"];
         const deviceId = typeof body?.device === "string" ? body.device : q.get("device") ?? "";
         const deviceSecret = typeof body?.deviceSecret === "string" ? body.deviceSecret : typeof headerSecret === "string" ? headerSecret : "";
-        let device: DeviceRecord | null = deviceId && deviceSecret ? state.deviceByCredentials(deviceId, deviceSecret) : null;
-        if (!device) {
-          const account = accountByAuth(req);
-          if (!account) return json(res, 401, { error: "device credentials or account token required" });
-          device = deviceId ? state.deviceById(deviceId) : null;
-          if (!device || device.accountId !== account.id) return json(res, 403, { error: "not one of this account's devices" });
-        }
+        const device = await deviceByRequest(req, res, deviceId, deviceSecret, path);
+        if (!device) return;
         if (req.method === "GET") {
           return json(res, 200, {
             keys: (device.sshKeys ?? []).map((k) => ({ algo: k.algo, fp: sshKeyFingerprint(k.b64), comment: k.comment ?? "", at: k.at, b64: k.b64 })),
@@ -1369,12 +1629,12 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     }
 
     /** The four checks every owner write starts with; `null` once the answer is sent. */
-    const ownerWrite = (): Account | null => {
+    const ownerWrite = (method: string = "POST"): Account | null => {
       if (blocked(clientKeyOf(req))) {
         json(res, 429, { error: "rate limited" });
         return null;
       }
-      if (req.method !== "POST") {
+      if (req.method !== method) {
         json(res, 405, { error: "method not allowed" });
         return null;
       }
@@ -1486,6 +1746,23 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           log(`device ${device.id} (${device.name}) withdrawn to read by ${account.name}`);
         }
         return json(res, 200, { ok: true, scope: device.scope });
+      });
+    }
+    // G2: forget one of a device's sign-in keys. The device's password and its other keys stay.
+    // A device with no password and this one key would be shut out of its own record: that is
+    // what revoking is for, and the answer says so (409).
+    if (path === "/v1/device/signkey") {
+      const account = ownerWrite("DELETE");
+      if (!account) return;
+      return void readJsonBody(req).then((body) => {
+        const device = deviceOf(body, account);
+        if (!device) return json(res, 404, { error: "no such device" });
+        const kid = typeof body?.kid === "string" ? body.kid : "";
+        if (!state.deviceSignKey(device.id, kid)) return json(res, 404, { error: "no such device key" });
+        if (!device.secretHash && (device.signKeys?.length ?? 0) <= 1) return json(res, 409, { error: "last credential: revoke the device instead" });
+        if (!state.removeDeviceSignKey(device.id, kid)) return json(res, 404, { error: "no such device key" });
+        log(`device ${device.id} removed key ${kid} by ${account.name}`);
+        return json(res, 200, { ok: true, signKeys: signKeyViews(state.deviceById(device.id)) });
       });
     }
 

@@ -15,6 +15,25 @@ import { randomId, randomToken, sameSecret, sha256Hex, cleanName } from "./util.
 /** How stale a device's stored sighting must be before the next one is written to disk. */
 export const SEEN_WRITE_MS = 60_000;
 
+/** Sign-in keys a device may hold at once (G2). The browser may hold fewer by its own rule. */
+export const SIGN_KEYS_MAX = 3;
+
+/** A public key the browser keeps the private half of (G2): it signs in by proving possession.
+ *  The gate never sees a private key, and this record holds nothing secret. */
+export interface SignKeyRecord {
+  /** `k_` + 12 hex of sha256 over the public point — content-derived, so it cannot be renamed. */
+  kid: string;
+  alg: "ES256";
+  /** Exactly four JWK members (kty, crv, x, y); no `d`, no `key_ops`. */
+  pub: { kty: "EC"; crv: "P-256"; x: string; y: string };
+  /** The name the browser gave itself when it attached the key (absent when it said nothing). */
+  name?: string;
+  at: string;
+  /** When this key last signed in (RAM keeps the exact second; this copy is refreshed at most
+   *  once a minute, like `seen`). Absent until the first sign-in. */
+  lastUsedAt?: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -49,6 +68,9 @@ export interface DeviceRecord {
   push?: { endpoint: string; at: string; p256dh?: string; auth?: string };
   /** SSH public keys this device may log in with (authorized_keys lines, parsed). */
   sshKeys?: { algo: string; b64: string; comment?: string; at: string }[];
+  /** Sign-in keys (G2). Optional: a state file written before them loads as-is. Absent and `secretHash`
+   *  present = password only; both = password or key; keys and no `secretHash` = key-only, one-way. */
+  signKeys?: SignKeyRecord[];
   /** When the gate last saw it, and on which leg. RAM keeps the exact second; this is the
    *  copy that outlives a restart, refreshed at most once a minute per device (the mobile
    *  native app says hello every ~17 s). Absent until the first sighting. */
@@ -197,6 +219,61 @@ export class State {
     return true;
   }
 
+  /** A device's sign-in key by id — null when there is no such device or it holds no such kid. */
+  deviceSignKey(id: string, kid: string): SignKeyRecord | null {
+    const d = this.deviceById(id);
+    return d?.signKeys?.find((k) => k.kid === kid) ?? null;
+  }
+
+  /** Attach a sign-in key. "present" is idempotent (same kid, same key); "collision" is the kid naming
+   *  another key and is never stored (two keys cannot share a content-derived id unless one lies);
+   *  "full" at `SIGN_KEYS_MAX` and a kid not yet held. */
+  addDeviceSignKey(id: string, key: SignKeyRecord): "added" | "present" | "collision" | "full" | "missing" {
+    const d = this.deviceById(id);
+    if (!d) return "missing";
+    d.signKeys ??= [];
+    const known = d.signKeys.find((k) => k.kid === key.kid);
+    if (known) return known.pub.x === key.pub.x && known.pub.y === key.pub.y ? "present" : "collision";
+    if (d.signKeys.length >= SIGN_KEYS_MAX) return "full";
+    d.signKeys.push(key);
+    this.#save();
+    return "added";
+  }
+
+  removeDeviceSignKey(id: string, kid: string): boolean {
+    const d = this.deviceById(id);
+    if (!d?.signKeys) return false;
+    const n = d.signKeys.length;
+    d.signKeys = d.signKeys.filter((k) => k.kid !== kid);
+    if (d.signKeys.length === n) return false;
+    if (d.signKeys.length === 0) delete d.signKeys;
+    this.#save();
+    return true;
+  }
+
+  /** Key-only: the device's password dies. The caller has checked a key remains (a device with
+   *  neither is un-reachable by its own means — that is what revocation is for). One-way: the gate
+   *  mints a password only at pair time. */
+  dropDeviceSecret(id: string): boolean {
+    const d = this.deviceById(id);
+    if (!d?.secretHash) return false;
+    delete d.secretHash;
+    this.#save();
+    return true;
+  }
+
+  /** Note a sign-in by key. Like `touchDeviceSeen`: exact in RAM, one disk write a minute at most. */
+  touchSignKeyUsed(id: string, kid: string): boolean {
+    const d = this.deviceById(id);
+    const key = d?.signKeys?.find((k) => k.kid === kid);
+    if (!key) return false;
+    const now = Date.now();
+    if (key.lastUsedAt && now - Date.parse(key.lastUsedAt) < SEEN_WRITE_MS) return false;
+    key.lastUsedAt = new Date(now).toISOString();
+    this.#save();
+    return true;
+  }
+
   /** A paired device presenting its own secret (not the account token). */
   deviceByCredentials(id: string, secret: string): DeviceRecord | null {
     const d = this.deviceById(id);
@@ -290,8 +367,10 @@ export class State {
     return { room, devices };
   }
 
-  /** Mints the device and its one-time secret (returned plaintext, stored hashed). */
-  addDevice(room: RoomRecord, name: string, scope: Scope): { device: DeviceRecord; secret: string } {
+  /** Mints the device and its one-time secret (returned plaintext, stored hashed). `signKey`
+   *  (G2) is a sign-in key attached at birth — the device still gets its password this slice;
+   *  key-only begins when the device drops it (`dropDeviceSecret`). */
+  addDevice(room: RoomRecord, name: string, scope: Scope, signKey?: SignKeyRecord): { device: DeviceRecord; secret: string } {
     const secret = randomToken(32);
     const d: DeviceRecord = {
       id: randomId("d"),
@@ -301,6 +380,7 @@ export class State {
       scope,
       created: new Date().toISOString(),
       secretHash: sha256Hex(secret),
+      ...(signKey ? { signKeys: [signKey] } : {}),
     };
     this.devices.push(d);
     this.#save();

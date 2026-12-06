@@ -25,6 +25,7 @@ import WebSocket from "ws";
 import { startCloud } from "../src/cloud/gateway.ts";
 import { EventRing, eventKind } from "../src/cloud/events.ts";
 import { State } from "../src/cloud/stores.ts";
+import { authInput, kidOf } from "../src/cloud/keys.ts";
 import { HerdGateAgent } from "../src/agent/index.ts";
 import { type AgentAdapter } from "../src/agent/adapter.ts";
 import { DeviceSock } from "./util2.ts";
@@ -407,6 +408,88 @@ test("admin: scope only goes down — a withdrawn act device is kicked on both l
   } finally {
     sshConn?.end();
     agent?.stop();
+    await cloud.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** One device's row out of a list (the overview's or the roster's) — untyped, like the page's JSON. */
+function deviceOf(rows: any, id: string): any {
+  const row = rows.find((r: { id: string }) => r.id === id);
+  assert.ok(row, `device ${id} is listed`);
+  return row;
+}
+
+/** G2: a device's sign-in key, attached the way the PWA does it — on the device's own socket (its
+ *  secret; the owner's socket that paired it is not a device), challenge, then `key.add` signed by the
+ *  key itself. The socket is returned so the caller can close it. */
+async function attachSignKey(base: string, d: { id: string; secret: string }, name: string): Promise<{ kid: string; sock: DeviceSock }> {
+  const sock = new DeviceSock(base.replace("http", "ws") + "/v1/device/ws");
+  await sock.hello({ device: d.id, deviceSecret: d.secret });
+  const pair = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const jwk = (await globalThis.crypto.subtle.exportKey("jwk", pair.publicKey)) as { kty: "EC"; crv: "P-256"; x: string; y: string };
+  const kid = kidOf(jwk);
+  await sock.send({ t: "key.challenge", kid });
+  const ch = (await sock.expect("key.challenge")) as unknown as { challengeId: string; challenge: string };
+  const sig = Buffer.from(await globalThis.crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, authInput(["key.add", d.id, kid, ch.challengeId, ch.challenge]))).toString("base64url");
+  // The wire takes exactly four JWK members; WebCrypto's export carries `key_ops` and `ext` too, so
+  // the client projects (the gate answers `bad-key` to the full export — test/keys.test.ts).
+  await sock.send({ t: "key.add", key: { kid, alg: "ES256", pub: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y } }, name, challengeId: ch.challengeId, sig });
+  const added = await sock.expect("key.added");
+  assert.equal((added as unknown as { kid: string }).kid, kid);
+  return { kid, sock };
+}
+
+test("admin: the overview lists a device's sign-in keys and whether it is key-only; the owner forgets a key (DELETE /v1/device/signkey) but never the last way in", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdgate-admin-keys-"));
+  const cloud = await startCloud({ accounts: [{ id: "a1", name: "owner", token: ACCOUNT }], statePath: join(dir, "state.json"), log: () => {} });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const socks: DeviceSock[] = [];
+  try {
+    const { roomId } = await pairMachine(base, "keys-host");
+    const laptop = await pairDevice(base, roomId, "laptop", "read");
+    socks.push(laptop.sock);
+    // The owner's socket that paired the device is not a device: keys are the device's to attach.
+    await laptop.sock.send({ t: "key.challenge", kid: "k_0123456789ab" });
+    assert.equal(((await laptop.sock.next()) as unknown as { code: string }).code, "device-only");
+    const { kid, sock: laptopDev } = await attachSignKey(base, laptop, "Firefox trên laptop");
+    socks.push(laptopDev);
+
+    const listed = deviceOf((await call(base, "/v1/admin/overview", { headers: OWNER })).body.devices, laptop.id);
+    assert.deepEqual(listed.signKeys.map((k: { kid: string; name: string }) => [k.kid, k.name]), [[kid, "Firefox trên laptop"]], "the page lists kid and name");
+    assert.equal(listed.keyOnly, false, "the device still has its password");
+
+    // Owner only; DELETE only; a real kid only.
+    const url = "/v1/device/signkey";
+    const del = (body: unknown): RequestInit => ({ ...post(body), method: "DELETE" });
+    assert.equal((await call(base, url, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: laptop.id, kid }) })).status, 401);
+    assert.equal((await call(base, url, post({ device: laptop.id, kid }))).status, 405);
+    assert.equal((await call(base, url, del({ device: laptop.id, kid: "k_000000000000" }))).status, 404);
+
+    // Key-only first: from a connection that added nothing (the two-connection rule is the device's to keep).
+    const fresh = new DeviceSock(base.replace("http", "ws") + "/v1/device/ws");
+    socks.push(fresh);
+    await fresh.hello({ device: laptop.id, deviceSecret: laptop.secret });
+    await fresh.send({ t: "secret.drop" });
+    assert.equal((await fresh.expect("secret.dropped")).t, "secret.dropped");
+    assert.equal(deviceOf((await call(base, "/v1/admin/overview", { headers: OWNER })).body.devices, laptop.id).keyOnly, true, "the page can say so");
+    // Then the key is the last way in, and forgetting it is refused with the reason.
+    const refused = await call(base, url, del({ device: laptop.id, kid }));
+    assert.equal(refused.status, 409, "the last credential stays");
+    assert.match(refused.body.error, /last credential/);
+    assert.equal(deviceOf((await call(base, "/v1/admin/overview", { headers: OWNER })).body.devices, laptop.id).signKeys.length, 1, "nothing was removed");
+
+    // With a password left, the key goes — and the page and the disk agree.
+    const tablet = await pairDevice(base, roomId, "tablet", "read");
+    socks.push(tablet.sock);
+    const key2 = await attachSignKey(base, tablet, "Safari trên iPad");
+    socks.push(key2.sock);
+    const gone = await call(base, url, del({ device: tablet.id, kid: key2.kid }));
+    assert.deepEqual([gone.status, gone.body], [200, { ok: true, signKeys: [] }]);
+    assert.deepEqual(deviceOf((await call(base, "/v1/admin/overview", { headers: OWNER })).body.devices, tablet.id).signKeys, []);
+    assert.equal(new State([{ id: "a1", name: "owner", token: ACCOUNT }], join(dir, "state.json")).deviceSignKey(tablet.id, key2.kid), null, "and on disk");
+  } finally {
+    for (const s of socks) s.close();
     await cloud.close();
     rmSync(dir, { recursive: true, force: true });
   }
