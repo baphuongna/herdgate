@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { applyLang, currentLang } from "@/lib/i18n";
+import { applyLang, currentLang, loadLang, requestedLang } from "@/lib/i18n";
 import { applyChrome, followDeepLink, parseDeepLink, readChrome, watchChrome } from "@/lib/client/back-layers";
 import "@/styles/themes.css";
 import "@/styles.css";
@@ -14,7 +14,6 @@ import "@/styles/phone-compact.css";
 // a minimal version of this inline so a light-mode tab does not flash dark while the bundle loads.
 const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 applyChrome(readChrome(), systemPrefersDark);
-applyLang(currentLang());
 watchChrome();
 
 // A deep link may name a pane before the first inventory exists: wait for `current`, then select
@@ -25,10 +24,17 @@ if (link !== null && (link.kind === "pane" || link.kind === "host-pane")) follow
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root");
-createRoot(root).render(
-  <StrictMode>
-    <ErrorBoundary lang={currentLang()}>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+// O8-3c: English ships in the entry; Vietnamese is its own chunk. A Vietnamese first screen waits for that chunk (once),
+// so the first paint already reads Vietnamese — never a key, never English first. English starts as before, synchronously.
+const render = (): void => {
+  applyLang(currentLang());
+  createRoot(root).render(
+    <StrictMode>
+      <ErrorBoundary lang={currentLang()}>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+};
+if (requestedLang() === "vi") void loadLang("vi").then(render, render);
+else render();

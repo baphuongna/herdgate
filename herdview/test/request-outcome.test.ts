@@ -8,7 +8,9 @@ import { test } from "node:test";
 import type { Subagent, SubagentReport, SubagentRequest } from "../src/lib/protocol/subagents.ts";
 import { isResultSettled, outcomeOf, verdictOf, type RequestOutcome } from "../src/lib/client/request-outcome.ts";
 import { outcomeWord, requestLine, verdictLine } from "../src/lib/client/request-words.ts";
-import { translate } from "../src/lib/i18n.ts";
+import { loadLang, translate } from "../src/lib/i18n.ts";
+// O8-3c: Vietnamese is its own chunk now — bring it in before the tests read it.
+await loadLang("vi");
 
 const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate("vi", key, vars);
 const te = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate("en", key, vars);

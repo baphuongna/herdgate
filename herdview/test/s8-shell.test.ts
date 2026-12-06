@@ -8,8 +8,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  messageKeys, resolveLang, translate, type Lang, type MessageKey,
+  loadLang, messageKeys, resolveLang, translate, type Lang, type MessageKey,
 } from "../src/lib/i18n.ts";
+// O8-3c: Vietnamese is its own chunk now — bring it in before the tests read it.
+await loadLang("vi");
 import {
   DENSITIES, THEME_PREFS, densityOf, explorerWidthOf, handlePopState, layerDepth, parseDeepLink, parsePalette, paneLink,
   pushLayer, resetLayers, resolveTheme, settingsLink, themeOf, tokenDeclaration, uiScaleOf, UI_SCALE_MAX, UI_SCALE_MIN,

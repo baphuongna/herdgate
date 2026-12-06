@@ -30,6 +30,8 @@ before(async () => {
     },
   });
   kit = await vite.ssrLoadModule("/src/components/kit/index.ts");
+  // O8-3c: Vietnamese is its own chunk now — bring it in (through Vite, like the app) before the tests read it.
+  await (await vite.ssrLoadModule("/src/lib/i18n.ts")).loadLang("vi");
 });
 
 after(async () => {

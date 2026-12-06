@@ -10,7 +10,8 @@ import {
   densityOf, explorerWidthOf, parsePalette, readChrome, savePalette, styleOf, themeOf, uiScaleOf, type ColourStyle, type Density, type ThemePref,
 } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
-import { LANG_KEY, setLang, useT, type LangPref } from "@/lib/i18n";
+import { switchLang } from "./lang-switch";
+import { LANG_KEY, useT, type LangPref } from "@/lib/i18n";
 import { errorText, paintChrome, usePrefState, usePrefsVersion } from "./shared";
 
 function langOf(value: string): LangPref {
@@ -56,7 +57,7 @@ export function GeneralSection() {
           <ToggleGroup<LangPref>
             label={t("lang.label")}
             value={langOf(langPref)}
-            onChange={(next) => setLang(next)}
+            onChange={(next) => void switchLang(next, t, (message) => toast({ tone: "danger", message }))}
             options={[
               { value: "system", label: t("lang.system"), testId: "s8-lang-system" },
               { value: "en", label: t("set4.lang.en"), testId: "s8-lang-en" },

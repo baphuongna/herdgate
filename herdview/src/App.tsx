@@ -18,7 +18,6 @@ import { useNotifier } from "@/components/useNotifier";
 import { CommandPalette, type AppView, type PaletteMode } from "@/components/CommandPalette";
 import { defaultUrl } from "@/components/ConnectionDialog";
 import { DialogHostProvider, useDialogHost } from "@/components/DialogHost";
-import { MachinesView } from "@/components/MachinesView";
 import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
 import { TipsPanel } from "@/components/TipsPanel";
@@ -55,6 +54,8 @@ import { AGENTS_VIEW_PREF, readAgentsView } from "@/lib/client/s7-prefs";
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const InsightsView = lazy(() => import("@/components/insights/InsightsView").then((m) => ({ default: m.InsightsView })));
 const CatalogView = lazy(() => import("@/components/CatalogView").then((m) => ({ default: m.CatalogView })));
+// O8-3c: a route, not the first screen — its own chunk, under the same Suspense as the other views.
+const MachinesView = lazy(() => import("@/components/MachinesView").then((m) => ({ default: m.MachinesView })));
 const PHONE = COMPACT_QUERY;
 
 /** "wss://gate-01.lan:7480/hv" → "gate-01.lan"; anything unparsable is shown as given. */

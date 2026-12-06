@@ -12,7 +12,9 @@ import { createLoopStatus, loopStateCandidates, readLoopStateFile } from "../ada
 import { loopAudit, loopPhase, LOOP_STATUS_METHOD, readLoopStatus } from "../src/lib/protocol/loop.ts";
 import { loopReadingOf, loopRows, loopSourceLine, type LoopReading } from "../src/lib/client/loop-status.ts";
 import { TUI_READ_METHODS, classify } from "../src/lib/protocol/hv.ts";
-import { translate } from "../src/lib/i18n.ts";
+import { loadLang, translate } from "../src/lib/i18n.ts";
+// O8-3c: Vietnamese is its own chunk now — bring it in before the tests read it.
+await loadLang("vi");
 
 const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate("vi", key, vars);
 const te = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) => translate("en", key, vars);

@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANE_WORD_KEY, laneOfState, laneWords, PANE_LANES } from "../src/lib/client/pane-lane.ts";
-import { translate, type MessageKey } from "../src/lib/i18n.ts";
+import { loadLang, translate, type MessageKey } from "../src/lib/i18n.ts";
+// O8-3c: Vietnamese is its own chunk now — bring it in before the tests read it.
+await loadLang("vi");
 
 const t = (key: MessageKey, vars?: Record<string, string | number>) => translate("en", key, vars);
 const tv = (key: MessageKey, vars?: Record<string, string | number>) => translate("vi", key, vars);
