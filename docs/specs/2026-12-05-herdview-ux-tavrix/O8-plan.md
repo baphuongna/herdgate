@@ -148,4 +148,47 @@ khuyết)); lần viết đầu bắt `onEnd` nhầm controller mới — đỏ 
 
 **Vẫn chưa đo (O8-3 còn lại):** INP, heap/PSS, burst qua Gate thật, H với nhịp thưa/dán, tải đầu (O8-3c — brief
 `1a763db8`, chưa gửi, chờ chủ repo: worker thứ ba hay xếp sau lát này).
-H với nhịp thưa/dán.
+
+## O8-3c xong (Cha nghiệm thu 07/12 01:40 — `05f80000`) — từ điển tiếng Việt ra chunk, lazy `MachinesView`
+
+**Mục tiêu 210 KiB (JS) / 35 KiB (CSS) KHÔNG đạt trong lát này:** entry JS **331 609 → 291 357 B gz** (−40 252, −12,1 %;
+còn 76 317 B), entry CSS 55 786 → 55 220 (còn 19 380 B). Ghi thẳng, không "đạt" giả.
+
+- **A · Từ điển** (`herdview/src/lib/i18n.ts`, `i18n.vi.ts` mới 1 786 dòng): EN ở lại entry; 1 731 khoá VI sang chunk
+  `i18n.vi-*.js` (92 626 raw / 26 150 gz) với `satisfies Record<MessageKey, string>` → `tsc` vẫn bắt thiếu/thừa khoá
+  (test sinh dictionary lỗi rồi chạy `tsc`). Cha kiểm bằng parser riêng: khoá VI cùng thứ tự EN, giá trị khớp HEAD
+  100 %, placeholder khớp. API: `loadLang(lang)` (một `import()`, resolve `false` khi chunk không tải được, gọi lại
+  được), `requestedLang()`, `currentLang()` = ngôn ngữ **đang có hiệu lực**, `setLang()` nạp trước rồi đổi pref sau.
+  `main.tsx`: `render()` chỉ chạy sau `loadLang("vi")` khi ngôn ngữ yêu cầu là vi.
+- **B · Lazy** đúng `MachinesView` (`App.tsx`): −14 288 B gz JS, −566 B gz CSS (`s6c.css`, `health.css` theo chunk);
+  lần mở Machines đầu có `ViewSkeleton` như Agents/Insights/Catalog. `SetupGuide` (+98 B), `CommandPalette` (−2 684,
+  cắt animation đóng) đo rớt → hoàn nguyên; `BackLayers`/`MachineExplorer`/`ChatDock` ở màn hình đầu → không lazy.
+- **C · CSS chỉ đo:** vendor/tavrix ≈ 58 %, CSS app ≈ 38 %, Tailwind utilities 4 %; không nguồn đơn ≥ 6 %; selector chết
+  ≈ 1,4 KB gz (dưới ngưỡng 3 KiB) — danh sách ở báo cáo worker, không áp dụng.
+
+**Số của Cha** (env sạch; build tự dựng từ bản sao tree làm việc → `git archive 05f80000` cho cùng sha):
+
+| Cổng | Kết quả |
+|---|---|
+| typecheck · unit herdview | 0 · **992 = 989 pass / 2 fail cũ (#202, #604 s6-rpc-count) / 1 skip** (trước lát 985; +5 test worker, +2 Cha) |
+| entry JS / CSS (gzip -9) | 957 184 / **291 357** · 321 423 / 55 220 (trước 1 104 901 / 331 609 · 326 733 / 55 786) |
+| frame-diff so với dist 0.16.10 | **5/5 identical** (390×740, 1440×900, 1024×768, 844×390, 640×360) |
+| `verify --only` 11 suite của brief | **11/11 pass** (143 s, tree cuối có cả sửa của Cha) |
+| màn hình đầu (probe riêng: MutationObserver trên #root, profile mới, Firefox 152) | **20/20** lần `html.lang` đúng ngôn ngữ trước khi #root có con; nhãn nút Cài đặt đúng ngôn ngữ ở frame đầu (VI "Mở cài đặt"); mutant `main.tsx` "render ngay" → probe bắt 3/3 (frame đầu tiếng Anh) |
+| V · phím→echo (driver, loadavg 3–3,7) | p50 **40 → 40 ms** (n=90); p95 54 → 127 = nhiễu tải (worker Gate đang chạy), không so được |
+| mutant `i18n.ts` + `lang-switch.ts` | 12 mutant: **11 bị giết**; 1 sống tương đương (bỏ notify sau `loadLang` — mọi luồng thật đều đổi pref nên `subscribePrefs` đã kích hoạt render; `s8-shell` Firefox vẫn xanh trên mutant) |
+
+**Cha sửa 1 (lệch 3 của worker, đỏ → xanh):** nút đổi ngôn ngữ gọi `setLang(next)` và bỏ qua `Promise<boolean>` →
+chunk VI không tải được thì bấm "Tiếng Việt" không xảy ra gì. Thêm `components/settings/lang-switch.ts`
+(`switchLang(pref, t, say)`): bị từ chối → toast `lang.loadFailed` (EN + VI) trong ngôn ngữ đang có hiệu lực; đổi
+được → im lặng. Thêm 2 test: "yêu cầu VI nhưng chưa nạp → currentLang en, không fetch chỉ vì hỏi" (mutant tương ứng
+sống trước đó) và "toggle nói lên khi bị từ chối".
+
+**Giá của việc tách (worker đo, median n=5, loopback):** VI lạnh FCP 381 → 404 ms (1440×900), 295 → 337 (390×740)
+vì chunk VI chỉ được xin **sau khi** entry chạy xong (Cha thấy trong resource timing: `index` 58→120 ms, `i18n.vi`
+242→248 ms); EN không đổi (FCP 356 → 350 / 332 → 322). Tổng byte VI tới màn hình đầu vẫn giảm (331 609 → 317 507).
+Service worker không precache chunk lazy → lạnh + offline + VI = đọc EN (không khoá thô) — suy từ code.
+
+**Kế tiếp [T]:** **O8-3d** — `modulepreload` chunk VI khi `localStorage`/`navigator.language` yêu cầu vi (inline script
+trong `index.html`, URL chunk hash đưa vào lúc build qua `vite.config.ts`; đo FCP VI trên Firefox). Ngoài ra: INP,
+heap/PSS, burst qua Gate thật, H nhịp thưa/dán; phần lớn khoảng cách còn lại là react-dom (~67 KB gz) + CSS vendor.
