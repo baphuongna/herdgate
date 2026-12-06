@@ -132,12 +132,13 @@ interface RunEvent {
   request: RequestRef; kind: "message" | "tool" | "compaction" | "model_change" | "thinking_change";
   role: "user" | "assistant" | "toolResult" | null; toolName: string | null;
   status: "ok" | "error" | "aborted" | "limit" | "running" | "unknown";   // limit = stopReason "length"
-  startAt: string; endAt: string | null; durationMs: number | null;
+  startAt: string | null; endAt: string | null; durationMs: number | null;   // null khi Pi không ghi thời gian — không bịa
   parentEventId: string | null;          // entry cha theo nhài (toolCall → lượt assistant chứa nó)
   detailRef: string;                     // "<file>#<entryId>" — không bao giờ chữ/args/kết quả
 }
 interface EventPage { request: RequestRef; source: "pi-transcript"; events: RunEvent[]; next: string | null; truncated: boolean; inFlight: boolean }
 interface RunTrace { request: RequestRef; source: "pi-transcript"; usage: RunUsage | null; page: EventPage; reason: null | "no_proof" | "no_file" | "busy" | "lineage" | "prompt" | "structure" | "entry_type" | "tool_result" }
+// proof hỏng `file`/`edge` → `no_file`/`lineage`; đọc trong lúc Pi đang ghi → `busy` [nghiệm thu O7-2]
 ```
 
 **Số đo** [Đ] trên transcript thật của `1cd4aae7` (802 dòng, 2 request): header
@@ -166,8 +167,9 @@ Ngân sách 64 MiB / 2 s như cũ; `truncated` khi chạm ngân sách. Không c�
 `usage` thiếu ở một lượt → các tổng token là `null`, `turnsWithoutUsage > 0`. Sự kiện: dòng assistant →
 `message` (start = `message.timestamp`, end = `row.timestamp`); mỗi khối `toolCall` → `tool` (`running`,
 start = end của dòng assistant) cho tới `toolResult` (`ok`/`error`, end = timestamp của result, duration);
-`compaction`, `model_change`, `thinking_level_change` → sự kiện cùng tên. `eventId`: `<entryId>` hoặc
-`<entryId>#<blockIndex>`.
+`compaction`, `model_change` → sự kiện cùng tên, `thinking_level_change` → `thinking_change`; sự kiện `tool`
+có `role: "toolResult"`, sự kiện bookkeeping có `role: null`. `eventId`: `<entryId>` hoặc `<entryId>#<blockIndex>`;
+`parentEventId` = `row.parentId` (toolCall → id dòng assistant); `detailRef` = `<file>#<entryId>` (web chỉ nhận tên file).
 
 **Lưu/đọc**: proof của request được ghi thêm vào `reportRecord` (nhỏ, ~200 B) để request đã đóng còn dò
 được; request cũ hơn thay đổi này → `reason: "no_proof"`. RPC mới `agents.timeline {id, requestId?, cursor?,
