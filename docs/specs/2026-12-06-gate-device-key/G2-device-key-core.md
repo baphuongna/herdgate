@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:35, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA (brief chưa viết).
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:35, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA (brief `briefs/G2-3b-pwa-pair-phone.md`, gửi 07/12 02:10).
 
 ## 1. Hiện trạng [Đ]
 
