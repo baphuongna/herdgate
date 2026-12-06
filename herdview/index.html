@@ -20,11 +20,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>Herdview</title>
     <!--
-      Stored theme/density/scale are applied by `src/main.tsx` before the first React render, not by
-      an inline script here: the Gateway and the operator build both serve this document under
+      Nothing runs inline here: the Gateway and the operator build both serve this document under
       `script-src 'self'`, which blocks inline script (test/ui/cloud-firefox.mjs asserts a silent
-      console). `<html data-theme="dark">` below is the stylesheet's own default until then.
+      console). The stored theme/density/scale are applied by `src/main.tsx` before the first React
+      render; `<html data-theme="dark">` below is the stylesheet's own default until then.
     -->
+    <!-- O8-3d: the language boot — a module of its own, importing nothing of the app. When this device asks for Vietnamese it asks
+         for the dictionary chunk now, in parallel with the entry, so the first render does not wait for it afterwards; English asks
+         for nothing. `vite-ignore` keeps it out of the entry Vite folds the page's module scripts into: the build points the tag at
+         its hashed chunk (vite.config.ts langBootPlugin) and leaves it here, ahead of the entry tag Vite injects at the end of the
+         head — module scripts execute in document order, so the boot runs first. (No closing tag of head or body inside a comment:
+         Vite injects the entry tags at the first one it finds.) -->
+    <script type="module" src="/lang-boot.ts" vite-ignore></script>
   </head>
   <body>
     <div id="root"></div>

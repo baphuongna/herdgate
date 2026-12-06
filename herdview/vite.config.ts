@@ -54,6 +54,40 @@ const vendorSourcePlugin: Plugin = {
 };
 
 /*
+ * O8-3d: `/lang-boot.ts` has to stay a module of its own — fetched from index.html in parallel with the entry and executed before
+ * it, so a device that asks for Vietnamese gets the dictionary chunk without waiting for the entry — but Vite folds every module
+ * script a page references into that page's entry. So index.html marks the tag `vite-ignore` (it keeps its place in <head>, ahead
+ * of the entry tag Vite injects at the end of the head), the file is a named input below, and this hook points the tag at the chunk
+ * that input produced. The dev server needs none of it: it serves the source path as written.
+ */
+const LANG_BOOT_TAG = /<script type="module"\s+src="\/lang-boot\.ts"\s*>/;
+const LANG_BOOT_INPUT = "lang-boot";
+/** The built index.html with the language boot pointed at its chunk; null when the tag is not in `html`. */
+export function pointLangBootAtChunk(html: string, fileName: string): string | null {
+  return LANG_BOOT_TAG.test(html) ? html.replace(LANG_BOOT_TAG, `<script type="module" crossorigin src="/${fileName}">`) : null;
+}
+
+function langBootPlugin(): Plugin {
+  return {
+    name: "herdview-lang-boot",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const boot = Object.values(ctx.bundle ?? {}).find((item) => item.type === "chunk" && item.name === LANG_BOOT_INPUT);
+        if (!boot) {
+          if (LANG_BOOT_TAG.test(html)) this.error("index.html references /lang-boot.ts but the build produced no lang-boot chunk");
+          return html;
+        }
+        const out = pointLangBootAtChunk(html, boot.fileName);
+        if (out === null) this.error("index.html: the `/lang-boot.ts` script tag was not found after the build");
+        return out;
+      },
+    },
+  };
+}
+
+/*
  * App-shell manifest for the service worker (checklist I01, I02). The worker may not crawl the
  * network at install, so the build writes `/shell.json` — a version plus this build's exact hashed
  * files — and the worker precaches that list. The version hashes those names, so any deploy that
@@ -65,24 +99,28 @@ const vendorSourcePlugin: Plugin = {
 const SHELL_STATIC = ["/index.html", "/manifest.webmanifest", "/offline.html", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 /**
- * The precache list: the static shell plus the entry chunk and its stylesheet. Lazy views (the
- * catalog's demos, the live attach chunk) are *not* precached — the worker caches them the first
+ * The precache list: the static shell plus, per entry chunk, the chunk itself, what it imports statically and its
+ * stylesheet. Lazy views (the catalog's demos, the live attach chunk) are *not* precached — the worker caches them the first
  * time they are actually needed, which is what keeps a cold install small (checklist I13).
  */
 export function shellAssets(entries: readonly string[]): string[] {
   return [...SHELL_STATIC, ...entries.map((name) => `/${name}`)].sort();
 }
 
-/** Entry JS plus the CSS Vite reports for it, from a rollup output bundle. */
-function entryAssets(bundle: Record<string, unknown>): string[] {
+/** From a rollup output bundle: each entry chunk with the chunks it imports statically and the CSS Vite reports for it. */
+export function entryAssets(bundle: Record<string, unknown>): string[] {
   const out: string[] = [];
   for (const [name, item] of Object.entries(bundle)) {
-    const chunk = item as { type?: string; isEntry?: boolean; viteMetadata?: { importedCss?: Set<string> } };
+    const chunk = item as { type?: string; isEntry?: boolean; imports?: string[]; viteMetadata?: { importedCss?: Set<string> } };
     if (chunk.type !== "chunk" || !chunk.isEntry) continue;
     out.push(name);
+    // O8-3d: with two entries (the page and the language boot) the preload helper is a chunk of its own that both import. A page
+    // cannot run without what its entry imports, so offline it has to come from the precache like the entry (the dictionary chunk
+    // stays out: it is a dynamic import, fetched when a device asks for it).
+    for (const imported of chunk.imports ?? []) out.push(imported);
     for (const css of chunk.viteMetadata?.importedCss ?? []) out.push(css);
   }
-  return out.sort();
+  return [...new Set(out)].sort(); // both entries import the helper: once
 }
 
 function shellPlugin(): Plugin {
@@ -108,7 +146,7 @@ function shellPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, shellPlugin()],
+  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, langBootPlugin(), shellPlugin()],
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },
@@ -135,5 +173,10 @@ export default defineConfig({
     // About section and the update chip show which build is running, without a network fetch.
     __HV_VERSION__: JSON.stringify(process.env["HV_BUILD_VERSION"] ?? "0.0.1"),
   },
-  build: { outDir: "dist" },
+  // O8-3d: the page plus the language boot as a named input, so `/lang-boot.ts` is a chunk of its own (langBootPlugin points
+  // index.html's `vite-ignore` tag at it). Named like this, the page's own entry chunk is still `assets/index-*.js`.
+  build: {
+    outDir: "dist",
+    rolldownOptions: { input: { index: resolve(here, "index.html"), [LANG_BOOT_INPUT]: resolve(here, "lang-boot.ts") } },
+  },
 });

@@ -11,7 +11,8 @@ import "@/styles/terminal-frame.css";
 import "@/styles/phone-compact.css";
 
 // Before the first paint: the stored theme, density and interface scale on <html>. index.html repeats
-// a minimal version of this inline so a light-mode tab does not flash dark while the bundle loads.
+// none of this inline (its CSP blocks inline script); its `<html data-theme="dark">` is the stylesheet's
+// default until this runs.
 const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 applyChrome(readChrome(), systemPrefersDark);
 watchChrome();
@@ -26,6 +27,9 @@ const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root");
 // O8-3c: English ships in the entry; Vietnamese is its own chunk. A Vietnamese first screen waits for that chunk (once),
 // so the first paint already reads Vietnamese — never a key, never English first. English starts as before, synchronously.
+// O8-3d: /lang-boot.ts (index.html, ahead of this entry) already asked for that chunk when the device asks for Vietnamese;
+// this import joins the in-flight fetch. It answers `false` — and the first paint is English — when that fetch failed: the
+// page remembers a module script that failed to load (lang-boot.ts).
 const render = (): void => {
   applyLang(currentLang());
   createRoot(root).render(
