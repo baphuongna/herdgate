@@ -46,7 +46,7 @@ interface HealthSample {
     /** Họ lệnh = phần trước dấu chấm của method (`terminal`, `pane`, `session`, `agents`, `machine`, `doc`, `git`, `fs`, `ping`…). Không bao giờ method đầy đủ, params, id. */
     family?: string;
   };
-  probeKind: "rpc" | "backend.status" | "gate.hello" | "device.rpc";
+  probeKind: "rpc" | "backend.status" | "gate.hello" | "device.rpc" | null; /** `null` chỉ trên mẫu mang `queue` (một lần đọc hàng đợi, không phải probe): khi đó `p50Ms`/`p95Ms` luôn null. */
   /** ISO, đồng hồ của máy đo, lúc tính mẫu (không phải lúc bắt đầu cửa sổ). */
   observedAt: string;
   /** Cố định 60_000 (§1.2). */
@@ -62,6 +62,7 @@ interface HealthSample {
   /** null = không có nguồn (hôm nay: luôn null — §2f). limit null ≠ unlimited. Không cộng hai mẫu quota khác unit. */
   quota: { used: number; limit: number | null; unit: string; resetsAt: string | null } | null;
   /** null = không đo. Nói loại, không suy concurrency, không cancel/promote. */
+  /** `kind` là tập đóng `QUEUE_KINDS` (`herdview/src/lib/protocol/health.ts`); loại lạ bị bỏ ở biên giới, không vẽ id thô. */
   queue: { kind: "transport.events" | "input.items"; depth: number; max: number | null } | null;
 }
 ```
@@ -103,8 +104,7 @@ vào sản phẩm là một quyết định riêng (O8-3), không bịa số t�
 Lý do: (i) nhịp tự nhiên sẵn có của fleet là 60 s — probe roster Gate `useGateRoster.ts:22`, dòng tổng kết
 `RpcCounter` `transport.ts:115`; (ii) p95 cần ≥ 20 mẫu: ở nhịp refresh hiện có (3 lệnh/lần refresh,
 `session.ts:610–612`, không định kỳ) một cửa sổ 60 s thường chưa đủ cho p95 — nói thật "n mẫu", không hạ
-ngưỡng; (iii) cửa sổ ngắn hơn (10 s) làm p95 nhảy theo từng cú bấm. Adapter giữ mẫu 2 phút (hai cửa sổ)
-để còn tính "cũ" khi có người hỏi; không giữ lâu hơn.
+ngưỡng; (iii) cửa sổ ngắn hơn (10 s) làm p95 nhảy theo từng cú bấm. Adapter giữ mẫu 2 phút (hai cửa sổ) để còn tính "cũ" khi có người hỏi; không giữ lâu hơn — **khoá không ghi gì trong hai cửa sổ thì không được báo gì, kể cả `n = 0`** (O8-1, Cha); khoá chỉ im trong một cửa sổ vẫn báo `n = 0` với `observedAt` của lần hỏi.
 
 ## 2. Bảng nguồn — phép đo [Đ]
 
@@ -156,8 +156,7 @@ kỳ và đã là 3 lệnh của backend. Mẫu `browser` (`device.rpc`, `gate.h
 
 1. **Đếm ở đâu**: `core.#rpc` (`core.ts:339–372`): `t0 = performance.now()` ngay trước `backend.rpc`
    (`:350`), `t1` ngay sau `await` (dù thành công hay lỗi); `backend.status()` trong `hello()` (`:220`):
-   cùng hai mốc. Khoá ring = `${device}\0${backend}\0${family}`; `family` từ `payload.method` (không lưu
-   method). Trình duyệt: `session.ts:514` hai mốc quanh `#send`/resolve; `gate.hello` hai mốc trong
+   cùng hai mốc. Khoá ring = `${device}\0${backend}\0${probeKind}\0${family}` (bốn đoạn — O8-1; `probeKind` nằm trong khoá để họ rpc tên `status` không đè lên `backend.status`); `family` từ `payload.method` (không lưu method). Trình duyệt: `session.ts:514` hai mốc quanh `#send`/resolve; `gate.hello` hai mốc trong
    `probeGateRoster` (mở socket → hello) [T].
 2. **Giữ bao nhiêu**: ring 64 mẫu/khoá (mảng Float64 512 B), ≤ 32 khoá/device (tối đa thật 29 — §3) → ≤ 16 KiB/device, khoá đầy thì bỏ khoá lâu không ghi nhất; giữ mẫu
    tối đa 2 phút (hai cửa sổ 60 s) để phân biệt "cũ"; percentile **chỉ tính khi có người hỏi**
@@ -185,8 +184,7 @@ kỳ và đã là 3 lệnh của backend. Mẫu `browser` (`device.rpc`, `gate.h
   `hello` có `health`; gói trả lời ≤ 4 KiB với 16 khoá; một backend trả lỗi → `failed = 1`, `n = 1`.
 - **Firefox `FleetHealth`** (O8-2, `herdview/test/ui/fleet-health-firefox.mjs` + manifest): fixture hai
   host — A rớt (mẫu cũ giữ `observedAt`, không 0), B còn (p50 có, p95 `null` khi n < 20, có khi n ≥ 20),
-  quota `null` ("chưa có nguồn", không "vô hạn"), queue hai loại, sample từ host trước không vẽ dưới host sau;
-  contrast ≥ 4,5:1 hai theme, 44×44, không tràn ngang, `page.err()` rỗng, không ghi.
+  quota `null` ("chưa có nguồn", không "vô hạn"), queue hai loại, mẫu từ host trước không vẽ dưới host sau; contrast ≥ 4,5:1 hai theme, 44×44, không tràn ngang, `page.err()` rỗng, không ghi. **Đã có (O8-1):** `herdview/test/health-model.test.ts` (ring, percentile, biên giới), `test/health-core.test.ts` (bridge + backend giả), `test/health-protocol.test.ts` (hai transport, `Session.health()`, dấu dò Gate chết), `test/health-gate-hello.test.ts` (dấu hello của kết nối Gate sống: một dấu mỗi lần thử, không dấu khi Gate từ chối).
 
 ## 6. Quyết định cần Cha chốt trước O8-1
 
@@ -211,6 +209,12 @@ kỳ và đã là 3 lệnh của backend. Mẫu `browser` (`device.rpc`, `gate.h
 5. **`subject.host` không đi trên dây từ adapter**; biên giới web đóng dấu từ `Session` trả lời. Mẫu `gate.hello` mang `subject.gate`, không `host`.
 6. **`gate.hello` của Gate đang sống đo ở hello của `cloudOpener`, không mở socket thứ hai** (mục b ở §2).
 7. Số perf ở `O8-plan.md` O8-3 là số harness Firefox headless kết xuất phần mềm, local. Entry JS ghi cả hai cách đo: vite báo 328 kB gzip lúc build 15:48 (Cha), `gzip -9` 324 692 B (worker) — cùng bản mã, khác công cụ; ngân sách SDD §4 `:112` (JS ≤210 KiB, CSS ≤35 KiB) là [T].
+
+**Cha chốt thêm 06/12 17:10, sau khi nghiệm thu O8-1 (request `471cc296`):**
+
+8. **Lệch của O8-1 được nhận:** khoá ring bốn đoạn (§4.1); mẫu hàng đợi mang `probeKind: null` và không có percentile; `core.hello(scope, device?)` — hello của bridge tự gọi (một tham số, `bridge.ts`) không mang `health`; hai file brief không nêu nhưng phải sửa: `src/lib/client/cloudProtocol.ts` (thiếu `case "health"` thì trả lời rơi ở đường Cloud) và `src/lib/client/hosts.ts` (`healthHost` = id của host).
+9. **Biên giới không tin `host` hay `gate` trên dây**: mẫu từ adapter mang `subject.host` hoặc `subject.gate` bị bỏ, không sửa; dấu host chỉ do `Session` trả lời đóng (`readHealthSamples(raw, { host })`).
+10. **`queue.kind` tập đóng** (`transport.events`, `input.items`), `max` được `null` ("nguồn không biết trần", không phải "vô hạn"); `input.items` vẫn trong tập nhưng O8-1 không phát (mục 4).
 
 ## 7. Thứ tự giao
 
