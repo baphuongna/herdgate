@@ -11,7 +11,7 @@
 //   - the token lives in localStorage on this device and is never sent anywhere but the
 //     cloud's own WS endpoint.
 
-const BUILD = "v0.9.34-web.4";
+const BUILD = "v0.9.34-web.5";
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "herdgate.token";
@@ -148,6 +148,12 @@ const state = {
   deviceRoom: null,
   pairRoom: null,
   pairSocket: null,
+  // G2-3, pairing by phone: this browser's proposal in flight (its own socket, like `pairSocket`),
+  // and on a device that can act — the requests waiting for a dialog and the one in it.
+  phoneSocket: null,
+  phone: null,
+  offers: [],
+  offer: null,
   // G2: this browser's sign-in keys for this gate (IndexedDB; `null` until loaded at boot, and
   // for good where the browser cannot hold one), the key work in flight, and the one fact the
   // gate's hello settles — whether THIS socket is authenticated as this device (password or key).
@@ -2861,6 +2867,7 @@ function disconnect() {
   state.deviceAuthed = false;
   state.provingKey = null;
   state.socketAddedKey = false;
+  offersLost();
   const work = state.keyWork;
   state.keyWork = null;
   if (work) {
@@ -2952,6 +2959,7 @@ function openSocket() {
     if (state.ws !== ws) return;
     state.ws = null;
     e2eReset();
+    offersLost();
     failAllFencedFetches("mất kết nối tới máy — giữ dữ liệu gần nhất"); // snapshots stay
     if (state.roomId && pinnedHost()) clearRoomPayload();
     if (event.code === 4001 && ["unknown device credentials", "revoked"].includes(event.reason)) {
@@ -3118,6 +3126,16 @@ async function onMessage(m, ws) {
       render();
       return;
     }
+    case "pair.offer":
+      // G2-3: a browser wants into this room; a device that can act here is asked (one dialog at a time).
+      takeOffer(m, ws);
+      return;
+    case "pair.result":
+      offerAnswered(m);
+      return;
+    case "pair.refused":
+      offerRefused(m);
+      return;
     case "frame": {
       const payload = m.payload;
       if (payload && typeof payload === "object" && payload.op === "e2e.reply") {
@@ -3806,6 +3824,385 @@ $("pair-form").addEventListener("submit", (event) => {
   });
 });
 
+// ---- pairing by phone: the browser's side (G2-3; contract §3b third hello, §3d) ----------------
+//
+// A browser with nobody's account token proves a sign-in key it holds (made here, on this click, if
+// there is none yet) on a socket of its own — the third hello: `hello {kid, pub}`, a challenge, a
+// proof by that very key — then proposes to join a room. The gate answers with a code for THIS
+// screen alone; a phone of the room that can act reads it, types it, approves, and the gate sends
+// the pairing back with a password and the key. The code is shown and never stored, logged, or put
+// in a URL; the gate never sends it to the phone, so a right code is a person looking at this screen.
+
+/** The room an address names: a deep link (`…/#room=r_…`) or the id alone; null when it is neither. */
+function roomOfAddress(value) {
+  const s = String(value ?? "").trim();
+  const fromHash = s.includes("#") ? /^#room=([A-Za-z0-9_-]{1,64})$/.exec(s.slice(s.indexOf("#")))?.[1] : null;
+  return fromHash ?? (/^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : null);
+}
+
+/** The key this browser proposes with: its current sign-in key for this gate, made here and now if
+ *  there is none (the moment of Settings' button — never at boot). Rejects with the reason where
+ *  this browser cannot hold one. */
+async function proposerKey() {
+  try {
+    await loadSignInKeys();
+  } catch {
+    /* said below: keyUnavailable(), or the store's own words when it fails on the way in */
+  }
+  const current = state.keys?.keys?.[state.keys.current] ?? null;
+  if (current) return current;
+  const why = keyUnavailable();
+  if (why) throw new Error(why);
+  try {
+    const key = await newSignInKey();
+    withKey(key, true);
+    await saveSignInKeys();
+    renderKeyStatus();
+    return key;
+  } catch (e) {
+    throw new Error(`could not make one (${e.message})`);
+  }
+}
+
+/** What the gate's parting words mean on this screen (a 4001 close of the proposal socket). */
+const PHONE_CLOSE = new Map([
+  ["busy", "The gate is busy right now — try again in a minute."],
+  ["bad hello", "The gate refused this browser's key — try again."],
+  ["bad proof", "The gate refused this browser's key — try again."],
+  ["unknown challenge", "The gate lost its challenge — try again."],
+  ["no proposal", "Nothing was proposed in time — try again."],
+  ["hello timeout", "The gate did not hear from this browser in time — try again."],
+]);
+const closeWord = (reason) => (reason ? PHONE_CLOSE.get(reason) ?? `The gate closed the pairing connection (${reason}).` : "The pairing connection closed — try again.");
+/** An `error` from the gate on the proposal: its code in this screen's words, its message otherwise. */
+const PHONE_ERRORS = new Map([
+  ["no-such-room", "That room is not on this gate — check the link."],
+  ["busy", "The gate is busy right now — try again in a minute."],
+  ["unsupported", "Pairing by phone is off on this gate."],
+  ["proposer", "The gate refused something on the pairing connection — try again."],
+]);
+const errorWord = (m) => PHONE_ERRORS.get(m.code) ?? m.message ?? "Pairing refused";
+/** Past the code's life, how long the screen still waits for an answer that may be on its way: the host's minute
+ *  (`PAIR_ANSWER_MS` on the gate), and air for the trip. */
+const LATE_ANSWER_MS = 70_000;
+
+/** "Show the code": the third hello on a socket of this browser's own, then the proposal. Resolves
+ *  once the attempt is over — `{ granted: true }` after the pairing is saved and the room is opened,
+ *  `{ granted: false, error }` with the reason on the sign-in screen — and never throws. */
+async function phonePair({ roomId, name, scope }) {
+  // The gate takes 64 characters of a name and none with a control or format character in it (`cleanName`): cut
+  // and cleaned here, so that no proposal is refused for its name (the cut first — it can split a surrogate pair,
+  // and the half left is a control character to the gate).
+  name = String(name ?? "").trim().slice(0, 64).replace(/\p{C}/gu, "") || deviceName();
+  showError("phonepair-error", null);
+  show("phonepair-code", false);
+  show("phonepair-left", false);
+  show("phonepair-wait", false);
+  text("phonepair-code", "");
+  text("phonepair-left", "");
+  text("phonepair-wait", "");
+  const button = $("phonepair-form").querySelector("button");
+  button.disabled = true;
+  button.textContent = "Asking the gate…";
+  const operation = { cancel: () => finish("Cancelled") };
+  const outcome = new Promise((resolve) => { operation.resolve = resolve; });
+  let ws = null;
+  let timeout = 0;
+  let left = 0;
+  state.phoneSocket = operation;
+  // The handshake's cap — hello, proof, proposal (the gate's own clocks here are 30 s and 60 s). An offer, once
+  // made, has its own clock (`tick`): the code lives as long as the gate says — minutes, not seventy seconds.
+  timeout = setTimeout(() => finish("Pairing timed out"), 70_000);
+  /** The one way out: the socket goes, the clock stops, the screen says what happened. Idempotent. */
+  function finish(error) {
+    if (state.phoneSocket !== operation) return;
+    state.phoneSocket = null;
+    state.phone = null;
+    clearTimeout(timeout);
+    clearTimeout(left);
+    ws?.close();
+    button.disabled = false;
+    button.textContent = error ? "Try again" : "Show the code";
+    show("phonepair-code", false);
+    show("phonepair-left", false);
+    show("phonepair-wait", false);
+    if (error) showError("phonepair-error", error);
+    operation.resolve({ granted: !error, error: error ?? null });
+  }
+  const sendProposal = (message) => {
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ v: 1, ...message }));
+  };
+  /** The code's life, one line a second. Past it: nobody typed the code in time, and the gate has already said so
+   *  (`offer expired`) — or someone did, for the right to act, and the host is still deciding (a minute at most):
+   *  that answer, not this clock, ends the attempt — under a guard (`LATE_ANSWER_MS`), should the gate's word never come. */
+  const tick = () => {
+    if (state.phoneSocket !== operation || !state.phone) return;
+    const ms = state.phone.expiresAt - Date.now();
+    if (ms <= 0) {
+      text("phonepair-left", "Code expired — if a phone typed it in time, its answer is still on the way.");
+      left = setTimeout(() => finish("Pairing timed out"), LATE_ANSWER_MS);
+      return;
+    }
+    const s = Math.ceil(ms / 1000);
+    text("phonepair-left", `Code valid for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} min`);
+    show("phonepair-left", true);
+    left = setTimeout(tick, Math.min(1000, ms + 5));
+  };
+  let key;
+  try {
+    key = await proposerKey();
+  } catch (e) {
+    finish(`No sign-in key to pair with — ${e.message}`);
+    return outcome;
+  }
+  if (state.phoneSocket !== operation) return outcome;
+  try {
+    ws = new WebSocket(wsUrl());
+  } catch {
+    finish("Could not connect to the gate");
+    return outcome;
+  }
+  ws.addEventListener("open", () => {
+    if (state.phoneSocket === operation) sendProposal({ t: "hello", kid: key.kid, pub: key.pub });
+  });
+  ws.addEventListener("close", (event) => finish(closeWord(event.reason)));
+  ws.addEventListener("message", (event) => {
+    if (state.phoneSocket !== operation) return;
+    let m;
+    try { m = JSON.parse(event.data); } catch { return; }
+    void (async () => {
+      try {
+        if (m?.t === "hello.challenge" && typeof m.challengeId === "string" && typeof m.challenge === "string") {
+          // The third hello, step two: a proof by the key this browser PROPOSED.
+          const sig = await prove(key.privateKey, ["pair.propose", key.kid, m.challengeId, m.challenge]);
+          if (state.phoneSocket === operation) sendProposal({ t: "hello.prove", challengeId: m.challengeId, sig });
+        } else if (m?.t === "hello" && m.proposer === true) {
+          sendProposal({ t: "pair.propose", roomId, name, scope });
+          button.textContent = "Waiting for a phone…";
+        } else if (m?.t === "pair.offered" && !state.phone) {
+          const code = typeof m.code === "string" ? m.code.toUpperCase() : "";
+          const expiresAt = Date.parse(String(m.expiresAt));
+          if (!/^[A-Z0-9]{8}$/.test(code) || !(expiresAt > Date.now())) return finish("Invalid pairing reply");
+          state.phone = { offerId: String(m.offerId), code, expiresAt, roomId, kid: key.kid };
+          clearTimeout(timeout); // from here the code's own clock rules
+          text("phonepair-code", `${code.slice(0, 4)}-${code.slice(4)}`);
+          show("phonepair-code", true);
+          if (m.approvers === 0) {
+            text("phonepair-wait", "No phone of this room is online yet — open the app on one.");
+            show("phonepair-wait", true);
+          }
+          tick();
+        } else if (m?.t === "pair.denied") {
+          finish(`Pairing refused — ${m.reason || "no reason given"}.`);
+        } else if (m?.t === "error") {
+          finish(errorWord(m));
+        } else if (m?.t === "pair.granted" && state.phone) {
+          // Password and key, once: the shape must be the one this browser asked for.
+          if (m.device?.roomId !== roomId || m.device.scope !== scope || typeof m.device.id !== "string" || typeof m.deviceSecret !== "string" || m.key?.kid !== key.kid) {
+            return finish("Invalid pairing reply");
+          }
+          const pairing = { id: m.device.id, secret: m.deviceSecret, scope, kid: key.kid };
+          savePair(roomId, pairing);
+          finish(null);
+          selectRoom(roomId, pairing, true);
+          void subscribePush();
+          renderPushStatus();
+        }
+      } catch (e) {
+        finish(`Pairing failed — ${e.message}`);
+      }
+    })();
+  });
+  return outcome;
+}
+
+$("phonepair-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (state.phoneSocket || hasSession()) return;
+  const roomId = roomOfAddress($("phonepair-room").value);
+  if (!roomId) return showError("phonepair-error", "Paste the room's link (…/#room=…) or its id.");
+  void phonePair({ roomId, name: $("phonepair-name").value.trim() || deviceName(), scope: $("phonepair-scope").value === "act" ? "act" : "read" });
+});
+
+/** The sign-in screen's room box, filled from a deep link (`#room=r_…`) when there is no session to
+ *  open it with; the name from this device. */
+function prefillPhonePair() {
+  if (hasSession()) return;
+  const id = /^#room=([A-Za-z0-9_-]{1,64})$/.exec(location.hash ?? "")?.[1];
+  const room = $("phonepair-room");
+  if (id && !room.value) room.value = id;
+  const name = $("phonepair-name");
+  if (!name.value) name.value = deviceName();
+}
+
+// ---- pairing by phone: the phone's side (G2-3; contract §3d) ---------------------------------
+//
+// On the room socket, authenticated as a device that can act in this room and holds a sign-in key:
+// the gate hands over the requests of browsers that want in. One at a time, in a dialog: who asks,
+// for which room, with what rights — and a box for the code that browser's screen shows. Approve
+// signs the request with this device's key; the gate answers with the outcome. A wrong code keeps
+// the dialog (the gate strikes nothing for it); anything else ends it.
+
+const isSignPub = (pub) => Boolean(pub && typeof pub === "object" && pub.kty === "EC" && pub.crv === "P-256" && typeof pub.x === "string" && typeof pub.y === "string");
+/** What a person typed as the code, the way the gate compares it: capitals, nothing but letters and digits. */
+const normalizeCode = (value) => String(value ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+function formatCodeInput(input) {
+  const v = normalizeCode(input.value);
+  input.value = v.length > 4 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
+}
+
+/** A `pair.offer` worth a dialog: well-formed, for THIS room, to a device that can act here. The
+ *  gate sends it to exactly those — everything else here is defence (a `read` device draws nothing). */
+function takeOffer(m, ws) {
+  if (!state.deviceAuthed || state.deviceScope !== "act" || ws !== state.ws || !state.deviceRoom) return;
+  if (typeof m.offerId !== "string" || typeof m.name !== "string" || typeof m.roomId !== "string" || typeof m.kid !== "string" || !isSignPub(m.pub)) return;
+  if (m.roomId !== state.deviceRoom || (m.scope !== "read" && m.scope !== "act")) return;
+  const expiresAt = Date.parse(String(m.expiresAt));
+  if (!(expiresAt > Date.now())) return;
+  // The same request twice (the gate shows open ones again after a reconnect) is one request.
+  if (state.offer?.offerId === m.offerId || state.offers.some((o) => o.offerId === m.offerId)) return;
+  state.offers.push({ offerId: m.offerId, roomId: m.roomId, roomName: String(m.roomName ?? m.roomId), name: m.name, scope: m.scope, kid: m.kid, pub: { kty: m.pub.kty, crv: m.pub.crv, x: m.pub.x, y: m.pub.y }, expiresAt });
+  if (!state.offer) showOffer();
+}
+
+function setOfferBusy(busy) {
+  $("offer-approve").disabled = busy;
+  $("offer-deny").disabled = busy;
+}
+
+/** The next request takes the stage: the dialog, with this device's key (or the lack of it) said. */
+function showOffer() {
+  const o = state.offers.shift();
+  if (!o) return;
+  state.offer = { ...o, busy: false, timer: 0 };
+  text("offer-name", o.name);
+  text("offer-room", o.roomName);
+  text("offer-scope", o.scope);
+  showError("offer-error", null);
+  text("offer-left", "");
+  $("offer-code").value = "";
+  // The signature is this device's: it needs the key attached to THIS device (the pairing's `kid`).
+  const key = signInKeyFor(currentPair());
+  show("offer-nokey", !key);
+  $("offer-approve").hidden = !key;
+  setOfferBusy(false);
+  const dialog = $("offer");
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog.getAttribute("open") === null) {
+    dialog.setAttribute("open", "");
+  }
+  $("offer-code").focus();
+  armOfferClock();
+}
+
+/** A minute at most on the gate (`PAIR_ANSWER_MS`), plus air for the trip. */
+const HOST_ANSWER_MS = 65_000;
+/** The request's clock, on the dialog: at `expiresAt` it closes — unless this phone's approval is already with
+ *  the gate, which then holds the request until the host answers (a minute at most, `PAIR_ANSWER_MS` on the gate);
+ *  that answer, not the clock, ends it. */
+function armOfferClock() {
+  const o = state.offer;
+  if (!o) return;
+  clearTimeout(o.timer);
+  const until = o.busy ? o.expiresAt + HOST_ANSWER_MS : o.expiresAt;
+  o.timer = setTimeout(() => {
+    if (!state.offer || state.offer.busy) return; // the gate's answer is on its way; it closes the dialog
+    endOffer("expired");
+  }, Math.max(1, until - Date.now()));
+}
+
+/** The dialog's end: closed, its clock stopped, the next request (if any) takes the stage. */
+function endOffer(reason) {
+  const o = state.offer;
+  if (!o) return;
+  state.offer = null;
+  clearTimeout(o.timer);
+  const dialog = $("offer");
+  if (dialog.open && typeof dialog.close === "function") dialog.close();
+  else dialog.removeAttribute("open");
+  if (reason === "expired") toast("The pairing request expired.");
+  if (state.offers.length) showOffer();
+}
+
+/** The socket that carried the requests is gone: so are they (the gate shows open ones again on reconnect). */
+function offersLost() {
+  state.offers = [];
+  if (state.offer) endOffer("lost");
+}
+
+/** Approve: the typed code and the request as this phone received it, signed by this device's key. */
+async function approveOffer() {
+  const o = state.offer;
+  if (!o || o.busy) return;
+  const key = signInKeyFor(currentPair());
+  if (!key) return; // said in the dialog; nothing to sign with
+  const code = normalizeCode($("offer-code").value);
+  if (code.length !== 8) return showError("offer-error", "Type the 8 characters of the code.");
+  showError("offer-error", null);
+  o.busy = true;
+  setOfferBusy(true);
+  try {
+    const sig = await prove(key.privateKey, ["pair.approve", state.deviceId, key.kid, o.offerId, code, o.roomId, o.scope, o.name, `EC.P-256.${o.pub.x}.${o.pub.y}`]);
+    if (state.offer !== o) return;
+    if (!send({ t: "pair.approve", offerId: o.offerId, code, kid: key.kid, sig })) throw new Error("not connected");
+    text("offer-left", o.scope === "act" ? "Waiting for the host to approve control…" : "Waiting for the gate…");
+    armOfferClock();
+  } catch (e) {
+    if (state.offer !== o) return;
+    o.busy = false;
+    setOfferBusy(false);
+    showError("offer-error", `Could not approve — ${e.message}`);
+    armOfferClock();
+  }
+}
+
+/** Deny: the browser is told, the dialog closes; the gate answers nothing on this path. */
+function denyOffer() {
+  const o = state.offer;
+  if (!o || o.busy) return;
+  send({ t: "pair.deny", offerId: o.offerId });
+  endOffer("denied");
+}
+
+/** `pair.result`: the gate's verdict on this phone's approval — a device was made, or why not. */
+function offerAnswered(m) {
+  const o = state.offer;
+  if (!o || m.offerId !== o.offerId) return;
+  if (m.ok === true) toast(`“${o.name}” paired`);
+  else toast(`Not paired: ${typeof m.reason === "string" ? m.reason : "refused"}`);
+  endOffer("answered");
+}
+
+/** `pair.refused`: a wrong code keeps the dialog for another try; any other refusal ends it. */
+function offerRefused(m) {
+  const o = state.offer;
+  if (!o || m.offerId !== o.offerId) return;
+  const reason = typeof m.reason === "string" ? m.reason : "refused";
+  if (reason === "code mismatch") {
+    o.busy = false;
+    setOfferBusy(false);
+    text("offer-left", "");
+    showError("offer-error", "That is not the code on that screen — type it again.");
+    armOfferClock();
+    $("offer-code").focus();
+    $("offer-code").select();
+    return;
+  }
+  toast(`Not paired: ${reason}`);
+  endOffer("answered");
+}
+
+$("offer-approve").addEventListener("click", () => { void approveOffer(); });
+$("offer-deny").addEventListener("click", () => denyOffer());
+$("offer-code").addEventListener("input", () => formatCodeInput($("offer-code")));
+// Escape (and a tap on the backdrop where the browser maps it to cancel) is a no, not a maybe-later:
+// the request cannot be brought back once dismissed, and the browser is waiting for an answer.
+$("offer").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  denyOffer();
+});
+
 // ---- sign-in, settings -----------------------------------------------------
 
 $("signin-form").addEventListener("submit", (event) => {
@@ -3981,7 +4378,7 @@ function filesFromHash() {
   }
   return goto.path;
 }
-if (typeof addEventListener === "function") addEventListener("hashchange", () => { roomFromHash(); filesFromHash(); });
+if (typeof addEventListener === "function") addEventListener("hashchange", () => { roomFromHash(); filesFromHash(); prefillPhonePair(); });
 
 // A notification tap on an OPEN window arrives as { t: "nav", room } from the SW —
 // navigate in place, no reload (pairing and drafts survive).
@@ -4062,6 +4459,7 @@ if ("serviceWorker" in navigator) {
 render();
 roomFromHash();
 filesFromHash();
+prefillPhonePair();
 if (state.token) {
   connect();
   void subscribePush(); // upgrade an existing subscription (keys, VAPID rotation check)
@@ -4165,6 +4563,38 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         attach: () => reconcileKeys(),
         forgetToken: (opts) => forgetToken(opts),
         render: () => renderKeyStatus(),
+        // G2-3: both sides of pairing by phone — the proposal (what the sign-in screen shows) and the
+        // dialog a device that can act is asked.
+        phonePair: (o) => phonePair(o),
+        phoneSnap: () => {
+          const button = $("phonepair-form").querySelector("button");
+          return {
+            code: $("phonepair-code").textContent, codeHidden: $("phonepair-code").hidden,
+            left: $("phonepair-left").textContent, leftHidden: $("phonepair-left").hidden,
+            wait: $("phonepair-wait").textContent, waitHidden: $("phonepair-wait").hidden,
+            error: $("phonepair-error").textContent, errorHidden: $("phonepair-error").hidden,
+            busy: Boolean(state.phoneSocket),
+            room: $("phonepair-room").value, name: $("phonepair-name").value, scope: $("phonepair-scope").value,
+            button: { disabled: button.disabled, text: button.textContent },
+            paired: isPaired(), pair: currentPair() ? { ...currentPair() } : null, roomId: state.roomId,
+            roomHidden: $("room").hidden, signinHidden: $("signin").hidden,
+          };
+        },
+        offerSnap: () => ({
+          open: $("offer").getAttribute("open") !== null,
+          name: $("offer-name").textContent, room: $("offer-room").textContent, scope: $("offer-scope").textContent,
+          code: $("offer-code").value, error: $("offer-error").textContent, left: $("offer-left").textContent,
+          approveHidden: $("offer-approve").hidden, approveDisabled: $("offer-approve").disabled, denyDisabled: $("offer-deny").disabled,
+          noKey: !$("offer-nokey").hidden, queued: state.offers.length, offerId: state.offer?.offerId ?? null,
+        }),
+        offerType: (value) => {
+          const input = $("offer-code");
+          input.value = String(value);
+          formatCodeInput(input);
+          return input.value;
+        },
+        offerApprove: () => approveOffer(),
+        offerDeny: () => denyOffer(),
         snap: () => ({
           keys: state.keys ? { current: state.keys.current, kids: Object.keys(state.keys.keys), scope: state.keys.scope } : null,
           error: state.keyError,

@@ -32,6 +32,29 @@
           <button type="submit">Continue</button>
         </form>
         <p id="signin-error" class="error" role="alert" hidden></p>
+
+        <!-- G2-3: a browser with nobody's account token asks a phone of the room instead (contract §3d).
+             The person shows this screen's code to a phone that can act in the room; that phone types it. -->
+        <form id="phonepair-form" autocomplete="off">
+          <label for="phonepair-room">Pair by phone — the room's link or id</label>
+          <input id="phonepair-room" type="text" inputmode="text" autocomplete="off" placeholder="https://…/#room=r_…" required />
+          <label for="phonepair-name">This device's name</label>
+          <input id="phonepair-name" type="text" autocomplete="off" maxlength="64" />
+          <label for="phonepair-scope">Scope</label>
+          <select id="phonepair-scope">
+            <option value="read">read</option>
+            <option value="act">act</option>
+          </select>
+          <button type="submit">Show the code</button>
+        </form>
+        <p class="muted small">
+          A phone that can act in that room types the code to let this device in. If this browser has no
+          sign-in key yet, one is made when you ask for the code.
+        </p>
+        <p id="phonepair-code" class="code" role="status" aria-live="polite" hidden></p>
+        <p id="phonepair-left" class="muted" hidden></p>
+        <p id="phonepair-wait" class="muted" role="status" hidden></p>
+        <p id="phonepair-error" class="error" role="alert" hidden></p>
       </section>
 
       <section id="rooms" hidden>
@@ -103,6 +126,23 @@
           <button type="submit">Close</button>
         </div>
       </form>
+    </dialog>
+
+    <!-- G2-3: the phone's side. A device of the room that can act (and holds a sign-in key) is asked,
+         one request at a time, to type the code the new device shows and let it in — or say no. -->
+    <dialog id="offer" aria-labelledby="offer-title">
+      <h2 id="offer-title">Pair a new device?</h2>
+      <p><b id="offer-name"></b> asks to join <b id="offer-room"></b> with <b id="offer-scope"></b> access.</p>
+      <p class="muted small">Read the code on that device's screen and type it here.</p>
+      <label for="offer-code">Code</label>
+      <input id="offer-code" type="text" inputmode="text" autocomplete="off" placeholder="XXXX-XXXX" />
+      <p id="offer-error" class="error" role="alert" hidden></p>
+      <p id="offer-nokey" class="muted small" hidden>This phone has no sign-in key yet — Settings → Create and attach sign-in key.</p>
+      <div class="row">
+        <button id="offer-approve" type="button">Approve</button>
+        <button id="offer-deny" type="button" class="danger">Deny</button>
+      </div>
+      <p id="offer-left" class="muted small"></p>
     </dialog>
 
     <template id="room-row">

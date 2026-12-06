@@ -8,7 +8,7 @@
 //
 // Bump VERSION when a shell file changes; old caches are dropped on activate.
 
-const VERSION = "herdgate-v20";
+const VERSION = "herdgate-v21";
 const SHELL = ["/", "/app.css", "/devicekey.js", "/e2e.js", "/app.js", "/fuzzy.js", "/app.webmanifest", "/icons/icon.svg", "/push-decision.js"];
 
 // The push decision table lives in its own plain file so Node tests can load it too

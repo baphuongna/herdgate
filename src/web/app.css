@@ -808,3 +808,26 @@ button.attach {
 /* One-line typing into a live pane (act devices only) — no client echo. */
 .termtype { display: flex; gap: 6px; margin-left: auto; min-width: 0; }
 .termtype input { flex: 1; min-width: 80px; }
+
+/* G2-3, the browser's side: the code a person reads off this screen to a phone — big, spaced,
+   monospaced digits so two look-alike characters never get confused by eye. */
+.code {
+  font: 600 34px/1.15 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.14em;
+  margin: 16px 0 4px;
+  user-select: all;
+}
+
+/* G2-3, the phone's side: one request at a time, the code input front and centre. */
+#offer input {
+  font: 600 22px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The sign-in screen's second form: set apart from the owner's token, as a second way in. */
+#phonepair-form {
+  margin-top: 30px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
