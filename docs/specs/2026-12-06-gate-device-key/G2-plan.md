@@ -229,3 +229,73 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
 - **Kế tiếp:** G2-3b — PWA hai phía (trình duyệt đề nghị: tạo khoá nếu chưa có, hiện `ABCD-EFGH` + đếm ngược + "chưa có điện thoại
   trực tuyến"; điện thoại `act`: bảng hỏi có ô gõ mã, Duyệt/Từ chối, `pair.result`/`pair.refused`). Trên Gate thật cần **release
   0.16.11 + đổi unit + restart** — chờ chủ repo.
+
+## G2-3b nghiệm thu (Cha, 07/12 02:55 — commit `3b04c185`)
+
+- **Request `340eae83`** (worker `643e15f3`, gửi 01:21 → trả 01:38:45). 5 file: `src/web/app.js` (+432/−2; worker +417/−3),
+  `src/web/index.html` (+40), `src/web/app.css` (+23), `src/web/sw.js` (VERSION v20 → v21; `SHELL` như cũ — không thêm file shell),
+  `test/web-pair-phone.test.ts` (mới; worker 950 dòng/12 test → của Cha 1 313 dòng/22 test). Không đụng `devicekey.js`, hai danh sách
+  file của `npm-pack-boot`/`web-admin`, `src/cloud/**`, `src/protocol/**` (Gate như G2-3a). Các dòng `herdview/**` lúc đó là của
+  worker O8-3c — không đọc, không đụng.
+- **Phía đề nghị** — `#phonepair-form` (`index.html:38`) dưới form token (form token không đổi): ô link `…/#room=r_…` hoặc id
+  (`roomOfAddress :3837`), tên (mặc định `deviceName()`, `maxlength=64`), quyền read/act, "Show the code"; dán sẵn từ deep link khi
+  chưa có phiên (`prefillPhonePair :4029`, boot + `hashchange`). Khoá tạo **đúng lúc bấm** (`proposerKey :3846`: dùng khoá hiện có,
+  chưa có thì tạo — chưa bao giờ lúc boot). `phonePair :3892` trên socket riêng (`state.phoneSocket`): `hello {kid, pub}` →
+  `hello.challenge` → `hello.prove` ký `["pair.propose", kid, challengeId, challenge]` → `hello proposer` → `pair.propose` →
+  `pair.offered` (kiểm tra hình dạng: 8 ký tự, còn hạn) → mã `XXXX-XXXX` 34 px (`app.css:814`) + đếm ngược theo `expiresAt` +
+  "No phone of this room is online yet…" khi `approvers === 0` → `pair.granted` **kiểm tra hình dạng** (đúng phòng, đúng quyền, id
+  là chuỗi, có mật khẩu, đúng `kid`) rồi mới `savePair` + `selectRoom` + `subscribePush`. Mã không vào localStorage/log/URL
+  (test tĩnh + so log Gate). Từ chối: `pair.denied` → "Pairing refused — <lý do>"; `error` → lời theo bảng `PHONE_ERRORS :3878`;
+  đóng 4001 → bảng `PHONE_CLOSE :3868`; luôn kết thúc bằng nút "Try again".
+- **Phía điện thoại** — trên socket phòng, chỉ `act` đã xác thực (`takeOffer :4056`): `pair.offer` → hàng đợi, một lần một
+  `<dialog id="offer">` (`index.html:133`, `showOffer :4074`): tên, phòng, quyền, ô gõ mã (tự hoa + gạch, `formatCodeInput :4049`),
+  Duyệt / Từ chối; không có khoá gắn thì nói và không có nút Duyệt. Duyệt ký `["pair.approve", deviceId, kid, offerId, mã chuẩn
+  hoá, roomId, scope, name, "EC.P-256.x.y"]` (`approveOffer :4135`); `code mismatch` giữ bảng, lý do khác đóng + toast
+  (`offerRefused :4178`); `pair.result` → toast "paired"/"Not paired: …" (`offerAnswered :4169`); hết hạn tự đóng; đã duyệt `act`
+  thì chờ host tới 65 s (`HOST_ANSWER_MS :4100`); Escape = Từ chối (`:4201`); mất socket → bỏ hàng đợi (`offersLost :4129`, gọi
+  ở `disconnect :2870` và khi ws đóng `:2962`).
+- **Cha đo lại — tree cuối, env sạch, một file một lệnh:** `node --check` 0; `web-pair-phone` 22/22 (6 lần, 2 lần trên tree cuối); `web-devicekey` 13,
+  `web+admin+pairing` 25 (12+11+2 = nền), `device-pair-phone` 11/11 (Gate không đổi), web-rest 29, release 14; `tsc -p
+  tsconfig.cloud.json` 0; `build:cloud` 0; `npm run check` 239 lỗi = nền, 0 trong 5 file này. **Firefox 152.0.3 thật** (Cha chạy
+  lại kịch bản của worker, `/tmp/hv-g23b-accept/ff2/`, 02:35, 6 s, Gate loopback phục vụ `src/web`): F1 Firefox = trình duyệt đề
+  nghị (không token, không ghép, `#room=`): khoá sinh sau cú bấm, không extract; mã + đếm ngược 5:00; điện thoại Node duyệt → vào
+  phòng bằng mật khẩu, `pairs` có `kid`, không bí mật trong localStorage; F2 Firefox = điện thoại `act` có khoá: bảng hỏi đúng
+  tên/phòng/quyền, mã sai giữ bảng, mã đúng → `pair.granted`, toast "paired", Từ chối → `denied on the phone`; 0 lỗi trang. Cả bộ
+  gốc 735 = 719 pass / 0 fail / 16 skip (657 s; nền 713 = 696/1/16).
+- **Cha sửa 3 lỗi (đỏ → xanh, mỗi cái có test):**
+  1. **Đồng hồ 70 s của brief cắt offer đang sống.** Hợp đồng cho offer sống 5 phút (`pairOfferTtlMs`): màn hình đếm
+     "Code valid for 3:50 min" nhưng đúng 70 s thì "Pairing timed out" và đóng socket. Sửa: trần 70 s chỉ cho đoạn bắt tay (hello →
+     chứng minh → đề nghị; Gate cho 30 s/60 s); từ khi có offer, đồng hồ theo `expiresAt`; qua hạn mà **đã có điện thoại duyệt cho
+     `act`** (host còn đang quyết, tối đa 60 s) thì màn hình nói "Code expired — if a phone typed it in time, its answer is still on
+     the way." và chờ câu trả lời dưới trần bảo vệ 70 s (`LATE_ANSWER_MS :3887`) — code cũ bỏ cuộc đúng lúc host sắp nói có, điện
+     thoại nghe `proposer gone`. Test (e') 70 s qua mà offer còn, (e'') duyệt sát hạn + host chậm → vẫn vào, (k') Gate im lặng qua
+     hạn → trần bảo vệ kết thúc trung thực.
+  2. **Tên > 64 ký tự hoặc chứa ký tự điều khiển/định dạng** (soft hyphen, zero-width space — theo văn bản chép từ web) bị Gate từ
+     chối `bad-message pair.propose.name`, hiện thô trên màn hình. Sửa: cắt 64 rồi bỏ `\p{C}` trước khi gửi (`:3895`; cắt trước
+     vì cắt dính cặp surrogate để lại nửa — với Gate đó là ký tự điều khiển), `maxlength="64"` trên ô nhập. Test (d').
+  3. **`proposer` là mã `error` của Gate** (`fail(ws, "proposer", …)`, `gateway.ts:1159`), không phải lý do đóng — bảng
+     `PHONE_CLOSE` của worker có một mục chết và thiếu `hello timeout`. Sửa: chuyển sang `PHONE_ERRORS`, thêm `hello timeout`, test
+     tĩnh **hai chiều** (j') đối chiếu `gateway.ts`: không nói ra điều Gate không nói, không thiếu điều Gate nói.
+- **Test Cha thêm:** (d'') đề nghị `act` (host đồng ý → thiết bị `act`; host từ chối → "denied on the host"); (f'') Escape = Từ chối
+  và `pair.result`/`pair.refused` của offer khác không đụng bảng hỏi; (k) `pair.granted` sai hình dạng (phòng khác, quyền khác, kid
+  khác, không mật khẩu, không id, không `key`) bị từ chối — qua một socket Gate kịch bản (`ScriptedGate`); (k'') `pair.offered` sai
+  hình dạng; (l) form thật qua handler submit (link dán, tên, quyền). (d) thêm `pairOfferTtlMs: 1500` để kết quả sai lộ ra trong
+  giây thay vì 5 phút.
+- **Mutant `app.js` (đoạn ghép bằng điện thoại): 32 cái, 32 bị giết** (bash + `timeout` + TAP, trong bản sao cây). Lần đầu 2 mutant
+  là "chưa rõ" (quá 150 s) và 1 sống: không phải vì code đúng mà vì test sai-chậm (chờ 300 s hết hạn offer) và thiếu vế "kết quả
+  của offer khác"; sửa test cho đỏ nhanh, thêm vế đó, chạy lại cả 32 trên tree cuối — đều chết, mỗi cái có tên test. Gồm: kiểm tra
+  hình dạng grant/offer, scope gửi đi, chữ ký không ràng buộc thử thách/mã chuẩn hoá/pub, tên, trần 70 s, từ bỏ ở hạn, trần bảo vệ,
+  kid lưu cùng pairing, mã viết thường, "chưa có điện thoại", Escape, thiết bị `read` vẽ offer, mã ngắn, `code mismatch`, Duyệt không
+  khoá, Từ chối không nói với Gate, mất lý do, nút ở trạng thái disabled, không mở phòng, link dán, khoá mới mỗi lần, bảng lời.
+- **Lệch brief — Cha nhận cả 6 của worker:** (1) `<dialog>` modal thay banner trong `#room` (offer tới cả khi đang ở danh sách máy
+  — banner không thấy được); (2) Escape = Từ chối (yêu cầu đã đóng không gọi lại được, trình duyệt kia đang chờ); (3) `error` dịch
+  theo code, còn lại lấy `message`; (4) offer đã duyệt thì đồng hồ nới tới hạn trả lời của host (65 s); (5) test ở file mới + khe
+  `clientIp` (mỗi kết nối loopback là một "địa chỉ" riêng với Gate); (6) mã sai thì chọn lại ô gõ; mất socket thì bỏ hàng đợi.
+  **Lệch của chính brief (Cha):** "70 s → Pairing timed out" trái hợp đồng 5 phút — sửa ở mục 1 trên, hợp đồng ghi (l)–(n).
+- **Chưa đo:** Chrome/Safari/iOS, SW offline, bàn phím cảm ứng thật, phía đề nghị `act` và đường không khoá trên Firefox (chỉ ở vm),
+  Gate thật (vẫn 0.16.6 — cần release 0.16.11 + đổi unit + restart, chờ chủ repo). Bảng hỏi modal ngắt người đang dùng điện thoại
+  `act` — ghi cho G2-4.
+- **Sự cố khi nghiệm thu (Cha, 01:46–02:03):** lần chạy cả bộ đầu dùng `export` thay `env -i` → env của publisher thật rò vào test
+  (`HERDGATE_PUBLISHER_CHILD=1`): `plugin.test.ts` #522 lỗi giả, `publisher-watchdog` treo; đã kill, kiểm tra state/config của plugin
+  thật không đổi (mtime), publisher thật (pid 2837843) còn sống; chạy lại env sạch — số ở trên. Ghi ở C25.
+- **Kế tiếp:** G2-4 (tài liệu + trang quản trị); Herdview/CLI chưa có đường này (DEPLOY).
