@@ -1,18 +1,29 @@
-# Terminal perf harness v2 (W-PERF): **T** ttyd (chuẩn) vs **H** Herdview hc attach vs **V** pane TUI mirror.
+# Terminal perf harness v2: **T** ttyd (chuẩn) vs **H** Herdview hc attach vs **V** pane TUI mirror vs **G** cùng pane đó qua Gate loopback.
 
 ## Chạy
 
 ```sh
 cd herdview
 npm run build -- --outDir /tmp/hv-perf.x/build --bypass-lock --emptyOutDir
+# driver trong repo (O8-3a): fixture riêng + workspace seed + harness; đóng fixture trong finally
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h,v,g --phases burst --out /tmp/hv-perf.x/burst
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h --phases echo,throughput,cpu --out /tmp/hv-perf.x/h
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only g --phases echo,throughput --out /tmp/hv-perf.x/g
+# chạy thẳng harness khi đã có fixture /tmp/hv-real.* (Herdr `hv-e2e` + hc của verify.mjs --real):
 node test/perf/terminal-perf.mjs /tmp/hv-perf.x/build /tmp/hv-real.mKeVB5   # T+H+V, 3 vòng, 30 mẫu/vòng
-# tuỳ chọn: --out <dir> · --only t,h,v · --samples N · --phases echo,throughput,cpu · --public
+# tuỳ chọn: --out <dir> · --only t,h,v,g · --samples N · --phases echo,throughput,cpu,burst · --public
 ```
-- Kết quả: `<dir>/raw.json` (mẫu thô) + `summary.md` (bảng chính, chặng, sentinel/byte, bảng trước/sau);
-  đường dẫn ghi vào `/tmp/hv-perf-last-path`.
-- Cần fixture `/tmp/hv-real.*` (Herdr `hv-e2e` + hc fixture). Harness tái dùng hc đang chạy (để
-  nguyên), tự dựng + dừng đúng PID mình sinh nếu hc đang dừng. Bridge chạy trong tiến trình harness,
-  import `adapter/` từ source (sửa adapter có hiệu lực ngay; `--outDir` chỉ cho frontend).
+- Kết quả: `<dir>/raw.json` (mẫu thô) + `summary.md` (bảng chính, chặng, sentinel/byte, burst, bảng trước/sau);
+  đường dẫn ghi vào `/tmp/hv-perf-last-path`. `meta.loadavg` trong raw.json là `/proc/loadavg` lúc bắt đầu và
+  ngay trước từng đối tượng; `meta.driver` là sự kiện của driver (fixture, workspace seed, exit của harness).
+- **Mã thoát của harness và driver**: `0` = mọi đối tượng được yêu cầu đều có số; `1` = lỗi khởi tạo (như cũ);
+  `2` = một đối tượng được yêu cầu bị `skipped` ở **cả** vòng — `summary.md` có dòng `KHÔNG CÓ SỐ (exit 2)`
+  cho từng đối tượng như vậy (trước O8-3a H bỏ 3 vòng mà harness vẫn exit 0); `3` = watchdog 10 phút.
+  Burst đã gửi nhưng không đủ (`incomplete`) vẫn là số: nó nằm ở cột đúng/lượt, không làm exit khác 0.
+- Cần fixture `/tmp/hv-real.*` (Herdr `hv-e2e` + hc fixture) — driver dựng giúp. Harness tái dùng hc đang
+  chạy (để nguyên), tự dựng + dừng đúng PID mình sinh nếu hc đang dừng. Bridge chạy trong tiến trình harness,
+  import `adapter/` từ source; fixture Gate của G import `src/cloud/gateway.ts` + `src/agent/` từ source
+  nữa (sửa các file đó có hiệu lực ngay cho G; `--outDir` chỉ cho frontend).
   `--public` như v1: T bỏ qua nếu Cloudflare Access (không đăng nhập); H/V cần mật khẩu từ biến
   môi trường `HERDVIEW_PERF_PASSWORD_FILE` (file; không in, không ghi mật khẩu).
 
@@ -36,15 +47,45 @@ node test/perf/terminal-perf.mjs /tmp/hv-perf.x/build /tmp/hv-real.mKeVB5   # T+
   lên đỉnh buffer đọc dòng `seq` nhỏ nhất (ký hiệu ~); V lấy offset cuộn của pane theo Herdr.
 - **CPU server %**: `/proc/<pid>/stat` (utime+stime) trước/sau cửa sổ 10 s chạy `yes | head -c
   2000000` (lặp lại khi màn đã yên); % một nhân (100 tick/s = 100%). PID: ttyd từ `ss -ltnp` (root
-  → bỏ qua, ghi lý do), hc fixture, herdr fixture (quét `/proc` chỉ đọc), bridge (chính harness).
+  → bỏ qua, ghi lý do), hc fixture, herdr fixture (quét `/proc` chỉ đọc), bridge (chính harness);
+  với G thì "gate" = chính tiến trình harness (gateway + agent + core của fixture đều trong đó).
 - **longtask ms**: tổng entry `longtask` (PerformanceObserver) trong trang trong 10 s đó.
+- **burst — đúng thứ tự + đầu→cuối** (`--phases burst`, SDD §4 "600/600 đúng thứ tự, không lặp, 10 lượt"):
+  xoá màn bằng `clear`, lấy dòng prompt làm mốc, rồi gửi **600 ký tự chữ+số (không Enter) liền tay trong
+  một task của trang** — mỗi ký tự một `InputEvent insertText`, không chờ echo. (1) *đúng thứ tự*: dòng trên
+  màn tính từ sau mốc (hàng đầy nối tiếp hàng sau, cắt khoảng trắng cuối mỗi hàng) phải **bằng đúng** chuỗi
+  đã gửi; V/G so thêm trong `pane.read` (hàng đã nối). Ghi `đúng/lượt gửi`, `600/600` khi mọi lượt đúng;
+  lượt sai ghi tiền tố chung và chuỗi nhận được. (2) *ms đầu→cuối*: từ lúc ký tự đầu rời trang (`t0`)
+  đến khi cả chuỗi hiện trên màn (dấu của MutationObserver trong trang, cùng đồng hồ với `t0`); V/G thêm
+  mốc `pane.read` (poll 20 ms). **10 lượt/đối tượng** chia 4+3+3 theo ba vòng. Dọn bằng **một** Ctrl+U
+  (keydown tổng hợp qua xterm) rồi chờ chuỗi biến mất và màn yên; V/G kiểm `pane.read` không còn dấu vết.
+  Mọi sự kiện kết nối trong lúc burst (bridge đóng socket thiết bị, mã+lý do+ms sau ký tự đầu, thời điểm
+  nối lại) được ghi vào burst đó làm bằng chứng — xem `socketCloses`, `rateLimited`, `reconnectMs` trong raw.json.
 
 ## Terminal hc (H) — tạo và tự đóng
 
-Mỗi vòng tạo terminal hc từ UI, ghi `name` + `address` (`hc ls --json`) vào raw.json; cuối vòng
-**đóng đúng terminal mình vừa tạo** (`hc kill` = method `terminal.kill` app gọi ở
-`src/lib/client/session.ts`, rồi `hc rm`); cuối chạy so inventory live trước/sau — phải bằng nhau.
-Không bao giờ đụng terminal không phải mình tạo.
+Mỗi vòng tạo terminal hc từ UI qua hộp New… duy nhất (`src/components/NewTerminalDialog.tsx`):
+`dialog[open][data-testid="hv-new-dialog"]` (:253) → radio "Terminal" của Segmented `hv-new-kind` (:272)
+→ điền trường nhãn "Label" (:340) → nút "Create Terminal" (:264, `create.submit` = "Create {kind}").
+**Mốc sẵn sàng gắn với terminal vừa tạo theo tên**: header của pane (`.hv-pane-header`, breadcrumb
+`crumbs` của `TerminalPane.tsx:202–207` vẽ ở `:333–335`) chứa đúng tên đã điền **và** xterm trong pane đó
+đã có chữ — byte đầu của shell chỉ tới qua attach stream (`XtermView.tsx:118–130`), nên terminal đang
+tên trên màn là terminal sống. Ghi `name` + `address` (`hc ls --json`) vào raw.json; cuối vòng **đóng đúng
+terminal mình vừa tạo** (`hc kill` = method `terminal.kill` app gọi ở `src/lib/client/session.ts`, rồi
+`hc rm`); cuối chạy so inventory live trước/sau — phải bằng nhau. Không bao giờ đụng terminal không phải
+mình tạo.
+
+## Đối tượng G — pane herdr thật qua Gate loopback (`--only g`)
+
+Trình duyệt pair với **Gate loopback của fixture** `test/fixtures/cloud-local.ts` — gateway thật + agent
+chạy trong tiến trình harness, `startHost(true, core, "Perf")` với `core = buildCore({hcSocketPath,
+tuiSocketPath})` của fixture nên frame thiết bị đi thẳng vào `core.handle` → pane herdr thật. Các bước pair
+như `test/ui/cloud-firefox.mjs:23–45`: trang `cloud.base + "/?offline"` (gateway phục vụ chính build) →
+"Connect" → radio "Cloud Gate" → ô "Cloud Gate" = `cloud.endpoint` → owner token (chỉ vào ô mật khẩu,
+không in, không ghi) → "Load hosts to pair" → phòng "Perf" → Pairing access **`act`** → "Pair device" →
+"Adapter ready. Refreshing host state." → "Close". Đo như V: keyEcho + burst + throughput (`pane.read`,
+sentinel). Fixture Gate mở ngay trước đối tượng G và đóng ngay sau nó (lẫn trong `finally`); **không**
+có đường nào tới Gate thật (`gate.phuongnb.io.vn`) hay operator — không truyền `--public` cho lần chạy G.
 
 ## Bảng trước/sau
 
@@ -56,7 +97,16 @@ harness chỉ đo). Phép đo không thực hiện được ghi `"skipped": "<l�
 
 Không `pkill`/`killall`/kill theo tên hay PID biến; chỉ dừng đúng PID hc mình sinh và đúng terminal
 hc mình tạo. Không đụng ttyd 7681, bridge 7474, operator, herdr của người dùng; Firefox, bridge,
-subscription, hc đều đóng trong `finally`. Watchdog 10 phút; mọi chờ đều có timeout.
+subscription, hc đều đóng trong `finally`. Watchdog 10 phút (exit 3); mọi chờ đều có timeout.
+
+## Driver `test/perf/perf-driver.mjs`
+
+`node test/perf/perf-driver.mjs <build-dir> [--out <dir>] [--only h,v,g] [--phases …] [--samples N]` —
+dựng fixture riêng bằng `fixtureUp` của `scripts/verify.mjs` (Herdr `hv-e2e` + hc dưới `/tmp/hv-real.*`, chỉ
+có PID mình sở hữu mới bị tín hiệu), seed một workspace `perf` để V/G có pane, chạy harness là tiến trình
+con (mọi cờ khác chuyển thẳng), ghi `meta.driver` vào `raw.json`, rồi `fx.stop()` trong `finally`; exit
+của driver = exit của harness. Bin qua `resolveFixtureBin` (`HV_HERDR_BIN`/`HV_HC_BIN`, mặc định PATH
+`herdr`/`herdr-core`); harness nhận `HV_HC_BIN` để `hc ls|kill|rm` dùng đúng binary của fixture.
 
 ## Herdr TUI: `pane.scroll_changed` và nhịp đọc snapshot
 
