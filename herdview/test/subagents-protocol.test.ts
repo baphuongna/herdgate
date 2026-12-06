@@ -212,6 +212,19 @@ describe("O7-1: the request's tree and its verification", () => {
     assert.deepEqual([attach.outcome, attach.source, run.outcome, request.outcome], ["verified", "attach", "unbound", "reply"]);
   });
 
+  test("O7-4a: a history `request` event carries its requestId, whether it is current and its end — the three are null when absent or malformed, never invented", () => {
+    const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
+    const events = toSubagentHistory({ events: [
+      { at: 1, kind: "request", requestId: "r1", current: false, endedAt: 2, phase: "settled", outcome: "reply" },
+      { at: 3, kind: "request", requestId: "r2", current: true, endedAt: null, phase: "working" },
+      { at: 4, kind: "spawn" },
+      { at: 5, kind: "request", requestId: 7, current: "yes", endedAt: "soon" },
+      { at: 6, kind: "verify", requestId: "r1", status: "verified" },
+    ] });
+    assert.deepEqual(events.map((e) => [e.requestId, e.current, e.endedAt]), [["r1", false, 2], ["r2", true, null], [null, null, null], [null, null, null], ["r1", null, null]]);
+    assert.deepEqual(readSubagentHistory(overTheWire({ events })), events);
+  });
+
   test("both halves read the same shape: a request with tree and verification, and a report with the full proof, survive the wire unchanged", () => {
     const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
     const sent = toSubagentList({ online: true, workers: [{ ...worker, request: { id: "r1", phase: "settled", tree: { branch: "main", headAtStart: HEAD, headAtEnd: null, dirtyAtEnd: false }, verification: compactOf() } }] });

@@ -1,0 +1,232 @@
+/*
+ * Evidence per request (O7-4a, 02-design-evidence.md §3.1, §3.3, §7): the request picker, EvidencePanel
+ * and RunMetrics inside the Subagents detail (side panel ≥ 768 px, kit Sheet below). Only `.hv-ev*`
+ * is styled here; sizes and colours come from the --aui- and --hv- tokens. Nothing pulses: a state is
+ * a word first, its tone second (design §3.1: labels apart from colour).
+ */
+
+.hv-ev {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  overflow-wrap: anywhere;
+}
+
+.hv-ev__title {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  color: var(--aui-ink);
+}
+
+/* Focus lands here when the request changes: a visible ring, never a scroll jump. */
+.hv-ev__title:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
+.hv-ev__title:focus:not(:focus-visible) { outline: none; }
+
+.hv-ev__id { font-family: var(--aui-font-mono); text-transform: none; letter-spacing: 0; }
+
+/* ---- the state word: a word first, a tone second ---- */
+
+.hv-ev__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.hv-ev__word {
+  flex: none;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-ink);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hv-ev__state[data-tone="success"] .hv-ev__word { border-color: var(--aui-success); background: var(--aui-success-soft); }
+.hv-ev__state[data-tone="warning"] .hv-ev__word { border-color: var(--aui-warning); background: var(--aui-warning-soft); }
+.hv-ev__state[data-tone="danger"] .hv-ev__word { border-color: var(--aui-danger); background: var(--aui-danger-soft); }
+
+.hv-ev__missing {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0 0 0 var(--hv-space-sm);
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  list-style: disc;
+}
+
+/* The cut-short flag is never folded behind a menu (§7). */
+.hv-ev__flag {
+  margin: 0;
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
+  border-inline-start: 2px solid var(--aui-warning);
+  color: var(--aui-ink);
+  font-size: 0.75rem;
+}
+
+.hv-ev__model { margin: 0; color: var(--aui-ink); font-size: 0.8125rem; }
+.hv-ev__model code { font-family: var(--aui-font-mono); overflow-wrap: anywhere; }
+
+/* ---- facts: source, times, HEAD, reportHash, exit ---- */
+
+.hv-ev__facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--hv-space-3xs) var(--hv-space-sm);
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.hv-ev__facts dt { color: var(--aui-muted); white-space: nowrap; }
+.hv-ev__facts dd { margin: 0; min-width: 0; color: var(--aui-ink); overflow-wrap: anywhere; }
+
+.hv-ev__hash {
+  font-family: var(--aui-font-mono);
+  font-size: 0.75rem;
+  word-break: break-all;
+  user-select: all;
+}
+
+.hv-ev__hash-row { display: flex; align-items: flex-start; gap: var(--hv-space-2xs); }
+.hv-ev__hash-row .hv-ev__hash { flex: 1 1 6rem; min-width: 0; }
+
+/* ---- suites and findings ---- */
+
+.hv-ev__suites,
+.hv-ev__numbers {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hv-ev__suites caption,
+.hv-ev__numbers caption {
+  padding-block: var(--hv-space-2xs);
+  color: var(--aui-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: start;
+}
+
+.hv-ev__suites th,
+.hv-ev__suites td,
+.hv-ev__numbers th,
+.hv-ev__numbers td {
+  padding: var(--hv-space-3xs) var(--hv-space-2xs);
+  border-bottom: 1px solid var(--aui-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.hv-ev__suites thead th,
+.hv-ev__numbers thead th { color: var(--aui-muted); font-weight: 500; }
+.hv-ev__suites th, .hv-ev__numbers th { color: var(--aui-ink); font-weight: 400; }
+.hv-ev__suites tr[data-status="skipped"] th { color: var(--aui-muted); }
+.hv-ev__suites tr[data-status="skipped"] td:first-of-type { color: var(--aui-warning); }
+.hv-ev__suites tr[data-status="fail"] td:first-of-type,
+.hv-ev__suites tr[data-status="timeout"] td:first-of-type,
+.hv-ev__suites tr[data-status="refused"] td:first-of-type { color: var(--aui-danger); }
+.hv-ev__suites th:first-child { width: 44%; }
+.hv-ev__suites th:nth-child(2) { width: 36%; }
+.hv-ev__suites :is(th, td):nth-child(3) { width: 10%; }
+.hv-ev__suites :is(th, td):nth-child(4) { width: 10%; text-align: end; }
+
+.hv-ev__numbers th:first-child { width: 50%; }
+.hv-ev__numbers th:nth-child(2) { width: 30%; }
+.hv-ev__numbers th:nth-child(3) { width: 20%; }
+.hv-ev__numbers td { color: var(--aui-ink); }
+.hv-ev__numbers tr[data-known="false"] td:first-of-type { color: var(--aui-muted); font-style: italic; }
+.hv-ev__numbers .hv-ev__num { text-align: end; }
+
+.hv-ev__findings {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+}
+
+.hv-ev__findings summary { color: var(--aui-ink); cursor: pointer; overflow-wrap: anywhere; }
+.hv-ev__findings summary:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
+.hv-ev__findings details { padding-block: var(--hv-space-3xs); border-bottom: 1px solid var(--aui-border); }
+.hv-ev__reason { margin: var(--hv-space-2xs) 0; color: var(--aui-ink); }
+
+.hv-ev__line { margin: 0; color: var(--aui-ink); font-size: 0.8125rem; }
+
+/* The context bar only backs the text; the numbers are readable without it. */
+.hv-ev__context { display: grid; gap: var(--hv-space-3xs); }
+.hv-ev-meter {
+  display: block;
+  height: 0.375rem;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  overflow: hidden;
+}
+.hv-ev-meter > span { display: block; height: 100%; background: var(--aui-info); }
+.hv-ev-meter[data-over] > span { background: var(--aui-warning); }
+
+/* ---- the request picker (both frames) ---- */
+
+.hv-ev-picker { display: grid; gap: var(--hv-space-3xs); min-width: 0; }
+
+.hv-ev-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.hv-ev-select:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+
+/* The hash's copy button is a 44 px square on every frame (§7: all controls 44×44). */
+.hv-ev__hash-row .hv-a4-btn { flex: none; min-width: 2.75rem; min-height: 2.75rem; justify-content: center; padding: 0; }
+
+/* Screen-reader-only text (the metrics table's caption). */
+.hv-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Phone: the panel keeps its own scroll region inside the sheet and never widens the sheet. */
+@media (width < 768px) {
+  .hv-ev { padding: var(--hv-space-xs); }
+  .hv-ev__facts { grid-template-columns: minmax(0, 1fr); }
+  .hv-ev__facts dt { margin-top: var(--hv-space-2xs); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-ev *, .hv-ev-picker * { transition: none; animation: none; }
+}

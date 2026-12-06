@@ -626,7 +626,14 @@ export interface SubagentEvent {
   verdict: string | null;
   errorClass: string | null;
   source: string | null;
+  /** Chỉ mốc `request` (O7-4a): id của request đó, còn hiện tại hay không, giờ kết thúc (epoch ms) — null khi không biết. */
+  requestId: string | null;
+  current: boolean | null;
+  endedAt: number | null;
 }
+
+/** `current` của plugin là `true` (request hiện tại) / `false` (request cũ); vắng hoặc lạ → null. */
+const flagOrNull = (value: unknown): boolean | null => (value === true ? true : value === false ? false : null);
 
 export function toSubagentHistory(raw: unknown): SubagentEvent[] {
   const value = isRecord(raw) ? raw : {};
@@ -643,6 +650,9 @@ export function toSubagentHistory(raw: unknown): SubagentEvent[] {
       verdict: text(event["verdict"], 40),
       errorClass: text(error?.["class"], 40),
       source: text(event["source"], 40) ?? text(event["by"], 40),
+      requestId: text(event["requestId"], 64),
+      current: flagOrNull(event["current"]),
+      endedAt: num(event["endedAt"]),
     }];
   }).slice(-200);
 }
@@ -827,6 +837,9 @@ export function readSubagentHistory(raw: unknown): SubagentEvent[] {
       verdict: text(event["verdict"], 40),
       errorClass: text(event["errorClass"], 40),
       source: text(event["source"], 40),
+      requestId: text(event["requestId"], 64),
+      current: flagOrNull(event["current"]),
+      endedAt: num(event["endedAt"]),
     }];
   }).slice(-200);
 }
