@@ -180,19 +180,52 @@ limit?}` (`limit ≤ 100`, mặc định 50, cũ nhất trước; `cursor` = `ev
 
 ```ts
 interface HandoffEvent {
-  eventId: string; workflowId: string; workerId: string; requestId: string | null;
-  fromId: string; toId: string;         // "parent:<terminalId>" hoặc "worker:<workerId>"
+  eventId: string;                  // "<phase>:<at|->:<requestId|->"
+  workflowId: string | null; workerId: string | null; requestId: string | null;
+  fromId: string; toId: string;     // "parent:<terminalId>" hoặc "worker:<workerId>"
   phase: "dispatched" | "replied" | "delivery_waiting" | "delivery_uncertain" | "accepted" | "taken_over" | "resumed" | "closed";
-  at: string; origin: "cli" | "plugin" | "auto";
+  at: string | null;                // ISO; null khi thời điểm chưa từng được ghi — không bao giờ bịa
+  origin: "cli" | "plugin" | "auto";
+  waiting?: "parent_gone" | "parent_session" | null;   // chỉ delivery_waiting
+  outcome?: string;                 // chỉ replied: loại kết quả (reply, provider_error, …), ≤ 40 ký tự
+  note?: string;                    // chỉ resumed: ghi chú của restore (send), ≤ 40 ký tự
+  reason?: string;                  // chỉ closed: mã lý do retire
+  forced?: boolean;                 // chỉ closed: cha đóng bằng --yes
 }
 ```
 
-Plugin ghép từ dữ liệu có: `dispatched` (`request.startedAt`, cha → worker, origin `cli`), `replied`
-(khi `result` được ghi), `delivery_waiting` / `delivery_uncertain` / `accepted` (trường `delivery`),
-`taken_over` (log `handoff{to}` + `handedOff`, cùng workflow), `resumed` (log `resume`/`restore`),
-`closed` (log `close`). Mỗi cạnh có `eventId` ổn định (`<phase>:<at>:<requestId|->`). `agents.history`
-trả `handoffs: HandoffEvent[]` cạnh `events`; web chỉ vẽ cạnh đã xác nhận — thiếu cặp thì "chưa xác
-nhận liên kết".
+Plugin ghép từ dữ liệu có, không thêm trường vào record, không RPC mới (`plugin/agents/server/handoffs.mjs`,
+thuần; luật đúng như đã nhận — O7-3 `4341d2b7`):
+
+- `dispatched`: `request.startedAt`, cha → worker, `cli`.
+- `replied`: khi request có `result`; `at` = kết thúc pha cuối (`phaseAt` khi pha ∈ FINAL và ≠ `startedAt`),
+  đúng như mốc `request` của `history`; `outcome` = `result.status`.
+- `delivery_waiting`: `delivery.phase === "pending"` **và** request đã có `result` — mọi request đều khởi tạo
+  delivery `pending` lúc gửi (`control.mjs:675`), chỉ theo pha sẽ đánh dấu mọi request đang chạy là "chờ";
+  `waiting` lấy từ `publicWorker` (`control.mjs:286`), chỉ request hiện tại; `at: null`.
+- `delivery_uncertain`: `at: null`.
+- `accepted`: `acceptedAt`; report của request cũ chỉ giữ `delivery.phase` (`report.mjs:25`) → `at: null`.
+- `taken_over`: `worker.handedOff.to`, thiếu thì log `handoff{to}`; worker thay thế có `workflowId` **mới**
+  (`control.mjs:1096,1118`) — cạnh mang `workflowId` của worker cũ (chữ "cùng workflow" của bản đầu sai).
+- `resumed`: log `resume`/`restore`, cha → worker, `cli`; `note` = `then`.
+- `closed`: `retirement.phase === "closed"` của **từng request** (`by: "auto"` → auto, khác → cli, kèm
+  `reason` nếu có) **hoặc** log `close` của cha (`cli`, `forced`, `auto` khi `for: "retry"`).
+- Thứ tự: cũ nhất trước; cạnh không giờ xếp sau mọi cạnh có giờ, giữ thứ tự dựng. `--since` giữ cạnh có giờ
+  ≥ since và mọi cạnh không giờ. Văn bản CLI: khối `handoffs:` cuối, các dòng sự kiện không đổi.
+
+Web: `SubagentHistory { events, handoffs }` qua cùng RPC `agents.history` — `toSubagentHandoffs` /
+`readSubagentHandoffs`: pha/origin ngoài danh sách → bỏ; thiếu lane → bỏ; `at` không phải ISO và không
+phải null → **bỏ** (không ép thành null); thiếu `eventId` → dựng lại bằng công thức; cắt 120 (lane),
+160 (eventId), 80 (ids), 40 (codes); ≤ 200 cạnh cuối; bundle cũ → `[]`. Adapter `agents.history` bọc
+`{ events, handoffs }` — brief O7-3 ghi "adapter không đổi" là sai, không bọc thì cạnh không tới thiết bị.
+Web chỉ vẽ cạnh đã xác nhận — thiếu cặp thì "chưa xác nhận liên kết".
+
+Đo trên registry (bản sao, 06/12 12:36): 173 worker, 843 cạnh — dispatched 235, accepted 232 (61 cạnh không
+giờ trong 97 worker của terminal cha), replied 223, closed 148 (retire theo request; log `close` 6),
+resumed 5; `taken_over` / `delivery_waiting` / `delivery_uncertain` chưa có mẫu thật (0) — chỉ test.
+12 request cũ trong registry (worker thời trước 0.11.0) không có `result` → có `dispatched` + `accepted`
+nhưng không có `replied` — đúng sự thật, không còn nguồn nào khác. Mã gặp trên dữ liệu thật: `outcome` ∈
+{reply, provider_error, interrupted, response_limit, unverified_reply}, `note` = send; không chữ trên cạnh nào.
 
 ## 5. Thứ tự giao
 

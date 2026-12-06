@@ -144,63 +144,9 @@
 - Zombie là trạng thái "alive": child spawn detached+unref mà không có exit listener sẽ thành zombie khi chết, `kill(pid,0)` vẫn trả sống — poller tưởng publisher sống mãi. Mọi supervisor phải reap (giữ exit listener); signal-alive không phân biệt được zombie.
 - Pidfile trễ một chu kỳ poll là hợp lệ về mặt thiết kế — test phải chờ "pid ĐỔI" chứ không phải "pid alive", nếu không sẽ giết zombie và đếm nhầm số death.
 
-### Bài học C8
-- Trên Windows, pid-liveness là lời nói dối (pid tái sử dụng nhanh): heartbeat `{pid,pollMs,at}` + freshness là nguồn sự thật "còn đang canh"; chỉ signal pid do chính mình spawn (không thể tái sử dụng khi còn sống trong child handle).
-- "Lock biến mất" vẫn là MỘT LỚP CHẾT: uncaught exception vẫn chạy exit handler (release xoá lock sạch sẽ) — babysitter không được tin "clean exit = chủ ý dừng"; chỉ stop-marker + đứng xuống supervisor mới là dấu dừng hợp lệ.
-- startPublisher không trả lời trước khi thế giới nó mô tả tồn tại: đợi heartbeat claim (≤3s) để flag `supervised` trong status không nói dối ngay câu trả lời đầu tiên.
-- (test harness) waitFor với predicate async phải `await fn()` trong vòng lặp — trả về Promise đầu tiên là trả kết quả của lần gọi đầu (thường là null), không phải kết quả cuối.
+### Bài học C8–C16 (đã lưu — nguyên văn ở `docs/DEV-LOOP/LOG-2026-11.md` §“Bài học C8–C16”)
 
-### Bài học C10
-- Trạng thái tác tử (idle/working/done) là quan sát, không phải lời khai: herdr phát `idle` quanh lúc pane sinh ra; mọi máy trạng thái đọc event phải phân biệt "idle vì chưa bắt đầu" với "idle vì vừa xong" — arm trên bằng chứng việc ĐÃ xảy ra, đừng tin trạng thái tĩnh.
-- Chính session đang chạy là nguồn bằng chứng tốt nhất: nudge arrives làm input #2 lúc sinh lộ bug mà không log nào ghi. Đọc log loop thật TRƯỚC khi chọn theme vòng.
-- Nâng cấp tại chỗ của máy trạng thái phải grandfather state cũ: thêm trường `armed` mà coi state thiếu trường là unarmed = giết chuỗi đang chạy trên máy thật ở event kế tiếp. Mặc định nâng cấp = giữ hành vi cũ cho dữ liệu cũ.
-- Một plugin-id = một state = một loop: event hook của herdr luôn đọc state dir chuẩn — probe song song phải bơm event tay đúng form; foreign-check nuốt event pane lạ (đúng thiết kế, và cũng là rào an toàn cho probe).
-
-### Bài học C11
-- Vấn đề "shell nào sẽ chạy dòng mình gõ" chỉ đáng trả lời bằng cách xoá câu hỏi: không chọn shell — bỏ mọi cấu trúc shell (command substitution, `cd /d`) khỏi TEXT được gõ, đẩy trạng thái (cwd) vào API (tab.create) và dùng dạng mà mọi shell truyền y hệt nhau (đường dẫn trong ngoặc kép).
-- `pi @file` là một ARGUMENT đường dẫn — không cần substitution ở shell; bằng chứng sống: pane thật đọc prompt qua attachment và trả lời đúng marker. (Còn pipe stdin thì loại: pi tự chọn print-mode khi stdin redirect — giết loop.)
-- Reverse-engineer binary (strings/nm) cho câu trả lời mơ hồ (cmd? PowerShell?) thì thiết kế sao KHÔNG cần biết câu trả lời — default an-tổn-quan + van thoát owner (bootCommand) là kết cấu bền hơn một template đoán shell.
-- Release commit phải để lại working tree SẠCH: v0.11.0 "aligned all manifests" nhưng bump host manifest rơi khỏi commit, file dirty 6 tiếng không ai thấy. Bài cho mọi lần bump: `git status` sạch là một phần của definition-of-done.
-
-### Bài học C11b
-- Drive laptop qua lane chính thống: `herdr --machine <name>` (machine đã saved) — ssh edge CHỈ dịch đúng probe templates của herdr (`command -v`, EncodedCommand probe của Windows…), mọi lệnh shell thẳng đều bị từ chối đúng thiết kế. hc machine registry rỗng là bình thường — herdr có registry riêng.
-- `herdr pane send-text` (CLI) KHÔNG kèm Enter — text nằm trên prompt mà không chạy; phải `pane send-keys <id> enter` sau đó. (Api `pane.send_text` với `\r` trong text thì tự Enter — hai lane khác nhau.)
-- Footprint nhỏ nhất khi drive máy sống của owner: 1 tab riêng có nhãn trong workspace đang mở + tự đóng; chứng minh không đụng gì bằng diff pane.list trước/sau.
-- Scrub secret theo TÊN key là chưa đủ: filter 'TOKEN' đã lọt 'ROOM_TOKEN' và in giá trị thật ra output. Scrub theo GIÁ TRỊ (regex hình-dạng secret / độ dài) hoặc whitelist tên field ĐƯỢC PHÉP in — mọi script đọc env cấu hình phải mặc định deny.
-
-### Bài học C11c
-- "Done" không phải "gone": máy trạng thái có trạng thái kết thúc phải hỏi "tài sản của trạng thái đó còn trên đời không?" — pane done vẫn sống với đáp án cuối; restart đè lên nó = mồ côi hoá tài sản người đọc. Từ chối + chỉ lối ra (stop) an toàn hơn dọn hộ (đừng đóng cái owner có thể đang đọc).
-- Tài liệu vận hành là code: section "Tự vận hành" sai một epoch (devloopd) khiến mỗi vòng tốn khảo cổ lại kiến trúc. Khi driver đổi, đoạn mô tả driver phải đổi trong CÙNG vòng cutover.
-- Backlog trống là tín hiệu thiết kế thiếu: chuỗi tự chạy cần giao thức no-op trung thực (sweep + 1 dòng log) — săn theme ép khi không có việc là tự tạo việc ảo, tệ hơn im lặng ghi nhận.
-
-### Bài học C11d
-- Backup hệ sống: manifest phải digest trên BẢN ARCHIVE, không phải source — source nóng (pi-receipts) đổi giữa lúc copy và digest ⇒ verify tự bắn lỗi chính mình. Backup mà verify được trên bytes nó sẽ restore mới là backup.
-- Công cụ verify ra đời TRƯỚC khi cần: chính lần chạy thật đầu tiên của gate-backup --verify bắt được race mà unit test không thấy (tmp dir đứng yên). Rule cũ còn đúng: evidence là sản phẩm — và bằng chứng sống bắt bug tốt hơn test tĩnh.
-- "Việc user" trong backlog không phải khối đồng nhất: Pha A của VPS plan (backup/runbook/diễn tập sandbox) làm được mà không đụng gì của user; chỉ Pha B (key/DNS) thật sự của owner. Cắt ranh theo NHỮNG GÌ phải đụng, không theo tên mục.
-
-### Bài học C11e
-- Artifact deploy ≠ source chạy: archive không bundle node_modules — `npm ci` + `patch-ssh2` là MỘT PHẦN artifact contract, không phải tuỳ chọn tiện lợi. Diễn tập phải theo ĐÚNG các bước deploy của README; lần đầu tôi bỏ bước là crash ngay ERR_MODULE_NOT_FOUND — và chính cái crash đó xác nhận diễn tập đang đi đúng đường thật.
-- Rehearsal state-thật × artifact-thật là lớp verification suite không thay được: cloud-release.test boots artifact với state tổng hợp 5 dòng; chỉ state sản phẩm tích luỹ 0.9.35→0.11.0 (5 rooms, 15+ devices, host key thật) mới lộ schema-drift — hôm nay: KHÔNG lộ (5/5 MATCH), và sự khớp đó giờ là bằng chứng, không phải phỏng đoán.
-- Chạy suite nền bắt-cơ-hội trong khi làm rehearsal: cùng 25 phút tường, hai việc verification song song — và lần này full log được giữ (flake không tái diễn, nhưng nếu có thì đã có xác pháp thay vì đuôi bị cắt).
-
-### Bài học C13
-- Hai trục presence khác nhau từng bị gộp: "device live" (ai đang KẾT NỐI vào room — web/ssh) và "host alive" (publisher websocket — máy còn sống không). Roster phải trả CẢ HAI tường minh; sự cố thật là đọc trục này kết luận trục kia.
-- Leg SSH không mở websocket PWA — presence của nó phải đến từ chính sshd (refcount per-device, bump khi 0↔1 tránh double-fire). Device machine lane dùng HÀNG NGÀY mà production chưa bao giờ hiện live: bug im lặng vì không ai nhìn trục đó lúc máy chạy tốt.
-- `ssh -N` (authenticate + giữ transport, không channel) là hình chuẩn probe presence; `ssh host cmd` cần host chấp nhận exec — chết ngay khi host vắng (`the host is not connected`), khiến lần verify đầu tưởng fail.
-
-### Bài học C12
-- remote-api-bridge là streaming client: nó KHÔNG đợi stdin EOF để thoát — nó thoát NGAY khi EOF và bỏ rơi reply đang treo. Client one-shot viết xong rồi đóng stdin là tự đào race (thua kể cả khi server xử lý xong trước): "request thực thi nhưng client tưởng fail" sinh mồ côi server-side (w1P). Giữ stdin mở tới dòng reply đầu mới là hợp đồng đúng.
-- Env TUI cấp cho plugin action (`HERDR_BIN_PATH`, `HERDR_SOCKET_PATH`, `HERDR_PLUGIN_*`) là nguồn sự thật về lane — plugin 1-action in env (link/unlink 30 giây) chẩn đoán nhanh hơn mọi tài liệu; `herdr plugin config-dir` in đường dẫn khác với env thật (`%APPDATA%` vs `%LOCALAPPDATA%` cho state) — tin env.
-- Windows owner-config mặc định MANG BOM (PS 5.1 `Set-Content -Encoding utf8`, Notepad cũ): mọi config reader phải strip `\uFEFF` trước parse; báo "not found" cho file vừa viết là lời nói dối gây lạc hướng — mất một vòng điều tra vì tin nó (file TỒN TẠI, chỉ là parse chết).
-- Event hook chạy code shipped trong khi action chạy code mình vừa fix — hai phiên bản chia state dir vẫn chain được (hook không phụ thuộc reply để lưu state), nhưng log `rc=FAIL` không có nghĩa nudge không tới: pane output là bằng chứng cuối cùng. Đọc pane, đừng chỉ đọc log.
-
-### Bài học C11f
-- Atomic write (tmp+rename) không tự healing phía rác: crash giữa hai dòng để lại mồ côi vĩnh viễn — mọi nơi dùng pattern này cần một bên dọn tại boot (exact-prefix, best-effort). Orphan 3 ngày tuổi trên máy thật là checkpoint rẻ nhất cho micro-fix có bằng chứng.
-- Micro-cycle vẫn đúng luật 2b khi có bằng chứng sản phẩm + test + live verify — cái khiến vòng nhỏ thành "1 regex" là THIẾU bằng chứng, không phải cỡ nhỏ.
-
-### Bài học C16
-- Presence là BA câu hỏi, không phải hai: "host còn sống không" (agent-ws), "socket đang mở không" (connected/legs), "nó vừa ở đây không" (lastSeen). Client burst 1–2s/~17s (app mobile native) khiến câu 2 hầu như luôn trả lời "không"; gộp câu 3 vào câu 2 bằng linger/grace là nói dối có hệ thống — thêm trục, đừng làm mờ trục cũ.
-- "Dọn sạch" phải kiểm chứng bằng cái đo được (PORT FREE), không phải bằng việc script chạy hết: scratch gate C13 đứng giữ 8899/2229 hơn 3 giờ sau log "dọn scratch sạch" — tới vòng sau ai cần port mới phát hiện. Mọi probe tự mở listener phải khép bằng kill + verify port.
+- C8 pid-liveness trên Windows là lời nói dối → heartbeat; lock biến mất vẫn là một lớp chết. C10 trạng thái tác tử là quan sát, không phải lời khai; một plugin-id = một state = một loop. C11 `pi @file` là một ARGUMENT đường dẫn; release để lại cây sạch. C11b drive laptop qua `herdr --machine`; `pane send-text` không kèm Enter; scrub secret theo tên key là chưa đủ. C11c "done" ≠ "gone"; tài liệu vận hành là code. C11d manifest digest trên bản archive; công cụ verify ra đời trước khi cần. C11e artifact deploy ≠ source chạy; rehearsal state-thật × artifact-thật. C12 bridge là streaming client; env TUI cấp cho plugin action; BOM trong config Windows. C13 hai trục presence khác nhau. C11f atomic write không tự healing phía rác. C16 presence là BA câu hỏi; "dọn sạch" kiểm bằng cái đo được (PORT FREE).
 
 ### Bài học wave C17–C21 (subagent glm-5.3-flash max ×5, reviewer gộp)
 - **Tối đa 3 subagent song song** trên một API key (zai trả 429/1302 khi 5 cái sinh cùng lúc). Receipt `failed` KHÔNG có nghĩa agent bỏ cuộc — tìm DONE marker trong session trước khi `continue`; `task.mjs continue` chỉ nhận khi agent idle.
@@ -237,8 +183,13 @@
 
 - 06/12 (mở cửa sổ 0.16.10): `deploy.mjs` exit 0 sau 6 s, không một dòng verify, không deadline. `verify-public` đợi tunnel bằng `setTimeout(...).unref()`; GET đầu lỗi → event loop rỗng → Node thoát **mã 0** (qua `main().then`) hoặc 13 (top-level await). Vòng warm-up 20 s có từ `a1387c38` **chưa từng chạy**; test cũ tiêm `sleep` riêng nên không thấy. Luật: sau lệnh deploy/cài đặt, **đọc từng dòng kết quả** (12/12) chứ không tin exit code; test cho timer unref'd phải chạy với timer mặc định trong tiến trình con.
 
+### Bài học C28 — `agents install` copy cả checkout: chỉ cài từ cây sạch, so bundle với `git show`
+
+- 06/12 11:56:26: `install` copy `plugin/agents/**` từ checkout **như nó đang là lúc đó**; worker O7-3 đang chạy ghi file đầu tiên 11:56:29–38 — muộn 3 giây nữa là code chưa duyệt thành bundle `enabled`. Luật: (1) chỉ install khi `git status --porcelain plugin/agents` rỗng (hoặc từ worktree sạch tại commit đã nhận); (2) sau install so từng file bundle với `git show <sha>:…`, không so với checkout; (3) hook của worker đang chạy dùng bundle mới ngay — code mới có hiệu lực trên máy trước khi ai đo trên máy.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| feat | 2026-12-06 | ✅ **O7-2:** RunUsage/RunEvent theo request từ transcript Pi — `run-trace.mjs` dùng chung cổng/vòng đọc với outcome scan, `trace` CLI có con trỏ, `agents.timeline`, `report.usage`, proof ghi vào report | `b3fec557` | Cùng worker `643e15f3` (27 phút, 106 lượt). Cha đo: agents 136/136, herdview 884/887 (2 fail có sẵn), s4-agents + fleet pass; **bản sao registry thật + transcript hardlink**: request `0d0f45dd` 80 lượt, 8.795.304 token, $2,5678 — trùng từng số với script độc lập; không rò chữ. Lệch: `thinking_change`, `startAt` nullable. Còn: `agents install`, O7-3. |
+| ops | 2026-12-06 | ✅ **Cài bundle + push** (chủ repo: "được theo khuyến nghị", "push"): `agents install` 11:56:26 → `bundle-8b73faee…` = HEAD `6ad0299f` 21/21 file; `trace`/`verify --attach` chạy thật (gate O5b-3b → `131dccad` `partial`); push `595dceb1..6ad0299f`; `docs/research/…crossdesk` = của đội bảo mật/tối ưu gate cloud, không đụng | `6ad0299f` | Suýt cài code chưa duyệt → C28. Loader Pi cần reload phiên. |
+| feat | 2026-12-06 | ✅ **O7-3:** HandoffEvent — `handoffs.mjs` thuần, `handoffs` trên `history` (JSON, văn bản, `--since`), web `toSubagentHandoffs` + biên, adapter bọc `{events, handoffs}` | `4341d2b7` | Cùng worker (28 phút). Cha đo: agents 147/147, herdview 888/891 (2 fail cũ), Firefox pass; **bản sao registry thật + script độc lập: 173/173 worker, 843 cạnh trùng**, dòng cũ không đổi. Lệch nhận: `at` nullable, `delivery_waiting` cần `result`, `taken_over` giữ workflowId cũ. Cần install (cây sạch) + push; rồi O7-4. |
