@@ -119,4 +119,33 @@ tình huống tổng hợp — dán thật là một sự kiện, gõ tay ≤ ~3
 cổng frame-diff + 4 suite).
 
 **Vẫn chưa đo:** INP (không có harness tự chạy), bộ nhớ heap/PSS (`measure.mjs` Chrome/CDP), burst qua Gate thật,
+## O8-3b xong (Cha nghiệm thu 06/12 21:45 — `d61beb8c`) — gom `attach.input` theo microtask
+
+Sửa đúng lỗi đo được ở O8-3a, không đụng bridge/Pacer/`TerminalInputQueue`/`TuiTerminalView`/CSS.
+`herdview/src/lib/client/session.ts` (+94/−1): `input()` giữ `{bytes, chars}` theo Stream trong `#input`, một
+`queueMicrotask` flush (không timer); `#send()` xả byte nhập trước mọi khung khác (ack/resize/scroll/focus/close/
+rpc/subscribe/health.ask) nên thứ tự trên dây tuyệt đối; chia khung ≤ 64 KiB (`INPUT_FRAME_BYTES`), một lần gọi
+lớn hơn trả `false` ngay; stream không còn sống lúc flush (không act, controller đã thay, chưa ready) → bỏ và báo
+`onInputDropped(code points)`; transport từ chối khung → báo phần còn lại, không thử lại; `close()` xóa buffer của
+stream đó trước `attach.close`. `attach.ts` (+8): `onInputDropped` → `options.onInputError("N character(s) not
+sent: the live stream closed before they could be sent.")` khi view chưa dispose.
+
+**Số của Cha** (env sạch, tree làm việc, loadavg 1,0 → 1,9, Firefox 152 headless, fixture `hv-e2e` + hc):
+
+| Cổng | Kết quả |
+|---|---|
+| typecheck · node | 0 · **985 = 982 pass / 2 fail cũ (#202, #597) / 1 skip** (trước lát: 978) |
+| frame-diff so với dist 0.16.10 | **5/5 identical** (390×740, 1440×900, 1024×768, 844×390, 640×360) |
+| `verify --only terminal-input,s3-input,s6-machines,fleet` | **4/4 pass** |
+| harness H · burst 600 ký tự một task | **đúng 10/10 lượt** (trước lát 0/10, bridge đóng 1008 "rate"), đầu→cuối p50 53 / p95 70 ms, dọn 10/10 |
+| harness H · phím→echo | p50 11 / p95 22 / max 49 ms (n=90) — không đổi so với O8-3a; hc live 0/0 |
+| mutant `session.ts` | 8 mutant: **7 bị giết**, 1 sống (bỏ dedupe microtask — cùng đầu ra, chỉ khác số microtask) |
+
+Lệch: Cha thêm một trường hợp vào `test/input-coalesce.test.ts` (controller bị thay trong cùng task trên link đang
+mở → không gửi, báo 3 ký tự) vì mutant "flush không kiểm tra stream còn sống" sống qua ca gốc (transport đóng che
+khuyết)); lần viết đầu bắt `onEnd` nhầm controller mới — đỏ → sửa → xanh. `test/session.test.ts:423` thêm một
+`await tick()` trước khi đọc dây (đúng luật "byte rời cuối task").
+
+**Vẫn chưa đo (O8-3 còn lại):** INP, heap/PSS, burst qua Gate thật, H với nhịp thưa/dán, tải đầu (O8-3c — brief
+`1a763db8`, chưa gửi, chờ chủ repo: worker thứ ba hay xếp sau lát này).
 H với nhịp thưa/dán.
