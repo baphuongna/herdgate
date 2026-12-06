@@ -79,7 +79,7 @@ test("selection: inputs narrow a change to the suites that read it; a suite's ow
   const kitOnly = select(manifest, { changed: ["herdview/test/ui/kit/index.html"] });
   assert.deepEqual(kitOnly.filter(job => job.status === "queued").map(job => job.suite), ["kit"]);
   const cloudOnly = select(manifest, { changed: ["src/cloud/gateway.ts"] });
-  assert.deepEqual(cloudOnly.filter(job => job.status === "queued").map(job => job.suite), ["cloud", "deeplink", "credentials", "fleet"]);
+  assert.deepEqual(cloudOnly.filter(job => job.status === "queued").map(job => job.suite), ["cloud", "deeplink", "credentials", "fleet", "fleet-health"]);
   const vendor = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"] });
   assert.equal(vendor.filter(job => job.status === "queued").length, manifest.suites.filter(suite => suite.fixture !== "real").length, "vendor code is every fake suite's input");
   const own = select(manifest, { changed: [SUITE_FILE("roster")] });

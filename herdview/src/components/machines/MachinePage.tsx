@@ -11,6 +11,8 @@ import { hostKey, paneConfirmed } from "@/lib/client/machines";
 import { findMachineNode, type MachineNode, type SpaceNode } from "@/lib/client/explorer-model";
 import { useT, type Translator } from "@/lib/i18n";
 import { MachineDetail } from "@/components/machines/MachineDetail";
+import { FleetHealth } from "@/components/machines/FleetHealth";
+import { useHostHealth } from "@/components/machines/useHostHealth";
 import { OfflineBanner, TerminalList } from "@/components/explorer/MachineBody";
 import { KIND_WORD, STATE_WORD, machineLabel, paneRowState, relativeAge } from "@/components/explorer/labels";
 import { connectSaved, disconnectHost, forgetSaved, retryHost, useMachineSources } from "@/components/explorer/useMachineSources";
@@ -43,6 +45,8 @@ export function MachinePage({ machineId, onOpenPane, onOpenPaneAt, onBack, onOpe
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // O8-2: the health of the page's host by source, read when the section mounts and on "Check again" — only for a host's own page.
+  const health = useHostHealth(session, { enabled: node?.kind === "herdr" });
 
   const back = onBack && (
     <button type="button" className="hv-x4-link hv-x4-page__back" onClick={onBack} data-testid="x4-detail-back">
@@ -142,6 +146,14 @@ export function MachinePage({ machineId, onOpenPane, onOpenPaneAt, onBack, onOpe
       {error && <p role="alert" className="hv-x4-page__error">{error}</p>}
 
       <Facts node={node} scope={node.kind === "herdr" ? pageHost.active.scope : node.saved?.scope ?? null} t={t} />
+
+      {/* O8-2 (design Operate §3.3): one host's health by source — Gate → adapter → hc/TUI, each with its own mark, then its samples as text. */}
+      {node.kind === "herdr" && (
+        <div className="hv-x4-section" data-testid="x4-detail-health">
+          <FleetHealth target={session.id} hostName={label} layers={health.layers} rows={health.rows}
+            availability={{ state: health.state, reading: health.reading, readError: health.readError }} onCheck={health.check} />
+        </div>
+      )}
 
       {node.spaces.length > 0 && (
         <div className="hv-x4-section" data-last-known={node.lastKnown || undefined}>
