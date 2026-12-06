@@ -1,0 +1,105 @@
+# G2 — Kế hoạch lát: khoá trên điện thoại cho web Gate
+
+Worker viết theo hợp đồng `G2-device-key-core.md` (bản đầu 06/12 18:35; Cha rà 18:45) tại HEAD `fe1bbd29`. Hợp đồng đọc
+trước; mục § của hợp đồng được dẫn như `§3b`. **[Đ]** = đo ở `G2-device-key-core.md` §7, **[T]** = ước lượng.
+G1 (`../2026-12-06-gate-owner-token-web.md`) tạm gác — không lát nào của G2 chạm vào nó.
+
+Thứ tự và lý do: Gate phải hiểu khoá **trước** (G2-1), rồi PWA mới dùng được (G2-2); ghép bằng điện thoại là
+một tính năng riêng có cả hai phía (G2-3); tài liệu và trang quản trị đi cuối (G2-4). Mỗi lát để lại hệ thống
+chạy được với đường mật khẩu/token cũ — không lát nào bắt client nào phải đổi.
+
+## G2-1 — Gate: khoá, thử thách, hello bằng khoá, HTTP, thêm/xoá khoá (S–M · 1–2 ngày [T])
+
+**Mục tiêu:** một thiết bị đã ghép gắn được khoá; hello `/v1/device/ws` và hai tuyến HTTP nhận chữ ký; xoay
+khoá, `key-only`, thu hồi; mọi lần xác thực bằng khoá có log. Hợp đồng: §2, §3.0–§3.1, §3a, §3b, §3c (B),
+§3e, §4.
+
+File dự kiến [T]:
+
+| File | Việc | Dòng |
+|---|---|---|
+| `src/cloud/keys.ts` (mới) | `authInput(fields)`, `kidOf(pub)`, `parseSignKey(unknown)` (đúng 4 trường JWK, x/y 43 ký tự), `verifyProof(pub, fields, sig)` qua `globalThis.crypto.subtle`, `ChallengeStore` (một lần, 30 s, 8/(thiết bị, IP người hỏi), 4.096 toàn cục) | ~110 |
+| `src/cloud/stores.ts` | `SignKeyRecord`, `signKeys?`, `deviceSignKey`, `addDeviceSignKey` (tối đa 3, trùng kid = một), `removeDeviceSignKey`, `dropDeviceSecret`; `addDevice(room, name, scope, {signKey?})` | +70 |
+| `src/cloud/gateway.ts` | nhánh hello thứ ba trong `attachDevice` (`:945–985`) + `hello.challenge`/`hello.prove` trước `done`; `DeviceConn` thêm `viaKey`, `kid`; `case` mới `key.challenge`, `key.add`, `key.remove`, `secret.drop`; helper `deviceByRequest(req, body)` thay hai khối nhận dạng (`:1231–1239`, `:1319–1329`); tuyến `GET /v1/auth/challenge`; `DELETE /v1/device/signkey`; overview + `/v1/devices` thêm `signKeys`, `keyOnly`; khe `cfg.keyChallengeTtlMs`, `cfg.deviceKeys`; sửa chữ log `:988` | +260 |
+| `src/protocol/device.ts` | kiểu tài liệu cho các tin mới; sửa câu "on the roadmap" ở đầu file | +50 |
+| `test/keys.test.ts` (mới) | vectơ §3.0; `kidOf`; `parseSignKey` (JWK thừa `key_ops`/thiếu `y` → null); `ChallengeStore`: một lần, hết hạn, trần | ~120 |
+| `test/device-key.test.ts` (mới) | §3a: thêm khoá đúng/sai/lặp/hết hạn/đủ 3/`device-only`; §3b: hello đúng, sai khoá, phát lại, `password+key` nhận cả hai, `key-only` từ chối mật khẩu; §3c: `auth/challenge`, sshkey GET + push POST bằng chữ ký, phát lại 401, 5 sai → 429; §3e: luật hai kết nối, `last-credential`, `key-required`, thu hồi; log không bí mật | ~350 |
+| `test/admin-api.test.ts` | +1 case: overview có `signKeys`/`keyOnly`; `DELETE /v1/device/signkey` và 409 | +40 |
+
+Cổng [T]: `build:cloud` 0 lỗi (nền 0 [Đ]); `node --test test/keys.test.ts test/device-key.test.ts` xanh;
+các file nền không thêm fail: `devices` 1, `admin-api` 10 (+1 mới), `gate-push` 9, `push` 3,
+`web-pairing` 2, `gateway-limits` 6, `gate-state-hygiene` 3, `ssh` 7, `web` 12 [Đ nền]; cả bộ
+`node --test test/*.test.ts` (≤ 1500 s) không thêm fail. `npm run check` 239 lỗi/40 file chỉ để báo số.
+
+Rủi ro [T]: (1) nối nhầm kết nối chưa ghép vào `deviceConns` → `pushRoster` (`gateway.ts:543–544`) đọc
+`c.account.id` null → riêng `proposers` (G2-3). (2) Quên xoá thử thách khi kiểm sai → thử lại vạn lần trên
+một thử thách. (3) Đổi hành vi hai tuyến HTTP cũ → test `push`, `gate-push`, `web-pairing` bắt.
+(4) `readJsonBody` 4 KiB (`util.ts:42`) đủ cho `key.add` (JWK ~130 byte + chữ ký 86).
+
+## G2-2 — PWA: tạo và gắn khoá, IndexedDB, hello bằng khoá, HTTP, Settings (M · 2–3 ngày [T])
+
+**Mục tiêu:** trình duyệt tự tạo khoá không export, gắn vào từng thiết bị đã ghép, đăng nhập bằng khoá, gọi
+HTTP bằng chữ ký; Settings cho biết trạng thái khoá; xoay khoá; chuyển `key-only` (có cảnh báo SSH).
+
+File dự kiến [T]:
+
+| File | Việc | Dòng |
+|---|---|---|
+| `src/web/devicekey.js` (mới) | hàm thuần chạy được cả trong Node: `authInput`, `kidOf`, `signKeyPair()` (`extractable=false`), `publicJwk`, `prove(key, fields)`; phần IndexedDB tách riêng nhận `indexedDB` qua tham số để harness vm giả được | ~140 |
+| `src/web/app.js` | `connect()` (`:2622–2646`): mở socket khi có token **hoặc** khoá; hello ba dạng (`:2638–2640`); `hello.challenge` → `hello.prove`; "đã ghép" (`:2052`, `:3027–3029`, `:3071`) tính cả khoá; `authedFetch()` hai bước cho `/v1/device/sshkey` (`:2144`) và `/v1/device/push` (`:3051`); sau hello bằng mật khẩu: tự `key.challenge` + `key.add` nếu chưa có; Settings: "Khoá đăng nhập của trình duyệt này: có/chưa · đã gắn cho n thiết bị", "Tạo và gắn khoá", "Xoay khoá", "Chỉ dùng khoá" (xác nhận); `forgetToken` (`:3490`) xoá cả IndexedDB khi người dùng chọn | +200 |
+| `src/web/index.html`, `app.css` | khối trong hộp Settings (`index.html:82–99`) | +20 |
+| `test/web-devicekey.test.ts` (mới) | Node: ký vectơ §3.0 rồi xác minh bằng `src/cloud/keys.ts` (interop thật); vm: gắn khoá sau hello, hello bằng khoá khi không có token, `authedFetch` hai bước, Settings; kiểm tĩnh: không `innerHTML`, không allowlist `op:` mới, không giá trị lên URL (`test/web.test.ts:127–146`) | ~250 |
+| `test/npm-pack-boot.test.ts:32`, `test/web-admin.test.ts:191` | thêm `/devicekey.js` vào danh sách shell/tài sản | +2 |
+
+Cổng [T]: `web.test.ts` 12, `web-pairing` 2, `web-admin`, `web-pwa2/3`, `push` 3 không thêm fail; file mới
+xanh; `npm pack` boot (`npm-pack-boot.test.ts`) xanh; đo thật trên Firefox headless (harness
+`herdview/test/ui/firefox.mjs` — chỉ dùng làm client WebDriver, không chạy test herdview): khoá còn
+`extractable=false` sau khi mở lại trang, hello bằng khoá thành công với Gate thật trên loopback — trả
+`connected by key` trong log Gate. Đây là phép đo còn thiếu của hợp đồng §8.
+
+Rủi ro [T]: (1) `crypto.subtle` thiếu ở ngữ cảnh không bảo mật (http LAN) → Settings nói rõ, không im lặng.
+(2) Chế độ riêng của trình duyệt xoá IndexedDB khi đóng → lần sau phải ghép lại; ghi ở DEPLOY (G2-4).
+(3) Khối lượng `app.js` (3.724 dòng) — giữ mã khoá trong `devicekey.js`, `app.js` chỉ glue.
+(4) `key-only` làm mất mật khẩu SSH cho app mobile — bắt buộc có cảnh báo + chỉ bật khi thiết bị đã có
+khoá SSH của máy khác đăng ký, hoặc người dùng xác nhận lần hai.
+
+## G2-3 — Ghép trình duyệt mới bằng điện thoại (M–L · 2–3 ngày [T])
+
+**Mục tiêu:** trình duyệt mới không cần chép token chủ: tạo khoá, đề nghị, đọc mã trên màn hình, điện thoại
+`act` của phòng đó gõ mã và duyệt; `act` vẫn hỏi host. Hợp đồng §3d.
+
+File dự kiến [T]:
+
+| File | Việc | Dòng |
+|---|---|---|
+| `src/cloud/gateway.ts` | `proposers` (riêng `deviceConns`), hello thứ ba của §3b, `pair.propose` → `pair.offered` → `pair.offer` tới thiết bị `act` đang nối; `pair.approve`/`pair.deny`; tách nửa sau của `grantPair` (`:1111–1125`) thành `askHostThen(...)` dùng chung; `pair.result`/`pair.refused`; khe `cfg.pairOfferTtlMs`, `cfg.maxPendingOffers` | +220 |
+| `src/cloud/stores.ts` | `addDevice(..., {signKey})`; `pendingOffer` chỉ RAM (không ghi file) | +20 |
+| `src/web/app.js`, `index.html` | phía đề nghị: nút "Ghép bằng điện thoại" trong form ghép (`index.html:67–71`), hiện mã `ABCD-EFGH` + đếm ngược; phía điện thoại: khi `pair.offer` tới — bảng hỏi "Duyệt «tên» (mã …), quyền …?" có ô gõ mã, Duyệt/Từ chối; `pair.result`/`pair.refused` → `role="status"` | +280 |
+| `test/device-pair-phone.test.ts` (mới) | §6 của hợp đồng (nhóm G2-3): đề nghị → offer đến đúng thiết bị `act` của phòng; duyệt đúng → `pair.granted` có `deviceSecret` (trả một lần); `act` → `pair.request` lên host, host từ chối → `pair.denied`; `read` duyệt → từ chối; mã sai; khoá sai + strike; hết hạn; trần đề nghị; log | ~350 |
+| `test/web-devicekey.test.ts` | + case hai phía qua vm | +120 |
+
+Cổng [T]: như G2-1; thêm `web-pairing` 2 và `edge.test.ts` (ghép qua đường công khai) không thêm fail.
+
+Rủi ro [T]: (1) điện thoại không kết nối thì không thấy đề nghị — không push trong G2 (cần `WakeNote`
+mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết bị `act` → trần 5/10 phút mỗi khoá khách.
+(3) Người dùng duyệt nhầm — mã phải **gõ** trên điện thoại, không chỉ nhìn (so khớp chữ ký buộc mã đúng).
+(4) Herdview/CLI **chưa** có đường này — vẫn chép token chủ; ghi rõ trong DEPLOY (G2-4).
+
+## G2-4 — Tài liệu + trang quản trị (S · 0,5–1 ngày [T])
+
+- `DEPLOY.md`: mục mới "Đăng nhập bằng khoá trên điện thoại" (sau nhóm SSH `:228–245`): ba trạng thái
+  danh tính (§2.2), `key-only` và SSH, mất IndexedDB = ghép lại, rollback Gate cũ với thiết bị `key-only`,
+  cách đọc log `connected by key`. Sửa `:417` ("Update browsers that use the owner token") thêm câu: trình
+  duyệt đã gắn khoá không cần token chủ sau khi G2-2.
+- `README.md`: một dòng tính năng ở bảng `:30–32`.
+- `src/web/admin.js` (`:242` nút "Key (n)" = khoá SSH) + `admin-model.js`: thêm "Khoá đăng nhập (n)" và cột
+  trạng thái `password / password+key / key-only`; nút xoá khoá (gọi `DELETE /v1/device/signkey`).
+- `test/web-admin.test.ts` +1 case; `test/admin-api.test.ts` đã có ở G2-1.
+
+## Ngoài phạm vi G2 (ghi để không quên)
+
+- Herdview (`cloudCredentials.ts:36`, `cloudPairing.ts:52`), CLI (`bin/herdgate.mjs:553–560`), plugin
+  mirror: chuyển sang khoá ở đợt sau, khi PWA đã chạy ổn.
+- Vé HTTP ngắn hạn (phương án A của §3c) — không làm trừ khi Cha đổi ý.
+- Push đánh thức điện thoại khi có đề nghị ghép; chủ ép `key-only`; cấp lại mật khẩu cho thiết bị `key-only`.
+- Chân SSH bằng khoá WebCrypto: không thể (ssh2 cần khoá riêng dạng OpenSSH) — SSH giữ mật khẩu/publickey.
