@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,21 +10,25 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { encode } from '../src/protocol/envelope.ts';
+import { exportTree } from './util2.ts';
 
 const repo = join(import.meta.dirname, '..');
 const token = 'release-test-owner-only';
 const host = 'gate.fixture.invalid';
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('HERDGATE_')));
 
-function run(cwd: string, bin: string, ...args: string[]) {
-  const r = spawnSync(bin, args, { cwd, env, encoding: 'utf8', timeout: 25_000 });
+function run(cwd: string, bin: string, ...args: string[]): string;
+function run(timeout: number, cwd: string, bin: string, ...args: string[]): string;
+function run(a: number | string, b: string, c: string, ...rest: string[]) {
+  const [limit, cwd, bin, args] = typeof a === 'number' ? [a, b, c, rest] : [25_000, a as string, b, [c, ...rest]];
+  const r = spawnSync(bin, args, { cwd, env, encoding: 'utf8', timeout: limit });
   assert.ifError(r.error);
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 }
 
 test('release set contains a clean compiled Cloud that serves the PWA and preserves pairing and pins', {
-  skip: process.platform !== 'linux', timeout: 50_000,
+  skip: process.platform !== 'linux', timeout: 240_000,
 }, async () => {
   const stage = mkdtempSync(join(tmpdir(), 'hg cloud release '));
   const version = (JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')) as { version: string }).version;
@@ -93,10 +97,32 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     } finally { ws.terminate(); }
   };
   try {
-    run(repo, 'bash', 'scripts/build-release.sh', out);
+    // Bài học C34: the script now builds the herdview frontend and the view runtime into the tree it runs in, so it runs
+    // in a COPY of this tree — never in the checkout, whose `herdview/dist` is the build the owner was told about. The
+    // copy holds nothing git ignores: no `herdview/dist`, no `dist/view-runtime`. What the npm tarball ships of those is
+    // what the script itself built.
+    const distStamp = statSync(join(repo, 'herdview/dist/index.html')).mtimeMs;
+    const tree = join(stage, 'tree');
+    exportTree(repo, tree);
+    assert.equal(existsSync(join(tree, 'herdview/dist')), false, 'the copy starts without a frontend build');
+    assert.equal(existsSync(join(tree, 'dist/view-runtime')), false, 'the copy starts without a view runtime');
+    run(180_000, tree, 'bash', 'scripts/build-release.sh', out);
+    assert.equal(statSync(join(repo, 'herdview/dist/index.html')).mtimeMs, distStamp, 'the release script built into the checkout');
     assert.equal(run(out, 'sha256sum', '-c', 'SHA256SUMS').split('\n').length, 3);
     const cloudFiles = run(out, 'tar', '-tzf', archive).split('\n');
     const npmFiles = run(out, 'tar', '-tzf', npm).split('\n');
+    // The npm package carries what `herdgate view` runs — built by the script from this tree (a clean tree shipped 215
+    // files, none of them a frontend, before Bài học C34 was fixed: the registry's 0.16.10 has 850).
+    const frontend = npmFiles.filter((f) => f.startsWith('package/herdview/dist/'));
+    const viewRuntime = npmFiles.filter((f) => f.startsWith('package/dist/view-runtime/') && f.endsWith('.js'));
+    assert.ok(frontend.includes('package/herdview/dist/index.html'), 'the npm package ships the herdview frontend');
+    assert.ok(frontend.length > 500, `with its assets (${frontend.length} files)`);
+    assert.ok(viewRuntime.includes('package/dist/view-runtime/herdview/server/bridge.js'), 'the npm package ships the view runtime');
+    assert.ok(viewRuntime.length > 20, `with its modules (${viewRuntime.length} files)`);
+    run(stage, 'tar', '-xzf', join(out, npm));
+    for (const file of ['herdview/dist/index.html', 'dist/view-runtime/herdview/server/bridge.js']) {
+      assert.ok(readFileSync(join(stage, 'package', file)).equals(readFileSync(join(tree, file))), `${file} in the tarball is the build the script made: ${file}`);
+    }
     assert.ok(cloudFiles.includes(`${cloudName}/runtime/cloud/ssh-tcp-edge.js`));
     assert.ok(cloudFiles.includes(`${cloudName}/package-lock.json`));
     assert.ok(npmFiles.includes('package/.agents/skills/herdr/SKILL.md'));

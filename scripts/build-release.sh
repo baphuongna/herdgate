@@ -39,9 +39,13 @@ HOST="herdgate-host-$VERSION.zip"
 bash scripts/build-host-bundle.sh "$OUT/$HOST"
 cp "$OUT/$HOST" "$CLOUD/runtime/web/herdgate-host.zip"
 tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
-# The npm tarball is packed with --ignore-scripts (no prepack), so build the compiled cloud it
-# ships — the one `herdgate cloud serve` runs from an install — right here, explicitly.
+# The npm tarball is packed with --ignore-scripts (no prepack), so everything it ships is built right here, explicitly:
+# the compiled cloud — the one `herdgate cloud serve` runs from an install — and the herdview frontend + view runtime
+# `herdgate view` runs (Bài học C34: a clean tree has neither; 0.16.10 shipped 215 files from one, 850 from a full one).
+# Both build into THIS checkout: run this script from a clean export of the release commit (`git archive`), never from a
+# tree someone is working in — its `herdview/dist` is a build the owner was told about.
 npm run -s build:cloud
+npm run -s build:view
 npm pack --ignore-scripts --pack-destination "$OUT"
 PACK=$(find "$OUT" -maxdepth 1 -type f -name '*.tgz' -print -quit)
 [[ -n "$PACK" ]] || { echo 'Release check failed: npm pack did not produce a .tgz' >&2; exit 1; }

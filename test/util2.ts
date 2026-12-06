@@ -1,4 +1,7 @@
-/** Shared test helper: a device-leg WebSocket with promise-based receive. */
+/** Shared test helpers: a device-leg WebSocket with promise-based receive; a copy of the working tree for builds. */
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, realpathSync, statSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import WebSocket from "ws";
 
 export interface Recv {
@@ -89,4 +92,21 @@ export class DeviceSock {
   close(): void {
     try { this.ws.close(); } catch { /* already gone */ }
   }
+}
+
+/**
+ * A copy of the working tree — tracked and untracked files, none that git ignores — with the two `node_modules`
+ * symlinked in, for whatever builds into the tree it runs in (Bài học C34 in docs/DEV-LOOP.md): `herdview/dist` in
+ * the checkout is the build the owner was told about, not whatever tree a test happened to run on.
+ * (`test/npm-pack-boot.test.ts` has the same copy inlined, with the story of how it was learnt.)
+ */
+export function exportTree(repo: string, dest: string): void {
+  const names = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo }).toString("utf8").split("\0").filter(Boolean);
+  for (const name of names) {
+    if (!statSync(join(repo, name)).isFile()) continue;
+    mkdirSync(dirname(join(dest, name)), { recursive: true });
+    cpSync(join(repo, name), join(dest, name));
+  }
+  symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
+  symlinkSync(realpathSync(join(repo, "herdview", "node_modules")), join(dest, "herdview", "node_modules"), "dir");
 }
