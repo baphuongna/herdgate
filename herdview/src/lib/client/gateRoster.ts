@@ -13,9 +13,30 @@
  *   → rosterOf(gate, rooms) = 2 mục; mục r2 offline dù trình duyệt này có hay không device ở r2.
  */
 import { HELLO_TIMEOUT_MS } from "../protocol/envelope.ts";
+import { SampleRing, sampleOf } from "../protocol/health.ts";
+import type { HealthSample } from "../protocol/hv.ts";
 import type { CloudDevice } from "./cloudCredentials.ts";
 import { browserSocket, closeSocket, gateHello, receive, type GateRoom, type SocketFactory } from "./cloudProtocol.ts";
 import { gateHostOf } from "./cloudHosts.ts";
+
+// O8 §1: what this browser measured of its own Gate hellos (`gate.hello`), by Gate. Browser samples
+// are never sent anywhere; the live connection (cloudTransport.ts) and this probe file here alike.
+const gateRing = new SampleRing();
+
+/** File one Gate hello round trip in ms — a failure (no hello in time, closed, refused) included, as the contract counts it. */
+export function recordGateHello(gate: string, ms: number, failed = false, at = Date.now()): void {
+  gateRing.record(gate, ms, at, failed);
+}
+
+/** The `gate.hello` samples known at `now`, one per Gate, sorted by Gate. */
+export function gateHealthSamples(now = Date.now()): HealthSample[] {
+  const out: HealthSample[] = [];
+  for (const gate of gateRing.keys()) {
+    const sample = sampleOf({ source: "browser", subject: { gate }, probeKind: "gate.hello", ring: gateRing, key: gate, now });
+    if (sample) out.push(sample);
+  }
+  return out;
+}
 
 /** Một host Gate báo, như màn Machines dùng. */
 export interface GateHostEntry {
@@ -96,6 +117,7 @@ export class GateProbeError extends Error {
 export function probeGateRoster(device: CloudDevice, options: { socket?: SocketFactory; timeoutMs?: number } = {}): Promise<GateRoom[]> {
   return new Promise<GateRoom[]>((resolve, reject) => {
     let ws: WebSocket;
+    const t0 = performance.now();
     try {
       ws = (options.socket ?? browserSocket)(device.gate);
     } catch (error) {
@@ -103,11 +125,12 @@ export function probeGateRoster(device: CloudDevice, options: { socket?: SocketF
       return;
     }
     let settled = false;
-    const finish = (outcome: () => void): void => {
+    const finish = (outcome: () => void, failed = true): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       closeSocket(ws);
+      if (failed) recordGateHello(device.gate, performance.now() - t0, true);
       outcome();
     };
     const timer = setTimeout(() => finish(() => reject(new GateProbeError("The Gate did not answer in time."))), options.timeoutMs ?? HELLO_TIMEOUT_MS);
@@ -121,16 +144,18 @@ export function probeGateRoster(device: CloudDevice, options: { socket?: SocketF
       if (!msg) return;
       if (msg.t === "error") {
         const code = typeof msg.code === "string" ? msg.code : "error";
-        finish(() => reject(new GateProbeError(`The Gate refused this device (${code}).`, REFUSED.has(code))));
+        // The Gate answered; a refusal is not a failed hello round trip.
+        finish(() => reject(new GateProbeError(`The Gate refused this device (${code}).`, REFUSED.has(code))), false);
         return;
       }
       if (msg.t !== "hello") return;
       const hello = gateHello(msg);
       if (!hello) {
-        finish(() => reject(new GateProbeError("The Gate sent a hello this page cannot read.")));
+        finish(() => reject(new GateProbeError("The Gate sent a hello this page cannot read.")), false);
         return;
       }
-      finish(() => resolve(hello.agents));
+      finish(() => resolve(hello.agents), false);
+      recordGateHello(device.gate, performance.now() - t0);
     };
   });
 }

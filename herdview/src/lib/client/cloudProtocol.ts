@@ -89,13 +89,16 @@ export function adapterHello(value: unknown): Hello | null {
     // polled mirror (a clipped, 7 px grid) while the same host through the local bridge opened a native terminal.
     backends.push({ backend: b.backend, online: b.online, ...(typeof b.detail === "string" ? { detail: b.detail } : {}), ...(b.nativeTerminal === true ? { nativeTerminal: true as const } : {}) });
   }
-  return { hv: HV, kind: "hello", scope: value.scope, backends, limits: LIMITS, ...(value.attachStreamIds === true ? { attachStreamIds: true } : {}), ...(value.attachReady === true ? { attachReady: true } : {}) };
+  // `health` is checked field by field at the session's border (readHealthSamples); here it only needs to be a list.
+  return { hv: HV, kind: "hello", scope: value.scope, backends, limits: LIMITS, ...(value.attachStreamIds === true ? { attachStreamIds: true } : {}), ...(value.attachReady === true ? { attachReady: true } : {}), ...(Array.isArray(value.health) ? { health: value.health as Hello["health"] } : {}) };
 }
 
 export function adapterPayload(value: unknown): AdapterPayload | null {
   if (!isAdapterPayload(value)) return null;
   switch (value.kind) {
     case "hello": return adapterHello(value);
+    // O8 §3: the samples are checked at the session's border (readHealthSamples); here only the shape.
+    case "health": return Array.isArray(value.samples) ? value : null;
     case "rpc.result": return nonempty(value.id) && (value.ok === true || (value.ok === false && record(value.error) &&
       nonempty(value.error.code) && (value.error.message === undefined || typeof value.error.message === "string"))) ? value : null;
     case "attach.data": return nonempty(value.terminal) && sequence(value.seq) && typeof value.chunk === "string" ? value : null;

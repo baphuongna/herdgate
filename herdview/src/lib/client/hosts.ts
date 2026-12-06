@@ -121,6 +121,8 @@ export class HostSession extends Session {
       };
     };
     this.id = id;
+    // O8: adapter health samples are stamped with this host at the session's border (Session.health()).
+    this.healthHost = id;
     this.kind = kind;
     this.#identity = identity;
     this.#name = hostNameOf(identity);

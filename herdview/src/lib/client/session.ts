@@ -3,8 +3,9 @@
  * A reconnect invalidates the whole RPC generation; writes are never retried.
  */
 
-import type { AdapterPayload, Backend, DevicePayload, Hello, Method } from "../protocol/index.ts";
+import type { AdapterPayload, Backend, DevicePayload, HealthSample, Hello, Method } from "../protocol/index.ts";
 import { classify, decodeBase64, encodeBase64 } from "../protocol/index.ts";
+import { ADAPTER_SELF_REPLIES, SampleRing, familyOf, readHealthSamples, sampleOf } from "../protocol/health.ts";
 import {
   agentManifestsOf,
   displayTitle,
@@ -170,7 +171,10 @@ type Pending = {
   reject(error: Error): void;
   timer: ReturnType<typeof setTimeout>;
   write: boolean;
+  /** O8: the `device.rpc` probe this rpc is, when the device's own round trip is measured. */
+  probe?: { key: string; t0: number };
 };
+type HealthWaiter = { resolve(samples: HealthSample[]): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
 type Stream = { handlers: AttachHandlers; nextSeq: number; streamId: string; ready: boolean; timer?: ReturnType<typeof setTimeout> };
 
 // Device credentials can be reused by several tabs; IDs must be unique across tabs and reconnects.
@@ -208,6 +212,11 @@ export class Session {
   #connection = 0;
   #generation = 0;
   #pending = new Map<string, Pending>();
+  /** O8 §1: what this browser measured of its own round trips to the adapter (`device.rpc`), by `${backend}\0${family}`. Never sent anywhere. */
+  #health = new SampleRing();
+  #healthWaiters = new Set<HealthWaiter>();
+  /** The browser's id of the host this Session answers for; stamped on every adapter sample at the border (HostSession sets it). */
+  healthHost: string | null = null;
   #controllers = new Map<string, Stream>();
   #nextId = 1;
   #nextEventId = 1;
@@ -329,6 +338,11 @@ export class Session {
       reject(interrupted("Disconnected", write));
     }
     this.#pending.clear();
+    for (const waiter of this.#healthWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("Disconnected"));
+    }
+    this.#healthWaiters.clear();
     const controllers = this.#controllers;
     for (const stream of controllers.values()) clearTimeout(stream.timer);
     this.#controllers = new Map();
@@ -467,12 +481,26 @@ export class Session {
         if (!pending) return;
         this.#pending.delete(payload.id);
         clearTimeout(pending.timer);
+        // O8 §1: the device's own round trip; what the adapter answered itself (busy, act_required…) measures no backend and is not filed.
+        if (pending.probe && (payload.ok || !ADAPTER_SELF_REPLIES.has(payload.error.code))) {
+          this.#health.record(pending.probe.key, performance.now() - pending.probe.t0, Date.now(), !payload.ok);
+        }
         if (payload.ok) pending.resolve(payload.result);
         else {
           const message = payload.error.message ?? payload.error.code;
           const error = interrupted(message, pending.write && payload.error.code === "timeout");
           pending.reject(Object.assign(error, { code: payload.error.code }));
         }
+        return;
+      }
+      case "health": {
+        // O8 §3: the answer to `health.ask`; checked at this border and stamped with this host.
+        const samples = this.healthHost === null ? [] : readHealthSamples(payload.samples, { host: this.healthHost });
+        for (const waiter of this.#healthWaiters) {
+          clearTimeout(waiter.timer);
+          waiter.resolve(samples);
+        }
+        this.#healthWaiters.clear();
         return;
       }
       case "hello":
@@ -520,12 +548,14 @@ export class Session {
     }
     const generation = this.#generation;
     const id = `r${this.#nextId++}`;
+    const probe = { key: `${backend}\0${familyOf(method)}`, t0: performance.now() };
     const result = await new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
+        this.#health.record(probe.key, performance.now() - probe.t0, Date.now(), true);
         reject(interrupted(`Timed out waiting for ${method}`, write));
       }, RPC_DEADLINE_MS);
-      this.#pending.set(id, { resolve, reject, timer, write });
+      this.#pending.set(id, { resolve, reject, timer, write, probe });
       if (!this.#send({ hv: 1, kind: "rpc", backend, id, method, params })) {
         clearTimeout(timer);
         this.#pending.delete(id);
@@ -539,6 +569,46 @@ export class Session {
   subscribeEvents(backend: Backend, events: string[] = []): Promise<void> {
     if (this.#state.status === "online" && this.#state.hello) this.#send({ hv: 1, kind: "subscribe", backend, events });
     return Promise.resolve();
+  }
+
+  /**
+   * O8 §3: what is known of this host's health — this browser's own `device.rpc` samples, plus one
+   * purposeful `health.ask` to the adapter (its backend probes and queue reading, checked and stamped
+   * at the border). Not polled: the caller asks when it is about to draw. Without an adapter the
+   * browser's own samples are still returned.
+   */
+  health(): Promise<HealthSample[]> {
+    const now = Date.now();
+    const mine: HealthSample[] = [];
+    for (const key of this.#health.keys()) {
+      const [backend, family] = key.split("\0");
+      const sample = sampleOf({
+        source: "browser",
+        subject: { ...(this.healthHost === null ? {} : { host: this.healthHost }), backend: backend as Backend, family },
+        probeKind: "device.rpc",
+        ring: this.#health,
+        key,
+        now,
+      });
+      if (sample) mine.push(sample);
+    }
+    if (this.#state.status !== "online" || !this.#state.hello) return Promise.resolve(mine);
+    return new Promise<HealthSample[]>((resolve, reject) => {
+      const waiter: HealthWaiter = {
+        resolve: (samples) => resolve([...samples, ...mine]),
+        reject,
+        timer: setTimeout(() => {
+          this.#healthWaiters.delete(waiter);
+          reject(new Error("Timed out waiting for health.ask"));
+        }, RPC_DEADLINE_MS),
+      };
+      this.#healthWaiters.add(waiter);
+      if (!this.#send({ hv: 1, kind: "health.ask" })) {
+        clearTimeout(waiter.timer);
+        this.#healthWaiters.delete(waiter);
+        reject(new Error("Adapter not connected"));
+      }
+    });
   }
 
   /** F27: Herdr's agent manifests. A failed read keeps the rows and records why; it never makes the inventory stale. */

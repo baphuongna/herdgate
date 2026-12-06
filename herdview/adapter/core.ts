@@ -16,7 +16,9 @@ import { Buffer } from "node:buffer";
 import type { AdapterPayload, AttachOpen, Backend, DevicePayload, Hello, Rpc } from "../src/lib/protocol/hv.ts";
 import { HV, LIMITS, classify, decodeBase64, frame, isDevicePayload } from "../src/lib/protocol/hv.ts";
 import { encode, type Scope } from "../src/lib/protocol/envelope.ts";
+import { SampleRing } from "../src/lib/protocol/health.ts";
 import { Outbox, Pacer, type AdapterPayloadLike } from "./pacer.ts";
+import { devicePrefix, healthPayload, recordProbe, rpcKey, samplesFor, statusKey } from "./health.ts";
 import { AdapterError, type BackendHandler } from "./types.ts";
 
 /** Attaches one device may hold open: the TUI backend's own cap, enforced here first. */
@@ -193,6 +195,8 @@ const clampHistory = (history: number | undefined): number | undefined =>
 export class HerdviewCore {
   readonly #backends = new Map<Backend, BackendHandler>();
   readonly #devices = new Map<string, DeviceState>();
+  /** What this adapter measured of its own probes, by device key (O8 §1); `dropDevice` forgets a device's keys. */
+  readonly #health = new SampleRing();
   readonly #log: (line: string) => void;
   readonly #msgPerS: number;
   readonly #burst: number;
@@ -212,19 +216,31 @@ export class HerdviewCore {
     this.#statusMs = options.statusMs ?? 1500;
   }
 
-  /** What is behind this host, asked when a device says hello. */
-  async hello(scope: Scope): Promise<Hello> {
+  /**
+   * What is behind this host, asked when a device says hello. For a device (`device`), the status
+   * round trips are filed as `backend.status` probes and the hello carries its samples (O8 §3, the
+   * connection-time fragment); the bridge's own status call passes none and gets the same hello as before.
+   */
+  async hello(scope: Scope, device?: string): Promise<Hello> {
     const backends = await Promise.all(
       [...this.#backends.values()].map(async (backend) => {
+        const t0 = performance.now();
         try {
           const status = await withTimeout(backend.status(), this.#statusMs, { online: false, detail: "no answer" });
+          if (device) recordProbe(this.#health, statusKey(device, backend.backend), t0, performance.now(), Date.now(), status.online === false);
           return { backend: backend.backend, ...status };
         } catch {
+          if (device) recordProbe(this.#health, statusKey(device, backend.backend), t0, performance.now(), Date.now(), true);
           return { backend: backend.backend, online: false, detail: "status unavailable" };
         }
       }),
     );
-    return { hv: HV, kind: "hello", scope, backends, limits: LIMITS, attachStreamIds: true, attachReady: true };
+    const hello: Hello = { hv: HV, kind: "hello", scope, backends, limits: LIMITS, attachStreamIds: true, attachReady: true };
+    return device ? { ...hello, health: this.#healthSamples(device) } : hello;
+  }
+
+  #healthSamples(device: string): NonNullable<Hello["health"]> {
+    return samplesFor(this.#health, device, { now: Date.now(), queueDepth: this.#devices.get(device)?.outbox.pending ?? 0 });
   }
 
   /** One payload from a device. Invalid payloads are answered with `error`, never thrown. */
@@ -237,9 +253,13 @@ export class HerdviewCore {
     this.#log(`${channel.device} ${payload.kind}${payload.kind === "rpc" ? ` ${payload.backend} ${payload.method}` : ""}`);
     switch (payload.kind) {
       case "hello.ask":
-        void this.hello(state.scope).then((hello) => {
+        void this.hello(state.scope, state.device).then((hello) => {
           if (this.#devices.get(state.device) === state) state.send(hello);
         });
+        return;
+      case "health.ask":
+        // O8 §3: a purposeful read, at any scope — no backend is touched, only what was already measured.
+        state.send(healthPayload(this.#healthSamples(state.device)));
         return;
       case "rpc":
         if (state.rpcInFlight >= MAX_RPC_IN_FLIGHT) {
@@ -268,6 +288,7 @@ export class HerdviewCore {
   dropDevice(device: string): void {
     const state = this.#devices.get(device);
     this.#devices.delete(device);
+    this.#health.forget(devicePrefix(device));
     if (!state) return;
     for (const pump of state.pumps.values()) pump.end("device_left");
     state.pumps.clear();
@@ -297,7 +318,7 @@ export class HerdviewCore {
     return state;
   }
 
-  #attachControl(state: DeviceState, payload: Exclude<DevicePayload, { kind: "hello.ask" | "rpc" | "subscribe" | "unsubscribe" | "attach.open" }>): void {
+  #attachControl(state: DeviceState, payload: Exclude<DevicePayload, { kind: "hello.ask" | "health.ask" | "rpc" | "subscribe" | "unsubscribe" | "attach.open" }>): void {
     const { terminal, streamId } = payload;
     const pump = state.pumps.get(terminal);
     if (pump?.target.streamId !== streamId) return;
@@ -346,8 +367,12 @@ export class HerdviewCore {
     if (sort === "unknown") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "unknown_method", message: payload.method, backend: payload.backend } });
     if (sort === "write" && state.scope !== "act") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} needs scope act`, backend: payload.backend } });
     if (state.scope === "read" && isRemoteTarget(payload.params)) return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} with a remote machine needs scope act`, backend: payload.backend } });
+    const t0 = performance.now();
+    let answered = false;
     try {
       const raw = await backend.rpc(payload.method, payload.params, state.scope);
+      const t1 = performance.now();
+      answered = true;
       const result = state.scope === "read" && payload.backend === "hc" && ARGV_METHODS.has(payload.method) ? redactArgv(raw) : raw;
       const ok: Extract<AdapterPayload, { kind: "rpc.result" }> = { hv: HV, kind: "rpc.result", id: payload.id, ok: true, result };
       // Rule 8: measure the reply as the frame it travels in, on every leg, before any transport
@@ -363,8 +388,12 @@ export class HerdviewCore {
         this.#log(`${state.device} rpc ${payload.backend} ${payload.method} refused: frame_too_large (${bytes} bytes)`);
         return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "frame_too_large", message: `the ${payload.method} reply would be ${bytes} bytes, over the ${LIMITS.frameBytes}-byte frame limit; ask for less`, backend: payload.backend } });
       }
+      // O8 §1: only a round trip the backend answered counts; the adapter's own refusals above never reach it.
+      recordProbe(this.#health, rpcKey(state.device, payload.backend, payload.method), t0, t1, Date.now(), false);
       reply(ok);
     } catch (error) {
+      // Only a backend that threw counts as failed (answered stays false); a reply this adapter itself failed to build does not.
+      if (!answered) recordProbe(this.#health, rpcKey(state.device, payload.backend, payload.method), t0, performance.now(), Date.now(), true);
       const { code, message } = this.#publicError(state.device, `${payload.backend} ${payload.method}`, error);
       reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code, message, backend: payload.backend } });
     }

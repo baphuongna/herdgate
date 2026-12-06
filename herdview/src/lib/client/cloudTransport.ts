@@ -3,7 +3,7 @@ import { HV, type DevicePayload, type Hello } from "../protocol/hv.ts";
 import type { Transport, TransportHandlers, TransportStatus } from "./transport.ts";
 import type { CloudDevice } from "./cloudCredentials.ts";
 import { adapterPayload, browserSocket, closeSocket, gateEndpoint, gateHello, gateRoster, receive, sendEnvelope, sequence, type Cursor, type GateHello, type SocketFactory } from "./cloudProtocol.ts";
-import { rosterOf, rosterStore, type GateHostEntry } from "./gateRoster.ts";
+import { recordGateHello, rosterOf, rosterStore, type GateHostEntry } from "./gateRoster.ts";
 
 export function cloudOpener(device: CloudDevice, options: {
   socket?: SocketFactory;
@@ -71,6 +71,7 @@ export function cloudOpener(device: CloudDevice, options: {
       set(attempts ? "reconnecting" : "connecting", "Authenticating device with the Gate…");
       if (stopped) return;
       let ws: WebSocket;
+      const t0 = performance.now();
       try { ws = (options.socket ?? browserSocket)(url); }
       catch { return fail("Could not open the Gate connection."); }
       socket = ws;
@@ -82,7 +83,11 @@ export function cloudOpener(device: CloudDevice, options: {
         clearTimeout(deadline);
         deadline = setTimeout(() => { if (socket === ws) then(); }, options.helloMs ?? HELLO_TIMEOUT_MS);
       };
-      waitForHello(() => reconnect("The Gate did not answer. Retrying…"));
+      // O8 §1: this connection's own Gate hello is a `gate.hello` probe — a hello that never came counts as failed.
+      waitForHello(() => {
+        recordGateHello(device.gate, performance.now() - t0, true);
+        reconnect("The Gate did not answer. Retrying…");
+      });
       const ask = () => {
         if (socket !== ws || asking || ready) return;
         asking = true;
@@ -114,7 +119,10 @@ export function cloudOpener(device: CloudDevice, options: {
           return fail("The Gate rejected or revoked this device. Pair a new device.", true);
         }
         if (code === 4003 && reason === "scope changed") return reconnect("Access changed. Checking the device’s new scope…", true);
-        if (code === 4001 && reason === "hello timeout") return reconnect("The Gate hello timed out. Retrying…");
+        if (code === 4001 && reason === "hello timeout") {
+          recordGateHello(device.gate, performance.now() - t0, true);
+          return reconnect("The Gate hello timed out. Retrying…");
+        }
         if ([4001, 4003, 1002, 1003, 1008, 1009].includes(code)) return fail("The Gate refused or closed this session. Check the endpoint and reconnect.");
         reconnect("Gate connection lost. Retrying…");
       };
@@ -133,6 +141,7 @@ export function cloudOpener(device: CloudDevice, options: {
           if (admitted?.device?.id !== device.id || admitted.device.roomId !== device.roomId) {
             return fail("The Gate returned an unexpected device identity. Check the endpoint.");
           }
+          recordGateHello(device.gate, performance.now() - t0);
           onRoster(rosterOf(device.gate, admitted.agents));
           const stream = admitted.stream;
           const resumed = Boolean(sentCursor && stream?.gen === sentCursor.gen && stream.seq >= sentCursor.seq && admitted.resumed);

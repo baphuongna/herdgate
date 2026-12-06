@@ -274,6 +274,50 @@ export interface Hello {
   /** Adapter accepts and echoes a unique `streamId` on all attach messages. */
   attachStreamIds?: true;
   attachReady?: true;
+  /** Connection-time fragment of what the adapter measured of this device's probes (O8 §3); never a browser sample. */
+  health?: HealthSample[];
+}
+
+// ---- health (O8): what each side measured of its own round trips ----
+
+/** The probe a HealthSample counts. A closed set (contract §6.2): nothing else is invented, and `input.echo` waits for a production source. */
+export type ProbeKind = "rpc" | "backend.status" | "gate.hello" | "device.rpc";
+/** The queues a HealthSample can speak for — a closed set (contract §1.1 rule 6): `transport.events` is the adapter's outbox, `input.items` the device's own input queue (not emitted in O8-1: it is device-wide, not a host's). */
+export type HealthQueueKind = "transport.events" | "input.items";
+/** What a sample is about: exactly one of `host` | `gate`, plus the backend and method family when it is a backend probe. */
+export interface HealthSubject {
+  /** The browser's id of the host. Never sent by the adapter (it does not know that id): the browser stamps it at its border (`readHealthSamples`). */
+  host?: string;
+  /** The Gate a `gate.hello` probe went to. */
+  gate?: string;
+  backend?: Backend;
+  /** The method family before the first dot (`familyOf`), never the full method. Absent for probes without a method. */
+  family?: string;
+}
+export interface HealthQueue {
+  /** One of the closed set `QUEUE_KINDS` (protocol/health.ts). */
+  kind: HealthQueueKind;
+  depth: number;
+  /** The cap the source knows (`MAX_QUEUED_EVENTS` for the adapter's outbox); null when it knows none — never "unlimited". */
+  max: number | null;
+}
+/** One probe's latency over the last `windowMs`, counted at `observedAt`. Errors and timeouts count in `n` and in `failed`; percentiles are never substituted. */
+export interface HealthSample {
+  v: 1;
+  source: "adapter" | "browser";
+  subject: HealthSubject;
+  /** null only on the sample that carries `queue`: a queue reading is not a probe. */
+  probeKind: ProbeKind | null;
+  observedAt: string;
+  windowMs: number;
+  n: number;
+  /** nearest-rank p50 in whole ms once n ≥ 5, else null */
+  p50Ms: number | null;
+  /** nearest-rank p95 in whole ms once n ≥ 20, else null */
+  p95Ms: number | null;
+  failed: number;
+  quota: null;
+  queue: HealthQueue | null;
 }
 export type RpcResult =
   | { hv: typeof HV; kind: "rpc.result"; id: string; ok: true; result: unknown }
@@ -324,12 +368,24 @@ export interface HvError {
   id?: string;
 }
 
-export type DevicePayload = HelloAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachClose;
-export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | AttachLease | Event | HvError;
+/** Ask what the adapter measured of this device's probes (O8 §3): answered `health`, touches no backend, allowed at every scope. */
+export interface HealthAsk {
+  hv: typeof HV;
+  kind: "health.ask";
+}
+/** Samples of the asking device only; the subject carries no `host` (the browser stamps it). */
+export interface Health {
+  hv: typeof HV;
+  kind: "health";
+  samples: HealthSample[];
+}
+export type DevicePayload = HelloAsk | HealthAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachClose;
+export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | AttachLease | Event | HvError | Health;
 export type HvPayload = DevicePayload | AdapterPayload;
 
 const DEVICE_KINDS: ReadonlySet<string> = new Set([
   "hello.ask",
+  "health.ask",
   "rpc",
   "subscribe",
   "unsubscribe",
@@ -341,7 +397,7 @@ const DEVICE_KINDS: ReadonlySet<string> = new Set([
   "attach.ack",
   "attach.close",
 ]);
-const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "rpc.result", "attach.data", "attach.ready", "attach.lease", "attach.end", "event", "error"]);
+const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "health", "rpc.result", "attach.data", "attach.ready", "attach.lease", "attach.end", "event", "error"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -359,7 +415,7 @@ function validAttachTarget(value: Record<string, unknown>): boolean {
 export function isDevicePayload(value: unknown): value is DevicePayload {
   if (!isRecord(value) || value["hv"] !== HV || typeof value["kind"] !== "string") return false;
   if (!DEVICE_KINDS.has(value["kind"])) return false;
-  if (value["kind"] === "hello.ask") return true;
+  if (value["kind"] === "hello.ask" || value["kind"] === "health.ask") return true;
   if (value["kind"] === "rpc") return isBackend(value["backend"]) && typeof value["method"] === "string" && typeof value["id"] === "string";
   if (value["kind"] === "subscribe" || value["kind"] === "unsubscribe") return isBackend(value["backend"]);
   if (!validAttachTarget(value)) return false;

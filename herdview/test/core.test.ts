@@ -45,7 +45,11 @@ test("hello.ask inside a frame answers the device with hello at its scope", asyn
   const device = new FakeDevice("d-gate", "act");
   core.handle(device.channel, { hv: HV, kind: "hello.ask" });
   await until(() => device.sent.length === 1);
-  assert.deepEqual(device.sent[0], {
+  // O8 §3: a device's hello also carries its connection-time health — the backend.status probes just made and the queue reading, no host on the wire.
+  const answer = device.sent[0];
+  assert.ok(answer.kind === "hello");
+  const { health, ...hello } = answer;
+  assert.deepEqual(hello, {
     hv: HV,
     kind: "hello",
     scope: "act",
@@ -54,6 +58,11 @@ test("hello.ask inside a frame answers the device with hello at its scope", asyn
     attachStreamIds: true,
     attachReady: true,
   });
+  assert.deepEqual(health?.map((sample) => [sample.source, sample.probeKind, sample.subject, sample.n, sample.p50Ms, sample.p95Ms, sample.queue?.kind ?? null]), [
+    ["adapter", "backend.status", { backend: "hc" }, 1, null, null, null],
+    ["adapter", null, {}, 1, null, null, "transport.events"],
+  ]);
+  assert.ok(health?.every((sample) => !("host" in sample.subject)));
 });
 
 test("hello answers for a backend whose status never settles", async () => {
