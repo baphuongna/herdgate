@@ -80,6 +80,7 @@ export function SubagentsView({ onOpenTerminal }: { onOpenTerminal: (key: string
         onOpen={worker && openable(worker.paneId) ? () => onOpenTerminal(`tui:${worker.paneId}`) : undefined}
         act={act}
         onClose={() => setSelected(null)}
+        workerIds={workers.map((item) => item.id)}
       />
     </div>
   );

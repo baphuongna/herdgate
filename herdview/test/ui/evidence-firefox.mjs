@@ -6,6 +6,13 @@
 // no word of R3 and names the skipped suite and its reason; picking R1 then at once R3, the late R1
 // report never shows; every control is ≥ 44×44 on the phone; nothing scrolls sideways; text contrast
 // ≥ 4.5:1 in both themes; no page error; nothing is written to any backend.
+// O7-4b (02-design-evidence.md §3.2, 02-design-delegate.md §5, §7): after the metrics come the request's
+// timeline (`agents.timeline`, read lazily once, "More" follows the source cursor forward only; R2 has
+// `no_proof`, R1's trace answers 300 ms late and must never show under R3, R0's source answers for
+// another request and is refused) and the handoff lanes drawn from `history.handoffs` (16 edges modelled
+// on the real 19-edge worker: 4 requests, 3 `resumed`, one `taken_over` to an unknown id; the old
+// requests' `accepted` has no time and is flagged). Phone: Report | Evidence | Timeline, each 44×44,
+// the timeline read only once its tab is chosen, lanes stacked under it.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -18,6 +25,8 @@ import { firefox } from "./firefox.mjs";
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
 const shots = process.env.HV_EVIDENCE_SHOTS;
+// The O7-4b step writes shots before the first mkdir below: the folder is made here, once.
+if (shots) await mkdir(shots, { recursive: true });
 
 const W = "3f2a91c1-1111-4111-8111-111111111111";
 const R0 = "99999999-0000-4000-8000-000000000000";   // a report the plugin cannot read (gone file): an error, never a fallback
@@ -29,6 +38,7 @@ const MOVED = "131dccad4d1e0b6d0e5f4a3b2c1d0e9f8a7b6c5d";
 const HASH_R3 = `sha256:${"3".repeat(64)}`;
 const HASH_R2 = `sha256:${"2".repeat(64)}`;
 const HASH_OTHER = `sha256:${"9".repeat(64)}`;   // worker.evidence's hash: not this request's — must not paint green
+const PARENT = "parent:term_5294c291", SELF = `worker:${W}`, STRANGER = "worker:deadbeef-0000-4000-8000-0000000000ff";
 const T0 = Date.parse("2026-12-06T03:00:00.000Z");
 const at = (s) => new Date(T0 + s * 1000).toISOString();
 const summary = (pass, skipped) => ({ pass, fail: 0, timeout: 0, refused: 0, skipped, total: pass + skipped });
@@ -63,7 +73,60 @@ const history = { events: [
   { at: T0 + 1000, kind: "request", requestId: R1, current: false, endedAt: T0 + 90_000, phase: "settled", outcome: "reply" },
   { at: T0 + 100_000, kind: "request", requestId: R2, current: false, endedAt: T0 + 190_000, phase: "settled", outcome: "reply" },
   { at: T0 + 200_000, kind: "request", requestId: R3, current: true, endedAt: T0 + 290_000, phase: "settled", outcome: "reply" },
-], handoffs: [] };
+], handoffs: handoffs() };
+
+// Handoff edges as the plugin joins them (plugin/agents/server/handoffs.mjs): R3 dispatched→replied→accepted;
+// R2 also closed; R1 dispatched only (its request ended: no `replied` edge → not confirmed); R0 waits
+// with `parent_gone`; three `resumed` at worker level; `taken_over` to and from an id `agents.list` does not know.
+function handoffs() {
+  const edge = (phase, requestId, fromId, toId, extra = {}) => ({ eventId: `${phase}:${extra.at ?? "-"}:${requestId ?? "-"}`, workflowId: "wf1", workerId: W, requestId, fromId, toId, phase, at: at(0), origin: "plugin", waiting: null, outcome: null, note: null, reason: null, forced: false, ...extra });
+  const m = (min) => at(min * 60);
+  return [
+    edge("resumed", null, PARENT, SELF, { at: m(1), origin: "cli", note: "resume" }),
+    edge("dispatched", R0, PARENT, SELF, { at: m(2), origin: "cli" }),
+    edge("replied", R0, SELF, PARENT, { at: m(2.5), outcome: "reply" }),
+    edge("dispatched", R1, PARENT, SELF, { at: m(3), origin: "cli" }),
+    edge("resumed", null, PARENT, SELF, { at: m(4), origin: "cli", note: "restore" }),
+    edge("dispatched", R2, PARENT, SELF, { at: m(5), origin: "cli" }),
+    edge("replied", R2, SELF, PARENT, { at: m(6), outcome: "reply" }),
+    edge("closed", R2, SELF, PARENT, { at: m(7), origin: "cli", reason: "retire" }),
+    edge("resumed", null, PARENT, SELF, { at: m(8), origin: "cli", note: "send" }),
+    edge("dispatched", R3, PARENT, SELF, { at: m(200), origin: "cli" }),
+    edge("replied", R3, SELF, PARENT, { at: m(290), outcome: "reply" }),
+    edge("accepted", R3, SELF, PARENT, { at: m(291) }),
+    edge("taken_over", null, SELF, STRANGER, { at: m(295), origin: "cli" }),
+    edge("taken_over", null, STRANGER, SELF, { at: m(296), origin: "auto" }),
+    edge("delivery_waiting", R0, SELF, PARENT, { at: null, waiting: "parent_gone" }),
+    edge("accepted", R2, SELF, PARENT, { at: null }),
+  ];
+}
+
+// Timeline pages as the plugin returns them (plugin/agents/server/run-trace.mjs): ids, times, tool names,
+// statuses only; the prompt's parent is the lineage entry before the request; one tool fails, one is
+// still running (no end, no duration → "unknown", never 0); page 2 behind the cursor `next`.
+const ev = (eventId, kind, extra = {}) => ({ eventId, kind, role: null, toolName: null, status: "ok", startAt: at(210), endAt: at(210.5), durationMs: 500, parentEventId: null, detailRef: `transcript.jsonl#${eventId}`, ...extra });
+const page1 = { events: [
+  ev("ev-prompt", "message", { role: "user", startAt: at(210), endAt: at(210.012), durationMs: 12, parentEventId: "4992c3d9-0000-4000-8000-000000000000" }),
+  ev("ev-turn1", "message", { role: "assistant", startAt: at(211), endAt: at(213), durationMs: 2000, parentEventId: "ev-prompt" }),
+  ev("ev-tool-read", "tool", { role: "toolResult", toolName: "read", startAt: at(211.5), endAt: at(211.6), durationMs: 100, parentEventId: "ev-turn1" }),
+  ev("ev-compact", "compaction", { startAt: at(214), endAt: at(214.1), durationMs: 100, tokensBefore: 180000 }),
+], next: "ev-turn2", truncated: false, inFlight: false };
+const page2 = { events: [
+  ev("ev-turn2", "message", { role: "assistant", startAt: at(215), endAt: at(220), durationMs: 5000, parentEventId: "ev-prompt" }),
+  ev("ev-tool-bash", "tool", { role: "toolResult", toolName: "bash", status: "error", startAt: at(215.5), endAt: at(216), durationMs: 500, parentEventId: "ev-turn2" }),
+  ev("ev-tool-long", "tool", { role: "toolResult", toolName: "write", status: "running", startAt: at(216), endAt: null, durationMs: null, parentEventId: "ev-turn2" }),
+  ev("ev-model", "model_change", { startAt: at(221), endAt: at(221), durationMs: 0, model: "zai/glm-5.3" }),
+], next: null, truncated: true, inFlight: true };
+const trace = (requestId, page, extra = {}) => ({ requestId, workflowId: "wf1", workerId: W, usage: { ...usage(2), observedAt: at(330) }, reason: null, page, ...extra });
+const traces = {
+  [R3]: { first: trace(R3, page1), more: trace(R3, page2) },
+  [R2]: trace(R2, { events: [], next: null, truncated: false, inFlight: false }, { reason: "no_proof", usage: null }),
+  // R1's page 2 is a page the source could not read (`reason`, no events): said under the rows of page 1.
+  [R1]: { first: trace(R1, { events: [ev("ev-r1", "tool", { role: "toolResult", toolName: "R1-ONLY-TOOL", parentEventId: "4992c3d9-0000-4000-8000-000000000000" })], next: "ev-r1", truncated: false, inFlight: false }),
+    more: trace(R1, { events: [], next: null, truncated: false, inFlight: false }, { reason: "busy", usage: null }) },
+  // R0's source answers for R3: a mismatch, refused, nothing of it drawn.
+  [R0]: trace(R3, page1),
+};
 const reports = {
   [R3]: { requestId: R3, phase: "settled", outcome: "reply", reply: "R3 REPLY TEXT: the panel is wired.", truncated: false, errorClass: null, progress: null, verdict: null,
     verification: proof(R3, "verified", HASH_R3, { suites: [suite("roster"), suite("fleet")] }), tree: { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false }, usage: usage(2) },
@@ -91,6 +154,7 @@ function fakeHc() {
 function fakeTui() {
   const tui = new FakeBackend("tui");
   const rpc = tui.rpc.bind(tui);
+  let moreAsks = 0;
   tui.rpc = async (method, params, scope) => {
     tui.rpcResult = method === "session.snapshot" ? { snapshot: { focused_pane_id: "start", panes, agents: panes.map((pane) => ({ ...pane, agent: "pi", terminal_title: pane.label, terminal_title_stripped: pane.label })), workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } }
       : method === "pane.read" ? { text: "Output\r\n$ " } : {};
@@ -103,6 +167,19 @@ function fakeTui() {
       if (params.requestId === R1) await new Promise((done) => setTimeout(done, 300));
       if (!(params.requestId in reports)) throw new Error("no such report");
       return reports[params.requestId];
+    }
+    if (method === "agents.timeline") {
+      // R1's trace is slow too: it lands after a later, faster read of R3.
+      if (params.requestId === R1) await new Promise((done) => setTimeout(done, 300));
+      const t = traces[params.requestId];
+      if (!t) throw new Error("no such trace");
+      if ("first" in t && params.cursor) {
+        // R3's first "More": the source no longer knows the cursor ("read again from the start", run-trace.mjs); later ones answer 300 ms late.
+        if (params.requestId === R3 && moreAsks++ === 0) throw new Error("Unknown cursor ev-turn2: no such event in this request's timeline (the request or the file changed); read again from the start");
+        await new Promise((done) => setTimeout(done, 300));
+        return t.more;
+      }
+      return "first" in t ? t.first : t;
     }
     return recorded;
   };
@@ -138,6 +215,26 @@ const pick = (page, requestId) => page.eval((sel, id) => {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }, '[data-testid="evidence-request"]', requestId);
 const waitKind = (page, kind, ms = 6000) => page.until((sel, k) => document.querySelector(sel)?.getAttribute("data-kind") === k, `the evidence panel reads ${kind}`, ms, PANEL, kind);
+// ---- O7-4b: the request timeline and the handoff lanes ----
+const TL = '[data-testid="run-timeline"]';
+const LANES = '[data-testid="handoff-lanes"]';
+const waitStatus = (page, sel, status, ms = 6000) => page.until((sel, s) => document.querySelector(sel)?.getAttribute("data-status") === s, `${sel} reads ${status}`, ms, sel, status);
+const timelineCalls = (tui) => tui.rpcCalls.filter((call) => call.method === "agents.timeline").map((call) => call.params);
+const sectionText = (page, sel) => page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", sel);
+const statusOf = (page, sel) => page.eval((sel) => document.querySelector(sel)?.getAttribute("data-status") ?? null, sel);
+/** One timeline row as drawn: its indent level, whether a duration bar is drawn, the status word and the detail text. */
+const row = (page, eventId) => page.eval((eventId) => {
+  const el = document.querySelector(`[data-testid="timeline-events"] [data-event-id="${eventId}"]`);
+  return el ? { depth: el.getAttribute("data-depth"), bar: !!el.querySelector(".hv-tl__bar"), status: el.querySelector(".hv-tl__status")?.textContent ?? null, detail: el.querySelector(".hv-tl__detail")?.textContent ?? "", unbound: el.hasAttribute("data-unbound") } : null;
+}, eventId);
+const lanesOfDom = (page) => page.eval((sel) => {
+  const el = document.querySelector(sel);
+  return {
+    status: el?.getAttribute("data-status") ?? null, unlinked: el?.hasAttribute("data-unlinked") ?? false,
+    lanes: [...(el?.querySelectorAll('[data-testid="handoff-lane"]') ?? [])].map((lane) => ({ kind: lane.getAttribute("data-lane"), edges: lane.querySelectorAll('[data-testid="handoff-edge"]').length, unknown: lane.querySelectorAll("[data-unknown-time]").length })),
+    text: el?.innerText.replace(/\s+/g, " ") ?? "",
+  };
+}, LANES);
 
 /** Blueprint §14 A6, as s4-agents measures it: every visible text leaf under `root`, against its first opaque background. */
 const contrast = (page, root, theme) => page.eval(async (root, theme) => {
@@ -204,6 +301,7 @@ async function lateR1NeverShows(page, stays = "R3 REPLY TEXT") {
   }
   assert.ok(seen.length >= 10, `sampled ${seen.length} times`);
   assert.ok(!seen.some((text) => /R1 REPLY TEXT/.test(text)), "R1's late report never appears under R3");
+  assert.ok(!seen.some((text) => /R1-ONLY-TOOL/.test(text)), "R1's late trace never appears under R3 either");
   assert.ok(seen.at(-1).includes(stays), "R3's own evidence is what stays");
 }
 
@@ -233,6 +331,70 @@ try {
   assert.ok(text.includes("by Pi's price table, not a bill"), "the cost carries its basis");
   assert.deepEqual([await fact(page, "Model"), await fact(page, "Branch")], ["zai/glm-5.4 · high", "main"], "the current request shows the worker's request model and branch");
 
+  step("desktop: after the metrics — R3's timeline (one lazy read, children under parents, no 0 for a missing duration) and the handoff lanes from history");
+  await waitStatus(page, TL, "ready");
+  await page.until((sel) => (document.querySelector(sel)?.querySelectorAll('[data-testid="handoff-edge"]').length ?? 0) > 0, "the lanes are drawn", 6000, LANES);
+  const order = await page.eval(() => {
+    const detail = document.querySelector('[data-testid="subagents-detail"]');
+    const y = (sel) => detail.querySelector(sel)?.getBoundingClientRect().top ?? Infinity;
+    return { metrics: y('[data-testid="run-metrics"]'), timeline: y('[data-testid="run-timeline"]'), lanes: y('[data-testid="handoff-lanes"]'), readOnly: y(".hv-a4-note") };
+  });
+  assert.ok(order.metrics < order.timeline && order.timeline < order.lanes && order.lanes < order.readOnly, `metrics, then the timeline, then the lanes, then the rest: ${JSON.stringify(order)}`);
+  assert.deepEqual(timelineCalls(tui), [{ id: W, requestId: R3, limit: 50 }], "the timeline is read once for the request when the panel opens, 50 per page");
+  let tl = await sectionText(page, TL);
+  assert.ok(/request timeline cccccccc/i.test(tl) && tl.includes("Source: the worker's Pi transcript, read"), tl.slice(0, 200));
+  assert.ok(tl.includes("tool · read") && tl.includes("context compaction") && tl.includes("180,000 tokens before") && !tl.includes("tool · bash"), `page 1 only: ${tl.slice(0, 400)}`);
+  assert.equal(await page.eval((sel) => document.querySelector(sel)?.textContent.trim(), '[data-testid="timeline-git"]'), "Git of this request: main 595dceb1 → 595dceb1 · the tree was clean", "the Git context is text from the request's own tree");
+  assert.deepEqual([await row(page, "ev-prompt"), await row(page, "ev-tool-read")], [
+    { depth: "0", bar: true, status: null, detail: "12 ms", unbound: false },
+    { depth: "1", bar: true, status: null, detail: "100 ms", unbound: false },
+  ], "the prompt is a root (its parent is the lineage before the request, not flagged); the tool sits one level under its turn with a bar");
+  // The source refuses a cursor it no longer knows (run-trace.mjs: "read again from the start"): the rows already read stay, the failure is said (the backend's own words stay in the herdview log by the adapter's policy), and no dead More button remains.
+  await page.click('[data-testid="timeline-more"]');
+  await page.until((sel) => !!document.querySelector(sel), "the refused cursor is said", 6000, '[data-testid="timeline-error"]');
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("could not be read") && tl.includes("the detail is in the herdview log") && !tl.includes("another request") && tl.includes("tool · read"), `the failure said, page 1 kept: ${tl.slice(0, 400)}`);
+  assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="timeline-events"] > li').length), 4, "the rows already read stay");
+  assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="timeline-more"]'), null, "no dead More button while the read failed");
+  assert.equal(await statusOf(page, TL), "ready");
+  assert.ok(!tl.includes("Reading the timeline"), "no loading word beside a failure");
+  await page.textClick("Read again", '[data-testid="timeline-error"] button');
+  await page.until(() => !document.querySelector('[data-testid="timeline-error"]') && !!document.querySelector('[data-testid="timeline-more"]'), "the first page is read again and More is back", 6000);
+  assert.deepEqual(timelineCalls(tui).at(-1), { id: W, requestId: R3, limit: 50 }, "Read again starts over from page 1, no cursor");
+  // More is in flight (the source answers 300 ms late) when the person looks at another request and comes back: the list starts over from page 1; page 2 is never glued onto nothing.
+  await page.click('[data-testid="timeline-more"]');
+  await pick(page, R2);
+  await pick(page, R3);
+  await waitStatus(page, TL, "ready");
+  await page.until(() => !!document.querySelector('[data-testid="timeline-more"]'), "page 1 is back with its More button", 6000);
+  assert.ok(await page.eval((sel) => !!document.querySelector(`${sel} [data-event-id="ev-prompt"]`) && !document.querySelector(`${sel} [data-event-id="ev-turn2"]`), TL), "back on R3: page 1 from the start; the late page 2 of the earlier visit never lands alone");
+  assert.deepEqual(timelineCalls(tui).slice(-2), [{ id: W, requestId: R2, limit: 50 }, { id: W, requestId: R3, limit: 50 }], "R2 from its page 1, then R3 from its page 1: no cursor carried over from the earlier visit");
+  await page.click('[data-testid="timeline-more"]');
+  await page.until(() => document.querySelectorAll('[data-testid="timeline-events"] > li').length === 8, "page 2 is appended", 6000);
+  assert.deepEqual(timelineCalls(tui).at(-1), { id: W, requestId: R3, cursor: "ev-turn2", limit: 50 }, "More follows the source's cursor forward only");
+  assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="timeline-more"]'), null, "no next page: no More button");
+  assert.ok(!/prev|previous|back/i.test(await page.eval((sel) => [...document.querySelectorAll(`${sel} button`)].map((b) => b.textContent).join("|"), TL)), "no backward control");
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("tool · bash") && tl.includes("tool · write") && tl.includes("model change zai/glm-5.3") && tl.includes("The request is not finished") && tl.includes("The source returned only part of the events"), tl.slice(0, 600));
+  const [bash, long] = [await row(page, "ev-tool-bash"), await row(page, "ev-tool-long")];
+  assert.deepEqual(bash, { depth: "1", bar: true, status: "failed", detail: "500 ms", unbound: false }, "a failed tool says failed, with its measured duration");
+  assert.deepEqual(long, { depth: "1", bar: false, status: "running", detail: "unknown", unbound: false }, "a running tool has no end: no bar, the duration is unknown, never 0");
+  assert.ok(tl.includes("zai/glm-5.3 · 0 ms"), "a measured 0 is still 0 ms");
+  let lanes = await lanesOfDom(page);
+  assert.equal(lanes.status, "delivered");
+  assert.equal(lanes.unlinked, true, "the takeover to an unknown id is not confirmed");
+  assert.deepEqual(lanes.lanes, [{ kind: "parent", edges: 6, unknown: 0 }, { kind: "worker", edges: 8, unknown: 0 }], "R3's three edges + three resumed on both lanes, the two taken_over on the worker's alone; no invented lane for the stranger");
+  assert.ok(/handoffs by current holder/i.test(lanes.text) && lanes.text.includes("Parent received the message; not a verdict") && lanes.text.includes("Handoff link not confirmed") && lanes.text.includes("taken over to deadbeef") && lanes.text.includes("taken over from deadbeef"), `each unconfirmed takeover is said in its own direction: ${lanes.text.slice(0, 400)}`);
+  assert.ok(!lanes.text.includes("retire") && !lanes.text.includes("parent pane is gone"), "nothing of R2's or R0's edges under R3");
+  for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: timeline and lanes text ≥ 4.5:1`);
+  if (shots) {
+    // Shots are taken by scrolling the section into view here in the test only; the product never scrolls on its own.
+    await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), TL);
+    await writeFile(join(shots, "desktop-1440x900-timeline.png"), await page.screenshot());
+    await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "end" }), LANES);
+    await writeFile(join(shots, "desktop-1440x900-lanes.png"), await page.screenshot());
+  }
+
   step("desktop: pick R2 — partial, the skipped suites and their reasons, no word of R3");
   await pick(page, R2);
   await waitKind(page, "partial");
@@ -246,10 +408,25 @@ try {
   assert.ok(text.includes(HASH_R2), "R2's own hash");
   assert.deepEqual([await fact(page, "Model"), await fact(page, "Branch")], ["zai/glm-5.3 · low", "handoff/r2"], "an earlier request shows its OWN model and branch, never the current request's");
   assert.deepEqual(reportCalls().at(-1), { id: W, requestId: R2 });
+  await waitStatus(page, TL, "noSource");
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("No run events from this source.") && tl.includes("no_proof") && !tl.includes("tool · read"), `R2 has no proof: the reason code is said, nothing of R3 remains: ${tl.slice(0, 300)}`);
+  assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="timeline-more"]'), null, "nothing to page through without a source");
+  assert.deepEqual(timelineCalls(tui).at(-1), { id: W, requestId: R2, limit: 50 }, "R2's timeline starts over from page 1 (no cursor carried over)");
+  lanes = await lanesOfDom(page);
+  assert.equal(lanes.status, "closed", "R2 is closed: said after its delivery");
+  assert.ok(lanes.text.includes("Request closed (retire)"), lanes.text.slice(0, 300));
+  assert.deepEqual(lanes.lanes.map((lane) => lane.unknown), [1, 1], "R2's accepted has no recorded time: flagged on both lanes, never a made-up time");
+  assert.ok(lanes.text.includes("time not recorded"), lanes.text.slice(0, 400));
   for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, NEW, theme), [], `${theme}: every text of the new panel leaves ≥ 4.5:1`);
   if (shots) { await mkdir(shots, { recursive: true }); await writeFile(join(shots, "desktop-1440x900-partial.png"), await page.screenshot()); }
   await pick(page, R3);
   await waitKind(page, "verified");
+  // R3 was paged to its end before this visit: coming back reads from page 1 again, never stuck on a cursor that has no next.
+  await waitStatus(page, TL, "ready");
+  await page.until(() => !!document.querySelector('[data-testid="timeline-more"]'), "R3's page 1 is back with More", 6000);
+  assert.ok(await page.eval((sel) => !!document.querySelector(`${sel} [data-event-id="ev-prompt"]`) && document.querySelectorAll('[data-testid="timeline-events"] > li').length === 4, TL), "R3's timeline starts over at page 1, not stuck reading");
+  assert.deepEqual(timelineCalls(tui).at(-1), { id: W, requestId: R3, limit: 50 }, "no cursor carried over from the visit that reached the last page");
 
   step("desktop: pick R1 (slow) then at once R3 — the late R1 report never shows");
   await lateR1NeverShows(page);
@@ -259,6 +436,20 @@ try {
   assert.ok(text.includes("R1 REPLY TEXT") && text.includes("No verification is bound to this request yet.") && text.includes("Missing evidence: verify"), text.slice(0, 300));
   assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="evidence-hash"]'), null, "no hash to copy when there is no verification");
   assert.ok(text.includes("No usage data for this request."), "no usage is said, not drawn as 0");
+  await page.until((sel) => /R1-ONLY-TOOL/.test(document.querySelector(sel)?.innerText ?? ""), "R1's own trace shows under R1", 6000, TL);
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("Event not bound to this request."), `R1's tool has no loaded parent: flagged unbound, still drawn: ${tl.slice(0, 300)}`);
+  lanes = await lanesOfDom(page);
+  assert.equal(lanes.status, "heldBy");
+  assert.ok(lanes.text.includes(`${W.slice(0, 8)} holds request ${R1.slice(0, 8)}`) && lanes.text.includes("Handoff link not confirmed") && lanes.text.includes("the request ended without a `replied` edge"), `R1 ended without a replied edge: ${lanes.text.slice(0, 400)}`);
+  assert.deepEqual(lanes.lanes.map((lane) => lane.edges), [4, 6], "R1's dispatched + three resumed (+ the two worker-level taken_over on its lane), nothing of R3");
+  // R1's page 2 is one the source could not read: said with its reason under the rows of page 1, nothing more to ask for.
+  await page.click('[data-testid="timeline-more"]');
+  await page.until((sel) => !!document.querySelector(sel), "the source's stop reason is said under the rows", 6000, '[data-testid="timeline-stopped"]');
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("stopped reading") && tl.includes("busy") && tl.includes("R1-ONLY-TOOL"), `a page the source could not read: said with its reason, the rows read before stay: ${tl.slice(0, 400)}`);
+  assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="timeline-more"]'), null, "nothing more to ask for");
+  assert.equal(await statusOf(page, TL), "ready");
   if (shots) await writeFile(join(shots, "desktop-1440x900.png"), await page.screenshot());
   step("desktop: pick R0 whose report cannot be read — the error is said for R0, no other report is put in its place, Read again asks for R0 only");
   await pick(page, R0);
@@ -267,6 +458,12 @@ try {
   assert.ok(text.includes("The report of this request could not be read."), text.slice(0, 300));
   assert.ok(!text.includes("Reading the report") && !text.includes("R3 REPLY TEXT") && !text.includes("R1 REPLY TEXT"), "no loading word, no other request's report in its place");
   assert.equal(await page.eval((sel) => document.querySelector(sel) ?? null, '[data-testid="evidence-state"]'), null, "no state word beside an error");
+  await page.until((sel) => !!document.querySelector(sel), "the timeline refuses a trace of another request", 6000, '[data-testid="timeline-error"]');
+  tl = await sectionText(page, TL);
+  assert.ok(tl.includes("The source answered for another request") && !tl.includes("tool · read") && !tl.includes("Reading the timeline"), `R0's source answered for R3: nothing of it is drawn, and no loading word beside the failure: ${tl.slice(0, 300)}`);
+  lanes = await lanesOfDom(page);
+  assert.equal(lanes.status, "awaitingParent");
+  assert.ok(lanes.text.includes("Waiting for the parent to receive the result (the parent pane is gone)"), lanes.text.slice(0, 300));
   const before = reportCalls().length;
   await page.textClick("Read again", '[data-testid="evidence-error"] button');
   const deadline = Date.now() + 4000;
@@ -305,9 +502,10 @@ try {
     });
     assert.ok(order.state < order.picker && order.picker < order.tabs && order.picker < order.answer, `status, then the request id, then the switch and the reply: ${JSON.stringify(order)}`);
     const tabs = await page.eval(() => [...document.querySelectorAll('[data-testid="evidence-tabs"] .ui-segc__opt')].map((el) => ({ text: el.innerText.trim(), w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height, active: el.hasAttribute("data-active") })));
-    assert.deepEqual(tabs.map((tab) => tab.text), ["Report", "Evidence"], "two tabs, Report first");
+    assert.deepEqual(tabs.map((tab) => tab.text), ["Report", "Evidence", "Timeline"], "three tabs, Report first");
     assert.ok(tabs.every((tab) => tab.w >= 44 && tab.h >= 44), `each tab is a 44×44 target: ${JSON.stringify(tabs)}`);
     assert.equal(tabs[0]?.active, true, "Report is the tab shown first");
+    assert.deepEqual(timelineCalls(tui2), [], "the timeline is not read before its tab is chosen");
     await page.until((sel) => /R3 REPLY TEXT/.test(document.querySelector(sel)?.innerText ?? ""), "the Report tab carries R3's reply", 4000, DETAIL);
     text = await detailText(page);
     assert.ok(!text.includes("Verified at"), "the evidence waits behind its tab");
@@ -333,15 +531,46 @@ try {
     if (shots) await writeFile(join(shots, "phone-390x740-partial.png"), await page.screenshot());
     step("phone: pick R1 (slow) then at once R3");
     await lateR1NeverShows(page, "Verified at");
+    step("phone: the Timeline tab — read once chosen, lanes stacked under it, no bars, nothing sideways");
+    await page.textClick("Timeline", '[data-testid="evidence-tabs"] .ui-segc__opt');
+    await waitStatus(page, TL, "ready");
+    await page.until((sel) => (document.querySelector(sel)?.querySelectorAll('[data-testid="handoff-edge"]').length ?? 0) > 0, "the lanes under the timeline", 6000, LANES);
+    assert.deepEqual(timelineCalls(tui2), [{ id: W, requestId: R3, limit: 50 }], "one read, for the request in view, once its tab was chosen");
+    const stacked = await page.eval((sel) => {
+      const lanes = [...document.querySelectorAll(`${sel} [data-testid="handoff-lane"]`)];
+      const first = lanes[0].getBoundingClientRect(), second = lanes[1].getBoundingClientRect();
+      const timeline = document.querySelector('[data-testid="run-timeline"]').getBoundingClientRect();
+      return { sameLeft: Math.abs(first.left - second.left) < 1, below: second.top >= first.bottom - 1, afterTimeline: first.top >= timeline.bottom - 1, status: document.querySelector(sel).getAttribute("data-status"), bars: [...document.querySelectorAll('[data-testid="timeline-events"] .hv-tl__bar')].filter((el) => el.getClientRects().length > 0).length };
+    }, LANES);
+    assert.deepEqual(stacked, { sameLeft: true, below: true, afterTimeline: true, status: "delivered", bars: 0 }, "lanes stacked under the timeline, text only on the phone");
+    const overflowTimeline = await page.eval(() => {
+      const sheet = document.querySelector('[data-testid="subagents-detail-sheet"]');
+      const box = sheet?.querySelector(".ui-dlgc__content, .ui-dlgc__body, [class*='content']") ?? sheet;
+      const detail = document.querySelector('[data-testid="subagents-detail"]');
+      return { sheet: (sheet?.scrollWidth ?? 0) - (sheet?.clientWidth ?? 0), box: (box?.scrollWidth ?? 0) - (box?.clientWidth ?? 0), doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, detail: (detail?.scrollWidth ?? 0) - (detail?.clientWidth ?? 0) };
+    });
+    assert.ok(Object.values(overflowTimeline).every((n) => n <= 0), `nothing scrolls sideways on the Timeline tab: ${JSON.stringify(overflowTimeline)}`);
+    assert.deepEqual(await smallControls(page, DETAIL), [], "every control on the Timeline tab is ≥ 44×44");
+    for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: phone timeline and lanes text ≥ 4.5:1`);
+    if (shots) {
+      await writeFile(join(shots, "phone-390x740-timeline.png"), await page.screenshot());
+      await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), LANES);
+      await writeFile(join(shots, "phone-390x740-lanes.png"), await page.screenshot());
+    }
+    // Back to Evidence and again to Timeline: the pages already read stay (no second read).
+    await page.textClick("Evidence", '[data-testid="evidence-tabs"] .ui-segc__opt');
+    await page.textClick("Timeline", '[data-testid="evidence-tabs"] .ui-segc__opt');
+    await waitStatus(page, TL, "ready");
+    assert.equal(timelineCalls(tui2).length, 1, "returning to the tab keeps what was read");
     assert.deepEqual(tui2.rpcCalls.filter(({ scope: used, method }) => used !== "read" || /^agents\.(send|interrupt|close|hold|unhold)$/.test(method)), [], "the phone wrote nothing");
     assert.deepEqual(page.err(), []);
     await page.close();
     bridge2.close();
-    console.log("phone: Report | Evidence tabs 44×44, status + request id first, no sideways scroll, R2 partial, R1 late never under R3, contrast ≥ 4.5:1");
+    console.log("phone: Report | Evidence | Timeline tabs 44×44, status + request id first, no sideways scroll, R2 partial, R1 late never under R3, timeline read once its tab is chosen, lanes stacked, contrast ≥ 4.5:1");
   } finally {
     await phone.close();
   }
-  console.log(`Firefox ${browser.ver}: O7-4a evidence per request — verified/partial/unverified by request, late reports dropped, phone tabs`);
+  console.log(`Firefox ${browser.ver}: O7-4a evidence per request — verified/partial/unverified by request, late reports dropped; O7-4b timeline by cursor with no 0 and lanes from history, phone tabs`);
 } finally {
   await browser.close();
 }

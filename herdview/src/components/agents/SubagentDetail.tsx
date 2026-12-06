@@ -6,7 +6,12 @@
  * O7-4a (02-design-evidence.md §3.1, §3.3): mọi thứ thuộc về MỘT request — report, bằng chứng kiểm
  * chuẩn và chỉ số đều đọc cho đúng request đang chọn (`agents.report {id, requestId}`). Đổi request là
  * xoá ngay report cũ; report trả về không đúng ref không bao giờ được vẽ. `agents.history` đọc một lần
- * cho worker để biết các request trước (mốc `request`).
+ * cho worker để biết các request trước (mốc `request`) và các cạnh bàn giao.
+ *
+ * O7-4b (02-design-evidence.md §3.2, 02-design-delegate.md §5): sau chỉ số là dòng thời gian của request
+ * (`agents.timeline`, đọc lười, chỉ tới) rồi lanes bàn giao (từ `handoffs` của history). Máy đọc: ba tab
+ * Báo cáo | Kiểm chứng | Dòng thời gian; lanes cuối tab Dòng thời gian vì đọc liền sau mốc của cùng request
+ * (tab Báo cáo đã mang câu trả lời, sự kiện, màn pane, điều khiển).
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, X } from "lucide-react";
@@ -14,7 +19,7 @@ import { useT } from "@/lib/i18n";
 import { Checkbox, Composer, ConfirmDialog, Menu, Segmented, Sheet, StatusPill, toast, type MenuGroup } from "@/components/kit";
 import { subagentAbilities, treeStatus, type TreeStatus } from "@/lib/client/subagents";
 import {
-  readSubagentHistory, readSubagentReport, type Subagent, type SubagentEvent, type SubagentMethod, type SubagentReport,
+  readSubagentHandoffs, readSubagentHistory, readSubagentReport, type Subagent, type SubagentEvent, type SubagentHandoff, type SubagentMethod, type SubagentReport,
 } from "@/lib/protocol/subagents";
 import { useHost } from "@/lib/client/hosts";
 import { realHost } from "@/lib/client/host-identity";
@@ -24,7 +29,10 @@ import { messageOf } from "./useSubagents";
 import { useNarrow } from "./AgentDetail";
 import { EvidencePanel } from "./evidence/EvidencePanel";
 import { RunMetrics } from "./evidence/RunMetrics";
+import { RunTimeline } from "./evidence/RunTimeline";
 import { evidenceOf, requestFacts } from "./evidence/evidence-model";
+import { HandoffLanes } from "./handoffs/HandoffLanes";
+import { lanesOf } from "./handoffs/handoffs-model";
 import "@/styles/evidence.css";
 
 const PILL: Record<TreeStatus, "neutral" | "info" | "success" | "warning" | "danger"> = {
@@ -42,6 +50,8 @@ export interface SubagentDetailProps {
   onOpen?: () => void;
   act: (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
   onClose: () => void;
+  /** Id các worker còn tồn tại theo `agents.list` — chỉ để đối chiếu takeover trong lanes bàn giao. */
+  workerIds: readonly string[];
 }
 
 /** Danh sách request của worker: mốc `request` của history (mới nhất trước) + request hiện tại, không bao giờ trùng id. */
@@ -60,25 +70,27 @@ export function requestsOf(worker: Subagent, events: readonly SubagentEvent[]): 
   return [...seen.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || a.id.localeCompare(b.id));
 }
 
-/** Lịch sử của worker, đọc MỘT lần cho mỗi worker: các mốc sự kiện và qua đó các request trước. */
-function useWorkerHistory(worker: Subagent): SubagentEvent[] {
+/** Lịch sử của worker, đọc MỘT lần cho mỗi worker: các mốc sự kiện (qua đó các request trước) và các cạnh bàn giao. */
+function useWorkerHistory(worker: Subagent): { events: SubagentEvent[]; handoffs: SubagentHandoff[] } {
   const session = useHost();
   const host = realHost(session);
   const [events, setEvents] = useState<SubagentEvent[]>([]);
+  const [handoffs, setHandoffs] = useState<SubagentHandoff[]>([]);
   const id = worker.id;
   useEffect(() => {
     let live = true;
     setEvents([]);
+    setHandoffs([]);
     // Adapter trả `{ events, handoffs }` đã lọc; lọc lại ở đây vì dữ liệu đi qua mạng.
     void session.rpc("tui", "agents.history", { id }).then(
-      (raw) => { if (live) setEvents(readSubagentHistory(raw)); },
-      () => { if (live) setEvents([]); },
+      (raw) => { if (!live) return; setEvents(readSubagentHistory(raw)); setHandoffs(readSubagentHandoffs(raw)); },
+      () => { if (live) { setEvents([]); setHandoffs([]); } },
     );
     return () => { live = false; };
     // Cùng một id worker trên host khác là worker khác: đổi host (không phải đổi handle) là đọc lại.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, host]);
-  return events;
+  return { events, handoffs };
 }
 
 type ReportLoad = { key: string; report: SubagentReport | null; error: string | null };
@@ -300,10 +312,10 @@ function RequestPicker({ options, selected, onSelect }: { options: RequestOption
   );
 }
 
-function Body({ worker, task, canAct, onOpen, act }: Omit<SubagentDetailProps, "worker" | "title" | "onClose"> & { worker: Subagent }) {
+function Body({ worker, task, canAct, onOpen, act, workerIds }: Omit<SubagentDetailProps, "worker" | "title" | "onClose"> & { worker: Subagent }) {
   const { t } = useT();
   const narrow = useNarrow();
-  const events = useWorkerHistory(worker);
+  const { events, handoffs } = useWorkerHistory(worker);
   const options = requestsOf(worker, events);
   const currentId = worker.request?.id ?? null;
   // Chưa chọn gì thì theo request hiện tại; chọn rồi thì giữ lựa chọn khi còn trong danh sách.
@@ -316,7 +328,9 @@ function Body({ worker, task, canAct, onOpen, act }: Omit<SubagentDetailProps, "
   const shown = selected != null && report?.requestId === selected ? report : null;
   const requestEvent = events.find((event) => event.kind === "request" && event.requestId === selected);
   const evidence = selected == null ? null : evidenceOf({ report, requestId: selected, request: current ? worker.request : null, current: current ? true : (requestEvent?.current ?? null), workerId: worker.id });
-  const [tab, setTab] = useState<"report" | "evidence">("report");
+  const [tab, setTab] = useState<"report" | "evidence" | "timeline">("report");
+  // Tab Dòng thời gian một lần đã mở thì giữ mounted (ẩn khi rời đi) để không đọc lại các trang đã có; chỉ đọc khi đang hiện.
+  const [timelineSeen, setTimelineSeen] = useState(false);
   const status = treeStatus(worker);
   const reportPart = (
     <>
@@ -330,6 +344,18 @@ function Body({ worker, task, canAct, onOpen, act }: Omit<SubagentDetailProps, "
       <RunMetrics requestId={selected!} usage={shown?.usage ?? null} loading={loading} />
     </>
   );
+  // Lanes bàn giao: cạnh của request đang chọn + cạnh cấp worker; request cũ đã kết thúc mà thiếu `replied` là chưa đối chiếu.
+  const lanes = lanesOf({
+    handoffs, requestId: selected, workerId: worker.id, workerIds,
+    settledWithoutReply: selected != null && !current && (requestEvent?.endedAt != null || report?.outcome != null) && !handoffs.some((edge) => edge.requestId === selected && edge.phase === "replied"),
+  });
+  const timelinePart = selected == null ? null : (
+    <>
+      <RunTimeline workerId={worker.id} requestId={selected} tree={shown?.tree ?? null} active={!narrow || tab === "timeline"} />
+      <HandoffLanes state={lanes} requestId={selected} workerId={worker.id} />
+    </>
+  );
+  const onTab = (value: "report" | "evidence" | "timeline"): void => { setTab(value); if (value === "timeline") setTimelineSeen(true); };
   return (
     <div className="hv-a4-detail" data-testid="subagents-detail" data-request={selected ?? undefined}>
       <div className="hv-a4-state">
@@ -340,14 +366,18 @@ function Body({ worker, task, canAct, onOpen, act }: Omit<SubagentDetailProps, "
       {evidence == null && <p className="hv-a4-muted">{t("agents5.detail.noRequest")}</p>}
       {narrow && evidence != null ? (
         <>
-          <Segmented label={t("ux.evidence.tabs.label")} kind="tabs" value={tab} onChange={setTab} testId="evidence-tabs"
-            options={[{ value: "report", label: t("ux.evidence.tabs.report") }, { value: "evidence", label: t("ux.evidence.tabs.evidence") }]} />
-          <div data-testid={tab === "report" ? "detail-tab-report" : "detail-tab-evidence"}>{tab === "report" ? reportPart : evidencePart}</div>
+          <Segmented label={t("ux.evidence.tabs.label")} kind="tabs" value={tab} onChange={onTab} testId="evidence-tabs"
+            options={[
+              { value: "report", label: t("ux.evidence.tabs.report") }, { value: "evidence", label: t("ux.evidence.tabs.evidence") }, { value: "timeline", label: t("ux.evidence.tabs.timeline") },
+            ]} />
+          <div data-testid={tab === "report" ? "detail-tab-report" : tab === "evidence" ? "detail-tab-evidence" : "detail-tab-none"}>{tab === "report" ? reportPart : tab === "evidence" ? evidencePart : null}</div>
+          {timelineSeen && <div data-testid="detail-tab-timeline" hidden={tab !== "timeline"}>{timelinePart}</div>}
         </>
       ) : (
         <>
           {reportPart}
           {evidencePart}
+          {timelinePart}
         </>
       )}
       {canAct ? <Controls worker={worker} onOpen={onOpen} act={act} /> : <p className="hv-a4-note">{t("agents5.readOnly")}</p>}

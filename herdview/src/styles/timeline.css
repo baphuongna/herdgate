@@ -1,0 +1,137 @@
+/*
+ * Timeline + handoff lanes (O7-4b, 02-design-evidence.md §3.2, 02-design-delegate.md §5, §7): RunTimeline and
+ * HandoffLanes inside the Subagents detail (side panel >= 768 px, kit Sheet below). Only `.hv-tl*` and
+ * `.hv-lane*` are styled here; sizes and colours come from the --aui- and --hv- tokens. A state is a word
+ * first, its tone second; nothing pulses, nothing scrolls on its own.
+ */
+
+/* ---- timeline rows: time · label · status word · detail, then a duration bar on wide frames only ---- */
+
+.hv-tl__list {
+  position: relative;
+  display: grid;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One row wraps rather than squeezing its label: time · label · status word, then the detail (right-aligned,
+ * or on its own line when the panel is narrow), then the bar on a line of its own. */
+.hv-tl__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--hv-space-xs);
+  padding: var(--hv-space-3xs) 0;
+  border-inline-start: 2px solid transparent;
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* A child sits one level under its parent; the tool under the turn, the turn under the prompt. */
+.hv-tl__row[data-depth="1"] { padding-inline-start: var(--hv-space-md); border-inline-start-color: var(--aui-border); }
+
+.hv-tl__time { flex: none; font-family: var(--aui-font-mono); font-size: 0.75rem; color: var(--aui-ink); font-variant-numeric: tabular-nums; }
+.hv-tl__label { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; }
+.hv-tl__detail { flex: 0 1 auto; margin-left: auto; font-size: 0.75rem; text-align: end; }
+
+.hv-tl__status {
+  flex: none;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.hv-tl__row[data-status="error"] .hv-tl__status,
+.hv-tl__row[data-status="aborted"] .hv-tl__status { border-color: var(--aui-danger); background: var(--aui-danger-soft); }
+.hv-tl__row[data-status="limit"] .hv-tl__status,
+.hv-tl__row[data-status="running"] .hv-tl__status { border-color: var(--aui-warning); background: var(--aui-warning-soft); }
+.hv-tl__row[data-status="unknown"] .hv-tl__status { border-color: var(--aui-border); background: var(--aui-subtle); }
+
+/* Duration bar: only for events with both start and end (never a 0 for a missing one), inside the row's
+ * own width; decorative, the number is in the detail column. */
+/* The bar sits on a line of its own under the text, inside the row's own width. */
+.hv-tl__track { flex: 0 0 100%; display: block; height: 0.375rem; margin-top: var(--hv-space-3xs); }
+.hv-tl__bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-info);
+}
+.hv-tl__row[data-status="error"] .hv-tl__bar { background: var(--aui-danger); }
+.hv-tl__row[data-status="running"] .hv-tl__bar { background: var(--aui-warning); }
+
+.hv-tl__row .hv-ev__flag { flex-basis: 100%; }
+.hv-tl__row .hv-ev__flag { margin: 0; }
+
+/* ---- handoff lanes: one column per holder on wide frames, stacked on the phone; the status line stays on top ---- */
+
+.hv-lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--hv-space-xs);
+  min-width: 0;
+}
+
+.hv-lane {
+  min-width: 0;
+  padding: var(--hv-space-xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  overflow-wrap: anywhere;
+}
+
+/* A successor lane is the worker that took over: dashed, so it is not read as the worker being viewed. */
+.hv-lane[data-lane="successor"] { border-style: dashed; background: var(--aui-surface); }
+
+.hv-lane__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--hv-space-2xs);
+  margin: 0 0 var(--hv-space-2xs);
+  color: var(--aui-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.hv-lane__head code { font-family: var(--aui-font-mono); font-size: 0.6875rem; text-transform: none; letter-spacing: 0; }
+
+.hv-lane__list {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.hv-lane__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--hv-space-2xs);
+  color: var(--aui-ink);
+}
+.hv-lane__list time { font-family: var(--aui-font-mono); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.hv-lane__list .hv-ev__flag { padding: 0 var(--hv-space-xs); font-size: 0.6875rem; }
+.hv-lane__phase { font-weight: 600; }
+.hv-lane__end code, .hv-lane__detail code { font-family: var(--aui-font-mono); font-size: 0.75rem; }
+.hv-lane__detail { flex-basis: 100%; padding-inline-start: var(--hv-space-md); font-size: 0.75rem; }
+
+/* Phone: text list only (no bars), the detail under the label at the start, one lane per row, nothing widens the sheet. */
+@media (width < 768px) {
+  .hv-tl__track { display: none; }
+  .hv-tl__detail { flex-basis: 100%; margin-left: 0; text-align: start; }
+  .hv-lanes { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-tl *, .hv-lane * { transition: none; animation: none; }
+}
