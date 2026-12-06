@@ -1,5 +1,7 @@
 # G1 — Lấy token chủ trên web Gate: thiết bị đã ghép (act) đọc được token, PWA tự đồng bộ sau khi xoay
 
+> **Trạng thái (06/12 17:45): TẠM GÁC** — chủ repo đổi hướng sang "xác thực bằng khoá trên điện thoại" (`docs/specs/2026-12-06-gate-device-key/briefs/G2-0-device-key-contract.md`). Brief này giữ làm phương án dự phòng nếu hợp đồng G2 kết luận không thay được.
+
 Bạn là worker trong checkout của cha: `/home/bom/source/herdgate` (nhánh `main`; HEAD có brief này). Cha là Pi ở pane
 `wR:p1`. **KHÔNG commit, KHÔNG amend, KHÔNG git add/checkout/stash, KHÔNG tạo worktree.** Chủ repo yêu cầu (06/12
 17:25): "làm thêm tính năng lấy token trên web gate".
