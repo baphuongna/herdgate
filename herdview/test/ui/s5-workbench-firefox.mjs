@@ -116,24 +116,40 @@ const desktop = async (page) => {
  * phone-width half of FIX-U1 is `test/ui/ux-overlay-firefox.mjs`. A pane row is named "tab · pane"
  * where the tab says something (Herdr's rule), so the row's own label is matched by its end.
  */
-const menu = (page, rowLabel) => page.eval((label) => {
-  const trees = [...document.querySelectorAll('[data-testid="s5-tree"]')];
-  const tree = trees.find((node) => node.getClientRects().length > 0) ?? trees[0];
-  const rows = [...(tree?.querySelectorAll('[role="treeitem"]') ?? [])].filter((item) => (item.querySelector(".ui-tvc__label")?.textContent ?? "").trim().endsWith(label));
-  const row = rows.sort((a, b) => Number(b.getAttribute("aria-level") ?? 1) - Number(a.getAttribute("aria-level") ?? 1))[0];
-  if (!row) throw new Error(`No tree row ${label}`);
-  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
-  return true;
-}, rowLabel);
+const menu = async (page, rowLabel) => {
+  // A menu that is closing keeps its rows laid out for a few more frames: none may remain when the
+  // next one opens, or `item` can pick a row of the old one.
+  await page.until(() => ![...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].some((node) => node.getClientRects().length > 0), "the previous menu closed", 4000);
+  return page.eval((label) => {
+    const trees = [...document.querySelectorAll('[data-testid="s5-tree"]')];
+    const tree = trees.find((node) => node.getClientRects().length > 0) ?? trees[0];
+    const rows = [...(tree?.querySelectorAll('[role="treeitem"]') ?? [])].filter((item) => (item.querySelector(".ui-tvc__label")?.textContent ?? "").trim().endsWith(label));
+    const row = rows.sort((a, b) => Number(b.getAttribute("aria-level") ?? 1) - Number(a.getAttribute("aria-level") ?? 1))[0];
+    if (!row) throw new Error(`No tree row ${label}`);
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    return true;
+  }, rowLabel);
+};
 
-/** A visible menu row whose first line is `label` (an item may carry a quiet second line). */
-const item = (page, label) => page.eval((text) => {
-  const el = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')]
-    .find((node) => node.getClientRects().length > 0 && (node.innerText ?? "").split("\n")[0].trim() === text);
-  if (!el) throw new Error(`No visible menu item ${text}`);
-  el.click();
-  return true;
-}, label);
+/**
+ * A visible, enabled menu row whose first line is `label` (an item may carry a quiet second line).
+ * A pick that wrote keeps the Explorer's actions `aria-disabled` until the snapshot the write
+ * triggered is back (about 45 ms with the fixture below): a menu opened inside that window lists its
+ * rows disabled, and a click on one is dropped without a word. So the row is waited for to be enabled
+ * before it is picked, and a pick that closes its menu is waited for to have closed it. An item with
+ * a submenu (`aria-haspopup`) only opens that submenu and the menu stays.
+ */
+const item = async (page, label) => {
+  const picked = await page.until((text) => {
+    const el = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')]
+      .find((node) => node.getClientRects().length > 0 && (node.innerText ?? "").split("\n")[0].trim() === text);
+    if (!el || el.getAttribute("aria-disabled") === "true") return false;
+    el.click();
+    return el.getAttribute("aria-haspopup") === "menu" ? "submenu" : "picked";
+  }, `a visible, enabled menu item ${label}`, 8000, label);
+  if (picked === "submenu") return;
+  await page.until(() => ![...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].some((node) => node.getClientRects().length > 0), `the menu closed after ${label}`, 4000);
+};
 /** The Explorer's one header menu (filter, tree switches, expand/collapse, refresh). */
 const options = async (page) => {
   await page.click('button[aria-label="Explorer options"]');

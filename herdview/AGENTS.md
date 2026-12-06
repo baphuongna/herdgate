@@ -56,8 +56,16 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   *E3, phone key cells 44 × 44.* On a phone-width frame, and on any touch frame at least 500 px
   tall, each key's box is a 44 × 44 CSS px cell (hit-tested at its centre and four corners) whose
   drawn face is still the 18 px pill (its `::before`, inset 13 px, the same colour, border and
-  radius as before); the row takes 47 px instead of 21, so the pane body is 26 px shorter, and the
-  row's own edit button widens from 28 to 44 px, so one key fewer is wholly in view. A short frame
+  radius as before); the row takes 47 px instead of 21, so the pane body is 26 px shorter. The key that
+  falls out of view is not taken by the "Edit key bar" button — that is the last child of the scrolled
+  row and costs the keys in view nothing — but by the ⌨ that raises the soft keyboard
+  (`terminal/TerminalComposer.tsx`, `.hv-keyrow > .ui-icbc`, sized by
+  `#hv-terminal .hv-keyrow :is(.ui-icbc, .ui-buttonc)`): it grows from 28 to 44 px beside the row, which
+  is 16 px narrower for the keys. Measured at 390 × 844 coarse with the default keys (06/12/2026): at rest
+  the row shows six whole keys (Esc, Control C, Tab, Ctrl, Enter, ←) and ↑ cut to 32 of its 44 px, and ↓
+  is the first key that needs a scroll; before (the 0.16.5 dist) it showed seven whole keys (the same
+  six and ↑) with ↓ cut to 26 of its 40 px. Dragged left, the row keeps every key a 44 × 44 target: ↓ and →
+  each take their own centre and four corners, and the drag sends no key. A short frame
   (under 500 px tall: 844 × 390, 640 × 360) keeps the 03/12 thin band and only widens a key to 44 px.
   *Frame-diff against the 0.16.5 dist* (`frame-diff-firefox.mjs /tmp/hv-baseline/package/herdview/dist
   <build> W H pointer`, 06/12/2026): identical at 1440×900 fine and 1024×768 fine. At 390×740 coarse,
