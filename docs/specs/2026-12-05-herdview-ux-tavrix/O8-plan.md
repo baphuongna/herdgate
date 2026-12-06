@@ -1,0 +1,95 @@
+# O.8 — Kế hoạch lát: O8-1 core, O8-2 web, O8-3 ngân sách hiệu năng
+
+Worker viết theo O8-0 (06/12 16:40) trên HEAD `654d3c01`; hợp đồng ở `O8-health-core.md` (đọc trước).
+**[Đ]** đo trong lượt này, **[T]** đề xuất. Không lát nào mở polling/socket mới; không lát nào đụng frame
+terminal (`herdview/AGENTS.md`, "The terminal frame is the signed-off build").
+
+## O8-1 — core: thu thập + RPC + mô hình thuần (S · 1–2 ngày [T])
+
+**Mục tiêu:** adapter trả được `HealthSample[]` cho đúng device hỏi, và trình duyệt tự đo được mẫu của
+mình; chưa có UI. Hợp đồng: `O8-health-core.md` §1, §3 (ii + mảnh `hello.health`), §4.
+
+File dự kiến [T]:
+
+| File | Việc | Ghi chú |
+|---|---|---|
+| `herdview/adapter/health.ts` (mới) | `SampleRing` (64 mẫu/khoá, giữ 2 phút), `record(key, ms, at)`, `dropDevice`, `sampleOf({source, subject, probeKind, ring, now})` → `HealthSample` thuần (nearest-rank, ngưỡng 5/20, `failed`, `n`); `familyOf(method)` | thuần, node:test; không import `core.ts` |
+| `herdview/adapter/core.ts` | hai mốc `performance.now()` quanh `backend.rpc` (`:350`) và `backend.status()` (`:220`); ring theo `${device}\0${backend}\0${family}`; `health.ask` (rẽ như `hello.ask` `:239–241`) → `{kind:"health", samples}` qua `state.send`; `hello.health?`; xoá ring trong `dropDevice` (`:268–278`) | **file đã duyệt của frame** — chỉ thêm mốc + kinds, không đổi hành vi; cổng §O8-1 |
+| `herdview/src/lib/protocol/hv.ts` | `HealthSample`, `ProbeKind`, `health.ask` vào `DevicePayload` (`:327`) và `DEVICE_KINDS` (`:331…`), `health` vào `AdapterPayload` (`:328`), `Hello.health?` (`:268–277`) | tiền lệ: `hv.ts` đã đổi 6 commit sau 02/12 |
+| `herdview/src/lib/protocol/health.ts` (mới) | `readHealthSample(s)` chặn biên (§1.1 luật 7) | web chỉ nhận qua đây |
+| `herdview/src/lib/client/session.ts` | ring phía trình duyệt cho `device.rpc` (hai mốc quanh `#send` `:527`/resolve `:465–470`) và `gate.hello` (`gateRoster.ts:96–131`); `health()` gọi `health.ask` | **file đã duyệt của frame** — như trên |
+| `herdview/test/health-model.test.ts` (mới) | §5 của hợp đồng: ring, percentile, ngưỡng, mẫu cũ, junk | ≤ 300 s |
+| `herdview/test/health-core.test.ts` (mới) | bridge + `FakeBackend` trả chậm: mẫu đúng backend/họ, `n`, `failed`; `busy`/`act_required` không vào mẫu; `dropDevice`; `hello.health`; gói ≤ 4 KiB | ≤ 300 s |
+
+Cổng [T]: `npm run typecheck` sạch; `node --test "test/*.test.ts"` chỉ 2 fail có sẵn (`hc-backend-robust`,
+`s6-rpc-count`); vì `core.ts`/`session.ts` thuộc bộ frame: `npm run verify -- --only terminal-input,s3-input,s6-machines,fleet`
+và `node test/ui/frame-diff-firefox.mjs <dist 0.16.10> <dist>` sạch ở 5 kích thước (Cha cấp dist nền).
+Không đụng `src/components/terminal/**`, không đổi `Pump`, không đổi `pacer.ts`.
+
+## O8-2 — web: `FleetHealth` + nhúng Machines (M · 2 ngày [T])
+
+- `herdview/src/components/machines/FleetHealth.tsx` (100–170 dòng, thiết kế Vận hành §5): props
+  `target`, `layers: readonly LayerObservation[]`, `samples: readonly HealthSample[] | null`,
+  `availability`, `onCheck?(host)`; trạng thái đang đối chiếu / từng lớp current / một phần lỗi / không
+  nguồn đo / mốc cũ / đang đọc lại; bảng chữ trước, không biểu đồ nếu thiếu n; p95 chỉ khi có, không thay
+  bằng p50; `quota: null` → "Chưa có nguồn quota" (không "vô hạn"), `queue` nói loại.
+- `herdview/src/components/machines/useHostHealth.ts` (mới): `health.ask` khi mở Vận hành và khi bấm
+  "Kiểm tra lại" (`MachinesView.tsx:128–150` đã có `checkAgain` cho từng host — móc ở đó), giữ mẫu cũ với
+  `observedAt`; sample `browser` từ `Session`; không poll.
+- `LayerObservation` [T] từ dữ liệu có: Gate presence (`GateProbe.at`, `gateRoster.ts:139–148`), adapter
+  (`host.state`, `hosts.ts`), backend (`hello.backends[].online/detail`, `inventory`, `snapshotAt`,
+  `session.ts:73–102`), mỗi lớp một mốc — không suy lớp này từ lớp kia.
+- Nhúng: `MachineDetail.tsx` (desktop) một section "Sức khoẻ của {host} theo từng nguồn"; phone: Row →
+  sheet. i18n `ux.ops.*` vi/en đúng bảng §6 (13 khoá) + từ probe/family/trạng thái (`ux.ops.probe.*`,
+  `ux.ops.family.*`, `ux.ops.state.*`), không dịch id. CSS mới `src/styles/health.css` (token, không pulse).
+- Test: `test/ui/fleet-health-firefox.mjs` + manifest (`fleet-health`): fixture A rớt/B còn, p50 thiếu/p95
+  có, `quota: null`, queue hai loại, mẫu từ host trước không vẽ dưới host sau; 44×44, ≥ 4,5:1 hai theme,
+  không tràn ngang, `page.err()` rỗng, không ghi. Cổng: `--only fleet-health,s6-machines,herdr-machines,fleet`.
+
+## O8-3 — ngân sách §4 của SDD: đo được gì hôm nay, còn thiếu gì
+
+Điều kiện đo [Đ]: máy này, Firefox 152 headless (kết xuất phần mềm), fixture riêng (`fixtureUp` của
+`scripts/verify.mjs:200–258`, Herdr `hv-e2e` + hc), build `vite` ra `/tmp/o80/build` (06/12 16:20),
+harness chạy 06/12 16:22–16:23 (55 s, 3 vòng × 30 mẫu, H+V). Lệnh:
+
+```sh
+cd herdview
+env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:$PATH HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb timeout 300 npx vite build --outDir /tmp/o80/build --emptyOutDir
+env -i PATH=… timeout 900 node /tmp/o80/perf-driver.mjs      # fixtureUp + workspace.create + terminal-perf.mjs <build> <fixture> --out /tmp/o80/perf --only h,v
+```
+(driver `/tmp/o80/perf-driver.mjs` không nằm trong repo; kết quả thô `/tmp/o80/perf/{raw.json,summary.md}` — /tmp, không giữ).
+
+| Đường nóng (SDD §4) | Cách đo hôm nay | Đã đo [Đ] | Lệch ngân sách | Ứng viên tối ưu [T] |
+|---|---|---|---|---|
+| **Tải đầu** — shell ≤300 KiB nén (JS ≤210, CSS ≤35); pane đầu p75 ≤2,5 s | `vite build` + `gzip -9` từng file entry (tĩnh, không cần trình duyệt); thời gian tải cần `measure.mjs` (DCL/FCP) | entry `index-*.js` 1 084 045 B raw / **324 692 B gz**; entry CSS 323 460 B / **55 356 B gz**; font 82 412 B; toàn build 338 file JS 4 902 173 B, 612 file 8,6 MB. So với nền 05/12 (1 005 KiB/300 gz, CSS 310/53): +8 %/+3 KiB sau O.5–O.7 | JS entry **+~107 KiB gz (+51 %)**, CSS **+~19 KiB gz (+55 %)** so với ngân sách; p75 chưa đo | `src/App.tsx:17–51` nhập tĩnh `MachinesView` (`:21`), `MachineExplorer` (`:26`), `BackLayers` (`:50`), `ChatDock` (`:51`), `SetupGuideDialog` (`:22`), `CommandPalette` (`:18`) → `lazy()` như `:55–57` (Agents/Insights/Catalog); đo lại cùng lệnh |
+| **Tương tác fleet** — INP p75 ≤200 ms ở 4 host/1 000 pane; log pane không render lại rail | không có harness tự chạy; SDD: Event Timing + React Profiler; `terminal-perf.mjs` chỉ báo `longtask ms` của trang | longtask **0 ms** trong 3 cửa sổ 10 s log (V) — một chỉ thị phụ, không phải INP | INP **chưa đo** | `useFleetStates` (`src/components/explorer/useMachineSources.ts:70–78`) nghe mọi host, một đổi là đổi cả danh sách; `useGateRoster` (`src/components/machines/useGateRoster.ts:94–101`) `setInterval` 60 s tạo mảng `probes` mới dù không đổi; selector theo host/pane cho bảng |
+| **Vẽ terminal** — rảnh ≤3 % một lõi; log renderer ≤40 %, GPU ≤18 %; flood ≤30 %/10 % | `test/perf/terminal-perf.mjs` (README "Định nghĩa phép đo"); renderer/GPU % chỉ với `measure.mjs` Chrome/CDP (cần sandbox `herdgate view` :7947 + Herdr session riêng + `/tmp/hv-res/mode`, dựng tay — `measure.mjs:1–13`) | **V (TUI mirror, local)**: phím→echo `t2−t0` **p50 40 / p95 78 / max 151 ms** (n=90), `t_read−t0` p50 99 ms, `t3−t2` p50 15 ms; sentinel 65 ms, 1 675 569 B/s; CPU server (một lõi, 10 s `yes`): **herdr 37,5 %, bridge 2,8 %**; longtask 0. **H (hc attach) chưa đo** — bỏ qua 3 vòng: selector `dialog[open] select` của harness (`terminal-perf.mjs:526`) không còn khớp hộp New… (TypeError `s is null`) | renderer/GPU % và "rảnh" **chưa đo**; bridge 2,8 % (không có ngân sách riêng); herdr 37,5 % là của Herdr, không phải Herdview | `src/components/terminal/XtermView.tsx` không có cổng hiển thị (grep `visibilitychange\|IntersectionObserver\|pause` không ra) → dừng vẽ pane không thấy được; `TuiTerminalView.tsx:309` đã có `isVisible()` cho nhịp poll; A/B addon WebGL theo SDD (quyết định frame); `Pump.push` flush ngay khi rảnh đã có (`adapter/core.ts:106`) |
+| **Bộ nhớ** — heap ≤10 MiB/pane, đỉnh ≤40; +≤5 MiB sau 20 lần mở/đóng; server PSS ≤60 MiB | `measure.mjs` (PSS qua `/proc`, heap qua CDP) — không tự chạy được | **chưa đo** (`terminal-perf.mjs` không báo heap/PSS) | chưa đo | đếm observer/listener/context khi mở/đóng 20 lần (công cụ chưa có) |
+| **Phím qua Gate** — 600/600 đúng thứ tự, 10 lượt; p95 phím→echo ≤ RTT p95 + 80 ms | `terminal-perf.mjs` 30 phím đơn/vòng, **chỉ local**; burst 600 ký tự và đường Gate không có trong harness (`cloud-firefox.mjs` có Gate loopback + fake TUI nhưng chỉ kiểm chức năng) | local V p95 78 ms (trên); **burst và Gate chưa đo**; RTT chưa có số → O8-1 cho `gate.hello`/`device.rpc` | chưa đo | thêm pha burst + fixture Gate vào harness (sửa harness, không sửa sản phẩm); so p95 echo với RTT p95 của cùng host khi O8-1 có |
+
+**Sửa harness là một việc riêng [T]** (O8-3a, nửa ngày): `terminal-perf.mjs:526` chọn theo `data-testid`
+của hộp New… thay vì `dialog[open] select`; thêm pha burst 600 ký tự; tái dùng fixture Gate của
+`cloud-firefox.mjs`. Không đụng sản phẩm; chạy lại H để có số hc attach.
+
+## Thiếu gì của thiết kế Vận hành §3.1/§3.2 so với mã (đo, không làm)
+
+Có rồi [Đ]: một hàng mỗi host + hàng Gate chưa pair (`MachinesTable.tsx:267–290`, `row.kind === "gate"`
+`:115, :169, :225, :288`); ba `StatCard` với mẫu số "n/N hoặc mở" khi chưa xác nhận (`MachinesView.tsx:157–199`,
+`fleet.hostsConnectedOpen`); badge chữ, không màu đơn độc (`:287–290` "Nhớ tạm", "chưa pair", "đang chờ");
+menu theo hàng: thử lại/ngắt/kết nối ngay/đổi tên/chép địa chỉ/xoá có xác nhận đúng máy (`:169–212`,
+`MachineDialog.tsx`); inventory hc theo host, đổi host là xoá (`MachineDetail.tsx:36–50`); SSH của Herdr
+chỉ liệt kê + chép lệnh (`HerdrMachinesSection.tsx`); "Kiểm tra lại" đúng host (`MachinesView.tsx:128–150`);
+hạn cửa sổ theo D06 (O5a/O5b, `ConnectionLine.tsx`, `session-expiry.ts` — không đo lại ở lượt này).
+
+Chưa có / chưa kiểm [Đ]: (1) §3.1 "hiện nguồn và thời điểm cho cả hai" — cache có `at`
+(`useMachineSources.ts:139–144`) nhưng chưa thấy dòng "lần xác nhận cuối" của cả presence Gate **và**
+adapter trên mỗi hàng (chưa kiểm hết `MachinesTable.tsx`); (2) §3.1 chỗ giữ theo từng nguồn khi host trả
+muộn (skeleton riêng) — chưa thấy; (3) §3.3 toàn bộ: 0 khoá `ux.ops.*`, không `FleetHealth`, giờ yên mới ở
+Settings (`notifier.ts:35–37, :85`), chưa có ở Vận hành; (4) §3.2 phân biệt local/401/410 ở bộ đọc — thiết
+kế nói `session-expiry.ts:44–51` trả null nhiều loại, O5b-3 đã sửa gì **chưa đo lại** ở đây.
+
+## Thứ tự và cổng chung
+
+O8-1 → O8-2 → O8-3a (harness) → O8-3 (đo lại, chỉ giữ phương án đạt ngân sách trên máy thật). Mỗi lát:
+mọi lệnh có `timeout`, env sạch, không build vào `herdview/dist`, một suite Firefox một lúc; báo cáo
+`file:dòng`, đo/suy, lệch nói thẳng, một dòng `CANDIDATE` cuối.
