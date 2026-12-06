@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -185,4 +186,28 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   // on the system Node 18 it dies with "WebSocket is not defined" (measured 04/12).
   assert.match(script, /export PATH="\$\(dirname "\$node_bin"\):\$PATH"/, "the checkout's Node comes first on PATH");
   assert.doesNotMatch(script, /^exec /m, "the tunnel dies with the server, so the server is not exec'd");
+});
+
+test("verify-public in its own process survives a tunnel that is still waking up: the default half-second wait keeps Node alive until the verdict is printed", { timeout: 60_000 }, () => {
+  const dist = mkdtempSync(join(tmpdir(), "hv-dist-"));
+  const script = fileURLToPath(new URL("../scripts/verify-public.mjs", import.meta.url));
+  // Measured 06/12: deploy.mjs's verify step exited 0 six seconds after a restart with no verdict and
+  // no deadline printed. The first GET had failed while cloudflared was registering, the warm-up loop
+  // waited on an unref'd timer, nothing else held the loop, and Node exited. The warm-up test above
+  // injects its own sleep and never saw it; this one runs the default sleep in a child process.
+  const program = `
+    import { verifyPublic } from ${JSON.stringify(script)};
+    let calls = 0;
+    const fetchImpl = async () => { calls++; throw new TypeError("fetch failed"); };
+    const started = Date.now();
+    const result = await verifyPublic({ origin: "https://herdview.example", dist: ${JSON.stringify(dist)}, password: "the password", fetchImpl, warmupMs: 1500, sleepMs: 300, log: line => console.log(line) });
+    console.log("RESULT " + JSON.stringify({ ok: result.ok, calls, waitedMs: Date.now() - started }));
+  `;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], { encoding: "utf8", timeout: 50_000 });
+  assert.equal(child.status, 0, `exit ${child.status}\n${child.stdout}${child.stderr}`);
+  assert.match(child.stdout, /^FAIL login gate — GET \/ failed: fetch failed$/m);
+  assert.match(child.stdout, /^PUBLIC operator FAILED — https:\/\/herdview\.example$/m);
+  const result = JSON.parse(child.stdout.split("\n").find(line => line.startsWith("RESULT "))!.slice("RESULT ".length)) as { ok: boolean; calls: number; waitedMs: number };
+  assert.equal(result.ok, false, "a tunnel that never wakes up is a failure, said out loud");
+  assert.ok(result.calls >= 4 && result.waitedMs >= 1500, `the whole warm-up window was used: ${JSON.stringify(result)}`);
 });

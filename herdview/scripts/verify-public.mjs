@@ -28,7 +28,17 @@ export function assetsOf(html) {
   return [...out];
 }
 
-export async function verifyPublic({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000, warmupMs = 20_000, sleepMs = 500, sleep = (ms) => new Promise(done => setTimeout(done, ms).unref())}) {
+// The waits below are unref'd timers, so a test process never lingers on them. Alone in the event loop
+// such a timer lets Node exit before the verdict: measured 06/12, deploy.mjs's verify step exited 0 six
+// seconds after a restart with no line and no deadline printed — the first GET had failed while the
+// tunnel was registering and the warm-up loop waited on its unref'd timer. Hold the loop until every
+// path ends in `finish`.
+export async function verifyPublic(options = {}) {
+  const keepAlive = setInterval(() => {}, 1 << 30);
+  try { return await checkWindow(options); } finally { clearInterval(keepAlive); }
+}
+
+async function checkWindow({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000, warmupMs = 20_000, sleepMs = 500, sleep = (ms) => new Promise(done => setTimeout(done, ms).unref())}) {
   const checks = [];
   const mismatches = [];
   const check = (name, ok, detail = "") => { checks.push({ name, ok, detail }); return ok; };
