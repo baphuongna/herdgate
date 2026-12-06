@@ -37,6 +37,8 @@ export interface AttachHandlers {
   onEnd(reason: string): void;
   /** A Herdr TUI pane: who owns its PTY size now, and why a lease was refused. */
   onLease?(state: "observe" | "control" | "denied", reason?: string): void;
+  /** O8-3b rule 4: characters typed into this stream, held back to coalesce, that could not be sent when their task ended. */
+  onInputDropped?(chars: number): void;
 }
 export interface AttachController {
   ack(seq: number): void;
@@ -154,6 +156,28 @@ function restoreErrorsOf(raw: unknown): Record<string, string> {
 }
 const encoder = new TextEncoder();
 export const COMPOSER_LIMIT_BYTES = 32 * 1024;
+/** O8-3b rule 3: raw bytes one `attach.input` frame may carry. One larger `input()` is refused; a larger batch is split into frames of this size. */
+const INPUT_FRAME_BYTES = 64 * 1024;
+/** Code points, not UTF-16 units: what a person counts as characters. */
+const codePoints = (text: string): number => {
+  let count = 0;
+  for (let i = 0; i < text.length; i++) {
+    count++;
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) i++;
+  }
+  return count;
+};
+const concatBytes = (parts: Uint8Array[], total: number): Uint8Array => {
+  if (parts.length === 1) return parts[0]!;
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+};
 
 const resultId = (result: unknown, field: string, key: string): string | undefined => {
   const item = (result as Record<string, unknown> | null)?.[field];
@@ -176,6 +200,8 @@ type Pending = {
 };
 type HealthWaiter = { resolve(samples: HealthSample[]): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
 type Stream = { handlers: AttachHandlers; nextSeq: number; streamId: string; ready: boolean; timer?: ReturnType<typeof setTimeout> };
+/** O8-3b rule 1: what one task typed into one live stream while it waited for the task to end. Pieces keep their call order and are never split. */
+type PendingInput = { id: string; parts: { bytes: Uint8Array; chars: number }[] };
 
 // Device credentials can be reused by several tabs; IDs must be unique across tabs and reconnects.
 const newStreamId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -218,6 +244,10 @@ export class Session {
   /** The browser's id of the host this Session answers for; stamped on every adapter sample at the border (HostSession sets it). */
   healthHost: string | null = null;
   #controllers = new Map<string, Stream>();
+  /** O8-3b rule 1: typed bytes held back until the end of their task, by live stream. Flushed once per task by microtask, never by a timer. */
+  #input = new Map<Stream, PendingInput>();
+  #inputFlushQueued = false;
+  #flushingInput = false;
   #nextId = 1;
   #nextEventId = 1;
   #nextNoticeId = 1;
@@ -380,10 +410,63 @@ export class Session {
   }
 
   #send(payload: DevicePayload): boolean {
+    // O8-3b rule 2: whatever else goes out first carries what was typed before it, in order.
+    if (!this.#flushingInput) this.#flushInput();
+    return this.#sendRaw(payload);
+  }
+
+  #sendRaw(payload: DevicePayload): boolean {
     try {
       return this.#transport?.send(payload) ?? false;
     } catch {
       return false;
+    }
+  }
+
+  /** O8-3b rule 1: one flush at the end of the task the bytes were typed in. Per-key typing is one task per key, so still one frame per key. */
+  #queueInputFlush(): void {
+    if (this.#inputFlushQueued) return;
+    this.#inputFlushQueued = true;
+    queueMicrotask(() => {
+      this.#inputFlushQueued = false;
+      this.#flushInput();
+    });
+  }
+
+  #flushInput(): void {
+    if (this.#flushingInput || this.#input.size === 0) return;
+    this.#flushingInput = true;
+    try {
+      for (const [stream, pending] of this.#input) {
+        this.#input.delete(stream);
+        const target = { hv: 1, terminal: pending.id, streamId: stream.streamId } as const;
+        // Rule 4: held back, and the stream stopped being live before the flush — never sent on a dead stream, never silent.
+        if (!this.canAct || this.#controllers.get(pending.id) !== stream || !stream.ready) {
+          const chars = pending.parts.reduce((sum, part) => sum + part.chars, 0);
+          if (chars) stream.handlers.onInputDropped?.(chars);
+          continue;
+        }
+        // Rule 3: frames of at most INPUT_FRAME_BYTES, in call order; a typed piece is never split.
+        const parts = pending.parts;
+        for (let at = 0; at < parts.length;) {
+          let size = 0;
+          let end = at;
+          while (end < parts.length && (size === 0 || size + parts[end].bytes.length <= INPUT_FRAME_BYTES)) {
+            size += parts[end].bytes.length;
+            end++;
+          }
+          const sent = this.#sendRaw({ ...target, kind: "attach.input", data: encodeBase64(concatBytes(parts.slice(at, end).map((part) => part.bytes), size)) });
+          if (!sent) {
+            // Rule 4 again: the transport refused this frame — the rest is reported, not retried on a guess.
+            const rest = parts.slice(at).reduce((sum, part) => sum + part.chars, 0);
+            if (rest) stream.handlers.onInputDropped?.(rest);
+            break;
+          }
+          at = end;
+        }
+      }
+    } finally {
+      this.#flushingInput = false;
     }
   }
 
@@ -841,9 +924,16 @@ export class Session {
         if (backend === "tui" && this.canAct && current() && stream.ready) this.#send({ ...scroll, ...target, kind: "attach.scroll" });
       },
       input: (text) => {
+        // O8-3b rules 1 and 3: not live → false at once, nothing held back. Live → held until the task ends, so a burst typed in one task
+        // (a paste, a key-repeat) leaves as one frame instead of one per call, which the bridge's pacer counted as a flood.
         if (!this.canAct || !current() || !stream.ready) return false;
         const bytes = encoder.encode(text);
-        return bytes.length <= 64 * 1024 && this.#send({ ...target, kind: "attach.input", data: encodeBase64(bytes) });
+        if (bytes.length > INPUT_FRAME_BYTES) return false;
+        const pending = this.#input.get(stream);
+        if (pending) pending.parts.push({ bytes, chars: codePoints(text) });
+        else this.#input.set(stream, { id, parts: [{ bytes, chars: codePoints(text) }] });
+        this.#queueInputFlush();
+        return true;
       },
       focus: (focused) => {
         if (this.canAct && current() && stream.ready) this.#send({ ...target, kind: "attach.focus", focused });
@@ -852,6 +942,8 @@ export class Session {
         if (!current()) return;
         clearTimeout(stream.timer);
         this.#controllers.delete(id);
+        // O8-3b: closing is the caller's own decision — what was typed but not yet sent goes with the stream, unsent.
+        this.#input.delete(stream);
         this.#send({ ...target, kind: "attach.close" });
       },
     };

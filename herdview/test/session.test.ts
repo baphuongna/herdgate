@@ -420,6 +420,7 @@ test("closing/selection/reconnect drops late attach callbacks, preserving UTF-8 
   controller.resize(100, 32);
   controller.focus(true);
   controller.input("chào 😀");
+  await tick(); // O8-3b: typed bytes leave at the end of their task
   const input = link.wire.find((p) => p.kind === "attach.input");
   assert.equal(input && new TextDecoder().decode(decodeBase64(input.data)), "chào 😀");
   assert.deepEqual(link.wire.filter((p) => p.kind.startsWith("attach.")).map((p) => p.kind), [

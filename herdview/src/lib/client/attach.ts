@@ -682,6 +682,8 @@ export function mountXterm(
   let active = true;
   let ready = false;
   let act = false;
+  // O8-3b: the view is gone (unmounted); a late report about lost input has no pane to show in any more.
+  let disposed = false;
   // B21: `direct` typing is off when the device types on the input line; the pane stays readable.
   let direct = options.interactive !== false;
   let controller: AttachController | undefined;
@@ -734,6 +736,11 @@ export function mountXterm(
         container.dataset.nativeLease = state;
         if (state === "denied") options.onInputError?.(reason ?? "This pane is controlled elsewhere");
         options.onLease?.(state, reason);
+      },
+      // O8-3b rule 4: typed characters the session held back to coalesce, then could not send when their task ended. Reported while the
+      // view is mounted, even after the stream ended: the ended banner says the stream is gone, this says what was lost with it.
+      onInputDropped: (chars) => {
+        if (!disposed) options.onInputError?.(`${chars} character${chars === 1 ? " was" : "s were"} not sent: the live stream closed before they could be sent.`);
       },
       // Pass bytes directly: xterm keeps its UTF-8 decoder across chunk boundaries.
       onChunk: (seq, bytes) => {
@@ -873,6 +880,7 @@ export function mountXterm(
     getSelection: () => term.getSelection(),
     dispose() {
       active = false;
+      disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       clearTimeout(resizeTimer);
       unsubscribe();
