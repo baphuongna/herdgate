@@ -16,10 +16,10 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { isBuiltin } from "node:module";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import ts from "typescript";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -27,6 +27,20 @@ import { setTimeout as delay } from "node:timers/promises";
 const repo = join(import.meta.dirname, "..");
 const host = "gate.fixture.invalid";
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_") && name !== "NODE_TEST_CONTEXT"));
+
+/** A copy of the working tree — tracked and untracked files, none that git ignores — with the two node_modules
+ *  symlinked in. `npm pack` runs THERE: its lifecycle scripts build into the copy, never into the checkout, whose
+ *  `herdview/dist` is the build the owner was told about (Bài học C34 in docs/DEV-LOOP.md). */
+function exportTree(dest: string): void {
+  const names = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo }).toString("utf8").split("\0").filter(Boolean);
+  for (const name of names) {
+    if (!statSync(join(repo, name)).isFile()) continue;
+    mkdirSync(dirname(join(dest, name)), { recursive: true });
+    cpSync(join(repo, name), join(dest, name));
+  }
+  symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
+  symlinkSync(realpathSync(join(repo, "herdview", "node_modules")), join(dest, "herdview", "node_modules"), "dir");
+}
 
 /** Everything index.html, the service worker and the admin page ask the gate for. */
 const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/devicekey.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
@@ -47,14 +61,22 @@ function get(base: string, path: string, headers: Record<string, string> = {}): 
 test("npm package: laid out like an install and started with `cloud serve`, it is a gate", { timeout: 120_000, skip: process.platform !== "linux" }, async () => {
   const stage = mkdtempSync(join(tmpdir(), "herdgate-npm-pack-"));
   let child: ChildProcess | undefined;
+  // Bài học C34: whatever `npm pack` builds must not land in the checkout — `herdview/dist` there is the build the owner
+  // was told about, not whatever tree a test happened to run on.
+  const distStamp = ((): number | null => { try { return statSync(join(repo, "herdview/dist/index.html")).mtimeMs; } catch { return null; } })();
   try {
-    // The real tarball — lifecycle scripts included, as `npm publish` runs them.
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", stage], { cwd: repo, encoding: "utf8", env, timeout: 90_000 }))[0] as { filename: string; files: { path: string }[] };
+    // The real tarball — lifecycle scripts included, as `npm publish` runs them — packed from a copy of the tree.
+    const tree = join(stage, "tree");
+    exportTree(tree);
+    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 90_000 }))[0] as { filename: string; files: { path: string }[] };
     const shipped = new Set(packed.files.map((f) => f.path));
+    if (distStamp !== null) assert.equal(statSync(join(repo, "herdview/dist/index.html")).mtimeMs, distStamp, "npm pack rebuilt herdview/dist in the checkout");
     const packlist = join(stage, "packlist.json");
     writeFileSync(packlist, JSON.stringify([...shipped]));
+    // In the copy too: its dry-run packlist is taken where the real tarball was built, so the two agree whatever
+    // `herdview/dist` in the checkout holds.
     execFileSync(process.execPath, ["--test", "test/release-shape.test.ts"], {
-      cwd: repo, env: { ...env, HG_TEST_BUILT_PACKLIST: packlist }, encoding: "utf8", timeout: 20_000,
+      cwd: tree, env: { ...env, HG_TEST_BUILT_PACKLIST: packlist }, encoding: "utf8", timeout: 60_000,
     });
 
     const version = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).version as string;
