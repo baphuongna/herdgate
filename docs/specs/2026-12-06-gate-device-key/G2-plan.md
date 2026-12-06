@@ -177,3 +177,55 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
   chuỗi UI tiếng Anh (quyết i18n ở G2-4).
 - **Kế tiếp:** G2-3 (ghép trình duyệt mới bằng điện thoại — brief chưa viết); để khoá lên Gate thật cần **release 0.16.11 +
   đổi unit + restart** (Gate đang chạy 0.16.6) — chờ chủ repo.
+
+## G2-3a nghiệm thu (Cha, 07/12 01:35 — commit `a8802936`)
+
+- **Request `55c36788`** (worker `643e15f3`, gửi 00:12 → trả 00:47). 3 file +1374/−20: `src/cloud/gateway.ts` (+403/−20),
+  `src/protocol/device.ts` (+95/−3, type tài liệu), `test/device-pair-phone.test.ts` (mới, 11 test, 896 dòng). Không file nào khác
+  (các file `herdview/**` đang sửa là của worker O8-3b chạy song song — không đọc, không đụng).
+- **Hello thứ ba** (`gateway.ts:1203`, `provePropose :1098`): `{t:"hello", kid, pub}` không `device`/`secret`/`token` → `pub` phải
+  đúng 4 trường và `kidOf(pub) === kid` (sai → strike + 4001 `bad hello`) → `hello.challenge` → `hello.prove` ký
+  `["pair.propose", kid, challengeId, challenge]` bằng chính khoá (thử thách một lần; sai → strike + 4001 `bad proof`/`unknown
+  challenge`) → `{t:"hello", session, device:null, agents:[], proposer:true}`. Socket nằm ở `proposers` (`:323`), **không bao giờ**
+  ở `deviceConns`; chỉ `pair.propose` + `ping` (kia → 4001 `proposer`); 60 s không đề xuất → 4001 `no proposal` (`cfg.proposerIdleMs`).
+- **`pair.propose`** (`:1554`): `no-such-room` / `bad-message` / `unsupported`; 256 offer chờ (`maxPendingOffers`); 5/kid/10 phút
+  (đếm **khi offer được tạo**, như `mints` — đề nghị bị từ chối vì phòng/scope không tính). `pair.offered {offerId, code, expiresAt,
+  approvers}` chỉ tới trình duyệt; `pair.offer` (**không có `code`**, có `pub`) tới đúng thiết bị `act` của phòng đang nối
+  (`approversOf :329`: đúng phòng, `act`, đã xác thực, còn trên record), và cả thiết bị `act` nối vào sau (`admit :1475` →
+  `deliverOffers :1547`).
+- **`pair.approve`** (`:1630`) theo bảng §3d: `no such offer` → `act scope required` → `key not registered` → `code mismatch` → chữ ký
+  ES256 của điện thoại qua `["pair.approve", device, kid, offerId, code chuẩn hoá (hoa, bỏ gạch), roomId, scope, name,
+  "EC.P-256.x.y"]` → `bad proof` + strike. Người duyệt **đầu tiên** thắng — kể cả hai điện thoại duyệt trong cùng một nhịp (Case
+  Cha thêm: một thiết bị, một bên `pair.result ok`, bên kia `pair.refused no such offer`). `read` ghép ngay; `act` vẫn hỏi host
+  (`askHostThen :1483`, tách khỏi `grantPair` — `pair.begin` không đổi); host từ chối / im lặng / thiếu host → trình duyệt
+  `pair.denied`, điện thoại `pair.result ok:false`. `grantOffer :1608`: thiết bị sinh ra **password+key**, trình duyệt nhận
+  `pair.granted {device, deviceSecret, key:{kid}}` rồi Gate đóng socket (1000 `paired`); điện thoại nhận `pair.result ok:true`.
+  `pair.deny` → `pair.denied "denied on the phone"`. Trình duyệt rời → offer huỷ, điện thoại nghe `pair.refused "proposer gone"`;
+  hết hạn → `pair.denied "offer expired"`; room bị xoá → offer chết (`:2077`); `cfg.deviceKeys` tắt → `bad hello`.
+- **Lệch brief — Cha nhận cả 5:** (1) `pair.offer` có `pub` (4 trường JWK, công khai, chỉ tới socket `act` đã xác thực) vì chữ ký
+  duyệt ràng buộc `pubCanonical` mà `kid` chỉ là băm của `pub`; (2) đếm 5/kid khi tạo offer; (3) khe `cfg.pairAnswerMs` để test
+  đo "host im lặng" trong 250 ms (mặc định vẫn `PAIR_ANSWER_MS`); (4) log `pair offer <id> denied (<lý do>)` vì `host offline`/
+  `host did not answer` không phải do host nói; (5) `name` trong hello thứ ba không dùng — tên lấy từ `pair.propose` qua
+  `cleanName` (vào log).
+- **Cha đo lại, tree worker nguyên trạng (env sạch):** `tsc -p tsconfig.cloud.json` 0; `build:cloud` 0; `npm run check` 239 lỗi =
+  nền (0 trong 3 file này); 14 suite theo file xanh (device-pair-phone 10/10, device-key 18, keys 13, devices 1, admin-api 11,
+  gateway-limits 6, gate-state-hygiene 3, edge 1, gate-push 9, push 3, web 12, web-pairing 2, web-devicekey 13, release-shape 5).
+- **Cha sửa 1 lỗi thiết kế (đỏ → xanh):** trần theo kid giữ đúng luật nhưng **khoá là miễn phí** — một địa chỉ tạo 256 khoá là giữ
+  hết 256 slot toàn cục (mỗi slot 60 s, hoặc 5 phút với một offer). Thêm trần theo **địa chỉ** (khóa của ngân sách lạm dụng):
+  `PROPOSERS_PER_IP = 4` (`:320`), `OFFERS_PER_IP = 2` (`:321`) → 4001/`error busy`, không strike, không block; test "§4.6: one
+  address cannot hold the ceilings" (đỏ với code worker: socket thứ 5 vẫn được nhận). Test trần cũ: mỗi trình duyệt một địa chỉ
+  riêng, để trần theo kid/toàn cục là cái trả lời. Thêm 2 case: hai điện thoại duyệt cùng nhịp (ở trên); thử thách cấp cho khoá
+  khác không dùng được.
+- **Tree sau sửa:** cả bộ (một file/lần, gồm `npm-pack-boot` dựng trong bản sao) **713 = 696 pass / 1 fail / 16 skip** (783 s; nền
+  702 = 685/1/16, +11 test mới). Fail duy nhất `test/loop-status-op.test.ts:109` "no loop.status reply within 30000ms" — plugin
+  spawn; `plugin/` và file đó không đổi, plugin không import file đã đổi; chạy riêng 5 lần: **2 lỗi ở 2 test khác nhau**, 3 lần 6/6
+  → lệch tải (worker O8-3c đang chạy cùng lúc), không do thay đổi này. `device-pair-phone` 11/11 ×3.
+- **Mutant `gateway.ts`: 26 cái, 24 bị giết.** 2 sống, coi tương đương: bỏ `c.kid === p.kid` khi đối chiếu thử thách (challenge là
+  nonce riêng nên `c.challenge === pend.challenge` đã ràng buộc); bỏ kiểm tra lại room sau khi xác chữ ký (room bị xoá thì offer
+  đã chết ở `:2077`; id room là `randomId` nên không có "room khác cùng id" — giữ làm phòng vệ). Lưu ý công cụ: lần chạy mutant
+  qua `spawnSync` có pipe **treo** (ETIMEDOUT, chỉ in "TAP version 13") và báo 26/26 "killed" giả; chạy lại qua bash + `timeout`
+  + file log + `--test-reporter=tap` mới là số thật (bài học C35).
+- **Chưa đo:** hai phía trên Firefox thật (thuộc G2-3b), Gate thật (vẫn 0.16.6), Chrome/Safari, tải 256 socket ngoài test.
+- **Kế tiếp:** G2-3b — PWA hai phía (trình duyệt đề nghị: tạo khoá nếu chưa có, hiện `ABCD-EFGH` + đếm ngược + "chưa có điện thoại
+  trực tuyến"; điện thoại `act`: bảng hỏi có ô gõ mã, Duyệt/Từ chối, `pair.result`/`pair.refused`). Trên Gate thật cần **release
+  0.16.11 + đổi unit + restart** — chờ chủ repo.

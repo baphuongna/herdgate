@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate (brief `briefs/G2-3a-gate-pair-phone.md`, gửi 07/12 00:55) → G2-3b PWA (chưa viết).
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:35, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA (brief chưa viết).
 
 ## 1. Hiện trạng [Đ]
 
@@ -335,6 +335,15 @@ G → D   {t:"pair.denied", reason}
 đọc trên màn hình D rồi gõ trên P; (b) `pair.offered` thêm `approvers` (số `act` đang nối) để PWA nói "chưa có điện thoại
 trực tuyến"; (c) đề nghị còn sống cũng được giao cho thiết bị `act` của phòng đó nối vào sau (trong `admit`); (d) sau
 `pair.granted` Gate đóng socket đề nghị (1000 `paired`) — trình duyệt nối lại bằng hello thiết bị.
+
+**Cha sửa 07/12 01:30 (nghiệm thu G2-3a, `a8802936`):** (e) **trần theo địa chỉ** — khoá là miễn phí nên trần theo kid không
+giữ được trần toàn cục: một địa chỉ được tối đa 4 socket đề nghị (đang chứng minh hoặc đã chứng minh) và 2 offer đang mở;
+vượt → 4001/`error busy`, không strike, không block (`PROPOSERS_PER_IP`, `OFFERS_PER_IP`). (f) `pair.offer` có thêm `pub`
+(4 trường JWK của khoá trình duyệt, công khai, chỉ tới socket `act` đã xác thực): chữ ký duyệt ràng buộc `pubCanonical` mà
+`kid` chỉ là băm của `pub`. (g) 5 đề nghị/kid/10 phút đếm **khi offer được tạo** (như `mints`). (h) khe thử `cfg.pairAnswerMs`
+(mặc định `PAIR_ANSWER_MS`). (i) `name` trong hello thứ ba không dùng — tên lấy từ `pair.propose` qua `cleanName`. (j) hai điện
+thoại duyệt trong cùng một nhịp: một thiết bị, người đến sau nghe `no such offer`. (k) điện thoại bị thu hồi **sau** khi chữ ký
+được xác (host còn đang cân nhắc): phê duyệt vẫn đứng, thiết bị vẫn sinh ra (worker quyết, ghi ở tên test).
 
 ### 3e. Thu hồi, mất khoá, xoay khoá
 
