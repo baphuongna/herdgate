@@ -299,3 +299,53 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
   (`HERDGATE_PUBLISHER_CHILD=1`): `plugin.test.ts` #522 lỗi giả, `publisher-watchdog` treo; đã kill, kiểm tra state/config của plugin
   thật không đổi (mtime), publisher thật (pid 2837843) còn sống; chạy lại env sạch — số ở trên. Ghi ở C25.
 - **Kế tiếp:** G2-4 (tài liệu + trang quản trị); Herdview/CLI chưa có đường này (DEPLOY).
+
+## G2-4 nghiệm thu (Cha, 07/12 04:14 — commit `287afc40`)
+
+- **Request `90853930`** (worker `643e15f3`, gửi 03:42:49 → trả 03:54). 9 file của worker: `src/web/admin.js` (+66/−6),
+  `admin-model.js` (+47), `admin.html` (+6), `admin.css` (+5), `src/cloud/main.ts` (+15), `test/web-admin.test.ts` (11 → 14 test),
+  `test/device-keys-switch.test.ts` (mới, 3 test, spawn `src/cloud/main.ts` thật), `DEPLOY.md` (+68), `README.md` (+1). Không đụng
+  `gateway.ts`, `src/protocol/**`, `plugin/**`, `scripts/**`, `package.json`, `herdview/**` (các dòng `herdview/**` lúc đó là của
+  worker O8-3d). Cha đo lại trên bản sao cây tại `6881c179` + đúng 9 file đó (`/tmp/hv-g24-accept/`).
+- **Trang `/admin`** — cột *Danh tính* (`DEVICE_COLUMNS` 7 cột: `mật khẩu` · `mật khẩu + khoá` · `chỉ khoá`, đọc `keyOnly` +
+  `signKeys` của `/v1/admin/overview`, không fetch thêm); nút **Khoá đăng nhập (n)** mở panel dưới hàng (`kid`, tên, ngày tạo, lần
+  dùng cuối `chưa dùng`); **Quên** → `window.confirm(forgetText)` → đúng một `api("/v1/device/signkey", { method: "DELETE", body:
+  { device, kid } })` (`admin.js:380`); Gate trả 409 `last credential` → ghi chú đỏ ngay trên panel («…» chỉ còn cách vào này —
+  thu hồi thiết bị thay vì quên khoá.), không toast, khoá giữ nguyên; từ chối khác → toast. `#devices-note` giải thích cột; nút SSH
+  **Key (n)** giữ nguyên (thêm `title`). `api()` gắn `{ status, body }` vào lỗi; `act()` có `onError`; `signOut` xoá cả hai state mới.
+- **Công tắc khẩn cấp** `HERDGATE_DEVICE_KEYS` (`src/cloud/main.ts:70–76`, `:140`): đúng `"0"` → `deviceKeys: false` — hello thứ ba
+  đóng 4001 `bad hello`, `key.challenge`/`key.add` → `error unsupported`, `/v1/auth/challenge` → 404, mật khẩu vẫn vào; không đặt →
+  `hello.challenge`, gắn khoá, 200; `"off"` → cảnh báo trong log, khoá vẫn bật. **Đây là lỗ Cha tìm thấy lúc viết brief [Đ 03:38]:**
+  `cfg.deviceKeys` chỉ đặt được bằng code (`gateway.ts:128`, `:513`), `main.ts` không đọc env nào → Gate triển khai không tắt được
+  đường khoá từ ngoài. Hợp đồng ghi (o), (p) ở §3d.
+- **Tài liệu** (Cha đối chiếu từng câu với code): `DEPLOY.md` mục "Sign-in keys on the phone, and pairing by phone" — 3 danh tính;
+  khoá chỉ tạo khi bấm; ≤ 3 khoá (`SIGN_KEYS_MAX`, `stores.ts:19`); key-only và SSH; mất IndexedDB; Quên + 409 (`gateway.ts:2131`);
+  cảnh báo rollback; công tắc; ghép bằng điện thoại với các hạn 60 s (`:1126`) / 5 mỗi khoá mỗi 10 phút (`:314–315`) / 2 offer mỗi
+  địa chỉ (`:321`) / 256 (`:313`); định dạng log khớp `gateway.ts:1329, 1344, 1357, 1405, 1407, 1543, 1591, 1600, 1612, 1635, 1668,
+  2131`. `README.md` một dòng. Cha thêm `templates/cloud/README.md` + `compose.env.example` (ngoài scope của worker).
+- **Cha sửa, đỏ → xanh trên code của worker:** (1) `test/cloud-release.test.ts` — lỗi của chính Cha từ `b96bdacf`: test giả định
+  checkout đã có `herdview/dist` → ENOENT trên clone sạch (`not ok 1`); giờ không có trước thì vẫn không có sau, có trước thì mtime
+  không đổi; mutant "chạy script trong checkout" chết ở cả hai trạng thái. (2) `web-admin` +1 chân: khoá đã bị quên ở nơi khác (404)
+  → toast, không phải ghi chú "chỉ còn cách vào này". (3) `device-keys-switch` +1 assert: khi tắt, log không có cảnh báo gõ nhầm.
+- **Đo [Đ] (bản sao cây, env sạch, 03:57–04:14):** `node --check` 0; `web-admin` 14/14 (×3); `admin-api` 11/11; `web` 12/12;
+  `device-keys-switch` 3 + `device-key` 18 + `device-pair-phone` 11 = 32/32; `cloud-release` + `npm-pack-boot` + `release-shape` +
+  `view-command` 15/15 (trước khi Cha sửa: 14/15); láng giềng `attachments` 7, `file-ops` 2, `web-devicekey` 13, `web-enrich` 6,
+  `web-pairing` 2, `web-pair-phone` 22, `web-pwa2` 3, `web-pwa3` 8; `tsc -p tsconfig.cloud.json` 0; `npm run build:cloud` 0;
+  `npm run check` 239 lỗi / 40 file = nền (diff tập lỗi với `6881c179` rỗng; 12 lỗi trong `web-admin.test.ts` là dòng cũ `:27`,
+  `:238–279`).
+- **Firefox 152.0.3 headless thật** (Cha chạy lại script của worker trên cây nghiệm thu, 04:03:51, 5 s, Gate loopback phục vụ
+  `src/web`, ảnh `/tmp/hv-g24-accept/ff2/shots/`): F1 header có "Danh tính", `chỉ khoá` / `mật khẩu + khoá`, panel colspan 7 với
+  `kid`, bảng 1238 ≤ 1270 không tràn; F2 Quên → confirm (đủ kid, tên, máy, "Không hoàn tác được.") → hàng đọc `mật khẩu`, log Gate
+  `removed key … by owner`, toast "— xong"; F3 key-only → ghi chú đỏ, vẫn `chỉ khoá`, vẫn 1 khoá, Gate không ghi log xoá;
+  `pageErrors: []`, `errors: []`.
+- **Mutant 28** (`admin.js` 16, `admin-model.js` 7, `main.ts` 5; TAP, `not ok` nêu tên test): **26 chết**; 2 sống — `signOut` không
+  xoá `signKeyNotes` / `signKeysOpen`: trang không có test đăng xuất (lỗi cũ: `keysOpen`/`keys` của khoá SSH cũng không xoá); hệ quả
+  tốt nhất là panel/ghi chú cũ còn sau khi đăng nhập lại, không liên quan bí mật — nhận, ghi ở "Ngoài phạm vi".
+- **Lệch brief của worker, Cha nhận:** (1) `api()` mang `{ status, body }`, `act()` thêm `onError`; (2) `errorText` có nhánh 409;
+  (3) `main.ts` cảnh báo giá trị ≠ "0" (bắt gõ nhầm `off`/`false`) + test; (4) nút SSH thêm `title`. **Reply nói "signout chỉ xoá
+  `signKeysOpen`" nhưng code xoá cả hai — code đúng, reply lệch** (ghi để lần sau đối chiếu reply với diff).
+- **Chưa đo:** Chrome/Safari/iOS cho `/admin`; bấm Quên đúng lúc thiết bị đang xoay khoá; bảng 7 cột ở 390 px tràn ngang (757 px;
+  6 cột đã tràn sẵn 563 px — ngoài brief); toast "— xong" của lần trước còn hiện 5 s bên cạnh ghi chú đỏ của lần sau (nhìn hơi lệch,
+  không sai); Gate thật vẫn 0.16.6.
+- **Kế tiếp:** release 0.16.11 (chờ chủ repo) — G2-3a, G2-3b, G2-4 mới lên Gate thật khi đó; `herdview`/CLI chưa có đường ghép
+  bằng điện thoại; dọn 17 thiết bị Gate không dùng (quản trị, chờ chủ repo).

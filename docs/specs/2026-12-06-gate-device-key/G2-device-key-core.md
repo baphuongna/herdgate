@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:14, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA xong `3b04c185` (07/12 02:55, kèm 3 sửa của Cha — xem nghiệm thu ở cuối `G2-plan.md`) → G2-4 tài liệu + trang quản trị.
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:14, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA xong `3b04c185` (07/12 02:55, kèm 3 sửa của Cha — xem nghiệm thu ở cuối `G2-plan.md`); **G2-4 xong `287afc40` (07/12 04:14, kèm sửa của Cha)** → G2 hết bản kế hoạch; lên Gate thật cần release 0.16.11.
 
 ## 1. Hiện trạng [Đ]
 
@@ -346,6 +346,8 @@ thoại duyệt trong cùng một nhịp: một thiết bị, người đến sa
 được xác (host còn đang cân nhắc): phê duyệt vẫn đứng, thiết bị vẫn sinh ra (worker quyết, ghi ở tên test).
 
 **Cha sửa 07/12 02:55 (nghiệm thu G2-3b, `3b04c185`):** (l) đồng hồ phía trình duyệt đề nghị theo `expiresAt` của Gate (5 phút, `pairOfferTtlMs`) — brief G2-3b ghi "70 s" là sai của Cha: trần 70 s chỉ còn cho đoạn bắt tay (hello → chứng minh → đề nghị); qua hạn mà đã có điện thoại duyệt cho `act` thì trình duyệt chờ câu trả lời của host (tối đa `PAIR_ANSWER_MS`) dưới một trần bảo vệ 70 s. (m) tên đề nghị: Gate từ chối tên > 64 ký tự hoặc chứa ký tự điều khiển/định dạng (`cleanName` → `error bad-message pair.propose.name`) — PWA cắt 64 rồi bỏ `\p{C}` trước khi gửi. (n) `proposer` là mã `error` của Gate (`fail(ws, "proposer")`), không phải lý do đóng; lý do đóng một socket đề nghị có thể gặp: `busy`, `bad hello`, `bad proof`, `unknown challenge`, `no proposal`, `hello timeout`; lỗi `pair.propose`: `no-such-room`, `bad-message`, `unsupported`, `busy`.
+
+**Cha bổ sung 07/12 04:14 (nghiệm thu G2-4, `287afc40`):** (o) **công tắc khẩn cấp** `HERDGATE_DEVICE_KEYS` — biến môi trường của `herdgate cloud serve` (`src/cloud/main.ts:70–76`, `:140`): đúng `"0"` → `deviceKeys: false`: hello bằng khoá và socket đề nghị ghép là `bad hello` (đóng 4001), `key.challenge`/`key.add` trả `error unsupported`, `/v1/auth/challenge` là 404; mật khẩu và token chủ đi lại như cũ; thiết bị `key-only` không vào được trong lúc tắt. Không đặt hoặc giá trị khác → bật (mặc định); giá trị khác `"0"` được Gate nói ra trong log (`… is not "0" — device sign-in keys stay ON`). Trước bổ sung này `cfg.deviceKeys` chỉ đặt được bằng code (`gateway.ts:128`, `:513`) — một Gate triển khai không có cách tắt từ ngoài, trái ý "kill-switch" của hợp đồng. (p) **trang `/admin`**: cột *Danh tính* đọc từ bản ghi (`keyOnly`, `signKeys` của `/v1/admin/overview`): `mật khẩu` · `mật khẩu + khoá` · `chỉ khoá`; nút **Khoá đăng nhập (n)** mở panel liệt kê `kid`, tên, ngày tạo, lần dùng cuối; **Quên** → `confirm` → `DELETE /v1/device/signkey {device, kid}` — Gate trả 409 `last credential` thì panel ghi «…» chỉ còn cách vào này — thu hồi thiết bị thay vì quên khoá. (không toast, khoá giữ nguyên); mọi từ chối khác là toast; **Key (n)** trên cùng hàng là khoá SSH — hai nút không liên quan.
 
 ### 3e. Thu hồi, mất khoá, xoay khoá
 

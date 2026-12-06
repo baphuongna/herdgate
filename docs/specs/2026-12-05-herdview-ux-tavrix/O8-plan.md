@@ -192,3 +192,5 @@ Service worker không precache chunk lazy → lạnh + offline + VI = đọc EN 
 **Kế tiếp [T]:** **O8-3d** — `modulepreload` chunk VI khi `localStorage`/`navigator.language` yêu cầu vi (inline script
 trong `index.html`, URL chunk hash đưa vào lúc build qua `vite.config.ts`; đo FCP VI trên Firefox). Ngoài ra: INP,
 heap/PSS, burst qua Gate thật, H nhịp thưa/dán; phần lớn khoảng cách còn lại là react-dom (~67 KB gz) + CSS vendor.
+
+**Gửi 07/12 03:42:57** (brief `briefs/O8-3d-vi-preload.md`, request `93efcec9`, worker `38a47b0c`) — **Cha sửa đề xuất của chính mình:** "inline script" trong `index.html` không làm được vì CSP `script-src 'self'` (`herdview/server/operator.ts:91`, `herdview/index.html:22–27`) → `herdview/lang-boot.ts`, một module ngoài không import gì của app, đặt trước script chính (`:36`); luật giữ: VI lạnh FCP −≥20 ms median ở cả hai cỡ, EN ≤ +10 ms, frame identical với baseline 0.16.10; không đạt thì hoàn nguyên.
