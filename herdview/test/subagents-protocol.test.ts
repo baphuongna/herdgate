@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  isSubagentMethod, parseSubagentCall, readRunTrace, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toRunTrace, toRunUsage, toSubagent, toSubagentHistory, toSubagentList,
-  toSubagentReport, toSubagentScreen, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, type SubagentRunEvent,
+  isSubagentMethod, parseSubagentCall, readRunTrace, readSubagentHandoffs, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toRunTrace, toRunUsage, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList,
+  toSubagentReport, toSubagentScreen, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, HANDOFF_PHASES, type SubagentRunEvent,
 } from "../src/lib/protocol/subagents.ts";
 
 const worker = {
@@ -287,6 +287,52 @@ describe("O7-2: agents.timeline — the params and the trace shape", () => {
 
 // Adapter gửi dạng đã lọc; thiết bị đọc lại đúng dạng đó. Chạy lại bộ lọc thô ở thiết bị từng làm
 // mất pane cha, model và câu trả lời — test này giữ hai nửa khớp nhau.
+describe("O7-3: history's handoffs — the edges of a worker, bounded at the boundary", () => {
+  const overTheWire = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  const ISO = "2026-12-06T01:00:01.000Z";
+  const edge = (extra: object = {}) => ({ eventId: `dispatched:${ISO}:r1`, workflowId: "wf1", workerId: worker.id, requestId: "r1", fromId: `parent:${worker.parent.terminalId}`, toId: `worker:${worker.id}`, phase: "dispatched", at: ISO, origin: "cli", ...extra });
+
+  test("the seven phases are the plugin's, in its order", () => {
+    assert.deepEqual([...HANDOFF_PHASES], ["dispatched", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"]);
+  });
+
+  test("an edge maps whole — ids, lanes, ISO time or null, origin, and the small codes of its phase — and the device reads the same back", () => {
+    const handoffs = toSubagentHandoffs({ events: [{ at: 1, kind: "spawn" }], handoffs: [
+      edge(),
+      edge({ eventId: `replied:${ISO}:r1`, phase: "replied", at: ISO, origin: "plugin", fromId: `worker:${worker.id}`, toId: `parent:${worker.parent.terminalId}`, outcome: "reply", waiting: null, note: null, reason: null, forced: false }),
+      edge({ eventId: `accepted:-:r1`, phase: "accepted", at: null }),
+      edge({ eventId: "delivery_waiting:-:r1", phase: "delivery_waiting", at: null, origin: "plugin", waiting: "parent_gone", fromId: `worker:${worker.id}`, toId: `parent:${worker.parent.terminalId}` }),
+      edge({ eventId: "resumed:" + ISO + ":-", phase: "resumed", requestId: null, note: "send" }),
+      edge({ eventId: "closed:" + ISO + ":-", phase: "closed", requestId: null, origin: "auto", fromId: `worker:${worker.id}`, toId: `parent:${worker.parent.terminalId}`, reason: "pane_gone", forced: true }),
+    ] });
+    assert.equal(handoffs.length, 6);
+    assert.deepEqual(handoffs[0], { eventId: `dispatched:${ISO}:r1`, workflowId: "wf1", workerId: worker.id, requestId: "r1", fromId: "parent:t1", toId: `worker:${worker.id}`, phase: "dispatched", at: ISO, origin: "cli",
+      waiting: null, outcome: null, note: null, reason: null, forced: false });
+    assert.deepEqual([handoffs[1]!.outcome, handoffs[2]!.at, handoffs[2]!.eventId, handoffs[3]!.waiting, handoffs[4]!.note, handoffs[4]!.requestId, handoffs[5]!.reason, handoffs[5]!.forced, handoffs[5]!.origin],
+      ["reply", null, "accepted:-:r1", "parent_gone", "send", null, "pane_gone", true, "auto"]);
+    assert.deepEqual(readSubagentHandoffs(overTheWire({ handoffs })), handoffs);
+    assert.doesNotMatch(JSON.stringify(handoffs), /wf1.*brief|reply":\s*"\S/, "ids and codes only");
+  });
+
+  test("at the boundary: a phase or origin outside the lists drops the edge, a time that is not ISO drops it too (null stays null), strings are cut and cleaned, only the last 200 edges", () => {
+    const out = toSubagentHandoffs({ handoffs: [
+      edge({ phase: "thinking_change" }),                       // a timeline kind, not a handoff phase
+      edge({ origin: "user" }),
+      edge({ at: 1_700_000_000 }),                              // epoch ms: the plugin's events, not its handoffs
+      edge({ at: "yesterday" }),
+      edge({ at: null, fromId: "", toId: "worker:x" }),          // no from lane: not an edge
+      edge({ at: undefined, toId: "worker:x", eventId: undefined }), // a missing time is an unknown time; a missing id is the plugin's formula
+      edge({ fromId: "parent:" + "t".repeat(500), toId: "worker:x\u0007", outcome: "o".repeat(60), forced: "yes", waiting: "later", eventId: "e".repeat(300) }),
+      edge({ phase: "closed", origin: "auto", at: "2026-12-06T01:00:02Z" }),
+    ] });
+    assert.deepEqual(out.map(e => [e.phase, e.at, e.forced]), [["dispatched", null, false], ["dispatched", ISO, false], ["closed", "2026-12-06T01:00:02Z", false]], "five malformed edges dropped");
+    assert.deepEqual([out[1]!.fromId.length, out[1]!.toId, out[1]!.outcome!.length, out[1]!.waiting, out[1]!.eventId.length, out[0]!.eventId], [120, "worker:x", 40, null, 160, "dispatched:-:r1"], "cut at 120/40/160, controls stripped, an unknown waiting is null, the id is rebuilt when missing");
+    assert.equal(toSubagentHandoffs({ handoffs: Array.from({ length: 250 }, (_, i) => edge({ eventId: `e${i}`, at: new Date(Date.parse(ISO) + i).toISOString() })) }).length, 200);
+    assert.deepEqual([toSubagentHandoffs({ events: [] }), toSubagentHandoffs({ handoffs: "junk" }), toSubagentHandoffs(null)], [[], [], []], "a bundle from before handoffs gives an empty list");
+    assert.deepEqual(readSubagentHandoffs({ handoffs: [edge(), null, { phase: "closed" }] }).map(e => e.phase), ["dispatched"]);
+  });
+});
+
 describe("device readers round-trip what the adapter sends", () => {
   const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
 

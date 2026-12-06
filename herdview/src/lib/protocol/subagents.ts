@@ -647,6 +647,74 @@ export function toSubagentHistory(raw: unknown): SubagentEvent[] {
   }).slice(-200);
 }
 
+/** Các pha của một cạnh handoff (O.7 §4), đúng như plugin ghi (`handoffs.mjs`). */
+export const HANDOFF_PHASES = ["dispatched", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"] as const;
+export const HANDOFF_ORIGINS = ["cli", "plugin", "auto"] as const;
+const HANDOFF_WAITING = ["parent_gone", "parent_session"] as const;
+const MAX_HANDOFFS = 200;
+
+/** Một cạnh handoff trên `history` của plugin (O.7 §4): ai gửi gì cho ai, lúc nào, bằng tay ai. `at` là ISO
+ *  hoặc null khi thời điểm chưa từng được ghi; lanes là `parent:<terminalId>` và `worker:<workerId>`. */
+export interface SubagentHandoff {
+  eventId: string;
+  workflowId: string | null;
+  workerId: string | null;
+  requestId: string | null;
+  fromId: string;
+  toId: string;
+  phase: (typeof HANDOFF_PHASES)[number];
+  at: string | null;
+  origin: (typeof HANDOFF_ORIGINS)[number];
+  /** Chỉ `delivery_waiting`: vì sao kết quả chưa tới cuộc hội thoại của pane cha. */
+  waiting: (typeof HANDOFF_WAITING)[number] | null;
+  /** Chỉ `replied`: loại kết quả (reply, provider_error, …). */
+  outcome: string | null;
+  /** Chỉ `resumed`: ghi chú của một lần restore (send, resume, …). */
+  note: string | null;
+  /** Chỉ `closed`: mã lý do của một lần retire (pane_gone). */
+  reason: string | null;
+  /** Chỉ `closed`: pane cha đóng bằng --yes. */
+  forced: boolean;
+}
+
+/** Bản ghi `history` của plugin qua adapter: các mốc sự kiện và (từ O7-3) các cạnh handoff; một bundle cũ cho mảng rỗng. */
+export interface SubagentHistory {
+  events: SubagentEvent[];
+  handoffs: SubagentHandoff[];
+}
+
+function toHandoff(raw: unknown): SubagentHandoff | null {
+  if (!isRecord(raw)) return null;
+  const phase = oneOf(raw["phase"], HANDOFF_PHASES), origin = oneOf(raw["origin"], HANDOFF_ORIGINS);
+  const fromId = text(raw["fromId"], 120), toId = text(raw["toId"], 120);
+  if (phase === null || origin === null || fromId === null || toId === null) return null;
+  // `at` là ISO hoặc null; một giá trị lạ làm cạnh rơi, không bị bịa thành null.
+  if (raw["at"] !== null && raw["at"] !== undefined && at(raw["at"]) === null) return null;
+  const time = at(raw["at"]), requestId = text(raw["requestId"], 80);
+  return {
+    eventId: text(raw["eventId"], 160) ?? `${phase}:${time ?? "-"}:${requestId ?? "-"}`,
+    workflowId: text(raw["workflowId"], 80),
+    workerId: text(raw["workerId"], 80),
+    requestId,
+    fromId,
+    toId,
+    phase,
+    at: time,
+    origin,
+    waiting: oneOf(raw["waiting"], HANDOFF_WAITING),
+    outcome: text(raw["outcome"], 40),
+    note: text(raw["note"], 40),
+    reason: text(raw["reason"], 40),
+    forced: raw["forced"] === true,
+  };
+}
+
+/** ≤ 200 cạnh cuối, mỗi cạnh đủ pha/lane/origin hợp lệ; không có chữ của brief hay câu trả lời. */
+export function toSubagentHandoffs(raw: unknown): SubagentHandoff[] {
+  const value = isRecord(raw) ? raw : {};
+  return Array.isArray(value["handoffs"]) ? value["handoffs"].map(toHandoff).filter((e): e is SubagentHandoff => e !== null).slice(-MAX_HANDOFFS) : [];
+}
+
 /** `read`: phần terminal đang thấy của pane worker, đã bỏ ký tự điều khiển, tối đa 16 KiB. */
 export function toSubagentScreen(raw: unknown): string {
   const value = isRecord(raw) ? raw : {};
@@ -761,4 +829,9 @@ export function readSubagentHistory(raw: unknown): SubagentEvent[] {
       source: text(event["source"], 40),
     }];
   }).slice(-200);
+}
+
+/** Các cạnh handoff đã gửi qua mạng: hình đã phẳng (cùng keys với bản ghi adapter gửi), nên kiểm lại bằng cùng một bộ luật. */
+export function readSubagentHandoffs(raw: unknown): SubagentHandoff[] {
+  return toSubagentHandoffs(raw);
 }

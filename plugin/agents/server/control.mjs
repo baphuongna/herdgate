@@ -16,6 +16,7 @@ import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./l
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from "./verify-proof.mjs";
 import { traceRequest } from "./run-trace.mjs";
+import { handoffsOf } from "./handoffs.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -1967,8 +1968,13 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     for (const { at, ...change } of transcript.events) events.push({ at: Date.parse(at), ...change });
     events.sort((a, b) => a.at - b.at);
     const shown = events.filter(event => sinceAt === null || event.at >= sinceAt);
-    return { worker: publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }) }), since: sinceAt === null ? null : new Date(sinceAt).toISOString(),
-      events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
+    // The handoff edges (O.7 §4), joined from the same requests and log; `--since` keeps the dated ones
+    // from that moment and every edge whose moment was never recorded.
+    const shownWorker = publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }) });
+    const liveWaiting = shownWorker.request?.delivery?.waiting ?? null;
+    const handoffs = handoffsOf({ worker, requests, liveWaiting }).filter(edge => sinceAt === null || edge.at === null || Date.parse(edge.at) >= sinceAt);
+    return { worker: shownWorker, since: sinceAt === null ? null : new Date(sinceAt).toISOString(),
+      events: shown, handoffs, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
   return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, reconcile };

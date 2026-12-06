@@ -7,7 +7,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -20,7 +20,7 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
       ...(overrides.timeline ? { timeline: async (...args: unknown[]) => overrides.timeline!(...args) } : {}),
       status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
       report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
-      history: async (...args) => { calls.push({ op: "history", args }); return { events: [{ at: 1, kind: "spawn" }] }; },
+      history: async (...args) => { calls.push({ op: "history", args }); return overrides.history ? overrides.history(...args) : { events: [{ at: 1, kind: "spawn" }] }; },
       run: async (...args) => {
         calls.push({ op: "run", args });
         if (overrides.run) return overrides.run(...args);
@@ -78,6 +78,17 @@ describe("createSubagents", () => {
     assert.equal((await api.call("agents.report", { id: "3f2a" }) as { reply: string }).reply, "done");
     assert.equal((await api.call("agents.history", { id: "3f2a" }) as { events: unknown[] }).events.length, 1);
     assert.deepEqual(await api.call("agents.read", { id: "3f2a" }), { text: "screen" });
+  });
+
+  test("O7-3: a history's handoff edges reach the device mapped beside its events; a plugin from before them gives an empty list", async () => {
+    const ISO = "2026-12-06T01:00:01.000Z";
+    const handoffs = [{ eventId: `dispatched:${ISO}:r1`, workflowId: "wf1", workerId: "3f2a91c1", requestId: "r1", fromId: "parent:t1", toId: "worker:3f2a91c1", phase: "dispatched", at: ISO, origin: "cli" },
+      { eventId: "closed:" + ISO + ":-", phase: "closed", requestId: null, fromId: "worker:3f2a91c1", toId: "parent:t1", at: ISO, origin: "auto", reason: "pane_gone", brief: "NEVER" }, { phase: "handed_over", at: ISO, fromId: "a", toId: "b", origin: "cli" }];
+    const out = await make(fakePlugin({ history: async () => ({ events: [{ at: 1, kind: "spawn" }], handoffs }) })).call("agents.history", { id: "3f2a" }) as { events: unknown[]; handoffs: { phase: string; reason: string | null }[] };
+    assert.equal(out.events.length, 1);
+    assert.deepEqual(out.handoffs.map(e => [e.phase, e.reason]), [["dispatched", null], ["closed", "pane_gone"]]);
+    const before = await make(fakePlugin()).call("agents.history", { id: "3f2a" }) as { handoffs: unknown[] };
+    assert.deepEqual(before.handoffs, []);
   });
 
   test("O7-1: a report's whole verification and the request's tree reach the device mapped; a list carries the compact form; never a local path", async () => {

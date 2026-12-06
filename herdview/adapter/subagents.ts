@@ -17,7 +17,7 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
+  parseSubagentCall, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
   type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
@@ -116,7 +116,7 @@ async function dispatch(control: PluginControl, call: SubagentCall): Promise<unk
   switch (call.method) {
     case "agents.list": return toSubagentList(await control.status());
     case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
-    case "agents.history": return { events: toSubagentHistory(await control.history(call.id)) };
+    case "agents.history": { const history = await control.history(call.id); return { events: toSubagentHistory(history), handoffs: toSubagentHandoffs(history) }; }
     case "agents.timeline": {
       // A bundle from before traces has no `timeline`: said as a missing feature, never thrown as a TypeError.
       if (typeof control.timeline !== "function") throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no trace yet: install the new bundle (herdgate agents install)");

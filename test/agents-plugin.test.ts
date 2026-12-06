@@ -1458,6 +1458,8 @@ function testParent(f: ReturnType<typeof fixture>, t: TestContext, options: { wa
   };
 }
 
+// The CLI's local clock for an edge's ISO time, as its text shows it.
+const clockOf = (iso: string | null) => { if (!iso) return "??-?? ??:??:??"; const d = new Date(Date.parse(iso)), p = (n: number) => String(n).padStart(2, "0"); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 function writeOutcome(f: ReturnType<typeof fixture>, w: Worker, content: Record<string, unknown>[] | null, providerText = "HIDDEN PROVIDER DETAILS") {
   const launch = f.calls().find(c => c[1] === "start" && c.includes(w.id))!;
   const sent = f.calls().find(c => c[1] === "prompt" && c[2] === w.name)!;
@@ -3036,7 +3038,7 @@ test("verify <id> runs the project's verification in the worker's checkout while
   assert.match(failed.stdout, new RegExp(`${wip.id.slice(0, 8)} handoff\\s+\\S+\\s+.*\\n   verify exit 254 in \\d+ s · \\S+/verify/${wip.id}/\\d+\\n   command npm run verify -- --out \\S+\\n   no evidence: the command wrote no report\\.json and report\\.hash\\n   npm error code ENOENT\\n`), "npm's own exit and the tail of its output; the CLI exits 1");
   assert.equal(record().evidence, undefined);
   assert.equal(record().request!.verification, undefined, "a run without a report binds nothing");
-  assert.match(text(["history", wip.id]), /verify 254\s*$/, "the history says it ran and how it ended");
+  assert.match(text(["history", wip.id]), /verify 254\nhandoffs:\n   \S+ \S+ dispatched request [0-9a-f]{8} · parent → worker [0-9a-f]{8} \(cli\)\n   \S+ \S+ replied request [0-9a-f]{8} · worker [0-9a-f]{8} → parent · outcome: reply \(plugin\)\n$/, "the history says it ran and how it ended; the answered request's two handoff edges come last");
   // The parent's own command writes the report as the runner does: a job list, and report.hash as
   // the sha256 of the exact bytes of report.json. The plugin recomputes that hash (O7-1), so a made-up
   // one would pin no evidence; and the same run is bound to the request as a proof.
@@ -3213,7 +3215,7 @@ test("verify --attach binds a run made in the parent's directory to a worker wit
   assert.deepEqual([whole.verification.status, whole.verification.source, whole.verification.suites.length], ["verified", "attach", 2]);
   assert.deepEqual(whole.tree, { cwd: f.dir, branch: "main", headAtStart: headNow, headAtEnd: headNow, dirtyAtEnd: false });
   // (viii) The history keeps the attach.
-  assert.match(call(["history", worker.id]).stdout, new RegExp(`verify attached · verified · ${dirHash} @ ${headNow.slice(0, 8)}\\s*$`));
+  assert.match(call(["history", worker.id]).stdout.split("\nhandoffs:")[0]!, new RegExp(`verify attached · verified · ${dirHash} @ ${headNow.slice(0, 8)}\\s*$`), "the last event line; the handoff block follows it");
   // (ii) A report edited after its hash was written is unbound: exit 1, ok false, the proof says so, the evidence stays.
   const editedDir = join(f.dir, "runs", "edited");
   mkdirSync(editedDir, { recursive: true });
@@ -3509,4 +3511,58 @@ test("a request sent before file proofs were kept, a worker without a saved conv
   assert.equal(noProof.status, 0, "the command ran; the trace says why it is empty");
   assert.match(noProof.stdout, /\n   not traced: no_proof \(the request was sent before file proofs were kept\)\n$/);
   assert.equal(JSON.parse(f.invoke(["agents", "trace", worker.id], parent.ordinary, cli).stdout).usage, null);
+});
+
+test("history tells the handoffs: a request goes from the parent to the worker, its answer comes back and is accepted by the parent's Pi, and retire closes it; the text keeps its event lines and adds the block last", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const requestId = activeRequest(worker).id;
+  type Edge = { eventId: string; workflowId: string; workerId: string; requestId: string | null; fromId: string; toId: string; phase: string; at: string | null; origin: string; outcome?: string };
+  const read = (args: string[] = []) => parent.agents(["history", worker.id, ...args]) as { events: { kind: string; endedAt?: number }[]; handoffs: Edge[] };
+  const self = `worker:${worker.id}`, them = "parent:term_parent";
+  // In flight: the request went out, nothing came back; the delivery starts pending for every request, which is no edge.
+  const flying = read().handoffs;
+  assert.equal(flying.length, 1);
+  assert.deepEqual(flying[0], { eventId: `dispatched:${flying[0]!.at}:${requestId}`, workflowId: worker.workflowId, workerId: worker.id, requestId, fromId: them, toId: self, phase: "dispatched", at: flying[0]!.at, origin: "cli" });
+  assert.match(flying[0]!.at!, /^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/, "a time, in ISO");
+  assert.match(flying[0]!.eventId, /^dispatched:20/);
+  // The answer lands and is sent to the parent's conversation.
+  writeOutcome(f, worker, [{ type: "text", text: "Xong." }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const sending = read();
+  assert.deepEqual(sending.handoffs.map(e => [e.phase, e.at, e.requestId, e.fromId, e.toId, e.origin]), [
+    ["dispatched", flying[0]!.at, requestId, them, self, "cli"],
+    ["replied", new Date(sending.events.find(e => e.kind === "request")!.endedAt!).toISOString(), requestId, self, them, "plugin"]], "the reply is dated as the request event dates its end");
+  assert.equal(sending.handoffs[1]!.outcome, "reply");
+  // The parent's Pi took it: the acceptance is dated by the record.
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  const accepted = read().handoffs;
+  assert.deepEqual(accepted.map(e => e.phase), ["dispatched", "replied", "accepted"]);
+  assert.deepEqual([accepted[2]!.at, accepted[2]!.eventId, accepted[2]!.fromId, accepted[2]!.toId, accepted[2]!.requestId, accepted[2]!.origin], [accepted[2]!.at, `accepted:${accepted[2]!.at}:${requestId}`, self, them, requestId, "plugin"]);
+  assert.ok(Date.now() - Date.parse(accepted[2]!.at!) < 60_000, "the acceptance was just now");
+  assert.doesNotMatch(JSON.stringify(accepted), /Xong\.|Xem thiết kế/, "no text of the brief or the reply on an edge");
+  // The text: the event lines as before, then the block, one line per edge.
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const story = text(["history", worker.id]);
+  assert.equal(story.status, 0, story.stderr);
+  const [events, block] = story.stdout.split("\nhandoffs:\n");
+  assert.match(events!, new RegExp(`^${worker.id.slice(0, 8)} advisor +\\S+ +\\S+ .*\\n   \\d+ events\\n\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d spawn advisor · advisor\\n\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d request ${requestId.slice(0, 8)} \\(current\\) · settled · ended \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d · reply[^\\n]*$`), "the event lines, up to the block");
+  assert.equal(block, accepted.map(e => `   ${clockOf(e.at)} ${e.phase}${e.requestId ? ` request ${e.requestId.slice(0, 8)}` : ""} · ${e.fromId === self ? `worker ${worker.id.slice(0, 8)}` : "parent"} → ${e.toId === self ? `worker ${worker.id.slice(0, 8)}` : "parent"}${e.outcome ? ` · outcome: ${e.outcome}` : ""} (${e.origin})`).join("\n") + "\n");
+  assert.equal(text(["history", worker.id, "--jq", "handoffs.0.phase"]).stdout, "dispatched\n");
+  assert.equal(text(["history", worker.id, "--jq", "handoffs.2.at"]).stdout, accepted[2]!.at + "\n", "--jq reads an edge like any field");
+  // --since keeps the dated edges from that moment, and an edge without a time whatever the moment.
+  const since = accepted[1]!.at!;
+  assert.deepEqual(read(["--since", since]).handoffs.map(e => e.phase), ["replied", "accepted"], "an edge at the moment itself is kept, as for events");
+  assert.deepEqual(read(["--since", "2999-01-01"]).handoffs, []);
+  // Retire closes the request: one more edge, by the parent's word, on the request.
+  assert.equal((parent.agents(["retire", worker.id]) as { changed: boolean }).changed, true);
+  const retired = read().handoffs;
+  assert.deepEqual(retired.map(e => e.phase), ["dispatched", "replied", "accepted", "closed"]);
+  assert.deepEqual([retired[3]!.requestId, retired[3]!.fromId, retired[3]!.toId, retired[3]!.origin, retired[3]!.at !== null], [requestId, self, them, "cli", true]);
+  assert.match(text(["history", worker.id]).stdout, new RegExp(`\nhandoffs:\n(?:   [^\n]*\n){3}   \\S+ \\S+ closed request ${requestId.slice(0, 8)} · worker ${worker.id.slice(0, 8)} → parent \\(cli\\)\n$`));
 });

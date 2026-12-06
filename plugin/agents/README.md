@@ -179,7 +179,8 @@ tự), `truncated`, và đường dẫn `report` (JSON chẩn đoán), `transcri
   transcript Pi (`model_change`, `thinking_level_change` kèm nguồn: `launch`, `cli`, `pane`).
   `--since` nhận ISO, ngày, giờ trong ngày (`13:30`) hoặc khoảng lùi (`90m`, `6h`, `2d`, `30s`).
   Cái không có trong bằng chứng thì để trống (model của request cũ chưa ghi, ai đổi model trước
-  khi có log), không suy đoán.
+  khi có log), không suy đoán. Từ O.7 còn có khối `handoffs` (các cạnh cha ⇄ worker, worker →
+  worker: gửi, trả lời, nhận, thay thế, resume, đóng — xem mục dưới).
 - `recall <id>` (mặc định `touched`): file worker tự read/edit/write và commit nó tạo, lấy từ tool
   call trong JSONL của chính nó (đúng cả khi worker dùng chung checkout với cha), kèm `#N` để
   `range`/`expand`/`query` đọc đúng chỗ — kiểm claim tại nơi nó được viết thay vì đọc cả transcript.
@@ -499,6 +500,30 @@ herdgate agents trace <id> --cursor <event-id> --limit 20  # trang sau, cũ nh�
   Con trỏ không có trong timeline → lỗi `Unknown cursor`, client đọc lại từ đầu.
 - Web đọc qua RPC `agents.timeline {id, requestId?, cursor?, limit?}` (scope `read`);
   bundle cũ không có `timeline` thì adapter báo "chưa có trace: cài bundle mới".
+
+### Các cạnh handoff của worker: khối `handoffs` trong `history`
+
+`history` ghép thêm **các cạnh handoff** (`handoffs` trong JSON, khối cuối trong văn bản,
+một dòng mỗi cạnh) từ dữ liệu đã có — không thêm trường vào record, không RPC mới, không
+bịa thời điểm: cạnh chưa từng được ghi giờ thì `at: null`. Mỗi cạnh: `phase`, `fromId` →
+`toId` (`parent:<terminalId>` ⇄ `worker:<id>`), `at` (ISO), `origin` (`cli` việc cha làm,
+`plugin` việc plugin tự làm, `auto` policy), `requestId` (request mà nó nằm trên, hoặc
+`null` với việc của chính worker), `eventId` = `<phase>:<at|->:<requestId|->`.
+
+| `phase` | Khi nào | from → to |
+|---|---|---|
+| `dispatched` | mỗi request gửi đi (`startedAt`) | parent → worker |
+| `replied` | request đã có `result` (`outcome` = loại kết quả); `at` = kết thúc pha cuối như mốc `request` | worker → parent |
+| `delivery_waiting` | kết quả đã ghi nhưng chưa tới hội thoại của pane cha; `waiting` như `status` (`parent_gone`, `parent_session`) | worker → parent |
+| `delivery_uncertain` | gửi kết quả không chắc đã tới | worker → parent |
+| `accepted` | Pi cha đã nhận (`acceptedAt`; request cũ chỉ còn pha → `at: null`) | worker → parent |
+| `taken_over` | worker được thay thế (`handedOff.to`) | worker → worker mới |
+| `resumed` | cha `resume`/`restore` (`note` là ghi chú của restore) | parent → worker |
+| `closed` | request đã retire, hoặc cha `close` (`forced`, `auto` khi retry mở lại) | worker → parent |
+
+Cũ nhất trước, cạnh không có giờ xếp sau cùng. `--since` giữ các cạnh từ thời điểm đó
+(và mọi cạnh không có giờ). Web đọc qua cùng RPC `agents.history` (`handoffs`, tối đa
+200 cạnh, pha/origin lạ thì bỏ); không có chữ brief hay câu trả lời trên cạnh nào.
 
 ## Dọn worker và kiểm tra báo cáo
 

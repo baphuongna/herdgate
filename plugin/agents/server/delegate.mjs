@@ -4,6 +4,7 @@ import { briefText, controller, readBrief, workflows } from "./control.mjs";
 import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
+import { handoffLine } from "./handoffs.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
@@ -47,7 +48,9 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"
                               Record your judgement of a request in its report; written, never sent
   history <id> [--since <time>]  Timeline of a worker: spawn, each request (model, thinking, outcome,
-                              error class, your verdict), model changes and who made them, restores
+                              error class, your verdict), model changes and who made them, restores;
+                              last block, handoffs: the request edges (dispatched, replied, accepted …)
+                              and the worker's own (resumed, closed)
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
   log <id> [n]                The branch's own commits since its base (last n; default 50)
@@ -293,7 +296,9 @@ const text = (command, result, args) => {
           : e.kind;
         return `${clock(e.at)} ${what}`;
       });
-      return [head, ...rows].join("\n");
+      // The handoff edges (O.7 §4) go last, one line each; the event lines above are as they were.
+      const handoffs = Array.isArray(result.handoffs) ? result.handoffs : [];
+      return [head, ...rows, ...(handoffs.length ? [`handoffs:`, ...handoffs.map(edge => handoffLine(edge, clock))] : [])].join("\n");
     }
     case "read": return `${line(result.worker)}\n\n${result.text || "(no visible terminal text)"}`;
     case "hold": case "unhold": return `${line(result.worker)}${result.changed ? "" : "\n(not held)"}`;
