@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  isSubagentMethod, parseSubagentCall, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
-  toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES,
+  isSubagentMethod, parseSubagentCall, readRunTrace, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toRunTrace, toRunUsage, toSubagent, toSubagentHistory, toSubagentList,
+  toSubagentReport, toSubagentScreen, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, type SubagentRunEvent,
 } from "../src/lib/protocol/subagents.ts";
 
 const worker = {
@@ -220,6 +220,68 @@ describe("O7-1: the request's tree and its verification", () => {
     assert.deepEqual(readSubagentReport(overTheWire(report)), report);
     const events = toSubagentHistory({ events: [{ at: 1, kind: "verify", source: "attach", status: "partial" }] });
     assert.deepEqual(readSubagentHistory(overTheWire({ events })), events);
+  });
+});
+
+describe("O7-2: agents.timeline — the params and the trace shape", () => {
+  const HEAD_ISO = "2026-12-06T01:00:00.000Z";
+
+  test("it is a read; the id is required, requestId, cursor and limit are checked", () => {
+    assert.ok((TUI_READ_METHODS as readonly string[]).includes("agents.timeline"));
+    assert.equal(classify("tui", "agents.timeline"), "read");
+    assert.deepEqual(parseSubagentCall("agents.timeline", { id: "3f2a" }), { method: "agents.timeline", id: "3f2a" });
+    assert.deepEqual(parseSubagentCall("agents.timeline", { id: "3f2a", requestId: "a1b2c3", cursor: "a1b2c3d#0", limit: 20 }), { method: "agents.timeline", id: "3f2a", requestId: "a1b2c3", cursor: "a1b2c3d#0", limit: 20 });
+    for (const bad of ["", "a b", "x".repeat(81), "a;b", "a/b\n"]) assert.throws(() => parseSubagentCall("agents.timeline", { id: "3f2a", cursor: bad }), SubagentParamError, JSON.stringify(bad));
+    for (const bad of [0, 101, -1, 2.5, "5", null, true]) assert.throws(() => parseSubagentCall("agents.timeline", { id: "3f2a", limit: bad }), SubagentParamError, String(bad));
+    assert.throws(() => parseSubagentCall("agents.timeline", { id: "3f2a", requestId: "../../x" }), SubagentParamError);
+    assert.throws(() => parseSubagentCall("agents.timeline", { requestId: "a1b2c3" }), SubagentParamError);
+  });
+
+  test("toRunTrace bounds a trace: ≤ 100 events, kinds and statuses outside the lists, ISO times or null, numbers ≥ 0 or null, strings cut at 240, never a local path", () => {
+    const event = { eventId: "a1#0", kind: "tool", role: "toolResult", toolName: "bash", status: "ok", startAt: HEAD_ISO, endAt: "2026-12-06T01:00:02Z", durationMs: 100, parentEventId: "a1", detailRef: "C:\\Users\\someone\\pi\\s.jsonl#a1" };
+    const trace = toRunTrace({
+      request: { workflowId: "wf1", workerId: "3f2a91c1-0000-4000-8000-000000000001", requestId: "r1" }, source: "pi-transcript", reason: null,
+      usage: { v: 1, complete: true, model: "zai/glm-5.4", thinking: "max", turns: 2, turnsWithoutUsage: 0, inputTokens: 100, outputTokens: 10, cacheReadTokens: 5, cacheWriteTokens: 0, reasoningTokens: 1, totalTokens: 115, cost: { total: 0.02, currency: null, basis: "pi-price-table", fromProvider: false }, contextUsed: 105, contextLimit: 1000000, toolCalls: 1, toolErrors: 0, compactions: 0, startedAt: HEAD_ISO, endedAt: "2026-12-06T01:00:03Z", observedAt: "2026-12-06T01:00:04Z" },
+      page: { events: [event,
+        { eventId: "k", kind: "compaction", role: null, toolName: null, status: "ok", startAt: "yesterday", endAt: null, durationMs: null, parentEventId: "a1", detailRef: "f#k", tokensBefore: 123456 },
+        { eventId: "x", kind: "mystery", status: "ok" }, { kind: "message", status: "ok" }, null, "x",
+        { eventId: "m", kind: "model_change", role: null, status: "fine", startAt: null, endAt: null, durationMs: -5, parentEventId: "k", detailRef: "f#m", model: "zai/glm-5.4" }],
+        next: "m", truncated: "yes", inFlight: true },
+    });
+    assert.equal(trace.requestId, "r1");
+    assert.equal(trace.workerId, "3f2a91c1-0000-4000-8000-000000000001");
+    assert.equal(trace.reason, null);
+    assert.equal(trace.page.events.length, 3, "rows without an event id or with a kind outside the list are dropped");
+    const [tool, compaction, model] = trace.page.events as [SubagentRunEvent, SubagentRunEvent, SubagentRunEvent];
+    assert.deepEqual([tool.kind, tool.role, tool.toolName, tool.status, tool.startAt, tool.durationMs, tool.detailRef], ["tool", "toolResult", "bash", "ok", HEAD_ISO, 100, "s.jsonl#a1"], "a detailRef keeps its file's name, never a directory");
+    assert.deepEqual([compaction.kind, compaction.role, compaction.startAt, compaction.endAt, compaction.tokensBefore], ["compaction", null, null, null, 123456]);
+    assert.deepEqual([model.kind, model.status, model.durationMs, model.model], ["model_change", "unknown", null, "zai/glm-5.4"]);
+    assert.doesNotMatch(JSON.stringify(trace), /Users|home/);
+    assert.deepEqual([trace.page.next, trace.page.truncated, trace.page.inFlight], ["m", false, true]);
+    const many = toRunTrace({ page: { events: Array.from({ length: 150 }, (_, i) => ({ eventId: `e${i}`, kind: "message", status: "ok" })) } });
+    assert.equal(many.page.events.length, 100);
+    assert.deepEqual(toRunTrace(null), { requestId: null, workflowId: null, workerId: null, usage: null, page: { events: [], next: null, truncated: false, inFlight: false }, reason: null });
+  });
+
+  test("toRunUsage keeps finite non-negative numbers or null, a cost only with a known basis and a total, and flags only when literally true", () => {
+    const u = toRunUsage({ v: 1, complete: true, turns: 3, turnsWithoutUsage: 0, totalTokens: 4510, cost: { total: 0.09, basis: "pi-price-table", fromProvider: false }, toolCalls: 2, contextLimit: 1000000 })!;
+    assert.deepEqual([u.v, u.complete, u.turns, u.turnsWithoutUsage, u.totalTokens, u.cost, u.contextLimit, u.toolCalls, u.inputTokens, u.model], [1, true, 3, 0, 4510, { total: 0.09, basis: "pi-price-table", fromProvider: false }, 1000000, 2, null, null]);
+    assert.deepEqual(toRunUsage({ v: 1, totalTokens: -1, turns: 1.5, cost: { total: 0.5, basis: "vendor", fromProvider: true }, startedAt: "12-06 10:00" }), { v: 1, complete: false, model: null, thinking: null, turns: null, turnsWithoutUsage: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null, totalTokens: null, cost: null, contextUsed: null, contextLimit: null, toolCalls: null, toolErrors: null, compactions: null, startedAt: null, endedAt: null, observedAt: null });
+    assert.deepEqual(toRunUsage({ cost: { total: "0.5", basis: "provider" } })!.cost, null);
+    assert.deepEqual(toRunUsage({ cost: { total: 0.5, basis: "provider", fromProvider: true } })!.cost, { total: 0.5, basis: "provider", fromProvider: true });
+    assert.equal(toRunUsage("junk"), null);
+  });
+
+  test("a report carries its usage; the device reads the same trace, usage and report shapes back unchanged", () => {
+    const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
+    const usage = { v: 1, complete: true, model: "zai/glm-5.4", turns: 1, turnsWithoutUsage: 0, totalTokens: 5, cost: { total: 0.5, basis: "mixed", fromProvider: false }, toolCalls: 0, startedAt: HEAD_ISO };
+    const report = toSubagentReport({ requestId: "r1", result: { status: "reply", reply: "ok" }, usage, proof: { prompt: "secret hash", offset: 12 } });
+    assert.deepEqual(report.usage, toRunUsage(usage));
+    assert.doesNotMatch(JSON.stringify(report), /secret hash/, "the proof stays in the plugin's report, never in the web's");
+    assert.deepEqual(readSubagentReport(overTheWire(report)), report);
+    const trace = toRunTrace({ requestId: "r1", usage, page: { events: [{ eventId: "u1", kind: "message", role: "user", status: "ok", startAt: HEAD_ISO, durationMs: 12 }], next: null, truncated: false, inFlight: false }, reason: null });
+    assert.deepEqual(readRunTrace(overTheWire(trace)), trace);
+    assert.equal(toSubagentReport({}).usage, null);
   });
 });
 

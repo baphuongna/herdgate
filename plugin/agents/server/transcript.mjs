@@ -180,74 +180,110 @@ const modelOf = msg => typeof msg?.model === "string" && msg.model
 const BOOKKEEPING = new Set(["label", "custom", "custom_message", "model_change", "thinking_level_change", "session_info", "usage",
   "compaction", "context_edit", "branch_summary"]);
 
-// One pass over the entries appended after the proof, a chunk at a time. Only
-// the fields the verdict needs are kept from each row; a base64 screenshot
-// is parsed and dropped, never accumulated.
-function scan(fd, stat, offset, proof, limits) {
+/** Reads complete lines forward from `offset`, a chunk at a time, inside the proof's budget. `visit(line)`
+ *  returns a truthy value to stop (handed back as `stop`); `exhausted` is `"bytes"` or `"time"` when the
+ *  budget ended the walk first. `complete` says the file ended on a line boundary. The outcome scan and
+ *  the run trace (run-trace.mjs) read a request through this same loop. */
+function forwardLines(fd, stat, offset, budget, visit) {
   const started = performance.now();
-  let saved;
-  const done = result => ({ result, saved });
-  const budget = { bytes: limits?.maxScan ?? MAX_SCAN, ms: limits?.maxMs ?? MAX_SCAN_MS };
-  let leaf = proof.leaf;
-  const ids = new Set(leaf ? [leaf] : []);
-  const calls = new Set();
-  let matched = false;
-  let answer = null;
-  let assistantEntries = 0, toolCalls = 0, toolResults = 0;
   let carry = Buffer.alloc(0);
   let read = 0;
-  const visit = line => {
-    let row;
-    try { row = JSON.parse(line.toString("utf8")); } catch { return "structure"; }
-    if (typeof row?.id !== "string" || ids.has(row.id) || row.parentId !== leaf) return "lineage";
-    leaf = row.id;
-    ids.add(leaf);
-    if (row.type !== "message") return BOOKKEEPING.has(row.type) ? null : "entry_type";
-    const msg = row.message;
-    if (msg?.role === "system") return null;
-    if (msg?.role === "user") {
-      const text = textContent(msg.content);
-      if (matched || text === null || promptHash(text) !== proof.prompt) return "prompt";
-      matched = true;
-      return null;
-    }
-    if (!matched) return "prompt";
-    if (msg?.role === "assistant") {
-      const blocks = Array.isArray(msg.content) ? msg.content : [];
-      const texts = [];
-      answer = { stopReason: msg.stopReason, array: Array.isArray(msg.content), call: false, text: "", model: modelOf(msg), error: typeof msg.errorMessage === "string" ? msg.errorMessage : null, at: Date.parse(row.timestamp) };
-      for (const block of blocks) {
-        if (block?.type === "toolCall") { calls.add(block.id); answer.call = true; toolCalls++; }
-        else if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
-      }
-      answer.text = texts.join("\n").trim();
-      assistantEntries++;
-      return null;
-    }
-    if (msg?.role !== "toolResult" || !calls.delete(msg.toolCallId)) return "tool_result";
-    toolResults++;
-    return null;
-  };
   for (let at = offset; at < stat.size;) {
     const count = Math.min(CHUNK, stat.size - at);
-    if (read + count > budget.bytes) return done({ kind: "unverified_reply", reason: "scan_limit" });
-    if (performance.now() - started > budget.ms) return done({ kind: "unverified_reply", reason: "time_limit", transient: true });
+    if (read + count > budget.bytes) return { stop: null, exhausted: "bytes", complete: carry.length === 0 };
+    if (performance.now() - started > budget.ms) return { stop: null, exhausted: "time", complete: carry.length === 0 };
     const chunk = segment(fd, count, at);
     read += count;
     at += count;
-    let data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+    const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
     let from = 0;
     for (let nl = data.indexOf(10); nl >= 0; nl = data.indexOf(10, from)) {
-      const verdict = visit(data.subarray(from, nl));
-      if (verdict) return done({ kind: "unverified_reply", reason: verdict });
+      const stop = visit(data.subarray(from, nl));
+      if (stop) return { stop, exhausted: null, complete: true };
       from = nl + 1;
     }
     carry = from < data.length ? Buffer.from(data.subarray(from)) : Buffer.alloc(0);
   }
+  return { stop: null, exhausted: null, complete: carry.length === 0 };
+}
+
+/** The gate every entry after the proof passes, shared by the outcome scan and the run trace: the branch
+ *  is straight and new (each row's parent is the row before it; no id twice); a row that is not a message
+ *  is bookkeeping or refused; the first user row carries the prompt the proof hashed; a tool result answers
+ *  a call made after it. `admit(line)` returns a reason (`structure`, `lineage`, `entry_type`, `prompt`,
+ *  `tool_result`) or `{ role, row }` with the role `system`, `user` (the prompt itself), `assistant`,
+ *  `toolResult` or `bookkeeping`. Calls made by assistant rows are kept until their result arrives. */
+function entryGate(proof) {
+  let leaf = proof.leaf;
+  const ids = new Set(leaf ? [leaf] : []);
+  const calls = new Set();
+  let matched = false;
+  return {
+    get matched() { return matched; },
+    get pending() { return calls; },
+    admit(line) {
+      let row;
+      try { row = JSON.parse(line.toString("utf8")); } catch { return "structure"; }
+      if (typeof row?.id !== "string" || ids.has(row.id) || row.parentId !== leaf) return "lineage";
+      leaf = row.id;
+      ids.add(leaf);
+      if (row.type !== "message") return BOOKKEEPING.has(row.type) ? { role: "bookkeeping", row } : "entry_type";
+      const msg = row.message;
+      if (msg?.role === "system") return { role: "system", row };
+      if (msg?.role === "user") {
+        const text = textContent(msg.content);
+        if (matched || text === null || promptHash(text) !== proof.prompt) return "prompt";
+        matched = true;
+        return { role: "user", row };
+      }
+      if (!matched) return "prompt";
+      if (msg?.role === "assistant") {
+        for (const block of Array.isArray(msg.content) ? msg.content : []) if (block?.type === "toolCall") calls.add(block.id);
+        return { role: "assistant", row };
+      }
+      if (msg?.role !== "toolResult" || !calls.delete(msg.toolCallId)) return "tool_result";
+      return { role: "toolResult", row };
+    },
+  };
+}
+
+// One pass over the entries appended after the proof, a chunk at a time. Only
+// the fields the verdict needs are kept from each row; a base64 screenshot
+// is parsed and dropped, never accumulated.
+function scan(fd, stat, offset, proof, limits) {
+  let saved;
+  const done = result => ({ result, saved });
+  const budget = { bytes: limits?.maxScan ?? MAX_SCAN, ms: limits?.maxMs ?? MAX_SCAN_MS };
+  const gate = entryGate(proof);
+  let answer = null;
+  let assistantEntries = 0, toolCalls = 0, toolResults = 0;
+  const visit = line => {
+    const verdict = gate.admit(line);
+    if (typeof verdict === "string") return verdict;
+    const { row } = verdict;
+    const msg = row.message;
+    if (verdict.role === "assistant") {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      const texts = [];
+      answer = { stopReason: msg.stopReason, array: Array.isArray(msg.content), call: false, text: "", model: modelOf(msg), error: typeof msg.errorMessage === "string" ? msg.errorMessage : null, at: Date.parse(row.timestamp) };
+      for (const block of blocks) {
+        if (block?.type === "toolCall") { answer.call = true; toolCalls++; }
+        else if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
+      }
+      answer.text = texts.join("\n").trim();
+      assistantEntries++;
+    } else if (verdict.role === "toolResult") toolResults++;
+    return null;
+  };
+  const walk = forwardLines(fd, stat, offset, budget, visit);
+  if (walk.stop) return done({ kind: "unverified_reply", reason: walk.stop });
+  if (walk.exhausted === "bytes") return done({ kind: "unverified_reply", reason: "scan_limit" });
+  if (walk.exhausted === "time") return done({ kind: "unverified_reply", reason: "time_limit", transient: true });
   // A line still being written is left out; the complete prefix may feed the
   // progress view but is never an outcome. The progress is handed back rather
   // than written, so the caller exposes it only once the snapshot proved still.
-  const complete = carry.length === 0;
+  const complete = walk.complete;
+  const matched = gate.matched;
   if (matched) {
     const lastAssistantText = plain(answer?.text ?? "").slice(0, 2_000).replace(/[\uD800-\uDBFF]$/, "");
     saved = { promptRecorded: true, assistantEntries, toolCalls, toolResults, ...(lastAssistantText ? { lastAssistantText } : {}) };
@@ -257,9 +293,11 @@ function scan(fd, stat, offset, proof, limits) {
   if (answer.stopReason === "error") return done({ kind: "provider_error", ...used, error: classifyError(answer.error, answer.at) });
   if (answer.stopReason === "aborted") return done({ kind: "interrupted", ...used });
   if (answer.stopReason === "length") return done({ kind: "response_limit", ...used });
-  if (calls.size || answer.stopReason !== "stop" || !answer.array || answer.call) return done(null);
+  if (gate.pending.size || answer.stopReason !== "stop" || !answer.array || answer.call) return done(null);
   return done(answer.text ? { kind: "reply", text: answer.text, ...used } : null);
 }
+
+export { MAX_SCAN, MAX_SCAN_MS, edge, entryGate, forwardLines, hash as sha256, locate, modelOf, withSnapshot };
 
 /** Read only the terminal outcome of this exact prompt on an unambiguous
  * appended branch. Native completion is a signal to inspect, not evidence of

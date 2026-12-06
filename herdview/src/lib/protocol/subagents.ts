@@ -15,7 +15,7 @@
  */
 
 /** Lệnh chỉ đọc (scope `read` dùng được). */
-export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read"] as const;
+export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline"] as const;
 /**
  * Lệnh điều khiển (cần scope `act`). Đúng tập panel người vận hành có — không có `verdict`/`retire`
  * (chỉ Pi cha gốc được làm), không có `restore`/`start` (cần chỗ đặt pane từ một pane cha cụ thể).
@@ -31,6 +31,8 @@ export const MAX_SUBAGENT_TEXT_BYTES = 12 * 1024;
 /** ID worker plugin nhận: tiền tố hex ≥ 4 ký tự của một UUID. */
 const WORKER_ID = /^[0-9a-f]{4}[0-9a-f-]{0,32}$/;
 const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
+/** `agents.timeline`: con trỏ là eventId của plugin — `<entry id>` hoặc `<entry id>#<block>`. */
+const EVENT_CURSOR = /^[A-Za-z0-9#@._-]{1,80}$/;
 export const HOLD_MODES = ["manual", "next-result", "until"] as const;
 export type HoldMode = (typeof HOLD_MODES)[number];
 /** `hold … until`: các dạng plugin nhận (`+90m`, `13:30`, `2026-12-03 13:30`), không có ký tự lạ. */
@@ -43,6 +45,7 @@ export class SubagentParamError extends Error {
 export type SubagentCall =
   | { method: "agents.list" }
   | { method: "agents.report"; id: string; requestId?: string }
+  | { method: "agents.timeline"; id: string; requestId?: string; cursor?: string; limit?: number }
   | { method: "agents.history"; id: string }
   | { method: "agents.read"; id: string }
   | { method: "agents.send"; id: string; text: string; replace: boolean }
@@ -70,6 +73,15 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       const requestId = params["requestId"];
       if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
       return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}) };
+    }
+    case "agents.timeline": {
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      const cursor = params["cursor"];
+      if (cursor !== undefined && (typeof cursor !== "string" || !EVENT_CURSOR.test(cursor))) throw new SubagentParamError("cursor must be an event ID (1 to 80 of letters, digits, # @ . _ -)");
+      const limit = params["limit"];
+      if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 100)) throw new SubagentParamError("limit must be a whole number from 1 to 100");
+      return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}), ...(typeof cursor === "string" ? { cursor } : {}), ...(typeof limit === "number" ? { limit } : {}) };
     }
     case "agents.history":
     case "agents.read":
@@ -403,6 +415,162 @@ export function toSubagentList(raw: unknown): SubagentList {
   return { online: value["online"] !== false, workers };
 }
 
+// ---- O.7 §3: RunUsage và RunEvent (`agents.timeline`, CLI `trace`) ----
+//
+// Plugin đọc một request trong transcript Pi mà cha của worker không bao giờ thấy: dòng thời gian sự kiện
+// (lượt, lần gọi tool, nén ngữ cảnh, đổi model/thinking) chỉ có id, thời điểm, tên tool, trạng thái — không
+// bao giờ chữ, args, kết quả, thinking; và tổng token/chi phí **Pi tự tính** (bảng giá của Pi trừ khi
+// provider ghi `totalFromProvider`), không phải hoá đơn. Biên: sự kiện ≤ 100/trang, kind/status ngoài danh
+// sách → bỏ dòng / `unknown`, thời điểm ISO hoặc null, số hữu hạn ≥ 0 hoặc null, chuỗi cắt 240.
+
+export const RUN_EVENT_KINDS = ["message", "tool", "compaction", "model_change", "thinking_change"] as const;
+export type RunEventKind = (typeof RUN_EVENT_KINDS)[number];
+export const RUN_EVENT_STATUSES = ["ok", "error", "aborted", "limit", "running", "unknown"] as const;
+export type RunEventStatus = (typeof RUN_EVENT_STATUSES)[number];
+export const RUN_COST_BASES = ["pi-price-table", "provider", "mixed"] as const;
+export type RunCostBasis = (typeof RUN_COST_BASES)[number];
+export interface SubagentRunEvent {
+  eventId: string;
+  kind: RunEventKind;
+  role: "user" | "assistant" | "toolResult" | null;
+  toolName: string | null;
+  status: RunEventStatus;
+  startAt: string | null;
+  endAt: string | null;
+  durationMs: number | null;
+  parentEventId: string | null;
+  /** `<file>#<entry id>`: nơi đọc lại mục này, không phải nội dung của nó. */
+  detailRef: string;
+  /** chỉ `compaction` */
+  tokensBefore?: number | null;
+  /** chỉ `model_change`: "provider/model" */
+  model?: string | null;
+  /** chỉ `thinking_change` */
+  thinking?: string | null;
+}
+export interface SubagentEventPage { events: SubagentRunEvent[]; next: string | null; truncated: boolean; inFlight: boolean }
+export interface SubagentRunUsage {
+  v: 1 | null;
+  /** Đọc trọn đoạn của request và request đã kết thúc. */
+  complete: boolean;
+  model: string | null;
+  thinking: string | null;
+  turns: number | null;
+  turnsWithoutUsage: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  reasoningTokens: number | null;
+  totalTokens: number | null;
+  cost: { total: number; basis: RunCostBasis; fromProvider: boolean } | null;
+  contextUsed: number | null;
+  contextLimit: number | null;
+  toolCalls: number | null;
+  toolErrors: number | null;
+  compactions: number | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  observedAt: string | null;
+}
+export interface SubagentRunTrace {
+  requestId: string | null;
+  workflowId: string | null;
+  workerId: string | null;
+  usage: SubagentRunUsage | null;
+  page: SubagentEventPage;
+  /** no_proof / no_file / busy / lineage / prompt / structure / entry_type / tool_result, hoặc null. */
+  reason: string | null;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const MAX_EVENTS = 100;
+const EVENT_ROLES = ["user", "assistant", "toolResult"] as const;
+const at = (value: unknown): string | null => (typeof value === "string" && ISO.test(value) ? value : null);
+const unit = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+const detailRefOf = (value: unknown): string => { const ref = text(value, TEXT_MAX); return ref === null ? "" : ref.slice(Math.max(ref.lastIndexOf("/"), ref.lastIndexOf("\\")) + 1); };
+
+function toRunEvent(raw: unknown): SubagentRunEvent | null {
+  if (!isRecord(raw)) return null;
+  const eventId = text(raw["eventId"], 80);
+  const kind = oneOf(raw["kind"], RUN_EVENT_KINDS);
+  if (eventId === null || kind === null) return null;
+  return {
+    eventId,
+    kind,
+    role: oneOf(raw["role"], EVENT_ROLES),
+    toolName: text(raw["toolName"], TEXT_MAX),
+    status: oneOf(raw["status"], RUN_EVENT_STATUSES) ?? "unknown",
+    startAt: at(raw["startAt"]),
+    endAt: at(raw["endAt"]),
+    durationMs: unit(raw["durationMs"]),
+    parentEventId: text(raw["parentEventId"], 80),
+    // `<file>#<entry id>`: only the file's name, should a plugin ever name a directory.
+    detailRef: detailRefOf(raw["detailRef"]),
+    ...(kind === "compaction" ? { tokensBefore: unit(raw["tokensBefore"]) } : {}),
+    ...(kind === "model_change" ? { model: text(raw["model"], TEXT_MAX) } : {}),
+    ...(kind === "thinking_change" ? { thinking: text(raw["thinking"], TEXT_MAX) } : {}),
+  };
+}
+
+function toEventPage(raw: unknown): SubagentEventPage {
+  if (!isRecord(raw)) return { events: [], next: null, truncated: false, inFlight: false };
+  return {
+    events: Array.isArray(raw["events"]) ? raw["events"].map(toRunEvent).filter((e): e is SubagentRunEvent => e !== null).slice(0, MAX_EVENTS) : [],
+    next: text(raw["next"], 80),
+    truncated: raw["truncated"] === true,
+    inFlight: raw["inFlight"] === true,
+  };
+}
+
+/** Usage của một request như plugin đã đọc từ transcript: số hữu hạn ≥ 0 hoặc null, chi phí theo đúng một cơ sở. */
+export function toRunUsage(raw: unknown): SubagentRunUsage | null {
+  if (!isRecord(raw)) return null;
+  const cost = isRecord(raw["cost"]) ? raw["cost"] : null;
+  const basis = oneOf(cost?.["basis"], RUN_COST_BASES);
+  const total = unit(cost?.["total"]);
+  return {
+    v: raw["v"] === 1 ? 1 : null,
+    complete: raw["complete"] === true,
+    model: text(raw["model"], 160),
+    thinking: text(raw["thinking"], 40),
+    turns: count(raw["turns"]),
+    turnsWithoutUsage: count(raw["turnsWithoutUsage"]),
+    inputTokens: unit(raw["inputTokens"]),
+    outputTokens: unit(raw["outputTokens"]),
+    cacheReadTokens: unit(raw["cacheReadTokens"]),
+    cacheWriteTokens: unit(raw["cacheWriteTokens"]),
+    reasoningTokens: unit(raw["reasoningTokens"]),
+    totalTokens: unit(raw["totalTokens"]),
+    cost: basis !== null && total !== null ? { total, basis, fromProvider: cost?.["fromProvider"] === true } : null,
+    contextUsed: unit(raw["contextUsed"]),
+    contextLimit: unit(raw["contextLimit"]),
+    toolCalls: count(raw["toolCalls"]),
+    toolErrors: count(raw["toolErrors"]),
+    compactions: count(raw["compactions"]),
+    startedAt: at(raw["startedAt"]),
+    endedAt: at(raw["endedAt"]),
+    observedAt: at(raw["observedAt"]),
+  };
+}
+
+/** `agents.timeline`: một trang sự kiện và usage của một request; bản rỗng khi dữ liệu không phải bản ghi. */
+export function toRunTrace(raw: unknown): SubagentRunTrace {
+  const value = isRecord(raw) ? raw : {};
+  const request = isRecord(value["request"]) ? value["request"] : null;
+  return {
+    requestId: text(value["requestId"] ?? request?.["requestId"], 64),
+    workflowId: text(value["workflowId"] ?? request?.["workflowId"], 64),
+    workerId: text(value["workerId"] ?? request?.["workerId"], 64),
+    usage: toRunUsage(value["usage"]),
+    page: toEventPage(value["page"]),
+    reason: text(value["reason"], 40),
+  };
+}
+/** Phía thiết bị đọc lại bản adapter đã lọc: cùng một bộ kiểm, hình đã phẳng. */
+export const readRunTrace = toRunTrace;
+
 /** Câu trả lời của một request: đã xác minh thì có `reply`; Pi chết giữa chừng thì chỉ có `progress`. */
 export interface SubagentReport {
   requestId: string | null;
@@ -417,6 +585,8 @@ export interface SubagentReport {
   /** Bằng chứng kiểm chuẩn gắn vào request, bản đầy đủ (có `suites`); null khi chưa có. */
   verification?: SubagentVerificationFull | null;
   tree?: SubagentTree | null;
+  /** Usage của request (O.7 §3), plugin đọc lại từ transcript lúc `report`; null khi không đọc được. */
+  usage?: SubagentRunUsage | null;
 }
 
 /** Trần text hiển thị: reply của plugin tối đa 4.000 ký tự, progress 2.000. */
@@ -440,6 +610,7 @@ export function toSubagentReport(raw: unknown): SubagentReport {
     verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
     verification: toVerificationFull(value["verification"]),
     tree: toTree(value["tree"]),
+    usage: toRunUsage(value["usage"]),
   };
 }
 
@@ -570,6 +741,7 @@ export function readSubagentReport(raw: unknown): SubagentReport {
     verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
     verification: toVerificationFull(value["verification"]),
     tree: toTree(value["tree"]),
+    usage: toRunUsage(value["usage"]),
   };
 }
 

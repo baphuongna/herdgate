@@ -27,7 +27,14 @@ export const USAGE = `herdgate agents — control your own subagents from their 
       that ended on a provider error, before resume (never while it is open)
   resume <id> [--model <provider/model-id>] [--thinking <level>] [brief | @file | -]
                               Reopen the saved conversation and send one more request (default: continue)
-  report <id> [--request <request-id>]        Local evidence of a request
+  report <id> [--request <request-id>]        Local evidence of a request, with its usage (tokens, cost)
+  trace <id> [--request <request-id>] [--cursor <event-id>] [--limit n]
+                              The timeline of one request from the worker's saved Pi conversation: its
+                              turns, tool calls, compactions and model changes with the times Pi recorded,
+                              and its token use and cost — computed by Pi from its price table, not an
+                              invoice. No text, arguments or results, ever. Oldest first, 50 at a time;
+                              --cursor continues after an event ID. An earlier request is named with
+                              --request; one sent before proofs were kept has no trace
   results [-a] [--verify] [--worker <id>] [--request <request-id>]
                               Every answer waiting for you, with its report, transcript and full-reply
                               paths, in one read; -a also retired workers and earlier requests;
@@ -75,6 +82,7 @@ const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true }, from: { type: "string" },
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
+  cursor: { type: "string" }, limit: { type: "string" },
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
@@ -172,6 +180,13 @@ const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.
 // The verification bound to the request (compact form): what was proven about a report, never a verdict.
 const check = v => !v ? "" : ` · verify ${v.status} (${v.source ?? "run"})${v.headMatch === false ? ", HEAD differs from the request's tree at its end" : ""}`;
 const tally = s => s ? ` · ${s.pass ?? 0} pass, ${s.fail ?? 0} fail, ${s.timeout ?? 0} timeout, ${s.refused ?? 0} refused, ${s.skipped ?? 0} skipped` : "";
+// One line of what a request used (O.7 §3), as Pi computed it: the cost is its price-table arithmetic, never a bill.
+const whole = n => Number.isFinite(n) ? n.toLocaleString("en-US") : "unknown";
+const usageLine = u => !u ? "usage unknown" : `${u.turns} turn${u.turns === 1 ? "" : "s"}${u.turnsWithoutUsage ? ` (${u.turnsWithoutUsage} without usage)` : ""}${u.model ? ` · ${u.model}${u.thinking ? ` ${u.thinking}` : ""}` : ""}`
+  + ` · ${whole(u.totalTokens)} tokens (in ${whole(u.inputTokens)}, out ${whole(u.outputTokens)}, cache read ${whole(u.cacheReadTokens)}, write ${whole(u.cacheWriteTokens)}, reasoning ${whole(u.reasoningTokens)})`
+  + ` · cost ${u.cost ? `$${u.cost.total.toFixed(4)} (${u.cost.basis === "pi-price-table" ? "Pi's price table, not an invoice" : u.cost.basis === "provider" ? "the provider's figure" : "mixed: Pi's table and the provider's"})` : "unknown"}`
+  + ` · context ${whole(u.contextUsed)} / ${whole(u.contextLimit)} · ${u.toolCalls} tool call${u.toolCalls === 1 ? "" : "s"}, ${u.toolErrors} error${u.toolErrors === 1 ? "" : "s"}, ${u.compactions} compaction${u.compactions === 1 ? "" : "s"}`
+  + `${u.startedAt ? ` · ${clock(Date.parse(u.startedAt))} → ${u.endedAt ? clock(Date.parse(u.endedAt)) : "…"}` : ""}${u.complete ? "" : " · incomplete"}`;
 function line(w) {
   const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
     ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
@@ -240,7 +255,16 @@ const text = (command, result, args) => {
     }
     case "report": return `${w ? line(w) : short(args.ref)}\nrequest ${result.requestId}${result.phase ? ` · ${result.phase}` : ""}${result.result ? ` · ${result.result.status}${result.result.truncated ? " (truncated)" : ""}` : ""}`
       + `${result.retirement ? `\nretired by ${result.retirement.by}` : ""}\nreport ${result.reportPath}${result.transcriptPath ? `\ntranscript ${result.transcriptPath}` : ""}${result.result?.replyPath ? `\nfull reply ${result.result.replyPath}` : ""}`
+      + `${result.usage ? `\nusage ${usageLine(result.usage)}` : ""}`
       + `${result.result?.reply ? `\n\n${result.result.reply}` : result.progress ? `\n\nNo final reply; saved progress: ${result.progress.toolResults ?? 0} tool result(s)${result.progress.lastAssistantText ? `\n${result.progress.lastAssistantText}` : ""}` : ""}`;
+    case "trace": {
+      const u = result.usage, page = result.page;
+      const head = `${w ? line(w) : short(args.ref)}\n   trace request ${short(result.request.requestId)}${result.historical ? " (an earlier request; proof from its report file)" : ""}`;
+      if (result.reason) return `${head}\n   not traced: ${result.reason}${result.reason === "no_proof" ? " (the request was sent before file proofs were kept)" : result.reason === "no_file" ? " (no saved Pi conversation for this worker, or not the one the proof names)" : result.reason === "busy" ? " (Pi was writing during the read; read again)" : result.reason === "lineage" ? " (the rows after the proof are not one straight branch, or the proof's bytes are gone)" : result.reason === "prompt" ? " (the first prompt after the proof is not the request's)" : ""}`;
+      const rows = page.events.map(e => `   ${e.startAt ? clock(Date.parse(e.startAt)) : "--     --:--:--"} ${e.kind.padEnd(15)}${(e.role ?? "").padEnd(11)}${e.kind === "tool" ? `${e.toolName ?? ""} `.padEnd(17) : ""}${e.status.padEnd(8)}${e.endAt ? `${Math.round(e.durationMs ?? 0)} ms` : e.status === "running" ? "running" : ""}`
+        + (e.kind === "compaction" ? ` · ${e.tokensBefore ?? "?"} tokens before` : e.kind === "model_change" ? ` · ${e.model ?? "unknown"}` : e.kind === "thinking_change" ? ` · ${e.thinking ?? "unknown"}` : ""));
+      return [head, `   ${usageLine(u)}`, ...rows, page.next ? `   next page: --cursor ${page.next}` : "", page.truncated ? "   truncated: the read hit its budget (64 MiB or 2 s); the usage above is of what was read" : "", page.inFlight ? "   in flight: the request has not ended, or its last line is still being written" : "", `   ${page.events.length} event${page.events.length === 1 ? "" : "s"} on this page`].filter(Boolean).join("\n");
+    }
     case "verdict": {
       const v = result.verdict;
       return `${line(result.worker)}\n   verdict ${v.decision}${v.note ? ` — ${v.note}` : ""} · request ${short(v.requestId)} · recorded ${clock(v.at)} (written to the report; nothing sent)`;
@@ -378,6 +402,12 @@ export async function delegate(command, args, env) {
       return show(await rescan(await control.run(command, target, content, { replace: values.replace === true, onError: values["on-error"], attach: values.attach })));
     }
     if (command === "report") { only(1); return show(await control.report(target, values.request), { ref: target }); }
+    if (command === "trace") {
+      only(1);
+      const limit = values.limit === undefined ? undefined : /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;
+      if (limit !== undefined && !(limit >= 1 && limit <= 100)) throw new Error("trace takes --limit from 1 to 100 (events per page)");
+      return show(await control.trace(target, { requestId: values.request, cursor: values.cursor, limit }), { ref: target });
+    }
     if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }

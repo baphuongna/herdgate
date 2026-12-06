@@ -61,3 +61,16 @@ export declare function transcriptEvents(state: string, id: string, options?: { 
 export declare const sessionDir: (state: string, id: string) => string;
 /** The proof taken before a prompt is sent: the file's end and its last entry's identity. */
 export declare function beforePrompt(state: string, id: string, text: string): Proof | null;
+
+// Shared with the run trace (run-trace.mjs), so both read a request through the same gate and budget.
+export declare const MAX_SCAN: number;
+export declare const MAX_SCAN_MS: number;
+export declare const sha256: (bytes: Uint8Array) => string;
+export declare function locate(state: string, id: string): string | null;
+export declare function edge(fd: number, offset: number): Buffer;
+export declare function withSnapshot<T>(path: string, id: string, use: (fd: number, stat: import("node:fs").Stats, afterHeader: number) => T): T;
+export declare function modelOf(msg: unknown): ModelUsed | null;
+export type GateVerdict = "structure" | "lineage" | "entry_type" | "prompt" | "tool_result" | { role: "system" | "user" | "assistant" | "toolResult" | "bookkeeping"; row: { id: string; parentId: string | null; type: string; timestamp?: string; message?: Record<string, unknown> } & Record<string, unknown> };
+export declare function entryGate(proof: Proof): { readonly matched: boolean; readonly pending: Set<string>; admit(line: Buffer): GateVerdict };
+export interface Walk { stop: unknown; exhausted: "bytes" | "time" | null; complete: boolean }
+export declare function forwardLines(fd: number, stat: { size: number }, offset: number, budget: Limits, visit: (line: Buffer) => unknown): Walk;

@@ -104,7 +104,10 @@ herdgate agents restore <id>
 herdgate agents model <id> [--model <provider/model-id>] [--thinking <level>]   # chỉ worker đã dừng vì lỗi provider
 herdgate agents resume <id> [--model ...] [--thinking ...] [brief|@file|-]      # mở lại phiên Pi cũ + một lượt nữa
 herdgate agents retire <id> [--request <request-id>]   # mặc định: request hiện tại
-herdgate agents report <id> [--request <request-id>]
+herdgate agents report <id> [--request <request-id>]   # kèm usage của request (token/chi phí Pi tự tính)
+herdgate agents trace <id> [--request <request-id>] [--cursor <event-id>] [--limit n]
+                                        # dòng thời gian của một request: lượt, tool, nén, đổi model (thời điểm Pi ghi),
+                                        # không có chữ; token/chi phí là số Pi tính, không phải hoá đơn
 herdgate agents results [-a] [--verify] [--worker <id>] [--request <id>]
                                         # mọi câu trả lời còn chờ + đường dẫn report/transcript/full reply;
                                         # --verify đối chiếu ID của callback với registry và đọc lại bằng chứng request
@@ -454,6 +457,48 @@ có). Lệnh `focus <id>` của panel tới pane thật, kể cả sau khi pane 
 CLI giữ nguyên focus và kết quả vẫn về đúng hội thoại cha. Nếu cần hỏi tiếp cùng
 worker, dùng `send` để giữ ngữ cảnh thay vì mở thêm Pi (không dùng để retry một
 lần gửi chưa rõ kết quả).
+
+### Dòng thời gian và chi phí của một request: `trace <id>`
+
+Một request chạy trong Pi của worker để lại trong transcript mà cha **không bao giờ
+đọc được** chữ: mỗi lượt assistant, mỗi lần gọi tool và kết quả của nó, mỗi lần nén
+ngữ cảnh, mỗi lần đổi model/thinking — kèm thời điểm Pi tự ghi, `usage` của từng lượt.
+`trace` đọc **đúng đoạn của một request** (từ proof chụp trước prompt — cùng luật nhài
+và khớp prompt với kết quả reply, cùng ngân sách 64 MiB / 2 s — tới dòng assistant đầu
+tiên không còn gọi tool) và trả về hai thứ:
+
+```
+herdgate agents trace <id>                              # request hiện tại (không có thì request cuối)
+herdgate agents trace <id> --request <request-id>       # một request trước (proof nằm trong file report của nó)
+herdgate agents trace <id> --cursor <event-id> --limit 20  # trang sau, cũ nhất trước; mặc định 50, tối đa 100
+```
+
+- **Sự kiện** (`page.events`): `message` (role `user` là dòng prompt, `assistant` là một
+  lượt: `startAt` lúc bắt đầu sinh, `endAt` lúc ghi, `status` theo `stopReason` —
+  stop/toolUse → `ok`, error → `error`, aborted → `aborted`, length → `limit`), `tool`
+  (mỗi khối `toolCall`: `running` từ lúc dòng assistant được ghi, tới khi có kết quả →
+  `ok`/`error`, `durationMs` của tool; `eventId` = `<entry>#<khối>`), `compaction`
+  (`tokensBefore`), `model_change` (`model`), `thinking_change` (`thinking`).
+  `parentEventId` là entry cha theo nhài (tool → lượt assistant chứa nó); `detailRef` =
+  `<file>#<entry>` để đọc lại. **Không bao giờ** chữ, arguments, kết quả, thinking.
+- **Usage** (`usage`, cũng có trong `report`): `turns`, tổng token (`inputTokens`,
+  `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`,
+  `totalTokens`), `contextUsed` (cỡ prompt của lượt cuối), `contextLimit`
+  (`contextWindow` của provider/model trong models-store của Pi; không có → `null`),
+  `toolCalls`/`toolErrors`/`compactions`, `startedAt`/`endedAt`, `model`/`thinking` của
+  lượt cuối. **Token và chi phí là số Pi tự tính** (`cost.basis`: `pi-price-table` khi
+  mọi lượt có `totalFromProvider: false`, `provider` khi provider ghi, `mixed` khi lẫn),
+  **không phải hoá đơn**. Một lượt thiếu `usage` → mọi tổng là `null` và
+  `turnsWithoutUsage` đếm nó. `complete` chỉ đúng khi đọc trọn đoạn và request đã kết
+  thúc; `page.inFlight` khi request chưa xong (hoặc dòng cuối đang viết dở);
+  `page.truncated` khi chạm ngân sách (usage lúc đó là của phần đã đọc).
+- Không đọc được thì `reason` nói vì sao: `no_proof` (request gửi trước khi có proof),
+  `no_file` (worker không có transcript lưu, hoặc proof trỏ file khác), `busy` (Pi đang
+  ghi giữa lúc đọc — đọc lại), hoặc mã của luật nhài/khớp prompt (`lineage`, `prompt`,
+  `structure`, `entry_type`, `tool_result`); khi đó `usage: null`, `events: []`.
+  Con trỏ không có trong timeline → lỗi `Unknown cursor`, client đọc lại từ đầu.
+- Web đọc qua RPC `agents.timeline {id, requestId?, cursor?, limit?}` (scope `read`);
+  bundle cũ không có `timeline` thì adapter báo "chưa có trace: cài bundle mới".
 
 ## Dọn worker và kiểm tra báo cáo
 

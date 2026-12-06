@@ -3383,3 +3383,130 @@ test("a request dispatched before trees were recorded is given none later: its t
   const whole = parent.agents(["report", worker.id]) as { tree?: unknown };
   assert.equal(whole.tree, undefined);
 });
+
+// ---- O7-2: RunUsage and RunEvent from the saved Pi conversation ----
+
+// Rows with what Pi writes besides the text (O.7 §3): the user's submission time, each turn's generation
+// start, duration and usage, each tool result's write time. Nothing here is the answer.
+const T0 = Date.parse("2026-12-06T01:00:00.000Z");
+const richUser = (id: string, prompt: string, at: number) => ({ type: "message", id, timestamp: new Date(at + 12).toISOString(), message: { role: "user", content: prompt, timestamp: at } });
+const richTurn = (id: string, { at, durationMs = 1000, stopReason = "toolUse", blocks = [], usage }: { at: number; durationMs?: number; stopReason?: string; blocks?: object[]; usage: object }) =>
+  ({ type: "message", id, timestamp: new Date(at + durationMs).toISOString(), message: { role: "assistant", content: blocks, provider: "fixture", model: "model-x", thinkingLevel: "high", usage, stopReason, timestamp: at, durationMs } });
+const richResult = (id: string, callId: string, at: number, isError = false) =>
+  ({ type: "message", id, timestamp: new Date(at).toISOString(), message: { role: "toolResult", toolCallId: callId, toolName: "bash", content: [{ type: "text", text: "SECRET RESULT" }], isError, durationMs: 100, timestamp: at } });
+const richUsage = (input: number, output: number, cacheRead: number, total: number) => ({ input, output, cacheRead, cacheWrite: 0, reasoning: 0, totalTokens: input + output + cacheRead, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total, totalFromProvider: false } });
+const chainFrom = (rows: object[], from: string | null) => { let parent = from; return rows.map(row => { const entry = { ...row, parentId: parent }; parent = (row as { id: string }).id; return entry; }); };
+const idleNow = (f: ReturnType<typeof fixture>, w: Worker) => f.update(s => Object.assign(s.agents.find(a => a.name === w.name)!, { agent_status: "idle", state_change_seq: 9, completion_seq: 9 }));
+const lastPrompt = (f: ReturnType<typeof fixture>, w: Worker) => f.calls().filter(c => c[1] === "prompt" && c[2] === w.name).at(-1)![3];
+/** The worker's conversation as Pi keeps it once the request ran: the header, then `rows` from the start of the branch. */
+const writeTrace = (f: ReturnType<typeof fixture>, w: Worker, rows: object[]) => { writeFileSync(sessionFile(f, w), jsonl([{ type: "session", version: 3, id: w.id, timestamp: new Date(T0 - 1000).toISOString(), cwd: f.dir }, ...chainFrom(rows, null)])); idleNow(f, w); };
+/** A later exchange, chained to the conversation's last entry as Pi appends it. */
+const appendTrace = (f: ReturnType<typeof fixture>, w: Worker, rows: object[]) => {
+  const file = sessionFile(f, w);
+  const leaf = (JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1)!) as { id: string }).id;
+  appendFileSync(file, jsonl(chainFrom(rows, leaf)));
+  idleNow(f, w);
+};
+/** Two turns around one tool call, as a request that read a file and answered. */
+const exchange = (tag: string, prompt: string, at: number) => [
+  richUser(`u-${tag}`, prompt, at),
+  richTurn(`a1-${tag}`, { at: at + 20, durationMs: 2000, blocks: [{ type: "toolCall", id: `c-${tag}`, name: "bash", arguments: { command: "SECRET ARGUMENT" } }], usage: richUsage(1000, 50, 200, 0.02) }),
+  richResult(`t-${tag}`, `c-${tag}`, at + 2200),
+  richTurn(`a2-${tag}`, { at: at + 2300, durationMs: 800, stopReason: "stop", blocks: [{ type: "text", text: "SECRET ANSWER" }], usage: richUsage(1100, 200, 400, 0.04) }),
+];
+
+test("trace <id> reads a request's timeline from the saved Pi conversation — events with Pi's times, usage with its tokens and cost, no text; report carries the usage; an earlier request of a closed worker traces from the proof in its report file", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const jcall = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); return { status: r.status, json: JSON.parse(r.stdout.trim() ? r.stdout : "{}") as Record<string, any>, stderr: r.stderr, stdout: r.stdout }; };
+  const [worker] = f.start("advisor");
+  const first = activeRequest(worker);
+  writeTrace(f, worker, [...exchange("1", lastPrompt(f, worker), T0), { type: "compaction", id: "k-1", timestamp: new Date(T0 + 4000).toISOString(), summary: "SECRET SUMMARY", firstKeptEntryId: "u-1", tokensBefore: 3000 }]);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(activeRequest((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0]).phase, "settled");
+  // The text form, as `report` prints: one line of usage, one line per event, and where the next page starts.
+  const shown = call(["trace", worker.id]);
+  assert.equal(shown.status, 0, shown.stdout + shown.stderr);
+  assert.match(shown.stdout, new RegExp(`\\n   trace request ${first.id.slice(0, 8)}\\n   2 turns · fixture/model-x high · 2,950 tokens \\(in 2,100, out 250, cache read 600, write 0, reasoning 0\\) · cost \\$0\\.0600 \\(Pi's price table, not an invoice\\) · context 1,500 / unknown · 1 tool call, 0 errors, 0 compactions · \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d → \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\n`
+    + `   \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d message        user       ok      12 ms\\n   \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d message        assistant  ok      2000 ms\\n   \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d tool           toolResult bash             ok      100 ms\\n   \\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d message        assistant  ok      800 ms\\n   4 events on this page\\n$`));
+  assert.doesNotMatch(shown.stdout, /SECRET|next page|in flight|truncated/);
+  const trace = jcall(["trace", worker.id]).json;
+  assert.deepEqual([trace.reason, trace.historical, trace.request], [null, false, { workflowId: worker.workflowId, workerId: worker.id, requestId: first.id }]);
+  assert.deepEqual(trace.page.events.map((e: { eventId: string }) => e.eventId), ["u-1", "a1-1", "a1-1#0", "a2-1"], "the compaction after the reply is no event of this request");
+  assert.deepEqual(trace.page.events[2], { eventId: "a1-1#0", request: trace.request, kind: "tool", role: "toolResult", toolName: "bash", status: "ok", startAt: new Date(T0 + 2020).toISOString(), endAt: new Date(T0 + 2200).toISOString(), durationMs: 100, parentEventId: "a1-1", detailRef: `${sessionFile(f, worker).split("/").at(-1)}#a1-1` });
+  assert.equal(trace.usage.source, "pi-transcript");
+  assert.deepEqual([trace.usage.turns, trace.usage.inputTokens, trace.usage.outputTokens, trace.usage.cacheReadTokens, trace.usage.totalTokens, trace.usage.cost, trace.usage.contextUsed, trace.usage.contextLimit, trace.usage.toolCalls, trace.usage.complete, trace.usage.startedAt, trace.usage.endedAt],
+    [2, 2100, 250, 600, 2950, { total: 0.06, currency: null, basis: "pi-price-table", fromProvider: false }, 1500, null, 1, true, new Date(T0).toISOString(), new Date(T0 + 3100).toISOString()]);
+  assert.equal(trace.page.next, null);
+  assert.equal(trace.page.inFlight, false);
+  assert.doesNotMatch(JSON.stringify(trace), /SECRET/);
+  // `report` carries the usage, read the same way.
+  const report = jcall(["report", worker.id]).json;
+  assert.equal(report.requestId, first.id);
+  assert.equal(report.usage.turns, 2);
+  assert.equal(report.proof.prompt, createHash("sha256").update(lastPrompt(f, worker)).digest("hex"), "the report keeps the proof of the request it is about");
+  assert.match(call(["report", worker.id]).stdout, /\nusage 2 turns · fixture\/model-x high · 2,950 tokens/);
+  // Pages: two at a time, then the rest after the cursor; a cursor from elsewhere, a malformed one and a bad limit are refused.
+  const page = jcall(["trace", worker.id, "--limit", "2"]).json;
+  assert.deepEqual([page.page.events.length, page.page.next, page.usage.turns], [2, "a1-1", 2], "the usage is the request's, whatever the page");
+  const rest = jcall(["trace", worker.id, "--cursor", "a1-1", "--limit", "2"]).json;
+  assert.deepEqual([rest.page.events.map((e: { eventId: string }) => e.eventId), rest.page.next], [["a1-1#0", "a2-1"], null]);
+  const stray = call(["trace", worker.id, "--cursor", "nope"]);
+  assert.equal(stray.status, 1);
+  assert.match(stray.stderr, /Unknown cursor nope: no such event in this request's timeline .* read again from the start/);
+  assert.match(call(["trace", worker.id, "--cursor", "bad id"]).stderr, /cursor must be an event ID/);
+  assert.match(call(["trace", worker.id, "--limit", "0"]).stderr, /trace takes --limit from 1 to 100/);
+  assert.match(call(["trace", worker.id, "--limit", "x"]).stderr, /trace takes --limit from 1 to 100/);
+  assert.match(call(["trace", worker.id, "--request", randomUUID()]).stderr, new RegExp(`has no request [0-9a-f-]{36} on record; nothing was read`));
+  assert.match(call(["trace", worker.id, "--request", "nope"]).stderr, /trace takes the full ID of a request/);
+  assert.match(call(["trace"]).stderr, /trace <id> \[--request <request-id>\] \[--cursor <event-id>\] \[--limit n\]/, "no ID prints the usage");
+  // A second request on the same conversation: its own proof, its own timeline; the first is traced by name.
+  const sent = parent.agents(["send", worker.id, "A second look"]) as { worker: Worker };
+  const second = activeRequest(sent.worker);
+  assert.notEqual(second.id, first.id);
+  appendTrace(f, worker, exchange("2", lastPrompt(f, worker), T0 + 60_000));
+  parent.wakeEvent(worker.paneId);
+  assert.ok(["settled", "response_observed"].includes(activeRequest((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0]).phase), "the second request reached a final phase");
+  const now = jcall(["trace", worker.id]).json;
+  assert.deepEqual([now.request.requestId, now.page.events.map((e: { eventId: string }) => e.eventId), now.usage.turns, now.usage.totalTokens], [second.id, ["u-2", "a1-2", "a1-2#0", "a2-2"], 2, 2950]);
+  const earlier = jcall(["trace", worker.id, "--request", first.id]);
+  assert.equal(earlier.status, 0, earlier.stdout + earlier.stderr);
+  assert.deepEqual([earlier.json.historical, earlier.json.request.requestId, earlier.json.page.events[0].eventId, earlier.json.usage.turns], [true, first.id, "u-1", 2]);
+  assert.match(call(["trace", worker.id, "--request", first.id]).stdout, new RegExp(`trace request ${first.id.slice(0, 8)} \\(an earlier request; proof from its report file\\)`));
+  // The worker closes: both requests still trace, the earlier one from its report file's proof.
+  assert.equal((parent.agents(["close", worker.id]) as { ok: boolean }).ok, true);
+  assert.equal((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0].status, "closed");
+  const closedEarlier = jcall(["trace", worker.id, "--request", first.id]).json;
+  assert.deepEqual([closedEarlier.reason, closedEarlier.historical, closedEarlier.usage?.turns], [null, true, 2]);
+  const closedCurrent = jcall(["trace", worker.id]).json;
+  assert.deepEqual([closedCurrent.request.requestId, closedCurrent.reason, closedCurrent.usage?.turns], [second.id, null, 2]);
+  assert.equal(jcall(["report", worker.id, "--request", first.id]).json.usage.turns, 2, "the report of a closed request still has its usage");
+});
+
+test("a request sent before file proofs were kept, a worker without a saved conversation, and a request in flight each say what they could not trace", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const [worker] = f.start("advisor");
+  const current = activeRequest(worker);
+  // In flight: the prompt is on disk (the fixture writes the whole exchange at once, so first only the prompt), no reply yet.
+  writeTrace(f, worker, [richUser("u-1", lastPrompt(f, worker), T0)]);
+  parent.wakeEvent(worker.paneId);
+  const pending = call(["trace", worker.id]);
+  assert.equal(pending.status, 0, pending.stdout + pending.stderr);
+  assert.match(pending.stdout, /\n   0 turns · unknown tokens \(in unknown, out unknown, cache read unknown, write unknown, reasoning unknown\) · cost unknown · context unknown \/ unknown · 0 tool calls, 0 errors, 0 compactions · \d\d-\d\d \d\d:\d\d:\d\d → … · incomplete\n   \d\d-\d\d \d\d:\d\d:\d\d message        user       ok      12 ms\n   in flight: the request has not ended, or its last line is still being written\n   1 event on this page\n$/);
+  // The reply lands; the request ends.
+  appendTrace(f, worker, [richTurn("a1-1", { at: T0 + 20, stopReason: "stop", blocks: [{ type: "text", text: "done" }], usage: richUsage(5, 1, 0, 0.001) })]);
+  parent.wakeEvent(worker.paneId);
+  assert.equal(activeRequest((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0]).phase, "settled");
+  assert.doesNotMatch(call(["trace", worker.id]).stdout, /in flight|incomplete/);
+  // A record whose request has no proof (sent before proofs were kept): nothing to trace through.
+  await registry(f, t).control(worker.id, (worker, save) => { save({ ...worker, request: { ...worker.request, proof: null } }); });
+  const noProof = call(["trace", worker.id]);
+  assert.equal(noProof.status, 0, "the command ran; the trace says why it is empty");
+  assert.match(noProof.stdout, /\n   not traced: no_proof \(the request was sent before file proofs were kept\)\n$/);
+  assert.equal(JSON.parse(f.invoke(["agents", "trace", worker.id], parent.ordinary, cli).stdout).usage, null);
+});

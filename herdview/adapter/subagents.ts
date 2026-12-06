@@ -17,7 +17,7 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, stripControls, SubagentParamError, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
+  parseSubagentCall, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
   type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
@@ -33,6 +33,8 @@ interface PluginControl {
   run(command: string, ref: string, value?: unknown, options?: Record<string, unknown>): Promise<unknown>;
   report(ref: string, requestId?: string): Promise<unknown>;
   history(ref: string, options?: Record<string, unknown>): Promise<unknown>;
+  /** O.7 §3 (Agents ≥ 0.12): vắng ở bundle cũ — phát hiện trước khi gọi. */
+  timeline?(ref: string, options?: { requestId?: string; cursor?: string; limit?: number }): Promise<unknown>;
 }
 interface PluginStore { close(): void }
 export interface PluginModules {
@@ -115,6 +117,11 @@ async function dispatch(control: PluginControl, call: SubagentCall): Promise<unk
     case "agents.list": return toSubagentList(await control.status());
     case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
     case "agents.history": return { events: toSubagentHistory(await control.history(call.id)) };
+    case "agents.timeline": {
+      // A bundle from before traces has no `timeline`: said as a missing feature, never thrown as a TypeError.
+      if (typeof control.timeline !== "function") throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no trace yet: install the new bundle (herdgate agents install)");
+      return toRunTrace(await control.timeline(call.id, { ...(call.requestId !== undefined ? { requestId: call.requestId } : {}), ...(call.cursor !== undefined ? { cursor: call.cursor } : {}), ...(call.limit !== undefined ? { limit: call.limit } : {}) }));
+    }
     case "agents.read": return { text: toSubagentScreen(await control.run("read", call.id)) };
     case "agents.send": return done(await control.run("send", call.id, call.text, { replace: call.replace }));
     case "agents.interrupt": return done(await control.run("interrupt", call.id));

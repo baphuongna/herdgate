@@ -24,8 +24,9 @@ export function reportRecord(state, worker) {
     interruptRequested: request.interruptRequested, retirement: request.retirement,
     delivery: request.delivery && { phase: request.delivery.phase },
     // The Git tree the request ran in (O.7 §1) and the verification bound to it (§2): the report is
-    // where both outlive the registry record.
-    tree: request.tree, verification: request.verification,
+    // where both outlive the registry record. So is the proof taken before the prompt (§3): it is what
+    // `trace` and the `usage` of a closed request are read through.
+    tree: request.tree, verification: request.verification, proof: request.proof ?? null,
     result: request.result, progress: request.progress, verdict: request.verdict,
     policy: request.policy?.text, retry: request.retry,
     transcriptDir: sessionDir(state, workerId),

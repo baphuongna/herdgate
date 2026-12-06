@@ -15,6 +15,7 @@ import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./lifecycle.mjs";
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from "./verify-proof.mjs";
+import { traceRequest } from "./run-trace.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -585,7 +586,36 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } else entry = readReport(reportPath, row.id, id);
     let transcriptPath;
     try { transcriptPath = savedSession(dirs.state, row.id); } catch { /* Not all Pi turns persist a JSONL. */ }
-    return { ...entry, reportPath, transcriptPath };
+    // The request's usage (O.7 §3), read now from the saved conversation through the proof the report
+    // names — the record's for the current request, the file's for an earlier one — inside the same
+    // budget as the outcome scan; null when nothing could be read (no proof, no file, a refused lineage).
+    const proof = entry.proof ?? (current?.id === id ? current.proof ?? null : null);
+    const usage = traceRequest(dirs.state, row.id, proof, { request: { workflowId: row.worker.workflowId, requestId: id } }).usage;
+    return { ...entry, reportPath, transcriptPath, usage };
+  }
+
+  // `trace <id> [--request <id>] [--cursor <event-id>] [--limit n]`: the events and the usage of one
+  // request, read from the saved Pi conversation through the proof taken before its prompt (O.7 §3).
+  // The current request's proof is on its record; an earlier request's is in its report file (a
+  // request older than that has none: `no_proof`). A request ID not on record is refused before
+  // anything is read; a page that does not follow the timeline throws `Unknown cursor`.
+  async function trace(ref, { requestId, cursor, limit } = {}) {
+    const row = resolve(ref);
+    const worker = row.worker;
+    if (requestId !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(requestId)) throw new Error("trace takes the full ID of a request (--request <request-id>)");
+    const id = requestId ?? worker.request?.id ?? worker.lastRequestId;
+    if (!id) throw new Error(`Worker ${worker.id.slice(0, 8)} has no request to trace`);
+    let proof = null, historical = false;
+    if (worker.request?.id === id) proof = worker.request.proof ?? null;
+    else {
+      let saved;
+      try { saved = readReport(reportFile(dirs.state, worker.id, id), worker.id, id); }
+      catch { throw new Error(`Worker ${worker.id.slice(0, 8)} has no request ${id} on record; nothing was read`); }
+      proof = saved.proof ?? null;
+      historical = true;
+    }
+    const trace = traceRequest(dirs.state, worker.id, proof, { cursor, limit, request: { workflowId: worker.workflowId, requestId: id } });
+    return { ...trace, historical, worker: publicWorker(worker) };
   }
 
   function checkpointProgress(worker) {
@@ -1941,5 +1971,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       events: shown, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, results, reply, recall, verdict, history, view, verify, gc, reconcile };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, reconcile };
 }

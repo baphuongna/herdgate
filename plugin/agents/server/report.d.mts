@@ -1,5 +1,6 @@
-import type { ProviderError, Progress } from "./transcript.mjs";
+import type { Limits, Proof, ProviderError, Progress } from "./transcript.mjs";
 import type { RequestTree, VerifyProof } from "./verify-proof.mjs";
+import type { RunUsage } from "./run-trace.mjs";
 
 export interface RequestResult { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: ProviderError; model?: import("./transcript.mjs").ModelUsed; reason?: string }
 export interface Verdict { decision: "accept" | "reject" | "need evidence" | "defer"; note: string; at: number; requestId: string; by: "parent" }
@@ -32,6 +33,10 @@ export interface Report {
   tree?: RequestTree | null;
   /** The verification bound to the request (O.7 §2), whole; set once a run or an attach was bound. */
   verification?: VerifyProof | null;
+  /** The file proof taken before the prompt (O.7 §3): where the request's rows start in the saved Pi conversation; null on reports written before it was kept, and for a request that had none. */
+  proof?: Proof | null;
+  /** Read at `report` time from the saved conversation through `proof` (O.7 §3); null when nothing could be read. */
+  usage?: RunUsage | null;
   transcriptDir: string;
 }
 export declare function reportFile(state: string, workerId: string, requestId: string): string;

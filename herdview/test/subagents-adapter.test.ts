@@ -7,7 +7,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -17,6 +17,7 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
     Store: class { close() { closed += 1; } },
     databasePath: (state) => `${state}\\workers.sqlite`,
     controller: () => ({
+      ...(overrides.timeline ? { timeline: async (...args: unknown[]) => overrides.timeline!(...args) } : {}),
       status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
       report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
       history: async (...args) => { calls.push({ op: "history", args }); return { events: [{ at: 1, kind: "spawn" }] }; },
@@ -99,6 +100,24 @@ describe("createSubagents", () => {
     assert.equal(list.workers[0]!.request!.tree, null);
     assert.doesNotMatch(JSON.stringify(list), /someone|Users/);
     assert.equal(listed.closed(), 1);
+  });
+
+  test("O7-2: agents.timeline maps to control.timeline with only the options given, and the result is bounded; a bundle without timeline is a missing feature, not a crash", async () => {
+    const seen: unknown[][] = [];
+    const withTimeline = fakePlugin({ timeline: async (...args) => { seen.push(args); return { request: { workflowId: "wf", workerId: "3f2a91c1", requestId: "r1" }, usage: { v: 1, turns: 2, totalTokens: 5 }, page: { events: [{ eventId: "a1", kind: "message", role: "assistant", status: "ok", startAt: "2026-12-06T01:00:00.000Z", detailRef: "C:\\home\\s.jsonl#a1" }], next: "a1", truncated: false, inFlight: false }, reason: null }; } });
+    const out = await make(withTimeline).call("agents.timeline", { id: "3f2a", cursor: "u1", limit: 10 }) as { requestId: string; usage: { turns: number } | null; page: { events: { detailRef: string }[]; next: string | null } };
+    assert.deepEqual(seen, [["3f2a", { cursor: "u1", limit: 10 }]]);
+    assert.deepEqual([out.requestId, out.usage?.turns, out.page.events.length, out.page.next], ["r1", 2, 1, "a1"]);
+    assert.doesNotMatch(JSON.stringify(out), /home/);
+    await make(withTimeline).call("agents.timeline", { id: "3f2a", requestId: "a1b2c3" });
+    assert.deepEqual(seen[1], ["3f2a", { requestId: "a1b2c3" }]);
+    assert.equal(out.page.events[0]!.detailRef, "s.jsonl#a1", "the file's name only");
+    assert.equal(withTimeline.closed(), 2);
+    // An installed bundle from before traces: the control object has no `timeline`.
+    const old = fakePlugin();
+    await assert.rejects(make(old).call("agents.timeline", { id: "3f2a" }), (error: unknown) => error instanceof AdapterError && error.code === "subagents_unavailable" && /no trace yet: install the new bundle/.test(error.message));
+    assert.equal(old.closed(), 1, "the store still closes");
+    await assert.rejects(make(old).call("agents.timeline", { id: "3f2a", cursor: "bad id" }), (error: unknown) => error instanceof AdapterError && error.code === "invalid_params");
   });
 
   test("bad params never reach the plugin", async () => {
