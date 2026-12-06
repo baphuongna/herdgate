@@ -178,7 +178,7 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
 - **Kế tiếp:** G2-3 (ghép trình duyệt mới bằng điện thoại — brief chưa viết); để khoá lên Gate thật cần **release 0.16.11 +
   đổi unit + restart** (Gate đang chạy 0.16.6) — chờ chủ repo.
 
-## G2-3a nghiệm thu (Cha, 07/12 01:35 — commit `a8802936`)
+## G2-3a nghiệm thu (Cha, 07/12 01:14 — commit `a8802936`)
 
 - **Request `55c36788`** (worker `643e15f3`, gửi 00:12 → trả 00:47). 3 file +1374/−20: `src/cloud/gateway.ts` (+403/−20),
   `src/protocol/device.ts` (+95/−3, type tài liệu), `test/device-pair-phone.test.ts` (mới, 11 test, 896 dòng). Không file nào khác

@@ -230,7 +230,7 @@
 
 ### Bài học C35 — trần toàn cục phải có trần theo thứ kẻ tấn công không tự tạo được; mutant "chết" vì treo không phải bằng chứng
 
-- 07/12 01:10 (nghiệm thu G2-3a): trần 2 socket/kid và 5 đề nghị/kid đúng luật, nhưng **khoá là miễn phí** — một địa chỉ tạo
+- 07/12 00:45 (nghiệm thu G2-3a): trần 2 socket/kid và 5 đề nghị/kid đúng luật, nhưng **khoá là miễn phí** — một địa chỉ tạo
   256 khoá là giữ hết 256 slot toàn cục. Sửa: trần theo địa chỉ (4 socket đề nghị, 2 offer đang mở) → `busy`, không strike; test
   riêng; test trần cũ cho mỗi trình duyệt một địa chỉ riêng. Luật: mỗi trần toàn cục hỏi "kẻ tấn công có tự tạo được đơn vị đếm
   không?" — có thì thêm trần theo đơn vị không tự tạo được (địa chỉ, thiết bị đã xác thực).

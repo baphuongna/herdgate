@@ -26,7 +26,7 @@ trong cùng checkout — **không đụng**, không chạy test của `herdview/
   {offerId, reason}` (`no such offer`, `act scope required`, `key not registered`, `code mismatch`, `bad proof` + strike,
   `proposer gone`). `pair.deny {offerId}` → không trả gì. **Chữ ký sai = 1 strike; mã sai không strike.**
 
-## Đã đo [Đ] (Cha, 07/12 01:50 tại `9245a3dc`)
+## Đã đo [Đ] (Cha, 07/12 01:18 tại `9245a3dc`)
 
 - `src/web/app.js` 4.197 dòng. `roomPairs()` `:23` (localStorage `herdgate.roomPairs` = `[roomId, {id, secret, scope,
   kid?}]`), `savePair` `:28`; `state` `:143–197` (`pairRoom`, `pairSocket`, `keys`, `keyError`, `keyRefusal`,

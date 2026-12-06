@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:35, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA (brief `briefs/G2-3b-pwa-pair-phone.md`, gửi 07/12 02:10).
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:14, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA (brief `briefs/G2-3b-pwa-pair-phone.md`, gửi 07/12 01:21).
 
 ## 1. Hiện trạng [Đ]
 
@@ -336,7 +336,7 @@ G → D   {t:"pair.denied", reason}
 trực tuyến"; (c) đề nghị còn sống cũng được giao cho thiết bị `act` của phòng đó nối vào sau (trong `admit`); (d) sau
 `pair.granted` Gate đóng socket đề nghị (1000 `paired`) — trình duyệt nối lại bằng hello thiết bị.
 
-**Cha sửa 07/12 01:30 (nghiệm thu G2-3a, `a8802936`):** (e) **trần theo địa chỉ** — khoá là miễn phí nên trần theo kid không
+**Cha sửa 07/12 01:15 (nghiệm thu G2-3a, `a8802936`):** (e) **trần theo địa chỉ** — khoá là miễn phí nên trần theo kid không
 giữ được trần toàn cục: một địa chỉ được tối đa 4 socket đề nghị (đang chứng minh hoặc đã chứng minh) và 2 offer đang mở;
 vượt → 4001/`error busy`, không strike, không block (`PROPOSERS_PER_IP`, `OFFERS_PER_IP`). (f) `pair.offer` có thêm `pub`
 (4 trường JWK của khoá trình duyệt, công khai, chỉ tới socket `act` đã xác thực): chữ ký duyệt ràng buộc `pubCanonical` mà
