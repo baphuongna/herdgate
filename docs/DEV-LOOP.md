@@ -229,10 +229,17 @@
   (sửa tiến ở `68591d27`; cửa sổ đo trong thông điệp `a8802936` không sửa mà không viết lại lịch sử). Luật: trước khi ghi
   giờ chạy `date` / `git log --format=%ci`; khoảng đo lấy mốc từ dòng "suite started" trong log, không từ trí nhớ.
 
+### Bài học C37 — xét mỗi thay đổi trên đúng đơn vị nó thay đổi; thay đổi phụ thuộc mạng không đo được trên loopback
+
+- 07/12 03:42–05:03 (O8-3d): brief của Cha đặt luật giữ "VI lạnh FCP −≥20 ms median" **đo trên loopback** cho một thay đổi chỉ
+  chuyển một request từ tuần tự sang song song. Trên loopback chunk VI tải trong ~6 ms → không cách nào đạt 20 ms; worker đo
+  −3/−7, đúng luật nên hoàn nguyên dù cơ chế chạy. Cha đo lại: loopback −7/0; **profil 40 ms/yêu cầu + 20 Mbps: VI −82/−66 ms
+  (11/11 cặp tốt), EN +8/+3**. Luật: luật giữ phải kèm **profil đo** phù hợp với cái thay đổi (mạng → proxy có độ trễ/băng
+  thông, gọi tên con số); loopback chỉ là kiểm không hồi quy. Bản vá giữ `299d3619`.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| ops | 2026-12-07 | ✅ **Push + vá lỗ phát hành** ("làm tiếp theo đề xuất"): push `e68111e3..b15f972e` (9 commit, 03:29). Đo trên `git archive b15f972e`: `build-release.sh` cũ đóng gói npm **215 file, 0 `herdview/dist`** → **`b96bdacf`**: thêm `build:view` trước `npm pack`; test `cloud-release` chạy script trong **bản sao** cây (`exportTree`, `test/util2.ts`), assert gói có `herdview/dist/index.html` + `view-runtime`, dist của checkout không đổi mtime: RED → GREEN ×2 (17 s), mutant chết; gói mới 867 file | `b96bdacf` | Cha tự làm; `check` 239 = nền; **chưa phát hành** |
-| feat | 2026-12-07 | 🔄 **Gửi G2-4 + O8-3d** (2 worker song song, hold tới 08:43). **G2-4** (request `90853930`, `643e15f3`, 03:42:49): `/admin` cột Danh tính + panel "Khoá đăng nhập (n)" + "Quên" (`DELETE /v1/device/signkey`, 409 `last credential`), DEPLOY/README, + **công tắc `HERDGATE_DEVICE_KEYS=0`** [Đ: `cfg.deviceKeys` chỉ đặt được bằng code (`gateway.ts:513`), `main.ts` không đọc env → Gate triển khai không tắt được đường khoá]. **O8-3d** (request `93efcec9`, `38a47b0c`, 03:42:57): `lang-boot.ts` xin chunk VI song song entry — **Cha sửa đề xuất cũ của mình**: inline script bị CSP `script-src 'self'` chặn (`index.html:22–27`); luật giữ: VI −≥20 ms median cả 2 cỡ, EN ≤ +10 ms, frame identical, không thì hoàn nguyên | 2 briefs | Chờ 2 reply; Cha đo lại |
 | feat | 2026-12-07 | ✅ **G2-4: `/admin` + công tắc + tài liệu** (request `90853930`, worker `643e15f3`, code `287afc40`, nghiệm thu 04:14): cột Danh tính, panel "Khoá đăng nhập (n)" + Quên (`DELETE /v1/device/signkey`; 409 `last credential` → ghi chú trên panel), `HERDGATE_DEVICE_KEYS=0` [Đ: trước đó Gate không tắt được đường khoá từ ngoài], DEPLOY + README + template. Cha sửa: `cloud-release` ENOENT trên clone sạch (lỗi của Cha từ `b96bdacf`) đỏ → xanh, mutant chết; +1 chân 404 của Quên; +1 assert log | `287afc40` | web-admin 14/14, switch 3/3, keys 32/32, release 15/15, check 239 = nền; Firefox thật F1–F3; mutant 28: 26 chết, 2 sống (sign-out); chưa đo Chrome/Safari, Gate thật |
+| perf | 2026-12-07 | ✅ **O8-3d: `lang-boot` xin chunk VI song song entry** (request `93efcec9`, worker `38a47b0c`, code `299d3619`, nghiệm thu 05:03): worker hoàn nguyên đúng brief (luật loopback không đạt −3/−7); Cha đo lại, thấy luật sai đối tượng → giữ: profil 40 ms/20 Mbps VI −82/−66 ms median cặp (11/0), EN +8/+3; loopback −7/0. Luật + profil sửa (C37). Entry 291 357 → 290 527 B gz; thêm `lang-boot` 350 + helper 914 | `299d3619` | unit 998 = 995/2 cũ/1, verify 12/12, frame 5/5, màn hình đầu 20/20, mutant 7/8 + guard build; `herdview/dist` = build `299d3619`; chưa đo WAN thật, Chrome |

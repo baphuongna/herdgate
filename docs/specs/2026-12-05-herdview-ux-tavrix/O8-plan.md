@@ -194,3 +194,43 @@ trong `index.html`, URL chunk hash đưa vào lúc build qua `vite.config.ts`; �
 heap/PSS, burst qua Gate thật, H nhịp thưa/dán; phần lớn khoảng cách còn lại là react-dom (~67 KB gz) + CSS vendor.
 
 **Gửi 07/12 03:42:57** (brief `briefs/O8-3d-vi-preload.md`, request `93efcec9`, worker `38a47b0c`) — **Cha sửa đề xuất của chính mình:** "inline script" trong `index.html` không làm được vì CSP `script-src 'self'` (`herdview/server/operator.ts:91`, `herdview/index.html:22–27`) → `herdview/lang-boot.ts`, một module ngoài không import gì của app, đặt trước script chính (`:36`); luật giữ: VI lạnh FCP −≥20 ms median ở cả hai cỡ, EN ≤ +10 ms, frame identical với baseline 0.16.10; không đạt thì hoàn nguyên.
+
+## O8-3d xong (Cha nghiệm thu 07/12 05:03 — `299d3619`) — `lang-boot`: xin chunk tiếng Việt từ HTML, song song entry
+
+- **Request `93efcec9`** (worker `38a47b0c`, gửi 03:42:57 → trả 04:43). Worker làm xong cơ chế, đo, thấy **không đạt luật giữ của
+  brief trên loopback** (VI −3/−7 ms < 20) → hoàn nguyên đúng brief, lưu bản vá `/tmp/o83d/keep/o83d-keep.patch` + bằng chứng.
+- **Luật của Cha sai đối tượng** [Đ]: thay đổi này chuyển một request từ tuần tự sang song song; trên loopback chunk VI tải trong
+  ~6 ms nên không cách nào đạt 20 ms ở đó. Luật mới ở dưới.
+- **Bản vá giữ** (5 file, giống hệt bản worker đã đo — sha256 từng file của dist "sau" trùng khít): `herdview/lang-boot.ts` (40 dòng,
+  không import tĩnh gì của app; `bootLang()` = luật của `resolveLang()`; vi → `import("./src/lib/i18n.vi.ts")` ngay; `loadLang("vi")`
+  gia nhập fetch đang bay), `index.html` (`<script type="module" src="/lang-boot.ts" vite-ignore>` trước entry — không inline vì CSP),
+  `vite.config.ts` (input đặt tên + `langBootPlugin` trỏ thẻ vào chunk có hash, **lỗi build** khi thiếu thẻ/chunk; `entryAssets` precache
+  cả import tĩnh — helper preload bị tách chunk khi có hai entry, thiếu nó thì tải lại offline hỏng), `main.tsx` (chú thích),
+  `test/lang-boot.test.ts` (6 test: `bootLang` ≡ `requestedLang()` trên 180 ca; chỉ vi mới xin; chunk hỏng thì nuốt; precache; hình dạng).
+- **Đo của Cha** (bản sao cây `7eacadf7` + bản vá; dist "trước" == dist đang cài của `05f80000`, IDENTICAL; Firefox 152.0.3 headless,
+  profile + bridge mới mỗi lần chạy, trước/sau xen kẽ, n=11 cặp, probe `fcp.mjs` của worker):
+
+| Profil | VI 1440×900 | VI 390×740 | EN 1440×900 | EN 390×740 |
+|---|---|---|---|---|
+| Loopback | 262 → 260 (median cặp −7; 8/3 tốt/xấu) | 248 → 246 (0; 5/5) | 253 → 251 (−2; 7/4) | 237 → 236 (−8; 8/3) |
+| **40 ms/yêu cầu + 20 Mbps** | **527 → 462 (−82; 11/0)** | **517 → 447 (−66; 11/0)** | 455 → 461 (+8; mean +1,8; 5/6) | 444 → 451 (+3; mean +5,8; 5/6) |
+
+  Moment xin chunk VI trên profil: 399 → 188 ms (1440), 402 → 186 ms (390); xin đúng 1 lần; `html.lang` + nhãn đúng 44/44 lần chạy;
+  lỗi console 0.
+- **Luật giữ (sửa):** thay đổi phụ thuộc mạng được xét trên **profil 40 ms/yêu cầu + 20 Mbps** (điện thoại; `proxy.mjs`: cộng độ trễ
+  mỗi request + nhịp băng thông): VI −≥20 ms median cặp ở cả hai cỡ, EN ≤ +10 ms; loopback chỉ là kiểm không hồi quy. Kết quả: đạt
+  (−82/−66; EN +8/+3 — giá có thật của EN, ghi cả hai số; worker đo EN −2 ở 1440).
+- **Cổng:** typecheck 0; unit 998 = 995 / 2 cũ (#202, #610) / 1 skip (= nền 992 + 6); verify 12/12 (142 s, kèm `cloud` — CSP console
+  im); frame-diff so với baseline 0.16.10: 5/5 identical; màn hình đầu (probe O8-3c) 20/20 (2 cỡ × en/vi). **Mutant 8: 7 chết** bằng
+  `not ok` nêu tên test; guard build-time sống ở unit → kiểm ở mức build: bỏ input `lang-boot` → `vite build` exit 1 với đúng thông
+  điệp "index.html references /lang-boot.ts but the build produced no lang-boot chunk".
+- **Cỡ (gzip -9):** entry JS 291 357 → **290 527**; `lang-boot` 350; `preload-helper` 914 (chunk mới, chung hai entry); VI 26 150
+  (không đổi); dist 616 → 618 file. EN trả +1,9 KB lần truy cập lạnh đầu (byte tài sản, số của worker) + 3–8 ms median trên profil.
+- **Phát hiện của worker, đã ghi trong code:** Firefox 152 nhớ một module script lỗi suốt vòng đời trang → chunk VI hỏng thì
+  `loadLang` trả `false`, vẽ EN — như trước; "yêu cầu lại" không tồn tại.
+- **`herdview/dist`** cài lại 05:03:33 = build từ `git archive 299d3619` (618 file; sha `/tmp/hv-rel-299d3619/sha1.txt`), IDENTICAL với
+  dist đã thử; bản cũ (`05f80000`) ở `/tmp/hv-dist-backup-05f80000/dist.tgz`. Không cửa sổ công khai nào đang chạy trên dist cũ.
+- **Chưa đo:** WAN thật qua Cloudflare (lợi tỉ lệ thuận với RTT — suy [T]); Chrome/Safari; SW offline lạnh + VI với bản vá (lập luận:
+  VI không precache → boot nhận 504 của SW, im lặng, EN như trước); máy chủ dev trong trình duyệt (chỉ curl); đường `vi-tag` (không
+  pref, `navigator.language` vi) chỉ n=3+3 của worker.
+- **Kế tiếp:** O8-3 còn INP, heap/PSS, burst qua Gate thật, H nhịp thưa/dán; O.8 chưa đóng. Bài học C37 ở DEV-LOOP.
