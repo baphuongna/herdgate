@@ -188,7 +188,7 @@ test("service worker: handles the shell navigation and SHELL assets only — /ad
   const ORIGIN = "https://gate.test";
   assert.equal(sw.takes(`${ORIGIN}/`, { mode: "navigate" }), true, "the shell navigation is network-first");
   assert.equal(sw.takes(`${ORIGIN}/#room=r_1`, { mode: "navigate" }), true, "a hash route is still the shell");
-  for (const asset of ["/app.js", "/app.css", "/e2e.js", "/app.webmanifest", "/icons/icon.svg"]) {
+  for (const asset of ["/app.js", "/app.css", "/e2e.js", "/devicekey.js", "/app.webmanifest", "/icons/icon.svg"]) {
     assert.equal(sw.takes(`${ORIGIN}${asset}?v=1`), true, `${asset} is a shell asset (query ignored by URL)`);
   }
   for (const path of ["/admin", "/admin?x=1", "/admin.html", "/admin.js", "/admin.css", "/admin-model.js"]) {

@@ -281,6 +281,11 @@ dialog::backdrop {
   flex: 1;
 }
 
+/* Settings: the sign-in key's line carries a 15-character id — it may wrap on a narrow phone. */
+#key-status {
+  overflow-wrap: anywhere;
+}
+
 /* The SSH hint: command + key reveal, comfortable to tap on a phone. */
 #view details.ssh {
   margin-top: 14px;

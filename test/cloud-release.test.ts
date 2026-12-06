@@ -125,6 +125,19 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     const { hgFuzzy } = await import(pathToFileURL(join(cloud, 'runtime/web/fuzzy.js')).href);
     assert.equal(typeof hgFuzzy?.matchAndRank, 'function', 'the shipped JS actually has the named export');
     assert.match(await (await request(base, '/sw.js')).text(), /const SHELL = \[[^\n]*"\/fuzzy\.js"/, 'the dependency is available on an offline reload');
+    // Every file the shell names is in the release set: index.html's scripts, the entry module's
+    // imports, the service worker's SHELL. A file `scripts/build-release.sh` forgot would 404 on an
+    // installed gate and take the whole PWA down with its entry module (fuzzy.js once, devicekey.js once).
+    const indexHtml = await (await request(base, '/')).text();
+    const appJs = await (await request(base, '/app.js')).text();
+    const shellLine = (await (await request(base, '/sw.js')).text()).match(/const SHELL = \[([^\]]*)\]/)?.[1] ?? '';
+    const shell = [
+      ...indexHtml.matchAll(/<script src="(\/[^"?]+\.js)"/g),
+      ...appJs.matchAll(/from "(\/[^"]+\.js)"/g),
+      ...shellLine.matchAll(/"(\/[^"]+)"/g),
+    ].map((m) => m[1]!);
+    assert.ok(['/e2e.js', '/fuzzy.js', '/devicekey.js', '/app.js'].every((f) => shell.includes(f)), `the shell lists were read: ${shell.join(' ')}`);
+    for (const file of new Set(shell)) assert.equal((await request(base, file)).status, 200, `${file} is in the release set`);
     // The owner's console ships with the release set and answers under its pretty URL.
     for (const file of ['admin.html', 'admin.js', 'admin.css', 'admin-model.js']) {
       assert.ok(cloudFiles.includes(`${cloudName}/runtime/web/${file}`), `the release set carries ${file}`);

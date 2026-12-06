@@ -29,7 +29,7 @@ const host = "gate.fixture.invalid";
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_") && name !== "NODE_TEST_CONTEXT"));
 
 /** Everything index.html, the service worker and the admin page ask the gate for. */
-const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/devicekey.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
 const ADMIN = ["/admin", "/admin.css", "/admin.js", "/admin-model.js"];
 
 function get(base: string, path: string, headers: Record<string, string> = {}): Promise<{ status: number; headers: import("node:http").IncomingHttpHeaders; text: string }> {
@@ -102,7 +102,7 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     assert.match(agentsHelp, /advisor\|committee\|handoff <brief \| @file \| ->/);
     assert.match(agentsHelp, /verdict <id> .*accept\|reject\|need evidence\|defer/);
     assert.match(agentsHelp, /history <id> \[--since <time>\]/);
-    for (const page of ["admin.html", "admin.js", "admin.css", "admin-model.js", "sw.js", "push-decision.js", "e2e.js", "app.webmanifest"]) {
+    for (const page of ["admin.html", "admin.js", "admin.css", "admin-model.js", "sw.js", "push-decision.js", "e2e.js", "devicekey.js", "app.webmanifest"]) {
       assert.ok(shipped.has(`src/web/${page}`), `the tarball carries src/web/${page}`);
     }
 

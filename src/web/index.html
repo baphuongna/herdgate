@@ -90,6 +90,14 @@
         <div class="row">
           <button id="push-enable" type="button" hidden>Enable notifications</button>
         </div>
+        <!-- G2: this browser's sign-in key for the gate — the truth about it, and the three things a
+             person can do with it (create, rotate, drop the password). Never created without a click. -->
+        <p class="muted small" id="key-status" role="status">Sign-in key: —</p>
+        <div class="row">
+          <button id="key-create" type="button" hidden>Create and attach sign-in key</button>
+          <button id="key-rotate" type="button" hidden>Rotate key</button>
+          <button id="key-only" type="button" class="danger" hidden>Key only</button>
+        </div>
         <div class="row">
           <button id="signout" type="button" class="danger">Forget token</button>
           <button type="submit">Close</button>
@@ -107,6 +115,7 @@
     </template>
 
     <script src="/e2e.js" type="module"></script>
+    <script src="/devicekey.js" type="module"></script>
     <script src="/app.js" type="module"></script>
   </body>
 </html>

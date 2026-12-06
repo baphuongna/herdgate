@@ -11,7 +11,7 @@
 //   - the token lives in localStorage on this device and is never sent anywhere but the
 //     cloud's own WS endpoint.
 
-const BUILD = "v0.9.34-web.3";
+const BUILD = "v0.9.34-web.4";
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "herdgate.token";
@@ -39,6 +39,7 @@ function clearLegacyPair() {
 
 import { DeviceChannel, generateKeyPair, needsRekey } from "/e2e.js";
 import { hgFuzzy } from "/fuzzy.js";
+import { newSignInKey, openStore, prove } from "/devicekey.js";
 
 // E2E payloads: this device's Noise_XX identity (kept locally, never sent to the cloud
 // in the clear) and the host fingerprints it has pinned (TOFU per room).
@@ -86,7 +87,7 @@ function e2eReset() {
 /** Begin (or restart) the Noise_XX handshake with this room's host. */
 async function e2eBegin() {
   if (e2e.ready || e2e.initing || e2e.keyChanged || Date.now() - e2e.beganAt < 5000) return;
-  if (!(state.deviceSecret && state.deviceId && state.roomId)) return;
+  if (!(state.deviceAuthed && state.deviceId && state.roomId)) return;
   if (state.ws?.readyState !== WebSocket.OPEN) return;
   const epoch = e2e.epoch;
   e2e.initing = true;
@@ -147,6 +148,23 @@ const state = {
   deviceRoom: null,
   pairRoom: null,
   pairSocket: null,
+  // G2: this browser's sign-in keys for this gate (IndexedDB; `null` until loaded at boot, and
+  // for good where the browser cannot hold one), the key work in flight, and the one fact the
+  // gate's hello settles — whether THIS socket is authenticated as this device (password or key).
+  keys: null,
+  keyError: null,
+  // The last key step the gate (or this browser) refused, said in Settings until the next step. It never
+  // hides a button: a momentary `busy` must not lock the key behind "not available" (that is keyError's word).
+  keyRefusal: null,
+  keyWork: null,
+  provingKey: null,
+  pendingKeyRemove: null,
+  // Whether THIS socket added a key (gate law 4.8: it may not remove one or drop the password),
+  // and a "Key only" asked for on such a socket, done on the next connection instead.
+  socketAddedKey: false,
+  pendingSecretDrop: false,
+  deviceAuthed: false,
+  connecting: false,
   ws: null,
   hello: null,
   roomId: null,
@@ -317,8 +335,39 @@ function showError(id, message) {
 
 // ---- screens ---------------------------------------------------------------
 
+/** The pairing of THIS browser on the current room: `{id, secret, scope, kid?, keyOnly?}` —
+ *  `kid` is the sign-in key of this browser the device holds, `keyOnly` that its password is gone. */
+function currentPair() {
+  return state.deviceRoom ? roomPairs().get(state.deviceRoom) ?? null : null;
+}
+
+/** The key of this browser that `pair` signs in with (the device holds it and the browser still has it). */
+function signInKeyFor(pair) {
+  if (!pair?.kid || !state.keys) return null;
+  return state.keys.keys[pair.kid] ?? null;
+}
+
+/** "Paired": a device id and a way in — its password, or a sign-in key both sides hold. */
+function isPaired() {
+  return Boolean(state.deviceId && (state.deviceSecret || signInKeyFor(currentPair())));
+}
+
+/** Whether there is a session to show: the owner's token, or a device that can get in on its own. */
+function hasSession() {
+  return Boolean(state.token) || isPaired();
+}
+
+/** Without the owner's token the socket is a device's, and a device is per room: the room the link
+ *  named, else the first pairing that can still get in (its password, or a key this browser holds). */
+function pickSignInRoom() {
+  const hash = /^#room=([A-Za-z0-9_-]{1,64})$/.exec(location.hash ?? "")?.[1];
+  const pairs = [...roomPairs()];
+  const able = ([, pair]) => Boolean(pair?.id && (pair.secret || signInKeyFor(pair)));
+  return pairs.find(([roomId, pair]) => roomId === hash && able([roomId, pair])) ?? pairs.find(able) ?? null;
+}
+
 function render() {
-  const signedIn = Boolean(state.token);
+  const signedIn = hasSession();
   show("signin", !signedIn);
   show("rooms", signedIn && !state.roomId && !state.pairRoom);
   show("room", signedIn && Boolean(state.roomId) && !state.pairRoom);
@@ -333,6 +382,8 @@ function renderRooms() {
   const agents = state.hello?.agents ?? [];
   const pairs = roomPairs();
   show("rooms-empty", agents.length === 0);
+  // Approving a machine is the owner's (account token); a device that signs in by key only has none.
+  show("addmachine", Boolean(state.token));
 
   for (const room of agents) {
     const node = $("room-row").content.cloneNode(true);
@@ -349,7 +400,7 @@ function renderRooms() {
     node.querySelector(".rowbtn").addEventListener("click", () => {
       const pairing = roomPairs().get(room.roomId);
       if (pairing) selectRoom(room.roomId, pairing);
-      else openPair(room.roomId);
+      else if (state.token) openPair(room.roomId); // pairing is the owner's; a key-only device just looks
     });
     list.append(node);
   }
@@ -2049,7 +2100,7 @@ function renderRoomControls(box) {
   let updateSshHint;
   // The SSH leg: this device's own key dials the gate. In the Herdr phone app, add a
   // machine with this host/port and the key shown once at pair time.
-  if (state.deviceSecret && state.deviceId) {
+  if (isPaired()) {
     const details = document.createElement("details");
     details.className = "ssh";
     // Open after pairing; live frames never replace the user's controls.
@@ -2083,20 +2134,27 @@ function renderRoomControls(box) {
     details.append(summary, chooser, pre);
 
     // The device secret is the SSH password. Reveal only on request and only
-    // for the device that owns this panel.
+    // for the device that owns this panel. A key-only device has no password to show.
     const keyRow = document.createElement("div");
     keyRow.className = "keyrow";
-    const reveal = document.createElement("button");
-    reveal.type = "button";
-    reveal.className = "link";
-    reveal.textContent = "Show this device's key";
-    reveal.addEventListener("click", () => {
-      const keyEl = document.createElement("pre");
-      keyEl.textContent = deviceSecret;
-      keyEl.setAttribute("aria-label", "device key");
-      keyRow.replaceChildren(keyEl);
-    });
-    keyRow.append(reveal);
+    if (deviceSecret) {
+      const reveal = document.createElement("button");
+      reveal.type = "button";
+      reveal.className = "link";
+      reveal.textContent = "Show this device's key";
+      reveal.addEventListener("click", () => {
+        const keyEl = document.createElement("pre");
+        keyEl.textContent = deviceSecret;
+        keyEl.setAttribute("aria-label", "device key");
+        keyRow.replaceChildren(keyEl);
+      });
+      keyRow.append(reveal);
+    } else {
+      const noPassword = document.createElement("p");
+      noPassword.className = "muted small";
+      noPassword.textContent = "This device signs in by key only — it has no SSH password. Herdr Mobile must use a public key registered below.";
+      keyRow.append(noPassword);
+    }
     details.append(keyRow);
 
     // Registered SSH PUBLIC keys: the machine that runs `hc machine add` can then log
@@ -2141,7 +2199,9 @@ function renderRoomControls(box) {
     status.className = "muted small";
     status.setAttribute("role", "status");
     keysBlock.append(status);
-    const keyAuth = (id) => id === deviceId ? { "x-herdgate-secret": deviceSecret } : { authorization: `Bearer ${token}` };
+    // Own device: its password in the header, or — key-only — a proof by its sign-in key
+    // (deviceFetch adds it). Another device: the owner's token.
+    const keyAuth = (id) => id === deviceId ? (deviceSecret ? { "x-herdgate-secret": deviceSecret } : {}) : { authorization: `Bearer ${token}` };
     let keyRequest = 0;
 
     const renderKeys = (keys, owner) => {
@@ -2159,11 +2219,11 @@ function renderRoomControls(box) {
         rm.addEventListener("click", async () => {
           if (selected !== owner) return;
           try {
-            const response = await fetch(`${base}/v1/device/sshkey`, {
+            const response = await deviceFetch(`${base}/v1/device/sshkey`, {
               method: "DELETE",
               headers: { "content-type": "application/json", ...keyAuth(owner) },
               body: JSON.stringify({ device: owner, b64: k.b64 }),
-            });
+            }, owner);
             if (selected === owner) {
               if (response.ok) void loadKeys();
               else status.textContent = `Could not remove key (HTTP ${response.status}).`;
@@ -2186,7 +2246,7 @@ function renderRoomControls(box) {
       const target = selected;
       const request = ++keyRequest;
       try {
-        const r = await fetch(`${base}/v1/device/sshkey?device=${encodeURIComponent(target)}`, { headers: keyAuth(target) });
+        const r = await deviceFetch(`${base}/v1/device/sshkey?device=${encodeURIComponent(target)}`, { headers: keyAuth(target) }, target);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const { keys = [] } = await r.json();
         if (request === keyRequest) renderKeys(keys, target);
@@ -2236,11 +2296,11 @@ function renderRoomControls(box) {
       if (!pubkey || !allowed.has(target)) return;
       status.textContent = "";
       try {
-        const r = await fetch(`${base}/v1/device/sshkey`, {
+        const r = await deviceFetch(`${base}/v1/device/sshkey`, {
           method: "POST",
           headers: { "content-type": "application/json", ...keyAuth(target) },
           body: JSON.stringify({ device: target, pubkey }),
-        });
+        }, target);
         const result = await r.json().catch(() => ({}));
         if (selected !== target) return;
         if (!r.ok) {
@@ -2581,6 +2641,216 @@ function note(message, kind) {
   return p;
 }
 
+// ---- sign-in key (G2): this browser's ES256 key for the gate's challenge–proof ---------------
+//
+// One key pair per gate, generated here on the person's click, non-extractable, in IndexedDB
+// (devicekey.js). The gate holds the public half on each device record of this browser ("attached").
+// A device with the key attached can hello without its password; a device that dropped its
+// password (key-only, one way) can do nothing else. The gate's rules this file keeps in step
+// with: a challenge is one use and lives 30 s; the socket that ADDED a key may not remove one
+// or drop the password — that takes a NEW connection (rotation reconnects on purpose).
+// Nothing here is ever logged, put in a URL beyond ?device=/?kid=, or rendered as HTML.
+
+/** Why this browser cannot hold a sign-in key, or null when it can. Said in Settings, never silent. */
+function keyUnavailable() {
+  if (!globalThis.crypto?.subtle) return "this context has no WebCrypto (open the gate over https)";
+  if (typeof indexedDB === "undefined") return "this browser has no IndexedDB";
+  if (state.keyError) return state.keyError;
+  return null;
+}
+/** The gate's answers about a sign-in key, said again in Settings (the banner is for the room). */
+const KEY_ERRORS = new Set(["key-required", "last-credential", "rotate-on-a-new-connection", "kid-collision", "too-many-keys", "unsupported", "unsupported-alg", "bad-proof", "unknown challenge", "busy", "no-such-key", "bad-key", "kid-mismatch"]);
+
+/** This browser's keys for this gate, from the store, into `state.keys` (null before the first
+ *  key). Idempotent; the store handle is kept. Rejects where there is no IndexedDB. */
+async function loadSignInKeys() {
+  state.keyStore ??= await openStore(globalThis.indexedDB);
+  state.keys = (await state.keyStore.get(cloudBase())) ?? null;
+  return state.keys;
+}
+
+async function saveSignInKeys() {
+  state.keyStore ??= await openStore(globalThis.indexedDB);
+  await state.keyStore.put(state.keys);
+}
+
+/** Every key of every gate in this browser's store, gone ("Forget token" asked). */
+async function clearSignInKeys() {
+  state.keyStore ??= await openStore(globalThis.indexedDB);
+  await state.keyStore.clear();
+  state.keys = null;
+  state.keyError = null;
+  state.keyRefusal = null;
+}
+
+/** The record for this gate with `key` added; `asCurrent` makes it the key used from now on. */
+function withKey(key, asCurrent) {
+  const rec = state.keys ?? { scope: cloudBase(), current: key.kid, keys: {} };
+  rec.keys[key.kid] = key;
+  if (asCurrent) rec.current = key.kid;
+  state.keys = rec;
+  return rec;
+}
+
+/** Ask the gate for a challenge and add `key` to the current device on the current socket.
+ *  Resolves with the gate's `key.added`; rejects with its error code (or a local reason). */
+function attachSignInKey(key) {
+  return new Promise((resolve, reject) => {
+    if (!state.deviceAuthed || !state.deviceId || state.ws?.readyState !== WebSocket.OPEN) {
+      return reject(new Error("not connected as this device"));
+    }
+    state.keyWork?.reject(new Error("superseded"));
+    const work = { key, deviceId: state.deviceId, resolve, reject, timer: 0 };
+    state.keyWork = work;
+    work.timer = setTimeout(() => {
+      if (state.keyWork !== work) return;
+      state.keyWork = null;
+      reject(new Error("the gate did not answer key.add"));
+    }, 10_000);
+    send({ t: "key.challenge", kid: key.kid });
+  });
+}
+
+/** After a hello as this device: make sure the device holds the browser's CURRENT key — the one
+ *  automatic step (a sign-in with the password, with a key in the store, attaches it unasked) —
+ *  and, if the device was using an older key of this browser, forget that one on a NEW connection. */
+async function reconcileKeys() {
+  const pair = currentPair();
+  const current = state.keys?.keys?.[state.keys.current] ?? null;
+  if (!state.deviceAuthed || !pair || pair.id !== state.deviceId || !current || state.keyWork) return;
+  if (pair.kid === current.kid) return;
+  try {
+    await attachSignInKey(current);
+    savePair(state.deviceRoom, { ...pair, kid: current.kid });
+    state.keyRefusal = null;
+  } catch (e) {
+    state.keyRefusal = `the gate refused the sign-in key (${e.message})`;
+  }
+  renderKeyStatus();
+  if (state.keyRefusal || !pair.kid || pair.kid === current.kid) return;
+  // Gate law 4.8: the socket that added a key may not remove one. A new connection may.
+  state.pendingKeyRemove = pair.kid;
+  disconnect();
+  connect();
+}
+
+/** Keys of this browser no pairing uses any more (and that are not the current one) leave the store. */
+async function pruneKeys() {
+  const rec = state.keys;
+  if (!rec) return;
+  const used = new Set([...roomPairs().values()].map((p) => p.kid).filter(Boolean));
+  let changed = false;
+  for (const kid of Object.keys(rec.keys)) {
+    if (kid !== rec.current && !used.has(kid)) {
+      delete rec.keys[kid];
+      changed = true;
+    }
+  }
+  if (changed) await saveSignInKeys();
+}
+
+/** A request as THIS device to a device-scoped route of the gate. With a password: the caller's
+ *  own headers (today's path, unchanged). Key-only: two steps — a challenge from the gate, then
+ *  the request signed over ["device.http", device, kid, challengeId, challenge, METHOD, path] in
+ *  three headers. Anything else (another device, the owner): untouched. */
+async function deviceFetch(url, init = {}, target = state.deviceId) {
+  const key = signInKeyFor(currentPair());
+  if (target !== state.deviceId || state.deviceSecret || !key) return fetch(url, init);
+  const method = (init.method ?? "GET").toUpperCase();
+  const path = new URL(url, cloudBase()).pathname;
+  const challenge = await fetch(`${cloudBase()}/v1/auth/challenge?device=${encodeURIComponent(state.deviceId)}&kid=${encodeURIComponent(key.kid)}`, { cache: "no-store" });
+  if (!challenge.ok) return challenge;
+  const { challengeId, challenge: nonce } = await challenge.json();
+  const sig = await prove(key.privateKey, ["device.http", state.deviceId, key.kid, challengeId, nonce, method, path]);
+  return fetch(url, { ...init, headers: { ...(init.headers ?? {}), "x-herdgate-key": key.kid, "x-herdgate-challenge": challengeId, "x-herdgate-signature": sig } });
+}
+
+/** The Settings lines and buttons about the sign-in key: the truth, in this browser's terms. */
+function renderKeyStatus() {
+  const status = $("key-status");
+  const create = $("key-create");
+  const rotate = $("key-rotate");
+  const only = $("key-only");
+  if (!status || !create || !rotate || !only) return;
+  const why = keyUnavailable();
+  const current = state.keys?.keys?.[state.keys.current] ?? null;
+  const pair = currentPair();
+  const mine = Boolean(pair && pair.id === state.deviceId);
+  const attached = Boolean(current && mine && pair.kid === current.kid);
+  const paired = isPaired();
+  if (why) {
+    status.className = "error small";
+    status.textContent = `Sign-in key: not available — ${why}. Password sign-in keeps working.`;
+  } else {
+    status.className = "muted small";
+    const lines = [current ? `Sign-in key for this browser: ${current.kid} (created ${current.at.slice(0, 10)}).` : "Sign-in key for this browser: none."];
+    if (!paired) lines.push("Pair a device to attach it.");
+    else lines.push(attached ? "Attached to this device." : current ? "Not attached to this device — it is attached at the next sign-in with the password, or by the button." : "Create one to sign in without the password.");
+    if (mine && pair.keyOnly) lines.push("This device signs in by key only: its password is gone.");
+    if (state.keyRefusal) {
+      lines.push(`Last key step did not go through: ${state.keyRefusal}.`);
+      status.className = "error small";
+    }
+    status.textContent = lines.join(" ");
+  }
+  create.hidden = Boolean(why) || !paired || attached;
+  create.textContent = current ? "Attach sign-in key to this device" : "Create and attach sign-in key";
+  rotate.hidden = Boolean(why) || !attached;
+  only.hidden = Boolean(why) || !attached || !state.deviceSecret;
+}
+
+/** Settings: "Create and attach sign-in key" — the only place a key is born (never automatically). */
+async function createSignInKey() {
+  state.keyRefusal = null;
+  try {
+    if (!state.keys?.keys?.[state.keys.current]) {
+      withKey(await newSignInKey(), true);
+      await saveSignInKeys();
+    }
+    renderKeyStatus();
+    await reconcileKeys();
+  } catch (e) {
+    state.keyRefusal = `could not create a sign-in key (${e.message})`;
+    renderKeyStatus();
+  }
+}
+
+/** Settings: "Rotate key" — a new pair becomes current and is attached to this device on this
+ *  socket; the old one is forgotten on the NEXT connection (gate law 4.8). Other pairings of this
+ *  browser keep using the old key until each is opened, then move the same way. */
+async function rotateSignInKey() {
+  if (!state.keys?.keys?.[state.keys.current] || !isPaired()) return;
+  state.keyRefusal = null;
+  try {
+    withKey(await newSignInKey(), true);
+    await saveSignInKeys();
+    renderKeyStatus();
+    await reconcileKeys();
+  } catch (e) {
+    state.keyRefusal = `could not create a sign-in key (${e.message})`;
+    renderKeyStatus();
+  }
+}
+
+/** Settings: "Key only" — drop this device's password for good, after a confirmation that says
+ *  what dies with it (SSH by password for Herdr Mobile). One way; needs the key attached first. */
+function goKeyOnly() {
+  const pair = currentPair();
+  if (!pair || !state.deviceSecret || !state.keys?.keys?.[state.keys.current] || pair.kid !== state.keys.current) return;
+  const message = "Use only the sign-in key on this device?\n\nIts password is deleted for good on the gate. This browser keeps signing in by its key, but Herdr Mobile can no longer SSH with this device's password — it must use a public key registered for it. This cannot be undone; to get a password again, pair the device again.\n\nOK — delete the password. Cancel — keep it.";
+  if (typeof confirm === "function" && !confirm(message)) return;
+  state.keyRefusal = null;
+  // Gate law 4.8: the socket that attached the key (the automatic attach after a password hello,
+  // most likely) may not drop the password; a new connection may, and gets it done unasked.
+  if (state.socketAddedKey) {
+    state.pendingSecretDrop = true;
+    disconnect();
+    connect();
+    return;
+  }
+  send({ t: "secret.drop" });
+}
+
 // ---- the room socket -------------------------------------------------------
 
 function disconnect() {
@@ -2588,6 +2858,15 @@ function disconnect() {
   state.ws = null;
   ws?.close();
   e2eReset();
+  state.deviceAuthed = false;
+  state.provingKey = null;
+  state.socketAddedKey = false;
+  const work = state.keyWork;
+  state.keyWork = null;
+  if (work) {
+    clearTimeout(work.timer);
+    work.reject(new Error("disconnected"));
+  }
 }
 
 function selectRoom(roomId, pair, fresh = false) {
@@ -2615,12 +2894,36 @@ function dropDevice() {
   state.deviceId = "";
   state.deviceScope = null;
   state.deviceSecret = "";
+  state.pendingKeyRemove = null;
+  state.pendingSecretDrop = false;
+  state.keyRefusal = null;
   goMachines();
   connect();
 }
 
 function connect() {
-  if (!state.token || state.ws) return;
+  if (state.ws || state.connecting) return;
+  if (!state.token) {
+    // No owner's token: a device signs in by its password or by a key this browser holds. The
+    // keys live in IndexedDB, so this one check has to await them before any socket opens.
+    state.connecting = true;
+    void (async () => {
+      // The keys only decide the SHAPE of the hello; a password pairing never needs them to connect.
+      try {
+        await loadSignInKeys();
+      } catch {
+        /* no store here: the password path carries on */
+      }
+      state.connecting = false;
+      if (isPaired() && !state.ws) openSocket();
+    })();
+    return;
+  }
+  openSocket();
+}
+
+function openSocket() {
+  if (state.ws) return;
   let ws;
   try {
     ws = new WebSocket(wsUrl());
@@ -2631,21 +2934,7 @@ function connect() {
   setStatus("connecting", "wait");
 
   ws.addEventListener("open", () => {
-    // A paired device re-attaches with its own key; the account token is the owner path
-    // (first sign-in, pairing, management). A device that knows where it stopped reading
-    // also asks to resume its room's stream.
-    if (state.ws !== ws) return;
-    const hello = state.deviceSecret && state.deviceId
-      ? { device: state.deviceId, deviceSecret: state.deviceSecret }
-      : { accountToken: state.token };
-    const resume = loadStream(state.deviceRoom);
-    ws.send(JSON.stringify({
-      v: 1,
-      t: "hello",
-      ...hello,
-      name: deviceName(),
-      ...(resume ? { resume: { room: state.deviceRoom, gen: resume.gen, seq: resume.seq } } : {}),
-    }));
+    void sendHello(ws);
   });
 
   ws.addEventListener("message", (event) => {
@@ -2669,9 +2958,20 @@ function connect() {
       dropDevice();
       return;
     }
+    if (event.code === 4001 && event.reason === "unknown device key") {
+      // The device no longer holds the key this browser used for it (the owner forgot it).
+      // Its password may still work; with nothing left, it is no longer paired.
+      const pair = currentPair();
+      if (pair && pair.id === state.deviceId) {
+        const { kid, ...rest } = pair;
+        savePair(state.deviceRoom, rest);
+      }
+      if (pair?.secret) return connect();
+      return dropDevice();
+    }
     if (event.code === 4001 && event.reason === "unknown account token") {
       setStatus("signed out", "bad");
-      forgetToken();
+      forgetToken({ ask: false }); // automatic: nobody is asked about a key
       return;
     }
     setStatus("offline", "bad");
@@ -2681,6 +2981,38 @@ function connect() {
   ws.addEventListener("error", () => {
     /* close carries the retry */
   });
+}
+
+/** The hello, in one of three shapes: the device's password (as before), the device's sign-in
+ *  key (challenge, then proof — `hello.challenge` below), or the owner's account token (first
+ *  sign-in, pairing, management). A device that knows where it stopped reading also asks to
+ *  resume its room's stream. */
+async function sendHello(ws) {
+  if (state.ws !== ws) return;
+  try {
+    await loadSignInKeys();
+  } catch {
+    /* no store here: the password and token paths carry on */
+  }
+  if (state.ws !== ws) return;
+  const byKey = !state.deviceSecret && state.deviceId ? signInKeyFor(currentPair()) : null;
+  const hello = state.deviceSecret && state.deviceId
+    ? { device: state.deviceId, deviceSecret: state.deviceSecret }
+    : byKey
+      ? { device: state.deviceId, kid: byKey.kid }
+      : state.token
+        ? { accountToken: state.token }
+        : null;
+  if (!hello) return disconnect();
+  state.provingKey = byKey;
+  const resume = loadStream(state.deviceRoom);
+  ws.send(JSON.stringify({
+    v: 1,
+    t: "hello",
+    ...hello,
+    name: deviceName(),
+    ...(resume ? { resume: { room: state.deviceRoom, gen: resume.gen, seq: resume.seq } } : {}),
+  }));
 }
 
 async function onMessage(m, ws) {
@@ -2694,6 +3026,9 @@ async function onMessage(m, ws) {
     case "hello": {
       state.retry = 0;
       state.hello = { agents: Array.isArray(m.agents) ? m.agents : [] };
+      // The gate names the device only on a socket authenticated as it (password or key).
+      state.deviceAuthed = Boolean(m.device?.id);
+      state.provingKey = null;
       if (m.device?.id) {
         const { roomId, id, scope } = m.device;
         state.deviceScope = scope === "act" ? "act" : "read";
@@ -2720,10 +3055,67 @@ async function onMessage(m, ws) {
       }
       setStatus("online", "good");
       render();
+      renderKeyStatus();
+      if (state.deviceAuthed) {
+        if (state.pendingSecretDrop) {
+          state.pendingSecretDrop = false;
+          send({ t: "secret.drop" });
+        }
+        if (state.pendingKeyRemove) send({ t: "key.remove", kid: state.pendingKeyRemove });
+        void reconcileKeys();
+      }
       if (state.roomId) {
         void e2eBegin();
         askView();
       }
+      return;
+    }
+    case "hello.challenge": {
+      // Sign-in by key, step two: prove possession of the key this hello named.
+      const key = state.provingKey;
+      if (!key || typeof m.challengeId !== "string" || typeof m.challenge !== "string") return;
+      const sig = await prove(key.privateKey, ["device.hello", state.deviceId, key.kid, m.challengeId, m.challenge]);
+      if (state.ws === ws && state.provingKey === key) send({ t: "hello.prove", challengeId: m.challengeId, sig });
+      return;
+    }
+    case "key.challenge": {
+      const work = state.keyWork;
+      if (!work || typeof m.challengeId !== "string" || typeof m.challenge !== "string") return;
+      try {
+        const sig = await prove(work.key.privateKey, ["key.add", work.deviceId, work.key.kid, m.challengeId, m.challenge]);
+        if (state.ws !== ws || state.keyWork !== work) return;
+        send({ t: "key.add", key: { kid: work.key.kid, alg: "ES256", pub: work.key.pub }, name: deviceName(), challengeId: m.challengeId, sig });
+      } catch (e) {
+        if (state.keyWork === work) {
+          state.keyWork = null;
+          clearTimeout(work.timer);
+          work.reject(e);
+        }
+      }
+      return;
+    }
+    case "key.added": {
+      const work = state.keyWork;
+      if (!work) return;
+      state.keyWork = null;
+      state.socketAddedKey = true;
+      clearTimeout(work.timer);
+      work.resolve(m);
+      return;
+    }
+    case "key.removed": {
+      state.pendingKeyRemove = null;
+      await pruneKeys();
+      return;
+    }
+    case "secret.dropped": {
+      // Key-only from now on: the password is dead on the gate, so it is gone here too.
+      const pair = currentPair();
+      if (pair && pair.id === state.deviceId) savePair(state.deviceRoom, { ...pair, secret: "", keyOnly: true });
+      state.deviceSecret = "";
+      state.keyRefusal = null;
+      renderKeyStatus();
+      render();
       return;
     }
     case "frame": {
@@ -2782,7 +3174,25 @@ async function onMessage(m, ws) {
       return;
     }
     case "error": {
-      // A protocol-level complaint (bad message, not paired, …).
+      // A protocol-level complaint (bad message, not paired, …). It is about the sign-in key only
+      // when its code says so — `host-offline` answers a view request, not the key work in flight.
+      const work = state.keyWork;
+      const aboutKey = typeof m.code === "string" && KEY_ERRORS.has(m.code);
+      if (work && aboutKey) {
+        state.keyWork = null;
+        clearTimeout(work.timer);
+        work.reject(new Error(m.code ?? m.message ?? "error"));
+      }
+      if (aboutKey && m.code === "no-such-key" && state.pendingKeyRemove) {
+        // The key this browser meant to remove is already gone from the device: that removal is done.
+        state.pendingKeyRemove = null;
+        void pruneKeys();
+      } else if (aboutKey) {
+        // Said in Settings, not on a banner: the sign-in key is one way in, not the only one.
+        state.keyRefusal = `${m.code}: ${m.message ?? ""}`;
+        state.pendingKeyRemove = null;
+        renderKeyStatus();
+      }
       if (m.code === "not-paired") state.roomId = null;
       render();
       return;
@@ -3024,9 +3434,9 @@ function applyPayload(payload) {
  *  subscription would silently stop delivering, so the key is checked every time
  *  and a mismatch re-subscribes fresh (a subscription is bound to its birth key). */
 async function subscribePush() {
-  const { deviceId, deviceSecret } = state;
+  const { deviceId } = state;
   const base = cloudBase();
-  if (!(deviceSecret && deviceId)) return; // paired devices only
+  if (!isPaired()) return; // paired devices only (password or sign-in key)
   if (pushSupport() !== "granted") return; // subscribe() needs a permission a tap has just granted
   try {
     const reg = await navigator.serviceWorker.ready;
@@ -3045,11 +3455,12 @@ async function subscribePush() {
     const endpoint = sub.endpoint;
     if (cloudBase() !== base || state.deviceId !== deviceId) return;
     const j = sub.toJSON();
-    await fetch(`${base}/v1/device/push`, {
+    // As this device: its password in the body (today), or — key-only — a proof by its key.
+    await deviceFetch(`${base}/v1/device/push`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ device: deviceId, deviceSecret, endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }),
-    });
+      body: JSON.stringify({ device: deviceId, ...(state.deviceSecret ? { deviceSecret: state.deviceSecret } : {}), endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }),
+    }, deviceId);
   } catch {
     /* permission denied or push unavailable: the gate still works without it */
   }
@@ -3068,7 +3479,7 @@ function renderPushStatus() {
   const status = $("push-status");
   const button = $("push-enable");
   if (!status || !button) return;
-  const paired = !!(state.deviceId && state.deviceSecret);
+  const paired = isPaired();
   const support = pushSupport();
   if (support === "unsupported") {
     status.textContent = "Notifications: not supported in this browser. On an iPhone, add the app to the Home Screen first.";
@@ -3437,15 +3848,19 @@ $("addmachine").addEventListener("submit", async (event) => {
 
 $("menu").addEventListener("click", () => {
   $("cloud").value = state.cloud;
+  renderKeyStatus();
   $("settings").showModal();
 });
 
 $("push-enable").addEventListener("click", () => { void enablePush(); });
+$("key-create").addEventListener("click", () => { void createSignInKey(); });
+$("key-rotate").addEventListener("click", () => { void rotateSignInKey(); });
+$("key-only").addEventListener("click", () => { goKeyOnly(); });
 $("settings-form").addEventListener("submit", () => {
   const value = $("cloud").value.trim().replace(/\/$/, "");
   if (value !== state.cloud) {
-    // Never forward credentials from one cloud to another.
-    forgetToken();
+    // Never forward credentials from one cloud to another — the sign-in keys included.
+    forgetToken({ ask: false });
     state.cloud = value;
     if (value) localStorage.setItem(CLOUD_KEY, value);
     else localStorage.removeItem(CLOUD_KEY);
@@ -3487,17 +3902,35 @@ document.addEventListener("click", (event) => {
   if (target) goMachines();
 });
 
-function forgetToken() {
+function forgetToken({ ask = true } = {}) {
+  // Read before the state below is cleared: a key-only device whose key is forgotten here can
+  // never sign in again (its password is gone on the gate) — that deserves its own sentence.
+  const keyOnly = Boolean(currentPair()?.keyOnly);
   state.token = "";
   state.deviceId = "";
   state.deviceScope = null;
   state.deviceSecret = "";
   state.deviceRoom = null;
   state.hello = null;
+  state.deviceAuthed = false;
+  state.provingKey = null;
+  state.pendingKeyRemove = null;
+  state.pendingSecretDrop = false;
+  state.keyRefusal = null;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(PAIRS_KEY);
   clearLegacyPair();
   disconnect();
+  // The browser's sign-in keys belong to this browser and this gate. A person behind the click
+  // is asked (forgetting is the default); an automatic sign-out (a dead token, another cloud) forgets.
+  let forgetKeys = true;
+  if (ask && typeof confirm === "function") {
+    forgetKeys = confirm(
+      "Also forget this browser's sign-in key for this gate?\n\nOK — forget it (pair again to use a key here). Cancel — keep it for a next sign-in."
+      + (keyOnly ? "\n\nThis device signs in by key only: once the key is forgotten it can never sign in again — the owner has to pair it again. Cancel keeps that door open.": ""),
+    );
+  }
+  if (forgetKeys) void clearSignInKeys().catch(() => {}).then(() => renderKeyStatus());
   goMachines();
   $("settings").close();
 }
@@ -3528,7 +3961,7 @@ function roomFromHash() {
   if (!m) return null;
   const id = m[1];
   const pair = roomPairs().get(id);
-  if (pair && state.token) selectRoom(id, pair, true);
+  if (pair && hasSession()) selectRoom(id, pair, true);
   return id;
 }
 
@@ -3539,7 +3972,7 @@ function filesFromHash() {
   const m = /^#f=([^&\s]{1,512})$/.exec(location.hash ?? "");
   if (!m) return null;
   const goto = parseLineSuffix(m[1]) ?? { path: m[1], line: 1, end: 1 };
-  if (!state.token || !goto.path) return null;
+  if (!goto.path || !hasSession()) return null;
   const target = goto.line >= 1 ? goto : null;
   if (state.ws?.readyState === WebSocket.OPEN && state.roomId) {
     openFileAt(goto.path, target);
@@ -3555,7 +3988,7 @@ if (typeof addEventListener === "function") addEventListener("hashchange", () =>
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (event) => {
     const d = event.data;
-    if (d?.t === "nav" && typeof d.room === "string" && state.token) {
+    if (d?.t === "nav" && typeof d.room === "string" && hasSession()) {
       const pair = roomPairs().get(d.room);
       if (pair) selectRoom(d.room, pair, true);
     }
@@ -3633,6 +4066,24 @@ if (state.token) {
   connect();
   void subscribePush(); // upgrade an existing subscription (keys, VAPID rotation check)
 }
+// This browser's sign-in keys for this gate, from IndexedDB, before any socket needs one: a
+// device with neither token nor password signs in by its key as soon as they are in. Where the
+// browser cannot hold one, Settings says so and the password paths carry on.
+loadSignInKeys()
+  .catch((e) => {
+    // No store here is said by keyUnavailable(); anything else is worth its own words.
+    if (typeof indexedDB !== "undefined") state.keyError = `the sign-in key store is unavailable (${e.message})`;
+  })
+  .then(() => {
+    renderKeyStatus();
+    renderPushStatus();
+    const entry = state.token ? null : pickSignInRoom();
+    if (entry) selectRoom(entry[0], entry[1]);
+    else if (!state.token && hasSession()) {
+      render();
+      connect();
+    }
+  });
 renderPushStatus();
 
 // A phone that wakes up should not show a dead screen.
@@ -3706,6 +4157,28 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         return sent;
       },
       apply: (payload) => applyPayload(payload),
+      key: {
+        create: () => createSignInKey(),
+        rotate: () => rotateSignInKey(),
+        keyOnly: () => goKeyOnly(),
+        deviceFetch: (url, init, target) => deviceFetch(url, init, target),
+        attach: () => reconcileKeys(),
+        forgetToken: (opts) => forgetToken(opts),
+        render: () => renderKeyStatus(),
+        snap: () => ({
+          keys: state.keys ? { current: state.keys.current, kids: Object.keys(state.keys.keys), scope: state.keys.scope } : null,
+          error: state.keyError,
+          refusal: state.keyRefusal,
+          pendingRemove: state.pendingKeyRemove,
+          paired: isPaired(),
+          authed: state.deviceAuthed,
+          pair: currentPair() ? { ...currentPair() } : null,
+          status: $("key-status")?.textContent ?? null,
+          createHidden: $("key-create")?.hidden ?? null,
+          rotateHidden: $("key-rotate")?.hidden ?? null,
+          onlyHidden: $("key-only")?.hidden ?? null,
+        }),
+      },
       probe: {
         detail: (id) => receiptDetailNode(id),
         thread: (job) => chatThread(job),
