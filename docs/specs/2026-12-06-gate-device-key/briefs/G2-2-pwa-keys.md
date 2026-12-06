@@ -25,7 +25,7 @@ Bạn là worker trong checkout của cha: `/home/bom/source/herdgate` (nhánh `
   `x-herdgate-signature`; `GET /v1/auth/challenge?device=&kid=`; lỗi 401 `bad key proof`, 404 `no such device key`,
   429 `rate limited`/`busy`. Vectơ §3.0 ở `test/keys.test.ts:50`.
 - Harness trình duyệt có sẵn: `herdview/test/ui/firefox.mjs` (`firefox()`, `browser.page(url,{width,height})`,
-  `page.eval`, `page.until`, `page.textClick`, `page.reload`?, `page.err()`) — **chỉ mượn làm client WebDriver**, không
+  `page.eval`, `page.until`, `page.textClick`, `page.navigate`, `page.err()` — `:204`) — **chỉ mượn làm client WebDriver**, không
   chạy test herdview. Gate loopback có sẵn: `herdview/test/fixtures/cloud-local.ts` (`localCloud(webRoot)`,
   `startHost(allowAct, core?)`) — dùng với webRoot = bản build web, không cần host thật.
 
