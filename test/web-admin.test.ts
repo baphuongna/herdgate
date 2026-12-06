@@ -8,7 +8,10 @@
  *     nothing inline (CSP allows none of it);
  *   - the service worker handles the shell ONLY — proven by running it against synthetic requests,
  *     so neither /admin nor a deploy of it can ever land in the PWA's offline cache;
- *   - admin-model.js: the reading and formatting rules, in plain Node.
+ *   - admin-model.js: the reading and formatting rules, in plain Node;
+ *   - G2 (sign-in keys on the phone, pairing by phone): the "Danh tính" column, the sign-in key panel and its
+ *     "Quên" — the model in Node, the rules statically, and admin.js itself (verbatim) in a stand-in DOM built
+ *     from admin.html, in front of a real loopback gate.
  */
 
 import assert from "node:assert/strict";
@@ -17,10 +20,12 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { runInNewContext } from "node:vm";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { resolveStatic, CSP } from "../src/cloud/static.ts";
 import { startCloud } from "../src/cloud/gateway.ts";
 import * as M from "../src/web/admin-model.js";
+import { DeviceSock } from "./util2.ts";
 
 const WEB = new URL("../src/web/", import.meta.url).pathname;
 const read = (name: string) => readFileSync(join(WEB, name), "utf8");
@@ -324,4 +329,470 @@ test("uplift: the gate's health reads in the owner's words, and the test ring is
   const src = codeOnly(read("admin.js"));
   assert.match(src, /button\("Gửi thử", "push-test", d\.id/, "the ring sits on the rows that hold a subscription");
   assert.match(src, /api\("\/v1\/admin\/push-test", \{ method: "POST", body: \{ device: id \} \}\)/, "and is a POST owner write through the one fetch site");
+});
+
+// ---- G2: sign-in keys on the admin page ------------------------------------------------------------------
+
+type Keyish = { extractable: boolean; usages: string[] };
+type SignPub = { kty: "EC"; crv: "P-256"; x: string; y: string };
+interface DeviceKeyModule {
+  newSignInKey(): Promise<{ privateKey: Keyish; pub: SignPub; kid: string; at: string }>;
+  prove(privateKey: Keyish, fields: readonly string[]): Promise<string>;
+}
+const web = (await import(new URL("../src/web/devicekey.js", import.meta.url).href)) as DeviceKeyModule;
+
+test("model (G2): three identities, a key's lines, the words for forgetting one and for the gate's refusal", () => {
+  const d = (over: Record<string, unknown>) => ({ name: "Laptop", roomName: "host", scope: "act", ...over });
+  assert.equal(M.identityText(d({})), "mật khẩu", "a gate older than G2 says neither: a password device");
+  assert.equal(M.identityText(d({ signKeys: [], keyOnly: false })), "mật khẩu");
+  assert.equal(M.identityText(d({ signKeys: [{ kid: "k_1" }], keyOnly: false })), "mật khẩu + khoá");
+  assert.equal(M.identityText(d({ signKeys: [{ kid: "k_1" }, { kid: "k_2" }], keyOnly: false })), "mật khẩu + khoá", "two keys read the same");
+  assert.equal(M.identityText(d({ signKeys: [{ kid: "k_1" }], keyOnly: true })), "chỉ khoá");
+  assert.match(M.identityText(d({ signKeys: [], keyOnly: true })), /^chỉ khoá · không còn khoá nào/, "said, not hidden");
+  assert.equal(M.signKeyCount(undefined), 0);
+  assert.equal(M.signKeyCount({ signKeys: "nope" as unknown as [] }), 0, "a malformed list is no key");
+
+  const made = "2026-12-06T10:11:12Z", used = "2026-12-07T09:08:07Z";
+  assert.deepEqual(M.signKeyLines(d({ signKeys: [{ kid: "k_abc", name: "iPhone", at: made, lastUsedAt: null }, { kid: "k_def", name: "", at: made, lastUsedAt: used }] })), [
+    { kid: "k_abc", name: "iPhone", created: `tạo ${M.fmtDateTime(made)}`, lastUsed: "dùng lần cuối chưa dùng" },
+    { kid: "k_def", name: "không tên", created: `tạo ${M.fmtDateTime(made)}`, lastUsed: `dùng lần cuối ${M.fmtDateTime(used)}` },
+  ]);
+  assert.deepEqual(M.signKeyLines(d({})), [], "no keys, no lines");
+
+  const forget = M.forgetText({ kid: "k_abc", name: "iPhone", at: made }, d({ name: "Laptop", roomName: "host" }));
+  assert.match(forget, /k_abc/);
+  assert.match(forget, /«iPhone»/);
+  assert.match(forget, /thiết bị «Laptop» \(máy host\)/);
+  assert.match(forget, /Không hoàn tác/);
+  assert.equal(M.lastCredentialText(d({ name: "Tablet" })), "«Tablet» chỉ còn cách vào này — thu hồi thiết bị thay vì quên khoá.");
+  assert.equal(M.errorText(409, { error: "last credential: revoke the device instead" }), "last credential: revoke the device instead", "the gate's reason is kept");
+  assert.match(M.errorText(409, null), /Xung đột/);
+});
+
+test("client (G2): the Danh tính column, the sign-in key panel and its one DELETE; both panels span the columns", () => {
+  const src = codeOnly(read("admin.js"));
+  const html = read("admin.html");
+  assert.match(src, /const DEVICE_COLUMNS = \["Thiết bị", "Máy", "Scope", "Danh tính", "Đang nối", "Thấy lần cuối", ""\];/);
+  assert.match(src, /td\("identity", M\.identityText\(d\)\)/, "the column shows the model's text");
+  // Both panels under a row span the table: seven columns now, and nothing else is ever spanned.
+  assert.deepEqual([...src.matchAll(/colspan: "(\d+)"/g)].map((m) => m[1]), ["7", "7"]);
+  // One way to forget a key: the owner's DELETE through the one fetch site, behind the confirmation.
+  assert.equal([...src.matchAll(/\/v1\/device\/signkey/g)].length, 1, "one mention of the route");
+  assert.match(src, /api\("\/v1\/device\/signkey", \{ method: "DELETE", body: \{ device: id, kid: key\.kid \} \}\)/);
+  assert.ok(src.includes("window.confirm(M.forgetText(key, device))"), "the confirmation names the key and the device");
+  assert.match(src, /button\("Quên", "signkey-forget", d\.id, \{ class: "link danger", "data-kid": k\.kid/, "each listed key has its Quên");
+  assert.match(src, /button\(signKeys \? `Khoá đăng nhập \(\$\{signKeys\}\)` : "Khoá đăng nhập", "signkeys-toggle", d\.id/, "the count is on the button");
+  assert.ok(!src.includes('method: "POST"') || !/api\("\/v1\/device\/signkey"[^)]*POST/.test(src), "nothing here adds a key: the device attaches its own");
+  assert.match(src, /e\.status !== 409/, "the gate's last-credential refusal is told apart");
+  assert.match(src, /M\.lastCredentialText\(device\)/);
+  // A kid is an id, not a secret, but it stays out of storage and URLs all the same.
+  assert.ok(!/localStorage\.\w+Item\([^)]*kid/.test(src));
+  assert.ok(!/[?&]kid=/.test(src));
+  // The page explains the column, and "Key (n)" is still the SSH key count.
+  assert.match(html, /id="devices-note"/);
+  assert.match(html, /Danh tính — cách thiết bị vào/);
+  assert.match(html, /«Khoá đăng nhập \(n\)» liệt kê các khoá để quên; «Key \(n\)» là khoá SSH/);
+  assert.match(src, /button\(d\.keys \? `Key \(\$\{d\.keys\}\)` : "Key", "keys-toggle", d\.id/, "the SSH key button is as it was");
+});
+
+// ---- a stand-in DOM for admin.js, built from admin.html itself ----
+// Enough of a DOM for what admin.js does: nodes built by `el()`, text set, listeners added, and delegation — a
+// click on a button inside #devices bubbles to #devices' handler with `ev.target` the button. Built from the real
+// admin.html, so every id, `data-view` and nav button the script looks for is the page's own.
+abstract class SNode {
+  parentNode: SElement | null = null;
+  abstract get textContent(): string;
+}
+class SText extends SNode {
+  data: string;
+  constructor(data: string) {
+    super();
+    this.data = data;
+  }
+  get textContent() {
+    return this.data;
+  }
+}
+const VOID = new Set(["meta", "link", "input", "br", "img", "hr"]);
+const dashToCamel = (k: string) => k.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+class SElement extends SNode {
+  tagName: string;
+  attrs = new Map<string, string>();
+  children: SNode[] = [];
+  handlers = new Map<string, Array<(ev: Record<string, unknown>) => unknown>>();
+  dataset: Record<string, string> = {};
+  hidden = false;
+  value = "";
+  checked = false;
+  disabled = false;
+  scrollHeight = 0;
+  scrollTop = 0;
+  clientHeight = 0;
+  constructor(tag: string) {
+    super();
+    this.tagName = tag.toUpperCase();
+  }
+  get id() {
+    return this.attrs.get("id") ?? "";
+  }
+  get className() {
+    return this.attrs.get("class") ?? "";
+  }
+  set className(v: string) {
+    this.attrs.set("class", v);
+  }
+  get textContent() {
+    return this.children.map((c) => c.textContent).join("");
+  }
+  set textContent(v: string) {
+    this.replaceChildren(...(String(v) === "" ? [] : [new SText(String(v))]));
+  }
+  get classList() {
+    const set = () => new Set(this.className.split(/\s+/).filter(Boolean));
+    const write = (s: Set<string>) => void (this.className = [...s].join(" "));
+    return {
+      toggle: (c: string, force?: boolean) => {
+        const s = set();
+        const on = force === undefined ? !s.has(c) : force;
+        if (on) s.add(c);
+        else s.delete(c);
+        write(s);
+        return on;
+      },
+      add: (...cs: string[]) => void write(new Set([...set(), ...cs])),
+      remove: (...cs: string[]) => void write(new Set([...set()].filter((c) => !cs.includes(c)))),
+      contains: (c: string) => set().has(c),
+    };
+  }
+  setAttribute(k: string, v: unknown) {
+    this.attrs.set(k, String(v));
+    if (k === "id") byId.set(String(v), this);
+    if (k.startsWith("data-")) this.dataset[dashToCamel(k.slice(5))] = String(v);
+  }
+  getAttribute(k: string) {
+    return this.attrs.get(k) ?? null;
+  }
+  append(...nodes: unknown[]) {
+    for (const n of nodes.flat(Infinity) as SNode[]) {
+      const c = typeof n === "string" ? new SText(n) : n;
+      const parent = c.parentNode as SElement | null;
+      if (parent) parent.children = parent.children.filter((x) => x !== c);
+      c.parentNode = this;
+      this.children.push(c);
+    }
+  }
+  appendChild(c: SNode) {
+    this.append(c);
+    return c;
+  }
+  replaceChildren(...nodes: unknown[]) {
+    for (const c of this.children) c.parentNode = null;
+    this.children = [];
+    this.append(...nodes);
+  }
+  addEventListener(type: string, fn: (ev: Record<string, unknown>) => unknown) {
+    this.handlers.set(type, [...(this.handlers.get(type) ?? []), fn]);
+  }
+  /** An event here, bubbling up: what a click on a button inside #devices does. Resolves when every listener has. */
+  dispatch(type: string, init: Record<string, unknown> = {}): Promise<unknown> {
+    const ev: { type: string; target: SNode; currentTarget: unknown; defaultPrevented: boolean; preventDefault(): void; [k: string]: unknown } = { type, target: this, currentTarget: null, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...init };
+    const done: unknown[] = [];
+    for (let n: SNode | null = this; n; n = n.parentNode) {
+      if (!(n instanceof SElement)) continue;
+      ev.currentTarget = n;
+      for (const fn of n.handlers.get(type) ?? []) done.push(fn(ev));
+    }
+    return Promise.all(done);
+  }
+  click() {
+    return this.dispatch("click");
+  }
+  matches(compound: string): boolean {
+    const m = /^([a-zA-Z0-9]*)((?:\[[^\]]+\])*)$/.exec(compound);
+    if (!m) return false;
+    if (m[1] && m[1].toUpperCase() !== this.tagName) return false;
+    for (const a of m[2]!.matchAll(/\[([^\]=]+)(?:=['"]?([^'"\]]+)['"]?)?\]/g)) {
+      if (!this.attrs.has(a[1]!)) return false;
+      if (a[2] !== undefined && this.attrs.get(a[1]!) !== a[2]) return false;
+    }
+    return true;
+  }
+  closest(selector: string): SElement | null {
+    const parts = selector.trim().split(/\s+/);
+    for (let n: SNode | null = this; n; n = n.parentNode) {
+      if (!(n instanceof SElement) || !n.matches(parts.at(-1)!)) continue;
+      let ok = true;
+      let p = n.parentNode;
+      for (const part of parts.slice(0, -1).reverse()) {
+        while (p && !(p instanceof SElement && p.matches(part))) p = p.parentNode;
+        if (!p) {
+          ok = false;
+          break;
+        }
+        p = p.parentNode;
+      }
+      if (ok) return n;
+    }
+    return null;
+  }
+  *descendants(): Generator<SElement> {
+    for (const c of this.children) {
+      if (c instanceof SElement) {
+        yield c;
+        yield* c.descendants();
+      }
+    }
+  }
+  querySelectorAll(selector: string): SElement[] {
+    return [...this.descendants()].filter((d) => d.closest(selector) === d);
+  }
+  querySelector(selector: string): SElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+}
+let byId = new Map<string, SElement>();
+
+/** admin.html as a tree, plus the `document` admin.js talks to. */
+function page(html: string) {
+  byId = new Map();
+  const root = new SElement("html");
+  const stack: SElement[] = [root];
+  const text = html.replace(/<!--[\s\S]*?-->/g, "");
+  for (const tok of text.matchAll(/<\/?([a-zA-Z0-9]+)([^>]*)>|([^<]+)/g)) {
+    if (tok[3] !== undefined) {
+      if (tok[3].trim()) stack.at(-1)!.append(new SText(tok[3]));
+      continue;
+    }
+    if (tok[0]!.startsWith("</")) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    const el = new SElement(tok[1]!);
+    for (const a of tok[2]!.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*"([^"]*)")?/g)) el.setAttribute(a[1]!, a[2] ?? "");
+    stack.at(-1)!.append(el);
+    if (!VOID.has(tok[1]!.toLowerCase())) stack.push(el);
+  }
+  const document = {
+    hidden: false,
+    body: root.querySelector("body"),
+    getElementById: (id: string) => byId.get(id) ?? null,
+    createElement: (tag: string) => new SElement(tag),
+    createTextNode: (s: string) => new SText(s),
+    querySelectorAll: (selector: string) => root.querySelectorAll(selector),
+    addEventListener: (type: string, fn: (ev: unknown) => unknown) => root.addEventListener(type, fn as (ev: Record<string, unknown>) => unknown),
+  };
+  return { root, document, byId };
+}
+
+/** admin.js, verbatim, in a fresh context in front of `base`, signed in with `token`. `answer` decides confirms. */
+function launchAdmin(o: { base: string; token: string; answer: () => boolean; calls: { path: string; method: string; body: unknown }[]; confirms: string[] }) {
+  const { document, byId: ids } = page(read("admin.html"));
+  const rows = new Map<string, string>([["herdgate.token", o.token]]);
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let stopped = false;
+  const setTimer = (fn: () => void, ms?: number) => {
+    if (stopped) return 0;
+    const t = setTimeout(() => {
+      timers.delete(t);
+      fn();
+    }, ms);
+    timers.add(t);
+    return t;
+  };
+  const localStorage = {
+    getItem: (k: string) => rows.get(k) ?? null,
+    setItem: (k: string, v: string) => void rows.set(k, String(v)),
+    removeItem: (k: string) => void rows.delete(k),
+    rows,
+  };
+  const fetchTap = (path: string, init: RequestInit = {}) => {
+    o.calls.push({ path: String(path), method: String(init.method ?? "GET"), body: typeof init.body === "string" ? JSON.parse(init.body) : null });
+    return fetch(o.base + path, init);
+  };
+  const window = {
+    confirm: (message: string) => (o.confirms.push(message), o.answer()),
+    prompt: () => null,
+  };
+  runInNewContext(read("admin.js").replace(/^import .*$/gm, ""), { M, Node: SNode, document, window, localStorage, fetch: fetchTap, setTimeout: setTimer, clearTimeout: (t: ReturnType<typeof setTimeout>) => (timers.delete(t), clearTimeout(t)), console });
+  const devices = () => {
+    const table = ids.get("devices")!.children[0] as SElement | undefined;
+    const body = table?.children[1] as SElement | undefined;
+    return (body?.children ?? []).filter((c): c is SElement => c instanceof SElement && c.tagName === "TR");
+  };
+  const cells = (row: SElement): SElement[] => row.children.filter((c): c is SElement => c instanceof SElement && c.tagName === "TD");
+  const buttons = (row: SElement) => row.querySelectorAll("button[data-act]");
+  return {
+    ids, devices, cells, buttons, calls: o.calls, confirms: o.confirms, localStorage,
+    /** No more polling, nothing left to wait for. */
+    stop: () => {
+      stopped = true;
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    },
+  };
+}
+async function until(what: () => boolean | Promise<boolean>, because: string, ms = 10_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await what()) return;
+    await delay(20);
+  }
+  assert.fail(`timed out waiting for ${because}`);
+}
+type Recv = Record<string, any>;
+async function expect(sock: DeviceSock, t: string): Promise<Recv> {
+  for (;;) {
+    const m = await sock.next();
+    if (m.t === t) return m;
+    if (m.t === "_closed") throw new Error(`closed while waiting for ${t}`);
+  }
+}
+
+test("admin (G2) against a loopback gate: the column reads the record, the panel lists the keys, Quên forgets one — and the gate's last-credential refusal stays on the panel", async (t) => {
+  const ACCOUNT = "web-admin-g2-owner-token-not-for-production";
+  const logs: string[] = [];
+  const cloud = await startCloud({ accounts: [{ id: "acct", name: "owner", token: ACCOUNT }], log: (l) => logs.push(l) });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const wsUrl = base.replace("http", "ws");
+  const json = { "content-type": "application/json", authorization: `Bearer ${ACCOUNT}` };
+  const post = async (path: string, body: unknown) => {
+    const r = await fetch(base + path, { method: "POST", headers: json, body: JSON.stringify(body) });
+    assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`);
+    return r.json() as Promise<Record<string, any>>;
+  };
+  const sockets: DeviceSock[] = [];
+  const sock = (url: string) => {
+    const s = new DeviceSock(url);
+    sockets.push(s);
+    return s;
+  };
+  t.after(async () => {
+    sockets.forEach((s) => s.close());
+    await cloud.close();
+  });
+  // A room whose host says yes to act pairings.
+  const { code } = await post("/v1/agent/code", { name: "host" });
+  const { roomId } = await post("/v1/agent/approve", { code });
+  const status = await (await fetch(`${base}/v1/agent/code/${code}/status`, { headers: { authorization: json.authorization } })).json() as { roomToken: string };
+  const agent = sock(wsUrl + "/v1/agent/ws");
+  await agent.send({ t: "hello", roomToken: status.roomToken, info: { name: "host", version: "test" } });
+  assert.equal((await expect(agent, "hello")).t, "hello");
+  void (async () => {
+    for (;;) {
+      const m = await agent.next(3_600_000);
+      if (m.t === "_closed") return;
+      if (m.t === "pair.request") await agent.send({ t: "pair.response", requestId: m.requestId, ok: true });
+    }
+  })();
+  const pairAct = async (name: string) => {
+    const owner = sock(wsUrl + "/v1/device/ws");
+    await owner.hello({ accountToken: ACCOUNT, name: "owner" });
+    await owner.send({ t: "pair.begin", roomId, name, scope: "act" });
+    const granted = await expect(owner, "pair.granted");
+    owner.close();
+    return { id: String(granted.device.id), secret: String(granted.deviceSecret) };
+  };
+  /** A device online by password with a fresh sign-in key attached, the way a browser does it. */
+  const withKey = async (name: string) => {
+    const device = await pairAct(name);
+    const key = await web.newSignInKey();
+    const s = sock(wsUrl + "/v1/device/ws");
+    assert.equal((await s.hello({ device: device.id, deviceSecret: device.secret, name })).t, "hello");
+    await s.send({ t: "key.challenge", kid: key.kid });
+    const c = await expect(s, "key.challenge");
+    await s.send({ t: "key.add", key: { kid: key.kid, alg: "ES256", pub: key.pub }, name, challengeId: c.challengeId, sig: await web.prove(key.privateKey, ["key.add", device.id, key.kid, c.challengeId, c.challenge]) });
+    assert.equal((await expect(s, "key.added")).t, "key.added");
+    return { ...device, key, sock: s };
+  };
+  const a = await withKey("Laptop");
+  // Key-only: on a NEW connection (the socket that added the key may not drop the password), in by the key itself.
+  const b = await withKey("iPhone");
+  await b.sock.close();
+  const byKey = sock(wsUrl + "/v1/device/ws");
+  await byKey.send({ t: "hello", device: b.id, kid: b.key.kid });
+  const ch = await expect(byKey, "hello.challenge");
+  await byKey.send({ t: "hello.prove", challengeId: ch.challengeId, sig: await web.prove(b.key.privateKey, ["device.hello", b.id, b.key.kid, ch.challengeId, ch.challenge]) });
+  assert.equal((await expect(byKey, "hello")).device.id, b.id);
+  await byKey.send({ t: "secret.drop" });
+  assert.equal((await expect(byKey, "secret.dropped")).t, "secret.dropped");
+
+  let answer = false;
+  const calls: { path: string; method: string; body: unknown }[] = [];
+  const confirms: string[] = [];
+  const ui = launchAdmin({ base, token: ACCOUNT, answer: () => answer, calls, confirms });
+  t.after(() => ui.stop());
+  try {
+    await until(() => ui.devices().length === 2, "the devices table with both devices");
+    const head = (((ui.ids.get("devices")!.children[0] as SElement).children[0] as SElement).children[0] as SElement).children.map((c) => c.textContent); // div → table → thead → tr
+    assert.deepEqual(head, ["Thiết bị", "Máy", "Scope", "Danh tính", "Đang nối", "Thấy lần cuối", ""]);
+    const rowOf = (id: string) => ui.devices().find((r) => ui.cells(r)[0]!.textContent.includes(id))!;
+    assert.equal(ui.cells(rowOf(a.id))[3]!.textContent, "mật khẩu + khoá");
+    assert.equal(ui.cells(rowOf(b.id))[3]!.textContent, "chỉ khoá");
+    assert.equal(ui.ids.get("devices-note")!.hidden, false, "the page explains the column");
+    // The panel: the key, its name, when, "chưa dùng".
+    const toggleA = ui.buttons(rowOf(a.id)).find((b) => b.dataset.act === "signkeys-toggle")!;
+    assert.equal(toggleA.textContent, `Khoá đăng nhập (1)`);
+    assert.equal(ui.buttons(rowOf(a.id)).find((x) => x.dataset.act === "keys-toggle")!.textContent, "Key", "the SSH key button is as it was");
+    await toggleA.click();
+    const afterA = () => ui.devices()[ui.devices().indexOf(rowOf(a.id)) + 1]!;
+    assert.match(afterA().textContent, new RegExp(`^${a.key.kid}`.replace(/[+]/g, "\\+")), "the panel sits under the row, opening with the kid");
+    assert.ok(afterA().textContent.includes("Laptop") && afterA().textContent.includes("chưa dùng"), afterA().textContent);
+    // Declined: nothing is asked of the gate.
+    const quên = afterA().querySelector("button[data-act=signkey-forget]")!;
+    await quên.click();
+    assert.equal(confirms.length, 1);
+    assert.match(confirms[0]!, new RegExp(a.key.kid));
+    assert.match(confirms[0]!, /thiết bị «Laptop»/);
+    assert.equal(calls.filter((c) => c.method === "DELETE").length, 0, "declined: no request");
+    assert.equal(ui.cells(rowOf(a.id))[3]!.textContent, "mật khẩu + khoá");
+    // Agreed: the gate forgets it, the row reads "mật khẩu", the panel says there is none.
+    answer = true;
+    await quên.click();
+    await until(() => ui.cells(rowOf(a.id))[3]!.textContent === "mật khẩu", "the row to read mật khẩu");
+    const del = calls.filter((c) => c.method === "DELETE");
+    assert.deepEqual(del.map((c) => [c.path, c.body]), [["/v1/device/signkey", { device: a.id, kid: a.key.kid }]], "the owner's DELETE, and nothing else");
+    assert.ok(logs.includes(`device ${a.id} removed key ${a.key.kid} by owner`), logs.join("\n"));
+    assert.ok(afterA().textContent.includes("chưa có khoá đăng nhập"), afterA().textContent);
+    assert.equal(ui.buttons(rowOf(a.id)).find((x) => x.dataset.act === "signkeys-toggle")!.textContent, "Khoá đăng nhập", "the count is gone");
+    assert.match(ui.ids.get("toast")!.textContent, /Quên khoá đăng nhập .* — xong/);
+    assert.equal(ui.ids.get("toast")!.hidden, false);
+
+    // The key-only device: the gate keeps its only way in, and the panel says so where the owner looks.
+    const toggleB = ui.buttons(rowOf(b.id)).find((x) => x.dataset.act === "signkeys-toggle")!;
+    await toggleB.click();
+    const afterB = () => ui.devices()[ui.devices().indexOf(rowOf(b.id)) + 1]!;
+    await afterB().querySelector("button[data-act=signkey-forget]")!.click();
+    await until(() => afterB().textContent.includes("chỉ còn cách vào này"), "the gate's refusal on the panel");
+    assert.ok(afterB().textContent.includes("«iPhone» chỉ còn cách vào này — thu hồi thiết bị thay vì quên khoá."), afterB().textContent);
+    assert.equal(ui.cells(rowOf(b.id))[3]!.textContent, "chỉ khoá", "the row is as it was");
+    assert.ok(!logs.includes(`device ${b.id} removed key`), "nothing was forgotten");
+    const overview = await (await fetch(`${base}/v1/admin/overview`, { headers: { authorization: json.authorization } })).json() as { devices: { id: string; signKeys: unknown[]; keyOnly: boolean }[] };
+    assert.deepEqual(overview.devices.filter((d) => d.id === b.id).map((d) => [d.keyOnly, d.signKeys.length]), [[true, 1]]);
+    assert.doesNotMatch(ui.ids.get("toast")!.textContent, /thất bại|last credential/, "a refusal said on the panel is not also toasted");
+    // ...and the device still gets in by that key.
+    const again = sock(wsUrl + "/v1/device/ws");
+    await again.send({ t: "hello", device: b.id, kid: b.key.kid });
+    const c2 = await expect(again, "hello.challenge");
+    await again.send({ t: "hello.prove", challengeId: c2.challengeId, sig: await web.prove(b.key.privateKey, ["device.hello", b.id, b.key.kid, c2.challengeId, c2.challenge]) });
+    assert.equal((await expect(again, "hello")).device.id, b.id);
+    // Any other refusal is a toast, never the panel's "only way in" note: a key forgotten elsewhere (here by the owner's
+    // own API call) and still listed by this page's last overview.
+    const c = await withKey("Tablet");
+    await ui.ids.get("refresh")!.click();
+    // (Rows with seven cells are devices; an open panel is one wide cell.)
+    await until(() => ui.devices().filter((r) => ui.cells(r).length === 7).length === 3, "the third device");
+    const gone = await fetch(`${base}/v1/device/signkey`, { method: "DELETE", headers: json, body: JSON.stringify({ device: c.id, kid: c.key.kid }) });
+    assert.equal(gone.status, 200, await gone.text());
+    await ui.buttons(rowOf(c.id)).find((x) => x.dataset.act === "signkeys-toggle")!.click();
+    const afterC = () => ui.devices()[ui.devices().indexOf(rowOf(c.id)) + 1]!;
+    await afterC().querySelector("button[data-act=signkey-forget]")!.click();
+    await until(() => /thất bại/.test(ui.ids.get("toast")!.textContent!), "the refusal as a toast");
+    assert.match(ui.ids.get("toast")!.textContent!, /Không tìm thấy/, ui.ids.get("toast")!.textContent!);
+    assert.ok(!afterC().textContent.includes("chỉ còn cách vào này"), `a 404 is not the last-credential note: ${afterC().textContent}`);
+    // The third DELETE this page asked for: Laptop's (forgotten), iPhone's (refused 409), now Tablet's (answered 404).
+    assert.deepEqual(calls.filter((x) => x.method === "DELETE").map((x) => x.body), [{ device: a.id, kid: a.key.kid }, { device: b.id, kid: b.key.kid }, { device: c.id, kid: c.key.kid }]);
+    assert.deepEqual([...ui.localStorage.rows.keys()], ["herdgate.token"], "the token is the only thing in storage");
+  } finally {
+    ui.stop();
+  }
 });

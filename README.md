@@ -24,6 +24,7 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 |---|---|---|
 | **Herdview** (PWA, `herdview/`) | The Herdr TUI server and herd-core through the Herdview bridge — local (`herdgate view`), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
 | Browser/PWA (device side, `src/web/`) | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
+| Sign-in key + pairing by phone (PWA, `src/web/devicekey.js`) | The Gate's device routes, signed by a key the browser made (WebCrypto, kept in IndexedDB) | Sign in without the owner token; pair a new browser by typing, on an `act` phone, the code it shows; the owner sees and forgets keys on `/admin` |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
 | Herdr Mobile (Core) | A real `herdr-core` runtime over SSH | Core terminals and the Core API, subject to the device scope |
 | Herdr Mobile (TUI adapter) | Existing Herdr TUI panes over SSH | Read-only snapshots, or opt-in Send, keys, Interrupt and native attach/resize for one approved `act` device; not the full Core API |

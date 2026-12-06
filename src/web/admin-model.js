@@ -107,6 +107,7 @@ export function errorText(status, body) {
   if (status === 404) return "Không tìm thấy — có thể vừa bị gỡ hoặc thu hồi.";
   if (status === 422) return detail || "Gate không cho phép thao tác này.";
   if (status === 429) return "Quá nhanh — chờ một chút rồi thử lại.";
+  if (status === 409) return detail || "Xung đột — làm mới rồi thử lại.";
   if (status === 400) return detail || "Dữ liệu không hợp lệ.";
   return detail || `Lỗi ${status}`;
 }
@@ -169,4 +170,50 @@ export function roomStateText(r) {
 
 export function scopeLabel(scope) {
   return scope === "act" ? "act" : scope === "read" ? "read" : String(scope ?? "?");
+}
+
+// ---- sign-in keys (G2): how a device gets in, and the keys the owner may forget ------------
+// Three identities, as the gate's record says (contract §2.2): a password; a password plus one to
+// three sign-in keys the browser attached; or key-only — the password is gone for good.
+
+/** How many sign-in keys the device holds (`signKeys` of /v1/admin/overview; absent on an old gate = 0). */
+export function signKeyCount(d) {
+  return Array.isArray(d?.signKeys) ? d.signKeys.length : 0;
+}
+
+/** The "Danh tính" column: `mật khẩu`, `mật khẩu + khoá`, or `chỉ khoá`. A key-only device with no
+ *  key left cannot happen through the gate (it refuses to forget the last way in) — said, not hidden. */
+export function identityText(d) {
+  const keys = signKeyCount(d);
+  if (d?.keyOnly) return keys ? "chỉ khoá" : "chỉ khoá · không còn khoá nào — thu hồi và ghép lại";
+  return keys ? "mật khẩu + khoá" : "mật khẩu";
+}
+
+/** The name a device gave its key when it attached it; "không tên" when it gave none. */
+export function signKeyName(key) {
+  return typeof key?.name === "string" && key.name ? key.name : "không tên";
+}
+
+/** "chưa dùng" until the key has signed a hello or a request in; then when. */
+export function lastUsedText(lastUsedAt) {
+  return typeof lastUsedAt === "string" && lastUsedAt ? fmtDateTime(lastUsedAt) : "chưa dùng";
+}
+
+/** One line per sign-in key in the admin's panel. */
+export function signKeyLines(d) {
+  return (Array.isArray(d?.signKeys) ? d.signKeys : []).map((k) => ({
+    kid: String(k?.kid ?? "?"),
+    name: signKeyName(k),
+    created: `tạo ${fmtDateTime(k?.at)}`,
+    lastUsed: `dùng lần cuối ${lastUsedText(k?.lastUsedAt)}`,
+  }));
+}
+
+export function forgetText(key, device) {
+  return `Quên khoá đăng nhập ${key?.kid ?? "?"} («${signKeyName(key)}», tạo ${fmtDateTime(key?.at)}) khỏi thiết bị «${device?.name ?? "?"}» (máy ${device?.roomName ?? "?"})?\n\nTrình duyệt giữ khoá đó sẽ không vào được bằng nó nữa. Thiết bị còn mật khẩu hoặc khoá khác thì vẫn vào được; còn gì thì phải ghép lại. Không hoàn tác được.`;
+}
+
+/** What the gate says with 409 `last credential`: this key is the device's only way in. */
+export function lastCredentialText(device) {
+  return `«${device?.name ?? "?"}» chỉ còn cách vào này — thu hồi thiết bị thay vì quên khoá.`;
 }

@@ -21,6 +21,10 @@
  *   HERDGATE_REAL_IP_HEADER  the trusted header name (default CF-Connecting-IP)
  *   HERDGATE_SSH_TUNNELS_PER_IP  per-client SSH-over-WSS cap (default 6)
  *   HERDGATE_SSH_TUNNELS_TOTAL   global SSH-over-WSS cap (default 64)
+ *   HERDGATE_DEVICE_KEYS   "0" is the emergency off switch for device sign-in keys and pairing by
+ *                          phone (G2): a hello by key or a proposal is a bad hello, key.* answers
+ *                          `unsupported`, /v1/auth/challenge is 404 — passwords and tokens carry on.
+ *                          Unset or anything else: on (the default).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,6 +64,16 @@ function accountToken(): string {
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultWebRoot = [join(here, "..", "web"), join(here, "..", "..", "..", "src", "web")].find((p) => existsSync(p));
 const webRoot = env.HERDGATE_NO_WEB === "1" ? undefined : (env.HERDGATE_WEB_ROOT ?? defaultWebRoot);
+
+// The one switch for the device sign-in keys (G2, gateway.ts `deviceKeys`): exactly "0" turns them
+// off. Any other value is a typo waiting to be believed, so it is said out loud and leaves them on.
+const deviceKeysOff = env.HERDGATE_DEVICE_KEYS === "0";
+if (env.HERDGATE_DEVICE_KEYS !== undefined && !deviceKeysOff) {
+  console.error(`herdgate: HERDGATE_DEVICE_KEYS=${JSON.stringify(env.HERDGATE_DEVICE_KEYS)} is not "0" — device sign-in keys stay ON`);
+}
+if (deviceKeysOff) {
+  console.error("herdgate: device sign-in keys are OFF (HERDGATE_DEVICE_KEYS=0): sign-in by key and pairing by phone answer bad hello / unsupported; passwords and tokens carry on");
+}
 
 const sshPort = Number(env.HERDGATE_SSH_PORT ?? 2222);
 const sshPublicPort = env.HERDGATE_SSH_PUBLIC_PORT === undefined ? undefined : Number(env.HERDGATE_SSH_PUBLIC_PORT);
@@ -123,6 +137,7 @@ const cloud = await startCloud({
   sshPublicPort,
   trustedProxy: env.HERDGATE_TRUSTED_PROXY === "1",
   realIpHeader: env.HERDGATE_REAL_IP_HEADER || "CF-Connecting-IP",
+  ...(deviceKeysOff ? { deviceKeys: false } : {}),
   ...(tunnelPerKey !== undefined || tunnelTotal !== undefined
     ? { sshTunnelLimits: { ...(tunnelPerKey !== undefined ? { perKey: tunnelPerKey } : {}), ...(tunnelTotal !== undefined ? { total: tunnelTotal } : {}) } }
     : {}),

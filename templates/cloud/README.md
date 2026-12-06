@@ -65,6 +65,10 @@ HERDGATE_TCP_EDGE_PORT=2299
 
 Expose only the edge port as needed and enter its reachable IP or DNS-only hostname and port in Mobile. On the Gate set `HERDGATE_SSH_HOST` and `HERDGATE_SSH_PUBLIC_PORT` if the PWA should advertise the edge address. All edge tunnels arrive at the Gate from one address: raise the Gate budget with `HERDGATE_SSH_TUNNELS_PER_IP`/`HERDGATE_SSH_TUNNELS_TOTAL` to fit your expected concurrent Mobile sessions. The edge does not terminate SSH, and needs no owner/room token, state directory, or private key; do not copy them to it. The Gate retains its SSH host key and decides authentication and scope.
 
+## Emergency off: sign-in keys and pairing by phone
+
+Device sign-in keys and pairing by phone are on by default. `HERDGATE_DEVICE_KEYS=0` (Compose `.env` or systemd `cloud.env`, then a restart) turns both off: a browser then needs its password or the owner token again, and a `key-only` device cannot sign in until the switch is lifted. Any other value leaves them on and is said in the log. The owner sees and forgets keys on `/admin` (DEPLOY.md, "Sign-in keys on the phone, and pairing by phone").
+
 ## Optional: PWA push wake
 
 Wake notifications are off by default. Only opt in with `HERDGATE_ENABLE_PUSH=1` (in Compose `.env` or systemd `cloud.env`) if needed. `HERDGATE_NO_PUSH=1` overrides that opt-in. Set `HERDGATE_PUSH_SUB` to your VAPID contact URI. Herdgate accepts only HTTPS endpoints on `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `web.push.apple.com`; requests require a public IPv4 address and do not follow redirects. An unsupported subscription does not prevent normal PWA use.

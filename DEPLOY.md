@@ -243,6 +243,72 @@ The REST surface (same two identities as `/v1/device/push`: the device's own sec
 or the account token): `GET/POST/DELETE /v1/device/sshkey`. Ed25519, RSA and ECDSA
 (nistp256/384/521) keys are accepted; signatures are verified per RFC 4252 §7.
 
+### Sign-in keys on the phone, and pairing by phone
+
+A device (the PWA in a browser) signs in with its password. It can also hold a **sign-in
+key**: a P-256 WebCrypto key pair generated in the browser — the private half is
+non-extractable and never leaves it, the public half sits on the device's record at the
+Gate. The browser proves possession against a one-use, 30-second challenge; the Gate holds
+no secret on that path. One key per gate per browser (IndexedDB), so it survives reloads.
+
+**Three identities, one device** — the `Danh tính` column of `/admin` → *Thiết bị*:
+
+| Identity | How it signs in | Column says |
+|---|---|---|
+| `password` | the device password, as before | `mật khẩu` |
+| `password+key` (the default once a key exists) | password **or** key | `mật khẩu + khoá` |
+| `key-only` (the person's choice, **one way**) | key only — the password is deleted at the Gate | `chỉ khoá` |
+
+- **A key is made only on a click, never by itself**: PWA → ⋯ → Settings → **Create and
+  attach sign-in key**. A browser paired by phone (below) gets one with the pairing.
+- **Rotate key** (Settings) makes a new key current and forgets the old one on the next
+  connection. A device holds at most 3 keys.
+- **Key only** (Settings) deletes the device's password for good, after a confirmation that
+  says what dies with it: SSH **by password** for that device. Herdr Mobile must then use a
+  public key registered for the device (the recommended path above). A WebCrypto key cannot
+  do SSH — an SSH client needs an OpenSSH private key — so **SSH itself is unchanged**:
+  password or publickey.
+- **The browser lost its IndexedDB** (site data cleared, private mode): it cannot prove the
+  key, and Settings says it has none. Pair the device again (owner token, or by phone below)
+  and revoke the old record on `/admin`; a public key left behind is harmless without its
+  private half.
+- **The owner forgets a key**: `/admin` → *Thiết bị* → **Khoá đăng nhập (n)** → **Quên**
+  (`DELETE /v1/device/signkey {device, kid}`). If it is the device's last way in, the Gate
+  answers `409 last credential` and the panel says so: revoke the device instead. **Key (n)**
+  on the same row is the SSH key count — the two buttons are unrelated.
+- **Rolling the Gate back** to a release without G2 while a device is `key-only`: that Gate
+  knows no hello by key, so the browser is locked out. Keep a password on devices you may
+  need under the old Gate, or pair them again after the rollback.
+- **Emergency off switch**: `HERDGATE_DEVICE_KEYS=0` in the Gate's environment. A hello by
+  key or a pairing proposal becomes a bad hello, `key.*` answers `unsupported`,
+  `/v1/auth/challenge` is 404; passwords and tokens work exactly as before, and the log says
+  `device sign-in keys are OFF`. A `key-only` device cannot sign in while it is off. Any
+  other value leaves the keys on and is said in the log — only exactly `0` switches off.
+
+**Pairing a new browser by phone** — no owner token to copy. On the new browser's sign-in
+screen, **Pair by phone**: paste the room link (`…/#room=r_…`) or the room id, a name, read
+or act, **Show the code**. The browser makes a key if it has none, proves it, and shows a code
+(`XXXX-XXXX`, valid for 5 minutes). On a phone that is paired to that room **with `act`**
+and holds a sign-in key, the **Pair a new device?** dialog opens: type the code, **Approve**
+(or **Deny**). `read` is granted at once; `act` still asks the host, exactly as the owner's
+pairing does. The new browser lands in the room with a password *and* its key. The code is
+shown on the proposing screen only and typed on the phone — never sent to it — so a right
+code means a person is looking at that screen. Limits: 60 s to propose after proving the key,
+5 proposals per key per 10 minutes, 2 open proposals per address, 256 pending in all.
+
+**Reading the log** (stderr / the journal — never a code, signature, challenge, password or
+token):
+
+- `device d_… (owner) connected by key k_…` — a hello by key. By password:
+  `device d_… (owner, device secret) connected`.
+- `device d_… attached key k_… (name)` · `device d_… removed key k_…` (a rotation) ·
+  `device d_… removed key k_… by owner` (the admin's Quên) · `device d_… dropped its secret
+  (key-only)`.
+- `pair offer po_… room r_… (name, scope, key k_…) by <address>`, then
+  `… approved by device d_… → device d_…` · `… denied (<reason>)` · `… expired` ·
+  `… cancelled (proposer gone)`; `device d_… refused offer po_… (<reason>)` — a wrong code
+  costs nothing, a wrong proof also strikes the address.
+
 ## The SSH leg is not a Cloudflare-TCP leg — three ways in
 
 Phones speak plain SSH to `host:port`; Cloudflare Tunnel only carries TCP for clients
@@ -414,6 +480,6 @@ share tokens or keys. Use `herdgate update` for later main-publisher updates.
   and is a no-op until that file exists (the `herdgate-gate-push.timer` pattern).
   Run `export-key` once and store the base64 key in a password manager — the remote
   only ever holds ciphertext, so the key is the only way back.
-- **Rotate the account token** by replacing the private token file (or old token environment value) and restarting the Gate. Update browsers that use the owner token.
+- **Rotate the account token** by replacing the private token file (or old token environment value) and restarting the Gate. Update browsers that use the owner token; browsers holding a sign-in key, or paired by phone, do not use it and need nothing.
 - **Logs** go to stderr (agent connect/pair events). Payloads are never logged — keep it that way.
 - **Watch the exposure**: `curl -s https://host/healthz` public; everything else needs tokens.

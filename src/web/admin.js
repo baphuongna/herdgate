@@ -19,8 +19,11 @@ const state = {
   cursor: 0,
   paused: false,
   onlyMine: false,
-  keysOpen: new Set(), // device ids whose key panel is expanded
-  keys: new Map(), // device id → keys[] once fetched
+  keysOpen: new Set(), // device ids whose SSH key panel is expanded
+  keys: new Map(), // device id → SSH keys[] once fetched
+  // G2: sign-in keys live on the overview itself (signKeys, keyOnly), so their panel needs no fetch.
+  signKeysOpen: new Set(), // device ids whose sign-in key panel is expanded
+  signKeyNotes: new Map(), // device id → what the gate said the last "Quên" could not do (409)
   error: null,
   inFlight: false,
   updatedAt: 0,
@@ -62,7 +65,8 @@ async function api(path, { method = "GET", body } = {}) {
     throw new Refused("401");
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(M.errorText(res.status, data));
+  // The status and body ride along: a caller that knows one answer (409 `last credential`) says it in its own words.
+  if (!res.ok) throw Object.assign(new Error(M.errorText(res.status, data)), { status: res.status, body: data });
   return data;
 }
 
@@ -76,8 +80,9 @@ function toast(text, bad = false) {
   toastTimer = setTimeout(() => { node.hidden = true; }, bad ? 9000 : 5000);
 }
 
-/** Run one owner action, then refresh: the page shows the gate's answer, not an optimistic guess. */
-async function act(label, fn) {
+/** Run one owner action, then refresh: the page shows the gate's answer, not an optimistic guess.
+ *  `onError` may take one refusal for itself (true = said elsewhere, no toast). */
+async function act(label, fn, onError) {
   try {
     await fn();
     toast(`${label} — xong`);
@@ -85,7 +90,9 @@ async function act(label, fn) {
     for (const id of state.keysOpen) if (!state.keys.has(id)) await loadKeys(id);
     if (state.keysOpen.size) renderDevices();
   } catch (e) {
-    if (!(e instanceof Refused)) toast(`${label} thất bại: ${e.message}`, true);
+    if (e instanceof Refused) return;
+    if (onError?.(e)) return;
+    toast(`${label} thất bại: ${e.message}`, true);
   }
 }
 
@@ -223,31 +230,54 @@ function keysPanel(d) {
   ));
 }
 
+/** The sign-in keys of one device (G2), under its row: what the browser attached, and "Quên" for each.
+ *  No "add" here — a device attaches its own key in the PWA's Settings, or is paired with one by phone. */
+function signKeysPanel(d) {
+  const items = M.signKeyLines(d).map((k) =>
+    el("li", {},
+      el("span", { class: "mono", text: k.kid }),
+      el("span", { class: "muted small", text: k.name }),
+      el("span", { class: "small dim", text: `${k.created} · ${k.lastUsed}` }),
+      " ", button("Quên", "signkey-forget", d.id, { class: "link danger", "data-kid": k.kid, title: "Trình duyệt giữ khoá này sẽ không vào được bằng nó nữa" }),
+    ));
+  const note = state.signKeyNotes.get(d.id);
+  return el("tr", {}, el("td", { colspan: "7" },
+    el("ul", { class: "keys" }, ...(items.length ? items : [el("li", { class: "muted", text: "chưa có khoá đăng nhập — thiết bị tự gắn ở Settings của PWA («Create and attach sign-in key»), hoặc được ghép kèm khoá bằng điện thoại" })])),
+    note ? el("p", { class: "error small", role: "status", text: note }) : [],
+  ));
+}
+
+const DEVICE_COLUMNS = ["Thiết bị", "Máy", "Scope", "Danh tính", "Đang nối", "Thấy lần cuối", ""];
+
 function renderDevices() {
   const o = state.overview;
   if (!o) return;
   const q = $("device-query").value;
   const rows = [];
   for (const d of M.filterDevices(o.devices, q)) {
+    const signKeys = M.signKeyCount(d);
     rows.push(
       el("tr", {},
         td("", el("span", { class: "name", text: d.name }), el("span", { class: "sub mono", text: d.id })),
         td("", d.roomName),
         td("", pill(M.scopeLabel(d.scope), d.scope)),
+        td("identity", M.identityText(d)),
         td("", d.connected ? pill("good", M.legsText(d)) : pill("", "offline")),
         td("", M.lastSeenText(d.lastSeen, state.updatedAt)),
         td("actions",
           button("Đổi tên", "device-rename", d.id),
           d.scope === "act" ? [" ", button("Thu quyền", "device-withdraw", d.id, { class: "warn", title: "act → read" })] : [],
-          " ", button(d.keys ? `Key (${d.keys})` : "Key", "keys-toggle", d.id, { class: "link" }),
+          " ", button(d.keys ? `Key (${d.keys})` : "Key", "keys-toggle", d.id, { class: "link", title: "Khoá SSH cho Herdr Mobile" }),
+          " ", button(signKeys ? `Khoá đăng nhập (${signKeys})` : "Khoá đăng nhập", "signkeys-toggle", d.id, { class: "link", title: "Khoá WebCrypto trình duyệt dùng để vào thay mật khẩu" }),
           d.push ? [" ", button("Gửi thử", "push-test", d.id, { class: "link", title: "Gửi một thông báo thử tới thiết bị này" }), " ", button("Tắt push", "push-off", d.id, { class: "link" })] : [],
           " ", button("Thu hồi", "device-revoke", d.id, { class: "link danger" }),
         ),
       ),
     );
     if (state.keysOpen.has(d.id)) rows.push(keysPanel(d));
+    if (state.signKeysOpen.has(d.id)) rows.push(signKeysPanel(d));
   }
-  $("devices").replaceChildren(table(["Thiết bị", "Máy", "Scope", "Đang nối", "Thấy lần cuối", ""], rows));
+  $("devices").replaceChildren(table(DEVICE_COLUMNS, rows));
 }
 
 function renderPairing() {
@@ -336,6 +366,24 @@ async function onAction(ev) {
         if (!state.keys.has(id)) await loadKeys(id);
       }
       return renderDevices();
+    case "signkeys-toggle":
+      // The keys are on the overview: opening the panel is a render, not a request.
+      if (state.signKeysOpen.has(id)) state.signKeysOpen.delete(id);
+      else state.signKeysOpen.add(id);
+      return renderDevices();
+    case "signkey-forget": {
+      const key = device?.signKeys?.find((k) => k.kid === btn.dataset.kid);
+      if (!device || !key || !window.confirm(M.forgetText(key, device))) return;
+      const label = `Quên khoá đăng nhập ${key.kid}`;
+      state.signKeyNotes.delete(id);
+      // The gate refuses to take a device's last way in (409): the panel stays and says so where the owner looks.
+      return act(label, () => api("/v1/device/signkey", { method: "DELETE", body: { device: id, kid: key.kid } }), (e) => {
+        if (e.status !== 409 || !/^last credential/.test(String(e.body?.error ?? ""))) return false;
+        state.signKeyNotes.set(id, M.lastCredentialText(device));
+        renderDevices();
+        return true;
+      });
+    }
     case "key-del": {
       const b64 = btn.dataset.b64;
       if (!b64 || !window.confirm("Xoá key SSH này khỏi thiết bị?\n\nMáy dùng key đó sẽ không đăng nhập được nữa.")) return;
@@ -392,6 +440,8 @@ function signOut(reason) {
   state.overview = null;
   state.events = [];
   state.cursor = 0;
+  state.signKeysOpen.clear();
+  state.signKeyNotes.clear();
   clearTimeout(timer);
   $("app").hidden = true;
   $("signin").hidden = false;

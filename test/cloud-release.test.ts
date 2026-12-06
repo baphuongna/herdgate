@@ -101,13 +101,16 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     // in a COPY of this tree — never in the checkout, whose `herdview/dist` is the build the owner was told about. The
     // copy holds nothing git ignores: no `herdview/dist`, no `dist/view-runtime`. What the npm tarball ships of those is
     // what the script itself built.
-    const distStamp = statSync(join(repo, 'herdview/dist/index.html')).mtimeMs;
+    // A clean clone has no `herdview/dist` at all: then there must still be none afterwards (a checkout that has one
+    // must keep it, to the millisecond).
+    const checkoutDist = join(repo, 'herdview/dist/index.html');
+    const distStamp = existsSync(checkoutDist) ? statSync(checkoutDist).mtimeMs : null;
     const tree = join(stage, 'tree');
     exportTree(repo, tree);
     assert.equal(existsSync(join(tree, 'herdview/dist')), false, 'the copy starts without a frontend build');
     assert.equal(existsSync(join(tree, 'dist/view-runtime')), false, 'the copy starts without a view runtime');
     run(180_000, tree, 'bash', 'scripts/build-release.sh', out);
-    assert.equal(statSync(join(repo, 'herdview/dist/index.html')).mtimeMs, distStamp, 'the release script built into the checkout');
+    assert.equal(existsSync(checkoutDist) ? statSync(checkoutDist).mtimeMs : null, distStamp, 'the release script built into the checkout');
     assert.equal(run(out, 'sha256sum', '-c', 'SHA256SUMS').split('\n').length, 3);
     const cloudFiles = run(out, 'tar', '-tzf', archive).split('\n');
     const npmFiles = run(out, 'tar', '-tzf', npm).split('\n');

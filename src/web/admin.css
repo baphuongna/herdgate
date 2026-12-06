@@ -514,3 +514,8 @@ td.actions button {
     display: none;
   }
 }
+
+/* The sign-in key panel (G2): what the gate refused sits under the list, in the bad colour. */
+.keys + p.error {
+  margin: 6px 0 0;
+}
