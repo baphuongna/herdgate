@@ -195,6 +195,10 @@
 
 - 06/12 15:38 (nhận thu O7-4b): `grep -c … && git status … && nohup run.sh > run2.log &` — `grep -c` trả 0 nên cả chuỗi `&&` dừng trước `nohup`, nhưng lệnh phía sau vẫn in "started": Cha tin cổng đang chạy, ~90 giây sau mới thấy không có `run2.log`. Cùng hồi: nhãn "mutant verify exit 1" thực ra là exit của `grep -c`, lệnh verify không hề chạy. Luật: lệnh khởi động nền đứng một mình; chỉ tin khi file log tồn tại và có dòng `== start`; chuỗi `&&` mà một mắt xích fail thì những lệnh sau **không chạy** — đọc exit của đúng lệnh cần đo.
 
+### Bài học C31 — không `systemctl cat` một unit có `Environment=`: giá trị bí mật lọt thẳng vào phiên
+
+- 06/12 ~15:55 (dọn các mục chờ quyết theo "theo khuyến nghị"): để biết gate khởi động thế nào, Cha chạy `systemctl --user cat herdgate.service` → output mang nguyên dòng `Environment=HERDGATE_ACCOUNT_TOKEN=…` vào phiên (transcript Pi **và** nhà cung cấp mô hình). Token đó là danh tính **chủ tài khoản** trên gate (`gateway.ts:952` "the owner (account token) or a paired device"): ai có nó là chủ account trên mọi host. Luật: với unit có `Environment=`, chỉ đọc tên biến (`systemctl --user show -p Environment <unit> | tr ' ' '\n' | cut -d= -f1`) hoặc lọc `ExecStart|WorkingDirectory`; không `cat` unit; giá trị đã lọt phiên thì báo chủ repo ở dòng đầu và xoay ngay khi được duyệt.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
