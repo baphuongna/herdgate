@@ -17,7 +17,7 @@ Bạn là worker trong checkout của cha: `/home/bom/source/herdgate` (nhánh `
 - Gate trả JSON với `cache-control: no-store` (`gateway.ts:1134–1137`); giới hạn theo khoá khách: `blocked(clientKeyOf(req))`
   → 429; `log()` ghi vào EventRing hiển thị ở sự kiện trang quản trị.
 - Xoay token = thay file + restart Gate (DEPLOY.md:417). Hôm nay 17:22 đã xoay → **mọi trình duyệt đang cất token cũ
-  đều chết**: các lệnh cần token chủ trả 401 "account token required" (`gateway.ts:1270`) cho tới khi nhập token mới —
+  đều chết**: các lệnh cần token chủ trả 401 "account token required" (`gateway.ts:1268`) cho tới khi nhập token mới —
   mà token mới chỉ có trong file trên máy chủ. Thiết bị đã ghép vẫn hợp lệ (khoá riêng).
 
 ## Mục tiêu
