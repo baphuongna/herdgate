@@ -25,13 +25,15 @@ const u32 = (n: number): Uint8Array => {
 };
 
 /** The canonical bytes a device signs over `fields` (`fields[0]` is the purpose). Deterministic. */
-export function authInput(fields: readonly string[]): Uint8Array {
+export function authInput(fields: readonly string[]): Uint8Array<ArrayBuffer> {
   const parts: Uint8Array[] = [encoder.encode(AUTH_DOMAIN), u32(fields.length)];
   for (const f of fields) {
     const b = encoder.encode(f);
     parts.push(u32(b.length), b);
   }
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  // `new Uint8Array(length)` is typed over `ArrayBufferLike`; DOM's `BufferSource` (the herdview tsconfig
+  // reads this file through the Gate fixture) only takes a view over an `ArrayBuffer`.
+  const out = new Uint8Array(new ArrayBuffer(parts.reduce((n, p) => n + p.length, 0)));
   let i = 0;
   for (const p of parts) {
     out.set(p, i);
@@ -117,7 +119,9 @@ export async function verifyProof(pub: SignPub, fields: readonly string[], sigB6
   const key = await importSignPub(pub);
   if (!key) return false;
   try {
-    return await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, Buffer.from(sigB64url, "base64url"), authInput(fields));
+    // A copy over a plain ArrayBuffer: `Buffer` is typed over `ArrayBufferLike`, which DOM's `BufferSource`
+    // (the herdview tsconfig reads this file) refuses.
+    return await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array(Buffer.from(sigB64url, "base64url")), authInput(fields));
   } catch {
     return false;
   }
