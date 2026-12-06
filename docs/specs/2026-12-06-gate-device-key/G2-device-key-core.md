@@ -33,6 +33,8 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15 — nghiệm thu ở cuối `G2-plan.md`); G2-2 (PWA) kế tiếp.
+
 ## 1. Hiện trạng [Đ]
 
 ### 1.1 Gate (`src/cloud/gateway.ts` 1.579 dòng, `src/cloud/stores.ts` 309 dòng)

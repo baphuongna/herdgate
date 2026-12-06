@@ -103,3 +103,29 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
 - Vé HTTP ngắn hạn (phương án A của §3c) — không làm trừ khi Cha đổi ý.
 - Push đánh thức điện thoại khi có đề nghị ghép; chủ ép `key-only`; cấp lại mật khẩu cho thiết bị `key-only`.
 - Chân SSH bằng khoá WebCrypto: không thể (ssh2 cần khoá riêng dạng OpenSSH) — SSH giữ mật khẩu/publickey.
+
+## G2-1 nghiệm thu (Cha, 06/12 21:15 — commit `4039259f`)
+
+- **Request `771aea9a`** (worker `643e15f3`; bị cắt 18:50 vì hết quota, chạy tiếp 20:35 → 21:00). 7 file +1908/−106:
+  `src/cloud/keys.ts` (203), `stores.ts` (+84), `gateway.ts` (+475/−106), `src/protocol/device.ts` (kiểu tài liệu),
+  `test/keys.test.ts` (13), `test/device-key.test.ts` (18), `test/admin-api.test.ts` (+1).
+- **Cha đo lại trên cây cuối** (env sạch): tsc cloud 0 lỗi; `build:cloud` exit 0; keys 13/13, device-key 18/18,
+  admin-api 11/11; devices 1, gate-push 9, push 3, web-pairing 2, gateway-limits 6, gate-state-hygiene 3, ssh 7,
+  web 12 — không đổi. **Cả bộ test gốc, một file một lúc (639 s): 657 → 689 = 672 pass / 1 fail / 16 skip**; fail
+  duy nhất `agents-plugin.test.ts:3516` "history tells the handoffs…" — fail y hệt ở nền trước khi sửa, chạy riêng
+  92/92 (lỗi có sẵn của plugin Agents, không liên quan Gate).
+- **Mutant 12 lỗi** ở `keys.ts`/`gateway.ts` (take không xoá; bỏ TTL; bỏ trần 8; đếm sai số trường; `key.add`
+  không kiểm chữ ký; `pair.begin` cho socket bằng khoá; `hello.prove` sai không strike; bỏ buộc kênh HTTP;
+  `secret.drop` bỏ công tắc; bỏ `key-required`; `/v1/auth/challenge` cặp lạ không strike; bỏ buộc kid ở
+  `proveHello`): **11 bị giết đúng test**; 1 sống là kiểm tra dư (buộc kid đã do so sánh challenge đảm bảo).
+- **Hai lỗ worker tự tìm khi viết test (đã sửa, có test):** `pair.begin` chỉ chặn `viaDeviceSecret` → socket vào bằng
+  khoá sẽ ghép được thiết bị mới; `secret.drop` thiếu công tắc khẩn cấp → tắt khoá rồi vẫn xoá được mật khẩu.
+- **Lệch nhỏ đã nhận:** `ChallengeStore` đầy thì quét hết hạn rồi **từ chối** yêu cầu mới (không dùng `pruneBudget`
+  vì nó xoá cả map — làm mất thử thách của người ngay); `refuse(..., "hello")` cho chữ ký sai (union kind chỉ 4 giá
+  trị, admin hiện "sai token"); HTTP vượt trần → 429 `busy`; `ownerWrite(method)` thêm một tham số; tên hàm thêm
+  (`pairedDevice`, `signKeyViews`, `touchSignKeyUsed`, `forget`); `secret.drop` trả lời idempotent khi đã key-only.
+- **Fact cho G2-2 [Đ]:** `crypto.subtle.exportKey("jwk", publicKey)` trả **6 trường** (kèm `key_ops`, `ext`) →
+  client phải chiếu đúng `{kty,crv,x,y}` nếu không Gate trả `bad-key`; trường chữ ký WS là `sig`; header HTTP
+  `x-herdgate-key` / `x-herdgate-challenge` / `x-herdgate-signature`; lỗi: 401 `bad key proof`, 404
+  `no such device key`, 429 `rate limited` / `busy`.
+- Chưa kiểm: sau cloudflared thật; trình duyệt thật (IndexedDB giữ `extractable=false` sau mở lại) — G2-2.
