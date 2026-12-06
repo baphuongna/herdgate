@@ -5,10 +5,12 @@ Bạn là worker trong checkout của cha: `/home/bom/source/herdgate` (nhánh `
 `docs/specs/2026-12-05-herdview-ux-tavrix/O8-plan.md` (mục **"O8-3a xong"** ở cuối — dòng "tải đầu"), thiết kế Vận hành
 `02-design-operate.md` §8 (hiệu năng), SDD `docs/specs/2026-12-05-herdview-ux-completion-sdd.md` §4, `herdview/AGENTS.md`
 (frame terminal là bản đã duyệt). Lát này **sửa sản phẩm ở lớp build/khởi động**, không đổi hành vi nhìn thấy.
-Song song có worker khác sửa `src/web/**`, `test/web-*` (Gate/PWA) và một worker sửa `herdview/src/lib/client/{session,attach}.ts`
-(O8-3b) trong cùng checkout — **không đụng** các file đó.
+Song song có worker khác sửa `src/cloud/**`, `src/protocol/**`, `src/web/**` và test gốc (Gate — G2-3) trong cùng checkout —
+**không đụng**. O8-3b **đã vào** (`d61beb8c`: `herdview/src/lib/client/{session,attach}.ts` đổi, `test/input-coalesce.test.ts`
+thêm) — các file đó vẫn ngoài phạm vi em.
 
-## Đã đo [Đ] (Cha, 06/12 21:30, build HEAD `--sourcemap`, `/tmp/hv-o83c/attrib.mjs`)
+## Đã đo [Đ] (Cha, 06/12 21:30, build HEAD `--sourcemap` lúc đó, `/tmp/hv-o83c/attrib.mjs`; từ đó tới HEAD `db56c165`
+chỉ `session.ts`/`attach.ts` đổi — số dưới là trước thay đổi đó, em tự đo lại số trước của mình)
 
 - Entry `assets/index-*.js`: **1 103 785 B raw / 331 124 B gz** (ngân sách SDD §4 ≤ 210 KiB → **+54 %**); entry CSS
   **326 733 / 55 786 B gz** (≤ 35 KiB → **+55 %**). Entry **không** import tĩnh chunk nào khác; xterm nằm ở
@@ -73,7 +75,7 @@ Song song có worker khác sửa `src/web/**`, `test/web-*` (Gate/PWA) và một
 
 ```sh
 timeout 300 npm run typecheck                                                        # 0 lỗi
-timeout 1500 node --test "test/*.test.ts"                                            # nền [Đ]: 978 = 975 pass / 2 fail có sẵn (#202 hc-backend-robust, #590 s6-rpc-count) / 1 skip → không thêm fail
+timeout 1500 node --test "test/*.test.ts"                                            # nền [Đ] sau O8-3b: 985 = 982 pass / 2 fail có sẵn (#202 hc-backend-robust, #590 s6-rpc-count) / 1 skip → không thêm fail
 timeout 300 npm run build -- --outDir /tmp/o83c/build --bypass-lock --emptyOutDir
 for f in assets/index-*.js assets/index-*.css; do printf "%s raw=%s gz=%s\n" "$f" "$(stat -c %s "$f")" "$(gzip -9 -c "$f" | wc -c)"; done   # (mỗi lệnh con có timeout: bọc trong `timeout 60 sh -c '…'`)
 timeout 300 node test/ui/frame-diff-firefox.mjs /tmp/hv-baseline-0.16.10/package/herdview/dist /tmp/o83c/build 390 740 coarse
