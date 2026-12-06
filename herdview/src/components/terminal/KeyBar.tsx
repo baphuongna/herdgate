@@ -13,6 +13,7 @@ import { Check, RotateCcw, Settings2 } from "lucide-react";
 import { Button } from "@tavrix/components/button/index";
 import { Dialog } from "@tavrix/components/dialog/index";
 import { IconButton } from "@tavrix/components/icon-button/index";
+import { useT } from "@/lib/i18n";
 import { useStoredPref } from "@/lib/client/input-mode";
 import { createKeyRepeat, isRepeatableKey } from "@/lib/client/key-repeat";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyAriaName, keyForLabel, moveKeyBar, readKeyBar, toggleKeyBar } from "@/lib/client/keys";
@@ -154,6 +155,7 @@ function useDragScroll(): {
 
 /** The KeyBar row and its editor sheet (B01, B02, B04). */
 export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier, disabledNote }: KeyBarProps) {
+  const { t } = useT();
   const [stored, setStored] = useStoredPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]);
   const labels = readKeyBar(stored);
   const [editing, setEditing] = useState(false);
@@ -162,7 +164,7 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
   const scroller = useDragScroll();
   return (
     <div className="hv-keybar" data-disabled={!canAct || undefined}>
-      <div ref={scroller.ref} {...scroller.handlers} className="hv-keybar__row" role="toolbar" aria-label="Terminal keys" aria-orientation="horizontal">
+      <div ref={scroller.ref} {...scroller.handlers} className="hv-keybar__row" role="toolbar" aria-label={t("keybar.keys")} aria-orientation="horizontal" data-testid="keybar">
         {labels.map((label) => (
           <KeyButton
             key={label}
@@ -178,14 +180,15 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
         ))}
         <IconButton
           size="sm"
-          label="Edit key bar"
+          label={t("keybar.edit")}
+          data-testid="keybar-edit"
           icon={<Settings2 className="size-3.5" aria-hidden="true" />}
           onClick={() => setEditing(true)}
         />
       </div>
       {disabledNote && <p className="hv-keybar__note">{disabledNote}</p>}
-      <Dialog open={editing} onOpenChange={setEditing} title="Edit key bar" description="Pick the keys, then move them into the order you want." size="sm">
-        <div className="hv-keybar__editor" role="group" aria-label="Key bar keys">
+      <Dialog open={editing} onOpenChange={setEditing} title={t("keybar.edit")} description={t("keybar.editDesc")} size="sm">
+        <div className="hv-keybar__editor" role="group" aria-label={t("keybar.available")}>
           {Object.keys(KEY_SPECS).map((label) => (
             <label key={label} className="hv-keybar__item">
               <input
@@ -197,19 +200,19 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
             </label>
           ))}
         </div>
-        <div className="hv-keybar__order" role="group" aria-label="Key bar order">
+        <div className="hv-keybar__order" role="group" aria-label={t("keybar.order")}>
           {labels.map((label, index) => (
             <span key={label} className="hv-keybar__ordered">
-              <button type="button" aria-label={`Move ${label} left`} disabled={index === 0} onClick={() => save(moveKeyBar(labels, label, -1))}>←</button>
+              <button type="button" aria-label={t("keybar.moveLeft", { key: label })} disabled={index === 0} onClick={() => save(moveKeyBar(labels, label, -1))}>←</button>
               <span>{KEY_SPECS[label]?.label ?? label}</span>
-              <button type="button" aria-label={`Move ${label} right`} disabled={index === labels.length - 1} onClick={() => save(moveKeyBar(labels, label, 1))}>→</button>
+              <button type="button" aria-label={t("keybar.moveRight", { key: label })} disabled={index === labels.length - 1} onClick={() => save(moveKeyBar(labels, label, 1))}>→</button>
             </span>
           ))}
         </div>
-        <p className="hv-keybar__preview" aria-live="polite">Preview: {labels.map((label) => KEY_SPECS[label]?.label ?? label).join(" ")}</p>
+        <p className="hv-keybar__preview" aria-live="polite">{t("keybar.preview", { keys: labels.map((label) => KEY_SPECS[label]?.label ?? label).join(" ") })}</p>
         <div className="hv-keybar__editor-actions">
-          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden="true" />} onClick={() => save([...DEFAULT_KEY_BAR])}>Reset</Button>
-          <Button size="sm" variant="secondary" icon={<Check className="size-3.5" aria-hidden="true" />} onClick={() => setEditing(false)}>Done</Button>
+          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden="true" />} onClick={() => save([...DEFAULT_KEY_BAR])}>{t("keybar.reset")}</Button>
+          <Button size="sm" variant="secondary" icon={<Check className="size-3.5" aria-hidden="true" />} onClick={() => setEditing(false)}>{t("keybar.done")}</Button>
         </div>
       </Dialog>
     </div>
@@ -218,9 +221,10 @@ export function KeyBar({ canAct, onKey, held = [], locked = [], onToggleModifier
 
 /** The arrow pad (B04): hold a key to repeat the move/edit, drag off to stop. */
 export function KeyPad({ canAct, onKey }: { canAct: boolean; onKey(labels: string[]): void }) {
+  const { t } = useT();
   const pad: Array<[string, boolean]> = [["←", false], ["↑", false], ["↓", false], ["→", false]];
   return (
-    <div className="hv-keybar__pad" role="group" aria-label="Arrow pad">
+    <div className="hv-keybar__pad" role="group" aria-label={t("keybar.arrows")}>
       {pad.map(([label]) => (
         <KeyButton key={label} label={label} disabled={!canAct} pressed={false} latched={false} onPress={() => onKey([label])} />
       ))}

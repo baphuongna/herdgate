@@ -95,7 +95,9 @@ async function compose(p, keyCode) {
 // Firefox desktop native menu exposes Keyboard as menuitem and prompt as menuitemradio;
 // mirror view choices are menuitemradio rows in the same Pane tools menu.
 const rows = '[role="menuitem"], [role="menuitemradio"]';
-const pick = async (p, name) => { await p.textClick("Pane tools"); await p.textClick(name, rows); };
+// The pane's ⋯ by testid (D02 E1: its label is translated); desktop header, phone header slot or in place.
+const TOOLS = '.hv-pane-header button[data-testid="pane-tools"], #hv-landscape-pane-actions button[data-testid="pane-tools"], .hv-phone-tools button[data-testid="pane-tools"]';
+const pick = async (p, name) => { await p.click(TOOLS); await p.textClick(name, rows); };
 const view = (p, name) => pick(p, name);
 const text = (value) => ["pane.send_text", { pane_id: "p", text: value }];
 const keys = (...keys) => ["pane.send_keys", { pane_id: "p", keys }];
@@ -243,7 +245,7 @@ try {
     assert.equal(await p.eval(() => window.copies.length), copies);
     console.log("PASS TUI copy: current source markers, copy selection, and no fallback after redraw");
 
-    await p.eval(() => document.querySelector('button[aria-label="Pane tools"]').focus());
+    await p.eval(() => document.querySelector('button[data-testid="pane-tools"]').focus());
     const before = polls();
     await until(() => polls() >= before + 3, 5000);
     assert.equal(await p.eval(() => document.activeElement.getAttribute("aria-label")), "Pane tools");
@@ -253,7 +255,7 @@ try {
     await p.until(terminalFocused, "desktop Viewport auto-focus");
     await p.viewport({ width: 390, height: 640 });
     await p.until(() => document.querySelector(".hv-workbench-shell").hasAttribute("data-compact"), "compact layout");
-    await p.eval(() => document.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"]').focus());
+    await p.eval(() => document.querySelector('#hv-landscape-pane-actions button[data-testid="pane-tools"]').focus());
     await view(p, "History (600)");
     await view(p, "Viewport");
     assert.equal(await p.eval(terminalFocused), false);

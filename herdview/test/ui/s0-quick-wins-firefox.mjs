@@ -20,7 +20,7 @@ const openPromptBar = async (p, scope = null) => {
   await p.textClick("Show prompt bar", MENU_ROWS);
 };
 /** The frame's pane ⋯: the phone's header slot, else the pane header's (03/12), else the old band. */
-const PANE_MENU = '#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"], .hv-pane-toolbar button[aria-label="Pane tools"]';
+const PANE_MENU = '#hv-landscape-pane-actions button[data-testid="pane-tools"], .hv-pane-header button[data-testid="pane-tools"], .hv-pane-toolbar button[data-testid="pane-tools"]';
 const openPaneMenu = async (p, scope = null) => {
   await p.eval((sel, menu) => { const root = sel ? document.querySelector(sel) : document; root.querySelector(menu).click(); }, scope, PANE_MENU);
   await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
@@ -194,7 +194,7 @@ async function controls(p, compact) {
   if (!compact) await openPromptBar(p);
   // The 12/03 touch row exists on a phone under either pointer and on a coarse wide frame; a fine wide frame
   // has none — there the composer is the only key surface.
-  const row = '.hv-keybar__row[role="toolbar"][aria-label="Terminal keys"]';
+  const row = '.hv-keybar__row[data-testid="keybar"]';
   const hasRow = await p.eval((sel) => [...document.querySelectorAll(sel)].some((el) => el.getClientRects().length > 0), row);
   const bar = hasRow ? await p.eval((sel) => {
     const el = document.querySelector(sel);
@@ -204,7 +204,10 @@ async function controls(p, compact) {
   if (!measureOnly && bar) {
     if (compact) {
       assert.equal(bar.scrollbar, "none");
-      assert.ok(Math.abs(bar.height - 18) <= 1, `touch row height: ${bar.height} ≉ 18`);
+      // D02 E3 (06/12/2026): a key's cell is 44 × 44 on a phone-width or ≥ 500 px tall touch frame (its drawn
+      // face stays the 18 px pill, so the row still reads thin); a short wide frame keeps the 18 px band.
+      const cell = await p.eval(() => matchMedia("(max-width: 560px), (min-height: 500px)").matches ? 44 : 18);
+      assert.ok(Math.abs(bar.height - cell) <= 1, `touch row height: ${bar.height} ≉ ${cell}`);
     }
     // The row scrolls by drag; a frame where every key fits simply has nothing to scroll.
     if (bar.content > bar.width) {
@@ -247,11 +250,20 @@ async function overlays(p, compact, lang) {
     const r = document.querySelector(s).getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }, sel);
-  await p.hover(await center(reading));
-  measure.tooltip = await alpha(p, ".ui-tipc:popover-open");
-  await p.key(esc);
-  await gone(p, ".ui-tipc:popover-open");
-  await p.click(reading);
+  // D04 (06/12/2026): a phone header draws no reading-tools button (every control there is 44 × 44); the
+  // pane's ⋯ opens the same popover as its first row. The button's tooltip is measured where the button is drawn.
+  if (await p.eval((sel) => { const el = document.querySelector(sel); return !!el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden"; }, reading)) {
+    await p.hover(await center(reading));
+    measure.tooltip = await alpha(p, ".ui-tipc:popover-open");
+    await p.key(esc);
+    await gone(p, ".ui-tipc:popover-open");
+    await p.click(reading);
+  } else {
+    await p.click(paneActions);
+    await p.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), "the pane menu", 4000);
+    // The reading tools are the pane ⋯'s first row (its label is translated, and this probe runs in vi too).
+    await p.eval(() => document.querySelector('[role="menu"] [role="menuitem"]').click());
+  }
   measure.reading = await alpha(p, ".ui-popc:popover-open");
   await closePopover(".ui-popc:popover-open");
   // Where a breadcrumb still carries the details card (the pane header the 12/03 band replaced on the workbench), measure it.
@@ -340,8 +352,11 @@ async function overlays(p, compact, lang) {
   await gone(p, sheet);
   measure.sheetReturn = await p.eval(() => document.activeElement === document.querySelector(".hv-s7-collapsed"));
   if (!measureOnly) {
-    // The details hover card lived on the pane header the 12/03 band replaced; it is asserted where a crumb still carries it.
-    for (const key of ["paneMenu", "reading", "tooltip", "explorerMenu", "peek", "settings", "palette", "sheet", ...(measure.hoverCard != null ? ["hoverCard"] : [])]) assert.ok(measure[key] >= 0.98, `${key}: alpha ${measure[key]}`);
+    // The details hover card lived on the pane header the 12/03 band replaced; it is asserted where a crumb still carries it,
+    // and the reading button's tooltip where that button is drawn (not on a phone).
+    for (const key of ["paneMenu", "reading", "explorerMenu", "peek", "settings", "palette", "sheet", ...(measure.tooltip != null ? ["tooltip"] : []), ...(measure.hoverCard != null ? ["hoverCard"] : [])]) {
+      assert.ok(measure[key] >= 0.98, `${key}: alpha ${measure[key]}`);
+    }
     for (const key of ["scrim", "sheetScrim"]) {
       const { actual, expected } = measure[key];
       assert.deepEqual(actual, expected, `${key} matches the root --aui-scrim`);

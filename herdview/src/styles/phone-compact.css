@@ -16,40 +16,74 @@
  */
 
 /* --- The thin key row ------------------------------------------------------------------------
-   About 21 px in all (03/12/2026: half the first cut): 18 px keys, 1 px above and below. The keys stay
-   at least 40 px wide and 4 px apart, so a finger finds one along the row. */
+   D02 E3 (06/12/2026, owner's direction — phone key cells 44 × 44): every key's *hit cell* is 44 × 44 CSS px
+   on a phone-width frame and on any touch frame at least 500 px tall — hit-tested at its centre and its four
+   corners — while its drawn *face* stays the 03/12 pill: 18 px tall, 4 px apart. The cell is the button's own
+   box (2.75rem); the face is its ::before, inset 13 px above and below, so the row still reads thin but the
+   band it takes is 44 px + 1 px above and below (the pane body gives back the difference; measured in the
+   O5b-3 report). A short frame (under 500 px tall: a landscape phone, 640×360) keeps the 18 px band of the
+   03/12 chrome — its terminal budget is the fit gate's short-frame tier — and only widens a key to 44 px. */
 #hv-terminal .hv-keyrow { padding-block: 1px; gap: 0.125rem; }
 #hv-terminal .hv-keyrow .hv-keybar { flex: 1 1 auto; gap: 0; }
 #hv-terminal .hv-keyrow .hv-keybar__row {
   align-items: center;
   padding-bottom: 0;
   scrollbar-width: none;
-}
-#hv-terminal .hv-keyrow .hv-keybar__row::-webkit-scrollbar { display: none; }
-#hv-terminal .hv-keyrow .hv-key,
-#hv-terminal .hv-keyrow .hv-keybar__row .hv-key {
-  height: 1.125rem;
-  min-width: 2.5rem;
-  padding: 0 0.375rem;
-  font-size: 0.7rem;
-  /* The row is dragged by KeyBar's own handler (useDragScroll), for touch, pen and mouse alike, so
-     the browser must not start a pan of its own that cancels the drag half-way. */
-  touch-action: none;
-}
-#hv-terminal .hv-keyrow .hv-keybar__row {
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   touch-action: none;
   cursor: grab;
 }
-/* The row's own buttons (edit the row, raise the keyboard) take the same 18 px band. */
+#hv-terminal .hv-keyrow .hv-keybar__row::-webkit-scrollbar { display: none; }
+#hv-terminal .hv-keyrow .hv-key,
+#hv-terminal .hv-keyrow .hv-keybar__row .hv-key {
+  height: 1.125rem;
+  min-width: 2.75rem;
+  padding: 0 0.375rem;
+  font-size: 0.7rem;
+  /* The row is dragged by KeyBar's own handler (useDragScroll), for touch, pen and mouse alike, so
+     the browser must not start a pan of its own that cancels the drag half-way. */
+  touch-action: none;
+}
+/* The row's own buttons (edit the row, raise the keyboard): glyph only, no face. */
 #hv-terminal .hv-keyrow :is(.ui-icbc, .ui-buttonc) {
-  width: 1.75rem;
+  width: 2.75rem;
   height: 1.125rem;
   min-height: 0;
 }
 #hv-terminal .hv-keyrow .hv-keybar__note { display: none; }
+
+@media (max-width: 560px), (min-height: 500px) {
+  #hv-terminal .hv-keyrow .hv-key,
+  #hv-terminal .hv-keyrow .hv-keybar__row .hv-key {
+    /* The 44 px cell; the text keeps the pill's own side padding. */
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    height: 2.75rem;
+    padding: 0 0.375rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  /* The face: the 18 px pill the signed-off phone row drew, centred in the cell; behind the label (z-index -1
+     inside the cell's own stacking context), so the transparent 13 px above and below are hit area only. */
+  #hv-terminal .hv-keyrow .hv-key::before {
+    content: "";
+    position: absolute;
+    inset: 0.8125rem 0;
+    z-index: -1;
+    border: 1px solid var(--aui-border);
+    border-radius: var(--aui-radius-sm);
+    background: var(--aui-surface);
+  }
+  #hv-terminal .hv-keyrow .hv-key:active::before { background: var(--aui-surface-2, var(--aui-surface)); }
+  /* Latched reads as the terminal frame always drew it (terminal-frame.css): the face's border in the accent. */
+  #hv-terminal .hv-keyrow .hv-key[data-latched]::before { border-color: var(--aui-accent); }
+  #hv-terminal .hv-keyrow .hv-key:focus-visible { border-radius: var(--aui-radius-sm); }
+  #hv-terminal .hv-keyrow :is(.ui-icbc, .ui-buttonc) { height: 2.75rem; }
+}
 
 @media (max-width: 560px) {
   /* Tabs: reachable from the pane picker (header) and the command palette. */
@@ -100,17 +134,29 @@
   .hv-workbench-shell[data-compact] [data-testid="s8-settings-open"] { display: none; }
 }
 
-/* --- One header row on a phone (03/12/2026) ---------------------------------------------------
+/* --- One header row on a phone (03/12/2026; 44 px band and 44 × 44 controls 06/12/2026, D04) ---------
    The pane's tools sit in the app header beside the pane picker (PaneToolbar → #hv-landscape-pane-actions),
-   so the reading toolbar draws no row of its own: picker · status dot · reading tools · ⋯ pane ·
-   chat · status · ⋯ app, in one 40 px band. */
+   so the reading toolbar draws no row of its own: picker (host · pane, ▾) · scope pill · ⋯ pane · chat · ⋯ app,
+   in one band. D04: every control is at least 44 × 44, so the band is one --hv-frame (44 px; it was 40)
+   and two controls moved into the app's ⋯ menu — the status bar's fold and the reading tools (now the
+   first item of the pane's own ⋯). The band takes its 4 px from the pane body; nothing else does. */
 @media (max-width: 560px) {
   #hv-terminal .hv-pane .hv-pane-toolbar[data-in-header] { display: none; }
   #hv-landscape-pane-actions { display: contents; }
-  .hv-phone-tools { display: inline-flex; align-items: center; gap: 0.125rem; flex: none; }
+  /* One 44 px band in two columns: the pane's status dot, then one cell the pane's ⋯ owns. */
+  .hv-phone-tools { display: inline-grid; grid-template-columns: auto var(--hv-frame); grid-template-rows: var(--hv-frame); align-items: center; justify-items: center; flex: none; }
   /* Only one pane serves the header (a second mounted toolbar would repeat the same tools). */
   .hv-phone-tools ~ .hv-phone-tools { display: none; }
-  .hv-phone-tools .ui-icbc { width: 2rem; height: 2rem; }
+  .hv-phone-tools .ui-icbc { width: var(--hv-frame); height: var(--hv-frame); }
+  /* The reading tools' button is not drawn in the band: the pane's ⋯ (drawn over it, same cell) opens the
+     same popover through it. It keeps the ⋯'s own box, so the popover drops from under the ⋯ — hidden,
+     untouchable and out of the tab order, reachable as the ⋯'s first row. */
+  .hv-phone-status { grid-area: 1 / 1; }
+  .hv-phone-reading, .hv-phone-tools > .ui-dmc { grid-area: 1 / 2; }
+  /* The tools' own root is the anchor their popover drops from (the kit attaches it to the panel's parent):
+     a column box, so the anchor is exactly the ⋯'s cell and the popover opens under the ⋯. */
+  .hv-phone-reading, .hv-phone-reading > .hv-s2-tools { display: flex; flex-direction: column; align-items: stretch; }
+  .hv-phone-reading > .hv-s2-tools > button { visibility: hidden; pointer-events: none; }
   .hv-phone-status {
     width: 0.5rem; height: 0.5rem; margin-inline: 0.375rem 0.25rem; border-radius: 999px; flex: none;
     background: var(--aui-muted);
@@ -119,11 +165,43 @@
   .hv-phone-status[data-tone="working"] { background: var(--aui-accent); animation: hv-phone-pulse 1.2s ease-in-out infinite; }
   .hv-phone-status[data-tone="error"] { background: var(--aui-danger, #f85149); }
   @media (prefers-reduced-motion: reduce) { .hv-phone-status[data-tone="working"] { animation: none; } }
+  /* One 44 px band, border included: the hairline under it is an inset shadow, so a 44 px control fits
+     whole (a 1 px border-bottom would leave the band 43 px inside and cut the top corners off-screen). */
+  .hv-workbench-shell[data-compact] .hv-workbench-header { height: var(--hv-frame); gap: 0.25rem; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--aui-border); }
+  /* 44 × 44 at the phone width whatever the pointer: the band is drawn for thumbs. */
+  .hv-workbench-shell[data-compact] .hv-workbench-header :is(.hv-header-action, .hv-header-pill, .hv-pane-picker) {
+    width: auto; min-width: var(--hv-frame); height: var(--hv-frame); min-height: var(--hv-frame);
+  }
+  .hv-workbench-shell[data-compact] .hv-workbench-header .hv-pane-picker { width: auto; }
+  .hv-workbench-shell[data-compact] .hv-workbench-header .hv-header-action { width: var(--hv-frame); }
+  .hv-workbench-shell[data-compact] .hv-workbench-header .hv-header-pill { height: var(--hv-frame); padding: 0 0.625rem; }
   #hv-landscape-session .hv-s7-collapsed,
   #hv-landscape-status .hv-s5-statusbar-min,
-  #hv-landscape-status .hv-s5-statusbar-fold { width: 2rem; height: 2rem; }
-  .hv-workbench-shell[data-compact] .hv-workbench-header .hv-header-action { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem; }
-  .hv-workbench-shell[data-compact] .hv-workbench-header .hv-pane-picker { height: 2.25rem; min-height: 0; }
+  #hv-landscape-status .hv-s5-statusbar-fold { width: var(--hv-frame); height: var(--hv-frame); }
   .hv-workbench-shell[data-compact] .hv-workbench-header > :last-child { gap: 0.125rem; }
+  /* D04 (ii): the host card's trigger is the scope pill — dot + the protocol's word, never narrower than 44 px. */
+  .hv-workbench-header .hv-host-menu__trigger {
+    min-height: var(--hv-frame); height: var(--hv-frame); min-width: var(--hv-frame); max-width: 7rem; gap: 0.375rem; padding: 0 0.625rem;
+  }
+  .hv-host-menu__word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  /* The status bar's fold button is a ⋯ menu item on a phone (App.tsx): no floating chip in the corner. */
+  .hv-s5-footer > .hv-s5-statusbar-min { display: none; }
+  /* Sheets lift with the soft keyboard: the shell publishes the visual viewport's height (--hv-usable-height,
+     from visualViewport, on itself and on <body> — a sheet is either the shell's child or the dialog host's,
+     beside it) and a bottom-docked sheet ends at that edge, not at the layout viewport's. Its panel keeps
+     its usual height while the whole viewport is usable and takes the visible part when the keyboard has
+     raised the edge (its footer, with the one primary button, stays above the keyboard). */
+  :is(.hv-sheet, .hv-s7-sheet) { height: var(--hv-usable-height, 100dvh); }
+  .hv-sheet .ui-dlgc__panel { height: min(70dvh, var(--hv-usable-height, 100dvh)); max-height: min(70dvh, var(--hv-usable-height, 100dvh)); }
+  .hv-s7-sheet__panel { height: min(78dvh, 34rem, var(--hv-usable-height, 100dvh)); }
+  /* D04 (e): every control outside the frame is at least 44 × 44 on a phone — in sheets, menus and the
+     reading popover too. The signal is the frame's coarse pointer, as everywhere in the kit (a narrow window
+     with a mouse keeps the desk's rows); the rules add what the kit's own 44 px rows there do not cover. */
+  @media (pointer: coarse) {
+    :is(.hv-sheet, .hv-s7-sheet, .hv-menu, .hv-s2-popover) :is(button, .ui-buttonc, .ui-icbc, [role="radio"], [role="tab"], [role="treeitem"], summary, input:not([type="checkbox"]):not([type="radio"])) {
+      min-height: var(--hv-frame);
+    }
+    :is(.hv-sheet, .hv-s7-sheet, .hv-menu, .hv-s2-popover) :is(button, .ui-icbc, [role^="menuitem"]) { min-width: var(--hv-frame); }
+  }
 }
 @keyframes hv-phone-pulse { 50% { opacity: 0.35; } }

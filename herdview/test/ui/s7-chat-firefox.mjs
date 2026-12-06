@@ -30,7 +30,7 @@ const MENU_ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemche
 const openPromptBar = async (p, scope = null) => {
   const own = await p.eval((sel) => [...document.querySelectorAll(sel ? `${sel} button` : "button")].some((b) => b.getClientRects().length > 0 && b.textContent.trim() === "Prompt bar"), scope);
   if (own) { await p.textClick("Prompt bar", scope ? `${scope} button` : "button"); return; }
-  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-header button[aria-label="Pane tools"], #hv-landscape-pane-actions button[aria-label="Pane tools"]').click(); }, scope);
+  await p.eval((sel) => { const root = sel ? document.querySelector(sel) : document; root.querySelector('.hv-pane-header button[data-testid="pane-tools"], #hv-landscape-pane-actions button[data-testid="pane-tools"]').click(); }, scope);
   await p.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
   // Firefox desktop menu has a direct Show prompt bar row, not the old submenu.
   await p.textClick("Show prompt bar", MENU_ROWS);
@@ -324,7 +324,7 @@ try {
       const panes = [...document.querySelector(".hv-s7-dock").parentElement.querySelectorAll("[data-rszc-panel]")];
       const bar = [...panes[1].querySelectorAll("button")].find((b) => b.textContent.trim() === "Prompt bar");
       if (bar) bar.click();
-      else panes[1].querySelector('.hv-pane-header button[aria-label="Pane tools"]')?.click();
+      else panes[1].querySelector('.hv-pane-header button[data-testid="pane-tools"]')?.click();
     });
     if (!(await page.eval(() => [...document.querySelectorAll("textarea")].some((el) => el.getClientRects().length > 0 && (el.getAttribute("aria-label") ?? "").startsWith("Write to"))))) {
       await page.until(() => !!document.querySelector('[role="menu"]'), "the split pane's menu", 4000);

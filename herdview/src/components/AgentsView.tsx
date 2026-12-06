@@ -19,7 +19,7 @@ import {
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { paneLabel } from "@/lib/client/pane-label";
-import { insertIntoDraft } from "@/lib/client/s7-prefs";
+import { AGENTS_VIEW_PREF, insertIntoDraft } from "@/lib/client/s7-prefs";
 import { agentEntryOf, agentTitle } from "@/lib/client/agent-roster";
 import { paneName } from "@/components/explorer/labels";
 import { useQuickReplies } from "@/components/chat/QuickReplies";
@@ -47,7 +47,7 @@ import "@/styles/agents4.css";
 /** Per-device preferences this view owns. `s5.muted` is S5's write, read here so the slices share no file. */
 const PREF = {
   dismissed: "s4.dismissed", kinds: "s4.alertKinds", sound: "s4.sound",
-  filter: "s9.agents.filter", view: "s9.agents.view",
+  filter: "s9.agents.filter", view: AGENTS_VIEW_PREF,
 } as const;
 type Translate = ReturnType<typeof useT>["t"];
 const TICK_MS = 15_000;
@@ -314,12 +314,37 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const filtering = isFilterActive(filter) || query.trim() !== "";
   const clearFilters = (): void => { setFilter({}); setQuery(""); };
 
-  /** Retry is one action and no write: the pane opens in the Workbench, the keyboard on its composer. */
-  const retry = (terminal: Terminal): void => {
+  /**
+   * Retry is one action and no write: the pane opens in the Workbench, the keyboard on its composer.
+   * O5b-1 follow-up (brief O5b-3 §1b, 06/12/2026): a reply chip also opens the composer it filled, so
+   * only Send is left. The composer belongs to the frame (TuiTerminalView keeps it closed until the
+   * pane's own "Reply…" door is pressed), so this presses that door — in the pane it just opened, found
+   * by the pane's own id, never the first banner in the document (a split can hold two waiting panes).
+   * The draft mounts a render after the press, so the keyboard is taken once it is on screen. Nothing
+   * is sent here.
+   */
+  const retry = (terminal: Terminal, openComposer = false): void => {
     onOpenTerminal(terminal.key);
     // Best effort: the Workbench mounts after the switch; hc panes keep the prompt bar optional.
     window.setTimeout(() => {
-      document.querySelector<HTMLTextAreaElement>(`[data-composer-pane="${terminal.key}"] textarea`)?.focus({ preventScroll: true });
+      const draft = () => document.querySelector<HTMLTextAreaElement>(`[data-composer-pane="${CSS.escape(terminal.key)}"] textarea`);
+      if (openComposer) {
+        const pane = document.querySelector(`.hv-pane:has(button[aria-label="Details: ${CSS.escape(terminal.id)}"])`);
+        // The banner's class is Tailwind's `bg-(--aui-warning-soft)`, matched as a class token (a plain
+        // class selector could not spell its parentheses).
+        pane?.querySelector<HTMLButtonElement>('[class~="bg-(--aui-warning-soft)"] > button')?.click();
+      }
+      const area = draft();
+      if (area) { area.focus({ preventScroll: true }); return; }
+      if (!openComposer) return;
+      // The composer mounts a render after the press: focus its draft once it is on screen (a few frames).
+      let frames = 0;
+      const tick = (): void => {
+        const next = draft();
+        if (next) next.focus({ preventScroll: true });
+        else if (++frames < 60) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     }, 120);
   };
   const openIfAllowed = (key: string): void => { if (openableKeys.has(key)) onOpenTerminal(key); };
@@ -353,7 +378,7 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
       const drafts = session.drafts;
       drafts.values.set(selectedTerminal.key, insertIntoDraft(drafts.values.get(selectedTerminal.key) ?? "", text));
       drafts.changed();
-      retry(selectedTerminal);
+      retry(selectedTerminal, true);
     },
     onOpen: openableKeys.has(selectedTerminal.key) ? () => onOpenTerminal(selectedTerminal.key) : undefined,
     onRetry: () => retry(selectedTerminal),

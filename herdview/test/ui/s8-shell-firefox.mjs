@@ -312,6 +312,69 @@ try {
   await phone.until(() => document.querySelectorAll(".hv-set4-nav .hv-set4-nav__item[data-section]").length === 8 && !document.querySelector(".hv-set4-main"), "Back returns to the list", 4000);
   await phone.textClick("Close", 'dialog button');
   await phone.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the phone modal closes");
+
+  /* ---------- O5b-3 (D04, 06/12/2026): the phone header and the Explorer sheet (the New… sheet: new-dialog) ----------
+     The frame is the phone preset — a coarse pointer at 390 × 740, dpr 3 — on this same read-only bridge. */
+  {
+    const touch = await firefox({ preset: "phone" });
+    try {
+      const page = await touch.page(`${origin}/`, { width: 390, height: 740 });
+      await page.until(() => !!document.querySelector(".xterm-rows"), "phone workbench (coarse)");
+      // In the page: `shown` is drawn (laid out and visible) and `b` a box [x, y, w, h]; both are inlined in each probe.
+      const PROBES = `
+        const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+        const b = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };`;
+      // Menus scale in and sheets rise: boxes are measured once every finite entrance on the page has finished.
+      const settle = () => page.eval(() => Promise.allSettled(document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
+      const openFromMenu = async (label) => {
+        await page.eval(() => document.querySelector('.hv-workbench-header button[aria-label="Herdview menu"]').click());
+        await page.until((text) => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.innerText.trim() === text), `the ⋯ offers ${label}`, 4000, label);
+        await settle();
+        await page.textClick(label, '[role="menuitem"]');
+      };
+      // (d, e) One 44 px band whose every control's box is at least 44 × 44 (a stadium pill's cut corners are not boxes).
+      const header = await page.eval(new Function(`${PROBES}
+        return [...document.querySelectorAll('.hv-workbench-header button')].filter(shown)
+          .map((el) => ({ name: el.getAttribute('aria-label') ?? el.textContent.trim().slice(0, 30), w: b(el)[2], h: b(el)[3] }));`));
+      assert.ok(header.length >= 4, `the phone header has its controls: ${JSON.stringify(header)}`);
+      assert.deepEqual(header.filter((c) => c.w < 44 || c.h < 44), [], `every header control is ≥ 44 × 44: ${JSON.stringify(header)}`);
+      assert.equal(await page.eval(() => document.querySelector(".hv-workbench-header").getBoundingClientRect().height), 44, "the phone header is one 44 px band");
+      // (d, ii) The pill beside the title names the connection's scope with the protocol's own word; this bridge is read-only.
+      assert.equal(await page.eval(() => document.querySelector('[data-testid="hv-host-menu-word"]')?.textContent), "read", "the scope pill reads the protocol's word");
+      assert.equal(await page.eval(() => document.querySelector('.hv-workbench-header [data-testid="hv-host-menu-trigger"]')?.getAttribute("aria-description")), "This host is view only (read)", "the pill says what its word means");
+      // (d) Two controls left the band for the app's ⋯: the status bar's fold is a row there, and the pane's reading tools are its own ⋯'s first row.
+      await page.eval(() => document.querySelector('.hv-workbench-header button[aria-label="Herdview menu"]').click());
+      await page.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), "the app ⋯ opens", 4000);
+      await settle();
+      const rows = await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"]')].filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ text: el.innerText.replace(/\s+/g, " ").trim(), h: el.getBoundingClientRect().height })));
+      assert.ok(rows.some((row) => /status bar/.test(row.text)), `the ⋯ holds the status bar's fold: ${JSON.stringify(rows.map((row) => row.text))}`);
+      assert.ok(rows.every((row) => row.h >= 43.5), `the ⋯ rows are 44 px targets: ${JSON.stringify(rows)}`);
+      await page.key("\uE00C");
+      await page.until(() => !document.querySelector('[role="menu"]'), "the app ⋯ closes", 4000);
+      // (b) The Explorer is a kit Sheet on a phone, docked to the bottom edge, with "Needs you" as its first section.
+      await openFromMenu("Open workspace explorer…");
+      await page.until(() => !!document.querySelector('dialog[open][data-testid="hv-explorer-sheet"]'), "the Explorer opens", 6000);
+      await settle();
+      const sheet = await page.eval(new Function(`${PROBES}
+        const dlg = document.querySelector('dialog[open][data-testid="hv-explorer-sheet"]');
+        const controls = [...dlg.querySelectorAll('button, [role=button], [role=treeitem], summary, input, a')].filter(shown);
+        return { sheet: dlg.classList.contains('hv-sheet'), docked: b(dlg.querySelector('.ui-dlgc__panel')), viewport: innerHeight, width: innerWidth,
+          first: dlg.querySelector('.ui-dlgc__body')?.firstElementChild?.getAttribute('data-testid'),
+          needs: dlg.querySelector('[data-testid="hv-needs-you"]')?.innerText.replace(/\\s+/g, ' ').trim(),
+          small: controls.filter((el) => b(el)[2] < 44 || b(el)[3] < 44).map((el) => el.tagName + ':' + (el.getAttribute('aria-label') ?? el.textContent.trim().slice(0, 24)) + ':' + b(el).slice(2).join('x')) };`));
+      assert.equal(sheet.sheet, true, "the Explorer is a kit Sheet on a phone");
+      assert.ok(sheet.docked && sheet.docked[0] === 0 && sheet.docked[2] === sheet.width && sheet.docked[1] + sheet.docked[3] === sheet.viewport, `the sheet is docked to the bottom edge: ${JSON.stringify(sheet)}`);
+      assert.equal(sheet.first, "hv-needs-you", "Needs you is the sheet's first section");
+      assert.match(sheet.needs ?? "", /Needs you/, "the section is titled Needs you");
+      assert.deepEqual(sheet.small, [], `every control in the Explorer sheet is ≥ 44 × 44: ${JSON.stringify(sheet.small)}`);
+      await page.key("\uE00C");
+      await page.until(() => !document.querySelector('dialog[open][data-testid="hv-explorer-sheet"]'), "the Explorer sheet closes", 4000);
+      assert.deepEqual(page.err(), []);
+    } finally {
+      await touch.close();
+    }
+  }
   assert.deepEqual(phone.err(), []);
 
   /* ---------- UX1: foundation tokens, the 11 px text floor, contrast (SDD 2026-12-01 §2.8/§3.5) ---------- */

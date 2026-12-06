@@ -69,7 +69,7 @@ const item = (page, label) => page.eval((text) => {
 }, label);
 
 const openPaneMenu = async (page) => {
-  await page.click('.hv-pane-header button[aria-label="Pane tools"], #hv-landscape-pane-actions button[aria-label="Pane tools"]');
+  await page.click('.hv-pane-header button[data-testid="pane-tools"], #hv-landscape-pane-actions button[data-testid="pane-tools"]');
   // Firefox 1440px: tools live in the pane header; at 390px they live in the landscape slot.
   await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0), "the pane actions menu", 4000);
 };

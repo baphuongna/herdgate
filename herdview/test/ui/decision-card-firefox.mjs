@@ -18,7 +18,7 @@ const setView = async (page, pattern) => {
     if (!b) return false; b.click(); return true;
   }, pattern.source);
   if (picked) return;
-  await page.click('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]');
+  await page.click('#hv-landscape-pane-actions button[data-testid="pane-tools"], .hv-pane-header button[data-testid="pane-tools"]');
   await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
   // Firefox phone: Viewport and History are direct menu rows.
   await page.eval((src) => { const row = [...document.querySelectorAll('[role^="menuitem"]')].find((el) => new RegExp(src).test(el.innerText.trim())); if (!row) throw new Error('view row missing'); row.click(); }, pattern.source);
@@ -164,7 +164,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, CARD), 1);
     if (phoneFrame) {
       // Like the mirror, the native phone starts with its prompt bar closed.
-      await page.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+      await page.click('#hv-landscape-pane-actions button[data-testid="pane-tools"]');
       await page.until(() => !!document.querySelector('[role="menu"]'), "native pane menu", 4000);
       await page.textClick("Show prompt bar", '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]');
       await page.until((sel) => !!document.querySelector(sel), "native composer opens", 6000, FIELD);
@@ -240,7 +240,7 @@ try {
   await run("act", "pi", phone, async (page, fx) => {
     await page.until((sel) => document.querySelector(sel)?.disabled === false, "reply chip enabled", 6000, REPLY);
     // Firefox 390px: card is 84px and the prompt bar is closed by default; open it explicitly.
-    await page.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+    await page.click('#hv-landscape-pane-actions button[data-testid="pane-tools"]');
     await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
     await page.textClick("Show prompt bar", '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]');
     await page.until((sel) => !!document.querySelector(sel), "composer opens", 6000, FIELD);
@@ -339,7 +339,7 @@ try {
 
   await run("act", "pi", desktop, async (page, fx) => {
     // Firefox desktop: Keyboard is a direct row in the header's pane menu.
-    await page.click('.hv-pane-header button[aria-label="Pane tools"]');
+    await page.click('.hv-pane-header button[data-testid="pane-tools"]');
     await page.until(() => !!document.querySelector('[role="menu"]'), "the pane menu", 4000);
     await page.textClick("Keyboard", '[role="menuitem"]');
     await page.until((sel) => document.activeElement.matches(sel), "Keyboard in line mode opens and focuses the composer", 6000, FIELD);

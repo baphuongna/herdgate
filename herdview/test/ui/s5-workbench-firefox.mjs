@@ -278,7 +278,7 @@ try {
     // stay the same nodes (only their text and props change), and the focused pane wears the accent frame.
     await page.eval(() => {
       window.__hvNodes = {
-        find: document.querySelector('[data-testid="s5-tab-toolbar"] [aria-label="Find in pane"]'),
+        find: document.querySelector('[data-testid="s5-tab-toolbar"] [data-testid="pane-find"]'),
         p1: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"] .xterm'),
         p4: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"] .xterm'),
       };
@@ -290,7 +290,7 @@ try {
     assert.equal(await page.eval(() => document.querySelectorAll('[data-testid="s5-tab-toolbar"] [aria-label="Pane view"]').length), 1, "still one toolbar after the focus moved");
     await page.until(() => document.querySelector('[data-testid="s5-tab-toolbar"] code')?.textContent === "40×40", "the band now shows the other pane's grid");
     assert.deepEqual(await page.eval(() => ({
-      find: document.querySelector('[data-testid="s5-tab-toolbar"] [aria-label="Find in pane"]') === window.__hvNodes.find,
+      find: document.querySelector('[data-testid="s5-tab-toolbar"] [data-testid="pane-find"]') === window.__hvNodes.find,
       p1: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p1"] .xterm') === window.__hvNodes.p1,
       p4: document.querySelector('[data-testid="s5-tab-pane"][data-pane="p4"] .xterm') === window.__hvNodes.p4,
     })), { find: true, p1: true, p4: true }, "the band's toolbar and both mirrors were not remounted");

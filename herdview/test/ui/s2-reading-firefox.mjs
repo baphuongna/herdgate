@@ -61,7 +61,14 @@ const touch = (p, selector, type, points) => p.eval((sel, type, points) => {
 const openTools = async (p) => {
   const open = () => p.eval(() => !!document.querySelector(".hv-s2-popover"));
   if (await open()) return;
-  await p.textClick("Reading tools");
+  // D04 (06/12/2026): a phone header draws no reading-tools button (every control there is 44 × 44);
+  // the pane's own ⋯ opens the same popover as its first item.
+  const phone = await p.eval(() => matchMedia("(max-width: 560px)").matches);
+  if (phone) {
+    await p.click('.hv-phone-tools button[data-testid="pane-tools"]');
+    await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((row) => row.innerText?.trim() === "Reading tools…"), "the pane ⋯ opens", 4000);
+    await p.textClick("Reading tools…", '[role="menuitem"]');
+  } else await p.textClick("Reading tools");
   await p.until(() => !!document.querySelector(".hv-s2-popover"), "the reading menu opens", 4000);
 };
 
@@ -109,7 +116,7 @@ try {
   // ---- A15: History 2000 asks for 2000 lines and renders them inside the budget ----
   await page.textClick("2000", ".hv-s2-popover button");
   // Phone DOM: Pane tools contains radio rows Viewport (checked) and History (2000).
-  await page.textClick("Pane tools");
+  await page.click('.hv-phone-tools button[data-testid="pane-tools"]');
   await page.until(() => [...document.querySelectorAll('[role="menuitemradio"]')].some((row) => row.innerText?.trim() === "History (2000)"), "the History choice names the chosen count", 4000);
   await page.textClick("History (2000)", '[role="menuitemradio"]');
   await page.until(() => [...document.querySelectorAll(".xterm-rows > div")].some((row) => row.textContent?.includes("history line 2000")), "2000 rows read", 12_000);
@@ -129,7 +136,7 @@ try {
   });
   console.log(`A15: 2000 lines rendered in ${Math.round(renderMs)} ms at 390×740`);
   assert.ok(renderMs < 400, `2000 lines render under 400 ms (saw ${Math.round(renderMs)} ms)`);
-  await page.textClick("Pane tools");
+  await page.click('.hv-phone-tools button[data-testid="pane-tools"]');
   await page.textClick("Viewport", '[role="menuitemradio"]');
   await page.until((sel) => document.querySelector(sel)?.textContent.includes("row 4"), "back to the viewport", 8000, ROWS);
 

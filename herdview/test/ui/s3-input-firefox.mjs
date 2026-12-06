@@ -24,7 +24,7 @@ if (!process.argv[2]) throw new Error("Pass the production build directory.");
 const dist = resolve(process.argv[2]);
 const vendor = fileURLToPath(new URL("../../vendor", import.meta.url));
 const viewport = "S3_MARKER";
-const BAR = '[role="toolbar"][aria-label="Terminal keys"]';
+const BAR = '[role="toolbar"][data-testid="keybar"]';
 
 async function fixture(browser, backend, scope, width, check, { holdSend = false, firstFrame = true } = {}) {
   const fake = new FakeBackend(backend);
@@ -77,7 +77,7 @@ const press = (p, label) => p.eval((name, bar) => {
   button.click();
 }, label, BAR);
 const barLabels = (p) => p.eval((bar) => [...document.querySelectorAll(`${bar} button`)]
-  .map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()).filter((name) => name !== "Edit key bar"), BAR);
+  .filter((b) => !b.matches('[data-testid="keybar-edit"]')).map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()), BAR);
 const draftValue = (p) => p.eval(() => document.querySelector('textarea[aria-label^="Write to "]')?.value ?? "");
 const setDraft = async (p, value) => {
   await p.eval((value) => {
@@ -90,7 +90,7 @@ const setDraft = async (p, value) => {
 const composerOpen = async (p) => {
   if (await p.eval(() => !document.querySelector('textarea[aria-label^="Write to "]'))) {
     // Firefox 152: the composer is closed initially and opens from the pane tools menu.
-    await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]');
+    await p.click('#hv-landscape-pane-actions button[data-testid="pane-tools"], .hv-pane-header button[data-testid="pane-tools"]');
     await p.textClick("Show prompt bar", '[role="menuitemradio"]');
   }
   await p.until(() => !!document.querySelector('textarea[aria-label^="Write to "]'), "composer open", 6000);
@@ -132,7 +132,7 @@ try {
   await fixture(browser, "tui", "read", 390, async (p, { fake, sends }) => {
     await p.until((bar) => !!document.querySelector(bar), "key bar in a read session", 4000, BAR);
     assert.equal(await p.eval((bar) => [...document.querySelectorAll(`${bar} button`)]
-      .filter((b) => (b.getAttribute("aria-label") ?? "") !== "Edit key bar").every((b) => b.disabled), BAR), true, "every key is disabled");
+      .filter((b) => !b.matches('[data-testid="keybar-edit"]')).every((b) => b.disabled), BAR), true, "every key is disabled");
     assert.equal(await p.eval(() => document.querySelector("main").textContent.includes("Observe-only session: keys are not sent.")), true, "and says why");
     await p.eval((bar) => document.querySelector(`${bar} button[aria-label="Enter"]`).click(), BAR);
     // A disabled key cannot queue anything: the click is synchronous, so the write count is final
@@ -262,7 +262,7 @@ try {
     console.log("PASS modifiers: one tap holds for the next key, a double tap locks, the row shows the state");
 
     // 2c. Edit the row: add a key, move it, and the bar keeps the order (B02).
-    await p.textClick("Edit key bar");
+    await p.click('[data-testid="keybar-edit"]');
     await p.until(() => !!document.querySelector('dialog[open] input[type="checkbox"]'), "the key bar editor", 4000);
     assert.equal(await p.eval(() => [...document.querySelectorAll("dialog[open] label")].map((l) => l.innerText.trim()).join("|")), "Esc|Tab|⇤|^C|Ctrl|Alt|Enter|←|↑|↓|→|Home|End|PgUp|PgDn|⌫|Del", "the editor lists every key");
     await p.textClick("⌫", 'dialog[open] label');
@@ -553,7 +553,7 @@ try {
     await p.eval(() => { Object.defineProperty(navigator.clipboard, "writeText", { value: async (text) => window.copies.push(text) }); });
     await composerOpen(p);
     // Firefox 152 desktop: the full composer opens without the touch-only key row.
-    assert.equal(await p.eval(() => !!document.querySelector('[role="toolbar"][aria-label="Terminal keys"]')), false, 'desktop does not need the touch key row');
+    assert.equal(await p.eval(() => !!document.querySelector('[role="toolbar"][data-testid="keybar"]')), false, 'desktop does not need the touch key row');
     const payload = Buffer.from("copied from the pane", "utf8").toString("base64");
     stream.push(bytesOf(`\x1b]52;c;${payload}\x07`));
     await p.until(() => !!document.querySelector('[aria-label="Clipboard request"]'), "the OSC 52 chip", 6000);
@@ -603,7 +603,7 @@ try {
       await p.until(() => window.copies.length === 1, "a released drag copies on the live pane", 4000);
       await ctrlC(p);
       await p.until(() => window.copies.length === 2, "Ctrl+C copies with a selection on the live pane", 4000);
-      await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+      await p.click('#hv-landscape-pane-actions button[data-testid="pane-tools"]');
       await p.until(() => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.innerText.trim() === 'Copy selection' && e.getAttribute('aria-disabled') !== 'true'), 'enabled copy selection menu item');
       await p.textClick("Copy selection", '[role="menuitem"]');
       await p.until(() => window.copies.length === 3, "the pane menu copy action copies too", 4000);

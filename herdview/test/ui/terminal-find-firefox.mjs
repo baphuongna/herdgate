@@ -96,10 +96,10 @@ try {
 
   // History (600): three matches down a long grid the page scrolls; each step brings its row into view.
   // Phone menu DOM: History is a menuitemradio, and Find is a menuitem, not header buttons.
-  await page.textClick("Pane tools");
+  await page.click('.hv-phone-tools button[data-testid="pane-tools"]');
   await page.textClick("History (600)", '[role="menuitemradio"]');
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("line 120"), "history frame", 8000);
-  await page.textClick("Pane tools");
+  await page.click('.hv-phone-tools button[data-testid="pane-tools"]');
   await page.textClick("Find in pane", '[role="menuitem"]');
   await page.until((sel) => !!document.querySelector(sel), "find bar opens from the toolbar", 4000, BAR);
   await typeQuery(page, "needle");
@@ -142,8 +142,8 @@ try {
   const stream = hc.streamOf(device, params.terminal);
   stream.push(bytesOf(live));
   await desktop.until(() => document.querySelector(".xterm-rows")?.textContent.includes("line 200"), "live frame");
-  await desktop.until(() => !!document.querySelector('button[aria-label="Find in pane"]:not([disabled])'), "live find button", 6000);
-  await desktop.textClick("Find in pane");
+  await desktop.until(() => !!document.querySelector('button[data-testid="pane-find"]:not([disabled])'), "live find button", 6000);
+  await desktop.click('button[data-testid="pane-find"]:not([disabled])');
   await desktop.until((sel) => !!document.querySelector(sel), "live find bar", 4000, BAR);
   await desktop.eval((sel, value) => {
     const el = document.querySelector(sel);

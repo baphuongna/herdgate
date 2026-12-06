@@ -1,5 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, Lightbulb, MoreHorizontal, Plug, Plus, RefreshCw, Search, Settings as SettingsIcon, Sparkles, Terminal as TerminalIcon, Server } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Activity, Bell, BookOpen, Bot, ChevronDown, DoorOpen, FolderTree, GitFork, Lightbulb, MoreHorizontal, PanelBottomClose, PanelBottomOpen, Plug, Plus, RefreshCw, Search, Settings as SettingsIcon, Sparkles, Terminal as TerminalIcon, Server } from "lucide-react";
 import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
 import { Button } from "@tavrix/components/button/index";
@@ -25,14 +25,14 @@ import { TipsPanel } from "@/components/TipsPanel";
 import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { MachineExplorer } from "@/components/explorer/MachineExplorer";
 import { useFleetStates } from "@/components/explorer/useMachineSources";
-import { StatusBar } from "@/components/workbench-ops/StatusBar";
+import { StatusBar, statusBarPref, toggleStatusBar } from "@/components/workbench-ops/StatusBar";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import "@/components/workbench/workbench.css";
 import { displayTitle } from "@/lib/model";
 import { HostProvider, hosts, useHost, useHosts, useHostState, useSession, type HostId, hostLabelOf } from "@/lib/client/hosts";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
 import { adoptMachineCredentials } from "@/lib/client/credential-sync";
-import { HostMenu, Notices, toast, Toaster, type HostMenuItem } from "@/components/kit";
+import { HostMenu, Notices, Sheet, toast, Toaster, type HostMenuItem } from "@/components/kit";
 import { formatRoute, parseRoute, sameRoute } from "@/lib/client/route";
 import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
@@ -49,6 +49,8 @@ import { useT } from "./lib/i18n.ts";
 import { COMPACT_QUERY } from "@/lib/client/breakpoints";
 import { BackLayers, explorerSize, type SettingsRouteApi } from "@/components/BackLayers";
 import { ChatDock } from "@/components/chat/ChatDock";
+import { usePhone } from "@/lib/client/use-phone";
+import { AGENTS_VIEW_PREF, readAgentsView } from "@/lib/client/s7-prefs";
 
 const AgentsView = lazy(() => import("@/components/AgentsView").then((m) => ({ default: m.AgentsView })));
 const InsightsView = lazy(() => import("@/components/insights/InsightsView").then((m) => ({ default: m.InsightsView })));
@@ -98,6 +100,10 @@ export function App() {
     setView(next);
   };
   const [compact, setCompact] = useState(() => window.matchMedia(PHONE).matches);
+  // D04 (05/12/2026): the phone frame (≤ 560 px) is where the header draws its 44 px band and the ⋯ menu
+  // carries what the band has no room for; `compact` (< 768 px) is where views live in that menu.
+  const phone = usePhone();
+  const agentsViewPref = useSyncExternalStore(subscribePrefs, readAgentsView, readAgentsView);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [explorerOpen, setExplorerOpen] = useState(false);
   // Blueprint §14 A1: Diagnostics, Connection and New terminal live in one host — one open at a time.
@@ -228,8 +234,13 @@ export function App() {
     const fit = () => {
       if (viewport.width !== tallest.width) tallest = { width: viewport.width, height: viewport.height };
       else if (viewport.height > tallest.height) tallest = { ...tallest, height: viewport.height };
-      if (viewport.scale === 1) el.style.setProperty("--hv-usable-height", `${viewport.height}px`);
-      else el.style.removeProperty("--hv-usable-height");
+      // Published on the shell and on <body>: the New… sheet is rendered by the dialog host beside the shell,
+      // not under it, and both must see the same edge. <html> is not used: the palette's token reset
+      // (back-layers.ts) clears `--hv-*` names there.
+      for (const host of [el, document.body]) {
+        if (viewport.scale === 1) host.style.setProperty("--hv-usable-height", `${viewport.height}px`);
+        else host.style.removeProperty("--hv-usable-height");
+      }
       const keyboard = viewport.scale === 1 && isTextEntry(document.activeElement)
         && viewport.height < tallest.height * KEYBOARD_SHARE;
       if (keyboard) el.dataset.keyboard = "1";
@@ -245,6 +256,7 @@ export function App() {
       document.removeEventListener("focusin", fit);
       document.removeEventListener("focusout", fit);
       el.style.removeProperty("--hv-usable-height");
+      document.body.style.removeProperty("--hv-usable-height");
       delete el.dataset.keyboard;
     };
   }, [compact]);
@@ -347,6 +359,11 @@ export function App() {
   const agentsState = useHostState(agentsHost);
   const roster = useMemo(() => buildRoster(agentsState), [agentsState]);
   const needsYou = useMemo(() => fleetStates.reduce((sum, item) => sum + buildRoster(item.state).waitingKeys.size, 0), [fleetStates]);
+  // D04 (05/12/2026): the Explorer sheet's first section — every pane waiting for you, each opened on its own host.
+  const needsRows = useMemo(() => fleetStates.flatMap(({ host, state: own }) => [...buildRoster(own).waitingKeys].flatMap((key) => {
+    const terminal = own.terminals.find((item) => item.key === key);
+    return terminal ? [{ host: host.id, key, title: displayTitle(terminal, own.metaByKey[key]), hostLabel: fleetStates.length > 1 ? hostLabelOf(host, t("explorer4.localHost")) : undefined }] : [];
+  })), [fleetStates, t]);
   const agentsHosts = useMemo(() => fleetStates.length > 1 ? {
     value: agentsValue,
     onChange: setAgentsPick,
@@ -432,8 +449,25 @@ export function App() {
       hcOnline: backendOnline(state, "hc"),
     }) });
   };
+  // D04 (05/12/2026): below 768 px the Agents toolbar hides its Board/List/Subagents switch, so the ⋯
+  // menu opens the view straight in one mode or the other by writing the view's own stored preference.
+  const openAgents = (mode: "subagents" | "board"): void => {
+    setPref(AGENTS_VIEW_PREF, mode);
+    setView("agents");
+  };
+  const statusBarShown = useSyncExternalStore(subscribePrefs, () => statusBarPref() === "show", () => false);
   const menu: DropdownMenuItem[] = [
-    ...(compact ? viewItems.filter((item) => item.value !== view).map(({ value, ...item }) => ({ ...item, onSelect: () => setView(value) })) : []),
+    ...(compact ? viewItems.flatMap(({ value, ...item }) => {
+      const rows: DropdownMenuItem[] = value !== view ? [{ ...item, onSelect: () => setView(value) }] : [];
+      // Subagents has its own fixed place after Agents: the switch that reached it on a desk is hidden here.
+      if (value === "agents") {
+        const back = view === "agents" && agentsViewPref === "subagents";
+        rows.push(back
+          ? { label: item.label, icon: item.icon, onSelect: () => openAgents("board") }
+          : { label: t("agents5.view.subagents"), icon: <GitFork size={15} />, onSelect: () => openAgents("subagents") });
+      }
+      return rows;
+    }) : []),
     {
       label: compact ? "Open workspace explorer…" : sidebarOpen && view === "workspaces" ? "Hide Explorer sidebar" : "Show Explorer sidebar",
       icon: <FolderTree size={15} />,
@@ -443,6 +477,9 @@ export function App() {
     ...(compact ? [{ label: "Command palette…", icon: <Search size={15} />, onSelect: fromMenu(() => setPalette("commands")) }] : []),
     // Phone: Settings lives here instead of its own header button (BackLayers follows the hash).
     ...(compact ? [{ label: t("nav.settings"), icon: <SettingsIcon size={15} />, onSelect: () => openSettings() }] : []),
+    // Phone (D04): the status bar's fold button left the header for this menu; the pill there already
+    // names the scope, which was the one thing the folded chip could not say.
+    ...(phone ? [{ label: t(statusBarShown ? "status.hide" : "status.show"), icon: statusBarShown ? <PanelBottomClose size={15} /> : <PanelBottomOpen size={15} />, checked: statusBarShown, type: "checkbox" as const, onSelect: toggleStatusBar }] : []),
     { label: "Refresh backends", icon: <RefreshCw size={15} />, disabled: status !== "online", onSelect: () => void session.refresh() },
     { label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: fromMenu(() => setGuideOpen(true)) },
     { label: t("tips.title"), icon: <Lightbulb size={15} />, onSelect: fromMenu(() => setTipsOpen(true)) },
@@ -478,6 +515,33 @@ export function App() {
     { id: "guide", label: t("setup.guide"), icon: <DoorOpen size={15} />, onSelect: () => setGuideOpen(true) },
     ...(sessionPoll ? [{ id: "signout", label: t("shell4.host.signOut"), icon: <DoorOpen size={15} />, onSelect: () => logout.current?.requestSubmit() }] : []),
   ];
+
+  // D04 (ii): on a compact frame the host card's trigger is a short pill naming the scope of the
+  // connection in use — the protocol's own word. An unknown scope is never read as `read` or `act`:
+  // the pill then names the connection's state, and its description says the scope is not confirmed.
+  // The title block under the pane's name says the same host by its name alone: the local host's
+  // address would push the pane's own name off a phone line (the tooltip keeps the whole destination).
+  const titleHost = fleet.active.name || (fleet.active.kind === "local" ? t("explorer4.localHost") : fleet.active.address);
+  const scopeWord = hello?.scope === "act" || hello?.scope === "read" ? hello.scope : status === "online" ? "…" : t(`status.${status}`);
+  const scopeLabel = hello?.scope === "act" ? t("shell5.scope.act") : hello?.scope === "read" ? t("shell5.scope.read") : t("shell5.scope.unknown");
+  const hostMenu = (
+    <HostMenu
+      testId="hv-host-menu"
+      compact={compact}
+      word={compact ? scopeWord : undefined}
+      wordLabel={scopeLabel}
+      name={activeName}
+      detail={fleetStates.length > 1
+        ? t("shell4.host.fleet", { n: fleetStates.length, online: fleetStates.filter((item) => item.state.status === "online").length })
+        : t(status === "online" ? "shell4.host.online" : status === "offline" || status === "idle" ? "shell4.host.offline" : "shell4.host.connecting", { url: hostLabel(state.url) })}
+      tone={status === "online" ? "online" : status === "offline" || status === "idle" ? "offline" : "connecting"}
+      label={t("shell4.host.menu")}
+      items={hostItems}
+    />
+  );
+
+  // The Explorer's door on a small frame: the kit's bottom Sheet on a phone, the centered dialog elsewhere.
+  const ExplorerSurface = phone ? Sheet : Dialog;
 
   // Explorer → machine detail page (#/machines/<id>); "+ Add machine" is the connection dialog.
   const openMachine = (id: string) => {
@@ -532,7 +596,9 @@ export function App() {
               className="hv-pane-picker"
               aria-haspopup="dialog"
               aria-label={t("nav.switchPane", { pane: primaryTitle })}
-              title={primaryTitle}
+              // D04: the block reads host · pane (the scope sits in the pill beside it); the whole destination, untruncated, is its tooltip.
+              title={compact ? [primaryTitle, titleHost, primaryContext].filter(Boolean).join(" · ") : primaryTitle}
+              data-testid="hv-pane-picker"
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });
                 setPalette("panes");
@@ -541,7 +607,7 @@ export function App() {
               <TerminalIcon size={16} className="shrink-0 text-(--aui-primary)" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate leading-tight font-semibold">{primaryTitle}</span>
-                {primaryContext && <span className="block truncate text-[11px] leading-tight text-(--aui-muted)">{primaryContext}</span>}
+                {primaryContext && <span className="block truncate text-[11px] leading-tight text-(--aui-muted)" data-testid="hv-pane-picker-host">{compact ? [titleHost, primaryContext].filter(Boolean).join(" · ") : primaryContext}</span>}
               </span>
               <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
             </button>
@@ -563,6 +629,8 @@ export function App() {
               onChange={switchView}
             />
           )}
+          {/* D04 (ii): on a compact frame the scope pill stands right after the title block it qualifies. */}
+          {compact && hostMenu}
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -605,21 +673,12 @@ export function App() {
           {(status === "offline" || status === "idle") && !compact && (
             <Button variant="primary" size="sm" icon={<Plug size={14} />} onClick={() => dialogs.open({ kind: "connection" })}>Connect</Button>
           )}
-          <HostMenu
-            testId="hv-host-menu"
-            compact={compact}
-            name={activeName}
-            detail={fleetStates.length > 1
-              ? t("shell4.host.fleet", { n: fleetStates.length, online: fleetStates.filter((item) => item.state.status === "online").length })
-              : t(status === "online" ? "shell4.host.online" : status === "offline" || status === "idle" ? "shell4.host.offline" : "shell4.host.connecting", { url: hostLabel(state.url) })}
-            tone={status === "online" ? "online" : status === "offline" || status === "idle" ? "offline" : "connecting"}
-            label={t("shell4.host.menu")}
-            items={hostItems}
-          />
+          {!compact && hostMenu}
           <BackLayers onRoute={handSettingsRoute} />
           <span id="hv-landscape-pane-actions" />
           <span id="hv-landscape-session" />
-          <span id="hv-landscape-status" />
+          {/* D04: a phone header has no room for the status fold; its toggle is a ⋯ menu item there. */}
+          {!phone && <span id="hv-landscape-status" />}
           <DropdownMenu
             align="end"
             aria-label="Herdview menu"
@@ -667,11 +726,15 @@ export function App() {
       </main>
       <footer className="hv-s5-footer"><StatusBar waiting={needsYou} /></footer>
 
-      <Dialog open={explorerOpen} onOpenChange={setExplorerOpen} title="Workspace Explorer" size="sm" className="hv-workbench-dialog">
-        <div className="h-[min(78dvh,34rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)">
+      {/* D04 (05/12/2026): on a phone the Explorer is a kit Sheet, and "Needs you" is its first
+          section — one tap to the sheet, one to the waiting pane (opened on its own host). A wider frame
+          keeps the centered dialog it had (the kit's Sheet is the ≤ 560 px variant). */}
+      <ExplorerSurface open={explorerOpen} onOpenChange={setExplorerOpen} title={t("shell5.explorerTitle")} size="sm" className={`hv-workbench-dialog${phone ? " hv-explorer-sheet" : ""}`} testId="hv-explorer-sheet">
+        <NeedsYouRows rows={needsRows} onOpen={(host, key) => { setExplorerOpen(false); openPaneAt(host, key); }} />
+        <div className={phone ? "hv-explorer-sheet__tree" : "h-[min(78dvh,34rem)] overflow-hidden rounded-(--aui-radius) border border-(--aui-border)"}>
           <MachineExplorer compact onPicked={() => setExplorerOpen(false)} onOpenMachine={(id) => { setExplorerOpen(false); openMachine(id); }} onAddMachine={() => { setExplorerOpen(false); addMachine(); }} />
         </div>
-      </Dialog>
+      </ExplorerSurface>
       <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen} title={t("notices.title")} size="sm" className="hv-workbench-dialog">
         {notices.length === 0 ? <p className="text-sm text-(--aui-muted)">{t("notices.empty")}</p> : (
           // Kit Notices (notification-stack): lasting notices wait here until dismissed.
@@ -733,5 +796,48 @@ export function App() {
       <Toaster testId="s3c-toaster" />
     </div>
     </DialogHostProvider>
+  );
+}
+
+/**
+ * D04 (05/12/2026): the Explorer sheet's first section — the panes waiting for you, ahead of the pins
+ * and the tree. Each row is a 44 px door to its pane, opened on its own host (`onOpen`); a fleet with
+ * several hosts names the host on the row. Nothing here reads or writes a backend.
+ */
+function NeedsYouRows({ rows, onOpen }: {
+  rows: readonly { host: HostId; key: string; title: string; hostLabel?: string }[];
+  onOpen(host: HostId, key: string): void;
+}) {
+  const { t } = useT();
+  const head = useId();
+  return (
+    <section className="hv-needs" aria-labelledby={head} data-testid="hv-needs-you">
+      <h3 id={head} className="hv-needs__head">
+        {t("nav.needsYouLabel")}
+        {rows.length > 0 && <span className="hv-needs__count">{rows.length}</span>}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="hv-needs__empty">{t("shell5.needsYou.none")}</p>
+      ) : (
+        <ul className="hv-needs__list">
+          {rows.map((row) => (
+            <li key={`${row.host}|${row.key}`}>
+              <button
+                type="button"
+                className="hv-needs__row"
+                data-testid="hv-needs-row"
+                data-host={row.host}
+                data-pane={row.key}
+                onClick={() => onOpen(row.host, row.key)}
+              >
+                <span className="hv-needs__dot" aria-hidden="true" />
+                <span className="hv-needs__title">{row.title}</span>
+                {row.hostLabel && <span className="hv-needs__host">{row.hostLabel}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -32,7 +32,7 @@ const menu = (p, trigger, label) => p.textClick(trigger).then(() => p.textClick(
 // Re-grounded 04/12 (R2, measured on a 390×640 phone): `.hv-pane-header` is display:none there, so the
 // header's "Terminal actions" ⋯ does not exist — the pane's own actions (rename, split, close, …) moved
 // into the phone's Pane tools slot (`#hv-landscape-pane-actions`), the same ⋯ the composer door uses.
-const paneMenu = (p, label) => p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]')
+const paneMenu = (p, label) => p.click('#hv-landscape-pane-actions button[data-testid="pane-tools"]')
   .then(() => p.textClick(label, '[role="menuitem"], [role="menuitemradio"]'));
 try {
   await once(bridge.server, "listening");
@@ -46,7 +46,7 @@ try {
   // "Write to pane…" (measured on the 559c07ea operator build; the pane's folder appears once known).
   const openComposer = async () => {
     if (await p.eval((sel) => !document.querySelector(sel), input)) {
-      await p.click('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+      await p.click('#hv-landscape-pane-actions button[data-testid="pane-tools"]');
       await p.textClick("Show prompt bar", '[role="menuitemradio"]');
     }
     await p.until((sel) => !!document.querySelector(sel), "composer open", 6000, input);

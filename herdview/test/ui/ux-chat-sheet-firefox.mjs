@@ -136,11 +136,11 @@ try {
       pref: localStorage.getItem("herdview.pref.ux.dock"),
     };
   });
-  // Firefox 390px: the footer is empty (0px); its trigger is now a 32px header icon
-  // (24px line-height, 0 padding), intentionally moved by phone-compact.css.
+  // Firefox 390px: the footer is empty (0px); its trigger is a header icon — 32 px until 06/12/2026 (D04:
+  // every control in the phone header is at least 44 × 44), moved by phone-compact.css.
   assert.equal(rowInfo.dockHeight, 0, `(a) the phone dock occupies no footer height, got ${rowInfo.dockHeight}`);
   assert.equal(rowInfo.rowTag, "BUTTON", "the row is a <button>");
-  assert.equal(rowInfo.rowHeight, 32, `the header trigger is 32 px, got ${rowInfo.rowHeight}`);
+  assert.equal(rowInfo.rowHeight, 44, `the header trigger is 44 px, got ${rowInfo.rowHeight}`);
   assert.equal(rowInfo.expanded, "false", "aria-expanded is false while collapsed");
   assert.ok(rowInfo.controls, "aria-controls names the sheet");
   assert.equal(rowInfo.haspopup, "dialog", "aria-haspopup is dialog");

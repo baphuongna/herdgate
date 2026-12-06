@@ -241,13 +241,14 @@ export async function openSettings(p, { compact, lang = "en" } = {}) {
 }
 
 /**
- * The pane's own ⋯ tools trigger (PaneToolbar, part of the frozen terminal frame). The frame carries
- * no testid for it — the 2026-12-01 revert dropped `pane-actions` — so its accessible name is the
- * stable hook. In short frames the toolbar is portalled into `#hv-landscape-pane-actions`.
+ * The pane's own ⋯ tools trigger (PaneToolbar, part of the terminal frame). Its testid
+ * (`pane-tools`, 06/12/2026, D02 E1) is the stable hook: the label goes through `t()` now, so a
+ * Vietnamese frame names it "Công cụ pane". In short frames the toolbar is portalled into
+ * `#hv-landscape-pane-actions`.
  */
 export const PANE_TOOLS = {
-  toolbar: '.hv-pane-toolbar button[aria-label="Pane tools"]',
-  header: '#hv-landscape-pane-actions button[aria-label="Pane tools"]',
+  toolbar: '.hv-pane-toolbar button[data-testid="pane-tools"]',
+  header: '#hv-landscape-pane-actions button[data-testid="pane-tools"]',
 };
 
 /** Type text into whatever holds the focus, one key at a time (the palette's search, a rename field). */

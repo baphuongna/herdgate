@@ -241,6 +241,36 @@ try {
   assert.deepEqual(handle.map((n) => n > 0), [true, true], "the Sheet has a grab handle");
   await phone.until(() => document.querySelector('dialog[open] [role="radio"][aria-checked="true"]')?.textContent.includes("Pane"), "Pane checked by default");
   assert.match(await phone.eval(() => document.querySelector('dialog[open] [data-testid="hv-new-preview"]')?.textContent), /sample-app › main › pane 3$/, "the split preview names the tab and the next pane");
+  // O5b-3 (D04 c, 06/12/2026): one form in a sheet with one primary button, and the sheet's foot rises with a
+  // soft keyboard. A keyboard changes only the visual viewport (dvh keeps the layout one), so it is narrowed
+  // here the way Android Chrome reports it, with one of the form's own fields holding the focus.
+  const foot = await phone.eval(() => [...document.querySelectorAll('dialog[open] .ui-dlgc__foot button')].filter((b) => b.getClientRects().length > 0)
+    .map((b) => ({ text: b.innerText.trim(), primary: b.getAttribute("data-variant") === "primary" })));
+  assert.deepEqual(foot.filter((b) => b.primary).map((b) => b.text), ["Create Pane"], `exactly one primary button: ${JSON.stringify(foot)}`);
+  const lifted = await phone.eval(() => {
+    const b = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
+    const shown = (el) => el.getClientRects().length > 0;
+    const field = [...document.querySelectorAll('dialog[open] input:not([type=checkbox]):not([type=radio]), dialog[open] textarea')].find(shown)
+      ?? [...document.querySelectorAll("dialog[open] .ui-dlgc__body button")].find(shown);
+    field.focus();
+    const viewport = window.visualViewport;
+    const keyboard = innerHeight - 320;
+    Object.defineProperty(viewport, "height", { configurable: true, get: () => keyboard });
+    viewport.dispatchEvent(new Event("resize"));
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      field.scrollIntoView({ block: "nearest" });
+      const open = document.querySelector("dialog[open]");
+      done({ usable: getComputedStyle(open).getPropertyValue("--hv-usable-height").trim(), dialog: b(open),
+        foot: b(open.querySelector(".ui-dlgc__foot")), focus: document.activeElement === field, field: b(field), keyboard });
+    })));
+  });
+  assert.equal(lifted.usable, `${lifted.keyboard}px`, `the shell publishes the visual viewport's height: ${JSON.stringify(lifted)}`);
+  assert.equal(lifted.dialog[3], lifted.keyboard, "the sheet ends at the visual viewport's edge");
+  assert.ok(lifted.foot[1] + lifted.foot[3] <= lifted.keyboard, `the foot, with the primary button, is above the keyboard: ${JSON.stringify(lifted)}`);
+  assert.ok(lifted.focus && lifted.field[1] >= 0 && lifted.field[1] + lifted.field[3] <= lifted.keyboard, `the focused field can stay on screen: ${JSON.stringify(lifted)}`);
+  // The keyboard gone, the sheet takes the whole viewport again.
+  await phone.eval(() => { const viewport = window.visualViewport; delete viewport.height; viewport.dispatchEvent(new Event("resize")); });
+  await phone.until(() => Math.round(document.querySelector("dialog[open]").getBoundingClientRect().height) === innerHeight, "the sheet takes the whole viewport again", 4000);
   await phone.textClick("Create Pane", 'dialog[open] button'); taps++;
   await until(() => writes.some(({ method }) => method === "pane.split"), 8000);
   assert.ok(taps <= 3, `a pane from the Workbench took ${taps} taps`);

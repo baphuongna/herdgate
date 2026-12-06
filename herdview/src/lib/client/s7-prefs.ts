@@ -17,6 +17,18 @@ import type { MessageKey } from "../i18n.ts";
 export const QUICK_REPLIES_PREF = "s7.quickReplies";
 /** F34: the language a dictation result is asked for (`""` asks the browser to decide). */
 export const DICTATION_LANG_PREF = "s7.dictationLang";
+/**
+ * The Agents view's own mode, per device: `"board"`, `"list"` or `"subagents"` (the tree replaces the
+ * board). D04 (05/12/2026): below 768 px the toolbar's view switch is hidden, so the app's ⋯ menu opens
+ * the view straight in one mode or the other by writing this preference before the view mounts.
+ */
+export const AGENTS_VIEW_PREF = "s9.agents.view";
+export type AgentsViewPref = "board" | "list" | "subagents";
+/** The stored mode, or `"board"` for a value this build does not know. */
+export function readAgentsView(): AgentsViewPref {
+  const stored = getPref<string>(AGENTS_VIEW_PREF, "board");
+  return stored === "list" || stored === "subagents" ? stored : "board";
+}
 
 /**
  * F19's default set: short replies a person watching an agent sends most, not a guess about the

@@ -31,10 +31,18 @@ export type HostMenuProps = {
   items: readonly HostMenuItem[];
   /** Hide the name on the trigger (phones): the dot alone stays */
   compact?: boolean;
+  /**
+   * D04 (05/12/2026, owner's direction (ii)): with `compact`, the trigger is a short pill that names
+   * the scope of the connection in use — the protocol's own word, `act` or `read` — beside its dot.
+   * The host and the pane it applies to are already readable in the header's title block.
+   */
+  word?: string;
+  /** What the pill's word means, for assistive technology ("Can act on this host"). */
+  wordLabel?: string;
   testId?: string;
 };
 
-export function HostMenu({ name, detail, tone, label, items, compact, testId }: HostMenuProps) {
+export function HostMenu({ name, detail, tone, label, items, compact, word, wordLabel, testId }: HostMenuProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -59,6 +67,7 @@ export function HostMenu({ name, detail, tone, label, items, compact, testId }: 
         type="button"
         className="hv-host-menu__trigger"
         aria-label={label}
+        {...(wordLabel ? { "aria-description": wordLabel } : {})}
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="hv-host-menu-trigger"
@@ -67,6 +76,7 @@ export function HostMenu({ name, detail, tone, label, items, compact, testId }: 
       >
         <span className="hv-host-menu__dot" data-tone={tone} aria-hidden="true" />
         {!compact && <span className="hv-host-menu__name">{name}</span>}
+        {compact && word && <span className="hv-host-menu__word" data-testid="hv-host-menu-word">{word}</span>}
       </button>
       <Popover open={open} onClose={close} anchor={trigger} side="bottom" align="end" width={280} unstyled>
         <ProfileMenu

@@ -46,6 +46,39 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   `HOST_QUIET_MS` without answering reads `offline` there while its transport keeps trying (the
   session's own logic reads its live state). Read `host.state`; never re-derive that in a component.
   `docs/specs/2026-12-01-herdview-ux-blueprint.md`; screens compose recipes, not primitives.
+  **Exception (05/12/2026, owner's direction — D02 E1/E3).** *E1, frame labels through `t()`.*
+  `terminal/PaneToolbar.tsx` and `terminal/KeyBar.tsx` name their controls through `@/lib/i18n`
+  (`pane.*`, `keybar.*`). The English is byte-for-byte the text the signed-off frame drew, so an
+  English frame reads as before; a Vietnamese frame reads Vietnamese — the ⋯ menus' rows and the
+  "Edit key bar" dialog change their visible words, while key names (Esc, Tab, Ctrl…) stay. Suites
+  find the frame's controls by testid, never by label: `pane-tools`, `pane-find`, `pane-copy`,
+  `pane-reread`, `pane-keyboard` (the pane's toolbar), `keybar` (the touch row), `keybar-edit`.
+  *E3, phone key cells 44 × 44.* On a phone-width frame, and on any touch frame at least 500 px
+  tall, each key's box is a 44 × 44 CSS px cell (hit-tested at its centre and four corners) whose
+  drawn face is still the 18 px pill (its `::before`, inset 13 px, the same colour, border and
+  radius as before); the row takes 47 px instead of 21, so the pane body is 26 px shorter, and the
+  row's own edit button widens from 28 to 44 px, so one key fewer is wholly in view. A short frame
+  (under 500 px tall: 844 × 390, 640 × 360) keeps the 03/12 thin band and only widens a key to 44 px.
+  *Frame-diff against the 0.16.5 dist* (`frame-diff-firefox.mjs /tmp/hv-baseline/package/herdview/dist
+  <build> W H pointer`, 06/12/2026): identical at 1440×900 fine and 1024×768 fine. At 390×740 coarse,
+  390×740 fine, 768×1024 coarse and 1024×768 coarse, 49–50 properties differ: 39 on the key cell
+  `.hv-keybar__row > .hv-key` alone (background, border and radius moved to its `::before` — the box
+  itself is transparent and square —, `position: relative`, `isolation: isolate`, `min-width` 40 → 44),
+  plus the inherited shell variable `--hv-bottom-stack` (19 → 45 px, the toast clearance that follows
+  the row) on the nine or ten frame elements; the rects that move are `.hv-keybar` (18 → 44 px tall,
+  16 px narrower) and `.hv-term-body` (26 px shorter; 30 px at 390 px wide, where the header band also
+  grew 40 → 44); the xterm rows' own size and metrics are unchanged. At 640×360 and 844×390 only the
+  key cell's `min-width`/`min-inline-size` (40 → 44) differ, and `.hv-keybar` is 16 px narrower at
+  the same height. **The new baseline is the 0.16.10 package's dist (Cha captures it at bump time).**
+  *The phone header of the same round (D04)* is shell chrome, in `src/styles/phone-compact.css`
+  under "One header row on a phone": the band is one `--hv-frame` (44 px; it was a fixed 2.5 rem row,
+  so `ux.frame = 48` now raises the phone band to 48 px like every other frame), every control in it
+  is at least 44 × 44 at the phone width whatever the pointer, the host card's trigger is the scope
+  pill (`● act` / `● read`, the protocol's word), and two controls moved into menus — the status
+  bar's fold is a row of the app's ⋯, the reading tools are the first row of the pane's own ⋯ (their
+  button keeps the ⋯'s box, hidden, as the anchor the popover drops from). Elsewhere on a phone
+  (sheets, menus, the reading popover) controls are 44 px under the kit's own signal, a coarse
+  pointer. None of it reaches the frame.
 - **One envelope and one core.** `src/lib/protocol/envelope.ts` re-exports the root envelope.
   `hv:1` rides inside `frame.payload`. `attachStreamIds: true` in adapter hello advertises
   per-open `streamId` support; the browser requires it for all live attaches. A legacy client may

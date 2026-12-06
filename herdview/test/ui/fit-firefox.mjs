@@ -205,12 +205,17 @@ const audit = () => {
   // separately (ID + box) for the parent to decide with the user; they never count as misses.
   // The 03/12 phone chrome (ba5eeaaf) adds two approved bands at any height: the one-row header
   // (40 px, 32 px actions) and the thin touch row (18 px — a drag never sends a key, keys are 40 wide).
+  // 06/12/2026 (D04, D02 E3): on a phone (≤ 560 px) those two are no longer band-limited — the header's
+  // boxes are ≥ 44 × 44 and the key cells 44 × 44, asserted below — so this tier now only covers what is
+  // left there (the stadiums' cut corners) and the wider compact frames.
   const BANDS = '.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack';
   const PHONE_BANDS = '.hv-keybar, .hv-workbench-header, #hv-landscape-pane-actions';
   // The frozen terminal frame's soft-keyboard button sits beside the touch row, outside .hv-keybar.
   const inKeyStrip = (el) => el.getAttribute('aria-label') === 'Keyboard' && el.getBoundingClientRect().height <= 20;
-  const budgetBand = (el) => (innerHeight < 500 && !!el.closest(BANDS))
-    || (!!document.querySelector('.hv-workbench-shell[data-compact]') && (!!el.closest(PHONE_BANDS) || inKeyStrip(el)));
+  const budgetBand = (el) => (innerHeight < 500 && !!el.closest(BANDS)) || inKeyStrip(el)
+    // The soft-keyboard button is 18 px tall on every touch frame, compact or not (06/12/2026: it used to
+    // count only under a compact shell, which made a landscape tablet's count depend on a menu's position).
+    || (!!document.querySelector('.hv-workbench-shell[data-compact]') && !!el.closest(PHONE_BANDS));
   const missed = misses.filter((m) => !budgetBand(m.el)).map(({ id, x, y, w, h, corners }) => ({ id, x, y, w, h, corners }));
   const budgetLimited = misses.filter((m) => budgetBand(m.el)).map((m) => ({
     id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, corners: m.corners,
@@ -268,8 +273,8 @@ const auditScrollableRest = async () => {
     // Budget tier (S4-B): in short frames the band-approved controls stay band-limited here too, and so do
     // the 03/12 phone bands (the one-row header and the thin touch row) on a compact shell.
     const inKeyStrip = (node) => node.getAttribute('aria-label') === 'Keyboard' && node.getBoundingClientRect().height <= 20;
-    const budget = (innerHeight < 500 && !!el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack'))
-      || (!!document.querySelector('.hv-workbench-shell[data-compact]') && (!!el.closest('.hv-keybar, .hv-workbench-header, #hv-landscape-pane-actions') || inKeyStrip(el)));
+    const budget = (innerHeight < 500 && !!el.closest('.hv-s5-tabstrip, .hv-keybar, .hv-composer-stack')) || inKeyStrip(el)
+      || (!!document.querySelector('.hv-workbench-shell[data-compact]') && !!el.closest('.hv-keybar, .hv-workbench-header, #hv-landscape-pane-actions'));
     (fails && budget ? budgetLimited : fails ? missed : []).push(item);
   }
   return { controls: items.length, missed, budgetLimited };
@@ -323,7 +328,7 @@ try {
           const bandButton = name.startsWith('Hide') ? 'Hide bar' : 'Prompt bar';
           const band = await p.eval((label) => [...document.querySelectorAll('.hv-pane-toolbar button')].some(e => e.getClientRects().length && e.textContent.trim().startsWith(label)), bandButton);
           if (band) { await p.clickAt(await point('.hv-pane-toolbar button', bandButton)); return; }
-          const trigger = '#hv-landscape-pane-actions button[aria-label="Pane tools"], .hv-pane-header button[aria-label="Pane tools"]';
+          const trigger = '#hv-landscape-pane-actions button[data-testid="pane-tools"], .hv-pane-header button[data-testid="pane-tools"]';
           await p.clickAt(await point(trigger));
           // 03/12 (b79f0c1c): the checked prompt toggle is a menuitemradio, not a menuitem
           // (observed at 640×360); keep its accessible checked state in the selector.
@@ -338,21 +343,41 @@ try {
         }
         const rest = await p.eval(audit);
         assert.equal(rest.coarse, pointer === 'coarse', `${name}: actual pointer media`);
-        // The 03/12 touch row: on a phone one thin 18 px row of keys ≥ 40 wide (28 for the two square ones at
-        // the end) with no scrollbar, under either pointer; on a wider frame it is coarse-only and taller; under a
+        // D04 (06/12/2026): on a phone (≤ 560 px) every header control's box is at least 44 × 44 under either
+        // pointer. The two pills are stadiums (their bounding boxes are measured; their cut corners are not).
+        if (width <= 560) {
+          const header = await p.eval(() => [...document.querySelectorAll('.hv-workbench-header button')]
+            .filter((b) => b.getClientRects().length)
+            .map((b) => { const r = b.getBoundingClientRect(); return { id: b.getAttribute('aria-label') || b.textContent.trim().slice(0, 30), w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; }));
+          const small = header.filter((c) => c.w < 44 || c.h < 44);
+          if (!header.length || small.length) failures.push(`${name}: header controls under 44 px ${JSON.stringify(small)}`);
+        }
+        // D02 E3 (06/12/2026): on a phone the touch row's cells are 44 × 44 — every key wholly in view is
+        // hit-tested at its centre and its four corners — under either pointer; the drawn face stays the
+        // 18 px pill, so the row still reads thin. On a wider frame the row is coarse-only and taller; under a
         // fine pointer on a wide frame there is no row at all. Enter is reachable wherever it sits.
         const keybar = await p.eval(() => {
-          const row = document.querySelector('.hv-keybar__row[role="toolbar"][aria-label="Terminal keys"]');
+          const row = document.querySelector('.hv-keybar__row[data-testid="keybar"]');
           if (!row) return null;
           const keys = [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+          const rr = row.getBoundingClientRect();
+          const cell = (k) => {
+            const e = k.getBoundingClientRect();
+            const x = e.x + e.width / 2, y = e.y + e.height / 2;
+            const hit = (dx, dy) => { const at = document.elementFromPoint(x + dx, y + dy); return !!at && k.contains(at); };
+            const whole = e.x >= rr.x - 0.5 && e.right <= rr.right + 0.5;
+            return { w: e.width, h: e.height, whole, corners: [[-21.5, -21.5], [21.5, -21.5], [-21.5, 21.5], [21.5, 21.5]].every(([dx, dy]) => hit(dx, dy)) && hit(0, 0) };
+          };
           const enter = keys.find((b) => b.getAttribute('aria-label') === 'Enter');
           const e = enter?.getBoundingClientRect();
           const hit = e && document.elementFromPoint(e.x + e.width / 2, e.y + e.height / 2);
-          return { height: row.getBoundingClientRect().height, scrollbar: getComputedStyle(row).scrollbarWidth, enter: !!enter && !!hit && enter.contains(hit), widths: keys.map((k) => k.getBoundingClientRect().width) };
+          return { height: rr.height, scrollbar: getComputedStyle(row).scrollbarWidth, enter: !!enter && !!hit && enter.contains(hit), cells: keys.map(cell) };
         });
         const narrow = width <= 560;
+        const whole = keybar?.cells.filter((c) => c.whole) ?? [];
         const rowOk = keybar == null ? (!narrow && pointer === 'fine')
-          : (narrow ? Math.abs(keybar.height - 18) <= 1 && keybar.scrollbar === 'none' : pointer === 'coarse' && keybar.height >= 18) && keybar.enter && keybar.widths.slice(0, -1).every((w) => w >= 28);
+          : (narrow ? whole.length > 0 && keybar.cells.every((c) => c.w >= 44 && c.h >= 44) && whole.every((c) => c.corners) && keybar.scrollbar === 'none'
+            : pointer === 'coarse' && keybar.height >= 18) && keybar.enter;
         if (!rowOk) failures.push(`${name}: touch row geometry ${JSON.stringify(keybar)}`);
         await writeFile(`${OUT}/${name}.png`, await p.screenshot());
         if (pointer === 'fine' && width === 1024 && rest.font.length < 2) failures.push(`${name}: expected two panes`);
@@ -432,7 +457,7 @@ try {
           }
           // The header slot's pane ⋯ is the phone's (≤ 560 px); wider frames keep the pane header's one ⋯ (03/12).
           const paneButton = width > 560 ? null : await p.eval(() => {
-            const el = document.querySelector('#hv-landscape-pane-actions button[aria-label="Pane tools"]');
+            const el = document.querySelector('#hv-landscape-pane-actions button[data-testid="pane-tools"]');
             const r = el?.getBoundingClientRect();
             return r && r.width && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
           });
@@ -515,8 +540,8 @@ try {
             await p.until(() => !!document.querySelector('[aria-label="Close split view"]'), 'side by side open');
             // Phone: one pane ⋯ in the header slot; wider frames: the pane header's one ⋯ (at least one per pane).
             const count = await p.eval((phone) => phone
-              ? document.querySelectorAll('#hv-landscape-pane-actions button[aria-label="Pane tools"]').length
-              : document.querySelectorAll('.hv-pane-header button[aria-label="Pane tools"]').length, width <= 560);
+              ? document.querySelectorAll('#hv-landscape-pane-actions button[data-testid="pane-tools"]').length
+              : document.querySelectorAll('.hv-pane-header button[data-testid="pane-tools"]').length, width <= 560);
             if (width <= 560 ? count !== 1 : count < 1) failures.push(`${name}: compare has ${count} pane actions`);
             results.compare = { paneActions: count };
           } catch (e) { failures.push(`${name}: compare flow ${e.message}`); }

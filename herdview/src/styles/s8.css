@@ -510,3 +510,35 @@ html[data-density="cozy"] .hv-s8-item {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- D04 (06/12/2026): the Explorer sheet on a compact frame ----------------------------------
+   The sheet's first section is "Needs you": one 44 px row per waiting pane (its host named when the fleet
+   has several), ahead of the pins and the tree. The tree below keeps its own scroll area inside the sheet. */
+.hv-needs { margin-block-end: var(--hv-space-sm); }
+.hv-needs__head {
+  display: flex; align-items: center; gap: var(--hv-space-xs);
+  margin: 0 0 var(--hv-space-2xs);
+  font-size: var(--hv-text-sm); font-weight: 600; color: var(--aui-ink);
+}
+.hv-needs__count {
+  font-variant-numeric: tabular-nums; font-weight: 600;
+  padding: 0 0.375rem; border-radius: 999px;
+  background: color-mix(in srgb, var(--aui-warning) 18%, transparent); color: var(--aui-ink);
+}
+.hv-needs__empty { margin: 0; font-size: var(--hv-text-sm); color: var(--aui-muted); }
+.hv-needs__list { display: flex; flex-direction: column; gap: var(--hv-space-2xs); margin: 0; padding: 0; list-style: none; }
+.hv-needs__row {
+  display: flex; align-items: center; gap: var(--hv-space-xs);
+  width: 100%; min-width: var(--hv-frame); min-height: var(--hv-frame);
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border); border-radius: var(--aui-radius);
+  background: var(--aui-surface); color: var(--aui-ink); font-size: 0.8125rem; text-align: left; cursor: pointer;
+}
+.hv-needs__row:hover, .hv-needs__row:focus-visible { background: var(--aui-subtle); }
+.hv-needs__row:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+.hv-needs__dot { width: 0.375rem; height: 0.375rem; flex: none; border-radius: 999px; background: var(--aui-warning); }
+.hv-needs__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hv-needs__host { margin-inline-start: auto; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--hv-text-sm); color: var(--aui-muted); }
+
+.hv-explorer-sheet .ui-dlgc__body { display: flex; flex-direction: column; min-height: 0; }
+.hv-explorer-sheet__tree { height: min(46dvh, 28rem); min-height: 0; display: flex; flex-direction: column; }

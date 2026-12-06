@@ -166,13 +166,13 @@ try {
       /* Same workspace and pane key: tool tabs and their cwd belong to their host. */
       await p.eval((hash) => { location.hash = hash; }, `#host=${fpA}&pane=${LINK_KEY}`);
       await p.until((pattern) => (document.querySelector('.hv-term-body')?.innerText ?? '').includes(pattern), 'A shared pane', 15000, '[a] w8:p1');
-      await p.click('button[aria-label="Pane tools"]');
+      await p.click('button[data-testid="pane-tools"]');
       await p.textClick('Git…', '[role="menuitem"]');
       await p.until(() => document.querySelector('[data-testid="git-tab"]')?.getAttribute('title') === '/fixture/a', 'A Git tab cwd');
       await p.eval((hash) => { location.hash = hash; }, linkB);
       await p.until((pattern) => (document.querySelector('.hv-term-body')?.innerText ?? '').includes(pattern), 'B shared pane without A tool', 15000, '[b] w8:p1');
       assert.equal(await p.eval(() => !!document.querySelector('[data-testid="git-tab"]')), false, 'B does not inherit A Git tab');
-      await p.click('button[aria-label="Pane tools"]');
+      await p.click('button[data-testid="pane-tools"]');
       await p.textClick('Git…', '[role="menuitem"]');
       await p.until(() => document.querySelector('[data-testid="git-tab"]')?.getAttribute('title') === '/fixture/b', 'B Git tab cwd');
 

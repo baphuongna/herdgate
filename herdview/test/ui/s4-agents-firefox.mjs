@@ -94,6 +94,13 @@ const pickCard = (page, title) => page.eval((sel, name) => {
   if (!card) throw new Error(`No card ${name}`);
   card.querySelector(".ui-aic__card-main").click();
 }, BOARD, title);
+/** O5b-3 (06/12/2026): after a reply chip, the pane's composer is open on its own — the pane's "Reply…"
+ *  door is gone, the reply is the draft on screen and the keyboard is on it — so only Send is left. */
+const composerOpened = (key, value) => {
+  const area = document.querySelector(`[data-composer-pane="${key}"] textarea`);
+  return area?.value === value && area.getClientRects().length > 0 && document.activeElement === area
+    && ![...document.querySelectorAll('.hv-pane button')].some((b) => b.textContent.trim() === "Reply…");
+};
 /** Blueprint §14 A6: the view's text leaves under WCAG contrast, measured in one theme (the same audit
  *  ux-views and s8-shell run: first opaque ancestor background; disabled controls skipped). */
 const contrast = (page, theme) => page.eval(async (theme) => {
@@ -421,8 +428,9 @@ try {
     await page.until(() => document.querySelectorAll('[data-testid="agents4-decision"] .hv-decision__opt').length === 3, "read offers draft replies");
     await page.eval(() => document.querySelector('[data-testid="agents4-decision"] .hv-decision__opt')?.click());
     await page.until(() => !document.querySelector('section.hv-s4') && !!document.querySelector('.hv-term-body'), "read target opened", 8000);
-    await page.textClick('Reply…');
-    await page.until(() => document.querySelector('[data-composer-pane="tui:hold"] textarea')?.value === 'yes', "read reply inserted as draft", 4000);
+    // O5b-3 (06/12/2026): the chip opens the pane's composer itself — no "Reply…" press, only Send is left:
+    // the door is gone, the reply is the draft on screen and the keyboard is on it.
+    await page.until(composerOpened, "the chip opened the pane's composer with the read reply as draft", 4000, "tui:hold", "yes");
 
     step("read-scope asserts");
     // Read scope: no write RPC, no input, no resize, no focus, and no attach anywhere.
@@ -492,8 +500,8 @@ try {
       .find((el) => el.innerText.replace(/\s+/g, " ").trim() === "1 yes")?.click());
     await page.until(() => !document.querySelector('section.hv-s4') && !!document.querySelector('.hv-term-body'), "the target pane opened", 8000);
     assert.deepEqual(tui.rpcCalls.filter(({ method }) => method === "pane.send_input"), [], "the chip did not send");
-    await page.textClick('Reply…');
-    await page.until(() => document.querySelector('[data-composer-pane="tui:hold"] textarea')?.value === 'yes', "reply is in the target pane draft", 4000);
+    // O5b-3 (06/12/2026): the chip opens the pane's composer itself — no "Reply…" press, only Send is left.
+    await page.until(composerOpened, "the chip opened the pane's composer with the reply as draft", 4000, "tui:hold", "yes");
     await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true, bubbles: true })));
     await cards(page, 7, "agents again", 8000);
     assert.deepEqual(hc.rpcCalls.filter(({ method }) => method === "terminal.send"), [], "the hc pane the board also waits on is left to its own Open");
@@ -567,6 +575,58 @@ try {
     await page.close();
     bridge.close();
     console.log("phone: 26 px fine, 40 px coarse Machines row, 44 px options, no sideways scroll, detail in a sheet");
+  }
+
+  // ---- O5b-3 (D04 a, d ii; 06/12/2026): a phone reaches Subagents through the app's ⋯, and the pill beside the
+  // pane title names the connection's scope with the protocol's own word ----
+  // The frame is the phone preset (a coarse pointer at 390 × 740, dpr 3): the ⋯'s rows are 44 px on a touch frame.
+  const phone = await firefox({ preset: "phone" });
+  try {
+    for (const [scope, word] of [["act", "act"], ["read", "read"]]) {
+      const { hc, tui, bridge, page } = await open(phone, scope, { width: 390, height: 740 });
+      const menuRows = () => page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].filter((row) => row.getClientRects().length > 0).map((row) => ({ text: row.innerText.replace(/\s+/g, " ").trim(), h: row.getBoundingClientRect().height })));
+      const openMenu = async (label) => {
+        await page.click('.hv-workbench-header button[aria-label="Herdview menu"]');
+        await page.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), `the app ⋯ opens (${label})`, 4000);
+        // The panel scales in: its rows are measured once every entrance on the page has finished.
+        await page.eval(() => Promise.allSettled(document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
+        const rows = await menuRows();
+        assert.ok(rows.every((row) => row.h >= 43.5), `the ⋯ rows are 44 px targets: ${JSON.stringify(rows)}`);
+        return rows.map((row) => row.text);
+      };
+      // Below 768 px the toolbar's Board/List/Subagents switch is not drawn: the view cannot be switched in place.
+      assert.equal(await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-view"]')].some((el) => el.getClientRects().length > 0)), false, "no view switch on a phone");
+      assert.equal(await page.eval(() => document.querySelector('[data-testid="hv-host-menu-word"]')?.textContent), word, `the scope pill reads ${word}`);
+      // On the board the ⋯ offers Subagents in the views' row (Agents itself is the view shown).
+      let texts = await openMenu("on the board");
+      const slot = texts.indexOf("Workbench") + 1;
+      assert.ok(slot > 0 && texts[slot] === "Subagents" && !texts.includes("Agents"), `Subagents sits where the Agents row is on the board: ${JSON.stringify(texts)}`);
+      // Tap 2: Subagents — the Agents view in its tree mode; the same row then reads Agents, the way back.
+      await page.textClick("Subagents", '[role="menuitem"]');
+      // The view's own states are `subagents-<state>` (the fixture's backend lists none: `subagents-empty`); loading is not one yet.
+      await page.until(() => [...document.querySelectorAll('section.hv-s4 [data-testid^="subagents-"]')].some((el) => el.getClientRects().length > 0 && el.getAttribute("data-testid") !== "subagents-loading"), "the Subagents view opened", 8000);
+      assert.deepEqual(await page.eval(() => ({ hash: location.hash, board: !!document.querySelector('[data-testid="agents4-board"]')?.getClientRects().length })), { hash: "#/agents", board: false }, "the tree replaces the board inside the Agents view");
+      texts = await openMenu("in the tree");
+      assert.ok(texts[slot] === "Agents" && !texts.includes("Subagents"), `in the tree the same row reads Agents, the way back: ${JSON.stringify(texts)}`);
+      await page.textClick("Agents", '[role="menuitem"]');
+      await page.until(() => !!document.querySelector('[data-testid="agents4-board"]')?.getClientRects().length, "the board is back", 8000);
+      // From the Workbench the row reads Agents, then Subagents: two taps to the tree (⋯, Subagents).
+      texts = await openMenu("from the board");
+      await page.textClick("Workbench", '[role="menuitem"]');
+      await page.until(() => !!document.querySelector(".xterm-rows"), "the Workbench is back", 8000);
+      texts = await openMenu("on the Workbench");
+      assert.deepEqual(texts.slice(0, 2), ["Agents", "Subagents"], `Subagents follows Agents on the Workbench: ${JSON.stringify(texts)}`);
+      await page.textClick("Subagents", '[role="menuitem"]');
+      await page.until(() => [...document.querySelectorAll('section.hv-s4 [data-testid^="subagents-"]')].some((el) => el.getClientRects().length > 0 && el.getAttribute("data-testid") !== "subagents-loading"), "the Subagents view opened in two taps", 8000);
+      // Nothing above wrote to a backend: the scope decides what a reply may do, not the menu.
+      assert.deepEqual([...hc.rpcCalls, ...tui.rpcCalls].filter(({ scope: used }) => used !== scope), [], `a ${scope} connection used only its own scope`);
+      assert.deepEqual(page.err(), []);
+      await page.close();
+      bridge.close();
+    }
+    console.log("phone (D04): Subagents is two taps away (⋯ → Subagents) and the same row reads Agents back; the scope pill names the connection's word");
+  } finally {
+    await phone.close();
   }
   console.log(`Firefox ${browser.ver}: Agents v4 — board + filter, card detail, reply drafts, Handled, Retry, seen`);
 } finally {
