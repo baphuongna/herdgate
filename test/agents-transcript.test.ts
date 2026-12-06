@@ -269,3 +269,8 @@ test("the whole conversation's model and thinking changes are listed oldest firs
     { kind: "model", at: "2026-12-02T09:05:00.000Z", model: "chiase/deepseek-v4.1-flash", thinking: "max", source: "cli", compactions: 2 },
   ] });
 });
+
+test("a worker without a saved conversation has no model changes: the same shape as an empty list, never a bare array", t => {
+  const s = session(t);
+  assert.deepEqual(transcriptEvents(s.state, randomUUID()), { events: [] });
+});

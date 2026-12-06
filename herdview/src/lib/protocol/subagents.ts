@@ -120,6 +120,71 @@ export interface SubagentRequest {
   autoRetireHeld: string | null;
   retry: { phase: string; n: number | null; of: number | null } | null;
   verdict: string | null;
+  /** Cây git của request (plugin đọc bằng `git -C <cwd>`); null khi plugin chưa đọc. Không có `cwd`: đường dẫn máy cha không đi qua đây. */
+  tree?: SubagentTree | null;
+  /** Bằng chứng kiểm chuẩn gắn vào request, bản gọn (không có `suites`); null khi chưa có. */
+  verification?: SubagentVerification | null;
+}
+
+// ---- O.7: cây git của request và bằng chứng kiểm chuẩn (VerifyProof) ----
+//
+// Plugin đọc cây git của request lúc bắt đầu/kết thúc (§1) và gắn vào request bằng chứng của một lần
+// kiểm chuẩn (§2: `herdgate agents verify`, `--attach`): hash của report.json được plugin tính lại;
+// `verified` là phát biểu về báo cáo (nguyên vẹn, mọi job được chọn đều chạy và pass), không phải phán
+// quyết. Hai cỡ: gọn (request trong ls/status, callback) và đầy đủ (chỉ `report`, có `suites`). Đây
+// vẫn là biên: sha 40 hex hoặc null, hash sha256 hoặc null, status ngoài 5 giá trị → unbound, skipKind
+// ngoài 5 giá trị → null, suites ≤ 400, findings ≤ 50, chuỗi cắt 240; dòng sai dạng bỏ, không văng.
+
+export interface SubagentTree {
+  branch: string | null;
+  headAtStart: string | null;
+  headAtEnd: string | null;
+  dirtyAtEnd: boolean | null;
+}
+export const VERIFY_STATUSES = ["verified", "partial", "failed", "dry_run", "unbound"] as const;
+export type VerifyStatus = (typeof VERIFY_STATUSES)[number];
+export const VERIFY_SKIP_KINDS = ["selected", "builds", "known_fail", "real_fixture", "changed"] as const;
+type VerifySkipKind = (typeof VERIFY_SKIP_KINDS)[number];
+const VERIFY_SOURCES = ["run", "attach"] as const;
+const SUITE_STATUSES = ["pass", "fail", "timeout", "refused", "skipped"] as const;
+const FINDING_STATUSES = ["fail", "timeout", "refused"] as const;
+export interface VerifySummary { pass: number; fail: number; timeout: number; refused: number; skipped: number; total: number }
+/** Một job fail/timeout/refused: lý do (dòng lỗi đầu của log) và log, nếu runner ghi. */
+export interface VerifyFinding { suite: string; build: string | null; status: (typeof FINDING_STATUSES)[number]; reason: string | null; log: string | null }
+export interface SubagentVerification {
+  status: VerifyStatus;
+  /** `run`: chạy trong checkout của worker; `attach`: cha gắn một lần chạy ở nơi khác. */
+  source: (typeof VERIFY_SOURCES)[number] | null;
+  headSha: string | null;
+  /** headSha có bằng HEAD của request lúc kết thúc không; null khi không biết cây của request. */
+  headMatch: boolean | null;
+  reportHash: string | null;
+  exit: number | null;
+  summary: VerifySummary | null;
+  findings: VerifyFinding[];
+}
+export interface VerifySuite {
+  name: string;
+  build: string | null;
+  status: (typeof SUITE_STATUSES)[number];
+  exit: number | null;
+  durationMs: number | null;
+  skipKind: VerifySkipKind | null;
+  reason: string | null;
+}
+/** Bản đầy đủ, chỉ ở `report`. Không có `worktree` (đường dẫn máy cha). */
+export interface SubagentVerificationFull extends SubagentVerification {
+  v: 1 | null;
+  request: { workflowId: string | null; workerId: string | null; requestId: string | null } | null;
+  dirty: boolean | null;
+  at: string | null;
+  dryRun: boolean;
+  ranAt: string | null;
+  finishedAt: string | null;
+  runner: { node: string | null; platform: string | null } | null;
+  suites: VerifySuite[];
+  suitesTruncated: boolean;
+  boundAt: string | null;
 }
 
 export interface Subagent {
@@ -169,6 +234,97 @@ const num = (value: unknown): number | null => (typeof value === "number" && Num
 /** Ký tự điều khiển C0/C1 và bidi không bao giờ tới giao diện (giống `plain` của plugin). */
 export const stripControls = (value: string): string => value.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F‪-‮⁦-⁩]/g, "");
 
+const SHA1 = /^[0-9a-f]{40}$/;
+const SHA256 = /^sha256:[0-9a-f]{64}$/;
+const MAX_SUITES = 400;
+const MAX_FINDINGS = 50;
+const MAX_COMPACT_FINDINGS = 20;
+const TEXT_MAX = 240;
+const sha = (value: unknown): string | null => (typeof value === "string" && SHA1.test(value) ? value : null);
+const flagOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+const int = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) ? value : null);
+const count = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null);
+/** Một chuỗi trong danh sách cho trước, else null. */
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
+  (typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : null);
+
+function toSummary(raw: unknown): VerifySummary | null {
+  if (!isRecord(raw)) return null;
+  const out = { pass: count(raw["pass"]), fail: count(raw["fail"]), timeout: count(raw["timeout"]), refused: count(raw["refused"]), skipped: count(raw["skipped"]), total: count(raw["total"]) };
+  return Object.values(out).every((n) => n !== null) ? (out as VerifySummary) : null;
+}
+
+function toFindings(raw: unknown, max: number): VerifyFinding[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): VerifyFinding[] => {
+    if (!isRecord(item)) return [];
+    const status = oneOf(item["status"], FINDING_STATUSES);
+    const suite = text(item["suite"], TEXT_MAX);
+    if (status === null || suite === null) return [];
+    return [{ suite, build: text(item["build"], TEXT_MAX), status, reason: text(item["reason"], TEXT_MAX), log: text(item["log"], TEXT_MAX) }];
+  }).slice(0, max);
+}
+
+/** Bản gọn: những trường đi khắp nơi, không có `suites`. Cùng một hàm đọc bản plugin gửi (adapter) và bản adapter đã lọc (thiết bị): hình hai bản như nhau. */
+export function toVerification(raw: unknown): SubagentVerification | null {
+  if (!isRecord(raw)) return null;
+  return {
+    status: oneOf(raw["status"], VERIFY_STATUSES) ?? "unbound",
+    source: oneOf(raw["source"], VERIFY_SOURCES),
+    headSha: sha(raw["headSha"]),
+    headMatch: flagOf(raw["headMatch"]),
+    reportHash: typeof raw["reportHash"] === "string" && SHA256.test(raw["reportHash"]) ? raw["reportHash"] : null,
+    exit: int(raw["exit"]),
+    summary: toSummary(raw["summary"]),
+    findings: toFindings(raw["findings"], MAX_COMPACT_FINDINGS),
+  };
+}
+
+/** Bản đầy đủ của `report`: thêm request, runner và các suite (≤ 400; `suitesTruncated` khi bị cắt). */
+export function toVerificationFull(raw: unknown): SubagentVerificationFull | null {
+  const base = toVerification(raw);
+  if (!base || !isRecord(raw)) return null;
+  const request = isRecord(raw["request"]) ? raw["request"] : null;
+  const runner = isRecord(raw["runner"]) ? raw["runner"] : null;
+  const suites = Array.isArray(raw["suites"])
+    ? raw["suites"].flatMap((item): VerifySuite[] => {
+      if (!isRecord(item)) return [];
+      const status = oneOf(item["status"], SUITE_STATUSES);
+      const name = text(item["name"], TEXT_MAX);
+      if (status === null || name === null) return [];
+      return [{
+        name,
+        build: text(item["build"], TEXT_MAX),
+        status,
+        exit: int(item["exit"]),
+        durationMs: num(item["durationMs"]),
+        skipKind: oneOf(item["skipKind"], VERIFY_SKIP_KINDS),
+        reason: text(item["reason"], TEXT_MAX),
+      }];
+    }).slice(0, MAX_SUITES)
+    : [];
+  return {
+    ...base,
+    findings: toFindings(raw["findings"], MAX_FINDINGS),
+    v: raw["v"] === 1 ? 1 : null,
+    request: request ? { workflowId: text(request["workflowId"], 64), workerId: text(request["workerId"], 64), requestId: text(request["requestId"], 64) } : null,
+    dirty: flagOf(raw["dirty"]),
+    at: sha(raw["at"]),
+    dryRun: raw["dryRun"] === true,
+    ranAt: text(raw["ranAt"], 40),
+    finishedAt: text(raw["finishedAt"], 40),
+    runner: runner ? { node: text(runner["node"], 40), platform: text(runner["platform"], 40) } : null,
+    suites,
+    suitesTruncated: raw["suitesTruncated"] === true,
+    boundAt: text(raw["boundAt"], 40),
+  };
+}
+
+export function toTree(raw: unknown): SubagentTree | null {
+  if (!isRecord(raw)) return null;
+  return { branch: text(raw["branch"], TEXT_MAX), headAtStart: sha(raw["headAtStart"]), headAtEnd: sha(raw["headAtEnd"]), dirtyAtEnd: flagOf(raw["dirtyAtEnd"]) };
+}
+
 function toRequest(raw: unknown): SubagentRequest | null {
   if (!isRecord(raw) || typeof raw["id"] !== "string") return null;
   const error = isRecord(raw["error"]) ? raw["error"] : null;
@@ -194,6 +350,8 @@ function toRequest(raw: unknown): SubagentRequest | null {
     autoRetireHeld: text(auto?.["stopped"] ?? auto?.["skipped"] ?? auto?.["waiting"], 80),
     retry: retry ? { phase: text(retry["phase"], 40) ?? "unknown", n: num(retry["n"]), of: num(retry["of"]) } : null,
     verdict: text(verdict?.["decision"], 40),
+    tree: toTree(raw["tree"]),
+    verification: toVerification(raw["verification"]),
   };
 }
 
@@ -256,6 +414,9 @@ export interface SubagentReport {
   /** Đoạn assistant cuối khi Pi dừng giữa chừng — không phải kết quả hoàn tất. */
   progress: string | null;
   verdict: { decision: string; note: string | null } | null;
+  /** Bằng chứng kiểm chuẩn gắn vào request, bản đầy đủ (có `suites`); null khi chưa có. */
+  verification?: SubagentVerificationFull | null;
+  tree?: SubagentTree | null;
 }
 
 /** Trần text hiển thị: reply của plugin tối đa 4.000 ký tự, progress 2.000. */
@@ -277,6 +438,8 @@ export function toSubagentReport(raw: unknown): SubagentReport {
     errorClass: text(error?.["class"], 40),
     progress: text(progress?.["lastAssistantText"], PROGRESS_MAX),
     verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
+    verification: toVerificationFull(value["verification"]),
+    tree: toTree(value["tree"]),
   };
 }
 
@@ -286,6 +449,7 @@ export interface SubagentEvent {
   /** spawn / request / model_change / thinking_level_change / hold / unhold / close / … */
   kind: string;
   phase: string | null;
+  /** Kết quả của request; với một mốc `verify` (O.7) là trạng thái của bằng chứng gắn vào (verified, partial, …). */
   outcome: string | null;
   model: string | null;
   verdict: string | null;
@@ -303,7 +467,7 @@ export function toSubagentHistory(raw: unknown): SubagentEvent[] {
       at: event["at"] as number,
       kind: text(event["kind"], 40)!,
       phase: text(event["phase"], 40),
-      outcome: text(event["outcome"], 40),
+      outcome: text(event["outcome"] ?? event["status"], 40),
       model: text(event["model"], 160),
       verdict: text(event["verdict"], 40),
       errorClass: text(error?.["class"], 40),
@@ -345,6 +509,8 @@ function readRequest(raw: unknown): SubagentRequest | null {
     autoRetireHeld: text(raw["autoRetireHeld"], 80),
     retry: recordOr(raw["retry"], (retry) => ({ phase: text(retry["phase"], 40) ?? "unknown", n: num(retry["n"]), of: num(retry["of"]) })),
     verdict: text(raw["verdict"], 40),
+    tree: toTree(raw["tree"]),
+    verification: toVerification(raw["verification"]),
   };
 }
 
@@ -402,6 +568,8 @@ export function readSubagentReport(raw: unknown): SubagentReport {
     errorClass: text(value["errorClass"], 40),
     progress: text(value["progress"], PROGRESS_MAX),
     verdict: verdict && typeof verdict["decision"] === "string" ? { decision: text(verdict["decision"], 40)!, note: text(verdict["note"], 400) } : null,
+    verification: toVerificationFull(value["verification"]),
+    tree: toTree(value["tree"]),
   };
 }
 
@@ -414,7 +582,7 @@ export function readSubagentHistory(raw: unknown): SubagentEvent[] {
       at: event["at"] as number,
       kind: text(event["kind"], 40) ?? "event",
       phase: text(event["phase"], 40),
-      outcome: text(event["outcome"], 40),
+      outcome: text(event["outcome"] ?? event["status"], 40),
       model: text(event["model"], 160),
       verdict: text(event["verdict"], 40),
       errorClass: text(event["errorClass"], 40),

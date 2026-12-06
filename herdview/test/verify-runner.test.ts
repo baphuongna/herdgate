@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify, waitFor, fixtureUp, resolveFixtureBin, resolvePiTui } from "../scripts/verify.mjs";
+import { failureReason, finish, globToRegExp, leftoverTabs, loadManifest, plan, renderReport, reportHash, rerunOn, select, SUITE_FILE, verify, waitFor, fixtureUp, resolveFixtureBin, resolvePiTui } from "../scripts/verify.mjs";
 import { PRESETS, type DevicePreset } from "./ui/presets.ts";
 
 const manifest = loadManifest();
@@ -54,19 +54,22 @@ test("globs: ** crosses directories, * stays in one name, dots are literal", () 
 test("selection: a docs change runs nothing, the app and share use one build, --builds filters lanes, --real gates the fixture", () => {
   assert.deepEqual(Object.keys(manifest.builds).sort(), ["kit", "web"], "the app and authenticated share have no separate build profiles");
   const none = select(manifest, { changed: ["docs/specs/x.md"] });
-  assert.ok(none.every(job => job.status === "skipped" && job.reason === "no input changed"));
+  assert.ok(none.every(job => job.status === "skipped" && job.reason === "no input changed" && job.skipKind === "changed"), "every skip carries its machine-readable kind beside the sentence");
   const src = select(manifest, { changed: ["herdview/src/App.tsx"] });
   const queued = src.filter(job => job.status === "queued").map(job => `${job.suite}:${job.build}`);
   assert.ok(queued.includes("workbench:web") && queued.includes("cloud:web"), "a src change reaches every default suite");
   assert.equal(src.find(job => job.suite === "kit")?.reason, "no input changed", "the kit page reads only its own inputs");
+  assert.ok(src.filter(job => job.status === "queued").every(job => !("skipKind" in job)), "a job that runs has no skip kind");
   assert.equal(src.find(job => job.suite === "catalog")?.reason, "no input changed");
   assert.ok(!queued.includes("terminal-real:web"), "real fixtures wait for --real");
   assert.equal(src.find(job => job.suite === "terminal-real")?.reason, "real fixture: give --real");
+  assert.equal(src.find(job => job.suite === "terminal-real")?.skipKind, "real_fixture");
   assert.ok(queued.includes("decision-card:web") && queued.includes("share:web"), "the share exercises the ordinary build");
   const narrowed = select(manifest, { changed: ["herdview/vendor/tavrix/code/x.tsx"], builds: ["web", "preview"] });
   assert.ok(narrowed.some(job => job.suite === "catalog" && job.build === "preview"), "preview serves the web build");
   assert.ok(!narrowed.some(job => job.suite === "kit" && job.status === "queued"), "kit is not in --builds");
   assert.equal(narrowed.find(job => job.suite === "kit")?.reason, "builds kit not in --builds");
+  assert.equal(narrowed.find(job => job.suite === "kit")?.skipKind, "builds");
   const real = select(manifest, { changed: ["herdview/adapter/tui-backend.ts"], real: true });
   assert.deepEqual(real.filter(job => job.status === "queued" && ["terminal-pi", "terminal-native", "terminal-real"].includes(job.suite)).map(job => job.suite), ["terminal-pi", "terminal-native", "terminal-real"]);
   assert.ok(real.some(job => job.suite === "terminal-find" && job.status === "queued"), "the fake terminal suites run without --real");
@@ -86,6 +89,7 @@ test("selection: inputs narrow a change to the suites that read it; a suite's ow
   const only = select(manifest, { only: ["roster", "nope"] });
   assert.deepEqual(only.filter(job => job.status === "queued").map(job => job.suite), ["roster"]);
   assert.equal(only.filter(job => job.reason === "not selected (--only)").length, manifest.suites.length - 1);
+  assert.ok(only.filter(job => job.reason === "not selected (--only)").every(job => job.skipKind === "selected" && job.status === "skipped" && job.build === null));
 });
 
 test("a known fail is skipped with its reason until its date, unless asked for", () => {
@@ -97,7 +101,20 @@ test("a known fail is skipped with its reason until its date, unless asked for",
   assert.equal(jobs[0].status, "skipped");
   assert.equal(jobs[0].reason, "known fail: flaky since f5fc7511 (until 2026-12-10)");
   assert.equal(jobs[1].reason, "known fail: red once");
-  assert.ok(select(stub, { includeKnownFail: true }).every(job => job.status === "queued"));
+  assert.deepEqual(jobs.map(job => job.skipKind), ["known_fail", "known_fail"], "the five kinds: selected, known_fail, changed, real_fixture, builds");
+  assert.ok(select(stub, { includeKnownFail: true }).every(job => job.status === "queued" && !("skipKind" in job)));
+});
+
+test("a failed job says why from its log's first failing line, a timeout from its limit; anything else is the exit code", () => {
+  assert.equal(failureReason("ok 1 - a\nnot ok 2 - b renders\n  ---\n", 1), "not ok 2 - b renders");
+  assert.equal(failureReason("  ✖ s5 › the workbench renders\nmore text", 3), "✖ s5 › the workbench renders", "leading blanks and vitest's mark");
+  assert.equal(failureReason("× suite > case", 7), "× suite > case");
+  assert.equal(failureReason("Error: A ServiceWorker intercepted the request", 4), "exit 4", "no failing line: the exit code");
+  assert.equal(failureReason("", null), "exit null");
+  assert.equal(failureReason(null, undefined), "exit undefined");
+  assert.equal(failureReason("✖ " + "x".repeat(400), 1).length, 240, "cut at 240 characters");
+  assert.equal(failureReason("not ok 1 - trailing   ", 1), "not ok 1 - trailing");
+  assert.equal(failureReason("✘ not one of the marks", 2), "exit 2", "only `not ok `, ✖ and × count");
 });
 
 test("plan: parallel work keeps its order at the requested width, exclusive suites run after it, alone", () => {
@@ -306,11 +323,18 @@ test("a full pass on stub suites: builds, preview, the quirk rerun, --real gatin
   assert.match(readFileSync(join(out, "logs", "gamma-preview.log"), "utf8"), /gamma saw preview/, "the preview served the web build");
   assert.equal(by("delta").status, "skipped");
   assert.equal(by("delta").reason, "real fixture: give --real");
+  assert.equal(by("delta").skipKind, "real_fixture");
   assert.equal(readFileSync(join(out, "report.hash"), "utf8").trim(), report.hash ?? "");
   assert.match(report.hash ?? "", /^sha256:/);
   const saved = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
   assert.equal(saved.jobs.length, 4);
   assert.ok(lines.some(line => line.startsWith("build web: stub-build")));
+  // What the plugin reads back beside the hash (O7-1): where and with what the run happened, and when it ended.
+  assert.equal(saved.worktree, realpathSync(repo), "the tree root the run measured");
+  assert.deepEqual(saved.runner, { node: process.version, platform: process.platform });
+  assert.equal(typeof saved.finishedAt, "number");
+  assert.ok(saved.startedAt <= saved.finishedAt && saved.finishedAt <= Date.now(), "epoch milliseconds like startedAt; the plugin turns them into ISO");
+  assert.match(renderReport(report), /; \d+ s\n- report sha256:/, "report.md still gives the run's length from the two epochs");
   assert.ok(readdirSync(join(out, "logs")).includes("beta-web.rerun.log"), "the rerun keeps its own log");
   assert.equal(reportHash(readFileSync(join(out, "report.json"), "utf8")), report.hash, "the hash is of the saved report");
 });
@@ -344,4 +368,31 @@ test("--changed selects by inputs against the base commit and includes uncommitt
   assert.match(bad.error ?? "", /not a commit/);
   const missing = await verify({ manifest, root: repo, out: join(out, "missing"), at: "0000000", log: () => {} });
   assert.equal(missing.exit, 1);
+});
+
+// O7-1: what the plugin reads back from a report beside the hash — why a job failed or timed out,
+// why another was skipped, and where and with what the run happened.
+test("a failing suite reports its first failing line and a timed-out suite its limit; --only makes every other suite a `selected` skip", { skip: process.platform === "win32" }, async t => {
+  const { repo, manifest, out } = stubRepo(t);
+  const ui = join(repo, "herdview", "test", "ui");
+  writeFileSync(join(ui, "epsilon-firefox.mjs"), 'console.log("ok 1 - fine");\nconsole.log("not ok 2 - epsilon renders");\nconsole.log("  ---");\nprocess.exit(2);\n');
+  writeFileSync(join(ui, "zeta-firefox.mjs"), 'setTimeout(() => console.log("never"), 8000);\n');
+  const suites: { name: string; builds?: string[]; proves: string; timeoutSec?: number }[] = manifest.suites;
+  suites.push({ name: "epsilon", builds: ["web"], proves: "e" }, { name: "zeta", builds: ["web"], timeoutSec: 1, proves: "f" });
+  const report = await verify({ manifest, root: repo, out, only: ["epsilon", "zeta"], concurrency: 2, log: () => {} });
+  assert.equal(report.error, undefined, JSON.stringify(report.jobs));
+  assert.equal(report.exit, 1);
+  const by = (name: string) => report.jobs.find(job => job.suite === name)!;
+  assert.equal(by("epsilon").status, "fail");
+  assert.equal(by("epsilon").exit, 2);
+  assert.equal(by("epsilon").reason, "not ok 2 - epsilon renders", "the first failing line of the log, not the exit code");
+  assert.equal(by("zeta").status, "timeout");
+  assert.equal(by("zeta").exit, 128, "killed on its limit");
+  assert.equal(by("zeta").reason, "timeout after 1 s");
+  for (const name of ["alpha", "beta", "gamma", "delta"]) {
+    assert.equal(by(name).status, "skipped", name);
+    assert.equal(by(name).skipKind, "selected", name);
+  }
+  assert.deepEqual(report.summary, { pass: 0, fail: 1, timeout: 1, refused: 0, skipped: 4 });
+  assert.equal(reportHash(readFileSync(join(out, "report.json"), "utf8")), report.hash, "the hash is still of the saved file, new fields included");
 });

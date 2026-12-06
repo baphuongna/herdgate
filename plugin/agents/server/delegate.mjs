@@ -44,11 +44,15 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
   log <id> [n]                The branch's own commits since its base (last n; default 50)
-  verify <id> [-- <verify command>]
+  verify <id> [--attach <dir>] [--request <request-id>] [-- <verify command>]
                                Run the project's verification in the worker's checkout while no request
                                is in flight (default: npm run verify -- --out <dir>; {out} in your own
-                               command is its report directory). The report's hash is pinned on the
-                               worker and travels with its next result and callback
+                               command is its report directory). --attach <dir> binds a run made elsewhere
+                               (the parent's directory) without running anything: report.json + report.hash
+                               are read, the hash recomputed, and the proof goes to the current request, the
+                               last one, or the request --request names. The proof's status is verified /
+                               partial / failed / dry_run / unbound ("verified" is a fact about the report,
+                               not a verdict); exit 0 once bound, 1 when unbound or refused
   gc [--dry-run | --yes]      Checkouts no pane uses: clean ones go with --yes (ignored directories
                               cached for the next restore), dirty ones stay with their patch saved
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
@@ -165,11 +169,14 @@ const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.
 const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
   + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
   : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "sibling_hold" ? " · a held sibling keeps the workflow" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
+// The verification bound to the request (compact form): what was proven about a report, never a verdict.
+const check = v => !v ? "" : ` · verify ${v.status} (${v.source ?? "run"})${v.headMatch === false ? ", HEAD differs from the request's tree at its end" : ""}`;
+const tally = s => s ? ` · ${s.pass ?? 0} pass, ${s.fail ?? 0} fail, ${s.timeout ?? 0} timeout, ${s.refused ?? 0} refused, ${s.skipped ?? 0} skipped` : "";
 function line(w) {
   const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
     ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
   const request = (w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
-    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "") + (w.takesOver ? ` · takes over ${short(w.takesOver.id)}` : w.handedOff ? ` · handed off to ${short(w.handedOff.to)}` : "");
+    ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}${check(w.request.verification)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "") + (w.takesOver ? ` · takes over ${short(w.takesOver.id)}` : w.handedOff ? ` · handed off to ${short(w.handedOff.to)}` : "");
   const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
   const failure = w.request?.error ? ` · ${w.request.error.message}` : "";
@@ -196,9 +203,11 @@ const text = (command, result, args) => {
       const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
         const r = x.request;
+        const v = r.verification;
         const paths = [r.reportPath ? `report     ${r.reportPath}` : "", r.transcriptPath ? `transcript ${r.transcriptPath}` : "",
           r.result.replyPath ? `full reply ${r.result.replyPath} (the text below is its first ${r.result.reply.length} characters)` : "",
-          r.result.evidence ? `evidence   ${r.result.evidence.head ? short(r.result.evidence.head) : "head unknown"}${r.result.evidence.dirty ? " (dirty working tree)" : ""} · ${r.result.evidence.reportHash} · ${r.result.evidence.path}` : ""].filter(Boolean).map(p => `   ${p}`);
+          r.result.evidence ? `evidence   ${r.result.evidence.head ? short(r.result.evidence.head) : "head unknown"}${r.result.evidence.dirty ? " (dirty working tree)" : ""} · ${r.result.evidence.reportHash} · ${r.result.evidence.path}` : "",
+          v ? `verification ${v.status} (${v.source ?? "run"})${v.reportHash ? ` · ${v.reportHash}` : ""}${v.headSha ? ` @ ${short(v.headSha)}` : ""}${v.headMatch === false ? " · HEAD differs from the request's tree at its end" : ""}` : ""].filter(Boolean).map(p => `   ${p}`);
         const progress = p => `saved progress: ${p.toolResults ?? 0} tool result(s)${p.lastAssistantText ? `\n${indent(p.lastAssistantText)}` : ""}`;
         let body = r.result.reply ? indent(r.result.reply) : `   ${r.result.status}: no reply${r.progress ? `; ${progress(r.progress)}` : ""}`;
         if (r.verify) {
@@ -252,7 +261,9 @@ const text = (command, result, args) => {
           : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
           : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
           : e.kind === "handoff" ? `handed off to ${short(e.to)}`
-          : e.kind === "verify" ? `verify ${e.exit ?? "timed out"}${e.reportHash ? ` · ${e.reportHash}` : ""}${e.head ? ` @ ${short(e.head)}` : ""}`
+          : e.kind === "verify" ? e.source === "attach"
+            ? `verify attached · ${e.status}${e.reportHash ? ` · ${e.reportHash}` : ""}${e.head ? ` @ ${short(e.head)}` : ""}${e.reason ? ` (${e.reason})` : ""}`
+            : `verify ${e.exit ?? "timed out"}${e.reportHash ? ` · ${e.reportHash}` : ""}${e.head ? ` @ ${short(e.head)}` : ""}${e.status ? ` · ${e.status}` : ""}${e.reason ? ` (${e.reason})` : ""}`
           : e.kind === "close" ? `closed${e.forced ? " (--yes)" : e.for === "retry" ? " (to relaunch for a retry)" : ""}`
           : e.kind === "restore" || e.kind === "resume" ? `${e.kind}${e.then ? ` → ${e.then}` : ""}${e.model ? ` · ${e.model}` : ""}${e.thinking ? ` · thinking ${e.thinking}` : ""}`
           : e.kind;
@@ -264,9 +275,19 @@ const text = (command, result, args) => {
     case "hold": case "unhold": return `${line(result.worker)}${result.changed ? "" : "\n(not held)"}`;
     case "verify": {
       const e = result.evidence;
+      const proof = result.verification;
+      // The proof bound to a request: which request, and how the report's HEAD stands against the request's tree (an unbound report's HEAD proves nothing: not said).
+      const matches = !proof || proof.status === "unbound" ? "" : proof.headMatch === true ? " · HEAD matches the request's tree at its end" : proof.headMatch === false ? " · HEAD differs from the request's tree at its end" : " · the request's tree at its end is unknown";
+      const bound = proof && result.request ? `\n   request ${short(result.request.requestId)}${result.request.historical ? " (an earlier request; written to its report file)" : ""} · ${proof.status} (${proof.source})${matches}` : "";
+      if (args.attach) {
+        const tail = e ? `\n   evidence ${e.head ? short(e.head) : "head unknown"}${e.dirty ? " (dirty working tree)" : ""} · ${e.reportHash}\n   report ${e.path}${tally(e.summary)}\n   travels with the next result and callback`
+          : `\n   not evidence: ${result.reason ?? "the report did not hold"}\n   report ${result.reportPath}`;
+        const request = result.request ? `\n   request ${short(result.request.requestId)}${result.request.historical ? " (an earlier request; written to its report file)" : ""} · ${proof.status} (${proof.source})${matches}` : "";
+        return `${line(result.worker)}\n   verify attached · ${proof.status} · ${result.dir}${request}${tail}`;
+      }
       const head = `${line(result.worker)}\n   verify exit ${result.exit ?? "unknown"}${result.timedOut ? " (timed out after 30 min)" : ""} in ${Math.round((result.durationMs ?? 0) / 1000)} s · ${result.out}`;
-      return e ? `${head}\n   evidence ${e.head ? short(e.head) : "head unknown"}${e.dirty ? " (dirty working tree)" : ""} · ${e.reportHash}\n   report ${e.path}${e.summary ? ` · ${e.summary.pass ?? 0} pass, ${e.summary.fail ?? 0} fail, ${e.summary.timeout ?? 0} timeout, ${e.summary.refused ?? 0} refused, ${e.summary.skipped ?? 0} skipped` : ""}\n   travels with the next result and callback`
-        : `${head}\n   command ${result.command}\n   no evidence: the command wrote no report.json and report.hash${result.outputTail ? `\n${indent(result.outputTail)}` : ""}`;
+      return e ? `${head}\n   evidence ${e.head ? short(e.head) : "head unknown"}${e.dirty ? " (dirty working tree)" : ""} · ${e.reportHash}\n   report ${e.path}${tally(e.summary)}\n   travels with the next result and callback${bound}`
+        : `${head}${bound}\n   command ${result.command}\n   no evidence: the command wrote no report.json and report.hash${result.outputTail ? `\n${indent(result.outputTail)}` : ""}`;
     }
     case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
     case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
@@ -316,12 +337,15 @@ export async function delegate(command, args, env) {
   const [target, brief, ...rest] = parsed.positionals;
   const only = n => { if (parsed.positionals.length !== n) throw new Error(USAGE); };
   const show = (result, extra = {}) => {
+    // `verify --attach` exits 0 once the proof is bound (any status but `unbound`); its `ok` says only whether it is `verified`.
+    const refused = result.ok === false || result.online === false;
+    const code = extra.attach ? (result.attached === true ? 0 : 1) : refused ? 1 : 0;
     if (values.jq) {
       const chosen = pick(result, values.jq);
-      return { ok: result.ok ?? result.online, output: plain(typeof chosen === "object" ? JSON.stringify(chosen) : String(chosen)) };
+      return { ok: code === 0, output: plain(typeof chosen === "object" ? JSON.stringify(chosen) : String(chosen)) };
     }
-    if (values.json) return result;
-    return { ok: result.ok ?? result.online, output: plain(text(command, result, { ...extra, ref: target })) };
+    if (values.json) return extra.attach ? { ...result, exitCode: code } : result;
+    return { ok: code === 0, output: plain(text(command, result, { ...extra, ref: target })) };
   };
   try {
     const control = controller(herdr, store, dirs, selection, { scope: selection.terminal });
@@ -365,7 +389,17 @@ export async function delegate(command, args, env) {
       if (count !== undefined && !Number.isInteger(count)) throw new Error("log takes the number of commits to show (1 to 500)");
       return show(await control.view(command, target, { n: count, base: values.base }));
     }
-    if (command === "verify") { if (!target) throw new Error("Use verify <id> [-- <verify command>]"); return show(await control.verify(target, brief === undefined ? rest : [brief, ...rest])); }
+    if (command === "verify") {
+      if (!target) throw new Error("Use verify <id> [--attach <dir>] [--request <request-id>] [-- <verify command>]");
+      const attach = values.attach ?? [];
+      if (attach.length > 1) throw new Error("verify takes one --attach <dir>: the directory of a run made elsewhere");
+      if (attach.length) {
+        if (brief !== undefined || rest.length) throw new Error("verify --attach <dir> reads a run that already happened; it takes no command");
+        return show(await control.verify(target, [], { attach: attach[0], request: values.request }), { attach: true });
+      }
+      if (values.request !== undefined) throw new Error("--request names the request an --attach is bound to; a run in the checkout binds to the worker's current or last request");
+      return show(await control.verify(target, brief === undefined ? rest : [brief, ...rest]));
+    }
     if (command === "gc") {
       if (target || (values.yes && values["dry-run"])) throw new Error("Use gc [--dry-run | --yes]");
       return show(await control.gc({ dryRun: values.yes !== true }));

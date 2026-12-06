@@ -112,6 +112,9 @@ herdgate agents reply <id> [--request <request-id>] [--full]
                                         # câu trả lời cuối của request, đủ chữ khi --full
 herdgate agents verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <ghi chú>"
                                         # ghi phán quyết của cha vào report request; không gửi cho worker
+herdgate agents verify <id> [--attach <dir>] [--request <request-id>] [-- <lệnh verify>]
+                                        # kiểm chuẩn của dự án trong checkout của worker, hoặc gắn (--attach)
+                                        # một lần chạy ở thư mục của cha vào đúng request
 herdgate agents history <id> [--since <thời điểm>]   # dòng thời gian: spawn, mỗi request, đổi model (và ai đổi), phán quyết
 herdgate agents recall <id> [touched]    # file + commit worker tự tay tạo/sửa/đọc, kèm #N
 herdgate agents recall <id> range <from> <to> | expand <n>... | query <từ | /regex/>   [--page n]
@@ -394,25 +397,54 @@ là tách thư mục checkout. Cả hai vẫn chạy cùng quyền user, không 
 
 Khai báo bộ kiểm chuẩn trong chính repo dự án (với herdview:
 `herdview/test/ui/manifest.json` + `npm run verify`), rồi gọi nó từ cha trong
-checkout của worker:
+checkout của worker — hoặc, khi worker làm trong thư mục của cha (không có
+checkout riêng, như toàn bộ worker của một phiên handoff), chạy kiểm chuẩn ở
+thư mục đó rồi **gắn** kết quả vào đúng request:
 
 ```
-herdgate agents verify <id>                                                 # npm run verify -- --out <dir>
+herdgate agents verify <id>                                                 # npm run verify -- --out <dir> (chỉ worker có checkout riêng)
 herdgate agents verify <id> -- npm --prefix herdview run verify -- --out {out}
+herdgate agents verify <id> --attach <dir>                                  # không chạy gì: gắn <dir>/report.json + report.hash
+herdgate agents verify <id> --attach <dir> --request <request-id>           # vào một request trước (đã có trong report)
 ```
 
-- Chỉ chạy khi worker **rảnh** (không có request đang gửi); đang làm thì từ
-  chối `verify runs between requests`, không chen vào checkout.
-- Lệnh là của cha (như `--setup`), chạy qua shell đúng như đã viết; `{out}` là
-  thư mục báo cáo của lần chạy (cũng ở `$HV_VERIFY_OUT`). Mặc định là
-  `npm run verify -- --out <dir>`; herdgate không có script `verify` ở gốc repo
+- Chạy trong checkout (`verify <id> [-- <lệnh>]`): chỉ khi worker **rảnh** (không
+  có request đang gửi); đang làm thì từ chối `verify runs between requests`, không
+  chen vào checkout. Lệnh là của cha (như `--setup`), chạy qua shell đúng như đã
+  viết; `{out}` là thư mục báo cáo của lần chạy (cũng ở `$HV_VERIFY_OUT`). Mặc định
+  là `npm run verify -- --out <dir>`; herdgate không có script `verify` ở gốc repo
   nên dùng dạng `--` với `--prefix herdview`. Tối đa 30 phút.
-- Runner ghi `report.json` + `report.hash` (sha256) vào `{out}`; plugin ghim
-  `evidence { head, dirty, reportHash, path, exit, summary }` vào worker,
-  `status` hiện `verified <head> · <hash>`, `history` có dòng
-  `verify <exit> · <hash> @ <head>`. **Request kế tiếp** mang evidence đó vào
-  report, `results` và callback (`evidence` trong payload). Chạy xong mà không
-  có báo cáo thì là một lần chạy thất bại (CLI exit 1), không phải bằng chứng.
+- `--attach <dir>` (worker không có checkout riêng, hoặc lần chạy ở máy/nhánh khác):
+  `<dir>` chỉ cần chứa `report.json` + `report.hash` như runner ghi. Plugin **tính
+  lại** sha256 của đúng byte `report.json` và so với `report.hash`; sửa file sau khi
+  ghi hash thì bằng chứng là `unbound`. Từ chối khi request hiện tại còn đang chạy;
+  worker đã đóng vẫn gắn được vào request cuối. Mặc định gắn vào request hiện tại,
+  không có thì request cuối; `--request <id>` chỉ định (phải là request có trên bản
+  ghi của worker, nếu không từ chối và không đổi gì). Request còn sống → ghi vào
+  bản ghi; request lịch sử → ghi vào file report của nó (`report --request` đọc ra).
+- **Bằng chứng cấp request** (`request.verification`, ở `status`/`ls`/`results`/callback
+  ở dạng gọn, ở `report` đầy đủ kèm `suites`): `source` (`run` trong checkout, `attach`
+  do cha gắn), `reportHash`, `headSha`, `exit`, `summary`, `findings`, và **5 trạng
+  thái**, tính theo thứ tự: `unbound` (không đọc được report / hash không khớp / không
+  có job / exit không rõ), `dry_run`, `failed` (exit ≠ 0 hoặc có job fail/timeout/refused),
+  `partial` (exit 0 nhưng có suite bị bỏ vì `--only`, `--builds`, không đổi input — bỏ
+  `known_fail`/`real_fixture` không tính), `verified` (còn lại). **`verified` là phát
+  biểu về báo cáo** (nguyên vẹn, mọi job được chọn đều chạy và pass), **không phải phán
+  quyết** của cha và không thay `verdict`. `headMatch` so `headSha` với HEAD của request
+  lúc kết thúc (`request.tree`: `branch`, `headAtStart` lúc gửi, `headAtEnd`/`dirtyAtEnd`
+  lúc request vào phase cuối; plugin đọc bằng `git -C <cwd>` chỉ đọc, lỗi → `null`).
+  CLI của `--attach`: exit 0 khi gắn được (trạng thái ≠ `unbound`), 1 khi `unbound` hoặc
+  từ chối; `ok` trong JSON chỉ đúng khi `verified`. Lần gắn sau đè lần trước; `history`
+  giữ từng dòng `verify attached · <trạng thái>`.
+- Bằng chứng cấp worker (`worker.evidence`, như trước) vẫn là "mới nhất": runner ghi
+  `report.json` + `report.hash` (sha256 của đúng file đã lưu) vào `{out}`, kèm
+  `worktree`, `runner { node, platform }`, `finishedAt`, mỗi job skip một `skipKind` đọc
+  được bằng máy, job fail/timeout một dòng `reason`; plugin ghim `evidence { head, dirty,
+  reportHash, path, exit, summary, at, command }` vào worker (chỉ khi hash khớp và lần
+  chạy thật sự xảy ra), `status` hiện `verified <head> · <hash>`, `history` có dòng
+  `verify <exit> · <hash> @ <head> · <trạng thái>`. **Request kế tiếp** mang evidence đó
+  vào report, `results` và callback (`evidence` trong payload). Chạy xong mà không có
+  báo cáo thì là một lần chạy thất bại (CLI exit 1), không phải bằng chứng.
 - Cha tái kiểm theo rủi ro trước khi push: `verify --at <sha>` với các suite có
   `reportHash` thiếu hoặc input đổi so với báo cáo của worker.
 

@@ -42,7 +42,9 @@ async function main() {
     // One line per worker by default; --json keeps the full record.
     if (typeof result?.output === "string") console.log(result.output);
     else console.log(JSON.stringify(result));
-    if (result.ok === false || result.online === false) process.exitCode = 1;
+    // A command may state its own exit (`verify --attach` under --json); otherwise a false `ok` or `online` is the failure.
+    if (Number.isInteger(result?.exitCode)) process.exitCode = result.exitCode;
+    else if (result.ok === false || result.online === false) process.exitCode = 1;
     return;
   }
   const prepare = command === "prepare";

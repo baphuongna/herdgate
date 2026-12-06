@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
   isSubagentMethod, parseSubagentCall, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toSubagent, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
+  toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES,
 } from "../src/lib/protocol/subagents.ts";
 
 const worker = {
@@ -119,6 +120,106 @@ describe("whitelisted records", () => {
     assert.equal(toSubagentScreen({ text: "a\r\nb\u0007" }), "a\nb");
     assert.equal(toSubagentScreen({ text: "x".repeat(20_000) }).length, 16 * 1024);
     assert.equal(toSubagentScreen(null), "");
+  });
+});
+
+// O7-1: cây git của request và VerifyProof. Biên chặn như mọi hàm cùng file: sha 40 hex, hash sha256,
+// 5 trạng thái, 5 skipKind, suites ≤ 400, findings ≤ 50, chuỗi cắt 240; không bao giờ đường dẫn máy cha.
+const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
+const proof = {
+  v: 1, request: { workflowId: "wf-1", workerId: "3f2a91c1-0000-4000-8000-000000000001", requestId: "r-000000000001" }, source: "attach",
+  reportHash: `sha256:${"a".repeat(64)}`, headSha: HEAD, dirty: false, at: null, worktree: "/home/someone/repo", exit: 0, dryRun: false,
+  ranAt: "2026-12-06T03:12:00.000Z", finishedAt: "2026-12-06T03:20:00.000Z", runner: { node: "v22.23.5", platform: "linux" },
+  summary: { pass: 2, fail: 1, timeout: 0, refused: 0, skipped: 1, total: 4 },
+  suites: [
+    { name: "roster", build: "web", status: "pass", exit: 0, durationMs: 1500, skipKind: null, reason: null },
+    { name: "kit", build: null, status: "skipped", exit: null, durationMs: null, skipKind: "builds", reason: "builds kit not in --builds" },
+    { name: "s5", build: "web", status: "fail", exit: 1, durationMs: 3000, skipKind: null, reason: "not ok 3 - it renders", log: "/home/someone/logs/s5.log" },
+    { name: "odd", build: "web", status: "queued", exit: 0, durationMs: 1, skipKind: "later", reason: "x".repeat(300) },
+  ],
+  findings: [{ suite: "s5", build: "web", status: "fail", reason: "not ok 3 - it renders", log: "logs/s5-web.log" }, { suite: "", status: "fail" }, "junk"],
+  status: "verified", headMatch: true, boundAt: "2026-12-06T03:21:00.000Z",
+};
+const compactOf = (extra: Record<string, unknown> = {}) => ({ status: "partial", source: "attach", headSha: HEAD, headMatch: false, reportHash: `sha256:${"b".repeat(64)}`, exit: 0,
+  summary: { pass: 1, fail: 0, timeout: 0, refused: 0, skipped: 1, total: 2 }, findings: [{ suite: "s5", build: "web", status: "fail", reason: "✖ broke", log: null }], ...extra });
+
+describe("O7-1: the request's tree and its verification", () => {
+  test("a request carries its tree (shas or null) and the compact verification, never a local path", () => {
+    const view = toSubagent({ ...worker, request: { id: "r1", phase: "settled", tree: { cwd: "C:\\Users\\someone\\repo", branch: "main", headAtStart: HEAD, headAtEnd: "abc", dirtyAtEnd: false }, verification: compactOf() } })!;
+    assert.deepEqual(view.request!.tree, { branch: "main", headAtStart: HEAD, headAtEnd: null, dirtyAtEnd: false }, "a short sha is null; cwd never crosses the boundary");
+    assert.deepEqual(view.request!.verification, compactOf());
+    const json = JSON.stringify(view);
+    assert.doesNotMatch(json, /someone|Users/);
+    assert.equal(toSubagent({ ...worker, request: { id: "r1", phase: "working" } })!.request!.tree, null, "not read yet: null, not a guess");
+    assert.equal(toSubagent({ ...worker, request: { id: "r1", phase: "working", verification: { status: "approved" } } })!.request!.verification!.status, "unbound", "a status outside the five reads as unbound");
+    assert.equal(toSubagent({ ...worker, request: { id: "r1", phase: "working", verification: "nope" } })!.request!.verification, null);
+  });
+
+  test("the compact form is bounded: a bad hash or sha is null, a malformed summary null, findings cut at 20 and shaped", () => {
+    const v = toVerification({ ...compactOf(), reportHash: "sha256:short", headSha: "595dceb1", exit: 1.5, summary: { pass: 1 }, findings: [{ suite: "a", status: "timeout" }, { status: "fail" }, { suite: "b", status: "pass" }, null] })!;
+    assert.deepEqual(v, { status: "partial", source: "attach", headSha: null, headMatch: false, reportHash: null, exit: null, summary: null, findings: [{ suite: "a", build: null, status: "timeout", reason: null, log: null }] });
+    assert.equal(toVerification({ ...compactOf(), source: "elsewhere" })!.source, null);
+    const many = toVerification(compactOf({ findings: Array.from({ length: 40 }, (_, i) => ({ suite: `s${i}`, status: "fail", reason: "r".repeat(300) })) }))!;
+    assert.equal(many.findings.length, 20);
+    assert.ok(many.findings.every(f => f.reason!.length === 240));
+    assert.deepEqual(toVerification({ ...compactOf(), findings: "none" })!.findings, []);
+    assert.equal(toVerification("verified"), null);
+    assert.equal(toVerification(null), null);
+  });
+
+  test("the full form of a report keeps the suites (≤ 400, well-formed rows only) and findings (≤ 50), and drops the worktree path", () => {
+    const full = toSubagentReport({ requestId: "r1", phase: "settled", verification: proof, tree: { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: true, cwd: "/home/someone/repo" } });
+    const v = full.verification!;
+    assert.equal(v!.v, 1);
+    assert.deepEqual(v!.request, { workflowId: "wf-1", workerId: "3f2a91c1-0000-4000-8000-000000000001", requestId: "r-000000000001" });
+    assert.equal(v!.status, "verified");
+    assert.equal(v!.reportHash, `sha256:${"a".repeat(64)}`);
+    assert.equal(v!.dryRun, false);
+    assert.deepEqual(v!.runner, { node: "v22.23.5", platform: "linux" });
+    assert.equal(v!.ranAt, "2026-12-06T03:12:00.000Z");
+    assert.equal(v!.finishedAt, "2026-12-06T03:20:00.000Z");
+    assert.deepEqual(v!.suites.map(s => [s.name, s.status, s.skipKind]), [["roster", "pass", null], ["kit", "skipped", "builds"], ["s5", "fail", null]], "a `queued` status is not one of the five: the row is dropped");
+    assert.equal(v!.suites[2]!.reason, "not ok 3 - it renders");
+    assert.equal(v!.suitesTruncated, false);
+    assert.deepEqual(v!.findings, [{ suite: "s5", build: "web", status: "fail", reason: "not ok 3 - it renders", log: "logs/s5-web.log" }]);
+    assert.equal(v!.headMatch, true);
+    assert.equal(full.tree!.dirtyAtEnd, true);
+    const json = JSON.stringify(full);
+    assert.doesNotMatch(json, /someone|Users/);
+    const cut = toVerificationFull({ ...proof, suites: Array.from({ length: 450 }, (_, i) => ({ name: `s${i}`, status: "pass" })), findings: Array.from({ length: 60 }, (_, i) => ({ suite: `f${i}`, status: "refused" })), suitesTruncated: true })!;
+    assert.equal(cut.suites.length, 400);
+    assert.equal(cut.suitesTruncated, true);
+    assert.equal(cut.findings.length, 50);
+    assert.equal(toVerificationFull({ status: "verified" })!.suites.length, 0, "no suite list is an empty one");
+    assert.equal(toVerificationFull(null), null);
+    assert.equal(toSubagentReport({ requestId: "r1" }).verification, null);
+    assert.equal(toSubagentReport({ requestId: "r1" }).tree, null);
+  });
+
+  test("the five statuses and skip kinds are the plugin's", () => {
+    assert.deepEqual([...VERIFY_STATUSES], ["verified", "partial", "failed", "dry_run", "unbound"]);
+    assert.deepEqual([...VERIFY_SKIP_KINDS], ["selected", "builds", "known_fail", "real_fixture", "changed"]);
+    assert.deepEqual(toTree({ branch: "x".repeat(300), headAtStart: HEAD, headAtEnd: HEAD.toUpperCase(), dirtyAtEnd: "yes" }), { branch: "x".repeat(240), headAtStart: HEAD, headAtEnd: null, dirtyAtEnd: null });
+    assert.equal(toTree("main"), null);
+  });
+
+  test("a history event of a verify carries the proof's status as its outcome", () => {
+    const [attach, run, request] = toSubagentHistory({ events: [
+      { at: 1, kind: "verify", source: "attach", status: "verified" },
+      { at: 2, kind: "verify", source: "run", exit: 0, status: "unbound" },
+      { at: 3, kind: "request", requestId: "r1", phase: "settled", outcome: "reply" },
+    ] });
+    assert.deepEqual([attach.outcome, attach.source, run.outcome, request.outcome], ["verified", "attach", "unbound", "reply"]);
+  });
+
+  test("both halves read the same shape: a request with tree and verification, and a report with the full proof, survive the wire unchanged", () => {
+    const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
+    const sent = toSubagentList({ online: true, workers: [{ ...worker, request: { id: "r1", phase: "settled", tree: { branch: "main", headAtStart: HEAD, headAtEnd: null, dirtyAtEnd: false }, verification: compactOf() } }] });
+    assert.deepEqual(readSubagentList(overTheWire(sent)), sent);
+    const report = toSubagentReport({ requestId: "r1", verification: proof, tree: { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false } });
+    assert.deepEqual(readSubagentReport(overTheWire(report)), report);
+    const events = toSubagentHistory({ events: [{ at: 1, kind: "verify", source: "attach", status: "partial" }] });
+    assert.deepEqual(readSubagentHistory(overTheWire({ events })), events);
   });
 });
 

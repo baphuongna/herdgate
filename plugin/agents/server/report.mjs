@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import { sessionDir } from "./transcript.mjs";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+// A report holds a request's record and, at most, one whole VerifyProof (400 suites and 50 findings,
+// pretty-printed: about 240 KiB in the worst case). Anything larger is not a report this plugin wrote.
+const MAX_REPORT_BYTES = 512 * 1024;
 
 export function reportFile(state, workerId, requestId) {
   if (!UUID.test(workerId ?? "") || !UUID.test(requestId ?? "")) throw new Error("Use the full worker and request IDs to locate a report");
@@ -20,6 +23,9 @@ export function reportRecord(state, worker) {
     cwd, paneId, workspaceId, branch, worktree, error, errorStage, reason: request.reason,
     interruptRequested: request.interruptRequested, retirement: request.retirement,
     delivery: request.delivery && { phase: request.delivery.phase },
+    // The Git tree the request ran in (O.7 §1) and the verification bound to it (§2): the report is
+    // where both outlive the registry record.
+    tree: request.tree, verification: request.verification,
     result: request.result, progress: request.progress, verdict: request.verdict,
     policy: request.policy?.text, retry: request.retry,
     transcriptDir: sessionDir(state, workerId),
@@ -57,7 +63,7 @@ export function readReport(path, workerId, requestId) {
   try {
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Invalid request report");
+    if (!stat.isFile() || stat.size > MAX_REPORT_BYTES) throw new Error("Invalid request report");
     const report = JSON.parse(readFileSync(fd, "utf8"));
     if (report?.v !== 1 || report.workerId !== workerId || report.requestId !== requestId) throw new Error("Request report identity mismatch");
     return report;
@@ -67,13 +73,13 @@ export function readReport(path, workerId, requestId) {
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 
-// The parent's verdict on a request outlives the registry record (a retired
-// worker is removed from it); the report is where it is kept. Only fields the
-// parent may add are written; nothing already recorded is rewritten.
+// The parent's verdict on a request, and a verification attached to an earlier request, outlive the
+// registry record (a retired worker is removed from it); the report is where they are kept. Only
+// fields the parent may add are written; nothing already recorded is rewritten.
 export function annotateReport(path, workerId, requestId, patch) {
   const report = readReport(path, workerId, requestId);
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some(key => !["verdict"].includes(key))) throw new Error("Invalid report annotation");
+  if (!keys.length || keys.some(key => !["verdict", "verification"].includes(key))) throw new Error("Invalid report annotation");
   const merged = { ...report };
   for (const key of keys) merged[key] = patch[key];
   const temporary = `${path}.${randomUUID()}.tmp`;

@@ -10,7 +10,7 @@ import test, { type TestContext } from "node:test";
 import { renderStatus } from "../plugin/agents/server/panel.mjs";
 import inbox, { type InboxEventHandler } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
-import { annotateReport, writeReport } from "../plugin/agents/server/report.mjs";
+import { annotateReport, readReport, writeReport } from "../plugin/agents/server/report.mjs";
 import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/transcript.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -3008,7 +3008,7 @@ test("panel render: offline banner, empty session, and the row cap with its foot
   assert.match(lines[3]!, / · working \/ interrupt sent$/);
 });
 
-test("verify <id> runs the project's verification in the worker's checkout while no request is in flight, pins the report hash on the worker and sends it with the next result; a busy worker is refused", { skip }, async t => {
+test("verify <id> runs the project's verification in the worker's checkout while no request is in flight, pins the report hash on the worker and sends it with the next result; a busy worker is refused; the same run is bound to the request as a proof", { skip, timeout: 40_000 }, async t => {
   const f = fixture(t);
   f.repo();
   const parent = testParent(f, t);
@@ -3018,38 +3018,74 @@ test("verify <id> runs the project's verification in the worker's checkout while
   const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, env: f.env, encoding: "utf8" });
   const [wip] = f.start("handoff", "--worktree", "task/verify");
   writeOutcome(f, wip, [{ type: "text", text: "STARTED" }]);
+  // The worker leaves an untracked file in its checkout: the end of the request's tree reads dirty (measured, not assumed).
+  writeFileSync(join(wip.cwd, "scratch.txt"), "left behind by the worker\n");
   parent.wakeEvent(wip.paneId);
   assert.equal(activeRequest((parent.agents(["status", wip.id]) as { workers: Worker[] }).workers[0]).phase, "settled", "the opening brief is answered; the worker is idle");
   const head = gitIn(wip.cwd, "rev-parse", "HEAD").stdout.trim();
   const record = () => registry(f, t).get(wip.id).worker;
-  // A worker without a checkout of its own has nothing to verify.
+  // A worker without a checkout of its own has nothing to verify here: the parent runs it in its own directory and attaches.
   const [plain] = f.start("advisor");
-  assert.match(call(["verify", plain.id]).stderr, /no checkout of its own/);
-  assert.match(call(["verify"]).stderr, /Use verify <id>/);
+  assert.match(call(["verify", plain.id]).stderr, /no checkout of its own.*--attach <dir>/);
+  assert.match(call(["verify"]).stderr, /Use verify <id> \[--attach <dir>\] \[--request <request-id>\] \[-- <verify command>\]/);
+  assert.match(call(["verify", plain.id, "--request", randomUUID(), "--", "true"]).stderr, /--request names the request an --attach is bound to/);
   // The default command is the project's own `npm run verify`; a repository without it runs and
   // fails, and a failed run is a run, not evidence.
   const failed = call(["verify", wip.id]);
   assert.equal(failed.status, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, new RegExp(`${wip.id.slice(0, 8)} handoff\\s+\\S+\\s+.*\\n   verify exit 254 in \\d+ s · \\S+/verify/${wip.id}/\\d+\\n   command npm run verify -- --out \\S+\\n   no evidence: the command wrote no report\\.json and report\\.hash\\n   npm error code ENOENT\\n`), "npm's own exit and the tail of its output; the CLI exits 1");
   assert.equal(record().evidence, undefined);
+  assert.equal(record().request!.verification, undefined, "a run without a report binds nothing");
   assert.match(text(["history", wip.id]), /verify 254\s*$/, "the history says it ran and how it ended");
-  // The parent's own command writes the report as the runner does: its hash is the evidence.
-  const script = `printf '{\"v\":1,\"head\":\"%s\",\"dirty\":true,\"exit\":0,\"summary\":{\"pass\":2,\"fail\":0,\"timeout\":0,\"refused\":0,\"skipped\":0}}' \"$(git rev-parse HEAD)\" > {out}/report.json; printf 'sha256:%064d' 7 > {out}/report.hash; echo done in $(pwd)`;
+  // The parent's own command writes the report as the runner does: a job list, and report.hash as
+  // the sha256 of the exact bytes of report.json. The plugin recomputes that hash (O7-1), so a made-up
+  // one would pin no evidence; and the same run is bound to the request as a proof.
+  const script = `printf '{${'"v":1,"startedAt":%s,"head":"%s","dirty":true,"exit":0,"jobs":[{"suite":"roster","build":"web","status":"pass","exit":0,"durationMs":10},{"suite":"fleet","build":"web","status":"pass","exit":0,"durationMs":20}],"summary":{"pass":2,"fail":0,"timeout":0,"refused":0,"skipped":0}'}}' "$(($(date +%s) * 1000))" "$(git rev-parse HEAD)" > {out}/report.json; printf 'sha256:%s' "$(sha256sum {out}/report.json | cut -d' ' -f1)" > {out}/report.hash; echo done in $(pwd)`;
   const ok = call(["verify", wip.id, "--", "sh", "-c", script]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const out = ok.stdout.match(/verify exit 0 in \d+ s · (\S+)\n/)?.[1]!;
-  assert.match(ok.stdout, new RegExp(`verify exit 0 in \\d+ s · ${out}\\n   evidence ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7\\n   report ${out}/report\\.json · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback`));
+  const hash = readFileSync(join(out, "report.hash"), "utf8").trim();
+  assert.match(hash, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(hash, "sha256:" + createHash("sha256").update(readFileSync(join(out, "report.json"))).digest("hex"), "report.hash is the sha256 of the saved file");
+  const first = activeRequest(wip);
+  assert.match(ok.stdout, new RegExp(`verify exit 0 in \\d+ s · ${out}\\n   evidence ${head.slice(0, 8)} \\(dirty working tree\\) · ${hash}\\n   report ${join(out, "report\\.json")} · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback\\n   request ${first.id.slice(0, 8)} · verified \\(run\\) · HEAD matches the request's tree at its end\n$`));
   const evidence = record().evidence!;
   assert.deepEqual({ head: evidence.head, dirty: evidence.dirty, reportHash: evidence.reportHash, exit: evidence.exit, path: evidence.path },
-    { head, dirty: true, reportHash: `sha256:${"0".repeat(63)}7`, exit: 0, path: join(out, "report.json") });
-  assert.match(text(["status", wip.id]), new RegExp(`verified ${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7 · ${join(out, "report\\.json")}`));
-  assert.match(text(["history", wip.id]), new RegExp(`verify 0 · sha256:${"0".repeat(63)}7 @ ${head.slice(0, 8)}`));
+    { head, dirty: true, reportHash: hash, exit: 0, path: join(out, "report.json") });
+  assert.match(text(["status", wip.id]), new RegExp(`verified ${head.slice(0, 8)} \\(dirty working tree\\) · ${hash} · ${join(out, "report\\.json")}`));
+  assert.match(text(["history", wip.id]), new RegExp(`verify 0 · ${hash} @ ${head.slice(0, 8)} · verified`));
+  // (ix) The same run, bound to the request it measured: `source: "run"`; compact wherever the request is shown, whole in `report`.
+  const bound = record().request!;
+  assert.equal(bound.verification.source, "run");
+  assert.equal(bound.verification.status, "verified");
+  assert.deepEqual(bound.verification.request, { workflowId: wip.workflowId, workerId: wip.id, requestId: first.id });
+  assert.equal(bound.verification.headMatch, true, "the checkout's HEAD is the request's tree at its end");
+  assert.equal(bound.verification.suites.length, 2);
+  assert.equal(bound.tree.headAtStart, head, "read before the prompt left");
+  assert.equal(bound.tree.headAtEnd, head, "read once, when the request first settled");
+  assert.equal(bound.tree.dirtyAtEnd, true, "the worktree's own uncommitted state");
+  assert.equal(bound.tree.branch, "task/verify");
+  assert.equal(bound.tree.cwd, wip.cwd);
+  const shown = parent.agents(["status", wip.id]) as { workers: (Worker & { request: { verification: Record<string, unknown> } })[] };
+  assert.equal(shown.workers[0]!.request.verification.status, "verified");
+  assert.ok(!("suites" in shown.workers[0]!.request.verification), "ls/status carry the compact proof: no suites");
+  assert.match(text(["status", wip.id]), new RegExp(`· verify verified \\(run\\)`));
+  const whole = parent.agents(["report", wip.id]) as { requestId: string; verification: { status: string; suites: unknown[]; source: string }; tree: { headAtStart: string; headAtEnd: string } };
+  assert.equal(whole.requestId, first.id);
+  assert.deepEqual([whole.verification.status, whole.verification.source, whole.verification.suites.length], ["verified", "run", 2]);
+  assert.deepEqual([whole.tree.headAtStart, whole.tree.headAtEnd], [head, head]);
+  const gathered = parent.agents(["results", "-a"]) as { workers: (Worker & { request: { verification: { status: string } | null } })[] };
+  assert.equal(gathered.workers.find(w => w.id === wip.id)!.request.verification?.status, "verified", "results names the request's verification, compact");
+  assert.ok(!("suites" in gathered.workers.find(w => w.id === wip.id)!.request.verification!));
+  assert.match(text(["results"]), new RegExp(`verification verified \\(run\\) · ${hash} @ ${head.slice(0, 8)}`));
   // While a request is in flight the checkout is the worker's; verify waits.
   const sent = parent.agents(["send", wip.id, "Look at the report and answer"]) as { ok: boolean; worker: Worker };
   assert.equal(sent.ok, true);
   const request = activeRequest(sent.worker);
-  assert.equal(request.evidence?.reportHash, `sha256:${"0".repeat(63)}7`, "the request records the evidence the checkout carried when it left");
+  assert.equal(request.evidence?.reportHash, hash, "the request records the evidence the checkout carried when it left");
+  assert.equal(request.verification, undefined, "the proof belongs to the request it measured, not to the next one");
   assert.match(call(["verify", wip.id, "--", "true"]).stderr, /still on request .*; verify runs between requests/);
+  assert.match(call(["verify", wip.id, "--attach", out]).stderr, /still on request .*; attach the run after that request settles/);
   // The answer carries it to the parent's callback and to the result's record.
   appendExchange(f, wip, "EVIDENCE SEEN");
   parent.wakeEvent(wip.paneId);
@@ -3057,7 +3093,293 @@ test("verify <id> runs the project's verification in the worker's checkout while
   await parent.until(() => parent.callbacks.some(c => c.content.includes(request.id)));
   const callback = parent.callbacks.find(c => c.content.includes(request.id))!;
   const payload = JSON.parse(callback.content.slice(callback.content.indexOf("{")));
-  assert.deepEqual({ status: payload.status, evidence: payload.evidence.reportHash, head: payload.evidence.head }, { status: "reply", evidence: `sha256:${"0".repeat(63)}7`, head });
-  assert.match(text(["results"]), new RegExp(`evidence\\s+${head.slice(0, 8)} \\(dirty working tree\\) · sha256:${"0".repeat(63)}7`), "results names the evidence with the answer");
+  assert.deepEqual({ status: payload.status, evidence: payload.evidence.reportHash, head: payload.evidence.head }, { status: "reply", evidence: hash, head });
+  assert.match(text(["results"]), new RegExp(`evidence\\s+${head.slice(0, 8)} \\(dirty working tree\\) · ${hash}`), "results names the evidence with the answer");
+  assert.doesNotMatch(text(["results"]), /verification verified/, "the follow-up request has no proof of its own; the evidence line is the worker's");
   assert.match(text(["status", wip.id]), new RegExp(`request ${request.id}`));
+  // A run whose report was edited after its hash was written is `unbound`: no evidence, a proof that says so.
+  const tampered = join(f.dir, "tampered");
+  mkdirSync(tampered, { recursive: true });
+  const bytes = readFileSync(join(out, "report.json"));
+  writeFileSync(join(tampered, "report.json"), Buffer.concat([bytes, Buffer.from(" ")]));
+  writeFileSync(join(tampered, "report.hash"), hash + "\n");
+  const edited = call(["verify", wip.id, "--attach", tampered, "--request", first.id]);
+  assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+  assert.match(edited.stdout, new RegExp(`\\n   verify attached · unbound · ${tampered}\\n   request ${first.id.slice(0, 8)} \\(an earlier request; written to its report file\\) · unbound \\(attach\\)\\n   not evidence: report\\.json differs from what report\\.hash recorded \\(${hash} against sha256:[0-9a-f]{64}\\): it changed after the run\\n   report ${join(tampered, "report\\.json")}\\n$`));
+  assert.equal((parent.agents(["report", wip.id, "--request", first.id]) as { verification: { status: string; reportHash: string } }).verification.status, "unbound", "the latest attach wins, even to say unbound");
+  assert.equal(record().evidence!.reportHash, hash, "an unbound report never becomes the worker's latest evidence");
+});
+
+// O7-1: `verify <id> --attach <dir> [--request <id>]` — a run made in the parent's directory (where a
+// worker without a checkout works), bound to the request without running anything; the tree of the
+// request read before the prompt left and once at its end; the five statuses by law.
+test("verify --attach binds a run made in the parent's directory to a worker without a checkout: the hash is recomputed, the proof is the request's (compact in ls/status/results, whole in report), five statuses by law, a wrong request id changes nothing", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  // The fixture's own files (the fake Herdr, its snapshot and call log, the run directories below) are
+  // ignored by Git here, so the worker's directory reads clean at the request's end.
+  writeFileSync(join(f.dir, ".gitignore"), "server.json\ncalls.jsonl\nherdr\nbrief.md\ngit-config\nstate/\nconfig/\nruns/\n");
+  f.git("add", ".gitignore");
+  f.git("commit", "-qm", "ignore the fixture");
+  const headNow = f.git("rev-parse", "HEAD");
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  // A refused call prints its reason on stderr and nothing on stdout: `json` is then an empty object.
+  const jcall = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); return { status: r.status, json: JSON.parse(r.stdout.trim() ? r.stdout : "{}") as Record<string, any>, stderr: r.stderr, stdout: r.stdout }; };
+  const registry_ = () => registry(f, t);
+  const record = (id: string) => registry_().get(id).worker;
+  // A run directory as the runner leaves it: report.json + report.hash (the sha256 of the exact bytes), or a hash of the parent's choosing.
+  const runDir = (report: object, recorded?: string) => {
+    const dir = join(f.dir, "runs", randomUUID().slice(0, 8));
+    mkdirSync(dir, { recursive: true });
+    const bytes = `${JSON.stringify(report)}\n`;
+    writeFileSync(join(dir, "report.json"), bytes);
+    writeFileSync(join(dir, "report.hash"), `${recorded ?? "sha256:" + createHash("sha256").update(bytes).digest("hex")}\n`);
+    return dir;
+  };
+  const hashOf = (dir: string) => readFileSync(join(dir, "report.hash"), "utf8").trim();
+  const job = (suite: string, status: string, extra: object = {}) => ({ suite, build: "web", status, exit: status === "pass" ? 0 : 1, durationMs: 10, ...extra });
+  const reportOf = (jobs: object[], extra: object = {}) => ({ v: 1, startedAt: Date.now() - 5000, finishedAt: Date.now() - 1000, head: headNow, dirty: false, exit: 0, worktree: f.dir,
+    runner: { node: process.version, platform: process.platform }, jobs, summary: { pass: 2, fail: 0, timeout: 0, refused: 0, skipped: 0 }, ...extra });
+  const passed = [job("roster", "pass"), job("fleet", "pass")];
+  const [worker] = f.start("advisor");
+  const first = activeRequest(worker);
+  // (vii) The tree is read before the prompt leaves: the branch and HEAD the worker starts from; the end is not read yet.
+  assert.deepEqual(first.tree, { cwd: f.dir, branch: "main", headAtStart: headNow });
+  // A request still in flight refuses the attach, whatever directory is offered.
+  const pending = call(["verify", worker.id, "--attach", runDir(reportOf(passed))]);
+  assert.equal(pending.status, 1);
+  assert.match(pending.stderr, /still on request .*; attach the run after that request settles/);
+  writeOutcome(f, worker, [{ type: "text", text: "CANDIDATE: nothing to run here" }]);
+  parent.wakeEvent(worker.paneId);
+  const settled = parent.agents(["status", worker.id]).workers[0];
+  assert.equal(activeRequest(settled).phase, "settled");
+  // (vii) Once the request first reached its final phase, the end of its tree was read: same HEAD, nothing uncommitted.
+  assert.deepEqual({ ...activeRequest(settled).tree }, { cwd: f.dir, branch: "main", headAtStart: headNow, headAtEnd: headNow, dirtyAtEnd: false });
+  assert.equal(registry(f, t).get(worker.id).worker.request.tree.headAtEnd, headNow);
+  // (i) The run the parent made in its own directory, attached: verified, bound to the right three IDs, HEAD matches.
+  const dir = runDir(reportOf(passed));
+  const dirHash = hashOf(dir);
+  const missing = call(["verify", worker.id, "--attach", join(f.dir, "nowhere")]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /nowhere holds no readable v1 report\.json with a report\.hash beside it; nothing was attached/);
+  const attached = jcall(["verify", worker.id, "--attach", dir]);
+  assert.equal(attached.status, 0, attached.stdout + attached.stderr);
+  assert.equal(attached.json.ok, true);
+  assert.equal(attached.json.attached, true);
+  assert.equal(attached.json.exitCode, 0);
+  assert.equal(attached.json.status, "verified");
+  const proof = attached.json.verification;
+  assert.equal(proof.source, "attach");
+  assert.deepEqual(proof.request, { workflowId: worker.workflowId, workerId: worker.id, requestId: first.id });
+  assert.deepEqual(attached.json.request, { workflowId: worker.workflowId, workerId: worker.id, requestId: first.id, tree: { cwd: f.dir, branch: "main", headAtStart: headNow, headAtEnd: headNow, dirtyAtEnd: false }, historical: false });
+  assert.equal(proof.headMatch, true);
+  assert.equal(proof.reportHash, dirHash);
+  assert.equal(proof.headSha, headNow);
+  assert.equal(proof.worktree, f.dir, "what the runner measured, not the worker's checkout");
+  assert.deepEqual(proof.runner, { node: process.version, platform: process.platform });
+  assert.match(proof.ranAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, "epoch milliseconds become ISO");
+  assert.match(proof.finishedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(proof.boundAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(proof.suites.length, 2);
+  assert.deepEqual(proof.summary, { pass: 2, fail: 0, timeout: 0, refused: 0, skipped: 0, total: 2 });
+  assert.deepEqual(proof.findings, []);
+  assert.equal(attached.json.worker.request.verification.status, "verified");
+  assert.ok(!("suites" in attached.json.worker.request.verification), "the worker in the reply carries the compact form");
+  assert.equal(attached.json.worker.evidence.reportHash, dirHash, "the worker's latest evidence comes from the proof");
+  assert.equal(attached.json.worker.evidence.command, `attach ${dir}`);
+  // The text form, from a second attach of the same run: the same proof, said in words.
+  const attachedText = call(["verify", worker.id, "--attach", dir]);
+  assert.equal(attachedText.status, 0, attachedText.stdout + attachedText.stderr);
+  assert.match(attachedText.stdout, new RegExp(`\\n   verify attached · verified · ${dir}\\n   request ${first.id.slice(0, 8)} · verified \\(attach\\) · HEAD matches the request's tree at its end\\n   evidence ${headNow.slice(0, 8)} · ${dirHash}\\n   report ${join(dir, "report\\.json")} · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback\\n$`));
+  assert.equal(record(worker.id).request.verification.status, "verified");
+  assert.equal(record(worker.id).request.verification.suites.length, 2, "the record keeps the whole proof");
+  assert.equal(record(worker.id).log.filter(e => e.kind === "verify").length, 2, "each attach is one line in the history");
+  // (vi) ls/status/results: compact; report: whole; both name the request's tree.
+  for (const shown of [parent.agents(["ls"]) as { workers: (Worker & { request: { verification: Record<string, unknown> } })[] }, parent.agents(["status", worker.id]) as { workers: (Worker & { request: { verification: Record<string, unknown> } })[] }]) {
+    const v = shown.workers.find(w => w.id === worker.id)!.request.verification;
+    assert.equal(v.status, "verified");
+    assert.ok(!("suites" in v), "no suite list outside `report`");
+    assert.deepEqual(Object.keys(v).sort(), ["exit", "findings", "headMatch", "headSha", "reportHash", "source", "status", "summary"]);
+  }
+  const results = parent.agents(["results"]) as { workers: (Worker & { request: { verification: Record<string, unknown>; tree: unknown } })[] };
+  assert.equal(results.workers[0]!.request.verification.status, "verified");
+  assert.ok(!("suites" in results.workers[0]!.request.verification));
+  assert.match(call(["results"]).stdout, new RegExp(`verification verified \\(attach\\) · ${dirHash} @ ${headNow.slice(0, 8)}`));
+  assert.match(call(["status", worker.id]).stdout, / · verify verified \(attach\)/);
+  const whole = parent.agents(["report", worker.id]) as { requestId: string; verification: { status: string; suites: unknown[]; source: string }; tree: { headAtStart: string; headAtEnd: string; dirtyAtEnd: boolean } };
+  assert.equal(whole.requestId, first.id);
+  assert.deepEqual([whole.verification.status, whole.verification.source, whole.verification.suites.length], ["verified", "attach", 2]);
+  assert.deepEqual(whole.tree, { cwd: f.dir, branch: "main", headAtStart: headNow, headAtEnd: headNow, dirtyAtEnd: false });
+  // (viii) The history keeps the attach.
+  assert.match(call(["history", worker.id]).stdout, new RegExp(`verify attached · verified · ${dirHash} @ ${headNow.slice(0, 8)}\\s*$`));
+  // (ii) A report edited after its hash was written is unbound: exit 1, ok false, the proof says so, the evidence stays.
+  const editedDir = join(f.dir, "runs", "edited");
+  mkdirSync(editedDir, { recursive: true });
+  const editedBytes = `${JSON.stringify(reportOf(passed))}\n `; // one byte added after the run: the same report to the eye, not the same bytes
+  writeFileSync(join(editedDir, "report.json"), editedBytes);
+  writeFileSync(join(editedDir, "report.hash"), dirHash + "\n");
+  const edited = jcall(["verify", worker.id, "--attach", editedDir]);
+  assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+  assert.equal(edited.json.ok, false);
+  assert.equal(edited.json.attached, false);
+  assert.equal(edited.json.status, "unbound");
+  assert.equal(edited.json.exitCode, 1);
+  assert.equal(edited.json.verification.reportHash, "sha256:" + createHash("sha256").update(editedBytes).digest("hex"), "the hash the plugin recomputed, not the recorded one");
+  assert.match(edited.json.reason, /differs from what report\.hash recorded/);
+  const editedText = call(["verify", worker.id, "--attach", editedDir]);
+  assert.equal(editedText.status, 1);
+  assert.match(editedText.stdout, new RegExp(`\\n   verify attached · unbound · ${editedDir}\\n   request ${first.id.slice(0, 8)} · unbound \\(attach\\)\\n   not evidence: report\\.json differs from what report\\.hash recorded \\(${dirHash} against ${edited.json.verification.reportHash}\\): it changed after the run\\n   report ${join(editedDir, "report\\.json")}\\n$`));
+  assert.equal(record(worker.id).request.verification.status, "unbound", "the latest attach wins, even to say unbound");
+  assert.equal(record(worker.id).evidence.reportHash, dirHash, "an unbound report is not the worker's latest evidence");
+  assert.match(call(["history", worker.id]).stdout, new RegExp(`verify attached · unbound · sha256:[0-9a-f]{64} @ ${headNow.slice(0, 8)} \\(report edited after the run\\)\n`));
+  // A report.hash that is not a sha256 at all is unbound too.
+  const malformed = jcall(["verify", worker.id, "--attach", runDir(reportOf(passed), "not-a-hash")]);
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.json.reason, /missing or not sha256/);
+  // (v) The law, in order: partial (a suite skipped for --only), dry_run, failed (exit 1), unbound (no job).
+  const byLaw = (jobs: object[], extra: object = {}, status: string, exit: number) => {
+    const result = jcall(["verify", worker.id, "--attach", runDir(reportOf(jobs, extra))]);
+    assert.equal(result.json.status, status, JSON.stringify(result.json.verification ?? result.json));
+    assert.equal(result.status, exit, `${status}: exit 0 once bound, 1 when unbound`);
+    assert.equal(result.json.ok, status === "verified");
+    assert.equal(record(worker.id).request.verification.status, status);
+    return result.json.verification;
+  };
+  const partial = byLaw([job("roster", "pass"), job("fleet", "skipped", { build: null, skipKind: "selected", reason: "not selected (--only)" })], {}, "partial", 0);
+  assert.equal(partial.summary.skipped, 1);
+  assert.equal(partial.suites[1].skipKind, "selected");
+  assert.equal(partial.headMatch, true);
+  const knownFail = byLaw([job("roster", "pass"), job("fleet", "skipped", { build: null, skipKind: "known_fail", reason: "known fail: flaky" })], {}, "verified", 0);
+  assert.equal(knownFail.summary.skipped, 1, "a known fail left out does not keep a run from being verified");
+  const dry = byLaw([{ suite: "roster", build: "web", status: "queued" }], { dryRun: true, exit: null }, "dry_run", 0);
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.exit, null, "a dry run owes no exit code");
+  assert.deepEqual(dry.suites.map(s => [s.status, s.skipKind]), [["skipped", null]], "a queued job is listed as not run");
+  const failed = byLaw([job("roster", "pass"), job("fleet", "fail", { reason: "✖ fleet renders", log: "logs/fleet-web.log" })], { exit: 1 }, "failed", 0);
+  assert.deepEqual(failed.findings, [{ suite: "fleet", build: "web", status: "fail", reason: "✖ fleet renders", log: "logs/fleet-web.log" }]);
+  assert.equal(record(worker.id).evidence!.exit, 1, "a failed run is still the latest evidence: a run happened");
+  const timeout = byLaw([job("fleet", "timeout", { reason: "timeout after 900 s" })], { exit: 1 }, "failed", 0);
+  assert.equal(timeout.findings[0].status, "timeout");
+  const refused = byLaw([job("fleet", "refused", { exit: null, reason: "2 leftover tab(s) in the fixture" })], {}, "failed", 0);
+  assert.equal(refused.findings[0].status, "refused");
+  const noJobs = byLaw([], {}, "unbound", 1);
+  assert.match(noJobs.reportHash, /^sha256:/);
+  const noExit = byLaw(passed, { exit: null }, "unbound", 1);
+  assert.equal(noExit.status, "unbound");
+  // Restore a verified proof for the request, then follow up: a second request, answered.
+  byLaw(passed, {}, "verified", 0);
+  // (iii) A request id that is not on record is refused before anything changes.
+  const before = JSON.stringify(record(worker.id));
+  const stray = randomUUID();
+  const wrong = jcall(["verify", worker.id, "--attach", runDir(reportOf(passed)), "--request", stray]);
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, new RegExp(`Worker ${worker.id.slice(0, 8)} has no request ${stray} on record; nothing was changed`));
+  assert.equal(JSON.stringify(record(worker.id)), before, "not the log, not the evidence, not the proof");
+  const notAnId = jcall(["verify", worker.id, "--attach", runDir(reportOf(passed)), "--request", "nope"]);
+  assert.equal(notAnId.status, 1);
+  assert.match(notAnId.stderr, /--request must be the full ID of a request of worker/);
+  const sent = parent.agents(["send", worker.id, "A second look"]) as { ok: boolean; worker: Worker };
+  const second = activeRequest(sent.worker);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(second.tree, { cwd: f.dir, branch: "main", headAtStart: headNow }, "the second request's tree is read at its own start");
+  assert.equal(second.verification, undefined, "the proof of the first request does not travel with the second");
+  // The second request is still in flight: the attach waits, also for an earlier request.
+  assert.match(call(["verify", worker.id, "--attach", dir, "--request", first.id]).stderr, /still on request/);
+  appendExchange(f, worker, "SECOND ANSWER");
+  parent.wakeEvent(worker.paneId);
+  assert.equal(activeRequest(parent.agents(["status", worker.id]).workers[0]).phase, "settled");
+  assert.deepEqual({ ...activeRequest(parent.agents(["status", worker.id]).workers[0]).tree }, { cwd: f.dir, branch: "main", headAtStart: headNow, headAtEnd: headNow, dirtyAtEnd: false }, "the second request's end is read once it settles");
+  // (iv) An earlier request, named: the proof goes into its report file, and `report --request` reads it back.
+  const earlier = join(f.dir, "runs", "earlier");
+  mkdirSync(earlier, { recursive: true });
+  const bytes = `${JSON.stringify(reportOf([job("roster", "pass"), job("kit", "skipped", { build: null, skipKind: "builds", reason: "builds kit not in --builds" })]))}\n`;
+  writeFileSync(join(earlier, "report.json"), bytes);
+  writeFileSync(join(earlier, "report.hash"), "sha256:" + createHash("sha256").update(bytes).digest("hex") + "\n");
+  const attachedEarlier = jcall(["verify", worker.id, "--attach", earlier, "--request", first.id]);
+  assert.equal(attachedEarlier.status, 0, attachedEarlier.stdout + attachedEarlier.stderr);
+  assert.equal(attachedEarlier.status === 0 && attachedEarlier.json.verification.status, "partial");
+  assert.deepEqual([attachedEarlier.json.request.requestId, attachedEarlier.json.request.historical], [first.id, true]);
+  const earlierText = call(["verify", worker.id, "--attach", earlier, "--request", first.id]);
+  assert.equal(earlierText.status, 0, earlierText.stdout + earlierText.stderr);
+  assert.match(earlierText.stdout, new RegExp(`\\n   verify attached · partial · ${earlier}\\n   request ${first.id.slice(0, 8)} \\(an earlier request; written to its report file\\) · partial \\(attach\\) · HEAD matches the request's tree at its end\\n   evidence ${headNow.slice(0, 8)} · sha256:[0-9a-f]{64}\\n   report ${join(earlier, "report\\.json")} · 1 pass, 0 fail, 0 timeout, 0 refused, 1 skipped\\n   travels with the next result and callback\\n$`));
+  const file = join(f.state, "sessions", createHash("sha256").update(f.env.HERDR_SOCKET_PATH!).digest("hex"), "reports", worker.id, `${first.id}.json`);
+  const saved = readReport(file, worker.id, first.id) as { verification: { status: string; source: string; request: { requestId: string } }; tree: { headAtEnd: string } };
+  assert.equal(saved.verification.status, "partial", "in the earlier request's report file");
+  assert.equal(saved.verification.source, "attach");
+  assert.equal(saved.verification.request.requestId, first.id);
+  assert.equal(saved.tree.headAtEnd, headNow);
+  const read = parent.agents(["report", worker.id, "--request", first.id]) as { requestId: string; verification: { status: string; suites: { skipKind: string | null }[] } };
+  assert.equal(read.requestId, first.id);
+  assert.equal(read.verification.status, "partial");
+  assert.deepEqual(read.verification.suites.map(s => s.skipKind), [null, "builds"]);
+  const current = parent.agents(["report", worker.id]) as { requestId: string; verification?: { status: string } };
+  assert.equal(current.requestId, second.id);
+  assert.equal(current.verification, undefined, "the second request keeps no proof of the first");
+  assert.equal(record(worker.id).request.verification, undefined, "the record of the second request is untouched");
+  assert.equal(record(worker.id).request.tree.headAtEnd, headNow);
+  // Without --request the current request is the target.
+  const toCurrent = jcall(["verify", worker.id, "--attach", dir]);
+  assert.equal(toCurrent.json.request.requestId, second.id);
+  assert.equal(toCurrent.json.request.historical, false);
+  assert.equal(record(worker.id).request.verification.status, "verified");
+  // A directory that is not a run, and a command beside --attach, are refused.
+  assert.match(call(["verify", worker.id, "--attach", dir, "--", "true"]).stderr, /reads a run that already happened; it takes no command/);
+  assert.match(call(["verify", worker.id, "--attach", dir, "--attach", dir]).stderr, /verify takes one --attach/);
+  // Node's own wording: the option is declared, its value is not.
+  assert.match(call(["verify", worker.id, "--attach"]).stderr, /--attach <value>' argument missing/);
+});
+
+test("a worker whose directory is not a Git repository has a tree of nulls: unknown, never invented", { skip, timeout: 20_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const [worker] = f.start("advisor");
+  assert.deepEqual(activeRequest(worker).tree, { cwd: f.dir, branch: null, headAtStart: null });
+  writeOutcome(f, worker, [{ type: "text", text: "done" }]);
+  parent.wakeEvent(worker.paneId);
+  const shown = parent.agents(["status", worker.id]).workers[0];
+  assert.equal(activeRequest(shown).phase, "settled");
+  assert.deepEqual(activeRequest(shown).tree, { cwd: f.dir, branch: null, headAtStart: null, headAtEnd: null, dirtyAtEnd: null });
+  const run = join(f.dir, "run");
+  mkdirSync(run, { recursive: true });
+  const bytes = `${JSON.stringify({ v: 1, startedAt: Date.now(), head: null, dirty: false, exit: 0, jobs: [{ suite: "roster", build: "web", status: "pass", exit: 0 }] })}\n`;
+  writeFileSync(join(run, "report.json"), bytes);
+  writeFileSync(join(run, "report.hash"), `sha256:${createHash("sha256").update(bytes).digest("hex")}\n`);
+  const attached = f.invoke(["agents", "verify", worker.id, "--attach", run], parent.ordinary, cli);
+  assert.equal(attached.status, 0, attached.stdout + attached.stderr);
+  const proof = JSON.parse(attached.stdout).verification;
+  assert.equal(proof.status, "verified");
+  assert.equal(proof.headMatch, null, "no HEAD on either side: nothing to compare");
+  assert.equal(proof.headSha, null);
+  assert.equal(JSON.parse(attached.stdout).worker.request.tree.headAtEnd, null);
+});
+
+test("a request dispatched before trees were recorded is given none later: its tree stays unknown and a proof's headMatch is null, never read from the tree as it is now", { skip, timeout: 20_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const headNow = f.git("rev-parse", "HEAD");
+  const parent = testParent(f, t);
+  await parent.start();
+  const [worker] = f.start("advisor");
+  // The record as the previous release left it: a request with no tree.
+  await registry(f, t).control(worker.id, (current: Worker, save: (next: Worker) => void) => { save({ ...current, request: { ...current.request, tree: undefined } }); });
+  writeOutcome(f, worker, [{ type: "text", text: "done" }]);
+  parent.wakeEvent(worker.paneId);
+  const shown = parent.agents(["status", worker.id]).workers[0] as Worker;
+  assert.equal(activeRequest(shown).phase, "settled");
+  assert.equal(activeRequest(shown).tree, undefined, "the HEAD of the directory now is not the tree this request ended in");
+  const run = join(f.dir, "run");
+  mkdirSync(run, { recursive: true });
+  const bytes = `${JSON.stringify({ v: 1, startedAt: Date.now(), head: headNow, dirty: false, exit: 0, jobs: [{ suite: "roster", build: "web", status: "pass", exit: 0 }] })}\n`;
+  writeFileSync(join(run, "report.json"), bytes);
+  writeFileSync(join(run, "report.hash"), `sha256:${createHash("sha256").update(bytes).digest("hex")}\n`);
+  const attached = f.invoke(["agents", "verify", worker.id, "--attach", run], parent.ordinary, cli);
+  assert.equal(attached.status, 0, attached.stdout + attached.stderr);
+  const proof = JSON.parse(attached.stdout).verification;
+  assert.equal(proof.status, "verified");
+  assert.equal(proof.headMatch, null, "no tree at the request's end on record: nothing to compare the report's HEAD with");
+  const whole = parent.agents(["report", worker.id]) as { tree?: unknown };
+  assert.equal(whole.tree, undefined);
 });

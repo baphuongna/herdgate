@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { freemem } from "node:os";
 import { promisify } from "node:util";
@@ -14,6 +14,7 @@ import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, to
 import { loadConfig, MODEL } from "./config.mjs";
 import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./lifecycle.mjs";
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
+import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from "./verify-proof.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -40,6 +41,8 @@ const PROMPT_REFUSALS = new Set(["agent_blocked", "agent_not_ready", "empty_agen
 const STOPPED = new Set(["gone", "exited", "closed"]);
 const LOST = new Set([...STOPPED, "different_agent", "launch_failed", "launch_uncertain"]);
 const FINAL_REQUEST = new Set(["settled", "response_observed"]);
+// A verification that actually ran (the proof statuses that stand for a run, not a dry run or a report that did not hold).
+const RAN = new Set(["verified", "partial", "failed"]);
 const RETIRABLE = new Set(["reply", "provider_error", "interrupted", "response_limit"]);
 // Once the parent accepted the result, every final outcome may be cleaned up
 // automatically while the same Pi conversation is idle; only a reply must
@@ -269,8 +272,10 @@ function publicWorker(worker, { parentSession, live = true, autoRetire, sessionM
   const { hold, ...rest } = worker;
   const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null };
   if (!worker.request) return shown;
-  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, ...fields } = worker.request;
+  const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, verification, ...fields } = worker.request;
   const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
+    // The verification bound to the request travels compact (no suite list) wherever the request is shown; `report` has it whole.
+    ...(verification ? { verification: compactVerification(verification) } : {}),
     // A provider error is shown by its class, never by the provider's text; the
     // model the answer ran on is a fact of the request, not of the profile.
     ...(result?.error ? { error: result.error } : {}), ...(result?.model ? { model: result.model } : {}),
@@ -290,17 +295,39 @@ function publicWorker(worker, { parentSession, live = true, autoRetire, sessionM
 // `history` can tell a change made by the parent from one made in the pane.
 const LOG_MAX = 60;
 // What a verification run leaves behind: the report's hash, the tree it measured
-// and where it is. A run that wrote no report (or no hash) is a run, not evidence.
+// and where it is. A run that wrote no report is a run, not evidence — and so is
+// one whose report.json no longer hashes to what report.hash recorded: the
+// recorded hash is the runner's claim, the bytes are the evidence.
 function readEvidence(out) {
-  const file = join(out, "report.json"), hashFile = join(out, "report.hash");
-  if (!existsSync(file) || !existsSync(hashFile)) return null;
+  const run = readRun(out);
+  if (!run || !HASH.test(run.recorded) || run.recorded !== run.reportHash) return null;
+  const { report } = run;
+  return { head: typeof report.head === "string" ? report.head : null, dirty: report.dirty === true, reportHash: run.reportHash, path: run.file,
+    exit: Number.isInteger(report.exit) ? report.exit : null, ...(report.summary && typeof report.summary === "object" ? { summary: report.summary } : {}) };
+}
+
+// The Git tree a request ran in (O.7 §1), read only in the worker's own directory through the
+// recorded-directory helper: each command is capped at 10 s; a failure is `null`, never a throw.
+const TREE_TIMEOUT_MS = 10_000;
+const TREE_SHA = /^[0-9a-f]{40}$/;
+async function treeQuery(cwd, args, maxBuffer = 64 * 1024) {
+  if (typeof cwd !== "string" || !cwd) return null;
   try {
-    const report = JSON.parse(readFileSync(file, "utf8"));
-    const reportHash = readFileSync(hashFile, "utf8").trim();
-    if (!/^sha256:[0-9a-f]{64}$/.test(reportHash) || !report || typeof report !== "object") return null;
-    return { head: typeof report.head === "string" ? report.head : null, dirty: report.dirty === true, reportHash, path: file,
-      exit: Number.isInteger(report.exit) ? report.exit : null, ...(report.summary && typeof report.summary === "object" ? { summary: report.summary } : {}) };
+    const { code, stdout } = await gitIn(cwd, args, { timeout: TREE_TIMEOUT_MS, maxBuffer });
+    return code === 0 ? stdout : null;
   } catch { return null; }
+}
+/** Read before the prompt leaves: the branch and the HEAD the worker starts from. */
+async function treeStart(cwd) {
+  const branch = await treeQuery(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const head = (await treeQuery(cwd, ["rev-parse", "HEAD"]))?.trim();
+  return { cwd, branch: branch?.trim() || null, headAtStart: TREE_SHA.test(head ?? "") ? head : null };
+}
+/** Read once, when the request first reaches a final phase. `dirtyAtEnd`: any porcelain line, tracked or untracked. */
+async function treeEnd(cwd) {
+  const head = (await treeQuery(cwd, ["rev-parse", "HEAD"]))?.trim();
+  const status = await treeQuery(cwd, ["status", "--porcelain"], 16 * 1024 * 1024);
+  return { headAtEnd: TREE_SHA.test(head ?? "") ? head : null, dirtyAtEnd: status === null ? null : status.split("\n").some(line => line.trim() !== "") };
 }
 
 function noted(worker, entry) {
@@ -501,11 +528,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     // Observe every shown record first, so a group decision sees the members as
     // they are now rather than as the previous sweep left them.
     const { autoRetireMs } = config();
-    const observed = rows.map(row => {
+    const observed = [];
+    for (const row of rows) {
       const { worker, parentSession } = observe(row.worker, snapshot, dirs.state);
       store.observe(row, worker);
-      return { worker, parentSession };
-    });
+      observed.push({ worker: await withTreeEnd(row, worker), parentSession });
+    }
     const siblings = dbRows().map(entry => entry.worker);
     const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
     const workers = observed.map(({ worker, parentSession }) => {
@@ -514,6 +542,26 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel }), ...(warning ? { attention: warning } : {}) };
     });
     return { online: true, workers };
+  }
+
+  // `headAtEnd`/`dirtyAtEnd` of a request's tree are read once, in the observation that first finds
+  // the request in a final phase, and written to the same request id: a read that fails is `null`
+  // (never retried); a row another operation holds is left for the next observation. Settling never
+  // waits on this, and a later observation finds the field set and reads nothing.
+  async function withTreeEnd(row, worker) {
+    const request = worker.request;
+    // A request dispatched before trees were recorded has none: the tree as it is now says nothing about its end.
+    if (!request?.tree || !FINAL_REQUEST.has(request.phase) || request.tree.headAtEnd !== undefined || row.token) return worker;
+    const end = await treeEnd(worker.cwd);
+    const id = request.id;
+    try {
+      return await store.control(row.id, (current, save) => {
+        if (current.request?.id !== id) return current;
+        const next = { ...current, request: { ...current.request, tree: { ...current.request.tree, ...end } } };
+        save(next);
+        return next;
+      });
+    } catch { return worker; }
   }
 
   async function report(ref, requestId) {
@@ -586,7 +634,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     // the proof recorded below is the text the worker actually received.
     if (attachments.length) text += writeAttachments(worker.cwd, id, attachments);
     const at = Date.now();
-    const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at,
+    // The tree the request starts in, read before the prompt leaves: what the worker was given, not what it made of it.
+    const tree = await treeStart(worker.cwd);
+    const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at, tree,
       reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
       ...(worker.evidence ? { evidence: worker.evidence } : {}),
       ...(attachments.length ? { attachments: attachments.map(({ name, bytes }) => ({ name, bytes: bytes.length })) } : {}),
@@ -1198,6 +1248,11 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         throw new Error("The pane is in use by another process; close it from Herdr directly");
       }
     }
+    // Last chance for the tree at the request's end, read while the checkout still exists: the pane
+    // goes next, and with it (a clean checkout) the worktree.
+    if (current.request?.tree && FINAL_REQUEST.has(current.request.phase) && current.request.tree.headAtEnd === undefined) {
+      current = { ...current, request: { ...current.request, tree: { ...current.request.tree, ...await treeEnd(current.cwd) } } };
+    }
     checkpointProgress(current);
     current.log = noted(current, { at: Date.now(), kind: "close", ...(forced ? { forced: true } : {}), ...note });
     save(current);
@@ -1490,6 +1545,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         const { worker } = observe(row.worker, snapshot, dirs.state);
         store.observe(row, worker);
         if (unsettled(worker.request)) waiting++;
+        await withTreeEnd(row, worker);
       }
       return waiting;
     };
@@ -1578,18 +1634,22 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       const { worker } = row;
       const current = worker.request?.result ? worker.request : null;
       let answer = current && { result: current.result, requestId: current.id, reportPath: current.reportPath, progress: current.progress };
+      // The verification of the request the answer belongs to, compact: the current request's, else the one its report file kept.
+      let proof = current?.verification ?? null;
       if (!answer && all && worker.lastRequestId) {
         const reportPath = reportFile(dirs.state, worker.id, worker.lastRequestId);
         try {
           const saved = readReport(reportPath, worker.id, worker.lastRequestId);
-          if (saved.result) answer = { result: saved.result, requestId: saved.requestId, reportPath, progress: saved.progress };
+          if (saved.result) { answer = { result: saved.result, requestId: saved.requestId, reportPath, progress: saved.progress }; proof = saved.verification ?? null; }
         } catch { /* no durable report for the earlier request */ }
       }
       if (!answer || (!all && current?.retirement) || (requestId && answer.requestId !== requestId)) continue;
       let transcriptPath;
       try { transcriptPath = savedSession(dirs.state, worker.id); } catch { /* not every turn persists a JSONL */ }
-      items.push({ ...shown, request: { ...shown.request, requestId: answer.requestId, result: answer.result, progress: answer.progress,
-        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}), ...(verify ? { match: true, verify: verification(row, answer) } : {}) } });
+      // The shown request is whatever is current now; its verification is not the answer's when the answer is an earlier request's.
+      const { verification: _currentProof, ...shownRequest } = shown.request ?? {};
+      items.push({ ...shown, request: { ...shownRequest, requestId: answer.requestId, result: answer.result, progress: answer.progress,
+        reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}), ...(proof ? { verification: compactVerification(proof) } : {}), ...(verify ? { match: true, verify: verification(row, answer) } : {}) } });
     }
     const matched = !(workerRef || requestId) || items.length > 0;
     return { online, waiting: items.length, workers: items, ...(verify ? { match: matched } : {}) };
@@ -1682,15 +1742,88 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: since, text };
   }
 
+  // The request a proof is bound to: the one named — which must be on record for this worker, as its
+  // current request or as a report file — else the current request, else the last one. `optional`:
+  // a worker without any request binds nothing rather than failing the run.
+  function bindTarget(worker, requestId, { optional = false } = {}) {
+    if (requestId !== undefined) {
+      if (worker.request?.id === requestId) return { id: requestId, tree: worker.request.tree };
+      let path;
+      try { path = reportFile(dirs.state, worker.id, requestId); }
+      catch { throw new Error(`--request must be the full ID of a request of worker ${worker.id.slice(0, 8)}; nothing was changed`); }
+      let saved;
+      try { saved = readReport(path, worker.id, requestId); }
+      catch { throw new Error(`Worker ${worker.id.slice(0, 8)} has no request ${requestId} on record; nothing was changed`); }
+      return { id: requestId, tree: saved.tree };
+    }
+    const id = worker.request?.id ?? worker.lastRequestId;
+    if (!id) {
+      if (optional) return null;
+      throw new Error(`Worker ${worker.id.slice(0, 8)} has no request to bind evidence to`);
+    }
+    if (worker.request?.id === id) return { id, tree: worker.request.tree };
+    let tree;
+    try { tree = readReport(reportFile(dirs.state, worker.id, id), worker.id, id).tree; } catch { /* an earlier request without a durable report: its tree is unknown */ }
+    return { id, tree };
+  }
+
+  // The history line carries the reason in short; the reply to the parent names both hashes.
+  const shortWhy = why => why?.startsWith("report.json differs") ? "report edited after the run" : why;
+
+  // Where a proof is kept: on the request's own record while it is the worker's current request (every
+  // checkpoint then writes it to the report), else in that earlier request's report file, as the verdict is.
+  function storeProof(current, proof) {
+    const { requestId } = proof.request;
+    if (current.request?.id === requestId) return { worker: { ...current, request: { ...current.request, verification: proof } }, historical: false };
+    annotateReport(reportFile(dirs.state, current.id, requestId), current.id, requestId, { verification: proof });
+    return { worker: current, historical: true };
+  }
+
+  // `verify <id> --attach <dir> [--request <id>]`: a run made elsewhere (the parent's own directory,
+  // where every worker of this session works) bound to a request without running anything. The
+  // directory needs only report.json and report.hash; the hash is recomputed, so a report edited
+  // after the run is `unbound`. The proof goes to the request's record while that request is current,
+  // else to its report file. An `unbound` proof is stored as what it is (the latest attempt wins; the
+  // log keeps each) but never becomes the worker's "latest evidence".
+  async function attachVerification(ref, dir, requestId) {
+    const row = resolve(ref);
+    const target = resolvePath(dir);
+    const run = readRun(target);
+    if (!run) throw new Error(`${target} holds no readable v1 report.json with a report.hash beside it; nothing was attached`);
+    let outcome;
+    await store.control(row.id, (current, save) => {
+      const pending = current.request && !current.request.result && PENDING.has(current.request.phase) ? current.request : null;
+      if (pending) throw new Error(`Worker ${current.id.slice(0, 8)} is still on request ${pending.id}; attach the run after that request settles`);
+      const to = bindTarget(current, requestId);
+      const now = Date.now();
+      const proof = bindVerification({ run, request: { workflowId: current.workflowId, workerId: current.id, requestId: to.id, tree: to.tree }, source: "attach", now });
+      const why = proof.status === "unbound" ? unboundWhy(run) : null;
+      let next = { ...current, log: noted(current, { at: now, kind: "verify", requestId: to.id, source: "attach", status: proof.status, reportHash: proof.reportHash, head: proof.headSha, ...(why ? { reason: shortWhy(why) } : {}) }) };
+      // Only a run that happened (verified, partial or failed) is the worker's "latest evidence"; a dry run or an unbound report is not.
+      const evidence = RAN.has(proof.status) ? { head: proof.headSha, dirty: proof.dirty === true, reportHash: proof.reportHash, path: run.file, exit: proof.exit, summary: proof.summary, at: now, command: `attach ${target}` } : null;
+      if (evidence) next = { ...next, evidence };
+      const stored = storeProof(next, proof);
+      save(stored.worker);
+      outcome = { ok: proof.status === "verified", status: proof.status, attached: proof.status !== "unbound", worker: publicWorker(stored.worker), verification: proof, evidence,
+        request: { ...proof.request, tree: to.tree ?? null, historical: stored.historical }, dir: target, reportPath: run.file, ...(why ? { reason: why } : {}) };
+    });
+    return outcome;
+  }
+
   // The project's own verification (its verify command), run in the worker's
   // checkout while no request is in flight. The report's hash, the tree it
   // measured and its path are pinned on the worker and travel with its next
   // result and callback; the command is the parent's, run as the parent wrote it.
-  async function verify(ref, command = []) {
+  // The same run is also bound, as a proof, to the request it measured (the
+  // current one, else the last): `ok` keeps its meaning — a report came out of
+  // the run and the command exited 0 — while the proof follows the binding law.
+  async function verify(ref, command = [], { attach, request: requestId } = {}) {
+    if (attach !== undefined) return attachVerification(ref, attach, requestId);
     const row = resolve(ref);
     const worker = row.worker;
     const worktree = worker.worktree;
-    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to verify");
+    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to verify here: run the verification in that directory and use verify <id> --attach <dir>");
+    if (requestId !== undefined) throw new Error("--request names the request an --attach is bound to; a run in the checkout binds to the worker's current or last request");
     if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
     if (worker.request && !worker.request.result && PENDING.has(worker.request.phase)) throw new Error(`Worker ${worker.id.slice(0, 8)} is still on request ${worker.request.id.slice(0, 8)}; verify runs between requests`);
     if (row.token) throw new Error("another operation holds this worker; try again in a moment");
@@ -1699,17 +1832,30 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     mkdirSync(out, { recursive: true });
     const argv = command.length ? command.map(part => part.replaceAll("{out}", out)) : ["npm", "run", "verify", "--", "--out", out];
     const run = await runVerify(worktree.path, argv, { env: { HV_VERIFY_OUT: out } });
+    const measured = readRun(out);
     const found = readEvidence(out);
     const evidence = found ? { ...found, at: Date.now(), command: run.command } : null;
-    let next;
+    let next, verification = null, bound = null;
     await store.control(row.id, (current, save) => {
+      const at = Date.now();
+      const target = measured ? bindTarget(current, undefined, { optional: true }) : null;
+      const proof = target ? bindVerification({ run: measured, request: { workflowId: current.workflowId, workerId: current.id, requestId: target.id, tree: target.tree }, source: "run", now: at }) : null;
+      const why = proof?.status === "unbound" ? unboundWhy(measured) : null;
       next = { ...current,
-        log: noted(current, { at: Date.now(), kind: "verify", exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(evidence ? { reportHash: evidence.reportHash, head: evidence.head } : {}) }),
+        log: noted(current, { at, kind: "verify", exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), ...(evidence ? { reportHash: evidence.reportHash, head: evidence.head } : {}),
+          ...(proof ? { requestId: target.id, source: "run", status: proof.status } : {}), ...(why ? { reason: shortWhy(why) } : {}) }),
         ...(evidence ? { evidence } : {}) };
+      if (proof) {
+        const stored = storeProof(next, proof);
+        next = stored.worker;
+        bound = { request: { ...proof.request, tree: target.tree ?? null, historical: stored.historical } };
+      }
+      verification = proof;
       save(next);
     });
     // `ok` is the CLI's exit: a failed or report-less run is a failure the parent can branch on.
-    return { ok: evidence !== null && run.exitCode === 0, worker: publicWorker(next), evidence, exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), out, command: run.command, durationMs: run.durationMs,
+    return { ok: evidence !== null && run.exitCode === 0, worker: publicWorker(next), evidence, verification, ...(bound ? { request: bound.request } : {}),
+      exit: run.exitCode, ...(run.timedOut ? { timedOut: true } : {}), out, command: run.command, durationMs: run.durationMs,
       ...(run.outputTail && (!evidence || run.exitCode !== 0) ? { outputTail: run.outputTail } : {}) };
   }
 

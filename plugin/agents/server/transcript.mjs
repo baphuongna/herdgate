@@ -373,7 +373,9 @@ export function sessionModel(state, id, { log } = {}) {
  * so a request can be placed in the context it ran in. */
 export function transcriptEvents(state, id, { log, limits } = {}) {
   const path = locate(state, id);
-  if (!path) return [];
+  // No saved conversation is an empty list of changes, in the same shape (measured 06/12: `history` of a
+  // worker without a transcript died on "transcript.events is not iterable").
+  if (!path) return { events: [] };
   const budget = { bytes: limits?.maxScan ?? MAX_SCAN, ms: limits?.maxMs ?? MAX_SCAN_MS };
   const started = performance.now();
   let read = 0;

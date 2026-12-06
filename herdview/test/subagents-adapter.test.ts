@@ -7,7 +7,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -17,8 +17,8 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
     Store: class { close() { closed += 1; } },
     databasePath: (state) => `${state}\\workers.sqlite`,
     controller: () => ({
-      status: async () => { calls.push({ op: "status", args: [] }); return { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
-      report: async (...args) => { calls.push({ op: "report", args }); return { requestId: "r1", result: { status: "ok", reply: "done" } }; },
+      status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
+      report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
       history: async (...args) => { calls.push({ op: "history", args }); return { events: [{ at: 1, kind: "spawn" }] }; },
       run: async (...args) => {
         calls.push({ op: "run", args });
@@ -77,6 +77,28 @@ describe("createSubagents", () => {
     assert.equal((await api.call("agents.report", { id: "3f2a" }) as { reply: string }).reply, "done");
     assert.equal((await api.call("agents.history", { id: "3f2a" }) as { events: unknown[] }).events.length, 1);
     assert.deepEqual(await api.call("agents.read", { id: "3f2a" }), { text: "screen" });
+  });
+
+  test("O7-1: a report's whole verification and the request's tree reach the device mapped; a list carries the compact form; never a local path", async () => {
+    const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
+    const proof = { v: 1, request: { workflowId: "wf1", workerId: "3f2a91c1", requestId: "r1" }, source: "attach", reportHash: `sha256:${"a".repeat(64)}`, headSha: HEAD, dirty: false,
+      at: null, worktree: "C:\\home\\someone\\repo", exit: 0, dryRun: false, ranAt: "2026-12-06T03:12:00.000Z", finishedAt: null, runner: null,
+      summary: { pass: 1, fail: 0, timeout: 0, refused: 0, skipped: 0, total: 1 },
+      suites: [{ name: "roster", build: "web", status: "pass", exit: 0, durationMs: 1, skipKind: null, reason: null }], findings: [], status: "verified", headMatch: true, boundAt: "2026-12-06T03:21:00.000Z" };
+    const plugin = fakePlugin({ report: async () => ({ requestId: "r1", phase: "settled", verification: proof, tree: { cwd: "C:\\home\\someone\\repo", branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false } }) });
+    const out = await make(plugin).call("agents.report", { id: "3f2a" }) as { verification: { status: string; suites: unknown[]; worktree?: unknown }; tree: unknown };
+    assert.deepEqual([out.verification.status, out.verification.suites.length], ["verified", 1]);
+    assert.ok(!("worktree" in out.verification), "the run's worktree path stays on the machine");
+    assert.deepEqual(out.tree, { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false });
+    assert.doesNotMatch(JSON.stringify(out), /someone|Users/);
+    assert.equal(plugin.closed(), 1);
+    const compact = { status: "partial", source: "run", headSha: HEAD, headMatch: false, reportHash: `sha256:${"b".repeat(64)}`, exit: 0, summary: { pass: 1, fail: 0, timeout: 0, refused: 0, skipped: 1, total: 2 }, findings: [] };
+    const listed = fakePlugin({ status: async () => ({ online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home", request: { id: "r1", phase: "settled", verification: compact } }] }) });
+    const list = await make(listed).call("agents.list", {}) as { workers: { request: { verification: { status: string; findings: unknown[] } | null; tree: unknown } | null }[] };
+    assert.deepEqual(list.workers[0]!.request!.verification, compact);
+    assert.equal(list.workers[0]!.request!.tree, null);
+    assert.doesNotMatch(JSON.stringify(list), /someone|Users/);
+    assert.equal(listed.closed(), 1);
   });
 
   test("bad params never reach the plugin", async () => {

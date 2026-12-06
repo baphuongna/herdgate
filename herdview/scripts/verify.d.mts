@@ -32,11 +32,15 @@ export interface Manifest {
   defaults?: { concurrency?: number };
 }
 
+/** The machine-readable reason a job was skipped; `reason` stays the human sentence. */
+export type SkipKind = "selected" | "builds" | "known_fail" | "real_fixture" | "changed";
+
 export interface Job {
   suite: string;
   build: Build | null;
   status: JobStatus;
   reason?: string;
+  skipKind?: SkipKind;
   proves?: string | null;
   argv?: string[] | null;
   timeoutSec?: number;
@@ -62,6 +66,10 @@ export interface Report {
   at?: string | null;
   head?: string | null;
   dirty?: boolean;
+  /** The tree root the run measured (`git rev-parse --show-toplevel` at its cwd); null when Git could not say. */
+  worktree?: string | null;
+  /** The Node that ran the suites and its platform. */
+  runner?: { node: string; platform: string };
   changed?: string[] | null;
   builds: BuildResult[];
   jobs: Job[];
@@ -134,6 +142,8 @@ export function resolvePiTui(env?: NodeJS.ProcessEnv): string;
 export function fixtureUp(options?: { herdr?: string; hc?: string; env?: NodeJS.ProcessEnv; readyTimeoutMs?: number }): Promise<Fixture>;
 /** A known quirk is rerun once; the rerun is the answer, and the report says so. */
 export function rerunOn(suite: Partial<Suite> | null | undefined, output: string | null | undefined): boolean;
+/** Why a job failed: the log's first `not ok …` or `✖`/`×` line (cut at 240 characters), else `exit <code>`. */
+export function failureReason(output: string | null | undefined, exit: number | null | undefined): string;
 export function reportHash(bytes: string | Buffer): string;
 export function renderReport(report: Report): string;
 /** A build tool as the app sees it: the app's own node_modules, the repository's, then PATH. */

@@ -9,6 +9,11 @@
 //
 // `--at <sha>` checks out that commit detached under <dir>/checkout with node_modules linked,
 // so a report always names the tree it measured. Nothing here touches an active dist or bridge.
+//
+// The report is read back by `herdgate agents verify` (plugin/agents/server/verify-proof.mjs), which
+// recomputes the hash from the bytes and binds the run to a request: `worktree` and `runner` say where
+// and with what it ran, every skipped job carries a machine-readable `skipKind`, and a failed or timed-out
+// job says why in `reason`. Only fields are ever added; `v` stays 1 and the hash is of the saved file.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -57,20 +62,23 @@ export function inputsOf(manifest, suite) {
   return [...out].map(globToRegExp);
 }
 
-/** `run` jobs for the suite on each requested lane, or why it is skipped. */
+/** `run` jobs for the suite on each requested lane, or why it is skipped.
+ *  A skipped job carries `skipKind` for a machine (the plugin decides `partial` from it) beside the
+ *  human `reason`; the five kinds are `selected` (--only), `known_fail`, `changed` (no input changed),
+ *  `real_fixture` (needs --real) and `builds` (lane not in --builds). */
 export function select(manifest, { changed = null, only = null, builds = null, real = false, includeKnownFail = false, now = Date.now() } = {}) {
   const chosen = only ? new Set(only) : null;
   const lanes = builds ? new Set(builds) : null;
   const jobs = [];
   for (const suite of manifest.suites) {
-    const skip = why => jobs.push({ suite: suite.name, build: null, status: "skipped", reason: why });
-    if (chosen && !chosen.has(suite.name)) { skip("not selected (--only)"); continue; }
-    if (suite.knownFail && !includeKnownFail) { skip(`known fail: ${suite.knownFail.reason}${suite.knownFail.until ? ` (until ${suite.knownFail.until})` : ""}`); continue; }
-    if (changed && !inputsOf(manifest, suite).some(re => changed.some(file => re.test(file)))) { skip("no input changed"); continue; }
-    if (suite.fixture === "real" && !real) { skip("real fixture: give --real"); continue; }
+    const skip = (skipKind, why) => jobs.push({ suite: suite.name, build: null, status: "skipped", skipKind, reason: why });
+    if (chosen && !chosen.has(suite.name)) { skip("selected", "not selected (--only)"); continue; }
+    if (suite.knownFail && !includeKnownFail) { skip("known_fail", `known fail: ${suite.knownFail.reason}${suite.knownFail.until ? ` (until ${suite.knownFail.until})` : ""}`); continue; }
+    if (changed && !inputsOf(manifest, suite).some(re => changed.some(file => re.test(file)))) { skip("changed", "no input changed"); continue; }
+    if (suite.fixture === "real" && !real) { skip("real_fixture", "real fixture: give --real"); continue; }
     const wanted = suite.serves ? [suite.serves] : suite.builds;
     const laneList = lanes ? wanted.filter(build => lanes.has(build)) : [wanted[0]];
-    if (!laneList.length) { skip(`builds ${wanted.join(",")} not in --builds`); continue; }
+    if (!laneList.length) { skip("builds", `builds ${wanted.join(",")} not in --builds`); continue; }
     for (const build of laneList) jobs.push({ suite: suite.name, build, status: "queued", proves: suite.proves ?? null, argv: suite.argv ?? null });
   }
   return jobs;
@@ -91,6 +99,13 @@ export function leftoverTabs(baseline, tabs) {
 /** A known quirk is rerun once; the rerun is the answer, and the report says so. */
 export function rerunOn(suite, output) {
   return Boolean(suite?.quirk?.rerunOn) && new RegExp(suite.quirk.rerunOn).test(output ?? "");
+}
+
+/** Why a job failed, in one line for a machine: the log's first `not ok …` or `✖`/`×` line (cut at 240
+ *  characters), else the exit code. The log itself stays in the report directory. */
+export function failureReason(output, exit) {
+  const line = String(output ?? "").split("\n").map(text => text.trimStart()).find(text => /^(?:not ok |✖|×)/.test(text));
+  return line ? line.replace(/\s+$/, "").slice(0, 240) : `exit ${exit}`;
 }
 
 export function reportHash(bytes) {
@@ -275,10 +290,14 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
   out = resolve(out);
   mkdirSync(out, { recursive: true });
   const repo = git(["rev-parse", "--show-toplevel"], root ?? fileURLToPath(new URL("../", import.meta.url)));
-  const report = { v: 1, startedAt: Date.now(), at, head: null, dirty: false, changed, builds: [], jobs: [], exit: 1 };
+  // `runner` and `worktree` say what produced the report; the plugin shows them beside the hash.
+  const report = { v: 1, startedAt: Date.now(), at, head: null, dirty: false, changed, builds: [], jobs: [], exit: 1,
+    runner: { node: process.version, platform: process.platform }, worktree: null };
   let checkout = null, preview = null, fixture = null;
   try {
     let cwd = repo;
+    // The root the run measured: the checkout under --at, else the repository itself. Unknown stays null.
+    try { report.worktree = git(["rev-parse", "--show-toplevel"], cwd) || null; } catch { report.worktree = null; }
     if (at) {
       const sha = git(["rev-parse", "--verify", `${at}^{commit}`], repo);
       checkout = join(out, "checkout");
@@ -376,7 +395,8 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
         job.exit = result.exit; job.durationMs += result.durationMs; job.timedOut = result.timedOut;
       }
       job.status = result.timedOut ? "timeout" : result.exit === 0 ? "pass" : "fail";
-      if (result.timedOut) job.reason = `over ${job.timeoutSec} s`;
+      if (result.timedOut) job.reason = `timeout after ${job.timeoutSec} s`;
+      else if (job.status === "fail") job.reason = failureReason(result.output, job.exit);
     };
     const parallel = queued.filter(job => !job.exclusive), exclusive = queued.filter(job => job.exclusive);
     let cursor = 0;
@@ -400,6 +420,7 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
 }
 
 export function finish(report, out) {
+  // Epoch milliseconds like `startedAt`, so report.md can give the run's length (verify.d.mts `Report`).
   report.finishedAt = Date.now();
   report.summary = { pass: 0, fail: 0, timeout: 0, refused: 0, skipped: 0 };
   for (const job of report.jobs) report.summary[job.status] = (report.summary[job.status] ?? 0) + 1;
