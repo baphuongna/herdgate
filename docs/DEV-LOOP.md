@@ -240,9 +240,14 @@
 - Test fail 2/5 lần chạy riêng, **mỗi lần một test khác nhau**, ở file không đổi (plugin spawn, 30 s) → lệch tải (worker khác
   đang chạy cùng máy), không đổ cho thay đổi đang nghiệm thu: kiểm file có trong diff không, plugin có import file đã đổi không.
 
+### Bài học C36 — giờ ghi vào hồ sơ phải đọc từ đồng hồ, không ước lượng
+
+- 07/12 01:21: Cha ghi "nghiệm thu 01:35", "gửi 02:10"… vào G2-plan, hợp đồng, README, brief khi đồng hồ ở 01:14–01:21
+  (sửa tiến ở `68591d27`; cửa sổ đo trong thông điệp `a8802936` không sửa mà không viết lại lịch sử). Luật: trước khi ghi
+  giờ chạy `date` / `git log --format=%ci`; khoảng đo lấy mốc từ dòng "suite started" trong log, không từ trí nhớ.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| ops | 2026-12-07 | ✅ **Push + build dist + gửi O8-3c** (chủ repo: "làm tiếp theo đề xuất"): push `654d3c01..8bb55514` (26 commit; pre-check: 66 file đều trong `herdview/ docs/ src/ test/ scripts/`, 0 binary, scan chuỗi dài chỉ còn vectơ test §3.0). `herdview/dist` dựng từ `git archive 8bb55514` (không từ tree làm việc — worker O8-3c đang sửa): 2 lần dựng sha trùng 612/612, frame-diff 5/5 so với 0.16.10, nguồn herdview không đổi từ bản đã nghiệm thu O8-3b; bản cũ để ở `/tmp/hv-dist-backup-82b86577` (thực ra đã bị cả bộ test ghi lại lúc 23:23 — Bài học C34, nội dung trùng). O8-3c gửi worker `38a47b0c` 00:03 (brief cập nhật `8bb55514`). Chưa: release 0.16.11 (chờ chủ repo). |
 | feat | 2026-12-07 | ✅ **G2-3a Gate: ghép trình duyệt mới bằng điện thoại** (request `55c36788`, worker `643e15f3`, code `a8802936`): hello thứ ba (kid + pub, chứng minh bằng chính khoá) → `pair.propose` → `pair.offered` (mã chỉ tới trình duyệt) / `pair.offer` (không mã, có `pub`) tới đúng `act` của phòng → `pair.approve` ký ES256 theo bảng §3d, `pair.deny`; `act` vẫn hỏi host (`askHostThen`); thiết bị sinh ra password+key; 3 file +1374/−20, `test/device-pair-phone.test.ts` 11 test | `a8802936` | Cha đo lại env sạch: tsc 0, build:cloud 0, check 239 = nền; 14 suite theo file xanh; cả bộ 713 = 696/1/16 (fail: `loop-status-op:109` plugin spawn — file không đổi, riêng 2/5 lỗi ở 2 test khác nhau = lệch tải); Cha sửa 1 lỗi thiết kế: trần theo địa chỉ (4 socket/2 offer mỗi IP, `busy` không strike) + 3 case (hai điện thoại duyệt cùng nhịp → 1 thiết bị); mutant 26: 24 chết, 2 tương đương. Nhận 5 lệch: `pair.offer.pub`, đếm khi tạo offer, `cfg.pairAnswerMs`, chữ log, `name` hello. Chưa đo: Firefox hai phía (G2-3b) |
