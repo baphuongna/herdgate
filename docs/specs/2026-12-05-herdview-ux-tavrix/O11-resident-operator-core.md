@@ -1,0 +1,72 @@
+# O11 — Cửa sổ Herdview công khai thường trú (operator resident) — hợp đồng
+
+Chủ repo quyết 07/12 22:50: *"7 chạy dạng service vĩnh viễn"* — `https://herdview.phuongnb.io.vn/` (Cloudflare Tunnel
+`herdview-operator` → `127.0.0.1:7847`, sau Cloudflare Zero Trust + mật khẩu operator) phải chạy liên tục như một
+dịch vụ, không còn là cửa sổ 2 h tự tắt. Lát cắt **O11-1** (một worker; sản phẩm + triển khai; **không** tự bật dịch vụ).
+
+## §0. Hiện trạng [Đ] (đo 07/12 22:55)
+
+- Luật hiện tại: cửa sổ operator **≤ 2 h** — `herdview/server/operator.ts:47–48` ném `Invalid operator lifetime` nếu
+  quá 2 h; `:169` xoá phiên + thu hồi bridge khi hết; `operator-main.ts:29–32` thoát `0` lúc hết hạn;
+  `herdview/scripts/deploy.mjs:24–32` từ chối `--expiry` > 2 h; `herdview/AGENTS.md:154` ghi "revocation on
+  logout/expiry (≤ 2 h)". Phiên = `Set` khoá băm (tối đa 8), cookie `__Host-herdview_operator` `Max-Age` = thời
+  gian còn lại, `/__operator/session` trả `{ expiresAt }`; web `src/lib/client/session-expiry.ts:27` coi
+  `expiresAt: null` là "off" (không banner).
+- Dịch vụ `~/.config/systemd/user/herdview-operator.service`: `Restart=no`, `ExecStart=%h/.local/share/herdview-operator/run.sh`
+  (mở tunnel `herdview-operator` + `node server/operator-main.ts`), 6 dòng `Environment=` (không đọc qua `systemctl cat`, C31),
+  `UnitFileState=disabled`, **inactive**; không ai nghe trên `127.0.0.1:7847` lúc 21:47 → domain hiện chết.
+- `share/checkout` trỏ `/tmp/hv-baseline-0.16.10/tree/herdview` (cây nền 0.16.10 trong `/tmp` — mất khi dọn `/tmp`);
+  `share/dist` là bản dựng 06/12 09:57 (cũ hơn cả bản 0.16.11). `window` = `2 hours`.
+- Gói npm 0.16.11 **không** có mode operator (`tsconfig.view.json` `files` chỉ bridge/adapter/herdview.ts) →
+  operator chạy từ mã nguồn TS (checkout hoặc thư mục ghim) + `dist` đã dựng.
+
+## §1. Chế độ thường trú (resident) — luật
+
+- Bật bằng `HERDVIEW_OPERATOR_RESIDENT=1` và **không** có `HERDVIEW_OPERATOR_EXPIRES_AT`; chế độ cũ (có
+  `EXPIRES_AT`, ≤ 2 h) giữ nguyên từng dòng hành vi và test.
+- `createOperator({ …, expiresAt: number | null })`: `null` = resident. Phiên là `Map<khoá, { loginAt, lastSeen }>`:
+  **hết khi 12 h không có request** (idle) hoặc **30 ngày sau đăng nhập** (absolute); mỗi request hợp lệ cập nhật
+  `lastSeen`; quét dọn phiên hết hạn theo từng request và một timer 60 s `unref` (không giữ tiến trình);
+  đăng nhập mới thu hồi bridge như cũ; tối đa 8 phiên (LRU như cũ). Cookie `Max-Age` = 30 ngày (trình duyệt);
+  phía server vẫn áp idle/absolute. `/__operator/logout` như cũ.
+- `/__operator/session` (resident) → `{ "resident": true, "expiresAt": null, "idleMs": 43200000, "absoluteMs":
+  2592000000, "lastSeenAt": <ISO> }`; `session-expiry.ts` giữ "off" cho `expiresAt: null` (không banner đếm
+  ngược, không nút Gia hạn). Chế độ cũ trả nguyên dạng cũ.
+- **Không đổi**: mật khẩu ≥ 32 ký tự base64url, so sánh hằng-thời, kiểm `cf-visitor`/`x-forwarded-proto`, host
+  chính xác, rate limit đăng nhập theo client + toàn cục, cookie `__Host-`/`Secure`/`HttpOnly`/`SameSite=Strict`,
+  CSP hiện có, `no-store`, bind `127.0.0.1`, chỉ GET/HEAD (+ PUT/DELETE `CREDENTIALS_PATH`), WS kiểm origin.
+- Đồng hồ: đưa `now` có thể tiêm (`OperatorOptions.now?: () => number`, mặc định `Date.now()`) để test không phải
+  chờ thật; mọi chỗ đọc thời gian trong `createOperator` đi qua `now()`.
+
+## §2. Triển khai (`herdview/scripts/deploy.mjs`, tài liệu)
+
+- `deploy.mjs --resident`: ghi `share/window` = `resident`, sinh unit với `Restart=always`, `RestartSec=3` (khởi
+  động lại khi tiến trình chết; **không** phải để mở lại cửa sổ), giữ `Environment=` như hiện có (không in ra).
+- `share/checkout` phải là **thư mục ghim ngoài `/tmp`** (`share/pinned` ghi sha của mã đang phục vụ);
+  `deploy.mjs --checkout <dir> --sha <sha>` ghi lại; mặc định vẫn lấy `cwd` nhưng **từ chối** đường dẫn dưới
+  `/tmp` trong chế độ resident (bài học từ `/tmp/hv-baseline-0.16.10`). `share/dist` = bản dựng của cùng sha
+  (`swapDist` như cũ).
+- `herdview/AGENTS.md:154` và `DEPLOY.md` (mục "Sign-in keys on the phone, and pairing by phone" kế bên): thêm
+  đoạn "Resident window": khi nào dùng, rủi ro (một endpoint `act` dài hạn sau mật khẩu + Cloudflare Access), idle
+  12 h/absolute 30 d, cách tắt (`systemctl --user disable --now`), cách kiểm (`smoke-public.mjs`).
+- Việc bật dịch vụ thật (dựng thư mục ghim, ghi `Environment=`, `enable --now`) do Cha làm sau nghiệm thu, theo
+  lời chủ repo (đã có: "7 chạy dạng service vĩnh viễn"); worker **không** chạy `systemctl`, không đụng tunnel/Gate.
+
+## §3. Kiểm chứng (bắt buộc)
+
+1. `herdview/test/operator.test.ts` (+ file mới `operator-resident.test.ts`): resident — đăng nhập → request hợp lệ
+   sau 13 h **không** hoạt động → 401 (idle); request mỗi 11 h → vẫn hợp lệ sau 29 ngày; sau 30 ngày → 401;
+   `/__operator/session` dạng resident; logout thu hồi; 9th login đẩy phiên cũ nhất; chế độ cũ: mọi test hiện có
+   xanh, `EXPIRES_AT` quá 2 h vẫn bị từ chối; bật `RESIDENT=1` mà vẫn có `EXPIRES_AT` → từ chối (không im lặng).
+2. `operator-main.ts`: đọc `RESIDENT`; thiếu cả hai → lỗi nêu rõ; unit test qua `deploy.test.ts` cho plan
+   `--resident` (unit text có `Restart=always`, `window` = `resident`, từ chối `/tmp`).
+3. Unit herdview tổng (`node --test test/*.test.ts` trong `herdview/`): so với nền 1037 = 1034 / 2 cũ (#204
+   `hc-backend-robust`, #615 `s6-rpc-count`) / 1 skip. Suite `feedback` (banner hết hạn) xanh.
+4. Mutant ≥ 8 (vd: bỏ idle → test idle đỏ; absolute 31 ngày; `EXPIRES_AT` cùng `RESIDENT` không từ chối; cookie
+   Max-Age = 2 h; `/__operator/session` trả `expiresAt` số; timer quét không `unref` → tiến trình treo trong
+   test; `Restart=no` trong unit resident; nhận `/tmp`) — mỗi mutant một dòng `not ok`/exit ≠ 0.
+
+## §4. Ngoài phạm vi
+
+Đưa operator vào gói npm (tsconfig.view), đổi mật khẩu/quay vòng, Cloudflare Access policy, đo PSS trên tiến trình
+resident (Cha làm sau khi bật — A2).
