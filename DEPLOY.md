@@ -418,6 +418,38 @@ and test the existing entry. Remove the drop-in setting and restart the same
 publisher to roll back. This does not change the public WSS leg on the VPS,
 the SSH host key, or the Herdr server.
 
+## Check the serving bytes before and after a pin change
+
+`herdgate release` collects evidence on the host that publishes. It is read-only:
+nothing in it publishes, deploys, restarts a unit or writes a pin.
+
+```sh
+# before: what the pinned release claims
+herdgate release record --version 0.16.11 --tag v0.16.11 --commit <40-hex> \
+  --tgz /path/to/bom0792-herdgate-0.16.11.tgz \
+  --pinned ~/apps/herdgate-gate/herdgate-cloud-0.16.11 \
+  --unit herdgate.service --host gate.example.com --environment gate
+
+# after the switch: re-read the process, the pin digests and the served bytes
+herdgate release prove deploy rel_<commit7>_<version> \
+  --pinned ~/apps/herdgate-gate/herdgate-cloud-0.16.11 \
+  --unit herdgate.service --environment gate
+herdgate release prove probe rel_<commit7>_<version> --host gate.example.com
+```
+
+Exit codes: `0` every step that ran passed, `1` a step failed, `2` bad input,
+`3` nothing failed but evidence is incomplete. `3` is the normal answer before the
+owner has approved a deploy (`pending`) or when the registry has not propagated the
+version yet; it means *not proven*, not *broken*. A `fail` on `deploy` means the
+running process, its working directory or the pinned version does not match — stop
+and read the table before touching anything. The probe compares every file under
+`runtime/web` of the pinned release against what loopback serves for that `Host`;
+HTTP 200 alone is not a match.
+
+Records live in `~/.local/state/herdgate/release-proof/records/` (mode 0600, one
+file per release) and hold no absolute paths, unit bodies, environment variables or
+tokens: release directory, timestamp, `NRestarts` and sha256 digests only.
+
 ## Measure Mobile latency
 
 For a local baseline with an isolated Herdr 0.9.5 server, pane, Gate and TCP

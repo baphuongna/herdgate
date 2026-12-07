@@ -33,6 +33,9 @@ const help = `herdgate — every machine, one herd
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
   herdgate view [--no-open] [--port <port>] [--foreground|--background]
   herdgate view status | stop | log   Manage the local Herdview bridge, without pairing.
+  herdgate release record|prove|approve|show|list
+      Collect release evidence on this host (bump, tag, package, registry, deploy, probe).
+      Read-only: nothing here publishes, deploys, restarts or changes a pin.
   herdgate connect [--cloud <name>] [--room <id|name>]... [--scope read|act]
       Pair THIS machine as a controller of machines already in the herd: one SSH
       key per cloud, one ~/.ssh/config Host per machine. Asks for the owner token
@@ -611,6 +614,7 @@ try {
     if (args.length) throw new Error("usage: herdgate --version");
     console.log(pkgVersion());
   } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
+  else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);
   else if (cmd === "install") {

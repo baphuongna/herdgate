@@ -103,6 +103,29 @@ the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`
 See [Deploying a clean Gate](DEPLOY.md#deploying-a-clean-gate) for Docker Compose
 or systemd. No credentials, keys, or live state are copied into the Cloud archive.
 
+### Release evidence on the host
+
+The commands show what the host can prove — read-only. None of them publishes,
+deploys, restarts or changes a pin; they collect evidence and print a table.
+
+```sh
+herdgate release record --version 0.16.11 --tag v0.16.11 \
+  --tgz dist/0.16.11/bom0792-herdgate-0.16.11.tgz \
+  --pinned ~/apps/herdgate-gate/herdgate-cloud-0.16.11 \
+  --unit herdgate.service --host gate.example.com --environment gate
+herdgate release show rel_7d98c58_0.16.11
+herdgate release list --json
+```
+
+It records six steps — bump, tag, package, registry, deploy, probe — each with the
+value it expected and the value it observed, into
+`~/.local/state/herdgate/release-proof/records/` (owner-only). Bump and tag read
+the commit's Git objects, never the working copy; package hashes the tarball and
+installs it clean; registry compares `npm view`; deploy reads the unit's process
+and pin digests; probe compares the bytes served on loopback against the pinned
+`runtime/web`. A step with no source yet is `pending` (registry not propagated,
+no owner approval) or `skipped` with a reason, never a guess.
+
 ## Quickstart
 
 ```sh
