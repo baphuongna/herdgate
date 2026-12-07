@@ -220,6 +220,11 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - 07/12: O8-3c làm `MachinesView` lazy, nghiệm thu chạy 12 suite (không có `share`) → tới lúc phát hành 0.16.11 `share` fail 3/3 (bấm nút ngay sau khi đổi tab; nút đến sau 0,3–1,0 s cùng chunk). Sửa `82baa94b`.
 - Luật: lát cắt đụng cách một view tải thì `grep -l` tên view trong `test/ui`, chạy **tất cả** suite khớp; suite vào view lazy phải `until(...)` trước khi bấm.
 
+### Bài học C39 — hết hạn mức nhà cung cấp: nêu đích danh `billing`, `send` thay `resume`, cả hai hết thì dừng và hỏi
+
+- 07/12 13:52–14:29 (gửi O8-3f): zai trả 429 lớp `billing` → rơi vào `*` của chính sách; `resume` không có `--on-error`; hai nhà cung cấp cùng hết, model thứ ba được đổi ngay trong pane.
+- Luật: chính sách mặc định nêu `billing:stop` tường minh và đọc `resetAt` để hẹn; cần chính sách khi mở lại worker thì `close` → `model` → `send`, không `resume`; cả hai nhà cung cấp hết → **dừng và hỏi**, không tự chọn model khác. Nguyên văn: `LOG-2026-12.md`.
+
 ### Bài học C40 — công cụ đo phải tự chặn; mutant phải chết ở mức tiến trình
 
 - 07/12 O8-3f: 6/7 mutant sống với exit 0 (nhầm build, tải không tới, cửa sổ 1 s, 0 chu kỳ, PSS pid lane, mẫu chỉ `keyup`).

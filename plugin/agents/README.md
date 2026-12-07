@@ -14,6 +14,15 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.12.0 (07/12/2026)
+
+So với 0.11.0 (27/11): chứng minh nghiệm thu `agents verify` (`verify-proof.mjs`), vết chạy và mức dùng
+`agents trace` (`run-trace.mjs`), chỉ mục bàn giao (`handoffs.mjs`), chỉ mục phán quyết `agents review`
+(`review-index.mjs`: chỉ đọc, con trỏ `<startedAt>:<requestId>`, limit 1..200, report từ 0.11.0), chính sách
+lỗi `--on-error` theo lớp (`rate_limit`, `usage_limit`, `context_overflow`, `auth`, `billing`, `unknown`),
+`hold`/`unhold`, `recall`, `gc`. Cài lại từ checkout để Herdr nạp bản mới: `node bin/herdgate.mjs agents install`
+(bundle mới theo digest, `plugin link` lại — không cần restart Herdr).
+
 ## Cài và mở
 
 Cần Herdr TUI ≥ 0.9.5, Node.js ≥ 22.13 và Pi có `--session-id` trên máy đích,
