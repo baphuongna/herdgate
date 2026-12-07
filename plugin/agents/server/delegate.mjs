@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { client, ID, paths, plain } from "./herdr.mjs";
-import { briefText, controller, readBrief, workflows } from "./control.mjs";
+import { briefText, controller, parseForgetNote, readBrief, requestRef, workflows } from "./control.mjs";
 import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
@@ -72,6 +72,17 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                                not a verdict); exit 0 once bound, 1 when unbound or refused
   gc [--dry-run | --yes]      Checkouts no pane uses: clean ones go with --yes (ignored directories
                               cached for the next restore), dirty ones stay with their patch saved
+  forget <id> [--request <request-id>] [--reason "<your words>"] [--dry-run]
+                              Drop an answer you will never handle from results, without closing a pane:
+                              for a worker whose pane Herdr already lost, or whose request retire refuses.
+                              Writes retirement reason "forgotten"; the result, verdict, report and
+                              transcript stay (results -a still shows them). Refused while the worker's
+                              pane is live and the answer has no verdict — use verdict, close or retire
+                              there. --dry-run lists what would be dropped and writes nothing
+  forget --dead [--reason "…"] [--dry-run]
+                              The same for every waiting answer of this pane whose worker has no pane in
+                              Herdr; a row it keeps is named with its reason and the exit stays 0 as long
+                              as one row was dropped, 1 when none was
   recall <id> range <from> <to> | expand <n>... | query <words | /pattern/>   [--page n]   Read entries
   retire <id> [--request <request-id>]        Close an idle worker after handling its result (default: current request)
   hold <id> [until +<n>m|h|d | HH:MM | YYYY-MM-DD HH:MM | next-result]
@@ -92,7 +103,7 @@ const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true }, from: { type: "string" },
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
-  cursor: { type: "string" }, limit: { type: "string" },
+  cursor: { type: "string" }, limit: { type: "string" }, reason: { type: "string" }, dead: option,
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
@@ -256,6 +267,16 @@ const text = (command, result, args) => {
         nextCursor ? `   next page: --cursor ${nextCursor}` : ""].filter(Boolean);
       return [head, ...rows.map(row => reviewLine(row, clock)), ...foot].join("\n");
     }
+    case "forget": {
+      // One line per row: what was (or, under --dry-run, would be) dropped, and what was kept and why.
+      // Never a reply: a forgotten answer carries its worker and request IDs, nothing of its text.
+      const head = result.dryRun
+        ? `Dry run: nothing written; ${result.forgotten.length} row${result.forgotten.length === 1 ? "" : "s"} would be forgotten${result.kept.length ? `, ${result.kept.length} kept` : ""}`
+        : `${result.forgotten.length} row${result.forgotten.length === 1 ? "" : "s"} forgotten${result.kept.length ? `, ${result.kept.length} kept` : ""}`;
+      const rows = result.forgotten.map(entry => `${result.dryRun ? "would forget" : "forget"} ${short(entry.workerId)} ${short(entry.requestId)}${entry.note ? ` · ${entry.note}` : ""}`);
+      const kept = result.kept.map(entry => `keep ${short(entry.workerId)} ${short(entry.requestId)} · ${entry.reason}`);
+      return [head, ...rows, ...kept].join("\n");
+    }
     case "recall": {
       const head = `${line(result.worker)}\n   ${result.entryCount} conversation entries; #N is the entry number that range, expand and query take`;
       if (result.mode === "touched") {
@@ -298,6 +319,7 @@ const text = (command, result, args) => {
           : e.kind === "retry" ? `retry ${e.n} sent${e.class ? ` (${e.class})` : ""} · request ${short(e.requestId)}`
           : e.kind === "thinking" ? `thinking ${e.thinking ?? "unknown"}${e.source ? ` (${e.source})` : ""}`
           : e.kind === "verdict" ? `verdict ${e.decision} · request ${short(e.requestId)}`
+          : e.kind === "forget" ? `forget by ${e.by} · request ${short(e.requestId)} · dropped from the waiting list${e.reason ? ` — ${e.reason}` : ""}`
           : e.kind === "interrupt" ? `interrupt sent · request ${short(e.requestId)}`
           : e.kind === "hold" ? e.until ? `hold until ${clock(e.until)}` : `hold ${e.mode}`
           : e.kind === "unhold" ? `unhold${e.reason ? ` (${e.reason === "result" ? "its result arrived" : e.reason})` : ""}`
@@ -431,6 +453,20 @@ export async function delegate(command, args, env) {
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }
     if (command === "history") { only(1); return show(await control.history(target, { since: values.since })); }
+    if (command === "forget") {
+      // `forget --dead` takes no worker; `forget <id>` takes exactly one and no brief.
+      if (brief !== undefined || rest.length) throw new Error("Use forget <id> [--request <request-id>] [--reason \"<your words>\"] [--dry-run], or forget --dead [--reason \"…\"] [--dry-run]");
+      const note = parseForgetNote(values.reason);
+      const dryRun = values["dry-run"] === true;
+      if (values.dead === true) {
+        if (target !== undefined) throw new Error("forget --dead walks this pane's workers on its own; give either --dead or a worker ID");
+        if (values.request !== undefined) throw new Error("forget --dead is about workers that have no pane; --request names a request of one worker, not this form");
+        const swept = await control.forgetDead({ note, dryRun });
+        return show(swept, { dead: true });
+      }
+      if (!target) throw new Error("Use forget <id> [--request <request-id>] [--reason \"…\"] [--dry-run], or forget --dead [--reason \"…\"] [--dry-run]");
+      return show(await control.forget(target, { requestId: requestRef(values.request), note, dryRun }), { dead: false });
+    }
     if (command === "review") {
       only(0);
       const limit = values.limit === undefined ? undefined : /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;

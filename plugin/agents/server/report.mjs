@@ -74,13 +74,13 @@ export function readReport(path, workerId, requestId) {
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 
-// The parent's verdict on a request, and a verification attached to an earlier request, outlive the
-// registry record (a retired worker is removed from it); the report is where they are kept. Only
-// fields the parent may add are written; nothing already recorded is rewritten.
+// The parent's verdict on a request, the retirement a `forget` writes, and a verification attached to
+// an earlier request, all outlive the registry record (a retired worker is removed from it); the report
+// is where they are kept. Only fields the parent may add are written; nothing already recorded is rewritten.
 export function annotateReport(path, workerId, requestId, patch) {
   const report = readReport(path, workerId, requestId);
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some(key => !["verdict", "verification"].includes(key))) throw new Error("Invalid report annotation");
+  if (!keys.length || keys.some(key => !["verdict", "verification", "retirement"].includes(key))) throw new Error("Invalid report annotation");
   const merged = { ...report };
   for (const key of keys) merged[key] = patch[key];
   const temporary = `${path}.${randomUUID()}.tmp`;

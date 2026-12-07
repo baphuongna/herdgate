@@ -258,6 +258,24 @@ export function parseVerdict(text) {
   return { decision: match[1].toLowerCase(), note: match[2].trim() };
 }
 
+// `--request`: a request of this worker, past or current. A malformed ID fails the same way
+// whether or not it names anything, so a typo never depends on what the registry happens to hold.
+export function requestRef(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) throw new Error("--request takes the full ID of a request (a UUID); nothing was written");
+  return value;
+}
+
+// The parent's own words for a `forget`, kept short: they go to the record, its report and
+// `history`. Undefined when the parent gave none, never an empty string.
+export function parseForgetNote(text) {
+  if (text === undefined) return undefined;
+  const note = String(text).replace(/\r\n/g, "\n").trim();
+  if (!note) return undefined;
+  if (note.length > 500 || /[\x00-\x08\x0B-\x1F\x7F]/.test(note)) throw new Error("--reason is text of at most 500 characters, without terminal control characters");
+  return note;
+}
+
 // `--since`: an ISO time or date, a clock time today, or a span back from now.
 export function parseTime(text) {
   const value = String(text ?? "").trim();
@@ -1217,6 +1235,97 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return released.gone ? refuse("pane_gone") : released;
   }
 
+  // The parent's queue hygiene. `retire` closes a pane and so needs a verified,
+  // retirable completion; `verdict` records a judgement but removes nothing. An
+  // answer whose pane is already gone (a worker Herdr lost, an interrupted one
+  // closed behind the plugin's back) therefore stays in `results` for ever. This
+  // drops it from that list on the parent's word alone. Nothing is deleted: the
+  // result, the verdict and the report stay as recorded, and only the retirement
+  // `results` filters on is written. A live worker whose answer has no verdict is
+  // refused — that answer is the parent's to settle with verdict, close or retire.
+  // The row's own test, shared by both forms: the same parent and the same
+  // conversation `retire` requires, so nobody else's queue is touched.
+  function mayForget(worker, live) {
+    return ownedBy(worker) && scope === selection.terminal
+      && sameConversation(worker.request?.delivery?.session, selection.session)
+      && sameConversation(worker.request?.delivery?.session, live);
+  }
+
+  // Refuses before anything is written; the `save` call is the only place the record changes.
+  // The rule-3 checks are facts of the ancestor the request is kept on — the record for the
+  // current request, its report file for an earlier one — so both forms take the same path.
+  function forgetWrite(worker, save, { request, requestId, note, dryRun }) {
+    // `results` calls a request with a result a waiting answer; a request still in
+    // flight is not one, and its pane is what says whether it can still answer.
+    if (!request) throw new Error("This worker has no request to forget; nothing was written");
+    if (!request.result) throw new Error("The request has no result yet; nothing was written");
+    // A request already retired (by this command, `retire` or auto-retire) is not
+    // in the waiting list either: the same call twice is a no-op, not an error.
+    if (request.retirement) {
+      if (request.retirement.phase === "closed") return { worker, entry: { workerId: worker.id, requestId }, changed: false, already: true };
+      throw new Error("Retirement of this request may already have been attempted; inspect the pane, do not retry; nothing was written");
+    }
+    const at = Date.now();
+    const retirement = { phase: "closed", by: "parent", reason: "forgotten", note: note ?? null, at, requestId };
+    const entry = { workerId: worker.id, requestId, ...(note ? { note } : {}) };
+    if (dryRun) return { worker, entry, changed: false, already: false };
+    // An earlier request's record is its report file: the registry may hold the
+    // follow-up that came after it, and one retirement never describes both. It
+    // goes first, so a report that cannot be written refuses before the registry
+    // moves — a refused forget writes nothing at all.
+    if (worker.request?.id !== requestId) annotateReport(reportFile(dirs.state, worker.id, requestId), worker.id, requestId, { retirement });
+    const value = { ...worker, log: noted(worker, { at, kind: "forget", requestId, by: "parent", ...(note ? { reason: note } : {}) }) };
+    if (worker.request?.id === requestId) value.request = { ...request, retirement };
+    save(value);
+    return { worker: value, entry, changed: true, already: false };
+  }
+
+  // `forget <id> [--request <id>] [--reason …] [--dry-run]`: one request of one worker.
+  async function forget(ref, { requestId, note, dryRun = false } = {}) {
+    const row = resolve(ref);
+    return store.control(row.id, async (worker, save) => {
+      // Reading the snapshot first means a pane that moved is observed as it is
+      // now, before the parent's own conversation is checked against the record.
+      const snapshot = await herdr.snapshot();
+      if (scope) parentPane(snapshot, selection);
+      const { worker: current, pane, parentSession } = observe(worker, snapshot, dirs.state);
+      if (!mayForget(current, parentSession)) throw new Error("Forget needs the original parent Pi conversation; nothing was written");
+      const live = !requestId || current.request?.id === requestId ? current.request : null;
+      if (!live && !requestId) throw new Error("This worker has no request to forget; nothing was written");
+      const request = live ?? readReport(reportFile(dirs.state, current.id, requestId), current.id, requestId);
+      // A live pane still holds an answer the parent has not judged: verdict it, or close it.
+      if (live && pane && !request.verdict) throw new Error("The worker is still live and its answer has no verdict: use verdict <id>, close <id> or retire <id>; nothing was written");
+      const { worker: value, entry, changed, already } = forgetWrite(current, save, { request, requestId: live ? current.request.id : requestId, note, dryRun });
+      return { ok: true, changed, dryRun, already, forgotten: [entry], kept: [], worker: publicWorker(value, { parentSession }) };
+    });
+  }
+
+  // `forget --dead`: every waiting answer of this parent whose worker no longer
+  // has a pane in Herdr. A row refused by the same checks above is kept and named;
+  // nothing forgotten is a failure, so the caller can tell the pass did nothing.
+  async function forgetDead({ note, dryRun = false } = {}) {
+    const snapshot = await herdr.snapshot();
+    if (scope) parentPane(snapshot, selection);
+    const forgotten = [];
+    const kept = [];
+    for (const row of dbRows().filter(({ worker }) => ownedBy(worker))) {
+      const { worker: current, pane, parentSession } = observe(row.worker, snapshot, dirs.state);
+      const request = current.request;
+      // The waiting list is a current request with a result and no retirement.
+      if (!request?.result || request.retirement) continue;
+      const keep = reason => kept.push({ workerId: current.id, requestId: request.id, reason });
+      if (!mayForget(current, parentSession)) { keep("not the original parent conversation"); continue; }
+      if (pane) { keep("the worker still has a pane"); continue; }
+      try {
+        const saved = await store.control(row.id, async (worker, save) => forgetWrite(worker, save, { request, requestId: request.id, note, dryRun }));
+        if (saved.already) kept.push({ workerId: current.id, requestId: request.id, reason: "already retired" });
+        else forgotten.push(saved.entry);
+      } catch (error) { keep(plain(error.message)); } // another operation holds the row
+    }
+    // Nothing forgotten is a failure: the caller can tell the pass did nothing.
+    return { ok: forgotten.length > 0, changed: forgotten.length > 0 && !dryRun, dryRun, forgotten, kept };
+  }
+
   // Automatic retire: a workflow whose every result the original parent Pi
   // accepted, after a quiet period, with that conversation still live in the
   // parent terminal, an unfocused pane and a verified idle Pi. A refused check
@@ -2008,5 +2117,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return reviewIndexOf({ reports, live, cursor, limit });
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, reconcile, reviewIndex };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex };
 }

@@ -14,6 +14,14 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.12.1 (08/12/2026)
+
+So với 0.12.0 (07/12): `agents forget <id>|--dead [--reason …] [--dry-run]` gỡ một câu trả lời chết
+khỏi danh sách chờ của cha mà không đóng pane và không đòi "hoàn thành đã kiểm" (`retire` từ chối
+đúng những hàng đó, `verdict` chỉ ghi phán quyết chứ không gỡ hàng — bài học C32). Chỉ ghi
+`retirement { phase: "closed", reason: "forgotten" }`; `result`, `verdict`, report và transcript
+giữ nguyên, `results -a` vẫn thấy. Cài lại từ checkout để Herdr nạp bản mới.
+
 ## Bản 0.12.0 (07/12/2026)
 
 So với 0.11.0 (27/11): chứng minh nghiệm thu `agents verify` (`verify-proof.mjs`), vết chạy và mức dùng
@@ -124,6 +132,10 @@ herdgate agents reply <id> [--request <request-id>] [--full]
                                         # câu trả lời cuối của request, đủ chữ khi --full
 herdgate agents verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <ghi chú>"
                                         # ghi phán quyết của cha vào report request; không gửi cho worker
+herdgate agents forget <id> [--request <request-id>] [--reason "<chữ của cha>"] [--dry-run]
+herdgate agents forget --dead [--reason "…"] [--dry-run]
+                                        # gỡ câu trả lời chết khỏi danh sách chờ: không đóng pane,
+                                        # không đòi "hoàn thành đã kiểm", không xoá result/verdict/report
 herdgate agents verify <id> [--attach <dir>] [--request <request-id>] [-- <lệnh verify>]
                                         # kiểm chuẩn của dự án trong checkout của worker, hoặc gắn (--attach)
                                         # một lần chạy ở thư mục của cha vào đúng request
@@ -563,6 +575,51 @@ herdgate agents review --cursor 1764982800000:3711595e-… --limit 200
 - Không ghi gì, không hỏi Herdr: chỉ đọc report và registry.
 - Web đọc qua RPC `agents.review { cursor?, limit? }` (scope `read`); bundle cũ
   không có `reviewIndex` thì adapter báo chưa có chỉ mục: cài bundle mới.
+
+### Gỡ hàng chờ chết: `forget`
+
+Ba lệnh khác nhau ở **cái gì được phép** và **cái gì bị gỡ**:
+
+| | cần gì | gỡ gì khỏi `results` | đóng pane |
+|---|---|---|---|
+| `verdict <id>` | request đã có result | không | không |
+| `retire <id>` | result đã `accepted`, có `reportPath`, `settledSeq`, outcome nằm trong `reply/provider_error/interrupted/response_limit` | hàng đó (qua `retirement.closed`) | **có** (pane rảnh, không focus) |
+| `forget <id>` | request đã có result; worker **không còn pane** (`gone`/`exited`/`closed`) **hoặc** đã có `verdict` của cha | hàng đó | không |
+
+Vì sao cần `forget`: `retire` đòi "hoàn thành đã kiểm" — một câu trả lời đã đóng
+phiên, một `unverified_reply`, một worker mà Herdr đã mất pane đều không đủ điều kiện,
+nên hàng ở lại `results` vĩnh viễn; `verdict` chỉ ghi phán quyết chứ không gỡ hàng
+(bài học C32). `forget` là chữ của cha: không kiểm gì thêm, chỉ ghi `retirement
+{ phase: "closed", by: "parent", reason: "forgotten", note, at, requestId }`.
+
+```
+herdgate agents forget 0f6d3f4e --reason "pane Herdr đã mất, không có gì để kiểm"
+herdgate agents forget 0f6d3f4e --request 3711595e-…   # request cũ: ghi vào report của nó
+herdgate agents forget --dead --dry-run                # liệt kê (worker, request) sẽ gỡ
+herdgate agents forget --dead                          # gỡ mọi hàng mà worker không còn pane
+```
+
+- **Ghi gì:** registry (`request.retirement` + một dòng `log` kind `forget`), và với
+  request không còn là request hiện tại thì ghi vào **report của request đó** (một
+  `retirement` chỉ nói về một request). `result`, `verdict`, `reportPath`,
+  transcript, `report.json` trên đĩa: **giữ nguyên**. `results` (không `-a`) không
+  còn liệt kê hàng đó; `results -a` vẫn thấy; `report <id> --request <id>`,
+  `history <id>` vẫn đọc được; cạnh `closed` trong `handoffs` mang `reason:
+  forgotten`.
+- **Từ chối, không ghi gì:** id không có trong hồ sơ; `--request` không phải UUID
+  hoặc không có report; request chưa có `result`; worker **còn pane sống và chưa có
+  `verdict`** → `dùng verdict <id>, close <id> hoặc retire <id>`; không phải cha gốc
+  (cùng điều kiện `ownedBy` + hội thoại như `retire`); `retirement` đã ở pha khác
+  `closed` (một lần đóng mơ hồ: xem pane, đừng thử lại).
+- **`--dry-run`:** chỉ liệt kê `(worker, request)` sẽ gỡ, không ghi gì, kể cả khi
+  `--dead` gặp hàng đủ điều kiện — `changed: false`.
+- **`--dead`:** đi từng worker của pane này; in một dòng `forget <worker> <request>
+  <lý do>` cho hàng được gỡ và `keep <worker> <request> · <lý do>` cho hàng bị giữ
+  (còn pane, hoặc không phải hội thoại cha gốc). Exit 0 nếu còn ít nhất một hàng
+  được gỡ, exit 1 nếu không gỡ được hàng nào. Chạy lại là no-op: hàng đã `closed`
+  chỉ được báo `changed: false`.
+- **Không in nội dung:** output chỉ có ID, trạng thái và lý do của cha — không reply,
+  không `unverifiedText`, không lỗi provider.
 
 ## Dọn worker và kiểm tra báo cáo
 

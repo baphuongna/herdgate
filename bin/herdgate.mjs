@@ -28,6 +28,9 @@ const help = `herdgate — every machine, one herd
   herdgate agents install [--disabled] [--with-pi] | uninstall
       Add or remove the optional Herdr TUI plugin without changing the publisher.
   herdgate agents --help               Start and control your own subagents from the calling Herdr pane.
+  herdgate agents forget <id>|--dead [--reason "…"] [--dry-run]
+      Drop an answer whose worker is gone from the results waiting list; no pane is closed and
+      nothing of the result, verdict or report is deleted.
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).

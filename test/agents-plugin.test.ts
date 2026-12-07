@@ -2015,6 +2015,191 @@ test("results gathers every waiting answer with its evidence paths; a long reply
   assert.ok(kept.stdout.includes("FINDINGS (answered)"));
 });
 
+// A request whose answer cannot be retired and whose worker has no pane: the
+// queue row `forget` exists for. The outcome is a provider error, `retire`
+// refuses it (not a retirable completion), and Herdr closes the pane so nothing
+// is left to verify. The chat text of the reply must never appear in the output.
+test("forget drops an answer whose worker lost its pane from results, keeps it under -a, and writes nothing else; a live worker without a verdict is refused", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [dead, liveWorker] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  // An answer that ends with a tool call still open: a reply Pi never finished, so
+  // retire refuses it and no pane can be closed to take the row off the list.
+  const open = [
+    { type: "message", id: "u", parentId: null, message: { role: "user", content: f.calls().find(c => c[1] === "prompt" && c[2] === dead.name)![3] } },
+    { type: "message", id: "a1", parentId: "u", message: { role: "assistant", stopReason: "stopUse", content: [{ type: "text", text: "SECRET ANSWER OF THE DEAD WORKER" }, { type: "toolCall", id: "t1", name: "read", arguments: { path: "diff" } }] } },
+  ];
+  writeFileSync(sessionFile(f, dead), jsonl([{ type: "session", version: 3, id: dead.id }, ...open]));
+  f.update(s => Object.assign(s.agents.find(a => a.name === dead.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  writeOutcome(f, liveWorker, [{ type: "text", text: "LIVE ANSWER TEXT" }]);
+  parent.wakeEvent(dead.paneId);
+  await acceptAll(f, parent, [liveWorker]);
+  assert.equal(registry(f, t).get(dead.id).worker.request!.result!.status, "unverified_reply");
+  // Herdr already lost the dead worker's pane: retire has nothing it may close,
+  // and the row stays in the queue for ever.
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== dead.paneId); s.agents = s.agents.filter(a => a.name !== dead.name); });
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  assert.match(text(["results"]).stdout, /^2 answers waiting/);
+  const refused = text(["retire", dead.id]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /No verified completion eligible for retire/);
+
+  // (b) A worker whose pane is live and whose answer carries no verdict is not the parent's to drop.
+  const beforeLive = registry(f, t).get(liveWorker.id).worker;
+  const kept = text(["forget", liveWorker.id]);
+  assert.equal(kept.status, 1);
+  assert.match(kept.stderr, /still live and its answer has no verdict: use verdict <id>, close <id> or retire <id>/);
+  assert.deepEqual(registry(f, t).get(liveWorker.id).worker.request!.retirement, undefined, "a refused forget writes nothing");
+  assert.deepEqual(registry(f, t).get(liveWorker.id).worker.log, beforeLive.log, "and leaves the timeline alone");
+
+  // (d) --dry-run names the row and writes nothing.
+  const dry = f.json(["agents", "forget", dead.id, "--dry-run"], parent.ordinary, cli) as { changed: boolean; dryRun: boolean; forgotten: { workerId: string; requestId: string }[] };
+  assert.equal(dry.changed, false);
+  assert.equal(dry.dryRun, true);
+  assert.deepEqual(dry.forgotten, [{ workerId: dead.id, requestId: registry(f, t).get(dead.id).worker.request!.id }]);
+  assert.equal(registry(f, t).get(dead.id).worker.request!.retirement, undefined, "a dry run writes nothing");
+  assert.match(text(["results"]).stdout, /^2 answers waiting/, "and the queue is unchanged");
+
+  // (a) The real thing: the row leaves results, -a keeps it, the evidence stays.
+  const forgetOut = text(["forget", dead.id, "--reason", "worker pane was lost; nothing to verify"]);
+  assert.equal(forgetOut.status, 0, forgetOut.stderr);
+  assert.match(forgetOut.stdout.trimEnd(), /^1 row forgotten\nforget [0-9a-f]{8} [0-9a-f]{8} · worker pane was lost; nothing to verify$/);
+  const forgotten = f.json(["agents", "forget", dead.id], parent.ordinary, cli) as { changed: boolean };
+  assert.equal(forgotten.changed, false, "the first call already dropped it");
+  const record = registry(f, t).get(dead.id).worker;
+  assert.deepEqual(record.request!.retirement, { phase: "closed", by: "parent", reason: "forgotten", note: "worker pane was lost; nothing to verify", at: record.request!.retirement!.at, requestId: record.request!.id });
+  assert.equal(record.request!.result!.status, "unverified_reply", "the result stays as recorded");
+  assert.equal(f.snapshotNow().panes.some(p => p.pane_id === liveWorker.paneId), true, "no other worker's pane was touched");
+  assert.equal(f.calls().filter(c => c[1] === "close").length, 0, "forget never closes a pane");
+  assert.match(text(["results"]).stdout, /^1 answer waiting/, "only the live worker is left");
+  assert.ok(text(["results"]).stdout.includes(liveWorker.id.slice(0, 8)));
+  const all = text(["results", "-a"]);
+  assert.match(all.stdout, /^2 answers \(retired workers included\)/);
+  assert.ok(all.stdout.includes(dead.id.slice(0, 8)), "-a still reaches the forgotten request");
+  assert.ok(!forgetOut.stdout.includes("SECRET ANSWER OF THE DEAD WORKER"), "the forgotten answer's text is never printed by forget");
+
+  // (e) history carries the parent's own line for it, with its reason, and the
+  // forget output itself carries ids only — never the answer it drops.
+  const story = text(["history", dead.id]);
+  assert.equal(story.status, 0, story.stderr);
+  assert.match(story.stdout, /forget by parent · request [0-9a-f]{8} · dropped from the waiting list — worker pane was lost; nothing to verify/);
+  assert.ok(!story.stdout.includes("SECRET ANSWER OF THE DEAD WORKER"), "history prints no answer text either");
+  assert.match(text(["history", dead.id]).stdout, /retired by parent/, "the retirement still shows on the request line");
+
+  // The same call again is a no-op, not a second write.
+  const again = f.json(["agents", "forget", dead.id], parent.ordinary, cli) as { changed: boolean };
+  assert.equal(again.changed, false);
+  const logged = registry(f, t).get(dead.id).worker.log.filter((e: { kind?: string }) => e.kind === "forget");
+  assert.equal(logged.length, 1, "one line on the timeline, and the second call added none");
+});
+
+test("forget refuses a worker it does not own, another worker's request ID, an unknown ID, and one with no result yet; a historical request is forgotten on its own report", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  const first = activeRequest(worker);
+  writeOutcome(f, worker, [{ type: "text", text: "HISTORICAL ANSWER" }]);
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
+  const text = (args: string[], env = parent.ordinary) => f.invoke(["agents", ...args], { ...env, HG_TEST_TEXT: "1" }, cli);
+
+  // (f) An ID no record answers to: refused by `resolve`, before anything is observed.
+  assert.equal(text(["forget", "deadbeef"]).status, 1);
+  assert.match(text(["forget", "deadbeef"]).stderr, /Unknown worker ID/);
+  // A different Pi conversation in the same terminal is a stranger to the worker.
+  await parent.start("a-different-conversation");
+  const stranger = text(["forget", worker.id]);
+  assert.equal(stranger.status, 1);
+  assert.match(stranger.stderr, /Forget needs the original parent Pi conversation; nothing was written/);
+  assert.equal(registry(f, t).get(worker.id).worker.request!.retirement, undefined);
+  await parent.start();
+  // A request ID that is not this worker's, and one that is not a request at all.
+  assert.match(text(["forget", worker.id, "--request", randomUUID()]).stderr, /No durable report for this request/);
+  assert.match(text(["forget", worker.id, "--request", "not-a-request"]).stderr, /--request takes the full ID of a request/);
+  assert.match(text(["forget"]).stderr, /Use forget <id>|forget --dead/);
+  assert.match(text(["forget", worker.id, "--reason", "x\u0007"]).stderr, /--reason is text of at most 500 characters/);
+
+  // A follow-up leaves the first request only on its report: the registry holds
+  // the second one now, and the parent judges the first on the pane it still has.
+  const { worker: next } = parent.agents(["send", worker.id, "--brief-file", f.brief]) as { worker: Worker };
+  const second = activeRequest(next);
+  assert.notEqual(second.id, first.id);
+  const verdict = parent.agents(["verdict", worker.id, "--request", first.id, "reject — the pane answered something else"]);
+  assert.equal(verdict.verdict.requestId, first.id);
+  // The pane is still live, so dropping a judgement-carrying answer needs the verdict — which it now has.
+  const historical = f.json(["agents", "forget", worker.id, "--request", first.id, "--reason", "superseded"], parent.ordinary, cli) as { changed: boolean };
+  assert.equal(historical.changed, true);
+  assert.equal(registry(f, t).get(worker.id).worker.request!.id, second.id, "the follow-up stays current");
+  assert.equal(registry(f, t).get(worker.id).worker.request!.retirement, undefined, "and is not retired by it");
+  const file = reportFileFor(f, { ...worker, request: { ...first } } as Worker);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).retirement.reason, "forgotten", "the earlier request's report carries its own retirement");  assert.equal(JSON.parse(readFileSync(file, "utf8")).result.reply, "HISTORICAL ANSWER", "its answer is untouched");
+  assert.equal((parent.agents(["history", worker.id]).events as { kind: string }[]).filter(e => e.kind === "forget").length, 1);
+  assert.equal((parent.agents(["status", worker.id]).workers[0] as Worker).request!.retirement, undefined, "status still shows the live request as it is");
+});
+
+test("forget --dead drops only the waiting answers whose worker has no pane, names what it kept, and fails only when it drops nothing", { skip, timeout: 40_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [lost, answered] } = parent.agents(["start", "committee", "--brief-file", f.brief]) as { workers: Worker[] };
+  const { workers: [leaked] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  // Every answer is recorded on disk; only some workers lose their pane.
+  for (const worker of [lost, answered, leaked]) writeOutcome(f, worker, null, "PROVIDER TEXT THAT MUST NOT BE PRINTED");
+  await acceptAll(f, parent, [lost, answered, leaked]);
+  const text = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  assert.equal(registry(f, t).get(lost.id).worker.request!.result!.status, "provider_error");
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== lost.paneId); s.agents = s.agents.filter(a => a.name !== lost.name); });
+  assert.match(text(["results"]).stdout, /^3 answers waiting/);
+
+  // (c) One pass: the lost pane goes, the live one is kept and named.
+  const swept = f.json(["agents", "forget", "--dead", "--reason", "pane gone"], parent.ordinary, cli) as { ok: boolean; changed: boolean; forgotten: { workerId: string }[]; kept: { workerId: string; reason: string }[] };
+  assert.equal(swept.ok, true);
+  assert.deepEqual(swept.forgotten.map(row => row.workerId), [lost.id]);
+  assert.deepEqual(swept.kept.map(row => [row.workerId, row.reason]).sort(),
+    [[answered.id, "the worker still has a pane"], [leaked.id, "the worker still has a pane"]].sort());
+  const again = text(["forget", "--dead"]);
+  assert.equal(again.status, 1, "nothing dropped is a failure");
+  const lines = again.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 3, "a head line and one keep line per live worker");
+  assert.match(lines[0]!, /^0 rows forgotten, 2 kept$/);
+  assert.ok(lines.slice(1).every(line => /^keep [0-9a-f]{8} [0-9a-f]{8} · the worker still has a pane$/.test(line)));
+  assert.ok(!again.stdout.includes("PROVIDER TEXT"), "no reply text is ever printed");
+  assert.match(text(["results"]).stdout, /^2 answers waiting/);
+  assert.ok(text(["results"]).stdout.includes(answered.id.slice(0, 8)));
+  assert.ok(!text(["results"]).stdout.includes(lost.id.slice(0, 8)), "the forgotten row is gone from the queue");
+
+  // A worker with no pane whose answer nobody judged is still dropped: the rule
+  // protects a live pane's answer, not a record nobody can open any more.
+  f.update(s => {
+    for (const pane of [answered.paneId, leaked.paneId]) {
+      s.panes = s.panes.filter(p => p.pane_id !== pane);
+    }
+    s.agents = s.agents.filter(a => ![answered.name, leaked.name].includes(a.name));
+  });
+  const dry = f.json(["agents", "forget", "--dead", "--dry-run"], parent.ordinary, cli) as { changed: boolean; dryRun: boolean; forgotten: { workerId: string }[] };
+  assert.equal(dry.changed, false, "a dry run reports no change even when rows qualify");
+  assert.equal(dry.dryRun, true);
+  const ids = dry.forgotten.map(row => row.workerId).sort();
+  assert.deepEqual(ids, [answered.id, leaked.id].sort(), "every waiting answer of a worker with no pane is listed");
+  assert.equal(registry(f, t).get(answered.id).worker.request!.retirement, undefined, "and none of them is written");
+  const done = f.json(["agents", "forget", "--dead"], parent.ordinary, cli) as { ok: boolean; forgotten: { workerId: string }[] };
+  assert.equal(done.ok, true);
+  assert.deepEqual(done.forgotten.map(row => row.workerId).sort(), ids);
+  assert.match(text(["results"]).stdout, /^0 answers waiting/);
+  assert.match(text(["results", "-a"]).stdout, /^3 answers \(retired workers included\)/);
+
+  // A worker another Pi conversation owns is never touched by the sweep, and is
+  // not even named: another parent's queue is not this pane's.
+  await parent.start("someone-else");
+  const foreign = text(["forget", "--dead"]);
+  assert.equal(foreign.status, 1);
+  assert.equal(foreign.stdout.trimEnd(), "0 rows forgotten");
+  assert.ok(!foreign.stdout.includes(answered.id.slice(0, 8)), "another parent's workers never appear in this pane's sweep");
+});
+
 test("results --verify matches a callback's IDs and reads a request's proof again; reply prints a request's last answer, whole with --full", { skip, timeout: 30_000 }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);
