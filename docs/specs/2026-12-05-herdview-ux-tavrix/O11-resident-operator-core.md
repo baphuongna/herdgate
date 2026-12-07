@@ -102,3 +102,14 @@ resident (Cha làm sau khi bật — A2).
   `https://herdview.phuongnb.io.vn/` xác nhận, hoặc cấp service token + policy Service Auth để
   `verify-public`/`smoke-public` chạy unattended — việc nối tiếp O11-2). Mô tả unit vẫn ghi "self-expires after 2 h"
   (chỉ là chữ trong unit của chủ repo).
+
+## §6. O11-2 xong (Cha nghiệm thu 08/12 05:10 — `76207400`, worker `cd06b9d9`)
+
+| Mục | Kết quả [Đ] |
+|---|---|
+| `verify-public.mjs` | `accessFromEnv`: `HERDVIEW_ACCESS_CLIENT_ID` + `HERDVIEW_ACCESS_CLIENT_SECRET` cả hai hoặc không (thiếu một → lỗi nêu tên biến, exit 2, trước khi chạm mạng); hai header `CF-Access-Client-Id/Secret` trên mọi request; không token và `GET /` → 3xx tới `https://<x>.cloudflareaccess.com/` → `blocked: "cloudflare-access"`, dòng `PUBLIC operator BLOCKED`, exit **2**; có token mà vẫn bị từ chối → vẫn FAIL (exit 1); bốn check socket `skip` có lý do chỉ khi socket không mang được header (mặc định `ws` vẫn kiểm). Giá trị bí mật không bao giờ được in. |
+| `deploy.mjs` | `readPin`; `plan` trả `previousPin`/`pinMoved`, bước `pin moves <cũ> → <mới>` (không từ chối); verify đọc exit 2 qua `allowExitCodes` rồi ném câu "behind Cloudflare Access … the public site is unverified"; `smoke-public.mjs` sinh ra lấy token từ env, trả 2/0/1. |
+| `operator-run.sh` | có `share/pinned` → `git -C <checkout> rev-parse HEAD` phải bắt đầu bằng sha ghim, không thì `refusing to start` + exit 1 trước tunnel/server. |
+| Cha đo (clone sạch `76207400`) | `deploy.test.ts` **19/19** (worker 17 + Cha 2); unit herdview **1084 = 1081 / 2 cũ (#224, #644) / 1 skip**; `tsc` 0; smoke thật không credential → exit 2 `GET / → 302 dellred.cloudflareaccess.com`; nửa cặp → exit 2 nêu biến thiếu; share thật: `pinned 8b7162ae` = HEAD checkout → sẽ đi tiếp. Mutant Cha **9/9** + worker 12/12. |
+| Chưa có hiệu lực trên máy | `share/run.sh`, `share/smoke-public.mjs` đang cài vẫn là bản cũ; smoke mới import `accessFromEnv` từ checkout được ghim (`8b7162ae`, chưa có) → cần một lần `deploy.mjs --resident --sha <sha ≥ 76207400>` (build + **restart** cửa sổ public ~10 s) — chờ lời chủ repo. Chưa đo: đường có token thật (chưa cấp service token), WS qua Access với `ws` + token. |
+
