@@ -77,3 +77,5 @@ Dòng đầu `FINDINGS` (hoặc `CANDIDATE` kèm số, hoặc `BLOCKED`). Việc
 bảng sáu bước của lần chạy thật (trạng thái, expected/observed, ms); kết quả test trước → sau (số), `npm test` gốc, exit
 code `--version`; mutant của bạn (≥ 12, mỗi cái một `not ok`); giờ bắt đầu/kết thúc; lệch brief + lý do; **chưa đo** gì
 (ví dụ: `--suites` không chạy thật; máy Windows/macOS; unit hệ thống `--system` không `--user`). Cha đo lại trước khi nhận.
+
+Một lượt một việc, viết file trước rồi kiểm (lượt đầu của worker 0a709d78 bị cắt ở 16 384 token thinking vì nghĩ dàn ý quá lâu trước khi viết); lượt sắp hết chỗ thì để lại dòng `STATUS`: đã xong gì, đang làm gì, lệnh kế tiếp. Reply tiếng Việt, [Đ]/[T].
