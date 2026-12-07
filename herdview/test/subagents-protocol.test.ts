@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  isSubagentMethod, parseSubagentCall, readRunTrace, readSubagentHandoffs, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toRunTrace, toRunUsage, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList,
+  isSubagentMethod, parseSubagentCall, readReviewPage, readRunTrace, readSubagentHandoffs, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toReviewPage, toRunTrace, toRunUsage, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList,
   toSubagentReport, toSubagentScreen, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, HANDOFF_PHASES, type SubagentRunEvent,
 } from "../src/lib/protocol/subagents.ts";
 
@@ -367,5 +367,89 @@ describe("device readers round-trip what the adapter sends", () => {
     const list = readSubagentList({ workers: [{ id: "ab12", role: "rca\u0007", parentPaneId: { evil: true } }] });
     assert.equal(list.workers[0]!.role, "rca");
     assert.equal(list.workers[0]!.parentPaneId, null);
+  });
+});
+
+// O9-2 (D11-C1, O9-review-core.md §4): the review index — one row per request the host holds a
+// report for, cursor-paged. The params are checked at the server boundary before the plugin is
+// touched; the rows are whitelisted like `toSubagent`: no path, no reply, no brief, note cut at 240,
+// sha 40 hex or null, decision one of the parent's four.
+describe("O9-2: agents.review — the params and the review page shape", () => {
+  const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
+  const T0 = 1_764_988_400_000;
+  const row = (extra: object = {}) => ({
+    requestRef: { workflowId: "wf1", workerId: "3f2a91c1-0000-4000-8000-000000000001", requestId: "3711595e-c865-431a-94aa-e63acde63758" },
+    asOf: T0, startedAt: T0 + 1000, endedAt: T0 + 20_000, outcome: "reply", mode: "advisor", role: "advisor",
+    delivery: { phase: "accepted", outcome: "reply", acceptedAt: T0 + 30_000 },
+    verdict: { decision: "accept", note: "good", at: T0 + 40_000, by: "parent" },
+    proof: { status: "verified", headSha: HEAD, headMatch: true, reportHash: `sha256:${"3".repeat(64)}`, exit: 0, source: "run" },
+    candidateSha: HEAD, dirtyAtEnd: false, worktreeRef: { branch: "main" }, retired: false, ...extra,
+  });
+
+  test("it is a read; cursor and limit are checked, and it takes no worker id", () => {
+    assert.ok((TUI_READ_METHODS as readonly string[]).includes("agents.review"));
+    assert.equal(classify("tui", "agents.review"), "read");
+    assert.deepEqual(parseSubagentCall("agents.review", {}), { method: "agents.review" });
+    assert.deepEqual(parseSubagentCall("agents.review", { cursor: "176498801000:3711595e", limit: 20 }), { method: "agents.review", cursor: "176498801000:3711595e", limit: 20 });
+    for (const bad of ["", "x", "176498801000", "176498801000:", ":3711595e", "x:3711595e", "x".repeat(81)]) assert.throws(() => parseSubagentCall("agents.review", { cursor: bad }), SubagentParamError, JSON.stringify(bad));
+    for (const bad of [0, -1, 201, 2.5, "50", null, true]) assert.throws(() => parseSubagentCall("agents.review", { limit: bad }), SubagentParamError, String(bad));
+    assert.deepEqual(parseSubagentCall("agents.review", { id: "3f2a" }), { method: "agents.review" }, "the index is by host: a worker id is not a param of it, and never filters anything");
+  });
+
+  test("toReviewPage whitelists the rows: ids, codes, a note cut at 240, a 40-hex sha, one of the four decisions, numbers or null — never a path, reply or brief", () => {
+    const page = toReviewPage({
+      rows: [row(),
+        row({ requestRef: { workflowId: "wf2", workerId: "0f6d3f4e-0000-4000-8000-000000000002", requestId: "4e691948-0000-4000-8000-000000000002" }, startedAt: T0 + 500, endedAt: null, outcome: null, mode: null, role: null,
+          delivery: { phase: "pending" }, verdict: null, proof: null, candidateSha: null, dirtyAtEnd: null, worktreeRef: null, retired: true,
+          cwd: "/home/someone/repo", brief: "SECRET BRIEF", reply: "SECRET REPLY", retirement: { by: "auto" } })],
+      nextCursor: "176498801000:3711595e",
+      sourceState: { reports: 246, skipped: 0, live: 1, since: "0.11.0" },
+    });
+    assert.equal(page.rows.length, 2);
+    assert.deepEqual(page.rows[0], row(), "a well-formed row passes through unchanged");
+    assert.deepEqual(page.rows[1], {
+      requestRef: { workflowId: "wf2", workerId: "0f6d3f4e-0000-4000-8000-000000000002", requestId: "4e691948-0000-4000-8000-000000000002" },
+      asOf: T0, startedAt: T0 + 500, endedAt: null, outcome: null, mode: null, role: null,
+      delivery: { phase: "pending", outcome: null, acceptedAt: null }, verdict: null, proof: null, candidateSha: null, dirtyAtEnd: null,
+      worktreeRef: null, retired: true,
+    }, "nothing the report carries beyond the queue's own fields travels");
+    assert.equal(page.nextCursor, "176498801000:3711595e");
+    assert.deepEqual(page.sourceState, { reports: 246, skipped: 0, live: 1, since: "0.11.0" });
+    assert.doesNotMatch(JSON.stringify(page), /SECRET|someone|retirement/);
+  });
+
+  test("toReviewPage bounds a hostile page: rows dropped without an id, strings cut, shas and hashes checked, statuses forced to the five, nextCursor only in its own shape, at most 200 rows", () => {
+    const long = "x".repeat(600);
+    const page = toReviewPage({
+      rows: [null, "x", {}, { requestRef: null },
+        row({ verdict: { decision: "promote", note: long, at: "soon", by: long }, proof: { status: "mystery", source: "elsewhere", headSha: "abc", headMatch: "yes", reportHash: "not-a-hash", exit: 1.5 }, candidateSha: "zzz", dirtyAtEnd: "no", worktreeRef: { branch: long }, delivery: { phase: long }, role: long, mode: long, outcome: long }),
+        row({ asOf: "now", startedAt: "soon", endedAt: "later" })],
+      nextCursor: "not a cursor",
+      sourceState: { reports: -1, skipped: "2", live: 1.5, since: long },
+    });
+    assert.equal(page.rows.length, 2, "rows without a requestRef never reach the device");
+    const [judged, odd] = page.rows as [ReturnType<typeof Object>, ReturnType<typeof Object>];
+    const first = page.rows[0]!;
+    assert.equal(first.verdict!.decision, null, "a decision outside the parent's four is null, never invented");
+    assert.equal(first.verdict!.note!.length, 240, "the note is cut at 240");
+    assert.equal(first.verdict!.at, null);
+    assert.equal(first.verdict!.by!.length <= 40, true);
+    assert.deepEqual(first.proof, { status: "unbound", source: null, headSha: null, headMatch: null, reportHash: null, exit: null }, "an unknown status reads unbound; sha, hash and exit are checked");
+    assert.equal(first.candidateSha, null);
+    assert.equal(first.dirtyAtEnd, null);
+    assert.equal(first.worktreeRef!.branch!.length, 80);
+    assert.equal(first.delivery!.phase!.length, 40);
+    assert.equal(first.role!.length, 40);
+    assert.equal(first.mode!.length, 40);
+    assert.equal(first.outcome!.length, 40);
+    const second = page.rows[1]!;
+    assert.deepEqual([second.asOf, second.startedAt, second.endedAt], [null, null, null], "times are numbers or null, never strings");
+    assert.equal(page.nextCursor, null, "a nextCursor outside the cursor shape is null, not passed through");
+    assert.deepEqual(page.sourceState, { reports: 0, skipped: 0, live: 0, since: null }, "counts are whole numbers or 0");
+    const many = toReviewPage({ rows: Array.from({ length: 250 }, () => row({})) });
+    assert.equal(many.rows.length, 200);
+    assert.deepEqual(toReviewPage(null), { rows: [], nextCursor: null, sourceState: { reports: 0, skipped: 0, live: 0, since: null } });
+    const flat = toReviewPage({ rows: [row({})] });
+    assert.deepEqual(readReviewPage(JSON.parse(JSON.stringify({ rows: [row({})] }))), flat, "the device reads the same page back");
   });
 });

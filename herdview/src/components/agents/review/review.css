@@ -1,0 +1,88 @@
+/*
+ * O9-2: hàng chờ duyệt (ReviewQueueSection.tsx, ReviewQueue.tsx, ReviewRequestSheet.tsx).
+ *
+ * Chỉ .hv-rq*; màu và cỡ lấy từ token --aui-/--hv-. Mỗi hàng là một nút 44×44 trên con trỏ thô
+ * (phone-compact.css có luật chung, đây tự có luật riêng cho hàng); không cuộn ngang: các span
+ * trong hàng wrap. Không animation, không spinner.
+ */
+
+.hv-rq {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  padding-block: var(--hv-space-2xs);
+  border-top: 1px solid var(--aui-border);
+}
+
+.hv-rq__filter { display: flex; min-width: 0; }
+
+.hv-rq__group { display: grid; gap: var(--hv-space-3xs); min-width: 0; }
+.hv-rq__label { margin: 0; color: var(--aui-muted); font-size: 0.75rem; font-weight: 500; }
+
+.hv-rq__rows { display: grid; gap: var(--hv-space-3xs); margin: 0; padding: 0; list-style: none; min-width: 0; }
+
+/* Một hàng = một nút: 8 hex của request · role · ba dữ kiện · giờ bắt đầu. Wrap, không truncate. */
+.hv-rq__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--hv-space-2xs);
+  row-gap: var(--hv-space-3xs);
+  width: 100%;
+  min-height: 1.75rem;
+  padding: var(--hv-space-3xs) var(--hv-space-2xs);
+  border: 1px solid transparent;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hv-rq__row:hover { background: var(--aui-hover); }
+.hv-rq__row:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+.hv-rq__row[data-selected] { background: var(--aui-hover); border-color: var(--aui-border); }
+
+.hv-rq__id { font-family: var(--aui-font-mono, monospace); color: var(--aui-ink); }
+.hv-rq__role { color: var(--aui-ink); }
+/* Ba dữ kiện độc lập: mỗi fact một span riêng, hàng delivery/verify/verdict không gộp thành một màu. */
+.hv-rq__fact { color: var(--aui-muted); }
+.hv-rq__fact[data-fact="verdict"] { color: var(--aui-ink); }
+.hv-rq__fact[data-fact="dirty"] { color: var(--aui-warning, var(--aui-muted)); }
+.hv-rq__time { margin-inline-start: auto; color: var(--aui-muted); font-size: 0.75rem; }
+
+.hv-rq__partial { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-2xs); margin: 0; color: var(--aui-muted); }
+.hv-rq__skipped { margin: 0; }
+
+@media (pointer: coarse) {
+  .hv-rq__row { min-height: 2.75rem; }
+  .hv-rq__partial .hv-a4-btn { min-width: 2.75rem; min-height: 2.75rem; }
+}
+
+/* Sheet chi tiết request: id đầy đủ wrap (không truncate), ba dữ kiện là list, phần còn lại của kit. */
+.hv-rqs {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hv-rqs__full {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  color: var(--aui-muted);
+  font-size: 0.75rem;
+}
+
+.hv-rqs__full .hv-ev__hash { color: var(--aui-ink); }
+
+.hv-rqs__facts { display: grid; gap: var(--hv-space-3xs); margin: 0; padding: 0; list-style: none; color: var(--aui-muted); }
+.hv-rqs__facts li[data-fact="verdict"] { color: var(--aui-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-rq *, .hv-rqs * { transition: none; animation: none; }
+}

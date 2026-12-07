@@ -525,6 +525,36 @@ Cũ nhất trước, cạnh không có giờ xếp sau cùng. `--since` giữ c�
 (và mọi cạnh không có giờ). Web đọc qua cùng RPC `agents.history` (`handoffs`, tối đa
 200 cạnh, pha/origin lạ thì bỏ); không có chữ brief hay câu trả lời trên cạnh nào.
 
+### Hàng chờ phán quyết: `review`
+
+`results` chỉ nói về request **còn chờ phán quyết**; `review` là chỉ mục đọc của
+cả máy: **mọi** request có report (kể cả của worker đã retire — registry gỡ
+worker, report thì còn) cộng request hiện tại của worker còn trong registry.
+Mỗi hàng là một request với đúng dữ kiện hàng chờ cần, không hơn:
+
+```
+herdgate agents review                          # 50 hàng đầu, chưa có verdict trước (mới nhất trước)
+herdgate agents review --cursor 1764982800000:3711595e-… --limit 200
+```
+
+- Hàng: `requestRef { workflowId, workerId, requestId }`, `startedAt`, `endedAt`,
+  `outcome`, `mode`, `role`, `delivery { phase, outcome?, acceptedAt? }`,
+  `verdict? { decision, note, at, by }`, `proof? { status, headSha, headMatch,
+  reportHash, exit, source }` (bản gọn, không `suites`), `candidateSha`
+  (`verification.headSha` ?? `tree.headAtEnd`), `dirtyAtEnd`, `worktreeRef {
+  branch } | null` (nhánh, không đường dẫn), `retired`. Không có reply, brief,
+  đường dẫn hay session trên hàng nào — chi tiết là việc của `report`.
+- Thứ tự: **chưa có verdict trước**, rồi đã có; trong mỗi nhóm `startedAt` giảm
+  dần. Không suy rủi ro, không chấm điểm; `delivery.accepted` không tính là
+  phán quyết (chỉ `verdict` của cha là phán quyết).
+- Con trỏ `<startedAt>:<requestId>` của hàng cuối trang; `--limit` 1..200
+  (mặc định 50). Con trỏ không còn trong chỉ mục → lỗi `Unknown cursor`, client
+  đọc lại từ đầu. File không đọc được bỏ qua và **đếm** vào `sourceState.skipped`;
+  request hiện tại lấy bản live của registry (đủ delivery), đè bản file cùng id.
+- Không ghi gì, không hỏi Herdr: chỉ đọc report và registry.
+- Web đọc qua RPC `agents.review { cursor?, limit? }` (scope `read`); bundle cũ
+  không có `reviewIndex` thì adapter báo chưa có chỉ mục: cài bundle mới.
+
 ## Dọn worker và kiểm tra báo cáo
 
 Từ Agents 0.11.0, plugin tự đóng worker sau khi cha đã nhận kết quả và để yên

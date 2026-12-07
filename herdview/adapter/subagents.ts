@@ -17,7 +17,7 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
+  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
   type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
@@ -35,6 +35,8 @@ interface PluginControl {
   history(ref: string, options?: Record<string, unknown>): Promise<unknown>;
   /** O.7 §3 (Agents ≥ 0.12): vắng ở bundle cũ — phát hiện trước khi gọi. */
   timeline?(ref: string, options?: { requestId?: string; cursor?: string; limit?: number }): Promise<unknown>;
+  /** O9-2 (Agents ≥ 0.14): chỉ mục duyệt theo host — vắng ở bundle cũ, nói thiếu tính năng thay vì TypeError. */
+  reviewIndex?(options?: { cursor?: string; limit?: number }): Promise<unknown>;
 }
 interface PluginStore { close(): void }
 export interface PluginModules {
@@ -121,6 +123,11 @@ async function dispatch(control: PluginControl, call: SubagentCall): Promise<unk
       // A bundle from before traces has no `timeline`: said as a missing feature, never thrown as a TypeError.
       if (typeof control.timeline !== "function") throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no trace yet: install the new bundle (herdgate agents install)");
       return toRunTrace(await control.timeline(call.id, { ...(call.requestId !== undefined ? { requestId: call.requestId } : {}), ...(call.cursor !== undefined ? { cursor: call.cursor } : {}), ...(call.limit !== undefined ? { limit: call.limit } : {}) }));
+    }
+    case "agents.review": {
+      // A bundle from before the review index has no `reviewIndex`: the same said-not-thrown law.
+      if (typeof control.reviewIndex !== "function") throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no review index yet: install the new bundle (herdgate agents install)");
+      return toReviewPage(await control.reviewIndex({ ...(call.cursor !== undefined ? { cursor: call.cursor } : {}), ...(call.limit !== undefined ? { limit: call.limit } : {}) }));
     }
     case "agents.read": return { text: toSubagentScreen(await control.run("read", call.id)) };
     case "agents.send": return done(await control.run("send", call.id, call.text, { replace: call.replace }));

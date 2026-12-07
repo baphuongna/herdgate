@@ -15,7 +15,7 @@
  */
 
 /** Lệnh chỉ đọc (scope `read` dùng được). */
-export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline"] as const;
+export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline", "agents.review"] as const;
 /**
  * Lệnh điều khiển (cần scope `act`). Đúng tập panel người vận hành có — không có `verdict`/`retire`
  * (chỉ Pi cha gốc được làm), không có `restore`/`start` (cần chỗ đặt pane từ một pane cha cụ thể).
@@ -33,6 +33,11 @@ const WORKER_ID = /^[0-9a-f]{4}[0-9a-f-]{0,32}$/;
 const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
 /** `agents.timeline`: con trỏ là eventId của plugin — `<entry id>` hoặc `<entry id>#<block>`. */
 const EVENT_CURSOR = /^[A-Za-z0-9#@._-]{1,80}$/;
+/** `agents.review` (O9-2): con trỏ của plugin — `<startedAt epoch-ms>:<request id>`. */
+const REVIEW_CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}$/;
+/** Bốn phán quyết của cha (`plugin/agents/server/control.mjs` `DECISIONS`); khác thì null, không bịa. */
+const REVIEW_DECISIONS = ["accept", "reject", "need evidence", "defer"] as const;
+const REVIEW_ROWS_MAX = 200;
 export const HOLD_MODES = ["manual", "next-result", "until"] as const;
 export type HoldMode = (typeof HOLD_MODES)[number];
 /** `hold … until`: các dạng plugin nhận (`+90m`, `13:30`, `2026-12-03 13:30`), không có ký tự lạ. */
@@ -48,6 +53,7 @@ export type SubagentCall =
   | { method: "agents.timeline"; id: string; requestId?: string; cursor?: string; limit?: number }
   | { method: "agents.history"; id: string }
   | { method: "agents.read"; id: string }
+  | { method: "agents.review"; cursor?: string; limit?: number }
   | { method: "agents.send"; id: string; text: string; replace: boolean }
   | { method: "agents.interrupt"; id: string }
   | { method: "agents.close"; id: string; yes: boolean }
@@ -82,6 +88,13 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       const limit = params["limit"];
       if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 100)) throw new SubagentParamError("limit must be a whole number from 1 to 100");
       return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}), ...(typeof cursor === "string" ? { cursor } : {}), ...(typeof limit === "number" ? { limit } : {}) };
+    }
+    case "agents.review": {
+      const cursor = params["cursor"];
+      if (cursor !== undefined && (typeof cursor !== "string" || !REVIEW_CURSOR.test(cursor))) throw new SubagentParamError("cursor must be <startedAt>:<requestId>, as `nextCursor` gave it");
+      const limit = params["limit"];
+      if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 200)) throw new SubagentParamError("limit must be a whole number from 1 to 200");
+      return { method, ...(typeof cursor === "string" ? { cursor } : {}), ...(typeof limit === "number" ? { limit } : {}) };
     }
     case "agents.history":
     case "agents.read":
@@ -731,6 +744,125 @@ export function toSubagentScreen(raw: unknown): string {
   return typeof value["text"] === "string" ? stripControls(value["text"]).slice(-16 * 1024) : "";
 }
 
+// ---- O9-2 (D11-C1): chỉ mục duyệt theo host, có con trỏ (`agents.review`) ----
+//
+// Mỗi hàng là MỘT request của máy này (mọi report đọc được + request hiện tại của worker còn trong
+// registry): ba dữ kiện độc lập — delivery của plugin, verify của runner, verdict của cha — không có
+// đường dẫn, reply, brief hay session (chi tiết là việc của `agents.report`). Danh sách trắng như
+// `toSubagent`: chuỗi cắt 240, sha 40 hex hoặc null, hash sha256 hoặc null, decision ∈ 4 giá trị của
+// cha (khác → null, không bịa), số nguyên ≥ 0 hoặc null; dòng sai dạng bỏ, không văng.
+
+export interface ReviewRequestRef {
+  workflowId: string | null;
+  workerId: string | null;
+  requestId: string | null;
+}
+export interface ReviewDelivery {
+  phase: string | null;
+  outcome: string | null;
+  acceptedAt: number | null;
+}
+/** Phán quyết của cha: chỉ 4 quyết định chuẩn; null khi report tự ghi quyết định lạ (không bịa, cũng không lấy làm "pending"). */
+export interface ReviewVerdict {
+  decision: (typeof REVIEW_DECISIONS)[number] | null;
+  note: string | null;
+  at: number | null;
+  by: string | null;
+}
+/** Bằng chứng kiểm của request, dạng gọn nhất (bỏ cả summary/findings của bản compact). */
+export interface ReviewProof {
+  status: VerifyStatus;
+  source: (typeof VERIFY_SOURCES)[number] | null;
+  headSha: string | null;
+  headMatch: boolean | null;
+  reportHash: string | null;
+  exit: number | null;
+}
+export interface ReviewSummary {
+  requestRef: ReviewRequestRef;
+  /** Mốc đọc (epoch ms) của trang, plugin ghi lúc dựng chỉ mục. */
+  asOf: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  outcome: string | null;
+  mode: string | null;
+  role: string | null;
+  delivery: ReviewDelivery | null;
+  verdict: ReviewVerdict | null;
+  proof: ReviewProof | null;
+  /** SHA candidate: `verification.headSha` ?? `tree.headAtEnd` của plugin; 40 hex hoặc null. */
+  candidateSha: string | null;
+  dirtyAtEnd: boolean | null;
+  /** Nhánh để ghim worktree (§1); không đường dẫn. */
+  worktreeRef: { branch: string | null } | null;
+  retired: boolean;
+}
+export interface ReviewSourceState {
+  reports: number;
+  skipped: number;
+  live: number;
+  since: string | null;
+}
+export interface ReviewPage {
+  rows: ReviewSummary[];
+  nextCursor: string | null;
+  sourceState: ReviewSourceState;
+}
+
+function toReviewSummary(raw: unknown): ReviewSummary | null {
+  if (!isRecord(raw)) return null;
+  const ref = isRecord(raw["requestRef"]) ? raw["requestRef"] : null;
+  const requestId = text(ref?.["requestId"], 64);
+  if (requestId === null) return null;   // một hàng không có id request không phải hàng của chỉ mục
+  const delivery = isRecord(raw["delivery"]) ? raw["delivery"] : null;
+  const verdict = isRecord(raw["verdict"]) ? raw["verdict"] : null;
+  const proof = isRecord(raw["proof"]) ? raw["proof"] : null;
+  const worktree = isRecord(raw["worktreeRef"]) ? raw["worktreeRef"] : null;
+  return {
+    requestRef: { workflowId: text(ref?.["workflowId"], 64), workerId: text(ref?.["workerId"], 64), requestId },
+    asOf: num(raw["asOf"]),
+    startedAt: num(raw["startedAt"]),
+    endedAt: num(raw["endedAt"]),
+    outcome: text(raw["outcome"], 40),
+    mode: text(raw["mode"], 40),
+    role: text(raw["role"], 40),
+    delivery: delivery ? { phase: text(delivery["phase"], 40), outcome: text(delivery["outcome"], 40), acceptedAt: num(delivery["acceptedAt"]) } : null,
+    verdict: verdict
+      ? { decision: oneOf(verdict["decision"], REVIEW_DECISIONS), note: text(verdict["note"], TEXT_MAX), at: num(verdict["at"]), by: text(verdict["by"], 40) }
+      : null,
+    proof: proof
+      ? {
+        status: oneOf(proof["status"], VERIFY_STATUSES) ?? "unbound",
+        source: oneOf(proof["source"], VERIFY_SOURCES),
+        headSha: sha(proof["headSha"]),
+        headMatch: flagOf(proof["headMatch"]),
+        reportHash: typeof proof["reportHash"] === "string" && SHA256.test(proof["reportHash"]) ? proof["reportHash"] : null,
+        exit: int(proof["exit"]),
+      }
+      : null,
+    candidateSha: sha(raw["candidateSha"]),
+    dirtyAtEnd: flagOf(raw["dirtyAtEnd"]),
+    worktreeRef: worktree ? { branch: text(worktree["branch"], 80) } : null,
+    retired: flag(raw["retired"]),
+  };
+}
+
+function toReviewSource(raw: unknown): ReviewSourceState {
+  const value = isRecord(raw) ? raw : {};
+  const count = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 0);
+  const since = value["since"];
+  return { reports: count(value["reports"]), skipped: count(value["skipped"]), live: count(value["live"]),
+    since: typeof since === "string" && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(since) ? since : null };
+}
+
+/** Một trang chỉ mục: hàng đã lọc (≤ 200), con trỏ chỉ khi đúng hình `<startedAt>:<requestId>`. */
+export function toReviewPage(raw: unknown): ReviewPage {
+  const value = isRecord(raw) ? raw : {};
+  const rows = Array.isArray(value["rows"]) ? value["rows"].map(toReviewSummary).filter((row): row is ReviewSummary => row !== null).slice(0, REVIEW_ROWS_MAX) : [];
+  const next = value["nextCursor"];
+  return { rows, nextCursor: typeof next === "string" && REVIEW_CURSOR.test(next) ? next : null, sourceState: toReviewSource(value["sourceState"]) };
+}
+
 // ---- phía thiết bị: đọc lại bản ghi adapter đã lọc ----
 //
 // Adapter gửi dạng PHẲNG ở trên (`parentPaneId`, `reply`…), không phải dạng thô của plugin
@@ -848,3 +980,6 @@ export function readSubagentHistory(raw: unknown): SubagentEvent[] {
 export function readSubagentHandoffs(raw: unknown): SubagentHandoff[] {
   return toSubagentHandoffs(raw);
 }
+
+/** O9-2: trang chỉ mục duyệt đã gửi qua mạng — hình đã phẳng, cùng một bộ luật. */
+export const readReviewPage = toReviewPage;

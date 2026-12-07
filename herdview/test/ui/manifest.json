@@ -34,6 +34,7 @@
     { "name": "new-dialog", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "the New… dialog: kinds, stepper, phone sheet" },
     { "name": "palette", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the command palette" },
     { "name": "roster", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the read-only roster: stale, recovery, exact pane" },
+    { "name": "review-queue", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "the review queue of the Agents view (O9-2): one row per request the host holds a record of, pending first (newest first) then the judged; read only when the view opens, 'More' follows the source cursor, the skipped count said; selecting a row opens the request it names by full ids — a report answering for another request is refused and a late one never shows; delivery · verify · verdict stay three independent facts with no approve control; phone 390 one column, 44×44, no sideways scroll, nothing written" },
     { "name": "s0-quick-wins", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "quick wins (before/after measurements)" },
     { "name": "s2-reading", "builds": ["web"], "fixture": "fake", "devices": ["phone"], "proves": "reading tools on a phone viewport" },
     { "name": "s3-input", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "composer input modes, read scope, touch drag release" },

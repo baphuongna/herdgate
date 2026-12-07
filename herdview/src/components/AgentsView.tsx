@@ -30,6 +30,7 @@ import {
 import { AlertChips } from "@/components/agents/s4-bits";
 import { AgentsToolbar, type AgentsMode } from "@/components/agents/AgentsToolbar";
 import { SubagentsView } from "@/components/agents/SubagentsView";
+import { ReviewQueueSection } from "@/components/agents/review/ReviewQueueSection";
 import { AgentDetailPanel, type AgentDetailActions, type AgentDetailModel } from "@/components/agents/AgentDetail";
 import { useSeenReceipts } from "@/components/agents/useSeenReceipts";
 import "@/styles/kit.css";
@@ -482,7 +483,10 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
             {!overview && summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
 
             <div className="hv-a4-body" data-has-detail={detail !== null || undefined}>
-              <div className="hv-a4-main" role="region" aria-label={t("agents4.title")} data-testid="s4-panel">{body}</div>
+              <div className="hv-a4-main" role="region" aria-label={t("agents4.title")} data-testid="s4-panel">{body}
+                {/* O9-2: hàng chờ duyệt của host — một mục dưới bảng, lazy theo chính view Agents (không poll). */}
+                <ReviewQueueSection />
+              </div>
               <AgentDetailPanel model={detail} actions={actions} onClose={() => setSelected(null)} />
             </div>
           </>

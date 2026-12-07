@@ -1625,6 +1625,24 @@ const EN = {
   "ux.review.changed": "SHA changed: verify the evidence again.",
   "ux.review.truncated": "Cut at 256 KiB — this is not the whole comparison.",
   "ux.review.dirtyEnd": "The tree was dirty at the end — this diff is between two commits, not the uncommitted work.",
+  // O9-2 — ReviewQueue (D11-C1, 02-design-review.md §6): hàng chờ phán quyết theo host. Ba dữ kiện độc lập:
+  // delivery của plugin (`delivered` tự nói không phải phán quyết), verify của runner (từ `ux.evidence.state.*`
+  // có sẵn), verdict của cha (`parent`) hoặc `pending`. `skipped` đếm report không đọc được — không im lặng.
+  "ux.review.queue": "Requests to review",
+  "ux.review.queuePartial": "Showing loaded requests only.",
+  "ux.review.pending": "No verdict for request {id} yet",
+  "ux.review.parent": "Parent verdict: {decision}",
+  "ux.review.delivered": "Parent received the message; this is not a verdict.",
+  "ux.review.skipped": "{n} report(s) could not be read",
+  "ux.review.groupPending": "Awaiting your verdict",
+  "ux.review.groupVerdicted": "Your verdicts",
+  "ux.review.delivery.pending": "Not back to the parent yet",
+  "ux.review.delivery.uncertain": "Parent may not have received it",
+  "ux.review.delivery.none": "No delivery on record",
+  "ux.review.empty": "No requests to review",
+  "ux.review.error": "Could not read the review queue",
+  "ux.review.missingSource": "This host’s Herdgate Agents has no review index yet",
+  "ux.review.filter": "Filter the queue",
   // O8-2 — FleetHealth (Machines): one host's health by source. Closed codes (probe, family, queue kind) are translated through `ux.ops.probe.*`, `ux.ops.family.*`, `ux.ops.queuekind.*`; an unknown code is not drawn.
   "ux.ops.health": "Health of {host} by source",
   "ux.ops.noSample": "No measurements from this source.",

@@ -7,7 +7,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown>; reviewIndex: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -18,6 +18,7 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
     databasePath: (state) => `${state}\\workers.sqlite`,
     controller: () => ({
       ...(overrides.timeline ? { timeline: async (...args: unknown[]) => overrides.timeline!(...args) } : {}),
+      ...(overrides.reviewIndex ? { reviewIndex: async (...args: unknown[]) => overrides.reviewIndex!(...args) } : {}),
       status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
       report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
       history: async (...args) => { calls.push({ op: "history", args }); return overrides.history ? overrides.history(...args) : { events: [{ at: 1, kind: "spawn" }] }; },
@@ -129,6 +130,32 @@ describe("createSubagents", () => {
     await assert.rejects(make(old).call("agents.timeline", { id: "3f2a" }), (error: unknown) => error instanceof AdapterError && error.code === "subagents_unavailable" && /no trace yet: install the new bundle/.test(error.message));
     assert.equal(old.closed(), 1, "the store still closes");
     await assert.rejects(make(old).call("agents.timeline", { id: "3f2a", cursor: "bad id" }), (error: unknown) => error instanceof AdapterError && error.code === "invalid_params");
+  });
+
+  test("O9-2: agents.review maps to control.reviewIndex with only the options given; the page is whitelisted and bounded; a bundle without the index is a missing feature, not a crash", async () => {
+    const seen: unknown[][] = [];
+    const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
+    const withReview = fakePlugin({ reviewIndex: async (...args) => {
+      seen.push(args);
+      return { rows: [{ requestRef: { workflowId: "wf1", workerId: "3f2a91c1-0000-4000-8000-000000000001", requestId: "r1" }, asOf: 5, startedAt: 4, endedAt: null, outcome: "reply", mode: "advisor", role: "advisor",
+        delivery: { phase: "accepted", outcome: "reply", acceptedAt: 6 }, verdict: { decision: "accept", note: "a note " + "x".repeat(400), at: 7, by: "parent" },
+        proof: { status: "verified", headSha: HEAD, headMatch: true, reportHash: `sha256:${"a".repeat(64)}`, exit: 0, source: "run" }, candidateSha: HEAD, dirtyAtEnd: false, worktreeRef: { branch: "main" }, retired: false,
+        cwd: "C:\\home\\someone\\repo", reply: "SECRET REPLY" },
+        { requestRef: { requestId: null }, junk: true }],
+        nextCursor: "4:a1b2c3", sourceState: { reports: 1, skipped: 0, live: 0, since: "0.11.0" } };
+    } });
+    const out = await make(withReview).call("agents.review", { cursor: "4:a1b2c3", limit: 20 }) as { rows: { requestRef: { requestId: string | null }; verdict: { note: string | null } | null; retired: boolean }[]; nextCursor: string | null };
+    assert.deepEqual(seen, [[{ cursor: "4:a1b2c3", limit: 20 }]], "the controller sees only the options the device gave");
+    assert.deepEqual([out.rows.length, out.rows[0]!.requestRef.requestId, out.rows[0]!.verdict!.note!.length, out.rows[0]!.retired], [1, "r1", 240, false], "the row without a request id is dropped; the note is cut; nothing of the reply or a path travels");
+    assert.doesNotMatch(JSON.stringify(out), /SECRET|someone/);
+    assert.equal(out.nextCursor, "4:a1b2c3");
+    await make(withReview).call("agents.review", {});
+    assert.deepEqual(seen[1], [{}], "no cursor and no limit: the controller chooses its own defaults");
+    assert.equal(withReview.closed(), 2);
+    // An installed bundle from before the review index: the control object has no `reviewIndex`.
+    const old = fakePlugin();
+    await assert.rejects(make(old).call("agents.review", {}), (error: unknown) => error instanceof AdapterError && error.code === "subagents_unavailable" && /no review index yet: install the new bundle/.test(error.message));
+    assert.equal(old.closed(), 1, "the store still closes");
   });
 
   test("bad params never reach the plugin", async () => {

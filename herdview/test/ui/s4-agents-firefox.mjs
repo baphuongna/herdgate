@@ -524,7 +524,8 @@ try {
     assert.deepEqual(tui.inputs, [], "Retry puts no keystrokes in any pane");
 
     // Act scope changes exactly the methods a reply and a seen mark need, and never the TUI's labels.
-    const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label", "pane.send_input"]);
+    // O9-2: the review queue is a section of this view — one `agents.review` read when the view opens (lazy, no poll).
+    const permitted = new Set(["terminal.list", "terminal.get", "doc.get", "session.snapshot", "pane.read", "terminal.label", "pane.send_input", "agents.review"]);
     const unexpected = [...hc.rpcCalls, ...tui.rpcCalls].filter(({ method }) => !permitted.has(method));
     assert.deepEqual(unexpected.map(({ method }) => method), [], "only inventory reads and terminal.label reach a backend");
     assert.deepEqual(tui.rpcCalls.filter(({ method, scope }) => method === "pane.send_input" && scope === "read"), [], "a reply never sends on a read scope");

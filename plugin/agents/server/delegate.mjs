@@ -5,6 +5,7 @@ import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
 import { handoffLine } from "./handoffs.mjs";
+import { reviewLine } from "./review-index.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
@@ -45,6 +46,12 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   reply <id> [--request <request-id>] [--full]
                               The last answer of a request, whole (its file when --full); the current
                               request's transcript is read again when the registry holds no reply
+  review [--cursor <started-at>:<request-id>] [--limit n]
+                              The requests awaiting your verdict, across every worker of this pane's
+                              session: no verdict first (newest first), then the ones you judged —
+                              one line each with delivery, verification and your verdict; 50 at a
+                              time, --cursor continues after the one a page ended on. Reports stay
+                              after a worker retires, so requests you have not judged yet stay listed
   verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"
                               Record your judgement of a request in its report; written, never sent
   history <id> [--since <time>]  Timeline of a worker: spawn, each request (model, thinking, outcome,
@@ -242,6 +249,13 @@ const text = (command, result, args) => {
       if (result.reply) return result.truncated ? `${result.reply}\n\n(the first ${result.reply.length} characters; --full prints the whole answer)` : result.reply;
       return `No verified reply for request ${result.requestId}: ${result.status}${result.reason ? ` (${result.reason})` : ""}.${result.unverifiedText ? `\n\nUnverified text from the worker's last message, not an answer:\n${indent(result.unverifiedText)}` : ""}`;
     }
+    case "review": {
+      const { rows, nextCursor, sourceState } = result;
+      const head = `${rows.length} request${rows.length === 1 ? "" : "s"} awaiting your verdict or judged — no verdict first, newest first; ${sourceState.reports} report${sourceState.reports === 1 ? "" : "s"}, ${sourceState.live} live request${sourceState.live === 1 ? "" : "s"}${sourceState.skipped ? `, ${sourceState.skipped} unreadable` : ""} (since ${sourceState.since})`;
+      const foot = [sourceState.skipped ? `   ${sourceState.skipped} report${sourceState.skipped === 1 ? "" : "s"} could not be read and made no row` : "",
+        nextCursor ? `   next page: --cursor ${nextCursor}` : ""].filter(Boolean);
+      return [head, ...rows.map(row => reviewLine(row, clock)), ...foot].join("\n");
+    }
     case "recall": {
       const head = `${line(result.worker)}\n   ${result.entryCount} conversation entries; #N is the entry number that range, expand and query take`;
       if (result.mode === "touched") {
@@ -417,6 +431,12 @@ export async function delegate(command, args, env) {
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }
     if (command === "history") { only(1); return show(await control.history(target, { since: values.since })); }
+    if (command === "review") {
+      only(0);
+      const limit = values.limit === undefined ? undefined : /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;
+      if (limit !== undefined && !(limit >= 1 && limit <= 200)) throw new Error("review takes --limit from 1 to 200 (requests per page)");
+      return show(await control.reviewIndex({ cursor: values.cursor, limit }));
+    }
     if (command === "diff") { only(1); return show(await control.view(command, target, { stat: values.stat === true, base: values.base })); }
     if (command === "log") {
       if (!target || parsed.positionals.length > 2) throw new Error("Use log <id> [n] — the number of commits to show");

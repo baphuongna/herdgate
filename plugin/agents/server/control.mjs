@@ -17,6 +17,7 @@ import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from "./verify-proof.mjs";
 import { traceRequest } from "./run-trace.mjs";
 import { handoffsOf } from "./handoffs.mjs";
+import { reviewIndexOf } from "./review-index.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -1977,5 +1978,35 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       events: shown, handoffs, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, reconcile };
+  // The review index of this host (O.9 §4): one row per request it holds a record of — every report
+  // file it can read, plus the current request of every worker still in the registry — the parent's
+  // own verdict pending first. Read-only: reports and the registry are read, Herdr is not asked and
+  // nothing is written. A file that cannot be read is counted in `skipped`, never silent; a report of
+  // a request the registry still holds current is superseded by the live record (its delivery has
+  // outcome and acceptedAt; a file keeps only the phase, as `reportRecord` writes it).
+  function reviewIndex({ cursor, limit } = {}) {
+    const reports = [];
+    const root = join(dirs.state, "reports");
+    let workerDirs = [];
+    try { workerDirs = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort(); } catch { /* no reports written yet */ }
+    for (const workerId of workerDirs) {
+      let files = [];
+      try { files = readdirSync(join(root, workerId)).filter(name => name.endsWith(".json")).sort(); } catch { continue; }
+      for (const name of files) {
+        const requestId = basename(name, ".json");
+        try { reports.push(readReport(reportFile(dirs.state, workerId, requestId), workerId, requestId)); }
+        catch { reports.push(null); }   // counted by reviewIndexOf, never silent
+      }
+    }
+    const live = [];
+    for (const row of dbRows()) {
+      const worker = row.worker;
+      if (!worker.request) continue;
+      // The registry's own delivery for the current request (the file keeps only its phase).
+      live.push({ ...reportRecord(dirs.state, worker), delivery: worker.request.delivery ?? null });
+    }
+    return reviewIndexOf({ reports, live, cursor, limit });
+  }
+
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, reconcile, reviewIndex };
 }
