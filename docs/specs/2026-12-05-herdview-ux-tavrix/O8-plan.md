@@ -245,3 +245,42 @@ qua Cloudflare (không xác thực); (2) relay RTT userland trước `cloud.base
 ở mọi X; p95 phím→echo ≤ 2X + 80 ms. Không mở socket thiết bị tới Gate đang chạy; không `--public`.
 **Còn O8-3f [T]:** INP (4 host/1 000 pane) + heap/PSS — máy có `/usr/bin/google-chrome`; `measure.mjs` chưa vào repo
 (`/tmp/hv-res/measure.mjs`). Brief sau khi nghiệm thu O8-3e: hai phép đo chạy song song làm nhiễu nhau.
+
+## O8-3e xong (Cha nghiệm thu 07/12 11:08 — `b471d1cc`) — số đo + quan sát sản phẩm
+
+Mã `b471d1cc` (5 file `herdview/test/perf/`): `gate-rtt.mjs` (30 GET `/healthz`, `gateRtt = time_starttransfer −
+time_pretransfer`), `rtt-relay.mjs` (relay TCP userland, mỗi hướng giữ X ms, `--kbps`, `--selftest`), harness
+`--relay-ms`/`--rtt-profile`, pha `sparse`, pha `paste`, cổng màn sạch `clearToPrompt`, phân vị nearest-rank
+(p50 n ≥ 5, p95 n ≥ 20), `--resummarize`. Sản phẩm không sửa.
+
+| Phép đo (build từ `git archive 67bb20b5`) | Kết quả [Đ] | Ngân sách §4 |
+|---|---|---|
+| RTT thật tới Gate đang chạy (30 × GET `/healthz`) | TCP 51/60, TLS 64/73 ms, **gateRtt p50 161 / p95 251 / max 255 ms** (Cha lần 2: 167/275/311) | đầu vào, không có ngân sách |
+| G qua relay X=0 · echo n=90 | p50 37 / p95 138 / max 154 ms (Cha: 37/53/143) | burst 10/10 ĐẠT · p95 ≤ 80: worker LỆCH +58, Cha ĐẠT |
+| G X=81 (p50/2) | 333 / 466 / 551 · burst 10/10 (đầu→cuối 404/485) | p95 ≤ 242: LỆCH +224 |
+| G X=100 | 492 / 541 / 559 · burst 10/10 (377/554) | p95 ≤ 280: LỆCH +261 |
+| G X=126 (p95/2) | 544 / 646 / 654 · burst 10/10 (403/676) | p95 ≤ 332: LỆCH +314 |
+| H nhịp 400 ms / 1 500 ms / sau 10 s im | 15/23 (n=180) · 13/22 (n=60) · 8, 11, 15 ms (n=3); Cha: 14/22 · 14/23 · 7, 9, 22 | không chậm hơn echo dày (12/24): ĐẠT |
+| H paste 2 000 ký tự / 5 dòng | 30/30 đúng, 0 lặp, p50 40 / p95 58 ms, dọn 30/30; Cha: 30/30, 39/47; bracketed paste có (`\x1b[?2004h`) | ĐẠT |
+
+Không socket đóng, không rate-limit, không reconnect ở mọi X; loadavg lúc bắt đầu chạy 0.7–2.9. Cha đo lại trên clone
+`75e6679a` + 5 file (cmp): selftest relay X=0 và X=40 PASS; build từ `git archive 67bb20b5 herdview src/protocol`
+trùng build của worker (618 file, sha256 từng file); G X=0 và H sparse+paste chạy lại (bảng trên).
+
+**Quan sát sản phẩm (chưa xử lý — cần chủ repo quyết):** một phím của view native (G, V) đi **4 lần một chiều** qua
+WS: input → · sự kiện pane ← · `pane.read` → · trả lời ←, rồi mới vẽ — `session.ts:557` invalidate khi nhận `pane.*`,
+`workbench-reads.ts:82–109` đọc lại, quy tắc của server ở `tui-backend.ts:4–6`; cộng 25 ms gom chữ của hàng đợi nhập
+(`input-queue.ts:55`) → echo ≈ **4X + 35 ms** (mẫu điển hình; một mode ngoại lai ≈ +140 ms chiếm 4–11% mẫu, chi phối p95
+ở X=0: worker 10/90 → 138, Cha 4/90 → 53). Với gateRtt thật p50 161–167 (X ≈ 80): phím G qua Gate thật ước [T] p50
+≈ 330–360 ms, p95 ≈ 470 ms. Ngân sách "p95 ≤ RTT p95 + 80" viết cho **một** vòng; sản phẩm cần **hai** vòng nên lệch
+về cấu trúc khi X > 22 ms. Hướng có thể, mỗi hướng một lát riêng và đo trước: (a) nhận — Gate để dùng thưa, không gõ
+dài; (b) Herdr đẩy khung/snapshot cùng sự kiện pane thay vì bắt trang đọc (kiểm API Herdr trước [T]); (c) echo cục bộ
+cho phím thường ở view native. Burst 600 ký tự chỉ cần một vòng nên đầu→cuối ≈ 2X + 200 ms (ĐẠT ở mọi X). Số liệu:
+`/tmp/o83e/run-g-x{0,81,100,126}`, `/tmp/o83e/run-h`, `/tmp/hv-o83e-accept/{rtt.json,g0,h}`.
+
+Lệch brief đã nhận: build phải kèm `src/protocol` (`src/lib/protocol/envelope.ts` re-export từ đó); `HV_HERDR_BIN`/
+`HV_HC_BIN` trỏ `/home/bom/.local/bin/{herdr,herdr-core}`; H và G chạy hai driver riêng (watchdog 600 s); sửa harness
+ngoài brief: cổng màn sạch, nearest-rank, `PASTE_PER_ROUND = 10`, Firefox 152 bỏ `clipboardData` trong init dict của
+ClipboardEvent → gắn bằng `defineProperty`. Chưa đo: socket thiết bị thật qua Cloudflare (có xác thực), Gate↔agent
+qua WAN, Chrome/Safari, upload chậm (`--kbps` chỉ selftest), sparse/paste trên V và G; X ∈ {81, 100, 126} không chạy
+lần hai (Cha đọc `raw.json` của worker). **O8-3f [T]** (INP + heap/PSS): brief sau, không chạy song song phép đo khác.
