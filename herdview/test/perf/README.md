@@ -169,3 +169,162 @@ timeout -k 10s 230s node test/perf/tui-scroll-invalidation.mjs /tmp/hv-real.mKeV
 - Mốc đầu ngay trước `writeSync` vào PTY, theo đồng hồ monotonic cùng máy. Mốc cuối là `pane.read` đầu tiên chứa token. Đây là **độ trễ thấy snapshot**, không phải gõ phím→DOM/paint; đọc thẳng socket, không qua bridge/browser, không có poll quan sát thứ hai.
 - So `poll200` (chỉ poll), `current200` (hành vi hiện tại khi focus: event gọi `invalidate` + poll 200 ms), `hint200` (gộp hint với khoảng cách tối thiểu 100 ms từ lần bắt đầu đọc gần nhất), `hint700` (cùng cách gộp + poll dự phòng 700 ms). Khoảng cách của hint không giới hạn số RPC toàn phiên. Bốn vòng đổi thứ tự, ba mẫu mỗi loại mỗi vòng. Đo thêm số RPC khi yên và khi ghi một dòng mỗi ~20 ms. Cuối test ngắt subscription và kiểm poll dự phòng vẫn thấy cập nhật tại chỗ.
 - Kết quả, quyết định và giới hạn: [spec Ovis learning §5.2, §9](../../../docs/specs/2026-11-30-herdview-ovis-learning-sdd.md).
+
+## Cổng xác thực — khi nào lane exit ≠ 0
+
+Một con số không thể sai thì không phải phép đo. Vì vậy mỗi lane, sau khi đã ghi `raw.json` và báo cáo
+(bằng chứng của lần chạy hỏng còn nguyên trên đĩa), chạy một bộ cổng và **thoát `3`** nếu bất kỳ cổng nào
+trượt, in ra từng lý do. `0` = số đo dùng được; `3` = số trong file là số của một lần chạy không dùng được;
+`1` = lỗi không lường trước; `124` = bị `timeout` giết.
+
+| Cổng | Lane | Trượt khi |
+|---|---|---|
+| `servedBuild.matches` | heap, render | sha256 `index.html` trên đĩa ≠ tải qua HTTP ≠ server tự in — tức là build được phục vụ không phải build đưa vào |
+| `cycles đủ số` | heap | ghi ít chu kỳ hơn `--cycles` yêu cầu (một mảng rỗng làm "tất cả đóng" đúng một cách vô nghĩa) |
+| `cycles đóng và gỡ hết` | heap | có chu kỳ terminal không chết, hoặc pane còn mang nhãn của nó sau khi kill (đỉnh `frameStillPresent`) |
+| `PSS đo đúng pid server` | heap | số PSS và `cmdline` không lấy từ cùng một pid (`serverReading.pid ≠ serverPid`), `cmdline` không chứa `serve-build.mjs`, pid đó chính là lane, hoặc PSS null |
+| `pha có tải được xác nhận` | render | `loadVerified === false` ở pha `log`/`flood` — tức là không có pass nào tới pane, con số CPU là của một pane rảnh |
+| `cửa sổ đo đúng thời lượng` | render | thời lượng thực của pha lệch > 15 % khỏi `--seconds` |
+| `nhịp đạt ≥85% danh nghĩa` | render | `linesPerSecond` < 85 % `linesPerSecondAsked` (đo được 90 % ở log, 91 % ở flood — 85 % là sàn) |
+| `pha idle không vẽ gì` | render | pha rảnh có mutation — số "rảnh" đang đo đuôi của pha trước |
+| `sự kiện tới trang` | inp | có mẫu `received === 0` — họ sự kiện không tới trang, 16 ms là im lặng chứ không phải nhanh |
+| `họ sự kiện đủ` | inp | một mẫu phím không thấy cả `keydown` lẫn `keyup` (đếm trên trang, không phụ thuộc ngưỡng 16 ms), một mẫu click thiếu `pointerdown`/`pointerup` — tức là lấy mẫu sai họ, như định nghĩa đầu tiên của O8-3f (chỉ `keyup`) |
+| `không mẫu dưới ngưỡng` | inp | có mẫu `belowThreshold` — giá trị 16 ms là chỗ giữ chỗ, không phải số đo |
+| `log tới pane` | inp | log không tới mirror đang hiển thị — số 0 mutation của rail là của fixture, không phải của app |
+| `đối chứng dương` | inp | thu/mở hàng host không làm observer nhúc nhích — bộ đếm không thể chạy thì số 0 vô nghĩa |
+| `cửa sổ sạch` | inp | có hàng host đổi `data-state` trong cửa sổ (hàng connecting→offline, banner, animation SVG tự vẽ lại rail) |
+| `0 mutation ngoài hàng pane` | inp | có mutation ngoài hàng pane, hoặc rail chưa lắng (`settled === false`) trước khi arm |
+| `đủ mẫu cho p75` | inp | `n < 4` — p75 nearest-rank với n nhỏ chỉ là max |
+
+Trước khi arm cửa sổ rail, lane chờ mọi `.hv-x4-dot[data-state="connecting"]` lắng (≤ 30 s); nếu không
+lắng thì cửa sổ đó "không kết luận" chứ không phải đạt. Trong cửa sổ, hàng nào đổi `data-state` thì verdict
+là "không kết luận" và lane **đo lại cửa sổ một lần** (chờ lắng rồi lặp lại 50 nhịp); lần thứ hai vẫn đổi
+thì ghi `windowAttempt: 2` và cổng `cửa sổ sạch` trượt — không có lần thứ ba, và không lấy cửa sổ sạch hơn
+làm số. Cả 4 lần chạy nghiệm thu đều `windowAttempt: 1`.
+
+Kiểm chứng các cổng (không cần browser):
+
+```sh
+node test/perf/gate-mutants.mjs /tmp/hv-perf.x/build                 # 23 mutant + 3 record lành + 1 ca tiến trình, exit 0 = bắt hết
+HV_GATE_UNIT_ONLY=1 node test/perf/gate-mutants.mjs             # chỉ 22 mutant mức hàm, không dựng fixture
+```
+
+`gate-mutants.mjs` dựng một record hỏng cho từng cổng và đòi đúng thông báo, rồi dựng ba record lành
+(heap, render, inp) và đòi cổng đạt — cổng từ chối cả chạy tốt cũng là lỗi. Ca `F1c` chạy thật `heap.mjs`
+với `HV_SERVE_INSTEAD` trỏ sang một bản sao của build có `index.html` sửa một dòng (tự dựng trong tmpdir,
+tự xoá), để chứng minh cổng `servedBuild` bắt được ở mức tiến trình chứ không chỉ ở mức hàm. Biến
+`HV_SERVE_INSTEAD` chỉ dành cho ca này; lane nào thấy `servedBuild.matches` false là exit 3.
+
+## Lane Chrome: INP fleet · heap/PSS · CPU renderer (O8-3f)
+
+Đo hai hàng cuối của ngân sách §4 (INP p75 ≤ 200 ms; heap 1 pane ≤ 10 MiB, đỉnh ≤ 40 MiB, +5 MiB sau 20
+lần mở/đóng, PSS server rảnh ≤ 60 MiB) và hàng tuỳ chọn CPU renderer/GPU. **Chỉ harness** — không sửa sản phẩm.
+
+```sh
+cd herdview
+npm run build -- --outDir /tmp/hv-perf.x/build --emptyOutDir      # KHÔNG build vào herdview/dist
+# cả ba pha, một raw.json + một summary.md:
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h --phases inp,heap,render \
+  --fleet 4x250 --sessions 3 --samples 30 --seconds 10 --out /tmp/hv-perf.x/final-4x250
+# lẻ từng pha (mỗi file tự dựng + tự dọn fixture, browser, server của nó):
+node test/perf/fleet-inp.mjs /tmp/hv-perf.x/build --fleet 1x50 --out /tmp/hv-perf.x/inp-1x50
+node test/perf/heap.mjs      /tmp/hv-perf.x/build --cycles 20 --out /tmp/hv-perf.x/heap
+node test/perf/render.mjs    /tmp/hv-perf.x/build --seconds 10 --out /tmp/hv-perf.x/render
+node test/perf/chrome.mjs --selftest                          # kiểm CDP + Event Timing trên máy này
+node test/perf/gate-mutants.mjs /tmp/hv-perf.x/build                # chứng minh cổng bắt được mutant
+```
+
+Lane bị `timeout` giết vẫn phải dọn Chrome của nó: `chrome.mjs` cài handler cho `SIGTERM`/`SIGINT`/`SIGHUP`
+và `exit`, giết đúng pid con bằng `SIGKILL` rồi xoá profile tạm, nên không để lại Chrome mồ côi ~260 MB.
+
+Bảy file, không phụ thuộc Firefox (chỉ `node:` + `WebSocket` global của Node 22):
+
+| File | Việc |
+|---|---|
+| `chrome.mjs` | khởi động Chrome headless (`--remote-debugging-port=0`, profile tạm), CDP client, `clickAt`/`press`/`type`, `gc`/`heap`/`domCounters`/`processInfo`, đóng bằng SIGTERM→SIGKILL đúng PID mình sinh |
+| `fleet-inp.mjs` | fleet tổng hợp qua Gate loopback + `FakeBackend("tui")`, đo Event Timing cho 4 tương tác, kiểm rail không vẽ lại |
+| `heap.mjs` | fixture Herdr `hv-e2e` + hc thật, heap/peak/20 chu kỳ/PSS qua `/proc/<pid>/smaps_rollup` |
+| `render.mjs` | terminal TUI mirror (`--target hc` để đo pane hc), CPU luỹ kế renderer/GPU từ `SystemInfo.getProcessInfo` |
+| `serve-build.mjs` | bridge của sản phẩm phục vụ `<build-dir>` ở pid riêng (vì `server/main.ts` luôn phục vụ `herdview/dist`), in `listening on`, thư mục và sha256 `index.html` |
+| `gates.mjs` | `gate()`/`finish()` — mọi cổng xác thực của cả bốn lane, exit `3` khi một cổng trượt |
+| `gate-mutants.mjs` | chứng minh các cổng thật sự bắt được: 23 mutant + 3 record lành + 1 ca ở mức tiến trình, mỗi mutant một thông báo |
+
+**Định nghĩa mẫu INP.** Một mẫu = **duration LỚN NHẤT** trong các entry `PerformanceEventTiming` **cùng
+`interactionId`** của gesture vừa gửi — không phải một entry được chọn theo tên. Một phím sinh
+`keydown/keypress/beforeinput/input/keyup` với cùng `interactionId`; chi phí thật (input handler + vẽ lại
+1 000 hàng) nằm ở `keydown`/`input`, còn `keyup` là entry rẻ nhất của cùng gesture. Đo trên 4×250:
+`keyup` p75 40–48 ms nhưng mẫu-max p75 72 ms, và cột "entry mang max" ghi `keydown×90` — lấy `keyup`
+làm mẫu sẽ báo thấp hơn thực tế gần một nửa. Một cú click tương tự: `pointerdown/pointerup/click`.
+
+`PerformanceObserver({ type: "event", durationThreshold: 16, buffered: false })`; entry giữ `name`,
+`duration`, `startTime`, `interactionId`. `interactionId === 0` là "không phải tương tác" và không bao
+giờ được gộp. Mẫu chờ **entry cuối của họ sự kiện** (`keyup` cho phím, `click` cho click) **rồi** một
+khoảng lặng 120 ms — đọc ngay khi entry đầu tiên tới sẽ chẻ một gesture thành hai mẫu (pointerdown một
+mẫu, pointerup/click mẫu sau), biểu hiện là các mẫu xen kẽ nhanh/chậm trên cùng một tương tác. Mẫu ghi
+`entries` (số `interactionId` trong cửa sổ) và `slowest` (entry mang max), để con số đọc được cùng entry
+đã sinh ra nó. `duration` là `processingEnd - startTime`, không trừ idle. Mẫu **dưới ngưỡng** (không có
+entry, hoặc `duration < 16`) vẫn được đếm và ghi `16` kèm cột "dưới ngưỡng" — không lặng lẽ bỏ; `received`
+là số sự kiện trong họ mà trang thật sự nhận, để phân biệt "nhanh" với "không có gì xảy ra". Bảng phụ
+"Mẫu cũ (một entry)" in lại cách đọc cũ (`keyup`/`click` đơn lẻ) từ **cùng** bộ mẫu, để so mà không phải
+chạy lại mã cũ. Phân vị nearest-rank; p50 cần n ≥ 5, p95 cần n ≥ 20. Longtask
+(`PerformanceObserver({ type: "longtask" })`) tách riêng khỏi cửa sổ tương tác và được báo là
+`mountLongtaskMs` — thời gian dựng 1004 hàng không được tính là chi phí một cú click.
+
+**Chuyển view là hai tương tác, không phải một.** Workbench → Machines mount giao diện fleet; Machines →
+Workbench mount lại workbench. Gộp chúng thành một ô sẽ báo trung bình của hai thứ khác nhau (đo được
+p75 128 ms một chiều và 600 ms chiều kia trên 4×250), nên `summary.md` in **một dòng mỗi chiều** và mỗi
+mẫu mang `to`.
+
+**Fleet dựng thế nào.** Mỗi host là một `FakeBackend("tui")` trả `session.snapshot` / `pane.read` /
+`terminal.list`; ghép thiết bị qua websocket Gate loopback bằng token owner của fixture
+(`deviceSecret` không in, không trả về), rồi seed `herdview.cloud.device.v1:…` vào localStorage trước khi
+boot `/` (không dùng `?offline` — cờ đó tắt luôn cửa cloud và rail rỗng).
+
+**Rail không vẽ lại.** `MutationObserver` trên `.hv-pane .xterm-rows` của pane được chọn + trên rail:
+trong 10 s, một host đẩy 5 sự kiện `pane.read` đổi nội dung mỗi giây. Điều kiện đạt: mutation **ra ngoài**
+ô thời gian của chính pane đó = 0, mutation **trong** pane > 0 (`logReachedPane`), và có **đối chứng dương**
+(thu/mở hàng host phải sinh mutation) — nếu không, "0 mutation" chỉ là bằng chứng rail không có gì chạy.
+Lưu ý `RAIL_TERMINAL_LIMIT = 12` (`explorer/MachineBody.tsx`): host 250 pane chỉ vẽ 12 hàng, nên phép đo
+được giới hạn trong các hàng thật sự được vẽ.
+
+**Build được phục vụ — không phải `herdview/dist`.** `server/main.ts:24` phục vụ `../dist` của **cây đang
+chạy harness**, không phải `<build-dir>` truyền vào dòng lệnh. Trước O8-3f hai lane này spawn
+`server/main.ts` và vì thế đo trên bản dựng cũ trong checkout — trên một cây clone không có `dist` thì
+chết ngay `DOM timeout: app shell`. Hai lane giờ spawn `test/perf/serve-build.mjs <build-dir>`: cùng
+`createBridge` + `buildCore` của sản phẩm, cùng biến môi trường `HERDVIEW_*` như `server/main.ts:5-22`,
+chỉ khác `dist` = `<build-dir>` và `HERDVIEW_PORT` mặc định `0` (port ngẫu nhiên — lane không được đụng
+cổng 7474 của operator).
+
+Lane ghi `servedBuild` vào `raw.json` và in một dòng trong `*.md`: thư mục, sha256 `index.html` **tải qua
+HTTP từ server thật sự đang chạy**, sha256 trên đĩa, và sha256 server tự in lúc khởi động — ba cái phải
+khớp (`matches: true`) thì con số mới là của build đó. Đây là thứ khiến "đo nhầm build" không thể xảy ra
+mà không bị nhìn thấy.
+
+**Heap/PSS.** Heap đọc bằng `Runtime.getHeapUsage` sau `HeapProfiler.collectGarbage`; PSS của server đọc
+`/proc/<pid>/smaps_rollup` của tiến trình `serve-build.mjs` **do lane này spawn** (không phải PSS của tiến
+trình harness). PSS Chrome renderer/GPU lấy từ `SystemInfo.getProcessInfo` — trường là `id`, không phải
+`pid`. Giá trị đó chỉ để tham khảo, không so với ngân sách.
+
+**CPU.** Đối tượng là **pane TUI mirror** (xterm DOM renderer), vì hàng CPU của §4 được lấy trên chính
+nó (`view 6,2%` … `renderer ~55%`). `--target hc` đo pane hc để tham khảo, không so ngân sách.
+
+Hai ảnh chụp `cpuTime` luỹ kế (giây CPU) từ `SystemInfo.getProcessInfo`, chia cho độ dài cửa sổ. Vòng
+`requestAnimationFrame` đếm fps chạy **sau** cửa sổ, không chạy trong cửa sổ — chính nó ép composite và
+sẽ thổi phồng con số "rảnh" (đo được 6,3 → 6,8 % chỉ vì vòng đó).
+
+Tải do lane tự đẩy và tự đếm, qua **một socket bridge** với id pipeline: mỗi pass là một lệnh
+`clear; printf "%s\n" …` chứa đủ số dòng, gửi theo nhịp cố định **không chờ** kết quả RPC. Chờ từng pass
+sẽ chặn nhịp ở một round trip (~80 ms) và không bao giờ đạt 20 pass/s. Nhịp **thật** in cạnh số CPU:
+`linesPerSecond`, `passesPerSecond`, `sent` (đã gửi) so với `passes`/`acknowledged` (bridge đã nhận),
+`linesPerSecondAsked` (định nghĩa ngân sách). Đo trên 10 s: `log` 180–181 dòng/s (yêu cầu 200),
+`flood` 812–814 dòng/s (yêu cầu 900 = 45 dòng × 20 fps). Đừng đọc nhịp từ màn hình: mirror vẽ lại theo
+nhịp poll (120 ms khi focus), nên `terminalMutations` chỉ là bằng chứng *có vẽ*, không phải *đủ tải*; và
+đừng nhận diện "vòng lặp đã chạy xong" bằng một chuỗi trên màn hình — dòng lệnh shell echo lại chứa đúng
+chuỗi đó, nên mọi dấu hiệu phải là dạng **đã bung** (`DONE-<nonce>.<số>`, không phải `$n`), hoặc tốt hơn
+là không dùng dấu hiệu trên màn hình nữa.
+
+`raw.json` của lane Chrome: `{ meta: { lane, phases, fleet, loadavgStart, loadavgEnd }, inp, heap, render }`,
+mỗi mục mang `profile.browser` (tên/version/flags), `loadavg` từng phiên và `skipped`/`note` khi không đo
+được; `heap`/`render` mang thêm `servedBuild` (`dir`, `announced`, `sha256OnDisk`, `sha256OverHttp`,
+`sha256FromLog`, `matches`). `summary.md`: một dòng mỗi ngân sách §4, `ĐẠT`/`LỆCH +x`, kèm câu `[Đ]`/`[T]` về hồ sơ đo (C37).
+
