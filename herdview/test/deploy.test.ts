@@ -152,11 +152,13 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
       writeFileSync(join(args[2]!, "index.html"), '<script type="module" src="/assets/x.js">');
     }
   };
-  const dry = await deploy({ expiry: "2h", share, cwd, dryRun: true, run, log: line => calls.push(line) });
+  // The guard reads the unit directory: name a private one, or a resident drop-in on this host leaks into the test.
+  const unitDir = join(share, "unit");
+  const dry = await deploy({ expiry: "2h", share, cwd, unitDir, dryRun: true, run, log: line => calls.push(line) });
   assert.ok("dryRun" in dry && dry.dryRun === true);
   assert.match(calls.join("\n"), new RegExp(`^would build Herdview into ${share}/dist\\.new-\\d+ \\(vite build\\)\\nwould swap it into ${share}/dist\\nwould write ${share}/window = 2 hours, ${share}/checkout = ${cwd} and ${share}/node = ${process.execPath}\\nwould install ${share}/run\\.sh from scripts/operator-run\\.sh\\nwould systemctl --user restart herdview-operator\\.service\\nwould verify https://herdview\\.phuongnb\\.io\\.vn against ${share}/dist \\(scripts/verify-public\\.mjs\\) and print the window's deadline$`));
   assert.ok(!existsSync(share) || readdirSync(share).length === 0, "a dry run writes nothing");
-  const result = await deploy({ expiry: "90m", share, cwd, run, log: () => {} });
+  const result = await deploy({ expiry: "90m", share, cwd, unitDir, run, log: () => {} });
   assert.ok(!("dryRun" in result) && result.ok === true);
   assert.equal(readFileSync(join(share, "window"), "utf8"), "90 minutes\n", "the length run.sh reads back with date -d");
   assert.equal(readFileSync(join(share, "checkout"), "utf8"), `${cwd}\n`);
@@ -173,10 +175,10 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
     `${process.execPath} ${cwd}/scripts/verify-public.mjs --origin https://herdview.phuongnb.io.vn --dist ${share}/dist`]);
   // --no-verify skips the public check; a window over 2 h is refused before anything runs.
   calls.length = 0;
-  await deploy({ expiry: "45m", share, cwd, verify: false, run, log: () => {} });
+  await deploy({ expiry: "45m", share, cwd, unitDir, verify: false, run, log: () => {} });
   assert.equal(calls.some(c => c.includes("verify-public")), false);
   calls.length = 0;
-  await assert.rejects(deploy({ expiry: "3h", share, cwd, run, log: () => {} }), /over the 2 h/);
+  await assert.rejects(deploy({ expiry: "3h", share, cwd, unitDir, run, log: () => {} }), /over the 2 h/);
   assert.deepEqual(calls, [], "nothing runs for a refused window");
   // The run script reads what deploy wrote and starts the server on the checkout's Node.
   const script = readFileSync(join(share, "run.sh"), "utf8");
