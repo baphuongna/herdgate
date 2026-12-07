@@ -96,32 +96,10 @@
 
 | # | Vòng | Chủ đề | Giá trị | Trạng thái |
 |---|------|--------|---------|------------|
-| C1 | v0.9.43 | **Operability pack** | Cao | ✅ xong |
-| C2 | v0.9.45 | **Predictive echo enable path** | Trung bình–cao | ✅ xong |
-| C3 | v0.9.46 | **Security pass STRIDE** surface mới | Cao | ✅ xong |
-| C4 | v0.9.47 | **Cadence thích ứng** (sysmon khi herdr lộ pid) | Trung bình | ✅ xong (sysmon vẫn chờ pid) |
-| C5 | v0.10.0 | **Fleet control từ PWA** (theme 2b đầu tiên) | Cao | ✅ xong |
-| C6 | — | **Review loop trọn vòng** (client-only) | Trung bình | ✅ xong |
-| C7 | — | **Publisher watchdog** (serve path tự chữa) | Cao | ✅ xong |
-| C8 | — | **Windows TUI publisher watchdog** (lock run-id riêng — nối theme C7) | Trung bình–cao | ✅ xong |
-| C9 | — | **Loop như tính năng shipped** (`plugin/loop/` — shipped, live) | Cao | ✅ xong |
-| C10 | kế tiếp | **Loop nudge arming** (bug sống của theme C9 — nudge lúc sinh) | Cao | ✅ xong |
-| C11 | — | **Loop boot path Windows** — boot POSIX-only `cd X && pi "$(cat Y)"` trái manifest `windows`; laptop user sẽ hỏng ngay khi start. Fix: dòng boot không chứa cấu trúc shell (cwd qua tab.create, prompt qua `pi @file`) + `bootCommand` override | Cao | ✅ xong |
-| C12 | kế tiếp | **Loop sống trên Windows (verify)** — laptop ĐÃ lên 0.12.0 (hello 09:23:53Z, tự/user update): còn đúng 1 việc — link plugin/loop trên laptop herdr + probe thật maxCycles=1 qua event thật (lane ssh edge như C11b) | Cao | ✅ xong |
-| C13 | — | **Roster phân biệt publisher-alive vs client-online** — bằng chứng sống 2026-11-23: operator đọc 0/6 online thành "laptop mất kết nối" và điều tra nhầm hàng chục phút, trong khi publisher connected + supervised + hostInfo tươi; ssh-probe vừa kết nối cũng hiện offline | Trung bình–cao | ✅ xong |
-| C16 | — | **Presence cho mobile native leg** — bằng chứng sống 2026-11-23 tối: owner xác nhận app mobile TUI đã VÀO ĐƯỢC laptop (sau C14+C15), nhưng roster gate vẫn hiện `app mobile offline, legs []` — presence web leg không đếm mobile native (agent-ws + ssh channel) | Trung bình–cao | ✅ xong |
-| C17 | — | **Loop tự pause sau K no-op liên tiếp** (chi phí không có trần — no-op mỗi ~60s vô hạn) | Cao | ✅ xong (wave subagent) |
-| C18 | — | **Cycle audit** — guardrail bằng cơ chế (git window: bump/tag/token → `auditHold`) | Cao | ✅ xong (wave subagent) |
-| C19 | — | **Cycle Log tách theo tháng** — DEV-LOOP.md 51KB → 28KB, tripwire ≤32KiB | Trung bình | ✅ xong (wave subagent) |
-| C20 | — | **`kick` + auto-resume khi backlog đổi** (`watchFiles`, `pausedBy` owner/auto) | Trung bình–cao | ✅ xong (wave subagent) |
-| C21 | — | **Device op `loop.status`** — loop hiện diện từ client (read-only, capped) | Trung bình | ✅ xong (wave subagent) |
-| C22 | — | **PWA hiển thị `loop.status`** — C21 để ngở: thêm 1 dòng trạng thái loop cạnh worker (`$("worker")`), allowlist tường minh trong app.js + test/web.test.ts; mobile: KHÔNG thêm verb ssh | Trung bình | ✅ xong |
-| C23 | — | **Cooldown loop hoãn nudge, không bỏ rơi** (liveness: settle < 60s sau nudge → im lặng vĩnh viễn) — SDD 3 vai: critic → implementer → reviewer | Cao | ✅ xong (wave 3 subagent) |
-| C24 | kế tiếp | **SELF path qua `fileURLToPath` ở `plugin/server/index.mjs`** — supervisor còn dùng `new URL(...).pathname` (hỏng Windows: `%20`, `/C:/`), phát hiện khi làm C23 (F7) | Thấp | ✅ xong (owner verify laptop) |
-| C26 | kế tiếp | **Trần chuỗi work — `workPauseAfter`** (C17 chỉ đếm no-op; chuỗi work tự sinh việc = chạy mãi, không trần chi phí): N chu kỳ work liên tiếp → auto-pause `pausedBy:auto` như C17; no-op xen giữa reset streak; `unknown` không đụng streak (không phạt bằng đoán); config `workPauseAfter`, chọn default có lý lẽ (gợi ý 0=tắt mặc định + dev-loop thật đặt ~12, hoặc mặc định ≥16) — test đối xứng `noopPauseAfter` trong loop-plugin | Trung bình | ✅ xong (default 0; dev-loop thật = 12) |
-| C27 | kế tiếp | **Helper SDD cho loop + dogfood** — `experiments/pi-spawn/sdd.mjs`: spawn vai read-only (critic/reviewer) + `herdr agent wait` + đọc câu trả lời cuối từ session jsonl + close, ép 1 subagent/lúc; test kèm; vòng C27 tự chạy qua cổng VỪA (critic + reviewer thật) để chứng minh pipeline AUTO.md v2 | Trung bình | ✅ xong (dogfood 3 round reviewer) |
 | C13 | — | **Jobs/results phong phú** — chỉ khi có bằng chứng nhu cầu quan sát được; **EXCAVATION chọn lọc** vẫn parked; **multi-loop registry** (một plugin một loop — probe C10 phải bơm event tay) parked tới khi có nhu cầu thật hai loop song song | Tham khảo | parked |
 | — | blocked | VPS cutover (việc user — `docs/plans/vps-cutover.md`); herdr > 0.9.5 lộ pid | — | blocked |
+
+Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuyển xuống `DEV-LOOP/LOG-2026-12.md` §"Backlog đã xong — lưu 07/12" để DEV-LOOP.md giữ dưới 32 KiB (C19).
 
 ### Bài học C1 (nuôi vòng sau)
 - Drive laptop: lệnh đúng là `herdgate update` (không phải `setup update`); flow transaction của setup-tui chết an toàn ở bước `check` trước khi đụng publisher — đã chứng minh trên máy thật.
@@ -242,8 +220,18 @@
 - 07/12: O8-3c làm `MachinesView` lazy, nghiệm thu chạy 12 suite (không có `share`) → tới lúc phát hành 0.16.11 `share` fail 3/3 (bấm nút ngay sau khi đổi tab; nút đến sau 0,3–1,0 s cùng chunk). Sửa `82baa94b`.
 - Luật: lát cắt đụng cách một view tải thì `grep -l` tên view trong `test/ui`, chạy **tất cả** suite khớp; suite vào view lazy phải `until(...)` trước khi bấm.
 
+### Bài học C40 — công cụ đo phải tự chặn; mutant phải chết ở mức tiến trình
+
+- 07/12 O8-3f: 6/7 mutant sống với exit 0 (nhầm build, tải không tới, cửa sổ 1 s, 0 chu kỳ, PSS pid lane, mẫu chỉ `keyup`).
+- Luật: cổng chạy sau khi raw đã ghi, exit 3 riêng; mutant sửa mã lane rồi chạy lane thật mới tính; record lành phải qua hết cổng; file kiểm không chứa đường dẫn máy ai. Bản đầy đủ: `LOG-2026-12.md`.
+
+### Bài học C41 — định nghĩa mẫu lấy từ đặc tả API; chứng minh đúng phép đo bằng kênh độc lập
+
+- 07/12: mẫu `keyup` (brief của Cha) thấp hơn `keydown` cùng phím 1,8–3 lần; heap/render đo trên `herdview/dist` thay `<build-dir>`.
+- Luật: một tương tác = một `interactionId`, mẫu = entry lớn nhất; lane ghi sha tải qua HTTP == đĩa == server in. Bản đầy đủ: `LOG-2026-12.md`.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| feat | 2026-12-07 | ✅ **O9-2 hàng chờ phán quyết** (worker `e5bc3373`, request `cffff851`, glm-5.3 max): `agents.review` chỉ đọc + `review-index.mjs` + CLI `review`, mục ReviewQueue dưới bảng Agents, không nút phán quyết. Cha đo: typecheck 0, unit 1037 = 1034/2 cũ/1, verify 5/5, mutant 15/16 (sống 1 tương đương); mutant poll 5 s sống → Cha thêm assertion đứng im 5,5 s | `4d854704` | gốc 120/1 = flake tải (riêng 1/1); chưa đo Chrome/Safari, ~10k report, CLI trên state thật |
+| perf | 2026-12-07 | ✅ **O8-3f INP fleet + heap/PSS + CPU renderer, có cổng xác thực** (worker `abfcab7e` + Cha sửa; chỉ `herdview/test/perf/`). Mẫu INP = entry lớn nhất cùng `interactionId`. Cha đo: gõ 72 / pane 184 / host 160 / W→M 128 đạt; **M→W ≈ 600 ms lệch**; heap 5,8 / Δ 1,5 đạt; PSS 60,5–71, rảnh 6,3–7,5 % lệch; `gate-mutants` 27/27, 7 mutant tiến trình chết. | `2ffca677` | Chưa đo GPU, PSS `herdgate view` đóng gói, heap Firefox, 1 000 PTY thật. Quan sát chờ chủ repo (`O8-plan.md` §"O8-3f xong"). |
