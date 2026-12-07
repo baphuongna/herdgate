@@ -12,6 +12,20 @@ import { join } from "node:path";
 import { reviewIndexOf, reviewLine } from "../plugin/agents/server/review-index.mjs";
 import { controller } from "../plugin/agents/server/control.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
+import { readFileSync } from "node:fs";
+// The public CLI dispatch in `server/index.mjs` has an allow-list (`agentCommands`); a `case` added to
+// `delegate.mjs` but not to that list is unreachable from `herdgate agents <cmd>` — the CLI `review` of
+// O9-2 shipped that way and only a run against the real plugin showed it ("The dashboard opens from a
+// Herdgate Agents keybinding…"). Every case label of the delegate's switch must be a public command.
+test("CLI dispatch: every delegate case label is a public agent command in index.mjs", () => {
+  const root = join(import.meta.dirname, "..");
+  const index = readFileSync(join(root, "plugin/agents/server/index.mjs"), "utf8");
+  const delegate = readFileSync(join(root, "plugin/agents/server/delegate.mjs"), "utf8");
+  const listed = new Set([...index.match(/const agentCommands = new Set\(\[([^\]]*)\]\)/)![1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]));
+  const cases = new Set([...delegate.matchAll(/^\s+case "([a-z-]+)":/gm)].map((m) => m[1]));
+  assert.ok(cases.size >= 10, `parse found only ${cases.size} cases`);
+  assert.deepEqual([...cases].filter((name) => !listed.has(name)), [], "delegate cases missing from index.mjs agentCommands");
+});
 
 const T0 = Date.parse("2026-12-06T01:00:00.000Z");
 const ms = (n: number) => T0 + n;
