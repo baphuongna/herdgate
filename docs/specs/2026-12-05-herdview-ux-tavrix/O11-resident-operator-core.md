@@ -83,7 +83,22 @@ resident (Cha làm sau khi bật — A2).
 | Cha sửa | (1) `deploy.test.ts` đỏ khi checkout nằm dưới `/tmp` (28/29) → `tmpRoot` vào `plan`/`deploy`/`.d.mts`, bỏ thư mục tạm trong repo; (2) +2 test: biên idle 12 h đến milimet, upgrade WS giữ phiên; (3) +1 test resident + deadline. |
 | Lệch so với chữ của §2 | Bounded tra phiên qua `Map` thay `Set` (hành vi không đổi); `verify-public --resident` không kiểm banner (việc của suite `feedback`), không chờ 12 h thật. |
 
-**Chưa làm theo luật:** `deploy.mjs --resident` thật, `systemctl`, bật `herdview-operator.service` (vẫn disabled,
-`Restart=no`). Trình tự khi chủ repo ra lệnh (đã nói "service vĩnh viễn"): checkout ghim ngoài `/tmp` + `dist` cùng
-sha → `deploy.mjs --resident --checkout … --sha …` → viết `Environment=` (không in) → `systemctl --user show -p
-Restart -p RestartSec` → `enable --now` → `smoke-public.mjs`.
+**Triển khai thật 08/12 00:14–00:17 (theo lời chủ repo "service vĩnh viễn", sau nghiệm thu) [Đ]:**
+- Checkout ghim ngoài `/tmp`: `~/.local/share/herdview-operator/checkout-8b7162ae/tree` (clone `--shared` + detach
+  `8b7162ae`, `node_modules` hai mức là symlink tới repo chính như baseline 0.16.10). Lần chạy `deploy` đầu fail
+  `EISDIR` vì Cha đặt checkout trong `share/pinned/` trùng tên file `share/pinned` mà deploy ghi → đổi tên thư mục.
+- `deploy.mjs --resident --checkout …/tree/herdview --sha 8b7162ae`: build 5 s, `dist` 619 file (`index.html`
+  `1ba7ade2…`), `window = resident`, `pinned = 8b7162ae`, `run.sh` mới, `smoke-public.mjs` sinh, drop-in
+  `resident.conf`, `daemon-reload`, `restart`. **Exit 2 chỉ vì bước verify**: `GET /` công khai → **302 tới
+  `dellred.cloudflareaccess.com`** — Cloudflare Access đứng trước hostname (04/12 verify cùng lệnh → 200; Access
+  xuất hiện giữa 04/12 21:47 và 08/12 00:14, Cha không đặt). `verify-public.mjs` không có thông tin Access → không
+  thể đi tiếp từ máy này.
+- `systemctl --user enable`: `UnitFileState=enabled`, `Restart=always`, `RestartUSec=3s`, active từ 00:14:34,
+  `NRestarts=0`, journal "ready on 127.0.0.1:7847; resident". `Linger=yes` đã sẵn.
+- Khói tại origin (127.0.0.1:7847 + header như tunnel): `/` 200 trang mật khẩu, session 401, login 303 + cookie,
+  `/__operator/session` → `{resident:true, expiresAt:null, idleMs:43200000, absoluteMs:2592000000, …}`, `/` 200,
+  sha asset qua HTTP == đĩa, logout → 401. Tiến trình node PSS ≈ 59,7 MiB (TS source + strip-types, chưa có client).
+- **Chưa kiểm [Đ]**: chân Cloudflare Access → tunnel → origin (cần cookie/identity Access — chủ repo mở
+  `https://herdview.phuongnb.io.vn/` xác nhận, hoặc cấp service token + policy Service Auth để
+  `verify-public`/`smoke-public` chạy unattended — việc nối tiếp O11-2). Mô tả unit vẫn ghi "self-expires after 2 h"
+  (chỉ là chữ trong unit của chủ repo).
