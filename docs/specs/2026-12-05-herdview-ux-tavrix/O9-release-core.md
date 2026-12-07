@@ -118,3 +118,17 @@ thiếu chứng từ → "chưa có nguồn". O9-5 gộp registry Agents + Relea
 
 Bản ghi thật của 0.16.11 do worker ghi 23:53: `~/.local/state/herdgate/release-proof/records/rel_7d98c58_0.16.11.json` (0600). Việc nối tiếp: O9-4 (bridge đọc + UI), O9-5.
 
+## §8. Chạy thật `--suites` cho 0.16.11 (Cha, 08/12 04:08–04:42, `XDG_STATE_HOME` tạm) — **chưa đạt** [Đ]
+
+`release record --repo … --version 0.16.11 --tag v0.16.11 --tgz … --suites` → exit 1 sau 6,5 phút (bản ghi tạm
+`/tmp/hv-o93-real/record.json`, không đụng kho thật): bump/tag/tarball/registry pass (sha1 `1ab93c6b…` như 07/12), ba suite
+**đều fail**: `root-unit` 741 = 721 / 4 fail / 16 skip (357 s); `herdview-unit` 998 = 994 / 3 fail / 1 skip; `verify-full` exit 1
+sau 67 ms, không có `report.json`. Làm lại tay trong `git archive` cùng commit (`/tmp/hv-o93-arch/`): `verify.mjs:143` gọi
+`git rev-parse --show-toplevel` → crash vì bản xuất không có `.git`; `#180`, `#396` (`git ls-files`) và `kit-conventions` C1
+cùng lý do; `#525` `plugin/server/index.mjs serve` → `Cannot read properties of undefined (reading 'replace')` và `#124`, `#496`
+(15 s) chỉ đỏ dưới tải (5 worker cùng chạy test; `#525` đạt khi chạy riêng) — bản tay treo sau test 540 tới hết 1500 s.
+`prove package --suites` → exit 2 "Unexpected or repeated option" (đúng help: suite chỉ đi với `record`). Kết luận: chuẩn bị
+môi trường bằng `git archive` là sai đơn vị (C37) — lát **D2** (`docs/specs/2026-12-08-herdview-old-fails/D2-release-suites-clean-checkout.md`,
+worker `a6fcf37d`): clone chia sẻ của commit thay cho archive, lỗi có chữ ở `serve`, đo flake; 2 fail cũ tại `7d98c58a` chỉ hết từ
+bản phát hành kế (D1 sửa trên `main`). Ghi `approve` cho bản ghi thật: chưa làm (cần lời chủ repo cho từng bản).
+
