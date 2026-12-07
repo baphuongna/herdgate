@@ -17,7 +17,7 @@ import { appendFileSync, cpSync, existsSync, mkdtempSync, rmSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { heapChecks } from "./heap.mjs";
+import { heapChecks, sha256Of } from "./heap.mjs";
 import { renderChecks } from "./render.mjs";
 import { inpChecks } from "./fleet-inp.mjs";
 import { gate, GateFailure } from "./gates.mjs";
@@ -45,10 +45,11 @@ function caught(name, checks, pattern) {
 }
 
 /** A record shaped like a healthy heap run; each mutant breaks one field. */
-function heapRecord({ matches = true, cycles = 20, logged = null, cmdline = `/usr/bin/node test/perf/serve-build.mjs ${BUILD}`, pid = 999_999, pss = 60.5 } = {}) {
+function heapRecord({ matches = true, cycles = 20, logged = null, cmdline = `/usr/bin/node test/perf/serve-build.mjs ${BUILD}`, pid = 999_999, pss = 60.5, unit = "source", pkg = null } = {}) {
   const log = logged ?? Array.from({ length: cycles }, (_, i) => ({ i: i + 1, framesBefore: 1, opened: 1, mounted: true, closed: true, unmounted: true, framesAfterClose: 0, frameStillPresent: false, ms: 900 }));
   return {
-    servedBuild: { dir: BUILD, matches, sha256OnDisk: "a".repeat(64), sha256OverHttp: matches ? "a".repeat(64) : "b".repeat(64), sha256FromLog: "a".repeat(64) },
+    profile: { unit, ...(pkg ? { package: pkg } : {}) },
+    servedBuild: { dir: pkg?.installDir ? `${pkg.installDir}/node_modules/@bom0792/herdgate/herdview/dist` : BUILD, matches, distFromPackage: !!pkg, sha256OnDisk: "a".repeat(64), sha256OverHttp: matches ? "a".repeat(64) : "b".repeat(64), sha256FromLog: "a".repeat(64) },
     cycles,
     phases: {
       onePane: { heapMiB: 5.8 }, fourPanes: { peakMiB: 9.7 },
@@ -127,6 +128,20 @@ caught("F5e inp rail chưa lắng", inpChecks(inpEnv({ rail: { ...inpSummaryStub
 caught("M6 inp mẫu dưới ngưỡng", inpChecks(inpEnv({ belowThreshold: 5 }), inpSummaryStub), /dưới ngưỡng/);
 caught("M7 inp thiếu mẫu (n=1)", (() => { const env = inpEnv(); for (const key of ["typing", "paneClick", "hostClick"]) env.targets.inp.sessions[0][key] = env.targets.inp.sessions[0][key].slice(0, 1); return inpChecks(env, { rows: [{ key: "typing", stats: { n: 1 } }, { key: "paneClick", stats: { n: 1 } }, { key: "hostClick", stats: { n: 1 } }], rails: [inpEnv().targets.inp.sessions[0].railLog] }); })(), /p75 với n<4/);
 
+// F5/F6 · the packaged unit: the ≤ 60 MiB budget applies to it (and only to it), and it must have been
+// measured with the tarball it named. Both mutants are records that carry the packaged label wrongly.
+// The `tgz` a mutant names must be a real file whose digest the record gets right in every case but the
+// one under test — this file itself stands in for it, so the only failure printed is the intended one.
+const pkgFile = fileURLToPath(new URL("./gate-mutants.mjs", import.meta.url));
+const pkgSha = sha256Of(pkgFile);
+const packagedPkg = (over = {}) => ({ tgz: pkgFile, sha256: pkgSha, expectedSha256: pkgSha, installDir: "/tmp/hv-pkg-mutant", ...over });
+const packagedCmdline = "/usr/bin/node /tmp/hv-pkg-mutant/node_modules/@bom0792/herdgate/bin/herdgate.mjs view --foreground --no-open --port 0";
+caught("F5 heap packaged PSS 61.4 (ngân sách áp cho packaged)", heapChecks(heapRecord({ unit: "packaged", pkg: packagedPkg(), cmdline: packagedCmdline, pss: 61.4 })), /ngân sách PSS/);
+caught("F5b heap packaged không đọc được PSS", heapChecks(heapRecord({ unit: "packaged", pkg: packagedPkg(), cmdline: packagedCmdline, pss: null })), /ngân sách PSS/);
+caught("F6 heap packaged sha lệch", heapChecks(heapRecord({ unit: "packaged", pkg: packagedPkg({ sha256: "b".repeat(64) }), cmdline: packagedCmdline, pss: 39.5 })), /packaged đo đúng tgz/);
+caught("F6b heap packaged dist ngoài prefix", heapChecks({ ...heapRecord({ unit: "packaged", pkg: packagedPkg(), cmdline: packagedCmdline, pss: 39.5 }), servedBuild: { dir: BUILD, matches: true, distFromPackage: true, sha256OnDisk: "a".repeat(64), sha256OverHttp: "a".repeat(64), sha256FromLog: "a".repeat(64) } }), /packaged đo đúng tgz/);
+
+
 // F1 at the process boundary: a lane pointed at a build directory that is not what the bridge serves. The
 // wrong build is made here — a copy of the build with `index.html` changed by one comment — so the case
 // needs no second dist lying around and reproduces the original defect without touching the repo.
@@ -162,6 +177,10 @@ if (!process.env.HV_GATE_UNIT_ONLY) {
 
 // Healthy records: heap, render, inp — all gates must pass.
 passes("HEALTHY heap", heapChecks(heapRecord()));
+passes("HEALTHY heap packaged", heapChecks(heapRecord({ unit: "packaged", pkg: packagedPkg(), cmdline: packagedCmdline, pss: 39.5 })));
+// The other direction: a `source` record must not be failed by the packaged gates — it has no tarball,
+// and its PSS is a reference number. If the packaged checks leak into the source unit, this goes red.
+passes("HEALTHY heap source với profile packaged sai chỗ", heapChecks(heapRecord({ unit: "source" })));
 passes("HEALTHY render", renderChecks(renderRecord()));
 passes("HEALTHY inp", inpChecks(inpEnv(), inpSummaryStub));
 

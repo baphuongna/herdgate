@@ -43,6 +43,36 @@ export function gate(lane, checks) {
 /** Exit status used when a gate fails; distinct from an uncaught crash (`1`) and from `timeout` (`124`). */
 export const GATE_EXIT = 3;
 
+/** The §4 budget for the bridge's idle PSS, in MiB. */
+export const PSS_BUDGET_MIB = 60;
+
+/**
+ * The PSS budget, applied to the unit it was written for.
+ *
+ * The row is "server's idle PSS ≤ 60 MiB", measured on the program that ships (O8-plan A2). The lane's
+ * `source` unit runs the tree's TypeScript through Node's type stripping and is kept only so the two
+ * numbers can be compared; scoring it against the shipped-runtime budget would be the C37 mistake again
+ * — a rule attached to the wrong unit. So the verdict has three answers, not two:
+ *
+ *   `packaged` and a number      → ĐẠT / LỆCH, and this is a gate
+ *   `source`                     → "không kết luận": no verdict, no score, the number stays in the file
+ *   `packaged` and no number     → a gate failure: a packaged run that could not read PSS proves nothing
+ *
+ * Returned as data so the report and the gate say the same thing; the gate is just `verdict.ok`.
+ */
+export function pssBudget(record) {
+  const unit = record?.profile?.unit ?? "source";
+  const pss = record?.phases?.idlePss?.serverReading?.pssMiB ?? null;
+  if (unit !== "packaged") {
+    return { unit, pss, applies: false, ok: true, verdict: "không kết luận", why: `unit=${unit}: số PSS chỉ tham khảo, không áp ngân sách ≤ ${PSS_BUDGET_MIB} MiB` };
+  }
+  if (pss == null) {
+    return { unit, pss, applies: true, ok: false, verdict: "không đo được", why: `unit=packaged nhưng không đọc được PSS của server (pid ${record?.phases?.idlePss?.serverPid ?? "?"})` };
+  }
+  return { unit, pss, applies: true, ok: pss <= PSS_BUDGET_MIB, verdict: pss <= PSS_BUDGET_MIB ? "ĐẠT" : `LỆCH +${Math.round((pss - PSS_BUDGET_MIB) * 10) / 10} MiB`,
+    why: `unit=packaged PSS ${pss} MiB so với ngân sách ${PSS_BUDGET_MIB} MiB` };
+}
+
 /**
  * The CLI tail every lane shares: write the report, then gate, then exit. A gate failure prints the
  * reasons to stderr and exits `GATE_EXIT` — the raw file is already written, so the numbers behind the

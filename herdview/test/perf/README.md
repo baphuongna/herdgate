@@ -205,12 +205,13 @@ làm số. Cả 4 lần chạy nghiệm thu đều `windowAttempt: 1`.
 Kiểm chứng các cổng (không cần browser):
 
 ```sh
-node test/perf/gate-mutants.mjs /tmp/hv-perf.x/build                 # 23 mutant + 3 record lành + 1 ca tiến trình, exit 0 = bắt hết
-HV_GATE_UNIT_ONLY=1 node test/perf/gate-mutants.mjs             # chỉ 22 mutant mức hàm, không dựng fixture
+node test/perf/gate-mutants.mjs /tmp/hv-perf.x/build                 # 33 mutant + 5 record lành, exit 0 = bắt hết
+HV_GATE_UNIT_ONLY=1 node test/perf/gate-mutants.mjs             # chỉ 32 mutant mức hàm, không dựng fixture
 ```
 
-`gate-mutants.mjs` dựng một record hỏng cho từng cổng và đòi đúng thông báo, rồi dựng ba record lành
-(heap, render, inp) và đòi cổng đạt — cổng từ chối cả chạy tốt cũng là lỗi. Ca `F1c` chạy thật `heap.mjs`
+`gate-mutants.mjs` dựng một record hỏng cho từng cổng và đòi đúng thông báo, rồi dựng bốn record lành
+(heap source, heap packaged, render, inp) và đòi cổng đạt — cổng từ chối cả chạy tốt cũng là lỗi. Record
+lành `source` còn là đối chứng ngược: nếu cổng dành cho `packaged` rò sang `source`, nó đỏ ngay. Ca `F1c` chạy thật `heap.mjs`
 với `HV_SERVE_INSTEAD` trỏ sang một bản sao của build có `index.html` sửa một dòng (tự dựng trong tmpdir,
 tự xoá), để chứng minh cổng `servedBuild` bắt được ở mức tiến trình chứ không chỉ ở mức hàm. Biến
 `HV_SERVE_INSTEAD` chỉ dành cho ca này; lane nào thấy `servedBuild.matches` false là exit 3.
@@ -232,22 +233,27 @@ node test/perf/heap.mjs      /tmp/hv-perf.x/build --cycles 20 --out /tmp/hv-perf
 node test/perf/render.mjs    /tmp/hv-perf.x/build --seconds 10 --out /tmp/hv-perf.x/render
 node test/perf/chrome.mjs --selftest                          # kiểm CDP + Event Timing trên máy này
 node test/perf/gate-mutants.mjs /tmp/hv-perf.x/build                # chứng minh cổng bắt được mutant
+# O8-3g: PSS trên runtime ĐÃ ĐÓNG GÓI (đơn vị của ngân sách) và CPU renderer trên Chrome của chủ repo
+node test/perf/heap.mjs --package /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz --out /tmp/hv-perf.x/heap-pkg
+node test/perf/render.mjs /tmp/hv-perf.x/build --attach 127.0.0.1:9222 --out /tmp/hv-perf.x/render-attached
 ```
 
 Lane bị `timeout` giết vẫn phải dọn Chrome của nó: `chrome.mjs` cài handler cho `SIGTERM`/`SIGINT`/`SIGHUP`
 và `exit`, giết đúng pid con bằng `SIGKILL` rồi xoá profile tạm, nên không để lại Chrome mồ côi ~260 MB.
 
-Bảy file, không phụ thuộc Firefox (chỉ `node:` + `WebSocket` global của Node 22):
+Chín file, không phụ thuộc Firefox (chỉ `node:` + `WebSocket` global của Node 22):
 
 | File | Việc |
 |---|---|
-| `chrome.mjs` | khởi động Chrome headless (`--remote-debugging-port=0`, profile tạm), CDP client, `clickAt`/`press`/`type`, `gc`/`heap`/`domCounters`/`processInfo`, đóng bằng SIGTERM→SIGKILL đúng PID mình sinh |
+| `chrome.mjs` | khởi động Chrome headless (`--remote-debugging-port=0`, profile tạm), CDP client, `clickAt`/`press`/`type`, `gc`/`heap`/`domCounters`/`processInfo`, đóng bằng SIGTERM→SIGKILL đúng PID mình sinh; `attach()`/`probeAttach()`/`glInfo()` cho `--attach` |
 | `fleet-inp.mjs` | fleet tổng hợp qua Gate loopback + `FakeBackend("tui")`, đo Event Timing cho 4 tương tác, kiểm rail không vẽ lại |
-| `heap.mjs` | fixture Herdr `hv-e2e` + hc thật, heap/peak/20 chu kỳ/PSS qua `/proc/<pid>/smaps_rollup` |
-| `render.mjs` | terminal TUI mirror (`--target hc` để đo pane hc), CPU luỹ kế renderer/GPU từ `SystemInfo.getProcessInfo` |
+| `heap.mjs` | fixture Herdr `hv-e2e` + hc thật, heap/peak/20 chu kỳ/PSS qua `/proc/<pid>/smaps_rollup`; `--package <tgz>` đo trên bản đóng gói (unit `packaged`) thay vì cây TS |
+| `render.mjs` | terminal TUI mirror (`--target hc` để đo pane hc), CPU luỹ kế renderer/GPU từ `SystemInfo.getProcessInfo`; `--attach <endpoint>` đo trên Chrome có sẵn của chủ repo và chỉ tính cột GPU khi GL không phải phần mềm |
 | `serve-build.mjs` | bridge của sản phẩm phục vụ `<build-dir>` ở pid riêng (vì `server/main.ts` luôn phục vụ `herdview/dist`), in `listening on`, thư mục và sha256 `index.html` |
-| `gates.mjs` | `gate()`/`finish()` — mọi cổng xác thực của cả bốn lane, exit `3` khi một cổng trượt |
-| `gate-mutants.mjs` | chứng minh các cổng thật sự bắt được: 23 mutant + 3 record lành + 1 ca ở mức tiến trình, mỗi mutant một thông báo |
+| `gates.mjs` | `gate()`/`finish()` — mọi cổng xác thực của cả bốn lane, exit `3` khi một cổng trượt; `pssBudget()` là chỗ duy nhất quyết định ngân sách ≤ 60 MiB áp cho unit nào |
+| `packaged.mjs` | `heap.mjs --package`: cài tarball vào prefix ngoài repo (`mkdtemp`), đọc `installedCount` từ lockfile npm, tìm entry `bin.herdgate` + `dist/view-runtime`, khởi `herdgate view --foreground --port 0`, và `Refusal` khi bất kỳ bước nào không đứng được |
+| `refusal.mjs` | `Refusal`/`REFUSED_EXIT`: lane tự chặn (C40) — lý do có mã, exit 3, **không số**; dùng bởi `heap.mjs --package` và `render.mjs --attach` |
+| `gate-mutants.mjs` | chứng minh các cổng thật sự bắt được: 33 mutant (32 ở mức hàm + 1 ở mức tiến trình) + 5 record lành, mỗi mutant một thông báo |
 
 **Định nghĩa mẫu INP.** Một mẫu = **duration LỚN NHẤT** trong các entry `PerformanceEventTiming` **cùng
 `interactionId`** của gesture vừa gửi — không phải một entry được chọn theo tên. Một phím sinh
@@ -328,3 +334,111 @@ mỗi mục mang `profile.browser` (tên/version/flags), `loadavg` từng phiên
 được; `heap`/`render` mang thêm `servedBuild` (`dir`, `announced`, `sha256OnDisk`, `sha256OverHttp`,
 `sha256FromLog`, `matches`). `summary.md`: một dòng mỗi ngân sách §4, `ĐẠT`/`LỆCH +x`, kèm câu `[Đ]`/`[T]` về hồ sơ đo (C37).
 
+
+## O8-3g · `heap.mjs --package`: PSS trên runtime đã đóng gói
+
+Hàng "server rảnh PSS ≤ 60 MiB" của §4 là về **chương trình được phát hành**, không phải cây làm việc
+(O8-plan A2). Lane cũ spawn `serve-build.mjs`, tức là `herdview/adapter/*.ts` + `server/bridge.ts` chạy
+qua strip-types của Node — một chương trình khác, và PSS của nó (60,5–71 MiB trong các lần trước) không so
+được với ngân sách. `--package <tgz>` cài đúng tarball phát hành vào một prefix ngoài repo rồi khởi bridge
+bằng chính lệnh mà gói đó chạy.
+
+```sh
+cd herdview
+node test/perf/heap.mjs --package /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz \
+  --cycles 20 --out /tmp/hv-perf.x/heap-packaged     # unit = packaged: ngân sách ≤ 60 MiB ĐƯỢC ÁP
+node test/perf/heap.mjs /tmp/hv-perf.x/build --cycles 20 --out /tmp/hv-perf.x/heap-source
+                                                      # unit = source: cùng phép đo, PSS chỉ tham khảo
+```
+
+- **Cài thế nào.** `mkdtemp()` dưới `/tmp` (không bao giờ trong repo), copy tgz vào, `npm install --omit=dev
+  --ignore-scripts --no-audit --no-fund <tgz>` với `HOME` và `npm_config_cache` trỏ vào chính prefix đó.
+  `--ignore-scripts` vì `postinstall` của gói vá ssh2 và cài Pi skills — không phần nào của việc đó nằm
+  trong PSS của bridge, và một lane không chạy script của gói. Prefix bị xoá trong `finally`; một lần chạy
+  bị `timeout` giết để lại `/tmp/hv-pkg-*` (nói thẳng, không phải rò rỉ mà lane chặn được).
+- **Khởi bridge thế nào.** `bin/herdgate.mjs view --foreground --no-open --port 0`, `cwd` = gói đã cài,
+  env = `HOME`/`XDG_*` của fixture + `HC_SOCKET`/`HERDR_SOCKET_PATH` trỏ vào fixture. Đây đúng là lệnh của
+  người dùng, nên cái được đo là `dist/view-runtime/herdview/**/*.js` — runtime đã biên dịch — chứ không
+  phải `.ts` của checkout. `--port 0` để lane không đụng 7474 của operator.
+- **Đọc gì trong `heap.json`.** `profile.unit` = `packaged` | `source`; `profile.package` =
+  `{ tgz, sha256, expectedSha256, name, version, installedCount, dependencies[], entry, compiled, installDir }`
+  (sha và số gói đọc từ `node_modules/.package-lock.json` npm vừa ghi, không phải từ trí nhớ);
+  `servedBuild.distFromPackage: true` và `servedBuild.matches` = ba sha256 khớp (đĩa = qua HTTP = tarball);
+  `phases.idlePss.serverReading` = một lần đọc `/proc/<pid>/smaps_rollup` kèm `cmdline` của **cùng pid**.
+- **Tự chặn (exit 3, không in số).** Thiếu tgz → `refused: tgz-missing`; sha không khớp dòng của nó trong
+  `SHA256SUMS` bên cạnh (nếu tệp đó có) → `tgz-sha-mismatch`; `npm install` hỏng/không sinh lockfile →
+  `install-failed` / `install-no-lock`; gói không có `bin.herdgate` hay `dist/view-runtime/.../bridge.js` →
+  `no-bin` / `no-compiled-runtime`; gói thiếu `index.html|manifest|shell.json|sw.js|offline.html` →
+  `no-view-build`; bridge không in cổng trong 40 s hoặc thoát trước đó → `entry-timeout` / `entry-exit`.
+  Lý do ghi vào `heap.json` + `heap.md` của thư mục `--out`, exit `3`, **không có `pssMiB` nào trong tệp**.
+  `--package` và `<build-dir>` cùng lúc là lỗi dùng (exit 2): hai câu trả lời mâu thuẫn cho "phục vụ cái gì".
+- **Không kết luận gì.** `unit = source` **không** được chấm theo ≤ 60 MiB — báo cáo ghi "không kết luận"
+  và cổng `pssBudget` (trong `gates.mjs`, dùng chung cho cả báo cáo lẫn cổng) trả về đúng một câu. Ngân sách
+  chỉ áp cho `packaged`, và một lần `packaged` không đọc được PSS là **trượt cổng**, không phải "bỏ qua":
+  số của một lane đo hụt không phải số. Số PSS là của bridge + backend trong tiến trình đó; Chrome,
+  fixture Herdr và hc chạy ngoài nó và không nằm trong số.
+
+## O8-3g · `render.mjs --attach`: cột GPU trên Chrome của chủ repo
+
+Headless Chrome vẽ bằng SwiftShader, nên cột GPU của lane render là số của GL phần mềm; máy này không có
+desktop GPU nào (seat `:0` là lightdm), nên ở đây **không đo được** hàng GPU (O8-plan A3). `--attach` đo
+trên Chrome mà chủ repo đang mở.
+
+```sh
+# 1. CHỦ REPO tự bật cờ này trên Chrome của mình rồi khởi động lại nó. KHÔNG có script nào trong repo
+#    bật giúp, và không nên có: đó là cổng điều khiển toàn bộ trình duyệt của người dùng.
+#    (Đóng Chrome trước; cờ chỉ có hiệu lực từ lúc khởi động.)
+google-chrome --remote-debugging-port=9222
+
+# 2. Lane tự mở một trang trong browser đó, đo, rồi đóng đúng trang ấy. Không đóng browser.
+cd herdview
+node test/perf/render.mjs /tmp/hv-perf.x/build --attach 127.0.0.1:9222 --seconds 10 --out /tmp/hv-perf.x/render-attached
+```
+
+- **Attach làm gì.** `GET http://<endpoint>/json/version` → `webSocketDebuggerUrl` → `SystemInfo.getProcessInfo`
+  (cần `cpuTime` theo từng tiến trình; browser không trả lời được thì **từ chối**, vì không có cột renderer/GPU).
+  Mở target riêng qua `/json/new`, navigate vào trang do `serve-build.mjs` phục vụ trên loopback, đo ba pha
+  như cũ, rồi `Page.close` **đúng target đó**. `profile.browser.flags = "attached"`, `endpoint`, và
+  `profile.gl` = `{ source, renderer, vendor, software, devices[], note? }`.
+- **GL đọc từ đâu.** `chrome://gpu` không đọc được qua CDP từ một target khác (nội dung nội bộ không
+  scriptable). Nguồn thật: `WEBGL_debug_renderer_info` → `UNMASKED_RENDERER_WEBGL` của chính trang
+  (`gl.source = "WEBGL_debug_renderer_info"`), dự phòng `SystemInfo.getInfo.gpu.devices[]`
+  (`gl.source = "SystemInfo.getInfo.gpu.devices"`; Chrome 119+ thường không trả lời `getInfo`, nên thường
+  chỉ có nguồn thứ nhất). `gl.renderer = null` nghĩa là **không nguồn nào trả lời** — không được đọc là "có GPU".
+- **Khi nào cột GPU được tính.** Chỉ khi `gl.renderer != null` **và** `gl.software === false`. Chuỗi khớp
+  `swiftshader|llvmpipe|softwarerasterizer|software` → `gl.software = true` → mọi ô GPU trong `render.md`
+  ghi "GPU không kết luận" dù con số vẫn in. Cột renderer thì luôn là số đo thật (nó là CPU của tiến trình
+  renderer trong browser đang chạy, không phụ thuộc GL).
+- **Tự chặn (exit 3, không in số).** Endpoint chết/không phải DevTools → `refused: attach-unreachable`,
+  và việc kiểm endpoint xảy ra **trước** khi dựng Herdr/hc/bridge nên một attach sai không kéo theo fixture
+  nào; browser không trả lời `SystemInfo.getProcessInfo` → `refused: attach-unreachable` (không có
+  per-process `cpuTime` thì không có cột nào để đo).
+- **Không kết luận gì.** Lane này **không** chứng minh được gì về GPU trên máy không có GPU: chạy nó ở đây
+  chỉ kiểm được đường attach và đường tự chặn. Một lần `--attach` trên máy có GPU là số của **máy đó**
+  (driver, compositor, cửa sổ khác đang vẽ cùng lúc) — không so được với baseline headless 6,3–7,5 % của
+  lane cũ, và không so được giữa hai máy. Ngoài ra `Emulation.setDeviceMetricsOverride` **không** được áp
+  khi attach không có `width/height`: đổi cỡ tab của operator là tác dụng phụ trên browser không phải của lane.
+
+## O8-3g · Số đo trên máy này (08/12)
+
+```sh
+# build: npm run build -- --outDir /tmp/hv-perf.o8g/build → sha256 index.html c958b36d…
+# env -i PATH=…node22 HOME=/home/bom LANG=C.UTF-8 TERM=dumb, HV_HERDR_BIN/HV_HC_BIN của fixture
+node test/perf/heap.mjs --package /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz --out /tmp/hv-perf.o8g/heap-pkg-last
+node test/perf/heap.mjs /tmp/hv-perf.o8g/build --out /tmp/hv-perf.o8g/heap-source
+```
+
+| Lane | unit | PSS server rảnh (10 s → 30 s) | Kết luận |
+|---|---|---|---|
+| `heap.mjs --package …0.16.11.tgz` | packaged (11 gói, sha `e4f18359…`) | **36,6–41,4 MiB** (năm lần: 39,5 / 38,4 / 39,2 / 36,6 / 41,4) | ĐẠT ≤ 60, 6/6 cổng mỗi lần |
+| `heap.mjs <build>` | source (`serve-build.mjs`) | **60,9 / 68,0 MiB** (hai lần) | không kết luận, 6/6 cổng |
+
+Heap của trang không phụ thuộc unit: 1 pane **5,8 MiB**, đỉnh **9,5–10,9 MiB**, 20 lần mở/đóng
+**6,8 → 8,3–8,4 MiB (Δ 1,5)**, node 465 → 465, listener 408–410 → 408–410. Chênh **~20–31 MiB** giữa hai
+unit là chênh của **runtime**, không phải của app: cùng trang, cùng fixture, cùng 20 chu kỳ, cùng máy.
+
+`render.mjs --attach`: **không đo được GPU trên máy này** — Chrome ở đây (kể cả attach) trả
+`WEBGL_debug_renderer_info` = `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)`,
+tức vẫn là GL phần mềm, và `gl.software = true` nên mọi ô GPU ghi "không kết luận". Đường attach thì đã
+kiểm: mở đúng một target, đóng đúng target đó, browser của "chủ repo" (do harness bật) vẫn sống sau khi
+lane xong.

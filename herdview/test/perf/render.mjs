@@ -3,11 +3,22 @@
 // `SystemInfo.getProcessInfo`'s cumulative `cpuTime` per pid — idle (nothing typed), log (a `yes`-like
 // stream of ~200 lines/s into the terminal) and flood (a 118×45 screen redrawn 20 times/s).
 //
-// Headless Chrome renders with SwiftShader (software GL) [T], so the GPU column is a reference number,
-// never a machine-with-a-real-GPU number. Nothing is typed that is not undone; the fixture, the server
-// and Chrome all stop in `finally`.
+// Where the CPU numbers come from decides whether the GPU column means anything (O8-plan A3):
+//
+//   default   a private headless Chrome (`chrome.mjs`) — SwiftShader software GL, so `gpu` CPU is a
+//             reference number and never a machine-with-a-real-GPU number. This machine has no desktop
+//             GPU at all (seat `:0` is lightdm), which is why the attached mode exists.
+//   --attach  a Chrome somebody else is already running with `--remote-debugging-port=<port>`. The lane
+//             opens a page of its own inside that browser, closes the page when done and never closes
+//             the browser. The GPU column is scored only when the GL string read from the page is not
+//             SwiftShader/llvmpipe — see `glInfo`. No script in this repo starts that Chrome; the flag
+//             on the operator's own browser is the operator's to add.
+//
+// Nothing is typed that is not undone; the fixture, the server and Chrome (when the lane started it) all
+// stop in `finally`.
 //
 //   node test/perf/render.mjs <build-dir> [--out <dir>] [--seconds 10]
+//   node test/perf/render.mjs <build-dir> --attach <host:port|port> [--out <dir>] [--seconds 10]
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
@@ -17,7 +28,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { fixtureUp } from "../../scripts/verify.mjs";
-import { chrome } from "./chrome.mjs";
+import { attach, chrome, glInfo, probeAttach } from "./chrome.mjs";
+import { Refusal, REFUSED_EXIT } from "./refusal.mjs";
 import { finish } from "./gates.mjs";
 
 /** A visible element by its text (or aria-label); returns its centre. */
@@ -152,11 +164,15 @@ async function cpuSnapshot(browser) {
 /** `%` of one core over a window, from two cumulative snapshots. */
 const pctCore = (before, after, seconds) => (after - before) / seconds * 100;
 
-export async function runRender({ build, seconds = 10, target = "tui", log = console.log }) {
+export async function runRender({ build, seconds = 10, target = "tui", attachTo = null, log = console.log }) {
   // §4's CPU row was taken on the Herdr mirror (`view 6,2%` … `renderer ~55%`), which is the TUI pane
   // drawn with xterm's DOM renderer — not the hc native pane. The default has to be that same object or
   // the numbers cannot be compared with the budget's baseline; `target: "hc"` is kept for reference.
   const record = { started: new Date().toISOString(), loadavg: loadavg(), seconds, phases: {}, target: target === "tui" ? "V · pane TUI mirror (xterm DOM renderer)" : "H · hc attach (terminal thật)" };
+  // The endpoint is checked before a fixture exists: an attach that cannot work must not first bring up
+  // Herdr, hc and a bridge. Nothing has been created at this point, so a refusal costs nothing.
+  const attached = attachTo ? await probeAttach(attachTo).catch((error) => { throw new Refusal("attach-unreachable", `không nối được CDP tới ${attachTo}: ${error.message}`); }) : null;
+  if (attached) record.attachProbe = { endpoint: attached.endpoint, version: attached.version.Browser ?? null, protocol: attached.version["Protocol-Version"] ?? null };
   const fixture = await fixtureUp({ herdr: process.env.HV_HERDR_BIN ?? "herdr", hc: process.env.HV_HC_BIN ?? "herdr-core" });
   const tuiSocketPath = join(fixture.scratch, "config/herdr/sessions/hv-e2e/herdr.sock");
   const hcSocketPath = join(fixture.scratch, "hc.sock");
@@ -207,9 +223,30 @@ export async function runRender({ build, seconds = 10, target = "tui", log = con
     record.servedBuild.sha256OnDisk = sha256Of(join(build, "index.html"));
     record.servedBuild.sha256OverHttp = await sha256OfUrl(`http://127.0.0.1:${port}/index.html`).catch((error) => `error: ${error.message}`);
     record.servedBuild.matches = record.servedBuild.sha256OverHttp === record.servedBuild.sha256OnDisk && record.servedBuild.sha256OnDisk === record.servedBuild.sha256FromLog;
-    browser = await chrome({ width: 1440, height: 900 });
-    record.profile = { browser: { name: "google-chrome", version: browser.version, flags: browser.flags, gl: "headless=new → SwiftShader (software GL) [T]" } };
+    // The browser is either the lane's own (headless, software GL) or one that was already running. The
+    // record has to say which, because only the second can carry a GPU number.
+    browser = attachTo
+      ? await attach({ endpoint: attachTo }).catch((error) => {
+        // A dead endpoint is the lane's own block, not a measurement: no browser, no CPU numbers, no report.
+        throw new Refusal("attach-unreachable", `không nối được CDP tới ${attachTo}: ${error.message}`);
+      })
+      : await chrome({ width: 1440, height: 900 });
+    record.profile = { browser: {
+      name: attachTo ? "attached-chrome" : "google-chrome",
+      version: browser.version,
+      flags: attachTo ? "attached" : browser.flags,
+      endpoint: attachTo ? browser.endpoint : null,
+      gl: attachTo ? null : "headless=new → SwiftShader (software GL) [T]",
+    } };
     const page = await browser.newPage();
+    // What the page really draws with, asked of the page. On the attached browser this is the whole
+    // point: the GPU column is only scored when this is not software rasterization.
+    record.profile.gl = await glInfo(page, browser);
+    if (attachTo && record.profile.gl.renderer == null) {
+      // Not a refusal: the renderer CPU column is still a real measurement on the operator's browser.
+      // The GPU column is marked unusable instead of being printed as if it meant something.
+      record.profile.gl.note = "không đọc được GL từ trang — cột GPU không kết luận";
+    }
     await page.navigate(`http://127.0.0.1:${port}/icon-192.png`);
     await page.eval(() => { localStorage.setItem("herdview.pref.s8.guideDone", "true"); localStorage.setItem("herdview.pref.s8.tipsDone", "true"); return true; });
     await page.navigate(`http://127.0.0.1:${port}/`);
@@ -423,51 +460,106 @@ export async function runRender({ build, seconds = 10, target = "tui", log = con
 }
 
 function parseArgs(argv) {
-  const out = { build: null, seconds: 10, out: null };
+  const usage = "usage: node test/perf/render.mjs <build-dir> [--attach <host:port|port>] [--seconds 10] [--out <dir>]";
+  const out = { build: null, seconds: 10, out: null, attachTo: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--seconds") out.seconds = Math.max(3, Math.min(60, Number(argv[++i]) || 10));
     else if (arg === "--out") out.out = resolve(argv[++i]);
-    else if (!arg.startsWith("-") && out.build == null) out.build = resolve(arg);
-    else throw new Error(`unknown argument ${arg}`);
+    else if (arg === "--attach") {
+      const value = argv[++i];
+      if (!value || value.startsWith("-")) throw new Error(`--attach needs a DevTools endpoint (host:port or port)\n${usage}`);
+      out.attachTo = value;
+    } else if (!arg.startsWith("-") && out.build == null) out.build = resolve(arg);
+    else throw new Error(`unknown argument ${arg}\n${usage}`);
   }
-  if (!out.build) throw new Error("usage: node test/perf/render.mjs <build-dir> [--seconds 10] [--out <dir>]");
+  if (!out.build) throw new Error(usage);
   return out;
 }
 
 const SECONDS_TOLERANCE = 0.15;
 const RATE_FLOOR = 0.85;
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = parseArgs(process.argv.slice(2));
-  const record = await runRender({ build: args.build, seconds: args.seconds });
-  const dir = args.out ?? join("/tmp", `hv-render.${process.pid}`);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "render.json"), JSON.stringify(record, null, 1) + "\n");
+/**
+ * The report. The GPU column is scored only when the lane knows the browser is not drawing in software:
+ * `gl.software === true` means SwiftShader/llvmpipe (a headless lane, or an attached browser without a
+ * GPU) and the column reads "không kết luận" instead of comparing it with the budget. `attached` with a
+ * real renderer string is the one case where the GPU row is a measurement (O8-plan A3).
+ */
+export function renderReport(record) {
   const budget = { idle: { renderer: 3 }, log: { renderer: 40, gpu: 18 }, flood: { renderer: 30, gpu: 10 } };
+  const gl = record.profile?.gl ?? {};
+  const gpuMeaningful = gl.renderer != null && gl.software === false;
+  const attached = record.profile?.browser?.flags === "attached";
   const rows = Object.entries(record.phases).map(([name, row]) => {
     const limit = budget[name];
     if (row.loadVerified === false) return `| ${name} | ${row.rendererPct}% | ${row.gpuPct}% | không đo được — ${row.note} |`;
-    const rendererOk = row.rendererPct <= limit.renderer;
-    const gpuOk = limit.gpu == null || row.gpuPct <= limit.gpu;
-    return `| ${name} | ${row.rendererPct}% (≤ ${limit.renderer}%) | ${row.gpuPct}%${limit.gpu ? ` (≤ ${limit.gpu}%)` : ""} | ${rendererOk ? "ĐẠT" : `LỆCH +${round1(row.rendererPct - limit.renderer)}`} · GPU ${gpuOk ? "ĐẠT" : `LỆCH +${round1(row.gpuPct - limit.gpu)}`} |`;
+    // The renderer gates are calibrated on a headless lane at a fixed 1440×900 viewport; an attached
+    // browser's window size, zoom, compositor and other tabs are the operator's, not the lane's, so the
+    // renderer percentages are printed as measurements and not scored. Showing "ĐẠT" against a headless
+    // budget would claim a comparison the run cannot make (C37).
+    const rendererOk = attached ? null : row.rendererPct <= limit.renderer;
+    const rendererCell = `| ${name} | ${row.rendererPct}% (≤ ${limit.renderer}%) `;
+    // The GPU cell keeps the number either way; only the verdict is withheld when the GL is software.
+    const gpuCell = limit.gpu == null ? `| ${row.gpuPct}% |` : `| ${row.gpuPct}% (≤ ${limit.gpu}%) |`;
+    const rendererVerdict = rendererOk === null ? "renderer: số đo, không chấm (browser của người dùng)" : rendererOk ? "ĐẠT" : `LỆCH +${round1(row.rendererPct - limit.renderer)}`;
+    const verdict = !gpuMeaningful
+      ? `${rendererVerdict} · GPU không kết luận`
+      : limit.gpu == null
+        ? rendererVerdict
+        : `${rendererVerdict} · GPU ${row.gpuPct <= limit.gpu ? "ĐẠT" : `LỆCH +${round1(row.gpuPct - limit.gpu)}`}`;
+    return `${rendererCell}${gpuCell} ${verdict} |`;
   });
-  const text = [
+  const glLine = gl.renderer
+    ? `GL: \`${gl.renderer}\`${gl.vendor ? ` (${gl.vendor})` : ""} từ \`${gl.source}\`${gl.software ? " — **GL phần mềm**, cột GPU chỉ tham khảo" : " — **GL thật**, cột GPU được tính"}`
+    : `GL: không đọc được (${gl.note ?? "không nguồn nào trả lời"}) — cột GPU không kết luận`;
+  return [
     `# CPU renderer/GPU — ${record.started}`, "",
+    `Chế độ: **${record.profile?.browser?.flags === "attached" ? `attached ${record.profile?.browser?.endpoint}` : "headless Chrome của lane"}**`,
+    "",
     "| Pha | renderer | GPU | Ngân sách §4 |", "|---|---|---|---|", ...rows, "",
-    `- Chrome ${record.profile?.browser?.version}; headless=new dùng GL phần mềm (SwiftShader) [T] → cột GPU chỉ tham khảo.`,
-    `- Mỗi pha 10 s; \`terminalMutations\` là số lần thân terminal vẽ lại — 0 nghĩa là pha đó không đẩy byte nào và con số CPU của nó không phải số của "log"/"flood".`,
+    `- ${glLine}.`,
+    `- Chrome ${record.profile?.browser?.version}; với headless, GL là SwiftShader [T] nên cột GPU chỉ tham khảo.`,
+    `- Mỗi pha ${record.seconds} s; \`terminalMutations\` là số lần thân terminal vẽ lại — 0 nghĩa là pha đó không đẩy byte nào và con số CPU của nó không phải số của "log"/"flood".`,
     `- Build được phục vụ: \`${record.servedBuild?.dir}\` · sha256 index.html \`${record.servedBuild?.sha256OnDisk}\` (qua HTTP \`${record.servedBuild?.sha256OverHttp}\`) → ${record.servedBuild?.matches ? "khớp" : "KHÔNG khớp"}.`,
-    `- Đối tượng: ${record.target}; ${record.seconds} s mỗi pha; loadavg ${record.loadavg}.`,
+    `- Đối tượng: ${record.target}; loadavg ${record.loadavg}.`,
     `- Khung mirror ${JSON.stringify(record.paneProbe?.renderer)} — Herdr báo viewport 40 hàng cho pane này; mirror chỉ vẽ số hàng có nội dung nên lúc rảnh là 4, sau khi flood là 40.`,
-    `- Tải thật: ${Object.entries(record.phases).filter(([, v]) => v.linesSent).map(([k, v]) => `${k} ${v.linesSent} dòng trong ${v.seconds} s = ${v.linesPerSecond} dòng/s (${v.passesPerSecond} pass/s)`).join(", ")} — SDD 05/12 ghi 200 dòng/s cho hàng "log" và 118×45 @20 fps (≈106 KB/s) cho "flood"; số pass đã gửi / bridge đã nhận: ${Object.entries(record.phases).filter(([, v]) => v.sent).map(([k, v]) => `${k} ${v.sent}/${v.passes}${v.errors ? ` (${v.errors} lỗi)` : ""}`).join(", ")}.`,
+    `- Tải thật: ${Object.entries(record.phases).filter(([, v]) => v.linesSent).map(([k, v]) => `${k} ${v.linesSent} dòng trong ${v.seconds} s = ${v.linesPerSecond} dòng/s (${v.passesPerSecond} pass/s)`).join(", ")} — số pass đã gửi / bridge đã nhận: ${Object.entries(record.phases).filter(([, v]) => v.sent).map(([k, v]) => `${k} ${v.sent}/${v.passes}${v.errors ? ` (${v.errors} lỗi)` : ""}`).join(", ")}.`,
     `- Mutation thân terminal mỗi pha ${Object.entries(record.phases).map(([k, v]) => `${k} ${v.terminalMutations}${v.loadVerified ? "" : " (KHÔNG ĐỦ TẢI)"}`).join(", ")} — pha không đủ tải không được đọc là "đạt".`,
     `- Chạy ${Math.round(record.durationMs / 1000)} s.`,
   ];
+}
+
+/**
+ * The lane's own entry point. An attach that cannot reach an endpoint, or a browser that cannot report its
+ * processes, is a refusal: there is no number to gate, and printing one would be the defect (C40).
+ */
+async function main(argv) {
+  const args = parseArgs(argv);
+  const dir = args.out ?? join("/tmp", `hv-render.${process.pid}`);
+  mkdirSync(dir, { recursive: true });
+  let record;
+  try {
+    record = await runRender({ build: args.build, seconds: args.seconds, attachTo: args.attachTo });
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    const refusal = { refused: error.code, why: error.message, requested: { build: args.build, seconds: args.seconds, attach: args.attachTo }, at: new Date().toISOString() };
+    writeFileSync(join(dir, "render.json"), JSON.stringify(refusal, null, 1) + "\n");
+    const text = [`# CPU renderer/GPU — TỰ CHẶN`, "", `\`refused: ${error.code}\` — ${error.message}`, "", "Không có số nào được in: lần chạy này không đo được."];
+    writeFileSync(join(dir, "render.md"), text.join("\n") + "\n");
+    console.error(text.join("\n"));
+    return REFUSED_EXIT;
+  }
+  writeFileSync(join(dir, "render.json"), JSON.stringify(record, null, 1) + "\n");
+  const text = renderReport(record);
   writeFileSync(join(dir, "render.md"), text.join("\n") + "\n");
   console.log(text.join("\n"));
   console.log(`raw: ${join(dir, "render.json")}`);
-  process.exitCode = finish("render", () => {}, renderChecks(record));
+  return finish("render", () => {}, renderChecks(record));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2));
 }
 
 /**

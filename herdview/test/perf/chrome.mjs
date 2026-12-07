@@ -5,7 +5,11 @@
 // in `finally` by signalling the pid this module spawned (never pkill/killall), then its profile is
 // removed. Nothing here touches another Chrome, a bridge, ttyd or any dist.
 //
-//   import { chrome } from "./chrome.mjs";
+// `attach()` is the other half (O8-plan A3): reach a Chrome that is already running over the DevTools
+// endpoint the operator started it with (`--remote-debugging-port`), read its GL string, and report CPU
+// from that browser's own processes. It opens a page of its own and closes that page, never the browser.
+//
+//   import { chrome, attach, glInfo } from "./chrome.mjs";
 //   const browser = await chrome();               // 1440×900, /usr/bin/google-chrome (HV_CHROME_BIN)
 //   try {
 //     const page = await browser.newPage();
@@ -14,6 +18,11 @@
 //     const heap = await page.heap();             // Runtime.getHeapUsage (call page.gc() first)
 //     const processes = await browser.processInfo(); // SystemInfo.getProcessInfo (browser target)
 //   } finally { await browser.close(); }
+//
+//   const running = await attach({ endpoint: "127.0.0.1:9222" }); // the operator's own Chrome
+//   const page = await running.newPage();          // a target this lane created and will close
+//   const gl = await glInfo(page, running);
+//   await page.close(); await running.close();     // closes the CDP socket, not the browser
 //
 //   node test/perf/chrome.mjs --selftest      # a data: page with one button, clicked through CDP
 //
@@ -226,6 +235,139 @@ function pageOf(cdp, { width, height }) {
     },
   };
   return page;
+}
+
+/**
+ * Attach to a Chrome somebody else is running, over the DevTools HTTP endpoint it was started with
+ * (`--remote-debugging-port=<port>`), instead of starting one.
+ *
+ * This exists because the GPU column cannot be measured where it matters: a headless Chrome draws with
+ * SwiftShader, and a machine without a desktop GPU has no other GL at all (O8-plan A3). The only honest
+ * way to read `renderer`/`gpu` CPU on a real GPU is to drive a page inside the operator's own browser.
+ *
+ * What it will and will not do, and why each line matters:
+ *   * It opens a new target of its own (`/json/new`) and closes that target when done. It never closes
+ *     the browser and never touches a tab it did not create — those are the operator's windows.
+ *   * It refuses when the endpoint does not answer, when it answers but has no `webSocketDebuggerUrl`,
+ *     or when the browser target's `SystemInfo.getProcessInfo` cannot be read: without per-process
+ *     `cpuTime` there is no renderer/GPU number, and printing `0 %` would be a lie about a measurement.
+ *   * `Emulation.setDeviceMetricsOverride` is applied only when `width`/`height` are given, because
+ *     resizing the operator's foreground tab is a visible side effect on a browser this lane does not own.
+ *   * `flags: "attached"` in the record is the marker that the lane did not choose the browser, and the
+ *     GL string comes from the browser itself (see `glInfo`), so the report can say whether the GPU
+ *     column means anything.
+ *
+ * @param {string} endpoint `host:port`, a bare port, or an `http://…` URL of the DevTools endpoint
+ */
+export async function attach({ endpoint, width = null, height = null, timeoutMs = 10_000 }) {
+  const base = normalizeEndpoint(endpoint);
+  const version = await getJson(`${base}/json/version`, Math.max(1, Math.round(timeoutMs / 250)));
+  if (!version?.webSocketDebuggerUrl) throw new Error(`${base}/json/version has no webSocketDebuggerUrl — not a DevTools endpoint`);
+  const browserCdp = new Cdp(version.webSocketDebuggerUrl);
+  await browserCdp.ready;
+  // Refuse here, not later: a renderer/GPU CPU column is per-process cumulative `cpuTime`, and a
+  // browser that cannot answer this at all leaves nothing to measure.
+  await browserCdp.send("SystemInfo.getProcessInfo").catch((error) => {
+    throw new Error(`attached browser cannot report SystemInfo.getProcessInfo (${error.message}) — a renderer/GPU CPU column needs per-process cpuTime`);
+  });
+  const api = {
+    attached: true, endpoint: base, pid: null, port: Number(new URL(base).port || 80), profile: null,
+    flags: "attached", version: version.Browser ?? null, protocolVersion: version["Protocol-Version"] ?? null,
+    pageCount: (await getJson(`${base}/json/list`, 8).catch(() => [])).filter((target) => target.type === "page").length,
+    /** A page this lane opens and will close; never one of the operator's own tabs. */
+    async newPage() {
+      const res = await fetch(`${base}/json/new?about:blank`, { method: "PUT", signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`/json/new on the attached browser: HTTP ${res.status} (Chrome only allows it on a debugging endpoint it still owns)`);
+      return openTarget(await res.json(), { size: width != null && height != null ? { width, height } : null });
+    },
+    async processInfo() { return browserCdp.send("SystemInfo.getProcessInfo"); },
+    async browserVersionInfo() { return browserCdp.send("Browser.getVersion"); },
+    /** `SystemInfo.getInfo`: GPU device strings, when this browser will tell (often it will not). */
+    async systemInfo() { return browserCdp.send("SystemInfo.getInfo"); },
+    /** Nothing to close: the browser is not this lane's. The page it opened closes through `page.close()`. */
+    async close() { browserCdp.close(); api.closed = true; },
+    closed: false,
+  };
+  const openTarget = (target, { size }) => {
+    const cdp = new Cdp(target.webSocketDebuggerUrl);
+    return (async () => {
+      await cdp.ready;
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+      await cdp.send("Log.enable");
+      await cdp.send("Performance.enable");
+      // Only when the lane was given a viewport: see the header — this would resize the operator's tab.
+      if (size) await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
+      const page = pageOf(cdp, { width: size?.width ?? 0, height: size?.height ?? 0 });
+      // `Page.close` on this target only; the browser stays up because the lane does not own it.
+      const closing = page.close;
+      page.close = async () => { await closing(); api.targetsClosed = (api.targetsClosed ?? 0) + 1; };
+      page.targetId = target.id ?? null;
+      return page;
+    })();
+  };
+  return api;
+}
+
+/**
+ * Ask an endpoint whether it is a DevTools endpoint at all, without opening anything. The lane calls this
+ * before it starts a fixture: an attach that cannot work should not first bring up Herdr, hc and a bridge
+ * and only then discover the port is closed. Returns `{ endpoint, version }` or throws.
+ */
+export async function probeAttach(endpoint, { timeoutMs = 3000 } = {}) {
+  const base = normalizeEndpoint(endpoint);
+  try {
+    const version = await getJson(`${base}/json/version`, Math.max(1, Math.round(timeoutMs / 250), 2), 250);
+    if (!version?.webSocketDebuggerUrl) throw new Error(`answered, but /json/version has no webSocketDebuggerUrl`);
+    return { endpoint: base, version };
+  } catch (error) {
+    throw new Error(`${base}: ${error.message}`);
+  }
+}
+
+/** `host:port` / `port` / `http://host:port/(json/…)` → `http://host:port`. Refuses anything else. */
+export function normalizeEndpoint(endpoint) {
+  const raw = String(endpoint ?? "").trim();
+  if (!raw) throw new Error("attach: empty endpoint (expected host:port, a port, or an http:// URL)");
+  const withScheme = /^https?:\/\//.test(raw) ? raw : /^\d+$/.test(raw) ? `http://127.0.0.1:${raw}` : `http://${raw}`;
+  let url;
+  try { url = new URL(withScheme); } catch { throw new Error(`attach: cannot parse endpoint ${JSON.stringify(raw)}`); }
+  if (!url.port) throw new Error(`attach: ${raw} carries no port — a DevTools endpoint is host:port`);
+  if (!/^\/?(json\/.*)?$/.test(url.pathname)) throw new Error(`attach: ${raw} is not a DevTools endpoint root`);
+  return `http://${url.hostname}:${url.port}`;
+}
+
+/**
+ * What the page is drawing with, and where that answer came from. `chrome://gpu` is not readable over CDP
+ * from another target (its internal content is not scriptable), so the honest sources are the page's own
+ * WebGL parameters — `UNMASKED_RENDERER_WEBGL` names SwiftShader or the real adapter — and
+ * `SystemInfo.getInfo`'s `gpu.devices[]` when the browser exposes it (a headful Chrome usually does not
+ * answer `getInfo`; Chrome 119+ gates it). `renderer: null` means neither answered, and the caller must
+ * not read that as "hardware".
+ */
+export async function glInfo(page, browser) {
+  const fromPage = await page.eval(() => {
+    try {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl") ?? canvas.getContext("experimental-webgl");
+      if (!gl) return null;
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      const vendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+      return { renderer: String(renderer ?? ""), vendor: String(vendor ?? "") };
+    } catch { return null; }
+  }).catch(() => null);
+  let fromBrowser = null;
+  if (browser?.systemInfo) { try { fromBrowser = await browser.systemInfo(); } catch { fromBrowser = null; } }
+  const devices = (fromBrowser?.gpu?.devices ?? []).map((device) => ({
+    vendor: device.vendorString ?? null, device: device.deviceString ?? null, driver: device.driverVendor ?? null,
+  }));
+  const read = fromPage?.renderer
+    ? { source: "WEBGL_debug_renderer_info", renderer: fromPage.renderer, vendor: fromPage.vendor || null }
+    : devices.length
+      ? { source: "SystemInfo.getInfo.gpu.devices", renderer: devices.map((d) => d.device).filter(Boolean).join(", ") || null, vendor: devices.map((d) => d.vendor).filter(Boolean).join(", ") || null }
+      : { source: null, renderer: null, vendor: null };
+  return { ...read, devices, software: read.renderer == null ? null : /swiftshader|llvmpipe|softwarerasterizer|software/i.test(read.renderer) };
 }
 
 /**

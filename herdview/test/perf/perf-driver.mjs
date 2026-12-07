@@ -27,7 +27,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fixtureUp, resolveFixtureBin } from "../../scripts/verify.mjs";
 import { NdjsonClient } from "../../adapter/index.ts";
-import { gate, GateFailure, GATE_EXIT } from "./gates.mjs";
+import { gate, GateFailure, GATE_EXIT, pssBudget, PSS_BUDGET_MIB } from "./gates.mjs";
 
 const HARNESS = fileURLToPath(new URL("./terminal-perf.mjs", import.meta.url));
 const CHROME_PHASES = { inp: "./fleet-inp.mjs", heap: "./heap.mjs", render: "./render.mjs" };
@@ -94,7 +94,14 @@ function summaryRows({ inp, heap, render }) {
     if (one) rows.push(`| Heap 1 pane | ${mark(one.heapMiB, 10, " MiB")} |`);
     if (four) rows.push(`| Heap đỉnh | ${mark(four.peakMiB, 40, " MiB")} |`);
     if (cyc) rows.push(`| 20 lần mở/đóng, sau GC | ${mark(cyc.deltaMiB, 5, " MiB")} |`);
-    if (idle) rows.push(`| Server rảnh PSS | ${mark(idle.serverPssMiB, 60, " MiB")} |`);
+    // The ≤ 60 MiB row is scored by `pssBudget`, which knows the unit: a `source` heap record reads
+    // "không kết luận" instead of being compared against a budget written for the packaged runtime
+    // (O8-plan A2). The row used to read `idle.serverPssMiB`, a field no lane writes, so it always
+    // printed "không đo được" — a gate that could never pass is not a gate.
+    if (idle) {
+      const verdict = pssBudget(heap);
+      rows.push(`| Server rảnh PSS (unit ${verdict.unit}) | ${verdict.pss == null ? "không đo được" : verdict.applies ? `${verdict.ok ? "ĐẠT" : "LỆCH"} (${verdict.pss} MiB, ngân sách ≤ ${PSS_BUDGET_MIB} MiB)` : `${verdict.pss} MiB — không kết luận`} |`);
+    }
   }
   if (render) {
     const budget = { idle: 3, log: 40, flood: 30 };
