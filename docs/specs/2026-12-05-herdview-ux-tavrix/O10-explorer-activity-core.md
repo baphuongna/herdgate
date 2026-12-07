@@ -75,3 +75,17 @@ Chủ repo quyết 07/12 22:50 (sau O8-3f): *"điều chỉnh tree view, sắp x
 Ảo hoá cây (O8-3f A1 hướng c), local echo (A1/4c — lát khác), thay đổi thứ tự giữa các máy, "hoạt động bao lâu
 trước", lưu trạng thái More. Mở lại quyết định khi: Herdr thêm mốc thời gian vào snapshot (lúc đó `activityKey` đổi
 sang thời gian thật, cùng luật sắp).
+
+## §4. O10-1 xong (Cha nghiệm thu 08/12 01:37 — `48849dcf`, worker `63fe4807`, 2 vòng: need evidence → accept)
+
+| Mục | Kết quả [Đ] |
+|---|---|
+| `lib/model.ts` | `SpaceActivity {key, active}`; `spaceActivityOf(raw)`: khóa = max `state_change_seq` trong Space; active = `statusOf(agent).state ∈ {working, blocked}`. |
+| `client/session.ts` | `state.spaceActivity` tính từ `tuiRaw` mỗi snapshot (cùng lượt làm mới sau `pane.agent_status_changed`, một `session.snapshot`, không RPC mới); TUI backend mất (`tuiGone`) → rỗng. |
+| `client/explorer-model.ts` | `orderSpaces`: ghim (D02) → active → khóa giảm → C11 `savedOrder` → `number`; `limitSpaces`: `SPACE_LIMIT = 10`, hàng không phải Space không chiếm slot, ghim tính vào 10. |
+| `WorkspaceTree.tsx` | cửa sổ 10 lấy **trước** C16/D16; `moreSpacesOpen` là state React-local (không lưu); `collapsedIds` giữ nếp gấp của Space sau More; nút `MoreSpaces` (`role="button"`, `aria-expanded`, `aria-description`) cạnh cây ARIA, cùng vùng cuộn; i18n en+vi `explorer.moreSpaces`/`fewerSpaces`/`moreSpacesAria`; CSS 28 px, 44 px ở `data-compact`/`pointer: coarse`. |
+| Đổi hành vi cũ (cố ý) | `treeMarks.groupByRepository(tree, worktrees, background)`: Space nền **không** gom vào nhóm repo (trước đây `splitBackground` chỉ quét cấp đầu nên Space nền có `worktree.list` bị chôn trong nhóm — D16 thắng); bỏ `orderWithPins`; `s5-workbench.test.ts` sửa khẳng định ghim cũ (ghim đứng đầu). |
+| Cha đo (clone `9726bf0a` + 15 file; clone sạch `48849dcf`) | unit **1075 = 1072 / 2 cũ (#215, #635) / 1 skip** = nền 1051 + 24; `tsc` 0; `verify --only` 12 suite pass (explorer-activity, ux-frame, fit, s5-workbench, fleet, credentials, deeplink, fleet-health, palette, s0-quick-wins, ux-chat-sheet, ux-overlay); suite `explorer-activity`: 10 Space **không nút** → 11 (nút xuất hiện) → 12; More/Less bằng Tab + Enter và chạm; reorder sống không reload; reload khi đang mở; cửa sổ trước C16/D16 (w12 `role=background`); nếp gấp sau More; sàn 44 px ở khung 700 px fine. Mutant Cha **24/25** chết (18 đơn vị + 6 suite; sống ở mức suite: `treeMarks` bỏ background — fixture không có `worktree.list`, đơn vị đã giết); worker 12 (M9 tương đương) + 3/3. |
+| Cha thêm | pha 10 Space không nút + `add(11)`/`add(12)` (giết "nút hiện cả khi `more = 0`"); test `tuiGone` qua reconnect (giết "giữ activity cũ"). Vòng 2 của worker thêm `windowBeforeSplit`, `foldsBehindMore`, `compactFineTarget`, assert cao ≥ 28 (desktop). |
+| Chưa đo | máy thật > 10 Space (chỉ `FakeBackend`); Chrome/Safari; C16 (`worktree.list`) với cửa sổ 10 chỉ chứng minh qua điểm chèn chung với D16; `LastKnownSpaces` (máy offline) không giới hạn 10, không nút More (hợp đồng "mỗi máy = một `WorkspaceTree`" — **chờ chủ repo** quyết định); Space nền tính vào 10 (cửa sổ trước khi tách nhánh) — điểm dễ tranh luận. |
+

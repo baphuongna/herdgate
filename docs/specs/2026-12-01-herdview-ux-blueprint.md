@@ -1355,6 +1355,8 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 
 - **O9-3 (08/12 00:33, `101a7193`):** `herdgate release` ghi chứng từ phát hành trên host phát hành — một file 0600 mỗi release (`rel_<commit7>_<version>`), sáu bước bump/tag/package/registry/deploy/probe với expected/observed/facts có giới hạn (không đường dẫn, không secret), `pending`/`skipped` là trạng thái nhất đẳng có lý do, "đang phục vụ, đã kiểm" chỉ khi bước 1–4 + ba suite pass và deploy được owner duyệt có probe pass sau đó; không lệnh nào publish/deploy/restart/đổi pin. Cha đo trên clone 17/17 + 5/5, `npm test` 772 = 756/0/16, chạy thật chỉ đọc 0.16.11, mutant 20/21 + 25/25.
 
+- **O10-1 (08/12 01:37, `48849dcf`):** Explorer mỗi máy tối đa 10 Space, sắp ghim → đang hoạt động (`working`/`blocked`) → khóa `state_change_seq` giảm (chỉ so trong một session vì snapshot Herdr 0.9.5 không có mốc thời gian) → thứ tự đã lưu → `number`; phần còn lại sau nút More/Less (không lưu, `aria-expanded`, cạnh cây ARIA); cửa sổ lấy trước C16/D16; Space nền không gom vào nhóm repo. Cha đo trên clone: unit 1075 = 1072/2 cũ/1 skip, 12 suite pass, mutant 24/25 + 15/16. Chưa: máy thật > 10 Space, `LastKnownSpaces` (chờ chủ repo).
+
 ## Phụ lục B — Ghi chú probe r3
 - `probes/r3-probe4.mjs <operator-dist>` (tự chứa: head + fixture + body). `FLOWS_ONLY=1` bỏ ma trận viewport. Luôn đặt
   `HV_ROOT=/home/bom/source/herdgate/herdview`.
