@@ -78,6 +78,8 @@ trình duyệt (suite chạy en). Tiếp: O9-3 StepProof (O9-3 → O9-4), song s
 
 ## O9-3 (soạn 07/12 14:05 — chưa gửi: cả hai nhà cung cấp model đều hết hạn mức)
 
+**→ Đã gửi 07/12 22:39:59 trên deepseek (worker `0a709d78`; `max` gap 2 lần `response_limit`, `high` mới viết được), xong `101a7193` (08/12 00:33) — xem `O9-release-core.md` §7.**
+
 Hợp đồng `O9-release-core.md` (§0 số đo trên máy này lúc 13:50–14:05: tag annotated, sha1/sha512 của tarball trên registry, giờ
 `time` của registry, `MainPID`/`WorkingDirectory`/`ActiveEnterTimestamp` của `herdgate.service`, sha256 `runtime/web/index.html`
 bản ghim = byte `127.0.0.1:8833` phục vụ; §1 kho 0600 dưới `~/.local/state/herdgate/release-proof/records/`, không đường dẫn

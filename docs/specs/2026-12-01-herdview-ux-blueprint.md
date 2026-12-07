@@ -1353,6 +1353,8 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 
 - **O11-1 (08/12 00:09, `8b7162ae`):** cửa sổ operator resident — chọn bằng `HERDVIEW_OPERATOR_RESIDENT=1` (cùng `EXPIRES_AT` là lỗi), phiên kết thúc bởi idle 12 h hoặc tuổi 30 d (LRU 8, cookie 30 d), `/__operator/session` nói `resident` thay hạn; bounded ≤ 2 h giữ nguyên; `deploy.mjs --resident` ghi drop-in `Restart=always` từ checkout ghim ngoài `/tmp`, không sửa unit gốc; rủi ro ghi ở `DEPLOY.md` "Resident window". Cha đo trên clone: unit 1051 = 1048/2 cũ/1 skip, `operator-main` chạy thật, mutant 16/16 + 11/11. Service bật 08/12 00:17 (`Restart=always`, ghim `8b7162ae`); hostname công khai nay còn Cloudflare Access ở trước — chân Access → origin chưa kiểm từ máy này.
 
+- **O9-3 (08/12 00:33, `101a7193`):** `herdgate release` ghi chứng từ phát hành trên host phát hành — một file 0600 mỗi release (`rel_<commit7>_<version>`), sáu bước bump/tag/package/registry/deploy/probe với expected/observed/facts có giới hạn (không đường dẫn, không secret), `pending`/`skipped` là trạng thái nhất đẳng có lý do, "đang phục vụ, đã kiểm" chỉ khi bước 1–4 + ba suite pass và deploy được owner duyệt có probe pass sau đó; không lệnh nào publish/deploy/restart/đổi pin. Cha đo trên clone 17/17 + 5/5, `npm test` 772 = 756/0/16, chạy thật chỉ đọc 0.16.11, mutant 20/21 + 25/25.
+
 ## Phụ lục B — Ghi chú probe r3
 - `probes/r3-probe4.mjs <operator-dist>` (tự chứa: head + fixture + body). `FLOWS_ONLY=1` bỏ ma trận viewport. Luôn đặt
   `HV_ROOT=/home/bom/source/herdgate/herdview`.

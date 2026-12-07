@@ -86,7 +86,7 @@ herdgate release show <releaseId> · herdgate release list [--cursor <iso>] [--l
 ```
 Mọi lệnh con qua một `run(cmd, args, { cwd, timeout })` injectable (test dùng bản giả); `--repo` mặc định thư mục chứa
 `bin/` (không dùng `git` của working copy cho bước 1–2: bước 1–2 đọc **đối tượng** của `commit`, bất kể cây bẩn).
-Exit code: 0 khi mọi bước đã chạy pass; 1 khi có fail; 2 khi chỉ còn `pending`; 3 lỗi đầu vào. Không lệnh nào ghi ngoài
+Exit code: 0 khi mọi bước đã chạy pass; 1 khi có fail; **2 lỗi nhập**; **3 khi chỉ còn `pending`/`skipped`** (sửa 08/12 khi O9-3 xong: bản đầu ghi ngược 2/3; `--help`, README và DEPLOY.md theo bản này). Không lệnh nào ghi ngoài
 kho và thư mục tạm (dọn trong `finally`).
 
 ## 5. Cổng nghiệm thu O9-3
@@ -104,3 +104,17 @@ bước 3 với `--tgz /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz` **k
 Bridge đọc `records/*.json`, RPC đọc `release.read { releaseId } | release.list { cursor?, limit? }`, whitelist như §2
 (bỏ `facts` khoá chứa đường dẫn nếu lỡ có), UI `ReleaseChecklist` + `ReleaseHistory` theo `02-design-release.md` §3,
 thiếu chứng từ → "chưa có nguồn". O9-5 gộp registry Agents + ReleaseRecord thành chỉ mục mốc.
+
+## §7. O9-3 xong (Cha nghiệm thu 08/12 00:33 — `101a7193`, worker `0a709d78`)
+
+| Mục | Kết quả [Đ] |
+|---|---|
+| `bin/release-proof.mjs` | §1–§3 như thiết kế: store atomic 0600/0700, `O_NOFOLLOW`, cap 256 KiB, stop-rule đường dẫn/secret/newline; sáu bước; `serving()` đúng câu §2 (bước 1–4 pass, ba suite pass, deploy có `ownerApproval`, probe pass sau đó). |
+| `bin/herdgate.mjs` | đúng một nhánh `cmd === "release"` + 3 dòng help. |
+| Lệch so với chữ §3–§4 (đã ghi trong code/`--help`) | `--rerun <suite>` không đi kèm `--tgz` (một lần chạy = một đếm); `prove deploy` chỉ ghi `DeployRecord` khi có `--unit`; `prove probe` bind `deployId` bằng cách đọc lại user manager hai lần (bỏ kết quả nếu `MainPID`/hash đổi giữa hai lần); `record` idempotent theo id và từ chối khi tag khác bản đã ghi; `record` không nhận `--suites` (suite luôn `skipped` + lý do); origin `git@host:path` → `https://host/path`, remote cục bộ → `null`; `PKG` hardcode `@bom0792/herdgate`. |
+| Cha đo (clone `d46b744b` + 5 file; clone sạch `101a7193` 22/22) | `release-proof` 17/17 (14 worker + 3 Cha) + `release-shape` 5/5; `npm test` gốc **772 = 756 / 0 / 16**; chạy thật chỉ đọc 0.16.11 với HOME thật + `XDG_STATE_HOME` tạm: `record` exit 3, bump/tag/package/registry/probe pass (sha1 `1ab93c6b…`, 17/17 khớp, healthz ok), deploy pending "Chưa có ownerApproval.", `DeployRecord gate@2574867` (MainPID 2574867, `ActiveEnterTimestamp` 2026-12-07T00:32:51Z, `NRestarts` 0, `mainSha256`/`pinSha256`), `prove probe` bind `deployId`, `show` → "serving: chưa đạt: package" (ba suite skipped), `list --json` exit 0; bản ghi 0 khớp `/home/`, `/tmp/`, `token`, `npm_`, `Environment=`; không còn scratch. Với HOME tạm: không thấy `pin.conf` → deploy "Thiếu … hash bản ghim/pin", không có `DeployRecord` (đúng thiết kế: `configHome` theo HOME). |
+| Cha sửa/thêm | `boundedFile` xuất ra + test cap/thư mục/symlink/thiếu; test env sạch của runner; test timeout/`maxBuffer` (lệnh treo chết < 4 s; 9 MiB bị chặn); lỗi không phải `InputError` in thêm `error.message` + test CLI (records 0500 → exit 1, stderr `EACCES`). Mutant Cha **20/21** chết (sống: bỏ `maxBuffer` — Node mặc định 1 MiB vẫn có giới hạn); worker 25/25. |
+| Chưa đo | `--suites`/`--rerun` chạy thật (git archive + `npm ci`); Windows/macOS; `--system`; `approve` trên bản ghi thật (cấm theo brief); hai collector song song thật. |
+
+Bản ghi thật của 0.16.11 do worker ghi 23:53: `~/.local/state/herdgate/release-proof/records/rel_7d98c58_0.16.11.json` (0600). Việc nối tiếp: O9-4 (bridge đọc + UI), O9-5.
+
