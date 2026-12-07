@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { HcBackend } from "../adapter/hc-backend.ts";
-import { HcConnection } from "../adapter/hc/connection.ts";
+import { HcConnection, HcError } from "../adapter/hc/connection.ts";
 import { socketTransport } from "../adapter/transport.ts";
 import type { AttachStream, EventFields } from "../adapter/types.ts";
 import { until } from "./helpers.ts";
@@ -136,27 +136,76 @@ function recordingStream(): AttachStream & { ended: string[] } {
 }
 
 test("a failed reopen of the events stream tells every listener subscribe_failed instead of crashing", async (t) => {
-  // the first stream opens, then herdr-core drops it; every later open is refused
+  // The first stream opens and stays in use; after herdr-core drops it, every later open is refused.
+  // The close is sent by the test, not from the reply handler: a stream that ends in the same tick as
+  // its reply is a *failed first open* (hc-backend.ts:169 retries it), not the reopen this test is about.
   let opened = 0;
+  let refuse = false;
   const core = await startFakeCore((call, fake) => {
     if (call.method !== "events.subscribe") return;
     opened += 1;
-    if (opened === 1) {
-      fake.reply(call, 10);
-      fake.sendFrame(call.socket, 10, FRAME_CLOSE);
-    } else {
-      fake.replyError(call, "unavailable", "herdr-core is down");
-    }
+    if (opened === 1) fake.reply(call, 10);
+    else if (refuse) fake.replyError(call, "unavailable", "herdr-core is down");
+    else fake.reply(call, opened);
   });
   t.after(() => core.close());
   const backend = new HcBackend({ socketPath: core.path });
   t.after(() => backend.close());
 
+  const heardA: EventFields[] = [];
+  const heardB: EventFields[] = [];
+  await backend.subscribe("A", [], (event) => heardA.push(event));
+  await backend.subscribe("B", [], (event) => heardB.push(event));
+  assert.equal(opened, 1, "two devices share the one established stream, so nothing new was opened");
+
+  refuse = true;
+  core.sendFrame(core.calls[0]!.socket, 10, FRAME_CLOSE);
+
+  const failures = (heard: EventFields[]): EventFields[] => heard.filter((event) => event.type === "subscribe_failed");
+  await until(() => failures(heardA).length === 1 && failures(heardB).length === 1, 20_000);
+  assert.ok(opened > 1, "the reopen was attempted before it gave up");
+  // every listener hears it once, with the fixed message: the raw error can name host paths
+  assert.deepEqual(failures(heardA)[0]!.data, { message: "herdr-core events stream unavailable" });
+  assert.deepEqual(failures(heardB)[0]!.data, { message: "herdr-core events stream unavailable" });
+  assert.doesNotMatch(JSON.stringify(failures(heardA)), /herdr-core is down/, "the core's own message stays in the local log");
+
+  // the connection is not wedged: with herdr-core back, a subscribe reopens the stream and events flow
+  refuse = false;
+  const heardC: EventFields[] = [];
+  await backend.subscribe("C", [], (event) => heardC.push(event));
+  core.sendLine(core.calls[core.calls.length - 1]!.socket, opened, { jsonrpc: "2.0", method: "event", params: { type: "pane.created" } });
+  await until(() => heardC.some((event) => event.type === "pane.created"));
+  assert.equal(failures(heardA).length, 1, "a listener that gave up is not told again once the stream is back");
+});
+
+test("a first open that herdr-core refuses rejects that device, and the same backend opens again later", async (t) => {
+  // No stream was ever established, so there is no listener to tell: the subscribing device hears the
+  // refusal as a rejection, which adapter/core.ts:415-418 turns into subscribe_failed for that device.
+  // An error frame from herdr-core must not escape the connection and take the process with it.
+  let refuse = true;
+  const core = await startFakeCore((call, fake) => {
+    if (call.method !== "events.subscribe") return;
+    if (refuse) fake.replyError(call, "unavailable", "herdr-core is down");
+    else fake.reply(call, 11);
+  });
+  t.after(() => core.close());
+  const backend = new HcBackend({ socketPath: core.path });
+  t.after(() => backend.close());
+
+  // subscribe() hands the core's own error on unchanged (unlike rpc()/openAttach(), which wrap it in
+  // an AdapterError); this is the error a frame carried, not one that escaped onMessage.
+  await assert.rejects(
+    () => backend.subscribe("A", [], () => {}),
+    (error: unknown) => error instanceof HcError && error.kind === "unavailable",
+    "the refusal reaches the caller as the core's own unavailable error",
+  );
+  assert.ok(callsTo(core, "events.subscribe").length > 1, "the open was retried before it gave up");
+
+  refuse = false;
   const heard: EventFields[] = [];
   await backend.subscribe("A", [], (event) => heard.push(event));
-
-  await until(() => heard.some((event) => event.type === "subscribe_failed"), 15_000);
-  assert.ok(opened >= 2, "the reopen was attempted before it gave up");
+  core.sendLine(core.calls[core.calls.length - 1]!.socket, 11, { jsonrpc: "2.0", method: "event", params: { type: "pane.closed" } });
+  await until(() => heard.some((event) => event.type === "pane.closed"));
 });
 
 test("concurrent subscribers share one events.subscribe stream and each hears an event once", async (t) => {

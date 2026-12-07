@@ -178,7 +178,9 @@ test("a real backend counts what it sent and returns exactly what it returned be
     const counter = new RpcCounter();
     const backend = new TuiBackend({ socketPath: path, observe: rpcObserver("tui", counter) });
     assert.deepEqual(await backend.rpc("pane.read", { pane_id: "p1", source: "visible" }), { text: "hello", truncated: false });
-    assert.deepEqual(await backend.status(), { online: true, detail: path }, "status still reports the same shape");
+    // status() names no socket path while online (9a8bacc5: devices must not learn host paths);
+    // a reason travels only when the backend cannot answer, and it is a fixed one.
+    assert.deepEqual(await backend.status(), { online: true }, "an online status says nothing of the socket path");
     assert.deepEqual(seen, ["pane.read", "ping"], "the same RPCs went to the server, in the same order");
     assert.deepEqual(counter.totals(), [
       { backend: "tui", method: "pane.read", calls: 1, failed: 0 },
@@ -188,6 +190,16 @@ test("a real backend counts what it sent and returns exactly what it returned be
     await assert.rejects(() => backend.rpc("no.such_method", {}));
     assert.deepEqual(counter.totals().find((item) => item.method === "no.such_method"), { backend: "tui", method: "no.such_method", calls: 1, failed: 1 });
     backend.close();
+
+    // With the server gone the same call says why instead, in a fixed phrase — never the path.
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    assert.deepEqual(
+      await backend.status(),
+      { online: false, detail: "Herdr TUI socket unavailable" },
+      "a backend that cannot answer gives a fixed reason, not this host's socket path",
+    );
+    // The health probe is an RPC like any other, so the failed one is tallied too (S6/E15).
+    assert.deepEqual(counter.totals().find((item) => item.method === "ping"), { backend: "tui", method: "ping", calls: 2, failed: 1 });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     rmSync(dir, { recursive: true, force: true });
