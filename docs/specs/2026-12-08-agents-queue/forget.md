@@ -56,3 +56,7 @@ Không commit/add/stash/checkout/clean/worktree; không `agents install`, không
 `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb
 timeout <N> <lệnh>`. Một lượt một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế
 tiếp. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất đánh dấu [T].
+
+## Xong (Cha nghiệm thu 08/12 06:21 — `7d45c9da`, plugin 0.12.1, bundle `c0bf0286a927a065ddc3961112da3b16`)
+
+Lệch so với brief (đã nhận): test nằm trong `test/agents-plugin.test.ts` (3 test dùng lại fixture) thay vì file mới; `annotateReport` nhận thêm khoá `retirement` để gỡ được request cũ. Cha đo trên clone sạch: 106/106; mutant Cha 4/4 (M6 phải bỏ cả ba điều kiện `mayForget` mới chết — test "refuses a worker it does not own" bắt). Chạy thật sau khi cài bundle: `forget --dead` gỡ đúng 13 hàng chết, giữ 1 hàng của worker còn pane; `results` → 0 chờ; `history` có dòng `forget by parent`.
