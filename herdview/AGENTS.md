@@ -154,6 +154,9 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   logout/expiry, same-origin scripts and `no-store`. Bounded windows end at a fixed deadline (≤ 2 h);
   resident sessions end after 12 h without an authenticated request or 30 d from sign-in. The shared
   service worker respects the cache policy; adding a view or RPC must not require a second product profile.
+  Behind Cloudflare Access the smoke test reads its service token from
+  `HERDVIEW_ACCESS_CLIENT_ID`/`_SECRET` only (exit 2 = cannot check, not a broken window), and
+  `run.sh` refuses to start on a checkout whose HEAD is not `share/pinned`.
 - **Phone reading tools** portal into the header's `#hv-landscape-pane-actions` slot, the key row
   pans sideways (`touch-action: pan-x`), and font size is per screen class (`s2.fontSize.phone` /
   `.tablet`, desk keeps `s2.fontSize`) with fitting floors 9/8/7 px (`read-options.ts`).

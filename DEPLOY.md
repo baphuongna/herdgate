@@ -340,6 +340,65 @@ resident `window` marker, reload the user unit configuration, then deploy with
 `--expiry`. Confirm the effective restart policy is `Restart=no` before starting
 a bounded window.
 
+**The pin is checked at start.** `deploy` writes the SHA it served into
+`share/pinned`; `run.sh` compares it with `git -C <checkout> rev-parse HEAD`
+before starting the tunnel or the server, so a checkout left on another commit
+(the window would serve code nobody deployed, against a `dist` built from the
+pinned one) refuses to start:
+
+```
+checkout /path/to/herdview is <sha>, pinned is <sha>: refusing to start
+```
+
+Fix by moving the checkout back to the pin (`git -C <checkout> checkout <sha>`)
+or by deploying the commit that is checked out (`--sha <sha>`); a deploy prints
+`pin moves <old> → <new>` when it changes it. With no `pinned` file — a bounded
+window — the check does not run.
+
+### Checking the public site through Cloudflare Access
+
+If Cloudflare Access sits in front of the hostname (unauthenticated `GET /`
+answers `302` to `<something>.cloudflareaccess.com`), `verify-public.mjs` and the
+smoke script stop with exit **2** and
+`Cloudflare Access is in front — GET / → 302 <host>; cần service token: …`.
+That is not a broken window: nothing on this machine can read the site without a
+service token. Exit **1** is still "the window is wrong"; exit **0** is
+"checked, correct".
+
+Create the service token (repo owner, in the Cloudflare dashboard):
+
+1. Zero Trust → Access → Service Auth → Service Tokens → **Create Service
+   Token**. Copy the Client ID and Client Secret now — the secret is shown once.
+   Name it for the host it serves, e.g. `herdview-smoke`.
+2. Zero Trust → Access → Applications → the application for
+   `herdview.phuongnb.io.vn` → **Policies** → **Add a policy**: Action
+   **Service Auth**, `Include` → **Service Token** → that token. Leave the
+   existing human policy (email/IdP) in place; policies are OR-ed.
+
+Then hand the pair to the run, from the shell of that run or from an
+`EnvironmentFile=` in the drop-in — both in the unit's environment, never in a
+file next to the build, never on the command line:
+
+```bash
+# the same 0600 file a drop-in would load; nothing typed on the command line lands in the shell history
+set -a; . ~/.config/herdview-operator/access.env; set +a
+node ~/.local/share/herdview-operator/smoke-public.mjs; echo $?
+```
+
+In a drop-in, `EnvironmentFile=%h/.config/herdview-operator/access.env` (mode
+`0600`, created and kept by the repo owner; the deploy scripts never write or
+print `Environment=`). Both variables or neither: setting only one is an input
+error (exit 2) naming the missing one. The values are never printed, not in a
+check line, an error or the `detail` field — a token that leaks into a cron log
+is a token that has to be rotated.
+
+The WebSocket leg is the exception: Node's global `WebSocket` cannot carry
+headers, so an Access-protected smoke run marks the four socket checks `skip`
+with the reason `Access headers cannot reach the WebSocket` instead of failing
+them. The HTTP checks (gate, cookie, byte-for-byte build, session, logout) still
+decide the verdict. Running the smoke from the host with a header-capable
+transport (`ws`, the default for the script) checks the socket too.
+
 ## The SSH leg is not a Cloudflare-TCP leg — three ways in
 
 Phones speak plain SSH to `host:port`; Cloudflare Tunnel only carries TCP for clients

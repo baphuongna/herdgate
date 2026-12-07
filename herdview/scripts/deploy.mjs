@@ -38,6 +38,11 @@ function pinnedCheckout(cwd, sha, tmpRoot) {
 }
 const UNITS = { s: ["seconds", 1000], m: ["minutes", 60_000], h: ["hours", 3_600_000], d: ["days", 86_400_000] };
 
+/** The sha a share is pinned to, or null when it has no `pinned` file (a bounded window has none). */
+export function readPin(share) {
+  try { return readFileSync(join(share, "pinned"), "utf8").trim() || null; } catch { return null; }
+}
+
 /** `2h`, `90m`, `45s`: the length of a window, as `date -d` will read it back. Days never fit. */
 export function parseWindow(text) {
   const match = /^(\d{1,4})\s*([smhd])$/.exec(String(text ?? "").trim());
@@ -67,7 +72,13 @@ export function plan({ expiry, resident = false, share = DEFAULT_SHARE, dist = j
   if (resident) ({ cwd, sha } = pinnedCheckout(cwd, sha, tmpRoot));
   const window = resident ? { ms: null, text: "resident" } : parseWindow(expiry);
   const unitText = resident ? RESIDENT_UNIT : null;
-  return { window, cwd, sha, unitText, steps: [
+  // Moving the pin is deliberate (a new build to serve), so it is reported, never refused: whoever reads
+  // the plan is the one who needs to know the service will be serving a different tree.
+  const previousPin = readPin(share);
+  const moved = resident && previousPin !== null && sha !== undefined && !String(sha).startsWith(previousPin) && !previousPin.startsWith(String(sha));
+  const pinMoved = moved ? [previousPin, String(sha)] : null;
+  return { window, cwd, sha, previousPin, pinMoved, unitText, steps: [
+    ...(pinMoved ? [`pin moves ${pinMoved[0]} → ${pinMoved[1]}`] : []),
     `build Herdview into ${dist}.new-${process.pid} (vite build)`,
     `swap it into ${dist}`,
     `write ${join(share, "window")} = ${window.text}, ${join(share, "checkout")} = ${cwd} and ${join(share, "node")} = ${process.execPath}`,
@@ -83,20 +94,25 @@ export function plan({ expiry, resident = false, share = DEFAULT_SHARE, dist = j
   ] };
 }
 
-const defaultRun = (command, args, { cwd, env = process.env } = {}) => {
+// `allowExitCodes` is for the one step whose non-zero exit is a verdict to read rather than a crash: the
+// public verifier's 2 means "blocked from here" (Cloudflare Access with no service token).
+const defaultRun = (command, args, { cwd, env = process.env, allowExitCodes = [] } = {}) => {
   const r = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(`${command} ${args.join(" ")}: exit ${r.status}`);
+  if (r.status !== 0 && !allowExitCodes.includes(r.status)) throw new Error(`${command} ${args.join(" ")}: exit ${r.status}`);
+  return { status: r.status };
 };
 
 export async function deploy({ expiry, resident = false, share = DEFAULT_SHARE, dist = join(share, "dist"), origin = DEFAULT_ORIGIN, cwd = HERDVIEW, checkout, sha, unitDir = DEFAULT_UNIT_DIR, verify = true, dryRun = false, log = line => console.log(line), run = defaultRun, tmpRoot = "/tmp" }) {
-  const { window, steps, cwd: source, sha: pinned, unitText } = plan({ expiry, resident, share, dist, cwd, checkout, sha, unitDir, origin, verify, tmpRoot });
+  const { window, steps, cwd: source, sha: pinned, unitText, pinMoved } = plan({ expiry, resident, share, dist, cwd, checkout, sha, unitDir, origin, verify, tmpRoot });
   cwd = source;
   const dropIn = residentDropIn(unitDir);
   if (!resident && (existsSync(dropIn) || (existsSync(join(share, "window")) && readFileSync(join(share, "window"), "utf8").trim() === "resident"))) {
     throw new Error("Remove the resident configuration before a bounded deploy (see DEPLOY.md: Resident window)");
   }
   if (dryRun) { for (const step of steps) log(`would ${step}`); return { dryRun: true, window, steps }; }
+  // Said out loud at the point it happens, not only in a dry run: the pin is what run.sh will refuse to start on.
+  if (pinMoved) log(`pin moves ${pinMoved[0]} → ${pinMoved[1]}`);
   mkdirSync(share, { recursive: true, mode: 0o700 });
   const staging = `${dist}.new-${process.pid}`;
   rmSync(staging, { recursive: true, force: true });
@@ -114,14 +130,21 @@ export async function deploy({ expiry, resident = false, share = DEFAULT_SHARE, 
   if (unitText !== null) {
     writeFileSync(join(share, "pinned"), `${pinned}\n`, { mode: 0o600 });
     const probe = pathToFileURL(join(cwd, "scripts", "verify-public.mjs")).href;
-    writeFileSync(join(share, "smoke-public.mjs"), `import { verifyPublic, DEFAULT_PASSWORD_FILE } from ${JSON.stringify(probe)};\nimport { readFileSync } from "node:fs";\nconst password = readFileSync(process.env.HERDVIEW_OPERATOR_PASSWORD_FILE || DEFAULT_PASSWORD_FILE, "utf8").trim();\nconst result = await verifyPublic({ resident: true, origin: ${JSON.stringify(origin)}, dist: ${JSON.stringify(resolve(dist))}, password });\nprocess.exitCode = result.ok ? 0 : 1;\n`, { mode: 0o600 });
+    writeFileSync(join(share, "smoke-public.mjs"), `import { verifyPublic, accessFromEnv, DEFAULT_PASSWORD_FILE } from ${JSON.stringify(probe)};\nimport { readFileSync } from "node:fs";\nconst password = readFileSync(process.env.HERDVIEW_OPERATOR_PASSWORD_FILE || DEFAULT_PASSWORD_FILE, "utf8").trim();\n// The Access service token comes from this run's environment, never from a file beside the build.\nconst access = accessFromEnv(process.env);\nconst result = await verifyPublic({ resident: true, origin: ${JSON.stringify(origin)}, dist: ${JSON.stringify(resolve(dist))}, password, access });\nprocess.exitCode = result.blocked ? 2 : result.ok ? 0 : 1;\n`, { mode: 0o600 });
     mkdirSync(join(unitDir, `${UNIT}.d`), { recursive: true });
     writeFileSync(dropIn, unitText);
     run("systemctl", ["--user", "daemon-reload"]);
   }
   run("systemctl", ["--user", "restart", UNIT]);
-  // Behind the tunnel the window needs a moment; verify-public's own waits cover it.
-  if (verify) run(process.execPath, [join(cwd, "scripts", "verify-public.mjs"), "--origin", origin, "--dist", dist, ...(resident ? ["--resident"] : [])], { cwd });
+  // Behind the tunnel the window needs a moment; verify-public's own waits cover it. Its exit 2 means
+  // "cannot check from here" (Cloudflare Access in front, no service token) — not a wrong build — so it
+  // is reported as such and nothing pretends the site failed.
+  if (verify) {
+    const verifier = join(cwd, "scripts", "verify-public.mjs");
+    const args = [verifier, "--origin", origin, "--dist", dist, ...(resident ? ["--resident"] : [])];
+    const checked = run(process.execPath, args, { cwd, allowExitCodes: [2] });
+    if (checked?.status === 2) throw new Error(`verify-public: exit 2 — ${origin} is behind Cloudflare Access; set HERDVIEW_ACCESS_CLIENT_ID + HERDVIEW_ACCESS_CLIENT_SECRET (DEPLOY.md: Resident window). The deploy finished; the public site is unverified`);
+  }
   return { ok: true, window, dist, share, origin };
 }
 

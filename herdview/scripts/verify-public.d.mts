@@ -6,13 +6,23 @@ export const DEFAULT_DIST: string;
 export const sha256: (bytes: Buffer) => string;
 /** The asset paths an index.html names: scripts, styles, fonts, icons, the manifest. */
 export function assetsOf(html: string): string[];
-export interface Check { name: string; ok: boolean; detail: string }
+/** A Cloudflare Access login redirect, or the two variables that answer it. */
+export const ACCESS_FRONT: RegExp;
+export const ACCESS_NEEDS_TOKEN: string;
+export const ACCESS_WS_SKIP: string;
+export const accessBlockedDetail: (status: number, host: string) => string;
+export interface Access { clientId: string; clientSecret: string }
+/** `HERDVIEW_ACCESS_CLIENT_ID` + `HERDVIEW_ACCESS_CLIENT_SECRET`: both or neither; a half-set pair throws. */
+export function accessFromEnv(env?: Record<string, string | undefined>): Access | undefined;
+export interface Check { name: string; ok: boolean; detail: string; skip?: true }
 export interface Mismatch { path: string; reason: string; public?: string; dist?: string }
 export interface VerifyOptions {
   resident?: boolean;
   origin?: string;
   dist?: string;
   password: string;
+  /** A Cloudflare Access service token, sent as `CF-Access-Client-Id`/`-Secret` on every request. */
+  access?: Access;
   fetchImpl?: typeof fetch;
   WebSocketImpl?: new (url: string, options: { headers: Record<string, string> }) => SocketLike;
   now?: () => number;
@@ -30,4 +40,4 @@ export interface SocketLike {
   off(event: "message", listener: (data: Buffer) => void): unknown;
   send(text: string): void;
 }
-export function verifyPublic(options: VerifyOptions): Promise<{ ok: boolean; checks: Check[]; mismatches: Mismatch[]; expiresAt: string | null; panes: number | string; assets: string[] }>;
+export function verifyPublic(options: VerifyOptions): Promise<{ ok: boolean; checks: Check[]; mismatches: Mismatch[]; expiresAt: string | null; panes: number | string | null; assets: string[]; blocked: "cloudflare-access" | null; detail: string | null }>;

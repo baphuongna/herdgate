@@ -2,13 +2,25 @@
 # One Herdview operator window (bounded or resident): the origin server plus the
 # dedicated Cloudflare tunnel that exposes it. Both die with this script. The systemd unit
 # (~/.config/systemd/user/herdview-operator.service) starts it; `node scripts/deploy.mjs` installs
-# this file and writes the three facts it reads: `window` (how long this window stays open),
-# `checkout` (the herdview/ whose build the window serves) and `node` (the Node that checkout was
-# built with — the unit's PATH has no nvm, and the system node may not run a .ts entry at all).
+# this file and writes the facts it reads: `window` (how long this window stays open), `checkout` (the
+# herdview/ whose build the window serves), `node` (the Node that checkout was built with — the
+# unit's PATH has no nvm, and the system node may not run a .ts entry at all) and `pinned` (the sha
+# the window is allowed to serve; a checkout on any other commit does not start).
 set -euo pipefail
 share="${HERDVIEW_OPERATOR_SHARE:-$HOME/.local/share/herdview-operator}"
 window="$(cat "$share/window" 2>/dev/null || echo "2 hours")"
 checkout="$(cat "$share/checkout" 2>/dev/null || echo "$HOME/source/herdgate/herdview")"
+# The pin: deploy recorded the sha this window is supposed to serve. A checkout that has moved since (a pull,
+# a stray checkout, a half-finished export) would serve code nobody deployed and nobody verified, so the
+# window refuses to start at all. No `pinned` file (a bounded window) means no check.
+pinned="$(cat "$share/pinned" 2>/dev/null || true)"
+if [ -n "$pinned" ]; then
+  head="$(git -C "$checkout" rev-parse HEAD 2>/dev/null || true)"
+  case "$head" in
+    "$pinned"*) ;;
+    *) echo "checkout $checkout is ${head:-unknown}, pinned is $pinned: refusing to start" >&2; exit 1 ;;
+  esac
+fi
 if [ "$window" = resident ]; then
   export HERDVIEW_OPERATOR_RESIDENT=1
 else
