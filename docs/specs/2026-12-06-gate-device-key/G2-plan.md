@@ -347,5 +347,18 @@ mới, `gateway.ts:69–73`; để sau). (2) Đề nghị rác tới thiết b�
 - **Chưa đo:** Chrome/Safari/iOS cho `/admin`; bấm Quên đúng lúc thiết bị đang xoay khoá; bảng 7 cột ở 390 px tràn ngang (757 px;
   6 cột đã tràn sẵn 563 px — ngoài brief); toast "— xong" của lần trước còn hiện 5 s bên cạnh ghi chú đỏ của lần sau (nhìn hơi lệch,
   không sai); Gate thật vẫn 0.16.6.
-- **Kế tiếp:** release 0.16.11 (chờ chủ repo) — G2-3a, G2-3b, G2-4 mới lên Gate thật khi đó; `herdview`/CLI chưa có đường ghép
-  bằng điện thoại; dọn 17 thiết bị Gate không dùng (quản trị, chờ chủ repo).
+- **Kế tiếp:** release 0.16.11 **đã lên Gate thật** (07/12 07:32:51 — xem §"Release 0.16.11" ở cuối); `herdview`/CLI chưa có
+  đường ghép bằng điện thoại; dọn 17 thiết bị Gate không dùng (quản trị, chờ chủ repo); test đăng xuất cho `/admin`
+  (giết mutant a13/a14); bảng 7 cột ở 390 px.
+
+## Release 0.16.11 — lên Gate thật (Cha, 07/12 07:32)
+
+Chủ repo: **"duyệt"**. Code không đổi từ `a46f42a3` ngoài sửa suite `share` (`82baa94b`) và bump `7d98c58a` (tag `v0.16.11`).
+
+- **Sửa suite `share`** (`82baa94b`): `verify` đầy đủ tại bản bump đầu tiên: 35 pass / 1 fail — `share` "No visible button Pair a device" (`herdview/test/ui/share-firefox.mjs:86`), riêng 3/3 fail. Đo [Đ]: sau khi bấm "Machines", nút chỉ xuất hiện sau 1 040 ms (chunk lạnh) / 340 ms (chunk đã có) — `MachinesView` lazy từ O8-3c, suite vẫn bấm ngay. Thêm `page.until(...)` → `share` 3/3; `verify` đầy đủ chạy lại: **36 pass / 0 fail / 3 skip (302 s)**. Nghiệm thu O8-3c thiếu suite này (bài học C38).
+- **Bằng chứng gốc [Đ] (env sạch):** root suite 741 = 723 pass / 2 fail / 16 skip (105 tệp); hai fail chạy lại riêng đều xanh: `agents-plugin` #92 (92/92 — khẳng định ngày trong handoff, flake tải), `loop-status-op` #5 (3 lần × 6/6 — "no loop.status reply within 30000ms", flake sau 5 phút `verify`). Herdview unit 998 = 995 / 2 fail cũ (#202, #610) / 1 skip.
+- **Dựng từ `git archive v0.16.11`:** `scripts/build-release.sh` + `sha256sum -c` OK; gói npm **869 tệp** (618 `herdview/dist`, trùng byte với dist của `299d3619`); tarball Gate + host zip chỉ khác nhau giữa hai lần dựng ở mtime bên trong `herdgate-host.zip` (71 mục, cùng CRC); thư mục Gate đã cài (`/home/bom/apps/herdgate-gate/herdgate-cloud-0.16.11`) `diff -r` với tarball của tag: chỉ khác tệp zip đó. `runtime/cloud` + `protocol` trùng gói npm (17 tệp). Diễn tập (`/tmp/hv-rel-0.16.11/rehearsal.mjs`) trên **bản sao** state.json: 5 phòng / 17 thiết bị, `signKeys` 17/17, `keyOnly` 0, `/admin` có "Danh tính", PWA có "Pair by phone".
+- **npm:** publish 07:27:17 (`+ @bom0792/herdgate@0.16.11`, shasum `1ab93c6bf7f7a8ce…`, 869 tệp); registry hiện 0.16.11 và `latest` lúc 07:32:35; tarball tải về từ registry **trùng byte** với tarball local (sha256 `e4f18359…`).
+- **Gate:** backup `state/herdgate/backups/gate-2026-12-07T00-32-51-465Z` (5/6 mục, `verify OK`) → `pin.conf` → `herdgate-cloud-0.16.11`, cũ giữ ở `pin.conf.0-16-6.bak`; C24: `cgroup.procs` đúng một pid (948338) trước khi restart. 07:32:52 `gate started (v0.16.11)`, `/healthz` 200 sau 250 ms, pid 2574867, cổng 8833 + 2299; 3 agent vào lại trong 1,6 s (`home-tui-control`, `bom-Inspiron-7559`, `PhuongNB-Laptop-TUI`); 0 dòng lỗi/cảnh báo. Máy `DESKTOP-37QJAHC (cli)` nối rồi ngắt sau ~0,5 s theo chu kỳ — có sẵn từ trước (26 lần xác thực / 26 lần ngắt trong giờ 06:00 trên 0.16.6), không phải hồi quy.
+- **A/B trên Gate thật (qua Cloudflare, `live-hello.mjs`):** hello thứ ba từ một khoá dùng một lần — trước (0.16.6, 07:12:49) đóng 4001 `bad hello`; sau (0.16.11, 07:33:33) nhận `{t:"hello.challenge", challengeId, challenge, alg:"ES256"}`, đóng ngay, không đề xuất. Sáu tệp công khai (`/`, `/admin`, `app.js`, `admin.js`, `devicekey.js`, `sw.js` v21) có sha256 trùng `runtime/web` của release.
+- **Chưa đo:** đăng nhập bằng khoá và ghép đôi trên điện thoại thật qua Gate thật; bấm Quên khoá ở `/admin` Gate thật; công tắc `HERDGATE_DEVICE_KEYS=0` chỉ mới kiểm ở test + diễn tập (không tắt trên Gate thật). Herdview công khai (`herdview.phuongnb.io.vn`) không đổi: vẫn dist của `299d3619`, cửa sổ đang tắt.

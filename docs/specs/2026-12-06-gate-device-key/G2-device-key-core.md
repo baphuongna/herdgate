@@ -33,7 +33,7 @@ Lệch so với chữ của brief, lý do ở mục ghi kèm: tên trường `si
 hạn" cho HTTP **không** khuyến nghị — chọn thử thách–ký mỗi yêu cầu (§3c); thêm luật "thêm và bỏ khoá ở hai
 kết nối khác nhau" (§4.8); `plugin/loop/server/audit.mjs` không phải client (§1.4).
 
-> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:14, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA xong `3b04c185` (07/12 02:55, kèm 3 sửa của Cha — xem nghiệm thu ở cuối `G2-plan.md`); **G2-4 xong `287afc40` (07/12 04:14, kèm sửa của Cha)** → G2 hết bản kế hoạch; lên Gate thật cần release 0.16.11.
+> **Tiến độ:** G2-1 (Gate) xong `4039259f` (06/12 21:15); G2-2 (PWA) xong `80e8693a` (06/12 23:30) — nghiệm thu ở cuối `G2-plan.md`; G2-3 tách hai lát: G2-3a Gate xong `a8802936` (07/12 01:14, kèm 5 lệch đã nhận — xem nghiệm thu ở cuối `G2-plan.md`) → G2-3b PWA xong `3b04c185` (07/12 02:55, kèm 3 sửa của Cha — xem nghiệm thu ở cuối `G2-plan.md`); **G2-4 xong `287afc40` (07/12 04:14, kèm sửa của Cha)** → G2 hết bản kế hoạch. **Lên Gate thật 07/12 07:32:51** (release 0.16.11 = `7d98c58a`, tag `v0.16.11`, chủ repo: "duyệt"; third hello nhận `hello.challenge`) — xem `G2-plan.md` §"Release 0.16.11".
 
 ## 1. Hiện trạng [Đ]
 

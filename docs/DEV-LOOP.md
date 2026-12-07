@@ -237,9 +237,13 @@
   (11/11 cặp tốt), EN +8/+3**. Luật: luật giữ phải kèm **profil đo** phù hợp với cái thay đổi (mạng → proxy có độ trễ/băng
   thông, gọi tên con số); loopback chỉ là kiểm không hồi quy. Bản vá giữ `299d3619`.
 
+### Bài học C38 — view thành lazy: chạy lại mọi suite đi tới view đó
+
+- 07/12: O8-3c làm `MachinesView` lazy, nghiệm thu chạy 12 suite (không có `share`) → tới lúc phát hành 0.16.11 `share` fail 3/3 (bấm nút ngay sau khi đổi tab; nút đến sau 0,3–1,0 s cùng chunk). Sửa `82baa94b`.
+- Luật: lát cắt đụng cách một view tải thì `grep -l` tên view trong `test/ui`, chạy **tất cả** suite khớp; suite vào view lazy phải `until(...)` trước khi bấm.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| feat | 2026-12-07 | ✅ **G2-4: `/admin` + công tắc + tài liệu** (request `90853930`, worker `643e15f3`, code `287afc40`, nghiệm thu 04:14): cột Danh tính, panel "Khoá đăng nhập (n)" + Quên (`DELETE /v1/device/signkey`; 409 `last credential` → ghi chú trên panel), `HERDGATE_DEVICE_KEYS=0` [Đ: trước đó Gate không tắt được đường khoá từ ngoài], DEPLOY + README + template. Cha sửa: `cloud-release` ENOENT trên clone sạch (lỗi của Cha từ `b96bdacf`) đỏ → xanh, mutant chết; +1 chân 404 của Quên; +1 assert log | `287afc40` | web-admin 14/14, switch 3/3, keys 32/32, release 15/15, check 239 = nền; Firefox thật F1–F3; mutant 28: 26 chết, 2 sống (sign-out); chưa đo Chrome/Safari, Gate thật |
-| perf | 2026-12-07 | ✅ **O8-3d: `lang-boot` xin chunk VI song song entry** (request `93efcec9`, worker `38a47b0c`, code `299d3619`, nghiệm thu 05:03): worker hoàn nguyên đúng brief (luật loopback không đạt −3/−7); Cha đo lại, thấy luật sai đối tượng → giữ: profil 40 ms/20 Mbps VI −82/−66 ms median cặp (11/0), EN +8/+3; loopback −7/0. Luật + profil sửa (C37). Entry 291 357 → 290 527 B gz; thêm `lang-boot` 350 + helper 914 | `299d3619` | unit 998 = 995/2 cũ/1, verify 12/12, frame 5/5, màn hình đầu 20/20, mutant 7/8 + guard build; `herdview/dist` = build `299d3619`; chưa đo WAN thật, Chrome |
+| release | 2026-12-07 | ✅ **0.16.11: bump + publish + lên Gate thật** (chủ repo: "duyệt"): G2 (khoá đăng nhập trên điện thoại, ghép đôi qua điện thoại, `/admin` + công tắc `HERDGATE_DEVICE_KEYS=0`) + herdview O.7, O.8 + vá `build-release.sh` | `7d98c58a`, tag `v0.16.11`; sửa suite `share` `82baa94b` | [Đ] env sạch: root 741 = 723/2/16 (2 fail chạy riêng xanh — flake test cũ); herdview unit 995/2 cũ/1; verify 36/0/3 sau `82baa94b` (trước đó `share` fail 3/3). `git archive` → npm 869 tệp, thư mục Gate trùng tag. Publish 07:27:17, `latest` 07:32:35, tarball trên registry trùng byte. Gate: backup verify OK → đổi ghim 07:32:51, khoẻ sau 250 ms, 3 agent vào lại trong 1,6 s, 0 dòng lỗi; third hello: 4001 `bad hello` → `hello.challenge`. **Chưa đo:** khoá + ghép đôi trên điện thoại thật, công tắc trên Gate thật. Chi tiết: `G2-plan.md` §"Release 0.16.11". |
