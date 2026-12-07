@@ -234,3 +234,14 @@ heap/PSS, burst qua Gate thật, H nhịp thưa/dán; phần lớn khoảng các
   VI không precache → boot nhận 504 của SW, im lặng, EN như trước); máy chủ dev trong trình duyệt (chỉ curl); đường `vi-tag` (không
   pref, `navigator.language` vi) chỉ n=3+3 của worker.
 - **Kế tiếp:** O8-3 còn INP, heap/PSS, burst qua Gate thật, H nhịp thưa/dán; O.8 chưa đóng. Bài học C37 ở DEV-LOOP.
+
+## O8-3e (gửi 07/12 09:25) — RTT thật, burst + phím qua Gate có RTT, H nhịp thưa, H dán (chỉ harness)
+
+Chủ repo: "làm tiếp 0.8 và 0.9" (07/12 09:0x). Brief `briefs/O8-3e-gate-rtt-cadence.md`; phạm vi ghi chỉ
+`herdview/test/perf/**`. [Đ] hai worker cũ (`643e15f3`, `38a47b0c`) đã bị plugin tự retire lúc hết hold 08:43 → handoff
+worker mới. Cách đo: (1) `gateRtt = time_starttransfer − time_pretransfer` của 30 GET `/healthz` tới Gate đang chạy
+qua Cloudflare (không xác thực); (2) relay RTT userland trước `cloud.base` của đối tượng G, X ∈ {0, p50/2, p95/2, 100} ms;
+(3) pha `sparse` (400 ms, 1 500 ms, sau 10 s im) và pha `paste` (2 000 ký tự, 5 dòng) trên H. Ngân sách: 600/600 × 10 lượt
+ở mọi X; p95 phím→echo ≤ 2X + 80 ms. Không mở socket thiết bị tới Gate đang chạy; không `--public`.
+**Còn O8-3f [T]:** INP (4 host/1 000 pane) + heap/PSS — máy có `/usr/bin/google-chrome`; `measure.mjs` chưa vào repo
+(`/tmp/hv-res/measure.mjs`). Brief sau khi nghiệm thu O8-3e: hai phép đo chạy song song làm nhiễu nhau.
