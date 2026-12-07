@@ -70,3 +70,20 @@ dịch vụ, không còn là cửa sổ 2 h tự tắt. Lát cắt **O11-1** (m�
 
 Đưa operator vào gói npm (tsconfig.view), đổi mật khẩu/quay vòng, Cloudflare Access policy, đo PSS trên tiến trình
 resident (Cha làm sau khi bật — A2).
+
+## §5. O11-1 xong (Cha nghiệm thu 08/12 00:09 — `8b7162ae`, worker `847e3625`)
+
+| Mục | Kết quả [Đ] |
+|---|---|
+| `server/operator.ts` | `createOperator({ expiresAt: number \| null, now? })`; phiên `Map<key,{loginAt,lastSeen}>`; `ended()` = idle ≥ 12 h ∨ tuổi ≥ 30 d; `lookup(key, touch)`; LRU 8 lúc login; cookie `Max-Age=2592000`; `/__operator/session` resident → `{resident:true, expiresAt:null, idleMs, absoluteMs, lastSeenAt}`; sweep `setInterval(60 s).unref()`; upgrade WS touch một lần, các lần kiểm lease sau không touch. Bounded giữ luật cũ (lifetime ≤ 2 h, cookie, timer `setTimeout`). |
+| `server/operator-window.ts` | `readOperatorExpiry(env)`: chỉ đúng `RESIDENT=1`; cùng `EXPIRES_AT` → lỗi; thiếu cả hai → lỗi. |
+| `scripts/deploy.mjs` | `--resident [--checkout <dir> --sha <sha>]`: drop-in `Restart=always`/`RestartSec=3` (không sửa unit gốc, không đọc/in `Environment=`), `share/pinned`, `smoke-public.mjs` sinh tại `share/` (import `verify-public` từ checkout đã ghim), từ chối checkout dưới `/tmp` kể cả qua `realpath` (`tmpRoot` tiêm được cho test), deploy bounded từ chối khi còn cấu hình resident. |
+| web `session-expiry.ts` | `{kind:"resident"}`: cửa sổ chia sẻ, không banner đếm ngược; resident + deadline vẫn đọc là deadline. |
+| Cha đo (clone `e27f6843` + 14 file; clone sạch `8b7162ae` 32/32) | unit **1051 = 1048 / 2 cũ (#207, #627) / 1 skip** = nền 1037 + 14; `tsc` 0; `bash -n`; `verify --only feedback,share` pass; `operator-main.ts` chạy thật resident: `RESIDENT`+`EXPIRES_AT` → exit 1 "mutually exclusive", session JSON đúng, sai mật khẩu 403, sai host 421, scheme http 308, logout → 401 (phiên kia 200), WS không cookie 403, SIGTERM → 0. Mutant Cha **16/16** + worker 11/11 chết. |
+| Cha sửa | (1) `deploy.test.ts` đỏ khi checkout nằm dưới `/tmp` (28/29) → `tmpRoot` vào `plan`/`deploy`/`.d.mts`, bỏ thư mục tạm trong repo; (2) +2 test: biên idle 12 h đến milimet, upgrade WS giữ phiên; (3) +1 test resident + deadline. |
+| Lệch so với chữ của §2 | Bounded tra phiên qua `Map` thay `Set` (hành vi không đổi); `verify-public --resident` không kiểm banner (việc của suite `feedback`), không chờ 12 h thật. |
+
+**Chưa làm theo luật:** `deploy.mjs --resident` thật, `systemctl`, bật `herdview-operator.service` (vẫn disabled,
+`Restart=no`). Trình tự khi chủ repo ra lệnh (đã nói "service vĩnh viễn"): checkout ghim ngoài `/tmp` + `dist` cùng
+sha → `deploy.mjs --resident --checkout … --sha …` → viết `Environment=` (không in) → `systemctl --user show -p
+Restart -p RestartSec` → `enable --now` → `smoke-public.mjs`.

@@ -235,8 +235,15 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - 07/12: mẫu `keyup` (brief của Cha) thấp hơn `keydown` cùng phím 1,8–3 lần; heap/render đo trên `herdview/dist` thay `<build-dir>`.
 - Luật: một tương tác = một `interactionId`, mẫu = entry lớn nhất; lane ghi sha tải qua HTTP == đĩa == server in. Bản đầy đủ: `LOG-2026-12.md`.
 
+### Bài học C42 — thinking max → `response_limit` trước khi viết; test không phụ thuộc vị trí checkout
+
+- 07–08/12: deepseek-v4.1-flash `--thinking max`: 3/3 worker mới gửi đều có lượt **chỉ thinking 16 384 token → `response_limit`**, không viết file nào (hai worker chết 2 lần liên tiếp, cây sạch). Chữa: đóng worker → `agents model <id> --thinking high` → `send` lại **bước nhỏ, viết file trước rồi kiểm** → 2/2 viết ngay trong ~1 phút. `send` bị từ chối khi kết quả cũ còn xếp hàng cho phiên cha: chờ callback rồi gửi.
+- `agents verdict` không lấy request chết (worker `gone`, không reply) ra khỏi `agents results`; `retire` đòi "verified completion" → cần lệnh dọn riêng ở plugin (backlog).
+- Test lấy checkout thật làm fixture sẽ đỏ ở clone nghiệm thu dưới `/tmp` (C40 cần cả **vị trí repo**): tiêm `tmpRoot`, không tạo thư mục tạm trong repo.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
 | perf | 2026-12-07 | ✅ **O8-3f INP fleet + heap/PSS + CPU renderer, có cổng xác thực** (worker `abfcab7e` + Cha sửa; chỉ `herdview/test/perf/`). Mẫu INP = entry lớn nhất cùng `interactionId`. Cha đo: gõ 72 / pane 184 / host 160 / W→M 128 đạt; **M→W ≈ 600 ms lệch**; heap 5,8 / Δ 1,5 đạt; PSS 60,5–71, rảnh 6,3–7,5 % lệch; `gate-mutants` 27/27, 7 mutant tiến trình chết. | `2ffca677` | Chưa đo GPU, PSS `herdgate view` đóng gói, heap Firefox, 1 000 PTY thật. Quan sát chờ chủ repo (`O8-plan.md` §"O8-3f xong"). |
+| ui | 2026-12-08 | ✅ **O11-1 operator resident** (worker `847e3625` deepseek-flash **thinking high** sau 1 lượt `response_limit`; Cha sửa 3: `tmpRoot` cho test deploy, +3 test). Clone: unit 1051 = 1048/2 cũ/1 skip, `feedback`+`share` pass, `operator-main` chạy thật, mutant 16/16 + 11/11 | `8b7162ae` | Service **chưa bật**: checkout ghim ngoài `/tmp` + dist cùng sha → `deploy.mjs --resident` → `enable --now` → `smoke-public` |
