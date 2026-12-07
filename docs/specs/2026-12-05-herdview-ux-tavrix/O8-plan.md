@@ -284,3 +284,13 @@ ngoài brief: cổng màn sạch, nearest-rank, `PASTE_PER_ROUND = 10`, Firefox 
 ClipboardEvent → gắn bằng `defineProperty`. Chưa đo: socket thiết bị thật qua Cloudflare (có xác thực), Gate↔agent
 qua WAN, Chrome/Safari, upload chậm (`--kbps` chỉ selftest), sparse/paste trên V và G; X ∈ {81, 100, 126} không chạy
 lần hai (Cha đọc `raw.json` của worker). **O8-3f [T]** (INP + heap/PSS): brief sau, không chạy song song phép đo khác.
+
+## O8-3f (gửi 07/12 13:50) — INP fleet 4 host/1 000 pane, heap/PSS, CPU renderer/GPU (tuỳ chọn; chỉ harness)
+
+Brief `briefs/O8-3f-inp-heap.md`. Ngân sách (`2026-12-05-herdview-ux-completion-sdd.md:108–116, 190`): INP p75 ≤ 200 ms
+và rail không vẽ lại khi inventory không đổi (1/4 host, 50/1 000 pane); một pane heap sau load ≤ 10 MiB, đỉnh ≤ 40 MiB,
+sau 20 lần mở/đóng về trong +5 MiB sau GC, server rảnh PSS ≤ 60 MiB; rảnh ≤ 3 % một lõi, log renderer ≤ 40 %/GPU ≤ 18 %,
+flood ≤ 30 %/10 %. Cách: lane Chrome qua CDP (`test/perf/chrome.mjs`, `/usr/bin/google-chrome` 150.0.7871.46, có
+`--selftest` bắt sự kiện không tin cậy), INP = `duration` của `PerformanceEventTiming` của sự kiện CDP, heap qua
+`Runtime.getHeapUsage` sau GC, PSS qua `smaps_rollup` của bridge, CPU theo tiến trình qua `SystemInfo.getProcessInfo`.
+Máy yên tĩnh: loadavg 1 phút < 1,5 trước mỗi phiên; Cha không gửi worker khác lúc này.
