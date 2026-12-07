@@ -82,6 +82,55 @@ test("a stale composer cannot send an agent prompt after the pane reports blocke
   assert.deepEqual(link.rpcs("pane.send_input").map((p) => p.params), [{ pane_id: "p1", text: "a reply", keys: ["Enter"] }]);
 });
 
+test("O10 activity changes on the existing TUI event refresh and stays isolated per session", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t);
+  const { session: other } = await connected(t);
+  const methods = link.rpcs().map(({ method }) => method);
+  assert.ok(methods.includes("session.snapshot"));
+  assert.equal(session.state.spaceActivity.size, 0);
+  link.hold.add("session.snapshot");
+
+  link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.agent_status_changed", pane: "p1" });
+  t.mock.timers.tick(150);
+  const refresh = link.rpcs().slice(methods.length);
+  assert.deepEqual(refresh.map(({ method }) => method), ["session.snapshot"]);
+  link.reply(refresh[0]!, { ...inventory(12), agents: [{ workspace_id: "w", pane_id: "p1", agent_status: "blocked", state_change_seq: 70 }] });
+  await tick();
+  assert.deepEqual(session.state.spaceActivity.get("w"), { key: 70, active: true });
+  assert.equal(other.state.spaceActivity.has("w"), false, "another host with the same Space id is unaffected");
+
+  link.push({ hv: 1, kind: "event", backend: "hc", type: "terminal.updated" });
+  t.mock.timers.tick(150);
+  await tick();
+  assert.deepEqual(session.state.spaceActivity.get("w"), { key: 70, active: true }, "an HC-only refresh leaves TUI activity intact");
+  link.hold.delete("session.snapshot");
+  await session.refresh();
+  assert.equal(session.state.spaceActivity.size, 0, "a fresh snapshot without agents clears the previous activity");
+});
+
+test("O10 activity ends with the TUI backend: after a reconnect that reports it away, no Space is shown as active", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { session, link } = await connected(t);
+  link.hold.add("session.snapshot");
+  link.push({ hv: 1, kind: "event", backend: "tui", type: "pane.agent_status_changed", pane: "p1" });
+  t.mock.timers.tick(150);
+  const refresh = link.rpcs().filter(({ method }) => method === "session.snapshot");
+  link.reply(refresh.at(-1)!, { ...inventory(12), agents: [{ workspace_id: "w", pane_id: "p1", agent_status: "working", state_change_seq: 70 }] });
+  await tick();
+  assert.deepEqual(session.state.spaceActivity.get("w"), { key: 70, active: true });
+  // A hello is read once per connection, so "the TUI backend is away" arrives with a reconnect.
+  link.hold.delete("session.snapshot");
+  link.hello.backends = [{ backend: "hc", online: true }, { backend: "tui", online: false }];
+  session.disconnect();
+  session.connect("ws://mock", null, link.opener);
+  link.setStatus("online");
+  link.sendHello();
+  await tick();
+  assert.equal(session.state.syncStatus, "ready");
+  assert.equal(session.state.spaceActivity.size, 0, "whatever was true before the reconnect is no longer evidence");
+});
+
 test("network online does not permit RPC or attach until adapter hello and inventory", async (t) => {
   const session = new Session();
   const link = fake();

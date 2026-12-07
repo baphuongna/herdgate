@@ -142,6 +142,43 @@
   outline-offset: -2px;
 }
 
+/* O10: the Spaces past the tenth. A disclosure button, not a tree row: the tree keeps one tab stop
+ * and its own arrow keys, and this control is the next stop after it. */
+.hv-x-more-spaces {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 28px;
+  margin: var(--hv-space-3xs) 0 0;
+  padding: 0 var(--hv-space-2xs) 0 calc(var(--ui-tvc-indent, 16px) + var(--ui-tvc-pad, 6px));
+  border-radius: var(--aui-radius-sm);
+  color: var(--aui-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: start;
+}
+
+.hv-x-more-spaces:hover {
+  background: var(--aui-subtle);
+  color: var(--aui-ink);
+}
+
+.hv-x-more-spaces:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+
+.hv-explorer-surface[data-compact] .hv-x-more-spaces {
+  min-height: 44px;
+}
+
+@media (pointer: coarse) {
+  .hv-x-more-spaces {
+    min-height: 44px;
+  }
+}
+
 /* With a mouse the ⋯ shows on the row under it, on the focused row and on the open row; a touch
  * screen (no hover) and a keyboard (⇧F10 / Menu key on the row) always have a way in. */
 @media (hover: hover) {

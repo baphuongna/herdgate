@@ -1,4 +1,4 @@
-import { branchOf, pinnedFirst, workspaceGroups, type WorktreeRef } from "./s5.ts";
+import { branchOf, workspaceGroups, type WorktreeRef } from "./s5.ts";
 
 /** The catalog tree's row shape, structurally: the app's rows carry React nodes in `meta`. */
 export interface TreeRow {
@@ -64,9 +64,11 @@ export function splitBackground(tree: readonly TreeRow[], marked: readonly strin
  * a pin still read the same inside each group; a workspace with no reported worktree stays at the
  * top level rather than being filed under a guessed repository.
  */
-export function groupByRepository(tree: readonly TreeRow[], worktrees: readonly WorktreeRef[]): TreeRow[] {
+export function groupByRepository(tree: readonly TreeRow[], worktrees: readonly WorktreeRef[], background: readonly string[] = []): TreeRow[] {
   if (worktrees.length === 0) return [...tree];
-  const workspaces = tree.filter((node) => node.id.startsWith(WORKSPACE));
+  // Keep D16's rows available to splitBackground, even if a worktree links them to a repository.
+  const belongsInGroups = (node: TreeRow) => node.id.startsWith(WORKSPACE) && !isBackground(node, background);
+  const workspaces = tree.filter(belongsInGroups);
   if (workspaces.length === 0) return [...tree];
   const groups = workspaceGroups(
     workspaces.map((node) => ({ id: node.id.slice(WORKSPACE.length), label: node.label })),
@@ -86,15 +88,5 @@ export function groupByRepository(tree: readonly TreeRow[], worktrees: readonly 
     if (group.key === "") { grouped.push(...rows); continue; }
     grouped.push({ id: `s5:repo:${group.key}`, label: group.label, meta: `${rows.length}`, children: rows });
   }
-  // Everything that is not a workspace row (a Herdr-core branch, the background branch) keeps its place.
-  const rest = tree.filter((node) => !node.id.startsWith(WORKSPACE));
-  return [...grouped, ...rest];
-}
-
-/** Pinned workspaces first, in their own order, then everything else as the inventory ordered it. */
-export function orderWithPins(tree: readonly TreeRow[], pinned: readonly string[]): TreeRow[] {
-  const isPinnedWorkspace = (node: TreeRow): boolean => node.id.startsWith(WORKSPACE) && pinned.includes(node.id);
-  const pinnedRows = pinnedFirst(tree.filter(isPinnedWorkspace), (node) => node.id, pinned);
-  if (pinnedRows.length === 0) return [...tree];
-  return [...tree.filter((node) => !isPinnedWorkspace(node)), ...pinnedRows];
+  return [...grouped, ...tree.filter((node) => !belongsInGroups(node))];
 }

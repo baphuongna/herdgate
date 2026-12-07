@@ -13,10 +13,48 @@
 
 import type { Hello } from "../protocol/hv.ts";
 import type { TransportStatus } from "./transport.ts";
-import { type MachineSummary, type TabSummary, type Terminal, type TerminalMeta, type WorkspaceSummary } from "../model.ts";
+import type { MachineSummary, SpaceActivity, TabSummary, Terminal, TerminalMeta, WorkspaceSummary } from "../model.ts";
 import type { SavedHost } from "./cloudHosts.ts";
 import { paneLabel } from "./pane-label.ts";
 import { activeHostKey, hostKey, type ActiveHost, type HostCacheEntry } from "./machines.ts";
+
+const SPACE_PREFIX = "ws:";
+const isSpace = ({ id }: { id: string }): boolean => id.startsWith(SPACE_PREFIX);
+
+interface SpaceOrder {
+  pinned: readonly string[];
+  activity: ReadonlyMap<string, SpaceActivity>;
+  savedOrder: readonly string[];
+  number: ReadonlyMap<string, number>;
+}
+
+/** D02 pins lead; activity and C11 order rank Spaces inside each block, never across hosts. */
+export function orderSpaces<T extends { id: string }>(nodes: readonly T[], { pinned, activity, savedOrder, number }: SpaceOrder): T[] {
+  const pins = new Set(pinned);
+  const saved = new Map<string, number>();
+  for (const [i, id] of savedOrder.entries()) if (!saved.has(id)) saved.set(id, i);
+  const spaces = nodes.filter(isSpace).map((node) => {
+    const id = node.id.slice(SPACE_PREFIX.length);
+    const row = activity.get(id);
+    return {
+      node, pinned: Number(pins.has(node.id)), active: Number(row?.active === true), key: row?.key ?? 0,
+      saved: saved.get(node.id) ?? Infinity, number: number.get(id) ?? Infinity,
+    };
+  });
+  spaces.sort((a, b) => b.pinned - a.pinned || b.active - a.active || b.key - a.key || a.saved - b.saved || a.number - b.number);
+  let slot = 0;
+  return nodes.map((node) => isSpace(node) ? spaces[slot++]!.node : node);
+}
+
+const SPACE_LIMIT = 10;
+
+/** Choose the Space rows before C16 and D16 build any groups. Other rows do not take a slot. */
+export function limitSpaces<T extends { id: string }>(nodes: T[], expanded: boolean): { rows: T[]; more: number } {
+  const more = Math.max(0, nodes.filter(isSpace).length - SPACE_LIMIT);
+  if (expanded || more === 0) return { rows: nodes, more };
+  let count = 0;
+  return { rows: nodes.filter((node) => !isSpace(node) || count++ < SPACE_LIMIT), more };
+}
 
 /** online · connecting · offline (mất kết nối, còn last-known) · saved (đã lưu, chưa mở). */
 export type MachineNodeState = "online" | "connecting" | "offline" | "saved";

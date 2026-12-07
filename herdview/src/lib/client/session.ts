@@ -14,7 +14,9 @@ import {
   fromHcListDetails,
   fromTuiSnapshot,
   fromTuiSnapshotDetails,
+  spaceActivityOf,
   type AgentManifestInfo,
+  type SpaceActivity,
   type MachineSummary,
   type TabLayoutView,
   type TabSummary,
@@ -86,6 +88,7 @@ export interface SessionState {
   metaByKey: Record<string, TerminalMeta>;
   machines: MachineSummary[];
   workspaces: WorkspaceSummary[];
+  spaceActivity: ReadonlyMap<string, SpaceActivity>;
   tabs: TabSummary[];
   layouts: TabLayoutView[];
   selected: string | null;
@@ -220,6 +223,7 @@ export class Session {
     metaByKey: {},
     machines: [],
     workspaces: [],
+    spaceActivity: new Map(),
     tabs: [],
     layouts: [],
     selected: null,
@@ -853,6 +857,7 @@ export class Session {
       metaByKey: nextMeta,
       machines: hcExtra?.machines ?? (hcGone ? [] : this.#state.machines),
       workspaces: tuiExtra?.workspaces ?? (tuiGone ? [] : this.#state.workspaces),
+      spaceActivity: tuiRaw != null ? spaceActivityOf(tuiRaw) : tuiGone ? new Map() : this.#state.spaceActivity,
       restoreErrors: tuiRaw != null ? restoreErrorsOf(tuiRaw) : tuiGone ? {} : this.#state.restoreErrors,
       tabs: tuiExtra?.tabs ?? (tuiGone ? [] : this.#state.tabs),
       layouts: tuiExtra?.layouts ?? (tuiGone ? [] : this.#state.layouts),

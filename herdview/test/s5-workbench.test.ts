@@ -19,7 +19,8 @@ import {
   workspaceGroups,
   worktreesFrom,
 } from "../src/components/workbench/s5.ts";
-import { groupByRepository, isBackground, orderWithPins, rowMarks, splitBackground } from "../src/components/workbench/treeMarks.ts";
+import { groupByRepository, isBackground, rowMarks, splitBackground } from "../src/components/workbench/treeMarks.ts";
+import { orderSpaces } from "../src/lib/client/explorer-model.ts";
 import { WORKBENCH_OPS, opAvailable } from "../src/components/workbench/availability.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { statusOf, type TreeNode } from "../src/lib/model.ts";
@@ -80,10 +81,9 @@ test("S5 pins are a device preference: a pinned workspace leads the tree, nothin
     { id: "ws:a", label: "Alpha" },
     { id: "ws:b", label: "Beta" },
   ];
-  const ordered = orderWithPins(tree, ["ws:b"]);
-  assert.deepEqual(ordered.map((node) => node.id), ["hc", "ws:a", "ws:b"]);
-  const withPin = orderWithPins(tree.filter((node) => node.id !== "hc"), ["ws:b"]);
-  assert.deepEqual(withPin.map((node) => node.id), ["ws:a", "ws:b"]);
+  const options = { pinned: ["ws:b"], activity: new Map(), savedOrder: [], number: new Map() };
+  assert.deepEqual(orderSpaces(tree, options).map((node) => node.id), ["hc", "ws:b", "ws:a"]);
+  assert.deepEqual(orderSpaces(tree.slice(1), options).map((node) => node.id), ["ws:b", "ws:a"]);
 });
 
 test("S5 background workspaces: only the device's own mark or a reported role=background leaves the list", () => {

@@ -352,6 +352,30 @@ export interface TerminalMeta {
 
 const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
+export interface SpaceActivity {
+  key: number;
+  active: boolean;
+}
+
+/** O10: a session-local sequence, not a timestamp. Absent Spaces have key 0 and are inactive. */
+export function spaceActivityOf(raw: unknown): Map<string, SpaceActivity> {
+  const activity = new Map<string, SpaceActivity>();
+  const snapshot = isRec(raw) && isRec(raw["snapshot"]) ? raw["snapshot"] : raw;
+  if (!isRec(snapshot) || !Array.isArray(snapshot["agents"])) return activity;
+  for (const agent of snapshot["agents"]) {
+    if (!isRec(agent)) continue;
+    const id = str(agent["workspace_id"]);
+    if (!id) continue;
+    const previous = activity.get(id);
+    const state = statusOf(agent)?.state;
+    activity.set(id, {
+      key: Math.max(previous?.key ?? 0, num(agent["state_change_seq"]) ?? 0),
+      active: previous?.active === true || state === "working" || state === "blocked",
+    });
+  }
+  return activity;
+}
+
 /** Best human-readable display name for a terminal when rich metadata is available. */
 export function displayTitle(terminal: Terminal, meta?: TerminalMeta): string {
   if (meta?.name) return meta.name;

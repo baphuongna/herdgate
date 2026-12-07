@@ -53,6 +53,8 @@ import { displayTitle, type TabSummary, type Terminal, type TerminalMeta, type T
 import { normalizeText } from "@/lib/text";
 import { paneLabel } from "@/lib/client/pane-label";
 import { paneName } from "@/components/explorer/labels";
+import { MoreSpaces } from "@/components/explorer/MoreSpaces";
+import { limitSpaces, orderSpaces } from "@/lib/client/explorer-model";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import type { NewKind } from "@/lib/client/new-defaults";
@@ -60,12 +62,12 @@ import { samePane, useHost, useSecondary, useSession } from "@/lib/client/hosts"
 import { type SessionState } from "@/lib/client/session";
 import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
-import { applyOrder, branchOf, mergeOrder, moveKey, type WorktreeRef } from "@/components/workbench/s5";
+import { branchOf, moveKey } from "@/components/workbench/s5";
 import { PREFS, branchesOn, followFocusOn, windowNameOf } from "@/components/workbench/s5Prefs";
 import { forgetWorktrees, subscribeWorktrees, worktreesFor, worktreesSnapshot } from "@/components/workbench/worktreeCache";
 import { setPref } from "@/lib/client/prefs";
 import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
-import { groupByRepository, orderWithPins, splitBackground } from "@/components/workbench/treeMarks";
+import { groupByRepository, splitBackground } from "@/components/workbench/treeMarks";
 import "@/styles/s5.css";
 
 type TreeFilter = "all" | "working" | "blocked" | "hc" | "tui";
@@ -240,7 +242,8 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   // Đợt 5 (nhiều host): the pane beside the primary one is the fleet's, and may belong to another host.
   const isSplit = (key: string): boolean => samePane(fleet, { host: session.id, key });
   const splitKey = fleet && fleet.host === session.id ? fleet.key : null;
-  const { tree, hcDocTree, selected, status, terminals, metaByKey, inventory, restoreErrors } = state;
+  const { tree, hcDocTree, selected, status, terminals, metaByKey, inventory, restoreErrors, spaceActivity } = state;
+  const [moreSpacesOpen, setMoreSpacesOpen] = useState(false);
   const [creation, setCreation] = useState<{ kind: NewKind; spaceId?: string } | null>(null);
   const canAct = session.canAct;
 
@@ -604,7 +607,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     return mode === "sessions" && row?.dataset.id ? nodeActions(row.dataset.id, row) : [];
   };
 
-  const richItems = useMemo((): CatalogTreeNode[] => {
+  const { rows: richItems, more } = useMemo((): { rows: CatalogTreeNode[]; more: number } => {
     if (mode === "layout") {
       const decorateDoc = (nodes: readonly TreeNode[]): CatalogTreeNode[] =>
         nodes.map((node) => ({
@@ -614,7 +617,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
           ...(node.meta ? { meta: <Badge size="sm">{node.meta}</Badge> } : {}),
           ...(node.children ? { children: decorateDoc(node.children) } : {}),
         }));
-      return decorateDoc(hcDocTree);
+      return { rows: decorateDoc(hcDocTree), more: 0 };
     }
 
     const needle = normalizeText(query.trim());
@@ -734,16 +737,14 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       return result;
     };
 
-    // C11 order (device-local), D02 pins first, D16 background workspaces split into their own branch.
-    const ordered = orderWithPins(decorate(embedded ? tree.filter((node) => node.id !== "hc") : tree) as unknown as TreeNode[], pinned) as unknown as CatalogTreeNode[];
-    const orderedById = new Map<string, CatalogTreeNode>(ordered.map((node) => [node.id, node]));
-    const bySavedOrder = applyOrder(ordered.map((node) => node.id), savedOrder)
-      .map((id) => orderedById.get(id))
-      .filter((node): node is CatalogTreeNode => node !== undefined);
-    // C16: grouped by repository once `worktree.list` reports the link (D13's opt-in), else flat.
-    const grouped = groupByRepository(bySavedOrder as unknown as TreeNode[], worktrees) as unknown as TreeNode[];
-    return splitBackground(grouped, background) as unknown as CatalogTreeNode[];
-  }, [tree, hcDocTree, mode, query, filter, state.tabs, state.workspaces, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, embedded, t]);
+    // D02 pins, then O10 activity with C11 as a tie-break; take the window before C16/D16.
+    const ordered = orderSpaces(decorate(embedded ? tree.filter((node) => node.id !== "hc") : tree), {
+      pinned, activity: spaceActivity, savedOrder, number: spaceNumber,
+    });
+    const window = limitSpaces(ordered, moreSpacesOpen);
+    const grouped = groupByRepository(window.rows, worktrees, background);
+    return { rows: splitBackground(grouped, background) as CatalogTreeNode[], more: window.more };
+  }, [tree, hcDocTree, mode, query, filter, state.tabs, state.workspaces, terminalByKey, metaByKey, splitKey, compact, waitingKeys, inventory, pinned, background, savedOrder, worktrees, muted, restoreErrors, collapsedIds, embedded, t, spaceActivity, moreSpacesOpen]);
 
   const allBranchIds = useMemo(() => collectBranchIds(richItems), [richItems]);
   const expanded = useMemo(
@@ -758,9 +759,11 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
 
   const onExpandedChange = (nextExpanded: string[]): void => {
     const openSet = new Set(nextExpanded);
-    const nextCollapsed = new Set<string>();
+    // Updating a visible branch must not forget folds in Spaces behind More.
+    const nextCollapsed = new Set(collapsedIds);
     for (const id of allBranchIds) {
-      if (!openSet.has(id)) nextCollapsed.add(id);
+      if (openSet.has(id)) nextCollapsed.delete(id);
+      else nextCollapsed.add(id);
     }
     setCollapsedIds(nextCollapsed);
   };
@@ -972,6 +975,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                   guides
                   aria-label={t("explorer.spacesAndPanesAria")}
                 />
+                {more > 0 && <MoreSpaces count={more} expanded={moreSpacesOpen} onToggle={() => setMoreSpacesOpen((open) => !open)} />}
               </div>
             </ContextMenu>
           )}
