@@ -57,13 +57,18 @@ Yêu cầu (server → host): `{ method: "git.diffRange", path, baseSha, candida
   khi không ok: một dòng lý do (`ux.review.noWorktree`, `ux.review.ambiguousWorktree`), không RPC, không nút.
 - Nội dung: một hàng đầu `repoName · label` + `base @<7 hex>` → `candidate @<7 hex>` với SHA đầy đủ đọc được
   (`<code>` + `title`), nhãn nguồn `ux.review.diffSource` `{source: "base → candidate"}`; patch qua `CodeBlock`
-  (ngôn ngữ `diff`, `highlightLines={addedLines(text)}` như `ChangesTab.tsx:127`); `truncated` → `ux.git.diffTruncated`
+  (ngôn ngữ `diff`, `highlightLines={addedLines(text)}` như `ChangesTab.tsx:127`); `truncated` → `git.diffTruncated`
   + `ux.review.truncated` ("Bản đã cắt ở 256 KiB — không khẳng định đủ."); lỗi → `ErrorState` với mã
   (`git_failed`, `git_forbidden`, `git_unavailable`) + "đọc lại" một lần, không retry tự động.
 - Lazy: chỉ gọi RPC khi sheet mở; đổi request đang chọn mà sheet còn mở → đóng sheet (không giữ patch của request
   cũ); offline → `offline` (không xếp hàng gọi lại khi có mạng). Không socket/poll mới.
 - Phone 390: một cột, hai SHA không truncate (cho phép ngắt dòng), thân cuộn, nút Đóng 44×44, Esc đóng.
 - Chuỗi mới qua `t()` ở **cả** `herdview/src/lib/i18n.ts` (en) và `herdview/src/lib/i18n.vi.ts` (vi).
+
+**Sửa sau O9-1 (07/12 10:47):** khoá truncated là `git.diffTruncated` (có sẵn), không phải `ux.git.diffTruncated`. `diffProofTarget`
+NHẬN thêm `requestId?`/`workerId?` — bằng chứng nêu request/worker khác thì candidate coi như thiếu (`no_candidate`); trả thêm
+`repoLabel`/`repoName`. Dòng lý do chỉ hiện cho `no_worktree`/`ambiguous_worktree` (các lý do khác panel bằng chứng đã tự nói).
+Sheet lồng trong sheet chi tiết (phone) cần giữ Esc ở capture và tự trả focus về nút mở (Firefox 152 bắn `cancel` cho cả hai dialog).
 
 ## 4. ReviewSummary (D11-C1) — chỉ mục đọc theo host, có con trỏ
 

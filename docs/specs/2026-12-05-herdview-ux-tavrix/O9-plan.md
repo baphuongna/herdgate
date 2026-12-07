@@ -35,3 +35,18 @@ Mỗi lát: mọi lệnh có `timeout`, env sạch (C25), không build vào `her
 (nền 995 / 2 cũ / 1 skip trước lát), `verify` các suite đụng + `ux-frame` (frame-diff 5/5 với 0.16.10), chuỗi qua `t()`
 vi + en (chunk VI lazy — O8-3c), p50 chỉ khi n ≥ 5, p95 khi n ≥ 20. Luật thiết kế: không socket/poll mới; màn `read`
 không có RPC ghi; không tự push/publish; thiếu nguồn thì hiện "chưa có nguồn", không suy.
+
+## O9-1 xong (Cha nghiệm thu 07/12 10:47 — `b6e21568`)
+
+Worker `e5bc3373` (request `6d455227`; hai lần 429 của zai lúc 09:32/09:39, resume cùng phiên, chạy trên `zai/glm-5.3` max).
+Nhận toàn bộ. Lệch đã nhận: `SubagentDetail.tsx` +3 dòng đưa `tree`/`diffTarget` vào EvidencePanel (additive, ngoài danh sách
+brief); `manifest.json` sửa chuỗi `proves` của `evidence`; `diffProofTarget` thêm `requestId?`/`workerId?` (proof nêu id khác →
+`no_candidate`) và `repoName`/`repoLabel`; `DialogGuards` bắt Esc ở capture khi sheet lồng trong sheet chi tiết (đo Firefox 152:
+một Esc bắn `cancel` cho cả hai dialog) và trả focus về nút mở; khoá có sẵn `git.diffTruncated` thay cho `ux.git.diffTruncated`
+viết nhầm trong hợp đồng (đã sửa §3).
+[Đ] clone tại `880df085` + 15 tệp (cmp trùng checkout), env sạch 10:42–10:45: typecheck 0; ba tệp 59/59; unit 1024 = 1021 / 2 fail
+cũ (#204, #612) / 1 skip; `verify --only evidence,ux-frame,fit` 3/3 (135 s); mutant của Cha **6/6 chết** (bỏ `^{commit}`, bỏ kiểm
+cùng cỡ, không bắt ambiguous, fallback repo đầu, không tự nói truncated, nhận SHA hoa). Worker tự báo 29/29 mutant và frame-diff
+5/5 với nền 0.16.10 — không chạy lại riêng (`ux-frame` trong verify đã là frame-diff).
+**Chưa đo:** Chrome/Safari (bẫy Esc chỉ đo Firefox 152.0.3); `worktree.list` thật của Herdr trên đường UI → bridge → TuiBackend
+(UI chỉ qua FakeBackend, adapter qua `createGit.call` + git thật trong `/tmp`); chữ VI trong trình duyệt; patch 256 KiB.

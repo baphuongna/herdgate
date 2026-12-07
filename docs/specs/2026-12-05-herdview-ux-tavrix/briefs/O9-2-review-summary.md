@@ -1,6 +1,6 @@
 # O9-2 — ReviewSummary: chỉ mục request theo host có con trỏ (plugin) + `ReviewQueue` trong view Agents (D11-C1)
 
-Gửi sau khi O9-1 đã nghiệm thu (commit «O9-1»). Checkout `/home/bom/source/herdgate`, nhánh `main`; mã không đổi từ
+O9-1 đã nghiệm thu (`b6e21568`) — đọc `O9-review-core.md` §3 và phần "Sửa sau O9-1" trước khi làm. Checkout `/home/bom/source/herdgate`, nhánh `main`; mã không đổi từ
 HEAD khi bạn đọc brief này (sau đó chỉ có commit docs của Cha). **KHÔNG commit, KHÔNG git add/checkout/stash/clean/
 worktree.** Đọc trước: `docs/specs/2026-12-05-herdview-ux-tavrix/O9-review-core.md` **§4** (hợp đồng — số đo của Cha,
 kiểm lại) và `02-design-review.md` §3.1, §4, §5 (`ReviewQueue`), §6 (copy), §7 (phone 390), §8, §10 cùng thư mục.
@@ -57,8 +57,8 @@ i18n.vi.ts`, `herdview/test/review-model.test.ts`, `herdview/test/ui/review-queu
 TERM=dumb timeout <s> <lệnh>` — một lệnh một lần, không `export`:
 - `timeout 300 node --test test/agents-review-index.test.ts` xanh; `timeout 600 node --test test/agents-handoffs.test.ts`
   không hồi quy.
-- `cd herdview && … timeout 300 npm run typecheck` → 0; `… timeout 900 npm test` → không thêm fail (nền: 998 test,
-  995 pass, 2 fail cũ #202, #610, 1 skip — cộng các test mới của O9-1).
+- `cd herdview && … timeout 300 npm run typecheck` → 0; `… timeout 900 npm test` → không thêm fail (nền sau O9-1: 1024 test,
+  1021 pass, 2 fail cũ #204, #612, 1 skip).
 - `cd herdview && … timeout 1200 npm run verify -- --out /tmp/o92-verify --only review-queue,evidence,s4-agents,ux-frame,fit
   --concurrency 1` → pass (`ux-frame` = frame-diff nền 0.16.10 phải 5/5). Một Firefox mỗi lúc; loadavg > 3 thì chờ.
 - Mutant: mỗi test mới bẻ đúng dòng nó bảo vệ (bản sao trong `/tmp`) → `not ok` từng cái.
