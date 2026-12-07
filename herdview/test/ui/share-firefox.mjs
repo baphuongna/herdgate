@@ -83,6 +83,8 @@ try {
     await page.textClick("Lab", '[role="tab"], [role="radio"]');
     await page.until(() => !!document.querySelector(".hv-lab__intro") || document.querySelector('section[aria-label="Insights"]')?.textContent.includes("Sample data"), "Insights Lab");
     await page.textClick("Machines", '[role="tab"], [role="radio"]');
+    // O8-3c made Machines a lazy route like the others: its "Pair a device" arrives with the chunk (0.3–1 s cold here).
+    await page.until(() => [...document.querySelectorAll("button")].some((b) => b.getClientRects().length > 0 && b.innerText?.trim() === "Pair a device"), "Machines renders its Pair a device");
     await page.textClick("Pair a device");
     await page.until(() => !!document.querySelector('[data-testid="s6-pair-stepper"]'), "pairing opens the same connection dialog");
   }
