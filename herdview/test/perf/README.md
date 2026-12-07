@@ -9,13 +9,22 @@ npm run build -- --outDir /tmp/hv-perf.x/build --bypass-lock --emptyOutDir
 node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h,v,g --phases burst --out /tmp/hv-perf.x/burst
 node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h --phases echo,throughput,cpu --out /tmp/hv-perf.x/h
 node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only g --phases echo,throughput --out /tmp/hv-perf.x/g
+# O8-3e: RTT thật tới Gate, relay RTT, G qua relay, H nhịp thưa + dán
+node test/perf/gate-rtt.mjs --n 30 --gap-ms 500 --out /tmp/hv-perf.x/rtt.json   # chỉ GET /healthz
+node test/perf/rtt-relay.mjs --selftest --ms 40                                  # 20 vòng ≈ 2×40 ± 10 ms
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only g --phases echo,burst --samples 30 --relay-ms 81 --rtt-profile /tmp/hv-perf.x/rtt.json --out /tmp/hv-perf.x/g-81
+node test/perf/perf-driver.mjs /tmp/hv-perf.x/build --only h --phases echo,sparse,paste --samples 30 --out /tmp/hv-perf.x/h-cadence
 # chạy thẳng harness khi đã có fixture /tmp/hv-real.* (Herdr `hv-e2e` + hc của verify.mjs --real):
 node test/perf/terminal-perf.mjs /tmp/hv-perf.x/build /tmp/hv-real.mKeVB5   # T+H+V, 3 vòng, 30 mẫu/vòng
-# tuỳ chọn: --out <dir> · --only t,h,v,g · --samples N · --phases echo,throughput,cpu,burst · --public
+# tuỳ chọn: --out <dir> · --only t,h,v,g · --samples N · --phases echo,throughput,cpu,burst,sparse,paste · --public
+#           --relay-ms <x> (G) · --rtt-profile <file.json> (gate-rtt.mjs)
 ```
 - Kết quả: `<dir>/raw.json` (mẫu thô) + `summary.md` (bảng chính, chặng, sentinel/byte, burst, bảng trước/sau);
   đường dẫn ghi vào `/tmp/hv-perf-last-path`. `meta.loadavg` trong raw.json là `/proc/loadavg` lúc bắt đầu và
   ngay trước từng đối tượng; `meta.driver` là sự kiện của driver (fixture, workspace seed, exit của harness).
+  Phân vị nearest-rank với cổng mẫu: **p50 chỉ khi n ≥ 5, p95 chỉ khi n ≥ 20** — n nhỏ hơn in từng mẫu
+  (`msText`); từ O8-3e (trước đó `stats` lấy rank `floor(0,5n)` nên p50 cũ có thể lệch một hạng).
+  `node test/perf/terminal-perf.mjs --resummarize <dir>` dựng lại `summary.md` từ `raw.json` bằng luật hiện hành.
 - **Mã thoát của harness và driver**: `0` = mọi đối tượng được yêu cầu đều có số; `1` = lỗi khởi tạo (như cũ);
   `2` = một đối tượng được yêu cầu bị `skipped` ở **cả** vòng — `summary.md` có dòng `KHÔNG CÓ SỐ (exit 2)`
   cho từng đối tượng như vậy (trước O8-3a H bỏ 3 vòng mà harness vẫn exit 0); `3` = watchdog 10 phút.
@@ -51,7 +60,9 @@ node test/perf/terminal-perf.mjs /tmp/hv-perf.x/build /tmp/hv-real.mKeVB5   # T+
   với G thì "gate" = chính tiến trình harness (gateway + agent + core của fixture đều trong đó).
 - **longtask ms**: tổng entry `longtask` (PerformanceObserver) trong trang trong 10 s đó.
 - **burst — đúng thứ tự + đầu→cuối** (`--phases burst`, SDD §4 "600/600 đúng thứ tự, không lặp, 10 lượt"):
-  xoá màn bằng `clear`, lấy dòng prompt làm mốc, rồi gửi **600 ký tự chữ+số (không Enter) liền tay trong
+  xoá màn bằng `clear`, **cổng màn sạch = đúng một hàng bằng đúng dòng prompt đọc trước khi gõ `clear`**
+  (`clearToPrompt`) — dưới RTT, echo của `clear` về trước lúc lệnh chạy ~2X nên chỉ đếm "một hàng"
+  nhận nhầm `host:~$ clear` làm mốc (O8-3e: 1/10 lượt ở X=100 đọc sai vì vậy trước khi sửa cổng); rồi gửi **600 ký tự chữ+số (không Enter) liền tay trong
   một task của trang** — mỗi ký tự một `InputEvent insertText`, không chờ echo. (1) *đúng thứ tự*: dòng trên
   màn tính từ sau mốc (hàng đầy nối tiếp hàng sau, cắt khoảng trắng cuối mỗi hàng) phải **bằng đúng** chuỗi
   đã gửi; V/G so thêm trong `pane.read` (hàng đã nối). Ghi `đúng/lượt gửi`, `600/600` khi mọi lượt đúng;
@@ -74,6 +85,44 @@ tên trên màn là terminal sống. Ghi `name` + `address` (`hc ls --json`) và
 terminal mình vừa tạo** (`hc kill` = method `terminal.kill` app gọi ở `src/lib/client/session.ts`, rồi
 `hc rm`); cuối chạy so inventory live trước/sau — phải bằng nhau. Không bao giờ đụng terminal không phải
 mình tạo.
+
+## RTT thật tới Gate + relay RTT (O8-3e)
+
+- **`gate-rtt.mjs`** — RTT thật tới Gate đang chạy, không xác thực: 30 × `curl GET https://gate.phuongnb.io.vn/healthz`
+  (mỗi lệnh `timeout 20`, cách 0,5 s). `time_connect` = TCP tới edge Cloudflare, `time_appconnect` = +TLS,
+  **`gateRtt = time_starttransfer − time_pretransfer`** = request → byte đầu (edge → tunnel → Gate → về).
+  Không mở socket thiết bị, không token, không `/v1/*`. Xuất JSON (`--out`) nạp vào harness bằng
+  `--rtt-profile` (thành `profile.rtt` của raw.json). p50 chỉ khi n ≥ 5, p95 chỉ khi n ≥ 20 (nearest-rank).
+- **`rtt-relay.mjs`** — TCP relay userland `127.0.0.1:<0> → <target>`: **mỗi hướng** giữ chunk X ms rồi ghi
+  (gom chunk đến trong cửa sổ thành một lần ghi, `noDelay`), tùy chọn token bucket `--kbps`. Một vòng
+  qua relay ≈ 2X — cách duy nhất thêm "mạng" không cần root (không `tc`/netem). `--selftest`: 20 vòng
+  phải ≈ 2X ± 10 ms, có `--kbps` thì kèm kiểm băng thông. Chạy độc lập (`--target host:port`) hoặc
+  được harness import. `HV_PERF_RELAY_LOG=1` ghi mỗi lần ghi của relay ra stderr (JSON từng dòng —
+  đếm số lần băng qua WS của một phím).
+- **G qua relay (`--relay-ms <x>`)**: relay đứng trước `cloud.base` — trang (HTTP) và WS thiết bị
+  (upgrade) đều qua relay; chân host→gate vẫn loopback. Budget §4 "Phím qua Gate" đối chiếu ở
+  `summary.md`: p95 phím→echo ≤ 2X + 80 ms và 600/600 × 10 lượt. **Đo được [Đ] (X=40):** một phím của G
+  băng WS **4 lần một chiều** (input → sự kiện pane → `pane.read` poll → poll reply — view native vẽ
+  từ poll, hành vi `current200` của TuiTerminalView), cộng 25 ms flush của hàng đợi nhập → echo ≈
+  4X + 10…90 ms (X=0: p50 37 ≈ không relay; X=81: p50 333; X=126: p50 544). Nghĩa là ~2 RTT mỗi phím,
+  gấp đôi mô hình "RTT + 80" của ngân sách — số liệu trong summary, quyết định thuộc sản phẩm.
+  Lượt burst 600 ký tự chỉ cần 1 vòng (một frame vào, một frame vẽ) nên đầu→cuối ≈ 2X + ~200 ms.
+
+## Định nghĩa phép đo (tiếp: nhịp thưa + dán)
+
+- **nhịp thưa — pha `sparse` (O8-3e)**: phím theo nhịp thay vì dồn dập — 60 phím cách 400 ms, rồi 20
+  phím cách 1 500 ms, rồi 1 phím sau 10 s im (mỗi vòng, 3 vòng). Mỗi mẫu là cặp mốc như pha echo
+  (`t0` phát InputEvent → `t2` ký tự trên màn, `t3` khung sau), ký tự hiếm + Backspace dọn sau mỗi
+  phím; nhịp giữ theo mốc tuyệt đối trên đồng hồ trang nên echo chậm không xê dịch lịch. Báo p50/p95
+  theo nhịp (n ≥ 20 mỗi nhịp qua 3 vòng), "phím đầu sau im" in từng mẫu (n=3), so với pha echo dày.
+- **dán — pha `paste` (O8-3e)**: `window.__hv.paste(text)` phát **một** `ClipboardEvent` vào textarea
+  của xterm với 2 000 ký tự / 5 dòng (không Enter, ký tự ngẫu nhiên); Firefox 152 bỏ `clipboardData`
+  trong init dict của ClipboardEvent (đã dò: thay bằng DataTransfer rỗng) nên payload gắn bằng
+  `Object.defineProperty` trên sự kiện — xterm tự bọc bracketed paste khi ứng dụng bật `?2004`. Đo ms
+  từ lúc phát sự kiện tới cả chuỗi hiện trên màn (MutationObserver trong trang); kiểm đúng (nối dòng
+  sau prompt như burst) và không lặp; dọn bằng **một** Ctrl+U như burst. `bracketedPaste` mỗi vòng ghi
+  shell của fixture có bật bracketed paste không (quét `\e[?2004h` trong byte `attach.data` tới trang,
+  kèm đuôi cuộn 32 byte vì dấu hiệu có thể cắt giữa chunk; đo, không sửa fixture). 10 lượt/vòng.
 
 ## Đối tượng G — pane herdr thật qua Gate loopback (`--only g`)
 

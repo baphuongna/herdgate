@@ -23,7 +23,7 @@ import { NdjsonClient } from "../../adapter/index.ts";
 
 const HARNESS = fileURLToPath(new URL("./terminal-perf.mjs", import.meta.url));
 const HERDVIEW = fileURLToPath(new URL("../../", import.meta.url));
-const USAGE = "usage: node test/perf/perf-driver.mjs <build-dir> [--out <dir>] [--only h,v,g] [--phases echo,throughput,cpu,burst] [--samples N]";
+const USAGE = "usage: node test/perf/perf-driver.mjs <build-dir> [--out <dir>] [--only h,v,g] [--phases echo,throughput,cpu,burst,sparse,paste] [--samples N] [--relay-ms <x>] [--rtt-profile <file.json>]";
 
 const loadavg = () => { try { return readFileSync("/proc/loadavg", "utf8").trim(); } catch { return null; } };
 
@@ -66,7 +66,7 @@ try {
   console.log(`+ node ${argv.map((a) => JSON.stringify(a)).join(" ")}`);
   const child = spawn(process.execPath, argv, {
     cwd: HERDVIEW, // the harness imports adapter/, server/ and src/ from the checkout
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG ?? "C.UTF-8", HV_HC_BIN: HC_BIN, HV_HERDR_BIN: HERDR_BIN, ...(process.env.FIREFOX_BIN ? { FIREFOX_BIN: process.env.FIREFOX_BIN } : {}) },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG ?? "C.UTF-8", HV_HC_BIN: HC_BIN, HV_HERDR_BIN: HERDR_BIN, ...(process.env.FIREFOX_BIN ? { FIREFOX_BIN: process.env.FIREFOX_BIN } : {}), ...(process.env.HV_PERF_RELAY_LOG ? { HV_PERF_RELAY_LOG: process.env.HV_PERF_RELAY_LOG } : {}) },
     stdio: ["ignore", "inherit", "inherit"],
   });
   driver.harnessExit = await new Promise((done, reject) => {
