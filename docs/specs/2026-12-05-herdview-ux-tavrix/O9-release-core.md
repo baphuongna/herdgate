@@ -1,0 +1,106 @@
+# O.9 — Hợp đồng lõi cho phát hành (StepProof, ReleaseRecord; O9-3 → O9-4)
+
+Thiết kế: `02-design-release.md` (§1 mục tiêu, §3.1 checklist sáu bước, §3.2 lịch sử, §5, §9). Quyết định: D12
+(`04-decisions.md:544–547`), chủ repo chọn (a) `:570`. Chính sách đi kèm: owner duyệt phát hành riêng; `accept` của cha
+hoặc push thành công **không** chứng minh đã deploy; rollback phải có bản ghi và probe mới. Số dòng là của HEAD `3b18be7b` [Đ].
+
+## 0. Đã có [Đ] — kiểm lại trước khi làm (đo 07/12 13:50–14:05 trên máy này)
+
+- Phát hành 0.16.11 làm tay qua script ở `/tmp/hv-rel-0.16.11/` (`stage.sh`: `git archive <commit>` → `npm ci
+  --ignore-scripts` (gốc + herdview) → `scripts/build-release.sh` → `sha256sum -c SHA256SUMS`; `evidence2.sh`: herdview
+  unit + `verify` full trong clone + chạy riêng file flake; `switch.sh`: kiểm `pin.conf` cũ → backup → ghi pin mới →
+  `daemon-reload` → `restart` → health → rollback nếu không khoẻ). Không script nào trong repo; chứng từ nằm ở `/tmp`.
+- `scripts/build-release.sh`: `NAME=herdgate-cloud-$VERSION` `:19`, tar cloud `:41`, `npm pack --ignore-scripts` `:49`,
+  danh sách file `npm-pack-files.txt` `:52` (xong_stage xoá), `SHA256SUMS` `:53`; npm tarball **không** có `test/`
+  (`package.json` `files` 50 mục, `bin/*.mjs` có) → không chạy suite từ tarball.
+- Kho mẫu: `herdview/server/device-store.ts` (`viewStateDir` `:44` dùng `XDG_STATE_HOME`/`~/.local/state/herdgate/view`;
+  ghi atomic `:92–135`: `mkdir 0o700`, temp `wx 0o600`, `rename`); `plugin/agents/server/report.mjs:36–55` cùng một mẫu
+  (`flush: true`).
+- Tag `v0.16.11` annotated (`git cat-file -t` → `tag`), `^{commit}` = `7d98c58af547c84929e839db6a84f94d259520b8`;
+  `package.json` và `package-lock.json` (`version`, `packages[""].version`) tại tag đều `0.16.11`.
+- Registry: `npm view @bom0792/herdgate@0.16.11 dist.shasum` = `1ab93c6bf7f7a8cefeb2344e4f98af6a29b4fb8b`,
+  `dist.integrity` = `sha512-YKQn0pw14Xo…+bug==`, `dist.tarball` = `https://registry.npmjs.org/@bom0792/herdgate/-/herdgate-0.16.11.tgz`,
+  `dist-tags.latest` = `0.16.11`, `time["0.16.11"]` = `2026-12-07T00:32:26.333Z` (giờ của registry — không lấy từ prose).
+- Gate đang chạy: `systemctl --user show herdgate.service -p MainPID -p WorkingDirectory -p ActiveEnterTimestamp
+  -p NRestarts -p FragmentPath` → `MainPID=2574867`, `WorkingDirectory=/home/bom/apps/herdgate-gate/herdgate-cloud-0.16.11`,
+  `ActiveEnterTimestamp=Mon 2026-12-07 07:32:51 +07`, `NRestarts=0`; `readlink /proc/<MainPID>/cwd` = cùng thư mục;
+  `package.json` trong thư mục ghim = `0.16.11`; pin là drop-in `~/.config/systemd/user/herdgate.service.d/pin.conf`
+  (`ExecStart=` trỏ `…/runtime/cloud/main.js`) — **không** đọc nội dung drop-in vào kho (C31: unit có thể mang `Environment=`).
+- Byte đang phục vụ (cục bộ, `curl --noproxy '*' -H 'Host: gate.phuongnb.io.vn' http://127.0.0.1:8833/…`): `/healthz` 200
+  thân `ok` (thiếu Host → `wrong host`), `/index.html` 200, `/app.js` 200; sha256 `runtime/web/index.html` của bản ghim
+  = sha256 byte lấy về (`111eb10a…`). Herdview công cộng (cửa sổ `act`, 7847) **không** nằm trong bản ghim — operator phục vụ
+  `herdview/dist` của checkout (bản dựng 05:03 của `299d3619`); quan sát cho chủ repo, không sửa ở O9-3.
+- CLI: `bin/herdgate.mjs` nhận lệnh theo chuỗi `cmd` (`:560–633`), helper là `.mjs` cạnh nó (`cloud-config.mjs`,
+  `pi-skills.mjs`) — `.mjs` đi thẳng vào gói npm (`bin/*.mjs`), TS chỉ `src/cloud/**`, `src/protocol/**` mới được dựng
+  (`tsconfig.cloud.json`). Test gốc chạy `.mjs` trực tiếp (`test/agents-review-index.test.ts:12`).
+
+## 1. Kho (host, cục bộ, chỉ một người đọc được)
+
+- Thư mục `$XDG_STATE_HOME|~/.local/state` + `/herdgate/release-proof/records/` (0700), một file mỗi release:
+  `<releaseId>.json` (0600, ghi atomic như `report.mjs:36–55`, cap 256 KiB/bản ghi). `releaseId = rel_<commit 7 hex>_<version>`
+  (deterministic; cùng SHA deploy lại lần khác vẫn chung một file — thêm một mục `deploys[]`).
+- **Kho không ghi:** đường dẫn tuyệt đối (chỉ tên file/thư mục basename), nội dung unit/drop-in, biến môi trường, token,
+  log thô, văn bản trả lời của agent. Mọi lệnh con có `timeout`; stderr không chép vào kho, chỉ `exit` + dòng đầu ≤ 200 ký tự.
+- Đọc: `list` (theo cursor = `recordedAt` giảm dần), `show <releaseId>`; bridge (O9-4) chỉ đọc, whitelist như §2.
+
+## 2. Hình dạng (JSON, `schema: "herdgate.release-proof.v1"`)
+
+```
+ReleaseRecord { schema, releaseId, repo: { origin (không user/mật khẩu), commit (40 hex), tag, package, version },
+  firstRecordedAt, updatedAt,
+  steps: StepProof[] (mỗi lần chạy thêm một mục — lịch sử giữ nguyên, không ghi đè),
+  deploys: DeployRecord[] }
+StepProof { step: "bump"|"tag"|"package"|"registry"|"deploy"|"probe",
+  status: "pass"|"fail"|"pending"|"skipped", at, durationMs,
+  expected: string|null, observed: string|null,          // hai giá trị so khớp nhau, in được
+  source: { kind: "git"|"npm"|"tarball"|"file"|"systemd"|"http"|"owner"|"suite", ref: string },  // ref: commit, tag, URL origin, tên unit — không đường dẫn
+  note: string|null, facts: Record<string, string|number|boolean|null> (≤ 40 khoá, giá trị ≤ 240 ký tự) }
+DeployRecord { deployId (= `<environment>@<MainPID>`), environment, at, unit, facts (WorkingDirectory basename, ActiveEnterTimestamp, NRestarts, mainSha256),
+  ownerApproval: { by, at, note } | null, rollbackOf: releaseId|null, probe: "pass"|"fail"|"pending" }
+```
+`pending` = chưa có nguồn (chưa approve, registry chưa thấy, chưa probe); `skipped` phải có `note` lý do. Một record chỉ
+được gọi **"đang phục vụ, đã kiểm"** khi có `deploy` có `ownerApproval`, `probe` pass sau thời điểm `deploy.at`, và các
+bước 1–4 pass. Không có bước nào tự publish, deploy, restart hay ghi pin.
+
+## 3. Sáu bước — lệnh, mong đợi, quan sát, quy tắc
+
+| Bước | Lệnh con (mỗi lệnh `timeout`) | pass khi | ghi |
+|---|---|---|---|
+| 1 bump | `git show <commit>:package.json`, `git show <commit>:package-lock.json` (đọc `version`, `packages[""].version`) | cả hai = `version` | không đọc working copy |
+| 2 tag | `git rev-parse --verify <tag>^{commit}`, `git cat-file -t <tag>` | SHA đầy đủ = `commit` | `facts.annotated` |
+| 3 package | `sha1sum`, `sha256sum`, sha512 base64 (`openssl dgst -sha512 -binary \| base64`), `tar -tzf \| wc -l`, `tar -xzOf <tgz> package/package.json`; cài sạch: giải nén vào tmp, `npm install --ignore-scripts --omit=dev` (timeout 600), `node <tmp>/package/bin/herdgate.mjs --version`; suite bắt buộc: `git archive <commit>` → tmp → `npm ci --ignore-scripts` (gốc + herdview) → `node --test "test/*.test.ts"` (gốc), `node --test "test/*.test.ts"` (herdview), `node scripts/verify.mjs --out <tmp>` (full) | sha1 = `dist.shasum` của bước 4 khi có; `--version` in đúng `version`; ba suite exit 0 và **0 fail** (fail = fail; flake phải chạy lại bằng lệnh riêng, thêm mục mới) | mỗi suite một `StepProof` riêng (`source.kind = "suite"`, `facts: tests/pass/fail/skipped/durationMs`, tên test fail ≤ 200); log chỉ giữ hash sha256 |
+| 4 registry | `npm view <pkg>@<version> dist.shasum dist.integrity dist.tarball`, `npm view <pkg> dist-tags.latest time --json` | shasum + integrity = bước 3; `pending` khi E404 (chưa lan truyền), `fail` khi E403/E401 (quyền) hoặc digest sai | `facts.latest`, `facts.publishedAt` (giờ registry) |
+| 5 deploy | `systemctl --user show <unit> -p MainPID -p WorkingDirectory -p ActiveEnterTimestamp -p NRestarts -p ControlGroup` (chỉ đúng danh sách thuộc tính này), `readlink /proc/<MainPID>/cwd`, sha256 `<pinned>/runtime/cloud/main.js`, `node -p` version trong `<pinned>/package.json`, sha256 file pin | cwd = thư mục bản ghim (so `realpath`, chỉ lưu basename), version = `version`; **`pending`** khi chưa có `ownerApproval` của môi trường đó | không bao giờ `systemctl cat`/`show` không `-p`, không đọc drop-in |
+| 6 probe | với mỗi file `runtime/web/**` của bản ghim: GET `http://127.0.0.1:8833/<rel>` + `Host: <host>` (host là tham số, regex tên miền), sha256 byte lấy về; `/healthz` thân phải là `ok` | 200 + sha khớp **toàn bộ**; HTTP 200 một mình không phải bằng chứng | `facts: files, matched, mismatched, missing`, tên ≤ 20 file lệch |
+
+Rollback: `rollbackOf` của một deploy = releaseId có `probe` pass gần nhất cùng môi trường **trước** `deploy.at`; một
+rollback cũng là một deploy mới (ghi record + probe mới), không sửa record gốc.
+
+## 4. CLI (mới, `bin/release-proof.mjs`, nối ở `bin/herdgate.mjs` bằng một nhánh `cmd === "release"`)
+
+```
+herdgate release record  [--repo <dir>] --version X --tag T [--commit C] [--tgz <file>] [--pinned <dir>] [--unit <name>] [--host <domain>] [--suites]   # chạy mọi bước có đầu vào, ghi kho, in bảng
+herdgate release prove   <bước> <releaseId> [--tgz …] [--unit …] [--host …] [--rerun <suite>]                                             # một bước, thêm một StepProof
+herdgate release approve <releaseId> --environment <env> --note "<văn bản của owner>"                                                   # ghi ownerApproval (by = user hệ thống)
+herdgate release show <releaseId> · herdgate release list [--cursor <iso>] [--limit n] · herdgate release --help
+```
+Mọi lệnh con qua một `run(cmd, args, { cwd, timeout })` injectable (test dùng bản giả); `--repo` mặc định thư mục chứa
+`bin/` (không dùng `git` của working copy cho bước 1–2: bước 1–2 đọc **đối tượng** của `commit`, bất kể cây bẩn).
+Exit code: 0 khi mọi bước đã chạy pass; 1 khi có fail; 2 khi chỉ còn `pending`; 3 lỗi đầu vào. Không lệnh nào ghi ngoài
+kho và thư mục tạm (dọn trong `finally`).
+
+## 5. Cổng nghiệm thu O9-3
+
+`node --test test/release-proof.test.ts` xanh với fixture trong tmp: repo `git init` có commit + tag annotated; runner giả
+cho `npm view` (E404/E403/digest sai/khớp), `systemctl show` giả, HTTP server cục bộ phục vụ byte khớp/lệch cho probe;
+kho 0600/0700, ghi atomic, hai lần ghi không mất lịch sử; không đường dẫn tuyệt đối/tOKEN trong file (test quét regex).
+`npm test` gốc không thêm fail (nền 754 = 738/0/16 sau O9-2); `node bin/herdgate.mjs --version` còn chạy; không đụng
+`herdview/**`. Chạy thật **chỉ đọc** trên máy này với 0.16.11: bước 1, 2, 4, 5 (không approve → `pending`), 6 cục bộ;
+bước 3 với `--tgz /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz` **không** `--suites` (đã chạy tay lúc phát hành;
+`skipped` + note). Mutant ≥ 12 của worker + mutant của Cha; mỗi mutant chết bởi một `not ok`.
+
+## 6. O9-4 (sau, chưa giao) [T]
+
+Bridge đọc `records/*.json`, RPC đọc `release.read { releaseId } | release.list { cursor?, limit? }`, whitelist như §2
+(bỏ `facts` khoá chứa đường dẫn nếu lỡ có), UI `ReleaseChecklist` + `ReleaseHistory` theo `02-design-release.md` §3,
+thiếu chứng từ → "chưa có nguồn". O9-5 gộp registry Agents + ReleaseRecord thành chỉ mục mốc.

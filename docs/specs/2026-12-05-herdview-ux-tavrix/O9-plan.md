@@ -75,3 +75,16 @@ giới hạn 200 hàng; bỏ guard bundle cũ; lọc phân biệt hoa thường;
 **Chưa đo:** Chrome/Safari; chỉ mục với ~10k report (mỗi trang đọc lại mọi file — bộ đệm con trỏ khi chỉ mục đổi); CLI `review` trên
 state thật (plugin đang chạy giữ mã cũ tới khi khởi động lại Herdr — quyết định của chủ repo); nhiều host cùng lúc; chữ VI trong
 trình duyệt (suite chạy en). Tiếp: O9-3 StepProof (O9-3 → O9-4), song song được với O9-5 → O9-6; O9-7 cuối.
+
+## O9-3 (soạn 07/12 14:05 — chưa gửi: cả hai nhà cung cấp model đều hết hạn mức)
+
+Hợp đồng `O9-release-core.md` (§0 số đo trên máy này lúc 13:50–14:05: tag annotated, sha1/sha512 của tarball trên registry, giờ
+`time` của registry, `MainPID`/`WorkingDirectory`/`ActiveEnterTimestamp` của `herdgate.service`, sha256 `runtime/web/index.html`
+bản ghim = byte `127.0.0.1:8833` phục vụ; §1 kho 0600 dưới `~/.local/state/herdgate/release-proof/records/`, không đường dẫn
+tuyệt đối/token/nội dung unit; §2 `ReleaseRecord`/`StepProof`/`DeployRecord`; §3 sáu bước với lệnh con và quy tắc
+pass/fail/pending; §4 CLI `herdgate release …`; §5 cổng; §6 phác O9-4). Brief `briefs/O9-3-step-proof.md` (7,8 KiB): viết
+`bin/release-proof.mjs` + một nhánh trong `bin/herdgate.mjs`, test với runner giả, chạy thật **chỉ đọc** với 0.16.11.
+**Chưa gửi** [Đ]: `abfcab7e` (O8-3f) chết `billing` 429 của zai lúc 13:52 (hết hạn mức, mở lại 00:06:15 +07 08/12), đổi sang
+`openai-codex/gpt-6.2-sol` xhigh theo chính sách chủ repo (09:47) thì `usage_limit: usage cap reached` ngay 13:59:47; hai
+request `08858b29`, `95e0923d` ghi `defer`. Chờ chủ repo chọn model cho O8-3f và O9-3 (một worker mỗi nhà cung cấp; O8-3f đo
+INP cần máy yên tĩnh → O9-3 gửi sau khi O8-3f đo xong, hoặc làm O9-3 trước nếu O8-3f phải chờ zai).
