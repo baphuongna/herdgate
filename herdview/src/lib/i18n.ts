@@ -1610,6 +1610,21 @@ const EN = {
   "ux.lanes.noReply": "the request ended without a `replied` edge",
   "ux.lanes.to": "taken over to {id}",
   "ux.lanes.from": "taken over from {id}",
+  // O9-1 — DiffProof (D11-C2, 02-design-review.md §6): ghim worktree theo nhánh của request rồi đối chiếu base → candidate.
+  // Chỉ nêu, không khẳng định sạch khi bản vá đã cắt; `inspect`/`diffSource`/`changed` đúng chữ §6.
+  "ux.review.inspect": "Inspect verified worktree",
+  "ux.review.diffTitle": "Diff: base → candidate",
+  "ux.review.diffSource": "Diff source: {source}",
+  "ux.review.sourceRange": "base → candidate",
+  "ux.review.range": "base {base} → candidate {candidate}",
+  "ux.review.noWorktree": "No worktree holds this request's branch.",
+  "ux.review.ambiguousWorktree": "More than one worktree holds this request's branch; refusing to guess.",
+  "ux.review.offline": "Offline — the diff is not fetched and nothing queues for later.",
+  "ux.review.loading": "Reading the diff…",
+  "ux.review.readError": "The diff between the two commits could not be read.",
+  "ux.review.changed": "SHA changed: verify the evidence again.",
+  "ux.review.truncated": "Cut at 256 KiB — this is not the whole comparison.",
+  "ux.review.dirtyEnd": "The tree was dirty at the end — this diff is between two commits, not the uncommitted work.",
   // O8-2 — FleetHealth (Machines): one host's health by source. Closed codes (probe, family, queue kind) are translated through `ux.ops.probe.*`, `ux.ops.family.*`, `ux.ops.queuekind.*`; an unknown code is not drawn.
   "ux.ops.health": "Health of {host} by source",
   "ux.ops.noSample": "No measurements from this source.",

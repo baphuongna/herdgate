@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  GitParamError, isBranchName, isGitMethod, isRepoFile, parseGitCall, readGitBranches, readGitCommits, readGitOutcome, readGitPullRequests,
-  readGitRemotes, readGitStatus, readGitText, redactCredentials,
+  GIT_REMOTE_METHODS, GitParamError, isBranchName, isGitMethod, isRepoFile, MAX_DIFF_BYTES, parseGitCall, readDiffRange, readGitBranches, readGitCommits, readGitOutcome,
+  readGitPullRequests, readGitRemotes, readGitStatus, readGitText, redactCredentials,
 } from "../src/lib/protocol/git.ts";
 import { gitMessage, parseBranches, parseLog, parsePullRequests, parseRemotes, parseStashes, parseStatus } from "../adapter/git-parse.ts";
 
@@ -20,6 +20,15 @@ describe("method lists", () => {
     assert.equal(classify("tui", "git.commit"), "write");
     assert.equal(classify("tui", "git.prCreate"), "write");
     assert.equal(isGitMethod("git.rm"), false);
+  });
+
+  // O9-1 (O9-review-core.md §2): the base→candidate comparison is a read of one listed worktree, never a remote method.
+  test("git.diffRange rides the tui backend at read scope and never talks to a remote", () => {
+    assert.ok((TUI_READ_METHODS as readonly string[]).includes("git.diffRange"));
+    assert.equal((TUI_WRITE_METHODS as readonly string[]).includes("git.diffRange"), false);
+    assert.equal(classify("tui", "git.diffRange"), "read");
+    assert.equal(isGitMethod("git.diffRange"), true);
+    assert.equal(GIT_REMOTE_METHODS.has("git.diffRange"), false);
   });
 });
 
@@ -69,6 +78,20 @@ describe("parseGitCall", () => {
     assert.throws(() => parseGitCall("git.push", { path: P, remote: "--mirror" }), GitParamError);
     assert.deepEqual(parseGitCall("git.push", { path: P, remote: "origin", branch: "main", setUpstream: true }),
       { method: "git.push", path: P, remote: "origin", branch: "main", setUpstream: true, forceWithLease: false });
+  });
+
+  // O9-1: two commit SHAs (abbreviated or full, lowercase hex) — a branch, a tag, `HEAD~1` or an option is refused at the boundary.
+  test("diffRange takes a worktree path and two hex SHAs, nothing else", () => {
+    const base = "a".repeat(40), cand = "b".repeat(7);
+    assert.deepEqual(parseGitCall("git.diffRange", { path: P, baseSha: base, candidateSha: cand }), { method: "git.diffRange", path: P, baseSha: base, candidateSha: cand });
+    for (const key of ["baseSha", "candidateSha"]) for (const bad of [undefined, "", "a", "aaa", "HEAD~1", "main", "v1.0", "--stat", "a b", "g".repeat(40), "A".repeat(40), "a".repeat(65), 42]) {
+      assert.throws(() => parseGitCall("git.diffRange", { path: P, baseSha: base, candidateSha: cand, [key]: bad }),
+        (error: unknown) => error instanceof GitParamError && error.message === `${key} must be a commit SHA`, `${key}=${String(bad)}`);
+    }
+    assert.throws(() => parseGitCall("git.diffRange", { baseSha: base, candidateSha: cand }), GitParamError, "a path is required like every other method");
+    assert.throws(() => parseGitCall("git.diffRange", { path: "/a\nb", baseSha: base, candidateSha: cand }), GitParamError);
+    // Unknown keys are dropped, as everywhere: nothing extra reaches the adapter.
+    assert.deepEqual(parseGitCall("git.diffRange", { path: P, baseSha: base, candidateSha: cand, file: "x", stat: true }), { method: "git.diffRange", path: P, baseSha: base, candidateSha: cand });
   });
 
   test("a PR title is one line; force flags are opt-in by literal true", () => {
@@ -149,5 +172,42 @@ describe("device readers round-trip what the adapter sends", () => {
   test("junk is dropped, not trusted", () => {
     assert.deepEqual(readGitStatus({ files: [null, { file: 3 }, { file: "a", staged: "Z" }] }).files, [{ file: "a", from: null, staged: null, unstaged: null, conflicted: false }]);
     assert.deepEqual(readGitCommits({ commits: [{ hash: "not-a-hash" }] }), []);
+  });
+
+  // O9-1: the device reader of `git.diffRange` — the two SHAs are the RESOLVED ones the UI compares with its pinned pair.
+  test("readDiffRange keeps two full same-size SHAs, filters the patch like a diff and caps it", () => {
+    const base = "a".repeat(40), cand = "b".repeat(40);
+    const wire = overTheWire({ baseSha: base, candidateSha: cand, text: "diff --git a/x b/x\n+++\u0007 b/x\n+\tadded\r\n", truncated: false });
+    // Tab stays (it is the patch's own spacing); BEL and CR go, as in every diff.
+    assert.deepEqual(readDiffRange(wire), { baseSha: base, candidateSha: cand, text: "diff --git a/x b/x\n+++ b/x\n+\tadded\n", truncated: false });
+    // SHA-256 repositories answer 64 hex; both sides must be the same size.
+    assert.deepEqual(readDiffRange({ baseSha: "c".repeat(64), candidateSha: "d".repeat(64), text: "", truncated: true }), { baseSha: "c".repeat(64), candidateSha: "d".repeat(64), text: "", truncated: true });
+    assert.deepEqual(readDiffRange(overTheWire({ baseSha: base, candidateSha: base, text: "", truncated: false })), { baseSha: base, candidateSha: base, text: "", truncated: false }, "the same commit twice is an empty patch, not a truncated one");
+  });
+
+  test("readDiffRange refuses anything but two full same-size SHAs: no abbreviated, mixed, uppercase or junk answer is drawn", () => {
+    const base = "a".repeat(40), cand = "b".repeat(40);
+    for (const bad of [
+      {}, null, "text", [],
+      { baseSha: base, candidateSha: cand },
+      { text: "+x", truncated: false },
+      { baseSha: "aaaaaaa", candidateSha: cand, text: "+x", truncated: false },
+      { baseSha: "aaaaaaa", candidateSha: "bbbbbbb", text: "+x", truncated: false },
+      { baseSha: base, candidateSha: cand.slice(0, 39), text: "+x", truncated: false },
+      { baseSha: base, candidateSha: "b".repeat(64), text: "+x", truncated: false },
+      { baseSha: base.toUpperCase(), candidateSha: cand, text: "+x", truncated: false },
+      { baseSha: `${base}\n`, candidateSha: cand, text: "+x", truncated: false },
+      { baseSha: 42, candidateSha: cand, text: "+x", truncated: false },
+    ]) assert.equal(readDiffRange(bad), null, JSON.stringify(bad));
+  });
+
+  test("readDiffRange drops control characters (tabs stay) and never hands the UI more than MAX_DIFF_BYTES", () => {
+    const base = "a".repeat(40), cand = "b".repeat(40);
+    const clean = readDiffRange({ baseSha: base, candidateSha: cand, text: "+\ta\u0007\u001b[31m", truncated: false });
+    assert.deepEqual(clean, { baseSha: base, candidateSha: cand, text: "+\ta[31m", truncated: false });
+    const huge = readDiffRange({ baseSha: base, candidateSha: cand, text: "x".repeat(MAX_DIFF_BYTES + 500), truncated: false });
+    assert.equal(huge?.text.length, MAX_DIFF_BYTES);
+    assert.equal(huge?.truncated, true, "a patch the reader had to cut is said to be cut");
+    assert.equal(readDiffRange({ baseSha: base, candidateSha: cand, text: 7, truncated: "yes" }), null, "text must be a string");
   });
 });

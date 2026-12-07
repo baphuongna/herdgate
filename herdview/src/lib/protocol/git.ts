@@ -17,7 +17,7 @@
 
 /** Lệnh chỉ đọc (scope `read` dùng được). */
 export const GIT_READ_METHODS = [
-  "git.status", "git.diff", "git.log", "git.show", "git.branches", "git.stashes", "git.remotes", "git.prs",
+  "git.status", "git.diff", "git.log", "git.show", "git.diffRange", "git.branches", "git.stashes", "git.remotes", "git.prs",
 ] as const;
 /** Lệnh thay đổi repo hoặc nói chuyện với remote (cần scope `act`). */
 export const GIT_WRITE_METHODS = [
@@ -132,6 +132,16 @@ function hash(params: Record<string, unknown>, key = "commit"): string {
   return value;
 }
 
+/**
+ * O9-1 (O9-review-core.md §2): một SHA của `git.diffRange` — cùng luật `HASH` (4–64 hex, rút gọn hoặc đủ), không nhận
+ * tên nhánh/tag/`HEAD~1`; adapter mới resolve ra SHA đầy đủ. Lời lỗi theo hợp đồng.
+ */
+function rangeSha(params: Record<string, unknown>, key: "baseSha" | "candidateSha"): string {
+  const value = params[key];
+  if (typeof value !== "string" || !HASH.test(value)) throw new GitParamError(`${key} must be a commit SHA`);
+  return value;
+}
+
 function stashIndex(params: Record<string, unknown>): number {
   const value = params["index"] ?? 0;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > STASH_INDEX_MAX) throw new GitParamError("index must be a stash number");
@@ -145,6 +155,7 @@ export type GitCall =
   | { method: "git.diff"; path: string; file?: string; staged: boolean }
   | { method: "git.log"; path: string; ref?: string; limit: number; skip: number }
   | { method: "git.show"; path: string; commit: string }
+  | { method: "git.diffRange"; path: string; baseSha: string; candidateSha: string }
   | { method: "git.stage" | "git.unstage"; path: string; files: string[] | "all" }
   | { method: "git.discard"; path: string; files: string[] }
   | { method: "git.commit"; path: string; message: string; amend: boolean }
@@ -185,6 +196,8 @@ export function parseGitCall(method: string, raw: unknown): GitCall {
     }
     case "git.show":
       return { method, path, commit: hash(params) };
+    case "git.diffRange":
+      return { method, path, baseSha: rangeSha(params, "baseSha"), candidateSha: rangeSha(params, "candidateSha") };
     case "git.stage": case "git.unstage":
       return { method, path, files: files(params, true) };
     case "git.discard":
@@ -323,6 +336,16 @@ export interface GitText {
   truncated: boolean;
 }
 
+/**
+ * O9-1: kết quả `git.diffRange` — khác biệt giữa HAI COMMIT (`baseSha..candidateSha`, không phải cây làm việc). Hai SHA ở
+ * đây là SHA đã resolve (đầy đủ) từ adapter: thiết bị so với cặp đã ghim, khác thì không vẽ. `truncated` nghĩa đã cắt ở
+ * `MAX_DIFF_BYTES`: chưa khẳng định được gì về phần sau.
+ */
+export interface GitDiffRange extends GitText {
+  baseSha: string;
+  candidateSha: string;
+}
+
 /** Kết quả lệnh ghi: git nói gì (đã lọc, cắt ngắn) để hiện trong toast. */
 export interface GitOutcome {
   ok: true;
@@ -371,6 +394,24 @@ export function readGitText(raw: unknown): GitText {
 /** Diff cần tab; chỉ bỏ ký tự điều khiển khác. */
 function stripGitControlsKeepTabs(value: string): string {
   return value.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F‪-‮⁦-⁩]/g, (ch) => (ch === "\t" ? ch : ""));
+}
+
+/** Hex đầy đủ của một SHA-1 (40) hoặc SHA-256 (64) repo. */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * O9-1: đọc lại kết quả `git.diffRange`. Chỉ nhận khi hai SHA đã resolve là hex đầy đủ CÙNG cỡ (40 hoặc 64) — một đáp án
+ * thiếu, rút gọn, lệch cỡ hay không phải hex là `null`, để giao diện nói lỗi thay vì vẽ diff như thể đúng cặp. Text lọc
+ * như diff thường (giữ tab), cắt ở `MAX_DIFF_BYTES` và khi phải cắt thì nói `truncated`.
+ */
+export function readDiffRange(raw: unknown): GitDiffRange | null {
+  if (!isRecord(raw)) return null;
+  const baseSha = raw["baseSha"], candidateSha = raw["candidateSha"];
+  if (typeof baseSha !== "string" || typeof candidateSha !== "string" || !FULL_SHA.test(baseSha) || !FULL_SHA.test(candidateSha) || baseSha.length !== candidateSha.length) return null;
+  if (typeof raw["text"] !== "string") return null;
+  const whole = stripGitControlsKeepTabs(raw["text"]);
+  const text = whole.slice(0, MAX_DIFF_BYTES);
+  return { baseSha, candidateSha, text, truncated: raw["truncated"] === true || text.length !== whole.length };
 }
 
 export function readGitCommits(raw: unknown): GitCommit[] {

@@ -1,0 +1,45 @@
+/*
+ * O9-1: DiffProof — sheet khác biệt base → candidate của request (DiffProofSheet.tsx).
+ *
+ * Chỉ .hv-dp*; màu và cỡ lấy từ token --aui-/--hv-. Sheet/dialog là của kit: thân dài cuộn trong
+ * .ui-dlgc__body, nút ✕ 44×44 trên con trỏ thô (kit.css), mọi control trong sheet ≥ 44 trên phone
+ * (phone-compact.css). Không animation, không spinner.
+ */
+
+.hv-dp {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Focus đầu tiên của sheet (data-autofocus): đọc tiêu đề và nguồn, không nhảy cuộn. */
+.hv-dp:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
+.hv-dp:focus:not(:focus-visible) { outline: none; }
+
+/* Dòng đầu: repo · worktree · base @7 → candidate @7; hai SHA đầy đủ ngắt dòng được, không truncate (§7). */
+.hv-dp__full {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  color: var(--aui-muted);
+  font-size: 0.75rem;
+}
+
+.hv-dp__full .hv-ev__hash { color: var(--aui-ink); }
+
+.hv-dp .ui-codec { min-width: 0; }
+
+/* Nút mở sheet (EvidencePanel) — một hàng riêng sau các dòng bằng chứng, 44×44 trên con trỏ thô. */
+.hv-ev__diff { display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs); margin: 0; }
+
+@media (pointer: coarse) {
+  .hv-ev__diff .hv-a4-btn { min-width: 2.75rem; min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-dp *, .hv-ev__diff * { transition: none; animation: none; }
+}

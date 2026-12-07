@@ -5,16 +5,23 @@
  * {sha}; chưa phải phán quyết." chỉ khi kind là `verified`. SHA, hash, tên suite giữ nguyên; chữ của
  * worker (log) hiện bằng text node.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { ErrorState, toast } from "@/components/kit";
+import type { SubagentTree } from "@/lib/protocol/subagents";
 import type { EvidenceKind, EvidenceState } from "./evidence-model";
+import type { DiffProofReason, DiffProofTarget } from "./diff-proof";
+import { DiffProofSheet } from "./DiffProofSheet";
 
 export interface EvidencePanelProps {
   /** Request đang chọn (id đầy đủ); heading mang 8 hex đầu của nó. */
   requestId: string;
   state: EvidenceState;
+  /** Cây git của CHÍNH request này (report.tree): nguồn của baseSha và cờ cây bẩn. */
+  tree: SubagentTree | null;
+  /** Đích DiffProof đã ghim (diffProofTarget): ok thì có nút, không ok thì một dòng lý do. */
+  diffTarget: DiffProofTarget | null;
   /** Lỗi đọc report của request này (không fallback sang request khác). */
   error: string | null;
   onReload: () => void;
@@ -27,10 +34,14 @@ const TONE: Record<EvidenceKind, "success" | "warning" | "danger" | "neutral"> =
 const short = (id: string): string => id.slice(0, 8);
 const clock = (iso: string | null): string => (iso == null ? "—" : new Date(iso).toLocaleString([], { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
 
-export function EvidencePanel({ requestId, state, error, onReload }: EvidencePanelProps) {
+export function EvidencePanel({ requestId, state, tree, diffTarget, error, onReload }: EvidencePanelProps) {
   const { t } = useT();
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
+  // O9-1: sheet DiffProof đóng ngay khi đổi request — không giữ patch của request cũ dưới tên request mới.
+  const [diffOpen, setDiffOpen] = useState(false);
+  useEffect(() => { setDiffOpen(false); }, [requestId]);
+  const opener = useRef<HTMLButtonElement>(null);
   // Đổi request: focus về heading mang id của request mới (aria-busy nói lúc còn đọc), đúng một lần mỗi lần đổi.
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -45,6 +56,10 @@ export function EvidencePanel({ requestId, state, error, onReload }: EvidencePan
     try { await navigator.clipboard.writeText(hash); toast({ tone: "ok", message: t("ux.evidence.copied") }); }
     catch { toast({ tone: "danger", message: t("ux.evidence.copyFailed") }); }
   };
+  // O9-1: dòng lý do chỉ cho hai trường hợp hợp đồng §3 nêu (no_worktree / ambiguous_worktree) — không RPC, không nút.
+  // no_tree / no_candidate: panel bằng chứng đã tự nói trạng thái; offline: cả view đã nói mất kết nối.
+  const diffReason = (reason: DiffProofReason): string | null =>
+    reason === "no_worktree" ? t("ux.review.noWorktree") : reason === "ambiguous_worktree" ? t("ux.review.ambiguousWorktree") : null;
 
   return (
     <section className="hv-ev" aria-labelledby={headingId} data-testid="evidence-panel" data-kind={kind} aria-busy={kind === "loading" && error == null}>
@@ -122,6 +137,15 @@ export function EvidencePanel({ requestId, state, error, onReload }: EvidencePan
               </li>
             ))}
           </ul>
+      )}
+      {diffTarget != null && !diffTarget.ok && diffReason(diffTarget.reason) != null && (
+        <p className="hv-a4-muted hv-ev__line" data-testid="diff-proof-reason">{diffReason(diffTarget.reason)}</p>
+      )}
+      {diffTarget?.ok === true && (
+        <div className="hv-ev__diff">
+          <button type="button" className="hv-a4-btn" data-testid="diff-proof-open" ref={opener} onClick={() => setDiffOpen(true)}>{t("ux.review.inspect")}</button>
+          <DiffProofSheet open={diffOpen} onOpenChange={setDiffOpen} requestId={requestId} target={diffTarget} dirtyAtEnd={tree?.dirtyAtEnd ?? null} opener={opener} />
+        </div>
       )}
     </section>
   );

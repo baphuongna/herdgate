@@ -29,6 +29,8 @@ const REMOTE_TIMEOUT_MS = 120_000;
 const LIST_TTL_MS = 3_000;
 const SMALL_OUTPUT = 4 * 1024 * 1024;
 const MESSAGE_MAX = 600;
+/** SHA đầy đủ của repo SHA-1 (40) hoặc SHA-256 (64). */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 interface WorktreeRow {
   path: string;
@@ -93,6 +95,21 @@ async function dispatch(call: GitCall, git: Exec, rows: WorktreeRow[]): Promise<
     case "git.show": {
       const result = await git(["show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "--format=fuller", call.commit, "--"], { read: true, maxBytes: MAX_DIFF_BYTES });
       return { text: result.stdout, truncated: result.truncated };
+    }
+    case "git.diffRange": {
+      // O9-1 (DiffProof, O9-review-core.md §2): so sánh ĐÚNG hai commit của request — base lúc bắt đầu và candidate lúc
+      // kiểm. Resolve cả hai ref trong MỘT lệnh rev-parse (SHA đầy đủ, cùng cỡ 40/64; thiếu/lệch → git_failed, không chạy
+      // diff), rồi MỘT lệnh diff giữa hai SHA đã resolve. Kết quả echo SHA đã resolve để thiết bị đối chiếu cặp đã ghim;
+      // hai SHA bằng nhau là bản vá rỗng, không nói "truncated". Hai commit — cây làm việc chưa commit không thuộc phép
+      // so sánh này; `truncated` chỉ nói đã cắt ở MAX_DIFF_BYTES, không khẳng định sạch.
+      const rev = await git(["rev-parse", `${call.baseSha}^{commit}`, `${call.candidateSha}^{commit}`], { read: true, maxBytes: 4096 });
+      const lines = rev.stdout.split("\n").filter((line) => line !== "");
+      const full = lines.length === 2 && lines.every((line) => FULL_SHA.test(line)) && lines[0]!.length === lines[1]!.length;
+      if (rev.truncated || !full) throw new AdapterError("git_failed", "rev-parse did not answer with two full commit SHAs of the same size");
+      const [baseFull, candidateFull] = lines as [string, string];
+      if (baseFull === candidateFull) return { baseSha: baseFull, candidateSha: candidateFull, text: "", truncated: false };
+      const result = await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", baseFull, candidateFull, "--"], { read: true, maxBytes: MAX_DIFF_BYTES });
+      return { baseSha: baseFull, candidateSha: candidateFull, text: result.stdout, truncated: result.truncated };
     }
     case "git.branches": {
       const result = await git(["for-each-ref", `--format=${BRANCH_FORMAT}`, "--sort=-committerdate", "refs/heads", "refs/remotes"], { read: true, maxBytes: SMALL_OUTPUT });

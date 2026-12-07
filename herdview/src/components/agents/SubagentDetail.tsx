@@ -30,6 +30,7 @@ import { useNarrow } from "./AgentDetail";
 import { EvidencePanel } from "./evidence/EvidencePanel";
 import { RunMetrics } from "./evidence/RunMetrics";
 import { RunTimeline } from "./evidence/RunTimeline";
+import { useDiffProofTarget } from "./evidence/use-diff-proof";
 import { evidenceOf, requestFacts } from "./evidence/evidence-model";
 import { HandoffLanes } from "./handoffs/HandoffLanes";
 import { lanesOf } from "./handoffs/handoffs-model";
@@ -326,6 +327,8 @@ function Body({ worker, task, canAct, onOpen, act, workerIds }: Omit<SubagentDet
   const { report, error, loading, reload } = useReport(worker, selected);
   // Chỉ vẽ report đúng ref: trả về muộn của request khác, hoặc không id, không bao giờ thành báo cáo của request này.
   const shown = selected != null && report?.requestId === selected ? report : null;
+  // O9-1: worktree ghim theo nhánh của CHÍNH request này (cây + bằng chứng từ report đúng ref; inventory qua useDiffProofTarget).
+  const diffTarget = useDiffProofTarget({ requestId: selected, workerId: worker.id, tree: shown?.tree ?? null, verification: shown?.verification ?? null, active: !loading });
   const requestEvent = events.find((event) => event.kind === "request" && event.requestId === selected);
   const evidence = selected == null ? null : evidenceOf({ report, requestId: selected, request: current ? worker.request : null, current: current ? true : (requestEvent?.current ?? null), workerId: worker.id });
   const [tab, setTab] = useState<"report" | "evidence" | "timeline">("report");
@@ -340,7 +343,7 @@ function Body({ worker, task, canAct, onOpen, act, workerIds }: Omit<SubagentDet
   );
   const evidencePart = evidence == null ? null : (
     <>
-      <EvidencePanel requestId={selected!} state={evidence} error={error} onReload={reload} />
+      <EvidencePanel requestId={selected!} state={evidence} tree={shown?.tree ?? null} diffTarget={diffTarget} error={error} onReload={reload} />
       <RunMetrics requestId={selected!} usage={shown?.usage ?? null} loading={loading} />
     </>
   );

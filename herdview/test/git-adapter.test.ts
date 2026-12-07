@@ -7,6 +7,7 @@ import type { RunOptions, RunResult, Runner } from "../adapter/git-run.ts";
 import { gitArgv, gitEnv } from "../adapter/git-run.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { AdapterError } from "../adapter/types.ts";
+import { MAX_DIFF_BYTES, type GitDiffRange } from "../src/lib/protocol/git.ts";
 
 const MAIN = resolve("/repo/app");
 const LINKED = resolve("/repo/app-feat");
@@ -39,6 +40,8 @@ function harness(reply: (seen: Seen) => Partial<RunResult> = () => ({})) {
 
 const rejectsWith = (promise: Promise<unknown>, code: string) =>
   assert.rejects(promise, (error: unknown) => error instanceof AdapterError && error.code === code);
+const failedWith = (promise: Promise<unknown>, pattern: RegExp) =>
+  assert.rejects(promise, (error: unknown) => error instanceof AdapterError && error.code === "git_failed" && pattern.test(error.message));
 
 describe("authorization", () => {
   test("a path Herdr does not list is refused before git runs", async () => {
@@ -160,6 +163,76 @@ describe("failures", () => {
   });
 });
 
+describe("diff range (O9-1 DiffProof)", () => {
+  const BASE = "a".repeat(40), CAND = "b".repeat(40);
+  const both = (stdout: string) => harness(({ args }) => (args[0] === "rev-parse" ? { stdout } : { stdout: "diff --git a/x b/x\n+added\n" }));
+
+  test("resolves both SHAs in ONE rev-parse, then ONE diff between the full SHAs, capped like git.show", async () => {
+    const { git, calls } = both(`${BASE}\n${CAND}\n`);
+    const result = await git.call("git.diffRange", { path: MAIN, baseSha: "aaaaaaa", candidateSha: "bbbbbbb" }) as GitDiffRange;
+    assert.deepEqual(result, { baseSha: BASE, candidateSha: CAND, text: "diff --git a/x b/x\n+added\n", truncated: false }, "the answer echoes the RESOLVED SHAs");
+    assert.deepEqual(calls.map((c) => c.args), [
+      ["rev-parse", "aaaaaaa^{commit}", "bbbbbbb^{commit}"],
+      ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", BASE, CAND, "--"],
+    ]);
+    assert.ok(calls.every((c) => c.options.read && c.options.cwd === MAIN && c.bin === "git"), "two reads, in the listed worktree, with the read config");
+    assert.ok(calls[0]!.options.maxBytes <= 4096, "the SHA list has a small cap");
+    assert.equal(calls[1]!.options.maxBytes, MAX_DIFF_BYTES);
+    assert.ok(calls.every((c) => c.options.timeoutMs === 15_000), "not a remote method: the read timeout");
+  });
+
+  test("SHA-256 repositories: 64 hex on both sides", async () => {
+    const long = (ch: string) => ch.repeat(64);
+    const { git, calls } = both(`${long("c")}\n${long("d")}\n`);
+    const result = await git.call("git.diffRange", { path: MAIN, baseSha: long("c"), candidateSha: long("d") }) as GitDiffRange;
+    assert.deepEqual([result.baseSha, result.candidateSha, calls[1]!.args.slice(5, 7)], [long("c"), long("d"), [long("c"), long("d")]]);
+  });
+
+  test("the same commit twice: no second command, an empty patch that is NOT called truncated", async () => {
+    const { git, calls } = both(`${BASE}\n${BASE}\n`);
+    assert.deepEqual(await git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: "a".repeat(7) }), { baseSha: BASE, candidateSha: BASE, text: "", truncated: false });
+    assert.deepEqual(calls.map((c) => c.args[0]), ["rev-parse"], "no diff is run for an empty range");
+  });
+
+  test("a rev-parse that answers anything but two full same-size SHAs is git_failed, and diff never runs", async () => {
+    for (const stdout of [`${BASE}\n${"c".repeat(64)}\n`, `${BASE.slice(0, 12)}\n${CAND}\n`, `${BASE}\n`, `${BASE}\n${CAND}\n${"d".repeat(40)}\n`, `${BASE} ${CAND}\n`, "HEAD\n", "", `${BASE}\n${CAND.toUpperCase()}\n`, ` ${BASE}\n${CAND} \n`, `warn: ${BASE}\n${CAND}\n`]) {
+      const { git, calls } = both(stdout);
+      await failedWith(git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: CAND }), /commit SHA|SHA/i);
+      assert.deepEqual(calls.map((c) => c.args[0]), ["rev-parse"], `diff never runs after ${JSON.stringify(stdout)}`);
+    }
+  });
+
+  test("a rev-parse output cut by the small cap is git_failed too", async () => {
+    const { git, calls } = harness(({ args }) => (args[0] === "rev-parse" ? { stdout: `${BASE}\n${CAND}\n`, truncated: true } : {}));
+    await failedWith(git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: CAND }), /SHA/);
+    assert.deepEqual(calls.map((c) => c.args[0]), ["rev-parse"]);
+  });
+
+  test("git's own refusal (unknown or ambiguous SHA) is git_failed with git's words, before any diff", async () => {
+    const { git, calls } = harness(({ args }) => (args[0] === "rev-parse" ? { code: 128, stderr: "fatal: ambiguous argument 'deadbee^{commit}': unknown revision or path not in the working tree.\n" } : {}));
+    await failedWith(git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: "deadbee" }), /unknown revision/);
+    assert.deepEqual(calls.map((c) => c.args[0]), ["rev-parse"]);
+  });
+
+  test("the diff's failure and its cap both come through: git_failed, or truncated — never a clean claim", async () => {
+    const failing = harness(({ args }) => (args[0] === "rev-parse" ? { stdout: `${BASE}\n${CAND}\n` } : { code: 129, stderr: "fatal: bad revision '\n'" }));
+    await failedWith(failing.git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: CAND }), /bad revision/);
+    const capped = harness(({ args }) => (args[0] === "rev-parse" ? { stdout: `${BASE}\n${CAND}\n` } : { stdout: "+x".repeat(100), truncated: true }));
+    assert.deepEqual(await capped.git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: CAND }), { baseSha: BASE, candidateSha: CAND, text: "+x".repeat(100), truncated: true });
+  });
+
+  test("an unlisted folder and bad params are refused before git runs", async () => {
+    const { git, calls } = harness();
+    await rejectsWith(git.call("git.diffRange", { path: resolve("/tmp/evil"), baseSha: BASE, candidateSha: CAND }), "git_forbidden");
+    for (const bad of ["main", "HEAD~1", "--stat", "A".repeat(40), "a".repeat(65), ""]) {
+      await rejectsWith(git.call("git.diffRange", { path: MAIN, baseSha: bad, candidateSha: CAND }), "invalid_params");
+      await rejectsWith(git.call("git.diffRange", { path: MAIN, baseSha: BASE, candidateSha: bad }), "invalid_params");
+    }
+    await rejectsWith(git.call("git.diffRange", { path: MAIN, baseSha: BASE }), "invalid_params");
+    assert.equal(calls.length, 0);
+  });
+});
+
 describe("runner hardening", () => {
   test("the child env drops GIT_* and never prompts; reads skip hooks and fsmonitor", () => {
     const env = gitEnv({ PATH: "/bin", GIT_DIR: "/x", git_work_tree: "/y" }, true);
@@ -255,5 +328,57 @@ describe("real git (integration)", () => {
     await git.call("git.discard", { path: dir, files: ["a file.txt"] });
     const after = await git.call("git.status", { path: dir }) as { files: unknown[] };
     assert.deepEqual(after.files, []);
+  });
+
+  // O9-1: the whole change between the request's base commit and its verified candidate — not one commit's patch (git.show).
+  test("diff range on a throwaway repo: every commit of the range, renames followed, the working tree left out, capped at 256 KiB", async (t) => {
+    const { spawnSync } = await import("node:child_process");
+    if (spawnSync("git", ["--version"]).status !== 0) { t.skip("git is not installed"); return; }
+    const { mkdtempSync, writeFileSync, renameSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(resolve(tmpdir(), "hv-diff-range-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const sh = (...args: string[]) => {
+      const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    sh("init", "-q", "-b", "main"); sh("config", "user.name", "Test"); sh("config", "user.email", "test@example.invalid"); sh("config", "commit.gpgsign", "false");
+    writeFileSync(resolve(dir, "keep.txt"), "keep\n"); sh("add", "."); sh("commit", "-qm", "root");
+    // base là commit ĐÃ có old.txt: phép rename old→new nằm trong phạm vi base..tip.
+    writeFileSync(resolve(dir, "old.txt"), Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n") + "\n"); sh("add", "."); sh("commit", "-qm", "add old");
+    const base = sh("rev-parse", "HEAD");
+    renameSync(resolve(dir, "old.txt"), resolve(dir, "new.txt"));
+    writeFileSync(resolve(dir, "new.txt"), `${Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")}\nsecond\n`); sh("add", "."); sh("commit", "-qm", "rename and extend");
+    const tip = sh("rev-parse", "HEAD");
+    const git = createGit({ listWorktrees: async () => [{ path: dir, repo_key: "t", is_linked_worktree: false }] });
+    const range = await git.call("git.diffRange", { path: dir, baseSha: base.slice(0, 8), candidateSha: tip }) as GitDiffRange;
+    assert.deepEqual([range.baseSha, range.candidateSha, range.truncated], [base, tip, false], "abbreviated in, full out");
+    assert.match(range.text, /^diff --git a\/old\.txt b\/new\.txt$/m); assert.match(range.text, /^rename from old\.txt$/m); assert.match(range.text, /^rename to new\.txt$/m);
+    assert.match(range.text, /^\+second$/m); assert.doesNotMatch(range.text, /keep\.txt/, "an untouched file is not in the range");
+    const shown = await git.call("git.show", { path: dir, commit: tip }) as { text: string };
+    assert.match(shown.text, /rename to new\.txt/);
+    // The same two commits asked the other way round: the patch is the reverse, the SHAs are echoed as asked.
+    const back = await git.call("git.diffRange", { path: dir, baseSha: tip, candidateSha: base }) as GitDiffRange;
+    assert.match(back.text, /^-second$/m); assert.match(back.text, /^rename from new\.txt$/m);
+    // An uncommitted edit in the working tree is NOT part of a comparison between two commits.
+    writeFileSync(resolve(dir, "new.txt"), "UNCOMMITTED\n");
+    writeFileSync(resolve(dir, "untracked.txt"), "x\n");
+    const still = await git.call("git.diffRange", { path: dir, baseSha: base, candidateSha: tip }) as GitDiffRange;
+    assert.equal(still.text, range.text); assert.doesNotMatch(still.text, /UNCOMMITTED|untracked/);
+    sh("reset", "-q", "--hard", tip); sh("clean", "-fdq");
+    // The same commit (one side abbreviated): empty, not truncated.
+    assert.deepEqual(await git.call("git.diffRange", { path: dir, baseSha: base, candidateSha: base.slice(0, 7) }), { baseSha: base, candidateSha: base, text: "", truncated: false });
+    // Over the cap: said to be cut.
+    writeFileSync(resolve(dir, "big.txt"), Array.from({ length: 12_000 }, (_, i) => `line ${i} ${"x".repeat(40)}`).join("\n") + "\n");
+    sh("add", "."); sh("commit", "-qm", "big");
+    const big = sh("rev-parse", "HEAD");
+    const cut = await git.call("git.diffRange", { path: dir, baseSha: tip, candidateSha: big }) as GitDiffRange;
+    assert.deepEqual([cut.baseSha, cut.candidateSha, cut.truncated], [tip, big, true]); assert.ok(cut.text.length <= MAX_DIFF_BYTES); assert.match(cut.text, /^diff --git a\/big\.txt b\/big\.txt$/m);
+    // A diff that fits says it is whole.
+    assert.equal((await git.call("git.diffRange", { path: dir, baseSha: base, candidateSha: tip }) as GitDiffRange).truncated, false);
+    // Unknown and ambiguous: git's own refusal.
+    await failedWith(git.call("git.diffRange", { path: dir, baseSha: "0".repeat(40), candidateSha: tip }), /unknown revision|ambiguous/);
+    await failedWith(git.call("git.diffRange", { path: dir, baseSha: tip, candidateSha: "f".repeat(40) }), /unknown revision|ambiguous/);
   });
 });

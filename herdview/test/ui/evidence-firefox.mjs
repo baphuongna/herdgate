@@ -13,6 +13,12 @@
 // on the real 19-edge worker: 4 requests, 3 `resumed`, one `taken_over` to an unknown id; the old
 // requests' `accepted` has no time and is flagged). Phone: Report | Evidence | Timeline, each 44×44,
 // the timeline read only once its tab is chosen, lanes stacked under it.
+// O9-1 (O9-review-core.md §3, 02-design-review.md §3.3): the DiffProof sheet — the base → candidate diff of the
+// selected request, in the one worktree holding its branch (fixture `worktree.list` + `git.diffRange`, the adapter
+// bypassed): read only when the sheet opens, closed when the request changes, both full SHAs readable, a cut patch
+// said to be cut (never "clean"), a request whose branch no worktree holds shows one reason line and asks for no
+// diff; on the phone the sheet stacks over the detail sheet at 44×44 with nothing scrolling sideways and Esc closing
+// only the diff.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -20,6 +26,7 @@ import { join, resolve } from "node:path";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend } from "../helpers.ts";
+import { AdapterError } from "../../adapter/types.ts";
 import { firefox } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
@@ -35,6 +42,8 @@ const R2 = "bbbbbbbb-0000-4000-8000-000000000002";
 const R3 = "cccccccc-0000-4000-8000-000000000003";
 const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
 const MOVED = "131dccad4d1e0b6d0e5f4a3b2c1d0e9f8a7b6c5d";
+// O9-1 (DiffProof): commit lúc R3 bắt đầu — khác HEAD để có một patch thật giữa base → candidate.
+const BASE = "e4c2d1b0a3f5e6d7c8b9a0f1e2d3c4b5a6978869";
 const HASH_R3 = `sha256:${"3".repeat(64)}`;
 const HASH_R2 = `sha256:${"2".repeat(64)}`;
 const HASH_OTHER = `sha256:${"9".repeat(64)}`;   // worker.evidence's hash: not this request's — must not paint green
@@ -64,7 +73,7 @@ const worker = {
   // Worker-level "latest evidence": another hash and another head — the panel must not paint from it.
   evidence: { head: MOVED, reportHash: HASH_OTHER, exit: 0 },
   request: { id: R3, phase: "settled", startedAt: T0 + 200_000, outcome: "reply", errorClass: null, resetAt: null, model: "zai/glm-5.4", delivery: "accepted", waiting: null,
-    retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false },
+    retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false },
     verification: { status: "verified", source: "attach", headSha: HEAD, headMatch: true, reportHash: HASH_R3, exit: 0, summary: summary(2, 0), findings: [] } },
 };
 const history = { events: [
@@ -129,12 +138,23 @@ const traces = {
 };
 const reports = {
   [R3]: { requestId: R3, phase: "settled", outcome: "reply", reply: "R3 REPLY TEXT: the panel is wired.", truncated: false, errorClass: null, progress: null, verdict: null,
-    verification: proof(R3, "verified", HASH_R3, { suites: [suite("roster"), suite("fleet")] }), tree: { branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false }, usage: usage(2) },
+    verification: proof(R3, "verified", HASH_R3, { suites: [suite("roster"), suite("fleet")] }), tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, usage: usage(2) },
   [R2]: { requestId: R2, phase: "settled", outcome: "reply", reply: "R2 REPLY TEXT: partial run.", truncated: true, errorClass: null, progress: null, verdict: null,
     verification: proof(R2, "partial", HASH_R2, { headMatch: true, suites: [suite("roster"), suite("fleet"), suite("terminal-real", { status: "skipped", exit: null, durationMs: null, skipKind: "real_fixture", reason: null }), suite("s6-rpc-count", { status: "skipped", exit: null, durationMs: null, skipKind: "selected", reason: "not selected (--only)" })] }),
     tree: { branch: "handoff/r2", headAtStart: MOVED, headAtEnd: MOVED, dirtyAtEnd: false }, usage: usage(1, { model: "zai/glm-5.3", thinking: "low" }) },
   [R1]: { requestId: R1, phase: "settled", outcome: "reply", reply: "R1 REPLY TEXT: never under another request's name.", truncated: false, errorClass: null, progress: null, verdict: null, verification: null, tree: null, usage: null },
 };
+
+// ---- O9-1 (DiffProof): worktree inventory và các đáp án `git.diffRange` của backend giả ----
+// Adapter thật bị bypass (FakeBackend tui): đây là dạng phẳng adapter sẽ gửi sau khi resolve SHA.
+// Chỉ MỘT worktree, nhánh `main`: R3 ghim được; R2 (nhánh `handoff/r2`) không có worktree khớp.
+const WORKTREE = { path: "/repo/app-main", label: "app-main", branch: "main", repo_key: "app", repo_name: "app", is_linked_worktree: false };
+const PATCH_R3 = "diff --git a/src/lib/answer.ts b/src/lib/answer.ts\nindex 1111111..2222222 100644\n--- a/src/lib/answer.ts\n+++ b/src/lib/answer.ts\n@@ -1,2 +1,3 @@\n keep\n-old line\n+new line\n+DP-ADDED-LINE\n";
+// Một kịch bản `truncated` nói "không khẳng định đủ": lần hỏi thứ hai của cùng cặp (sau khi đóng và mở lại) trả bản cắt.
+const TRUNCATED_PATCH = "diff --git a/src/lib/wide.ts b/src/lib/wide.ts\n@@ -0,0 +1,2 @@\n+DP-TRUNCATED-BODY\n+another line\n";
+const RANGES = new Map([
+  [`${BASE}:${HEAD}`, { baseSha: BASE, candidateSha: HEAD, text: PATCH_R3, truncated: false }],
+]);
 
 const panes = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same", label: "TUI target", agent_status: "idle" }].map((pane) => ({ ...pane, workspace_id: "w", tab_id: "t" }));
 
@@ -155,11 +175,27 @@ function fakeTui() {
   const tui = new FakeBackend("tui");
   const rpc = tui.rpc.bind(tui);
   let moreAsks = 0;
+  let rangeAsks = 0;
   tui.rpc = async (method, params, scope) => {
     tui.rpcResult = method === "session.snapshot" ? { snapshot: { focused_pane_id: "start", panes, agents: panes.map((pane) => ({ ...pane, agent: "pi", terminal_title: pane.label, terminal_title_stripped: pane.label })), workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } }
       : method === "pane.read" ? { text: "Output\r\n$ " } : {};
     // The base rpc records every call (the suite asserts on them); the agents.* answers replace its result.
     const recorded = rpc(method, params, scope);
+    // O9-1: Herdr's own worktree list (read when the detail opens) and the base→candidate diff the adapter would send.
+    if (method === "worktree.list") return { worktrees: [WORKTREE] };
+    if (method === "git.diffRange") {
+      const key = `${params.baseSha}:${params.candidateSha}`;
+      const answer = RANGES.get(key);
+      if (!answer) throw new Error("no such range");
+      // The second ask of the same pair answers with a cut patch: the sheet must say so, never "clean";
+      // the third fails the way the adapter does (git's own words under a code); the fourth answers for
+      // ANOTHER pair (SHAs moved since the pin): said, and its patch is never drawn as the pinned pair.
+      const ask = rangeAsks++;
+      if (ask === 1) return { ...answer, text: TRUNCATED_PATCH, truncated: true };
+      if (ask === 2) throw new AdapterError("git_failed", "fatal: bad revision '595dceb1^{commit}'");
+      if (ask === 3) return { baseSha: MOVED, candidateSha: HEAD, text: "+DP-FOREIGN-PAIR-NEVER-DRAWN\n", truncated: false };
+      return answer;
+    }
     if (method === "agents.list") return { online: true, workers: [worker] };
     if (method === "agents.history") return history;
     if (method === "agents.report") {
@@ -278,6 +314,32 @@ const smallControls = (page, root) => page.eval((root) => [...document.querySele
   .map((el) => { const r = el.getBoundingClientRect(); return { tag: el.tagName.toLowerCase(), text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 24), w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; })
   .filter((c) => c.w < 44 || c.h < 44), root);
 
+// ---- O9-1 (DiffProof): the base → candidate diff of the selected request, pinned by its branch ----
+const DP = '[data-testid="diff-proof"]';
+const DP_SHEET = '[data-testid="diff-proof-sheet"]';
+const rangeCalls = (tui) => tui.rpcCalls.filter((call) => call.method === "git.diffRange").map((call) => call.params);
+const dpText = (page) => page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", DP);
+const dpState = (page) => page.eval((sel) => {
+  const el = document.querySelector(sel);
+  return { present: !!el, open: !!document.querySelector('[data-testid="diff-proof-sheet"]'), loading: !!el?.querySelector('[data-testid="diff-proof-loading"]'), error: !!el?.querySelector('[data-testid="diff-proof-error"]'), changed: !!el?.querySelector('[data-testid="diff-proof-changed"]'), truncated: !!el?.querySelector('[data-testid="diff-proof-truncated"]'), empty: !!el?.querySelector('[data-testid="diff-proof-empty"]'), dirty: !!el?.querySelector('[data-testid="diff-proof-dirty"]'), offline: !!el?.querySelector('[data-testid="diff-proof-offline"]') };
+}, DP);
+/** The two SHAs as drawn in the header row (`@7 → @7`) and the full ones in `<code title>`. */
+const dpShas = (page) => page.eval((sel) => ({
+  head: document.querySelector(`${sel} [data-testid="diff-proof-head"]`)?.textContent ?? null,
+  full: [...document.querySelectorAll(`${sel} [data-testid="diff-proof-full"] code`)].map((code) => [code.textContent, code.getAttribute("title")]),
+}), DP_SHEET);
+/** Open the sheet the way a person does (the opener focused, as a pointer or Tab press leaves it) and wait for its patch. */
+const openDiff = async (page) => {
+  await page.eval(() => document.querySelector('[data-testid="diff-proof-open"]')?.focus());
+  await page.click('[data-testid="diff-proof-open"]');
+  await page.until((sel) => document.querySelector(sel)?.querySelector(".ui-codec__code") != null, "the diff sheet shows the patch", 6000, DP);
+};
+const closeDiff = async (page) => {
+  await page.key("\uE00C");
+  await page.until(() => !document.querySelector('[data-testid="diff-proof-sheet"]'), "the diff sheet is gone", 4000);
+};
+const DP_ROOT = ".hv-dp, .hv-ev__diff";
+
 async function openSubagentsDesktop(page) {
   await page.eval(() => globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true })));
   await page.until(() => !!document.querySelector('[data-testid="agents4-view"] .ui-segc__opt'), "the Agents view", 8000);
@@ -344,7 +406,7 @@ try {
   let tl = await sectionText(page, TL);
   assert.ok(/request timeline cccccccc/i.test(tl) && tl.includes("Source: the worker's Pi transcript, read"), tl.slice(0, 200));
   assert.ok(tl.includes("tool · read") && tl.includes("context compaction") && tl.includes("180,000 tokens before") && !tl.includes("tool · bash"), `page 1 only: ${tl.slice(0, 400)}`);
-  assert.equal(await page.eval((sel) => document.querySelector(sel)?.textContent.trim(), '[data-testid="timeline-git"]'), "Git of this request: main 595dceb1 → 595dceb1 · the tree was clean", "the Git context is text from the request's own tree");
+  assert.equal(await page.eval((sel) => document.querySelector(sel)?.textContent.trim(), '[data-testid="timeline-git"]'), "Git of this request: main e4c2d1b0 → 595dceb1 · the tree was clean", "the Git context is text from the request's own tree (O9-1: R3 starts at another commit than it ends)");
   assert.deepEqual([await row(page, "ev-prompt"), await row(page, "ev-tool-read")], [
     { depth: "0", bar: true, status: null, detail: "12 ms", unbound: false },
     { depth: "1", bar: true, status: null, detail: "100 ms", unbound: false },
@@ -473,6 +535,70 @@ try {
   await pick(page, R3);
   await waitKind(page, "verified");
   assert.deepEqual(await contrast(page, NEW, "dark"), []);
+
+  step("desktop: O9-1 DiffProof — R3's base → candidate in the worktree pinned by its branch; lazy, one read per open, closed on request change");
+  // The inventory was read once when the detail opened (to pin the branch); no diff was asked before the button.
+  const worktreeReads = () => tui.rpcCalls.filter((call) => call.method === "worktree.list").length;
+  assert.equal(worktreeReads(), 1, "the worktree list is read once for the detail");
+  assert.deepEqual(rangeCalls(tui), [], "no git.diffRange before the sheet is opened");
+  assert.ok(!(await detailText(page)).includes("No worktree holds"), "R3 pins its branch: no reason line");
+  const inspect = await page.eval(() => { const el = document.querySelector('[data-testid="diff-proof-open"]'); const r = el.getBoundingClientRect(); return { text: el.innerText.trim(), w: r.width, h: r.height }; });
+  assert.equal(inspect.text, "Inspect verified worktree");
+  assert.ok(inspect.h >= 24 && inspect.w >= 44, `the inspect button is a real target on the desk (§7's 44×44 is the phone rule): ${JSON.stringify(inspect)}`);
+  await openDiff(page);
+  assert.deepEqual(rangeCalls(tui), [{ path: WORKTREE.path, baseSha: BASE, candidateSha: HEAD }], "one read, for the pinned worktree and the pinned pair");
+  let shas = await dpShas(page);
+  assert.equal(shas.head, `app · app-main · base @${BASE.slice(0, 7)} → candidate @${HEAD.slice(0, 7)}`, `the header row names the repo, the worktree and both @7: ${shas.head}`);
+  assert.deepEqual(shas.full, [[BASE, BASE], [HEAD, HEAD]], "both full SHAs are readable, each in <code> with its title");
+  let dp = await dpText(page);
+  assert.ok(/diff source: base → candidate/i.test(dp), `the source label (headings are uppercased by CSS): ${dp.slice(0, 200)}`);
+  assert.ok(dp.includes("+DP-ADDED-LINE") && dp.includes("-old line"), "the patch is the whole base → candidate change");
+  assert.equal((await dpState(page)).truncated, false, "a whole patch is not called cut");
+  assert.equal((await dpState(page)).dirty, false, "R3's tree was clean: no caveat");
+  for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, DP_ROOT, theme), [], `${theme}: diff sheet text ≥ 4.5:1`);
+  // The sheet is a modal: the panel behind is inert and Escape closes it with the focus back on the button.
+  await closeDiff(page);
+  await page.until(() => document.activeElement?.getAttribute("data-testid") === "diff-proof-open", "focus returns to the opener", 3000);
+  // Re-open: read again (a fresh look, never a stale patch from the last visit) — this time the host answers with a cut patch.
+  await openDiff(page);
+  assert.equal(rangeCalls(tui).length, 2, "re-opening reads again");
+  await page.until((sel) => !!document.querySelector(sel), "the cut is said", 4000, '[data-testid="diff-proof-truncated"]');
+  dp = await dpText(page);
+  assert.ok(dp.includes("Cut at 256 KiB — this is not the whole comparison.") && dp.includes("The diff is longer than 256 KB; only the start is shown."), `both cut words: ${dp.slice(-300)}`);
+  assert.ok(dp.includes("DP-TRUNCATED-BODY"), "the cut patch itself is still drawn");
+  // Changing the request while the sheet is open closes it: no patch of R3 under R2's name.
+  await pick(page, R2);
+  await page.until(() => !document.querySelector('[data-testid="diff-proof-sheet"]'), "the sheet closes when the request changes", 4000);
+  await waitKind(page, "partial");
+  assert.ok(!(await detailText(page)).includes("DP-TRUNCATED-BODY") && !(await detailText(page)).includes("DP-ADDED-LINE"), "no patch of R3 remains under R2");
+  assert.equal(await page.eval(() => (document.querySelector('[data-testid="diff-proof-open"]')) ?? null), null, "R2's branch has no worktree: no button");
+  assert.ok((await detailText(page)).includes("No worktree holds this request's branch."), "the reason is said in one line");
+  assert.equal(rangeCalls(tui).length, 2, "no git.diffRange for a request whose worktree cannot be pinned");
+  assert.equal(worktreeReads(), 1, "the inventory is not re-read per request");
+  await pick(page, R3);
+  await waitKind(page, "verified");
+  assert.equal(await page.eval(() => (document.querySelector('[data-testid="diff-proof-sheet"]')) ?? null), null, "coming back to R3 does not re-open the sheet");
+  assert.equal(rangeCalls(tui).length, 2, "coming back does not read either: lazy until opened");
+  // A failed read: the code and git's own words, no patch, no automatic retry — "Read again" asks exactly once more.
+  await page.eval(() => document.querySelector('[data-testid="diff-proof-open"]')?.focus());
+  await page.click('[data-testid="diff-proof-open"]');
+  await page.until((sel) => !!document.querySelector(sel), "the failed read is said", 6000, '[data-testid="diff-proof-error"]');
+  dp = await dpText(page);
+  assert.ok(dp.includes("The diff between the two commits could not be read.") && dp.includes("git_failed") && dp.includes("fatal: bad revision"), `code and git's words: ${dp.slice(0, 300)}`);
+  assert.equal((await dpState(page)).truncated, false, "a failure is not a cut patch");
+  assert.equal(await page.eval((sel) => document.querySelector(sel)?.querySelector(".ui-codec__code") ?? null, DP), null, "no patch beside a failure");
+  await new Promise((done) => setTimeout(done, 700));
+  assert.equal(rangeCalls(tui).length, 3, "no automatic retry while the failure is shown");
+  await page.textClick("Read again", '[data-testid="diff-proof-error"] button');
+  // This time the host answers for another pair: said with its @7s, and its patch is never drawn as the pinned pair.
+  await page.until((sel) => !!document.querySelector(sel), "the moved SHAs are said", 6000, '[data-testid="diff-proof-changed"]');
+  assert.equal(rangeCalls(tui).length, 4, "Read again asks exactly once more");
+  dp = await dpText(page);
+  assert.ok(dp.includes("SHA changed: verify the evidence again.") && dp.includes(`@${MOVED.slice(0, 7)}`), `the moved pair is named: ${dp.slice(0, 300)}`);
+  assert.ok(!dp.includes("DP-FOREIGN-PAIR-NEVER-DRAWN") && !dp.includes("DP-ADDED-LINE"), "a patch of another pair is never drawn under this request");
+  assert.equal(await page.eval((sel) => document.querySelector(sel)?.querySelector(".ui-codec__code") ?? null, DP), null, "no CodeBlock for a moved pair");
+  for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, DP_ROOT, theme), [], `${theme}: failure and moved text ≥ 4.5:1`);
+  await closeDiff(page);
   // Nothing was written: every call rode the read scope, and none is a write of the plugin (`pane.read` is the mirror's own read).
   assert.deepEqual(tui.rpcCalls.filter(({ scope: used, method }) => used !== "read" || /^agents\.(send|interrupt|close|hold|unhold)$/.test(method)), [], "a read connection wrote nothing");
   assert.deepEqual(hc.rpcCalls.filter(({ scope: used }) => used !== "read"), []);
@@ -557,8 +683,56 @@ try {
       await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), LANES);
       await writeFile(join(shots, "phone-390x740-lanes.png"), await page.screenshot());
     }
-    // Back to Evidence and again to Timeline: the pages already read stay (no second read).
+    step("phone: O9-1 DiffProof — the diff sheet over the detail sheet, 44×44, two SHAs not truncated, nothing sideways, Esc closes");
+    // Back on Evidence with R3 in view (lateR1NeverShows left R3 selected).
     await page.textClick("Evidence", '[data-testid="evidence-tabs"] .ui-segc__opt');
+    await waitKind(page, "verified");
+    await page.until((sel) => !!document.querySelector(sel), "the inspect button on the phone", 4000, '[data-testid="diff-proof-open"]');
+    const beforePhone = rangeCalls(tui2).length;
+    const phoneInspect = await page.eval(() => { const el = document.querySelector('[data-testid="diff-proof-open"]'); const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; });
+    assert.ok(phoneInspect.w >= 44 && phoneInspect.h >= 44, `inspect is 44×44 on the phone: ${JSON.stringify(phoneInspect)}`);
+    await openDiff(page);
+    assert.deepEqual(rangeCalls(tui2).slice(beforePhone), [{ path: WORKTREE.path, baseSha: BASE, candidateSha: HEAD }], "one read on the phone, for the pinned pair");
+    const phoneShas = await dpShas(page);
+    assert.equal(phoneShas.head, `app · app-main · base @${BASE.slice(0, 7)} → candidate @${HEAD.slice(0, 7)}`, "the header row is the same on the phone");
+    assert.deepEqual(phoneShas.full.map(([text]) => text), [BASE, HEAD], "both full SHAs are whole on 390 px — wrapped, never truncated");
+    // Both the kit's ✕ and every control inside are 44×44; the sheet itself does not scroll sideways.
+    const sheetBox = await page.eval((sel) => {
+      const sheet = document.querySelector(sel);
+      const close = sheet?.querySelector(".ui-dlgc__close");
+      const r = close?.getBoundingClientRect();
+      const body = sheet?.querySelector(".ui-dlgc__body");
+      const codes = [...(sheet?.querySelectorAll(".hv-dp code") ?? [])].map((code) => ({ w: code.getBoundingClientRect().width, scroll: code.scrollWidth - code.clientWidth, truncated: code.scrollWidth > code.clientWidth + 1 }));
+      return {
+        close: r ? { w: r.width, h: r.height } : null,
+        box: sheet ? { sheet: sheet.scrollWidth - sheet.clientWidth, body: body ? body.scrollWidth - body.clientWidth : null } : null,
+        doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        codes,
+        codeScrolls: (sheet?.querySelector(".ui-codec__scroll") ? sheet.querySelector(".ui-codec__scroll").scrollWidth - sheet.querySelector(".ui-codec__scroll").clientWidth : 0),
+      };
+    }, DP_SHEET);
+    assert.deepEqual(sheetBox.close, { w: 44, h: 44 }, `the kit ✕ is a 44×44 square: ${JSON.stringify(sheetBox.close)}`);
+    assert.ok(sheetBox.box && sheetBox.box.sheet <= 0 && sheetBox.box.body <= 0 && sheetBox.doc <= 0, `nothing scrolls sideways: ${JSON.stringify(sheetBox.box)} doc=${sheetBox.doc}`);
+    assert.ok(sheetBox.codes.every((code) => !code.truncated), `no SHA is cut with overflow: ${JSON.stringify(sheetBox.codes)}`);
+    assert.ok(sheetBox.codeScrolls <= 1, `long patch lines wrap rather than scroll the sheet: ${sheetBox.codeScrolls}`);
+    assert.deepEqual(await smallControls(page, DP_SHEET), [], "every control in the diff sheet is ≥ 44×44");
+    for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, DP_ROOT, theme), [], `${theme}: phone diff sheet text ≥ 4.5:1`);
+    if (shots) await writeFile(join(shots, "phone-390x740-diff-proof.png"), await page.screenshot());
+    await closeDiff(page);
+    await page.until(() => document.activeElement?.getAttribute("data-testid") === "diff-proof-open", "Esc closes only the diff sheet; the detail sheet stays and holds the focus on the opener (not the app shell)", 3000);
+    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]')), "the detail sheet is still open");
+    await openDiff(page);
+    await page.until((sel) => !!document.querySelector(sel), "the second open answers with the cut patch", 4000, '[data-testid="diff-proof-truncated"]');
+    assert.ok((await dpText(page)).includes("this is not the whole comparison"), "a cut patch is never presented as whole");
+    await closeDiff(page);
+    await pick(page, R2);
+    await waitKind(page, "partial");
+    assert.equal(await page.eval(() => (document.querySelector('[data-testid="diff-proof-open"]')) ?? null), null, "R2 on the phone: no button");
+    assert.ok((await detailText(page)).includes("No worktree holds this request's branch."), "the reason line on the phone");
+    assert.equal(rangeCalls(tui2).length, beforePhone + 2, "R2 asked for no diff");
+    await pick(page, R3);
+    await waitKind(page, "verified");
+    // Back to Timeline again: the pages already read stay (no second read).
     await page.textClick("Timeline", '[data-testid="evidence-tabs"] .ui-segc__opt');
     await waitStatus(page, TL, "ready");
     assert.equal(timelineCalls(tui2).length, 1, "returning to the tab keeps what was read");
