@@ -101,3 +101,11 @@ bị xoá; worker retire bị gỡ khỏi registry (`state.mjs:7` `workers.sqlit
 → mở chi tiết request đó bằng `agents.report { id, requestId }` có sẵn (không fallback sang request khác). **Không** nút
 phán quyết, không approve; Skip chỉ chuyển focus; lọc là cục bộ, không đổi verdict; `nextCursor` ≠ null → dòng
 `ux.review.queuePartial` + nút "Thêm" đọc trang kế. `sourceState.skipped > 0` → dòng nói có `n` report không đọc được.
+
+**Sửa sau O9-2 (`4d854704`).** (a) CLI `review` in **một dòng mỗi hàng** (`reviewLine`: giờ · 8 hex · role · delivery · verify · verdict),
+không phải bảng. (b) `delivery` của hàng sống lấy từ registry (`{ phase, outcome?, acceptedAt? }`); file chỉ giữ `phase` — một request
+hiện tại đè file của chính nó. (c) Verdict có `decision` lạ vẫn là "đã phán quyết" ở plugin (xếp nhóm dưới); web đưa `decision: null`,
+không lấy làm "chưa phán". (d) `toReviewPage` cắt còn tối đa 200 hàng; hàng thiếu `requestId` bị bỏ. (e) Chi tiết hàng là một sheet
+(`ReviewRequestSheet`) dùng lại `EvidencePanel` + DiffProof (O9-1), chỉ mount khi có hàng. (f) `server/review-index.mjs` phải vào
+`install.mjs` assets — quên là bundle cài không import được. (g) Suite phải kiểm "không poll" bằng một khoảng đứng yên dài hơn nhịp
+phím (5,5 s) — mutant poll 5 s sống với các assertion cũ.

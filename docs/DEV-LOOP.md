@@ -246,4 +246,4 @@
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| perf | 2026-12-07 | ✅ **O8-3e harness RTT/relay + H thưa/dán** (worker `efa1a34e`, request `60994a82`, glm-5.4 max sau 429; chỉ `herdview/test/perf`). RTT thật tới Gate đang chạy: gateRtt p50 161 / p95 251 ms; burst 600/600 × 10 ở X ∈ {0, 81, 100, 126}; H thưa 15/23 ms, dán 30/30. Cha đo lại: selftest relay PASS, RTT 167/275, build git archive == build worker, G X=0 burst 10/10, H khớp. Quan sát sản phẩm: phím view native ≈ 4X + 35 ms (2 vòng WS mỗi phím) → ngân sách "RTT + 80" lệch khi X > 22, chờ chủ repo quyết | `b471d1cc` | chưa chạy lại X ∈ {81, 100, 126} |
+| feat | 2026-12-07 | ✅ **O9-2 hàng chờ phán quyết** (worker `e5bc3373`, request `cffff851`, glm-5.3 max): `agents.review` chỉ đọc + `review-index.mjs` + CLI `review`, mục ReviewQueue dưới bảng Agents, không nút phán quyết. Cha đo: typecheck 0, unit 1037 = 1034/2 cũ/1, verify 5/5, mutant 15/16 (sống 1 tương đương); mutant poll 5 s sống → Cha thêm assertion đứng im 5,5 s | `4d854704` | gốc 120/1 = flake tải (riêng 1/1); chưa đo Chrome/Safari, ~10k report, CLI trên state thật |

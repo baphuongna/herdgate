@@ -50,3 +50,28 @@ cùng cỡ, không bắt ambiguous, fallback repo đầu, không tự nói trunc
 5/5 với nền 0.16.10 — không chạy lại riêng (`ux-frame` trong verify đã là frame-diff).
 **Chưa đo:** Chrome/Safari (bẫy Esc chỉ đo Firefox 152.0.3); `worktree.list` thật của Herdr trên đường UI → bridge → TuiBackend
 (UI chỉ qua FakeBackend, adapter qua `createGit.call` + git thật trong `/tmp`); chữ VI trong trình duyệt; patch 256 KiB.
+
+## O9-2 xong (Cha nghiệm thu 07/12 13:35 — `4d854704`) — hàng chờ phán quyết, D11-C1
+
+Worker `e5bc3373` (request `cffff851`, `zai/glm-5.3` max). Nhận toàn bộ theo hợp đồng §4: `plugin/agents/server/review-index.mjs`
+(`reviewIndexOf` thuần: whitelist hàng, con trỏ `<startedAt>:<requestId>`, `limit` 1..200, `skipped` không im lặng, request hiện tại
+của registry đè file cùng requestId), `control.mjs` `reviewIndex()` (đọc mọi `reports/<worker>/<request>.json` + registry; không gọi
+Herdr, không ghi), CLI `agents review`, RPC đọc `agents.review { cursor?, limit? }` + `toReviewPage` (cắt 240, sha 40 hex, 4 quyết
+định, tối đa 200 hàng), `components/agents/review/*` (mục dưới bảng view Agents, lazy theo mount/host, 50 hàng/trang, More theo con
+trỏ, lọc cục bộ; chọn hàng → sheet request đó bằng đúng hai id, report sai ref → không vẽ chữ, EvidencePanel + DiffProof của O9-1
+dùng lại; không nút phán quyết), 16 khoá `ux.review.*` en + vi.
+Lệch đã nhận: `plugin/agents/server/install.mjs` thêm `server/review-index.mjs` vào bundle (bắt buộc — cổng `npm test` bắt bundle
+thiếu file); `s4-agents-firefox.mjs` thêm `agents.review` vào `permitted`; `AgentsView.tsx` một dòng import ngoài "mount point".
+[Đ] clone tại `aea70160` + 23 tệp (cmp trùng checkout), env sạch 13:19–13:34: herdview typecheck 0; unit **1037 = 1034 / 2 fail cũ
+(#204 `hc-backend-robust`, #615 `s6-rpc-count`) / 1 skip** (+13 test); gốc `agents-review-index` + `agents-handoffs` +
+`agents-install` + `agents-plugin` 121 = 120/1 — fail #108 "history tells the handoffs…" là flake tải (chạy riêng 1/1);
+`verify --only review-queue,evidence,s4-agents,ux-frame,fit` **5/5** (134 s). Mutant của Cha **16: 15 chết** (lộ khoá ngoài
+whitelist; bỏ thứ tự chưa phán quyết trước; con trỏ lặp hàng; live không đè file; nhận con trỏ tuỳ ý; note không cắt 240; không
+giới hạn 200 hàng; bỏ guard bundle cũ; lọc phân biệt hoa thường; sheet RPC bỏ `requestId`; poll 1 s; More bỏ con trỏ; bundle thiếu
+`review-index.mjs`; `s4-agents` không cho `agents.review` → suite báo 3 lần đọc). Sống: **M5** CLI `--limit ≤ 500` — tương đương,
+`reviewIndexOf` vẫn từ chối > 200 (đã có test). **Mutant poll 5 s sống** với suite của worker → Cha thêm một assertion
+`review-queue-firefox.mjs` (đứng im 5,5 s sau lần đọc cuối, không có lần đọc mới) → chết. Worker tự báo 44/44 mutant — không chạy lại.
+Ảnh điện thoại (FakeBackend): `/tmp/hv-o92-accept/shots/`.
+**Chưa đo:** Chrome/Safari; chỉ mục với ~10k report (mỗi trang đọc lại mọi file — bộ đệm con trỏ khi chỉ mục đổi); CLI `review` trên
+state thật (plugin đang chạy giữ mã cũ tới khi khởi động lại Herdr — quyết định của chủ repo); nhiều host cùng lúc; chữ VI trong
+trình duyệt (suite chạy en). Tiếp: O9-3 StepProof (O9-3 → O9-4), song song được với O9-5 → O9-6; O9-7 cuối.
