@@ -65,9 +65,34 @@ Yêu cầu (server → host): `{ method: "git.diffRange", path, baseSha, candida
 - Phone 390: một cột, hai SHA không truncate (cho phép ngắt dòng), thân cuộn, nút Đóng 44×44, Esc đóng.
 - Chuỗi mới qua `t()` ở **cả** `herdview/src/lib/i18n.ts` (en) và `herdview/src/lib/i18n.vi.ts` (vi).
 
-## 4. ReviewSummary (D11-C1) — bản nháp, chốt khi viết brief O9-2
+## 4. ReviewSummary (D11-C1) — chỉ mục đọc theo host, có con trỏ
 
-`ReviewSummary = { requestRef, asOf, delivery, verdict?, proofRef?, candidateSha?, worktreeRef?, sourceState }` theo
-host + cursor; thứ tự sắp: chưa đủ chứng cứ → chờ → đã có verdict (không suy rủi ro/độ tin). `worktreeRef` ở đây là
-**nhánh** + `repoKey` khi ghim được theo §1, không phải đường dẫn. Nguồn: report từng request (`plugin/agents/server/
-report.mjs`), registry (`control.mjs` `history`), bằng chứng kiểm (`verify-proof.mjs`). Đọc — không ghi.
+Số đo [Đ] trên máy này (07/12 09:50): `reports/<workerId>/<requestId>.json` — **246** file trong 162 thư mục, tất cả đọc
+được, 46 có `verdict`, lớn nhất 14 543 B, tổng 0,9 MB; `gc()` chỉ dọn worktree (`control.mjs:1897–1933`) — report không
+bị xoá; worker retire bị gỡ khỏi registry (`state.mjs:7` `workers.sqlite`) nhưng report còn. `verdict()` ghi
+`{ decision, note, at, requestId, by: "parent" }` (`control.mjs:1746`); request lịch sử chỉ còn `delivery: { phase }`
+(`report.mjs:27`), request hiện tại có đủ `delivery`; `readReport` `report.mjs:62–78` (cap 512 KiB, `O_NOFOLLOW`);
+`compactVerification` `verify-proof.mjs:155`; `history()` `control.mjs:1934–1978` là mẫu đọc report + registry.
+
+**Plugin** — hàm đọc mới trong controller, `reviewIndex({ cursor, limit })`:
+- Nguồn: mọi file report đọc được + request hiện tại của worker còn trong registry (`reportRecord`). File không đọc
+  được bỏ qua và **đếm** vào `skipped` — không im lặng.
+- Một hàng cho mỗi request: `requestRef { workflowId, workerId, requestId }`, `asOf` (epoch ms lúc đọc), `startedAt`,
+  `endedAt | null` (`phaseAt` khi phase ∈ FINAL như `history()`), `outcome` (`result.status | null`), `mode`, `role`,
+  `delivery { phase, outcome?, acceptedAt? }`, `verdict? { decision, note, at, by }`,
+  `proof? { status, headSha, headMatch, reportHash, exit, source }` (bản gọn của `verification`; không `suites`),
+  `candidateSha` = `verification.headSha ?? tree.headAtEnd ?? null`, `dirtyAtEnd`, `worktreeRef { branch } | null`
+  (web ghim `repoKey` theo §1 — plugin **không** đưa đường dẫn), `retired` (từ report khi có).
+- Thứ tự: **chưa có verdict trước**, rồi có verdict; trong mỗi nhóm `startedAt` giảm dần. Không suy rủi ro, không điểm.
+- Con trỏ: chuỗi mờ `<startedAt>:<requestId>` của hàng cuối; `limit` 1..200 (mặc định 50); trả `{ rows, nextCursor:
+  string | null, sourceState: { reports, skipped, live, since: "0.11.0" } }`. `nextCursor` null = hết. Không ghi gì.
+- CLI: `herdgate agents review [--cursor …] [--limit N]` in bảng; web: RPC đọc `agents.review { cursor?, limit? }`
+  thêm vào `SUBAGENT_READ_METHODS` (`herdview/src/lib/protocol/subagents.ts:18`), adapter `toReviewSummary` (danh sách
+  trắng như `toSubagent`: không đường dẫn, `note` cắt 240, sha 40 hex hoặc null), nhánh `adapter/subagents.ts:117–119`.
+
+**UI** — `ReviewQueue` (`herdview/src/components/agents/review/`), một mục trong view Agents, theo `02-design-review.md`
+§3.1, §5, §6, §7: tiêu đề `ux.review.queue`; mỗi hàng: 8 hex của request + `role` + **ba dữ kiện độc lập** — delivery
+(nhãn chữ), verify (`ux.evidence.*` có sẵn), verdict (`ux.review.parent` {decision} hoặc `ux.review.pending`). Chọn hàng
+→ mở chi tiết request đó bằng `agents.report { id, requestId }` có sẵn (không fallback sang request khác). **Không** nút
+phán quyết, không approve; Skip chỉ chuyển focus; lọc là cục bộ, không đổi verdict; `nextCursor` ≠ null → dòng
+`ux.review.queuePartial` + nút "Thêm" đọc trang kế. `sourceState.skipped > 0` → dòng nói có `n` report không đọc được.
