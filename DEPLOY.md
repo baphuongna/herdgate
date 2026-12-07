@@ -103,7 +103,8 @@ as loopback. The login is equivalent to granting shell access: share it only wit
 someone you trust to administer the host. Authenticated assets are `no-store`;
 the same service worker honors that policy rather than caching behind the login.
 The window revokes sessions and shuts down automatically at the deadline; signing
-in again does not extend it, and the server rejects lifetimes over 2 h.
+in again does not extend it, and the server rejects lifetimes over 2 h. For a window that stays
+open, see "Resident window" below.
 
 From outside the host, run the probe against the deployed build (or a copy of
 it) with a private local password file; do not pass the password as an argument:
@@ -308,6 +309,36 @@ token):
   `… approved by device d_… → device d_…` · `… denied (<reason>)` · `… expired` ·
   `… cancelled (proposer gone)`; `device d_… refused offer po_… (<reason>)` — a wrong code
   costs nothing, a wrong proof also strikes the address.
+
+### Resident window
+
+Use resident mode only when Herdview must be reachable continuously. This is a
+long-lived public `act` endpoint behind Cloudflare Access and the operator
+password: anyone who passes both gates can administer the host. Keep using a
+bounded `--expiry` window for temporary access. A resident session ends after
+12 hours without an authenticated request or 30 days from sign-in, whichever
+comes first. An open page's session polls count as requests. Sessions are held
+in memory and are lost on restart.
+
+Deploy from a durable, pinned `herdview/` checkout outside `/tmp`:
+
+```bash
+node herdview/scripts/deploy.mjs --resident --checkout /path/to/pinned/herdview --sha <sha>
+```
+
+The deploy records the SHA in `share/pinned` and writes a systemd drop-in with
+`Restart=always` and `RestartSec=3` without changing the base unit's environment.
+The launcher sets `HERDVIEW_OPERATOR_RESIDENT=1`; do not set
+`HERDVIEW_OPERATOR_EXPIRES_AT` in the unit. The deploy restarts the unit but does
+not enable it at login. Use `--dry-run` to inspect the plan without applying it.
+
+On the host, check the default deployment with
+`node ~/.local/share/herdview-operator/smoke-public.mjs`. Stop and disable it
+with `systemctl --user disable --now herdview-operator.service`. To return to
+a bounded window, stop and disable first, remove the `resident.conf` drop-in and
+resident `window` marker, reload the user unit configuration, then deploy with
+`--expiry`. Confirm the effective restart policy is `Restart=no` before starting
+a bounded window.
 
 ## The SSH leg is not a Cloudflare-TCP leg — three ways in
 

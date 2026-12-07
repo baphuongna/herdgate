@@ -8,9 +8,14 @@ export interface Window { ms: number; text: string }
 export function parseWindow(text: string): Window;
 /** A built directory takes the place of the old one in two renames; a failed second one rolls back. */
 export function swapDist(dist: string, staging: string): void;
-export function plan(options: DeployOptions): { window: Window; steps: string[] };
+type DeployWindow = Window | { ms: null; text: "resident" };
+export function plan(options: DeployOptions): { window: DeployWindow; steps: string[]; cwd: string; sha?: string; unitText: string | null };
 export interface DeployOptions {
-  expiry: string;
+  expiry?: string;
+  resident?: boolean;
+  checkout?: string;
+  sha?: string;
+  unitDir?: string;
   share?: string;
   dist?: string;
   origin?: string;
@@ -18,7 +23,9 @@ export interface DeployOptions {
   verify?: boolean;
   dryRun?: boolean;
   log?: (line: string) => void;
+  /** The tree a pinned checkout must not live under (default `/tmp`); tests move it so the suite passes from any checkout location. */
+  tmpRoot?: string;
   /** The process runner; the default spawns and inherits stdio. */
   run?: (command: string, args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }) => void;
 }
-export function deploy(options: DeployOptions): Promise<{ ok: boolean; window: Window; dist: string; share: string; origin: string } | { dryRun: true; window: Window; steps: string[] }>;
+export function deploy(options: DeployOptions): Promise<{ ok: boolean; window: DeployWindow; dist: string; share: string; origin: string } | { dryRun: true; window: DeployWindow; steps: string[] }>;

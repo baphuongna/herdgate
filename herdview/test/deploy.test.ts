@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { deploy, MAX_WINDOW_MS, parseWindow, swapDist } from "../scripts/deploy.mjs";
+import { deploy, HERDVIEW, MAX_WINDOW_MS, parseWindow, plan, swapDist } from "../scripts/deploy.mjs";
 import { assetsOf, verifyPublic } from "../scripts/verify-public.mjs";
 
 const runScript = fileURLToPath(new URL("../scripts/operator-run.sh", import.meta.url));
@@ -42,7 +42,7 @@ test("assetsOf names what an index.html pulls — scripts, styles, fonts, icons,
 });
 
 // An authenticated share in memory. `stale` serves bytes that do not match the build on disk.
-function publicWindow(dist: string, { stale = false, native = true, expiresAt = new Date(Date.now() + 90 * 60_000).toISOString() } = {}) {
+function publicWindow(dist: string, { stale = false, native = true, resident = false, expiresAt = new Date(Date.now() + 90 * 60_000).toISOString() } = {}) {
   const index = '<!doctype html><script type="module" crossorigin src="/assets/index-abc.js"></script><link rel="stylesheet" crossorigin href="/assets/index-abc.css">';
   writeFileSync(join(dist, "index.html"), index);
   mkdirSync(join(dist, "assets"), { recursive: true });
@@ -64,11 +64,13 @@ function publicWindow(dist: string, { stale = false, native = true, expiresAt = 
     if (path === "/__operator/login") {
       if (new URLSearchParams(String(init.body)).get("password") !== "the password") return res(403, "no");
       cookie = `__Host-herdview_operator=${"c".repeat(43)}`;
-      return res(303, "", { "set-cookie": `${cookie}; Path=/; Max-Age=5400; Secure; HttpOnly; SameSite=Strict` });
+      return res(303, "", { "set-cookie": `${cookie}; Path=/; Max-Age=${resident ? 2592000 : 5400}; Secure; HttpOnly; SameSite=Strict` });
     }
     if (!cookie) return path === "/" ? res(200, '<form action="/__operator/login" method="post"></form>') : res(401);
     if (path === "/__operator/logout") { cookie = ""; for (const s of sockets) s.shutdown(); return res(303); }
-    if (path === "/__operator/session") return res(200, JSON.stringify({ expiresAt }));
+    if (path === "/__operator/session") return res(200, JSON.stringify(resident
+      ? { resident: true, expiresAt: null, idleMs: 43_200_000, absoluteMs: 2_592_000_000, lastSeenAt: new Date().toISOString() }
+      : { expiresAt }));
     if (path === "/") return res(200, index);
     if (path === "/assets/index-abc.js") return res(200, stale ? 'console.log("an older build still public")' : 'console.log("the build on disk")');
     if (path === "/assets/index-abc.css") return res(200, "body{margin:0}");
@@ -186,6 +188,73 @@ test("deploy builds into a staging directory, swaps it in, writes the window and
   // on the system Node 18 it dies with "WebSocket is not defined" (measured 04/12).
   assert.match(script, /export PATH="\$\(dirname "\$node_bin"\):\$PATH"/, "the checkout's Node comes first on PATH");
   assert.doesNotMatch(script, /^exec /m, "the tunnel dies with the server, so the server is not exec'd");
+});
+
+const PIN = "a".repeat(40);
+
+test("resident deploy plans and stages a restart drop-in without reading or printing the parent unit env", async (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "hv-resident-deploy-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const share = join(scratch, "share"), unitDir = join(scratch, "unit");
+  const unit = join(unitDir, "herdview-operator.service");
+  const base = "[Service]\nEnvironment=FIXTURE=private\nRestart=no\n";
+  mkdirSync(unitDir);
+  writeFileSync(unit, base);
+  const logs: string[] = [], calls: string[] = [];
+  const run = (cmd: string, args: string[]) => {
+    calls.push([cmd, ...args].join(" "));
+    if (args[0] === "build") {
+      mkdirSync(args[2]!);
+      writeFileSync(join(args[2]!, "index.html"), "fixture");
+    }
+  };
+  // The real checkout may itself sit under /tmp (a verification clone); the law is about the tree it names.
+  const options = { resident: true, checkout: HERDVIEW, sha: PIN, share, unitDir, run, log: (line: string) => logs.push(line), tmpRoot: join(scratch, "forbidden") };
+  const planned = plan(options);
+  assert.deepEqual(planned.window, { ms: null, text: "resident" });
+  assert.equal(planned.unitText, "[Service]\nRestart=always\nRestartSec=3\n");
+  await deploy({ ...options, dryRun: true });
+  assert.deepEqual(calls, []);
+  assert.equal(existsSync(share), false);
+  assert.doesNotMatch(logs.join("\n"), /Environment=|private/);
+  await deploy(options);
+  assert.equal(readFileSync(unit, "utf8"), base);
+  assert.equal(readFileSync(join(unit + ".d", "resident.conf"), "utf8"), planned.unitText);
+  assert.equal(readFileSync(join(share, "window"), "utf8"), "resident\n");
+  assert.equal(readFileSync(join(share, "pinned"), "utf8"), `${PIN}\n`);
+  assert.equal(readFileSync(join(share, "checkout"), "utf8"), `${planned.cwd}\n`);
+  assert.equal(readFileSync(join(share, "dist", "index.html"), "utf8"), "fixture");
+  assert.match(readFileSync(join(share, "smoke-public.mjs"), "utf8"), /verifyPublic\(\{ resident: true/);
+  assert.match(readFileSync(join(share, "run.sh"), "utf8"), /if \[ "\$window" = resident \]; then\n  export HERDVIEW_OPERATOR_RESIDENT=1/);
+  assert.deepEqual(calls.slice(1, 3), ["systemctl --user daemon-reload", "systemctl --user restart herdview-operator.service"]);
+  assert.match(calls[3]!, /verify-public\.mjs .* --resident$/);
+  await assert.rejects(deploy({ expiry: "2h", share, unitDir, run }), /Remove the resident configuration/);
+});
+
+test("resident deploy refuses a checkout under /tmp and conflicting modes", (t) => {
+  assert.throws(() => plan({ resident: true, sha: PIN, checkout: "/tmp" }), /outside \/tmp/);
+  assert.throws(() => plan({ resident: true, sha: PIN, cwd: "/tmp/hv-pinned/herdview" }), /outside \/tmp/);
+  assert.throws(() => plan({ resident: true, expiry: "2h", sha: PIN }), /mutually exclusive/);
+  // A symlink that only resolves into the forbidden tree is refused too; nothing is written inside the checkout.
+  const scratch = mkdtempSync(join(tmpdir(), "hv-resident-link-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const forbidden = join(scratch, "forbidden");
+  mkdirSync(forbidden);
+  const link = join(scratch, "checkout");
+  symlinkSync(forbidden, link);
+  assert.throws(() => plan({ resident: true, sha: PIN, checkout: link, tmpRoot: forbidden }), /outside \/tmp/);
+});
+
+test("verify-public checks the resident policy instead of a deadline when requested", async (t) => {
+  const dist = mkdtempSync(join(tmpdir(), "hv-resident-probe-"));
+  t.after(() => rmSync(dist, { recursive: true, force: true }));
+  const options = { origin: "https://herdview.example", dist, password: "the password", resident: true, log: () => {} };
+  const good = await verifyPublic({ ...options, ...publicWindow(dist, { resident: true }) });
+  assert.equal(good.ok, true);
+  assert.equal(good.expiresAt, null);
+  assert.equal(good.checks.find(c => c.name === "the window is resident")?.ok, true);
+  const wrong = await verifyPublic({ ...options, ...publicWindow(dist) });
+  assert.equal(wrong.ok, false, "a still-bounded deployment is not resident");
 });
 
 test("verify-public in its own process survives a tunnel that is still waking up: the default half-second wait keeps Node alive until the verdict is printed", { timeout: 60_000 }, () => {

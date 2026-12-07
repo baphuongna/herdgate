@@ -9,6 +9,7 @@ export function assetsOf(html: string): string[];
 export interface Check { name: string; ok: boolean; detail: string }
 export interface Mismatch { path: string; reason: string; public?: string; dist?: string }
 export interface VerifyOptions {
+  resident?: boolean;
   origin?: string;
   dist?: string;
   password: string;

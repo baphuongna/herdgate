@@ -1,5 +1,5 @@
 #!/bin/bash
-# One Herdview operator window: the origin server (refuses a lifetime over 2 h, by design) plus the
+# One Herdview operator window (bounded or resident): the origin server plus the
 # dedicated Cloudflare tunnel that exposes it. Both die with this script. The systemd unit
 # (~/.config/systemd/user/herdview-operator.service) starts it; `node scripts/deploy.mjs` installs
 # this file and writes the three facts it reads: `window` (how long this window stays open),
@@ -9,7 +9,11 @@ set -euo pipefail
 share="${HERDVIEW_OPERATOR_SHARE:-$HOME/.local/share/herdview-operator}"
 window="$(cat "$share/window" 2>/dev/null || echo "2 hours")"
 checkout="$(cat "$share/checkout" 2>/dev/null || echo "$HOME/source/herdgate/herdview")"
-export HERDVIEW_OPERATOR_EXPIRES_AT="$(date -u -d "+$window" +%Y-%m-%dT%H:%M:%SZ)"
+if [ "$window" = resident ]; then
+  export HERDVIEW_OPERATOR_RESIDENT=1
+else
+  export HERDVIEW_OPERATOR_EXPIRES_AT="$(date -u -d "+$window" +%Y-%m-%dT%H:%M:%SZ)"
+fi
 cd "$checkout"
 mkdir -p "$share"
 /usr/local/bin/cloudflared --no-autoupdate --config "$HOME/.cloudflared/herdview-operator.yml" tunnel run herdview-operator >>"$share/tunnel.log" 2>&1 &

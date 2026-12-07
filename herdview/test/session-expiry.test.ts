@@ -56,6 +56,23 @@ test("expiry reader distinguishes absence, failure and expired sessions", async 
   assert.deepEqual(await readShareExpiry(), { kind: "unreadable", why: "network" });
 });
 
+test("the resident response is a shared window without an expiry banner or lock", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => Response.json({ resident: true, expiresAt: null });
+  const result = await readShareExpiry();
+  assert.deepEqual(result, { kind: "resident" });
+  assert.equal(shareExpired(result, 0), false);
+  assert.deepEqual(expiryView(0, null), { phase: "off", minutes: 0 });
+});
+
+test("a resident answer that still names a deadline is read as that deadline — a stated expiry is never ignored", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => Response.json({ resident: true, expiresAt: "2026-12-08T00:00:00.000Z" });
+  assert.deepEqual(await readShareExpiry(), { kind: "at", at: Date.parse("2026-12-08T00:00:00.000Z") });
+});
+
 test("the endpoint's JSON is an epoch, or nothing usable", () => {
   const at = parseExpiry({ expiresAt: "2026-12-01T12:00:00.000Z" });
   assert.equal(at, Date.parse("2026-12-01T12:00:00.000Z"));

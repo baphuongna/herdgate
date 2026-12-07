@@ -40,7 +40,7 @@ export function parseExpiry(payload: unknown): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-export type ShareExpiry = { kind: "none" } | { kind: "at"; at: number } | { kind: "unreadable"; why: "expired" | "network" | "http" | "json" };
+export type ShareExpiry = { kind: "none" } | { kind: "resident" } | { kind: "at"; at: number } | { kind: "unreadable"; why: "expired" | "network" | "http" | "json" };
 
 /** A known expiry locks at its deadline; 401/410 also lock immediately. */
 export function shareExpired(value: ShareExpiry, now: number): boolean {
@@ -56,7 +56,10 @@ export async function readShareExpiry(): Promise<ShareExpiry> {
     if (!res.ok) return { kind: "unreadable", why: "http" };
     if (/^text\/html(?:\s*;|\s*$)/i.test(res.headers.get("content-type") ?? "")) return { kind: "none" };
     try {
-      const at = parseExpiry(await res.json());
+      const payload = await res.json() as { resident?: unknown; expiresAt?: unknown } | null;
+      // Still a shared origin (e.g. notes stay in RAM), just without a countdown.
+      if (payload?.resident === true && payload.expiresAt === null) return { kind: "resident" };
+      const at = parseExpiry(payload);
       return at === null ? { kind: "unreadable", why: "json" } : { kind: "at", at };
     } catch { return { kind: "unreadable", why: "json" }; }
   } catch {

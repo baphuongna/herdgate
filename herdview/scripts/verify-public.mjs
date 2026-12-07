@@ -38,7 +38,7 @@ export async function verifyPublic(options = {}) {
   try { return await checkWindow(options); } finally { clearInterval(keepAlive); }
 }
 
-async function checkWindow({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000, warmupMs = 20_000, sleepMs = 500, sleep = (ms) => new Promise(done => setTimeout(done, ms).unref())}) {
+async function checkWindow({ resident = false, origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, password, fetchImpl = fetch, WebSocketImpl = WebSocket, now = Date.now, log = line => console.log(line), timeoutMs = 5000, warmupMs = 20_000, sleepMs = 500, sleep = (ms) => new Promise(done => setTimeout(done, ms).unref())}) {
   const checks = [];
   const mismatches = [];
   const check = (name, ok, detail = "") => { checks.push({ name, ok, detail }); return ok; };
@@ -118,10 +118,18 @@ async function checkWindow({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, passw
     [snap.payload?.error?.code, spaces.payload?.error?.code].filter(Boolean).join(", "));
   // The deadline: the one number the banner shows, so the reviewer knows when the window closes.
   const session = await http("/__operator/session", { cookie });
-  let expiresAt = null;
-  try { expiresAt = session.status === 200 ? JSON.parse(session.text).expiresAt ?? null : null; } catch { expiresAt = null; }
-  const left = expiresAt ? Math.round((Date.parse(expiresAt) - now()) / 60_000) : null;
-  check("the window names its deadline", Boolean(expiresAt) && left > 0, expiresAt ? `${expiresAt} (in ${left} min)` : `GET /__operator/session → ${session.status}`);
+  let payload = null;
+  try { if (session.status === 200) payload = JSON.parse(session.text); } catch { /* missing session */ }
+  const expiresAt = payload?.expiresAt ?? null;
+  if (resident) {
+    check("the window is resident", payload?.resident === true && payload.expiresAt === null
+      && payload.idleMs === 43_200_000 && payload.absoluteMs === 2_592_000_000
+      && typeof payload.lastSeenAt === "string" && Number.isFinite(Date.parse(payload.lastSeenAt))
+      && /; Max-Age=2592000;/.test(setCookie), `GET /__operator/session → ${session.status}`);
+  } else {
+    const left = expiresAt ? Math.round((Date.parse(expiresAt) - now()) / 60_000) : null;
+    check("the window names its deadline", Boolean(expiresAt) && left > 0, expiresAt ? `${expiresAt} (in ${left} min)` : `GET /__operator/session → ${session.status}`);
+  }
   // Logout revokes the lease; the server closes the socket. Listen first, then ask.
   const closed = new Promise(ok => s.once("close", ok));
   const logout = await http("/__operator/logout", { cookie, body: "" });
@@ -136,9 +144,9 @@ async function checkWindow({ origin = DEFAULT_ORIGIN, dist = DEFAULT_DIST, passw
 async function main(argv) {
   const [options, positional] = parse(argv);
   if (positional.length) throw new Error(`Unexpected argument ${positional.join(" ")}`);
-  if (options.help) { console.log("node scripts/verify-public.mjs [--origin <url>] [--dist <dir>] [--password-file <file>]"); return 0; }
+  if (options.help) { console.log("node scripts/verify-public.mjs [--resident] [--origin <url>] [--dist <dir>] [--password-file <file>]"); return 0; }
   const password = readFileSync(options["password-file"] ?? DEFAULT_PASSWORD_FILE, "utf8").trim();
-  const result = await verifyPublic({ origin: options.origin ?? DEFAULT_ORIGIN, dist: options.dist ?? DEFAULT_DIST, password });
+  const result = await verifyPublic({ resident: options.resident, origin: options.origin ?? DEFAULT_ORIGIN, dist: options.dist ?? DEFAULT_DIST, password });
   return result.ok ? 0 : 1;
 }
 
@@ -147,6 +155,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg === "--resident") options.resident = true;
     else if (["--origin", "--dist", "--password-file"].includes(arg)) { const value = argv[++i]; if (value === undefined) throw new Error(`${arg} needs a value`); options[arg.slice(2)] = value; }
     else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}`);
     else positional.push(arg);
