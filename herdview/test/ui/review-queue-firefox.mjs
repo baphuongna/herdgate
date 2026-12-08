@@ -247,6 +247,9 @@ try {
     ["verify", "Verified"],
     ["verdict", "No verdict for request bbbbbbbb yet"],
   ], "the sheet carries the row's own three facts");
+  // The reply text comes with the report, a moment after the sheet opens: under load (a full verify
+  // run, 08/12) the sheet was read once before it had rendered. Wait for it, on the sheet's own budget.
+  await page.until((sel) => (document.querySelector(sel)?.innerText ?? "").includes("PEND1 REPLY TEXT"), "the request's own reply in the sheet", 6000, REQUEST);
   const sheetText = await page.eval((sel) => document.querySelector(sel)?.innerText.replace(/\s+/g, " ") ?? "", REQUEST);
   assert.ok(sheetText.includes("PEND1 REPLY TEXT"), "the request's own reply");
   await page.until((sel) => document.querySelector(sel)?.getAttribute("data-kind") === "verified", "the evidence panel of this request", 6000, '[data-testid="evidence-panel"]');

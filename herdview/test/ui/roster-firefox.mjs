@@ -98,7 +98,12 @@ try {
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("Output from same"), "exact TUI target, not hc same ID");
   await until(() => tui.rpcCalls.some(({ method, params }) => method === "pane.read" && params.pane_id === "same"));
   assert.deepEqual(hc.attachOpens, []);
-  assert.deepEqual([...hc.rpcCalls, ...tui.rpcCalls].filter(({ scope, method }) => scope !== "read" || !["terminal.list", "doc.get", "session.snapshot", "pane.read"].includes(method)), []);
+  // O9-2 (D11-C1): the Agents board mounts its review-queue section, which reads one page of the host's
+  // review index — lazy, on the view's mount, never polled. It is the board's own read, not the terminal's,
+  // and the terminal open must add nothing beyond its reads.
+  const boardCalls = [...hc.rpcCalls, ...tui.rpcCalls];
+  assert.equal(boardCalls.filter(({ method }) => method === "agents.review").length, 1, "one page of the review index for the board, never a poll");
+  assert.deepEqual(boardCalls.filter(({ scope, method }) => scope !== "read" || !["terminal.list", "doc.get", "session.snapshot", "pane.read", "agents.review"].includes(method)), []);
   for (const backend of [hc, tui]) {
     assert.deepEqual(backend.inputs, []);
     assert.deepEqual(backend.resizes, []);
