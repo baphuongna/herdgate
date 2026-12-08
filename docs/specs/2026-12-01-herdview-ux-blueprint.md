@@ -1363,6 +1363,7 @@ Full verify tại `61331acf`: 31 suite, 9 xanh, **18 đỏ**. Giao cho 6 worker 
 - **A1 (08/12, `7d45c9da`, plugin 0.12.1):** `agents forget <id>|--dead` — cha tự dọn hàng chờ chết; chỉ ghi `retirement {reason:"forgotten"}`, từ chối worker còn sống chưa phán quyết. Cha chạy thật: 13 hàng gỡ, `results` 0 chờ.
 - **O12-2 (08/12, `146b9de0`):** echo cục bộ ở view TUI, **mặc định TẮT**; ký tự hiện p95 13–18 ms (trước 223–475), dự đoán sai 0; giới hạn: chương trình ngừng echo giữa chừng lộ ≤ 2 ký tự → chờ chủ repo quyết bật.
 - **D2 (08/12 08:38, `801db0c7` + `85ef006e`):** cổng `--suites` chạy trong clone chia sẻ của commit (`HEAD`, cây sạch, không `worktree`) — chạy thật trên `7d98c58a`: `verify-full` 36/0/3 exit 0, 4 fail còn lại là test đã sửa trên `main`; root 779 = 763/0/16; mutant 8/8. Cổng lộ `roster`/`review-queue` cũ từ O9-2 → `verify-full` ở HEAD 38/0/3. Chưa: 2 collector song song, `approve` bản ghi thật.
+- **Dọn tồn đọng (08/12 09:16–09:55, lời chủ repo):** O11-2 có hiệu lực trên máy (`deploy --resident --sha 9e5b3539`, pin `8b7162ae → 9e5b3539`); hai `verify` chung checkout không chặn nhau **`5c1a111b`** (khoá Vite 8 theo `--out`, mutant 5/5); bản ghi thật 0.16.11 có ba suite thật (vẫn chưa đạt — đúng), không `approve` (lệnh không kiểm điều kiện — [T] siết); gửi B2 `fa23a92a` + O9-4 `a2814f19`.
 
 ## Phụ lục B — Ghi chú probe r3
 - `probes/r3-probe4.mjs <operator-dist>` (tự chứa: head + fixture + body). `FLOWS_ONLY=1` bỏ ma trận viewport. Luôn đặt

@@ -158,5 +158,14 @@ board đọc một trang `agents.review` lúc mount; test cho phép 4 đọc, l�
 `8b7162ae`, `48849dcf`, `218d758d`) và `review-queue-firefox.mjs:251` (đọc chữ sheet trước khi reply vẽ — chỉ đỏ dưới tải). Sau sửa: hai
 suite riêng 2/2 ×2; `verify-full` ở HEAD 39 job = **38 pass / 0 fail / 3 skip, exit 0** (5 min 32 s). Bài học C43.
 
-Chưa: hai collector `verify` song song chung `herdview/node_modules/.vite/lock` ("Found another Vite build process", 2/3 lần chạy song
-song exit 1 — ngoài phạm vi D2, chưa sửa); Windows; `approve` bản ghi thật — lời chủ repo cho từng bản.
+**Hai collector `verify` song song — đã sửa `5c1a111b`** (08/12 09:45): Vite 8.4.0 giữ khoá lệnh theo project ở `<cacheDir>/lock`
+(`vite/dist/node/cli.js:741`); hai cấu hình Vite nhận `cacheDir` từ `HV_VITE_CACHE_DIR`, `verify.mjs` đặt `<out>/vite-cache/<build>` cho
+mọi `vite build` và `vite preview`. Đo: hai `vite build` song song không env → 2/2 vòng một bên exit 1; có env riêng 3/3 vòng pass; hai
+`verify --only` đồng thời trong một checkout 4/4 exit 0. `verify-runner.test.ts` 17 → 19, mutant Cha 5/5.
+
+**Chạy thật lần 3, ghi vào kho thật** (Cha, 09:19:00–09:30:41, không `XDG_STATE_HOME` tạm, theo lời chủ repo "chạy tiếp cả A"): bản ghi
+`rel_7d98c58_0.16.11` nay 19 mục — ba suite thay `skipped` bằng kết quả thật: `root-unit` 723/2 (#124, `loop.status`), `herdview-unit`
+995/2 (D1), `verify-full` 36/0/3 exit 0; exit 1 → "chưa đạt" là đúng. **Không `approve`:** `release approve`
+(`bin/release-proof.mjs:866–878`) không kiểm điều kiện — chỉ thêm một mục `deploy` pass mang lời chủ repo; với bản ghi này nó ghi một sự
+duyệt trái sự thật (ba suite không pass tại `7d98c58a`). Bản đầu tiên có thể duyệt = bản phát hành kế, khi `record --suites` xanh tại
+commit của nó. [T] `approve` nên từ chối (exit 2, nêu bước fail) khi bước 1–4 + ba suite chưa pass. Chưa: Windows.
