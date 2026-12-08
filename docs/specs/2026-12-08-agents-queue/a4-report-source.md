@@ -58,3 +58,17 @@ không ghi `~/.local/state` ngoài thư mục tạm của test; **không đụng
 `test/agents-handoffs.test.ts`, `*.d.mts` trong `plugin/agents/server/` nếu cần khai kiểu. Mọi lệnh bash có `timeout`; env sạch:
 `env -i PATH=/home/bom/.local/bin:/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom LANG=C.UTF-8
 SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>` (gốc kho). Reply tiếng Việt, số đo [Đ], đề xuất [T].
+
+## Kết quả (08/12 23:35) — worker `62ec4409` (wf `c67150bd`), ba bước hẹp + 2b
+
+- Plugin: `errorDetailOf` (`control.mjs`), set/clear `errorDetail` cùng `error` ở prompt/launch/retire + `refresh`;
+  `reportRecord` có `source`, `floor` (chỉ request nhận nuôi), `errorDetail`; cạnh `adopted`/`pane`
+  (`handoffs.mjs`); `history` in nguồn; `status` in `why:`; bỏ spread `source` thừa ở chỗ build report phục vụ;
+  `.d.mts` hai file; README 0.13.2. Herdview (Cha làm): `HANDOFF_PHASES`/`HANDOFF_ORIGINS` + nhãn làn + test
+  (`db138761`) — nếu không, cạnh `adopted` bị `toHandoff` bỏ và request nhận nuôi không còn cạnh nào ở UI.
+- Đo (clone sạch): `agents-pane-turn` **37/37** (28 + 9); `agents-*` **212 = 210/0/2**; bộ gốc **833 = 817/0/16**
+  (802 s); herdview unit **1254 = 1253/0/1**. Mutant: worker 10/10 + 2; Cha 10/11 → 11/11 sau 2b.
+- Chưa: `results()` (`control.mjs ~:1848`) bỏ `online`/`errorDetail` khi Herdr chết — một `diagnostic` thứ hai
+  không có chi tiết tới người đọc [T]; `status` chưa in `why:` cho `errorDetail` của `refresh` (chỉ JSON); chưa cài
+  0.13.2 (cần lời chủ repo), nên làn UI với cạnh `adopted` thật chưa xem được.
+

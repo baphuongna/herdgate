@@ -1,6 +1,6 @@
 id = "dev.herdgate.agents"
 name = "Herdgate Agents"
-version = "0.13.1"
+version = "0.13.2"
 min_herdr_version = "0.9.5"
 description = "Start, observe and control Advisor, Committee and Handoff workers in Herdr. No agent reporting protocol or Gate required."
 platforms = ["linux", "macos", "windows"]

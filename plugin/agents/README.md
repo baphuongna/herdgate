@@ -14,6 +14,15 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.13.2 (08/12/2026)
+
+A4: lời hứa "report/history cũng thấy request nhận nuôi" nay đúng. Report (trên đĩa và bản `report` phục vụ) mang
+`source: "cli" | "pane"`; request nhận nuôi mang thêm `floor`; cạnh handoffs của nó là `adopted` (origin `pane`),
+không còn `dispatched (cli)`; dòng `request …` của `history` in ` (typed in the pane)` ngay sau pha. Lỗi không xác định
+định (`control_failed`) có `errorDetail`: một dòng ≤ 200 ký tự, message chứa token/secret/password → `(redacted)`;
+`status` in `   why: …` dưới dòng worker; `refresh` khi Herdr chết cũng trả `errorDetail` (JSON). Herdview đọc được
+cạnh `adopted`/`pane` từ `db138761`.
+
 ## Bản 0.13.1 (08/12/2026)
 
 Chủ repo gõ thẳng trong pane worker ("continue"): trước đây Pi chạy và trả lời nhưng plugin không có request nên
@@ -557,12 +566,13 @@ herdgate agents trace <id> --cursor <event-id> --limit 20  # trang sau, cũ nh�
 một dòng mỗi cạnh) từ dữ liệu đã có — không thêm trường vào record, không RPC mới, không
 bịa thời điểm: cạnh chưa từng được ghi giờ thì `at: null`. Mỗi cạnh: `phase`, `fromId` →
 `toId` (`parent:<terminalId>` ⇄ `worker:<id>`), `at` (ISO), `origin` (`cli` việc cha làm,
-`plugin` việc plugin tự làm, `auto` policy), `requestId` (request mà nó nằm trên, hoặc
+`plugin` việc plugin tự làm, `auto` policy, `pane` người gõ trong pane worker), `requestId` (request mà nó nằm trên, hoặc
 `null` với việc của chính worker), `eventId` = `<phase>:<at|->:<requestId|->`.
 
 | `phase` | Khi nào | from → to |
 |---|---|---|
-| `dispatched` | mỗi request gửi đi (`startedAt`) | parent → worker |
+| `dispatched` | mỗi request cha gửi đi (`startedAt`) | parent → worker |
+| `adopted` | request nhận nuôi từ lượt gõ trong pane (`startedAt`; thay cho `dispatched`, không thêm cạnh thứ hai) | parent → worker |
 | `replied` | request đã có `result` (`outcome` = loại kết quả); `at` = kết thúc pha cuối như mốc `request` | worker → parent |
 | `delivery_waiting` | kết quả đã ghi nhưng chưa tới hội thoại của pane cha; `waiting` như `status` (`parent_gone`, `parent_session`) | worker → parent |
 | `delivery_uncertain` | gửi kết quả không chắc đã tới | worker → parent |

@@ -16,11 +16,18 @@ export function reportFile(state, workerId, requestId) {
 }
 
 export function reportRecord(state, worker) {
-  const { request, id: workerId, workflowId, role, mode, cwd, paneId, workspaceId, branch, worktree, error, errorStage } = worker;
+  const { request, id: workerId, workflowId, role, mode, cwd, paneId, workspaceId, branch, worktree, error, errorStage, errorDetail } = worker;
   return {
     v: 1, workflowId, workerId, requestId: request.id, role, mode,
     startedAt: request.startedAt, phaseAt: request.at, phase: request.phase, workerStatus: worker.status,
+    // How the request started: the parent's `send` (`cli`) or a turn typed in the worker's pane (`pane`,
+    // the one A2 adopted). An adopted turn also keeps the floor it was placed at; a CLI request has no
+    // floor to place, so the key is absent rather than null.
+    source: request.source ?? "cli", ...(request.source === "pane" && Number.isInteger(request.floor) && request.floor >= 0 ? { floor: request.floor } : {}),
     cwd, paneId, workspaceId, branch, worktree, error, errorStage, reason: request.reason,
+    // The reason behind `error` (a code says a call failed, not why), kept beside it; null when there
+    // is no error to explain, so `report` never shows a reason the request did not raise.
+    errorDetail: errorDetail ?? null,
     interruptRequested: request.interruptRequested, retirement: request.retirement,
     delivery: request.delivery && { phase: request.delivery.phase },
     // The Git tree the request ran in (O.7 §1) and the verification bound to it (§2): the report is

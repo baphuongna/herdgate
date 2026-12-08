@@ -8,9 +8,10 @@ export interface HandoffEvent {
   requestId: string | null;
   fromId: string;
   toId: string;
-  phase: "dispatched" | "replied" | "delivery_waiting" | "delivery_uncertain" | "accepted" | "taken_over" | "resumed" | "closed";
+  /** `adopted` replaces `dispatched` for a request taken from a turn typed in the worker's pane (A4). */
+  phase: "dispatched" | "adopted" | "replied" | "delivery_waiting" | "delivery_uncertain" | "accepted" | "taken_over" | "resumed" | "closed";
   at: string | null;
-  origin: "cli" | "plugin" | "auto";
+  origin: "cli" | "plugin" | "auto" | "pane";
   /** delivery_waiting only: why the result cannot reach the parent's conversation, as the worker is shown. */
   waiting?: "parent_gone" | "parent_session" | null;
   /** replied only: the result's kind (reply, provider_error, …). */

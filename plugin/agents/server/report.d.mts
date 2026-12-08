@@ -22,7 +22,13 @@ export interface Report {
   worktree?: unknown;
   error?: string;
   errorStage?: string;
+  /** The reason behind `error`: one line, ≤ 200 characters, `"(redacted)"` when it named a credential (A4); null when there is no error. */
+  errorDetail: string | null;
   reason?: string;
+  /** How the request started: `cli` for one the parent sent, `pane` for a turn typed in the worker's pane (A4). */
+  source: "cli" | "pane";
+  /** The floor an adopted request was placed at (A4); absent, not null, on a request the CLI sent. */
+  floor?: number;
   interruptRequested?: boolean;
   retirement?: { phase: string; by: string; at: number; reason?: string };
   delivery?: { phase: string };

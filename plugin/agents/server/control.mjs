@@ -534,6 +534,20 @@ function diagnostic(error) {
   return "control_failed";
 }
 
+/** The reason behind a code, for a log the parent reads: one line, bounded, and never a secret. A code
+ *  alone (`control_failed`) says a call failed, not why, and a parent reading `status` cannot tell a dead
+ *  Herdr socket from a refused prompt. The message is text from outside this plugin, so a message that
+ *  names a credential is replaced whole rather than trimmed. */
+const SECRET = /token|secret|authorization|password|api[_-]?key/i;
+const DETAIL_MAX = 200;
+export function errorDetailOf(error) {
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (!message) return null;
+  const line = message.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
+  if (!line) return null;
+  return SECRET.test(line) ? "(redacted)" : line.slice(0, DETAIL_MAX);
+}
+
 async function gitCommit(cwd, ref) {
   // Read-only resolution in the recorded directory, not a repo redirected by
   // inherited Git environment. Never fetch a missing object for a delegation.
@@ -592,7 +606,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   async function refresh(rows = dbRows().filter(({ worker }) => ownedBy(worker))) {
     let snapshot;
     try { snapshot = await herdr.snapshot(); }
-    catch (error) { return { online: false, reason: diagnostic(error), workers: rows.map(r => ({ ...publicWorker(r.worker, { live: false }), stale: true })) }; }
+    catch (error) { return { online: false, reason: diagnostic(error), errorDetail: errorDetailOf(error), workers: rows.map(r => ({ ...publicWorker(r.worker, { live: false }), stale: true })) }; }
     // The decision uses every record of this Herdr session, so a Committee
     // waits for its last accepted result even when only one member is shown.
     // Observe every shown record first, so a group decision sees the members as
@@ -652,7 +666,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (current?.id === id && current.reportPath) {
       // The report record is what `report` serves; a request adopted from a hand-typed turn is
       // labelled with how it started, so the parent knows this turn was not its own brief.
-      entry = { ...reportRecord(dirs.state, row.worker), ...(current.source ? { source: current.source } : {}) };
+      entry = reportRecord(dirs.state, row.worker);
       const progress = {};
       if (current.result?.status !== "reply") outcome(dirs.state, row.id, current.proof, progress);
       if (progress.promptRecorded) entry.progress = progress;
@@ -759,7 +773,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         checkpointProgress(worker);
         writeReport(dirs.state, worker);
       }
-      save({ ...worker, request, error: undefined, errorStage: undefined }, { requireReport: true });
+      save({ ...worker, request, error: undefined, errorStage: undefined, errorDetail: undefined }, { requireReport: true });
     } catch { throw new PlacementError("report_unavailable", "Could not save the local worker report; no prompt sent"); }
     worker.request = request;
     try {
@@ -777,11 +791,13 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       worker.request = observeRequest(worker, worker.status, current, dirs.state);
       delete worker.error;
       delete worker.errorStage;
+      delete worker.errorDetail;
       save(worker);
       return true;
     } catch (error) {
       const known = error instanceof HerdrError && PROMPT_REFUSALS.has(error.apiCode);
       worker.error = diagnostic(error);
+      worker.errorDetail = errorDetailOf(error);
       worker.errorStage = "prompt";
       worker.request = { ...worker.request, phase: known ? "rejected" : "unverified", reason: worker.error };
       if (known) worker.request = recordReturn(worker.request, { kind: "dispatch_rejected" });
@@ -988,7 +1004,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
 
   async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup, attachments = [] }) {
     worker.status = "starting";
-    for (const field of ["error", "errorStage", "cleanup"]) delete worker[field];
+    for (const field of ["error", "errorDetail", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
     let ownPane;
     let stage = "placement";
@@ -1088,6 +1104,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (worker.status === "starting") worker.status = uncertain ? "launch_uncertain" : "launch_failed";
       worker.errorStage = stage;
       worker.error = diagnostic(error);
+      worker.errorDetail = errorDetailOf(error);
       if (stage === "prompt" && worker.request?.phase === "unverified") worker.error = worker.request.reason;
       if (ownPane && stage !== "prompt") {
         const canClose = !view.worktree && !uncertain && (stage !== "agent_start" || START_FAILURES.has(code));
@@ -1256,7 +1273,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       return publicWorker(value, { parentSession });
     };
     try { await herdr.json(["pane", "close", pane.pane_id]); }
-    catch (error) { return { ok: false, changed: false, worker: finish("uncertain", { errorStage: "retire", error: diagnostic(error) }) }; }
+    catch (error) { return { ok: false, changed: false, worker: finish("uncertain", { errorStage: "retire", error: diagnostic(error), errorDetail: errorDetailOf(error) }) }; }
     // A shared checkout (worktree Committee) goes with its last pane only.
     const worktree = current.worktree && !(await herdr.snapshot()).panes.some(p => p.workspace_id === current.workspaceId)
       ? await removeWorktree(current.worktree, { state: dirs.state, workerId: current.id }) : undefined;

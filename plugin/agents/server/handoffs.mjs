@@ -32,7 +32,11 @@ export function handoffsOf({ worker, requests = [], liveWaiting = null } = {}) {
       || String(a.report.requestId ?? "").localeCompare(String(b.report.requestId ?? "")));
   for (const { report, current } of ordered) {
     const requestId = typeof report.requestId === "string" ? report.requestId : null;
-    edges.push(edge("dispatched", { at: iso(report.startedAt), requestId, from: parent, to: self, origin: "cli" }));
+    // A request the parent sent was dispatched by the CLI; a request adopted from a turn typed in the
+    // worker's pane was never dispatched by anyone — a person in that pane is what started it. One edge
+    // per request either way, so the two are read side by side without a double count.
+    if (report.source === "pane") edges.push(edge("adopted", { at: iso(report.startedAt), requestId, from: parent, to: self, origin: "pane" }));
+    else edges.push(edge("dispatched", { at: iso(report.startedAt), requestId, from: parent, to: self, origin: "cli" }));
     // The answer was written: the end of the request's last phase, as the `request` event dates it.
     if (report.result && typeof report.result === "object") {
       const endedAt = FINAL.has(report.phase) && report.phaseAt !== report.startedAt ? iso(report.phaseAt) : null;

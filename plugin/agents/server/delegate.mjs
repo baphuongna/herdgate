@@ -234,7 +234,7 @@ const text = (command, result, args) => {
       const shown = args.all ? result.workers : open;
       return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
     }
-    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}${x.request.source === "pane" ? " (typed in the pane)" : ""}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
+    case "status": return result.workers.map(x => `${line(x)}${x.errorDetail ? `\n   why: ${x.errorDetail}` : ""}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}${x.request.source === "pane" ? " (typed in the pane)" : ""}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
     case "results": {
       const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
@@ -311,7 +311,7 @@ const text = (command, result, args) => {
       const head = `${line(result.worker)}\n   ${result.events.length} event${result.events.length === 1 ? "" : "s"}${result.since ? ` since ${result.since}` : ""}${result.truncated ? " · transcript read was cut short" : ""}`;
       const rows = result.events.map(e => {
         const what = e.kind === "spawn" ? `spawn ${e.mode} · ${e.role}${e.branch ? ` · branch ${e.branch}` : ""}${e.profile ? ` · profile ${e.profile}` : ""}`
-          : e.kind === "request" ? `request ${short(e.requestId)}${e.current ? " (current)" : ""} · ${e.phase}${e.endedAt ? ` · ended ${clock(e.endedAt)}` : ""}${e.outcome ? ` · ${e.outcome}` : ""}${e.reason ? ` (${e.reason})` : ""}`
+          : e.kind === "request" ? `request ${short(e.requestId)}${e.current ? " (current)" : ""} · ${e.phase}${e.source === "pane" ? " (typed in the pane)" : ""}${e.endedAt ? ` · ended ${clock(e.endedAt)}` : ""}${e.outcome ? ` · ${e.outcome}` : ""}${e.reason ? ` (${e.reason})` : ""}`
             + `${e.model ? ` · ${e.model}${e.thinking ? ` ${e.thinking}` : ""}` : " · model unknown"}${Number.isSafeInteger(e.compactions) ? ` · compactions ${e.compactions}` : ""}${e.retry?.phase === "attempt" ? ` · ${describeRetry(e.retry)}` : ""}${e.error ? `\n${indent(e.error.message)}` : ""}`
             + `${e.retry?.phase === "scheduled" ? `\n   ${describeRetry(e.retry)}${e.retry.stopped ? ` — stopped (${e.retry.stopped})` : e.retry.dueAt > Date.now() ? ` at ${clock(e.retry.dueAt)}` : ""}` : ""}`
             + `${e.retired ? `\n   retired by ${e.retired.by}` : ""}${e.verdict ? `\n   verdict ${e.verdict}` : ""}`
