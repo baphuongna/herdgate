@@ -18,6 +18,7 @@ import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from
 import { traceRequest } from "./run-trace.mjs";
 import { handoffsOf } from "./handoffs.mjs";
 import { reviewIndexOf } from "./review-index.mjs";
+import { milestonesOf } from "./milestone-index.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -2087,13 +2088,13 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       events: shown, handoffs, ...(transcript.truncated ? { truncated: true } : {}) };
   }
 
-  // The review index of this host (O.9 §4): one row per request it holds a record of — every report
-  // file it can read, plus the current request of every worker still in the registry — the parent's
-  // own verdict pending first. Read-only: reports and the registry are read, Herdr is not asked and
-  // nothing is written. A file that cannot be read is counted in `skipped`, never silent; a report of
-  // a request the registry still holds current is superseded by the live record (its delivery has
-  // outcome and acceptedAt; a file keeps only the phase, as `reportRecord` writes it).
-  function reviewIndex({ cursor, limit } = {}) {
+  // Every request this host holds a record of: each readable file under `reports/<workerId>/`, `null`
+  // for one it cannot read (counted by the caller, never silent), plus the current request of every
+  // worker still in the registry. Read once per index — the review queue and the milestone index read
+  // the same set, so they cannot disagree about which requests exist. Herdr is not asked, nothing is
+  // written, and a live request carries the registry's own delivery (a file keeps only the phase, as
+  // `reportRecord` writes it).
+  function gatherReports() {
     const reports = [];
     const root = join(dirs.state, "reports");
     let workerDirs = [];
@@ -2114,8 +2115,28 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       // The registry's own delivery for the current request (the file keeps only its phase).
       live.push({ ...reportRecord(dirs.state, worker), delivery: worker.request.delivery ?? null });
     }
+    return { reports, live };
+  }
+
+  // The review index of this host (O.9 §4): one row per request it holds a record of — every report
+  // file it can read, plus the current request of every worker still in the registry — the parent's
+  // own verdict pending first. Read-only: reports and the registry are read, Herdr is not asked and
+  // nothing is written. A file that cannot be read is counted in `skipped`, never silent; a report of
+  // a request the registry still holds current is superseded by the live record (its delivery has
+  // outcome and acceptedAt; a file keeps only the phase, as `reportRecord` writes it).
+  function reviewIndex({ cursor, limit } = {}) {
+    const { reports, live } = gatherReports();
     return reviewIndexOf({ reports, live, cursor, limit });
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex };
+  // The milestone index of this host (O9-5, D13): every moment the records actually date — the
+  // dispatch of a request, the parent's verdict on it, the end of a verification run — one row each,
+  // oldest first. The adapter merges these with the release rows and does the paging; a moment the
+  // records never wrote down makes no row (counted in `source.skipped`), never a guess from the clock.
+  function milestoneIndex() {
+    const { reports, live } = gatherReports();
+    return milestonesOf({ reports, live });
+  }
+
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex, milestoneIndex };
 }

@@ -20,6 +20,7 @@
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
 import { LOOP_STATUS_METHOD } from "./loop.ts";
 import { RELEASE_READ_METHODS } from "./release.ts";
+import { MILESTONE_READ_METHODS } from "./milestones.ts";
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
@@ -119,6 +120,9 @@ export const TUI_READ_METHODS = [
   // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
   // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.
   ...RELEASE_READ_METHODS,
+  // O9-5: chỉ mục mốc — gộp registry Agents với kho phát hành của MÁY NÀY (adapter/milestones.ts),
+  // không qua socket Herdr, chỉ đọc. Xem protocol/milestones.ts.
+  ...MILESTONE_READ_METHODS,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",

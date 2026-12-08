@@ -37,6 +37,8 @@ interface PluginControl {
   timeline?(ref: string, options?: { requestId?: string; cursor?: string; limit?: number }): Promise<unknown>;
   /** O9-2 (Agents ≥ 0.14): chỉ mục duyệt theo host — vắng ở bundle cũ, nói thiếu tính năng thay vì TypeError. */
   reviewIndex?(options?: { cursor?: string; limit?: number }): Promise<unknown>;
+  /** O9-5 (Agents ≥ 0.13): chỉ mục mốc của host — cùng luật: vắng thì nói thiếu, không trả trang rỗng. */
+  milestoneIndex?(): unknown;
 }
 interface PluginStore { close(): void }
 export interface PluginModules {
@@ -142,7 +144,8 @@ export function createSubagents({ socketPath, herdrBin, env = process.env, load 
   // Một lời gọi một lúc: registry là SQLite có khóa riêng, nhưng mỗi lời gọi còn chạy vài lệnh
   // `herdr`; xếp hàng giữ tải nhẹ khi nhiều thiết bị cùng mở màn Subagents.
   let queue: Promise<unknown> = Promise.resolve();
-  async function run(call: SubagentCall): Promise<unknown> {
+  /** Nạp bản plugin đang bật, mở registry, chạy `use`, rồi đóng — phần chung của mọi lệnh. */
+  async function withControl<T>(use: (control: PluginControl) => T | Promise<T>): Promise<T> {
     if (!socketPath) throw new AdapterError("subagents_unavailable", "No Herdr TUI socket");
     const scoped = pluginEnv(env, socketPath, herdrBin);
     const plugin = await load(scoped);
@@ -156,9 +159,22 @@ export function createSubagents({ socketPath, herdrBin, env = process.env, load 
     }
     const store = new plugin.Store(plugin.databasePath(dirs.state));
     try {
-      return await dispatch(plugin.controller(herdr, store, dirs, {}), call);
+      return await use(plugin.controller(herdr, store, dirs, {}));
     } finally {
       store.close();
+    }
+  }
+  const run = (call: SubagentCall): Promise<unknown> => withControl((control) => dispatch(control, call));
+  /** Xếp hàng một lượt đọc và biến lỗi lạ thành câu từ chối có code, như `call`. */
+  async function queued<T>(what: string, run: () => Promise<T>): Promise<T> {
+    const next = queue.then(run);
+    queue = next.catch(() => undefined);
+    try {
+      return await next;
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      log(`subagents ${what}: ${messageOf(error)}`);
+      throw new AdapterError("subagents_refused", messageOf(error));
     }
   }
   return {
@@ -171,16 +187,21 @@ export function createSubagents({ socketPath, herdrBin, env = process.env, load 
         if (error instanceof SubagentParamError) throw new AdapterError(error.code, error.message);
         throw error;
       }
-      const next = queue.then(() => run(call));
-      queue = next.catch(() => undefined);
-      try {
-        return await next;
-      } catch (error) {
-        if (error instanceof AdapterError) throw error;
-        // Lỗi của plugin là câu từ chối có lý do (worker không rảnh, pane đang focus…): đưa nguyên ý, đã lọc.
-        log(`subagents ${method}: ${messageOf(error)}`);
-        throw new AdapterError("subagents_refused", messageOf(error));
-      }
+      return queued(method, () => run(call));
+    },
+    /**
+     * Chỉ mục mốc của host (O9-5): đọc qua chính code plugin đang bật, trên cùng hàng đợi với `agents.*`
+     * (registry là SQLite một khoá). Bundle cũ không có `milestoneIndex` → `subagents_unavailable`, nói
+     * thiếu tính năng, KHÔNG trả một trang rỗng — một chỉ mục rỗng là câu "máy này không có mốc nào",
+     * khác hẳn câu "bản plugin này chưa đếm được".
+     */
+    async milestoneIndex(): Promise<unknown> {
+      return queued("milestoneIndex", () => withControl((control) => {
+        if (typeof control.milestoneIndex !== "function") {
+          throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no milestone index yet: install the new bundle (herdgate agents install)");
+        }
+        return control.milestoneIndex();
+      }));
     },
   };
 }

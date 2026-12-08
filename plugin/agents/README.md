@@ -14,6 +14,21 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.13.0 (08/12/2026)
+
+So với 0.12.1 (08/12): **mặt RPC mới cho Herdview — chỉ đọc, không lệnh ghi nào**: `milestoneIndex()` (thuần
+`milestone-index.mjs`) dựng chỉ mục mốc của máy từ đúng những gì `reviewIndex()` đọc — mọi file report +
+request hiện tại của worker trong registry — mỗi mốc một dòng: `request` (`startedAt`), `verdict`
+(`verdict.at`), `verify` (`verification.finishedAt`). `at` **chỉ là thời gian ai đó đã ghi**: report không
+có `verdict.at`, proof không có `finishedAt`, hay request còn sống với `startedAt: null` (12 hàng cũ trên
+máy này) thì **không có dòng**, đếm `skipped` — không đoán bằng `phaseAt` hay `Date.now()`. Dòng là danh
+sách trắng (không đường dẫn, không `note`, không reply, không brief); id `${kind}:${requestId}` để hai mốc
+cùng mili-giây vẫn tách được. `control.mjs` tách `gatherReports()` dùng chung cho `reviewIndex` và
+`milestoneIndex` — hành vi `agents review` không đổi. Đây là nguồn Agents của `milestone.list` phía
+Herdview (adapter gộp thêm mốc phát hành; giao thức ở `herdview/src/lib/protocol/milestones.ts`).
+Không đổi CLI, không đổi `herdr-plugin.toml` action nào. Cài lại từ checkout để Herdr nạp bản mới:
+`node bin/herdgate.mjs agents install`.
+
 ## Bản 0.12.1 (08/12/2026)
 
 So với 0.12.0 (07/12): `agents forget <id>|--dead [--reason …] [--dry-run]` gỡ một câu trả lời chết

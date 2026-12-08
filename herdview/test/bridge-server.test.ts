@@ -331,3 +331,52 @@ test("before hello a release.list frame is never answered — the phase closes t
   ws.send(encode({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "r1", method: "release.list", params: {} } }));
   assert.equal(await Promise.race([answered, closed.then(() => "closed")]), "closed", "a frame before hello closes the socket, code 1002");
 });
+
+// O9-5 (D13 `04-decisions.md:572–588`): `milestone.list` is a read on the tui backend, answered by the
+// adapter's own two sources. The real TuiBackend is used with NO Herdr socket, so passing proves the
+// answer never needs herdr — the same law `release.*` follows, and the reason this RPC exists at all.
+test("a read device's milestone.list is answered with no Herdr socket behind it; a milestone write is unknown", async (t) => {
+  const W1 = "e89bf7e3-f6f4-49b3-a3e4-d8a37c222710";
+  const R1 = "3711595e-c865-431a-94aa-e63acde63758";
+  const WF = "7d1a0a52-0000-4000-8000-000000000001";
+  const seen: string[] = [];
+  const subagents = {
+    async call(method: string) { seen.push(method); return { ok: true }; },
+    async milestoneIndex() {
+      seen.push("milestoneIndex");
+      return { rows: [{ at: Date.parse("2026-12-06T01:00:00.000Z"), kind: "request", id: `request:${R1}`, workflowId: WF, workerId: W1, requestId: R1,
+        sourceRef: null, status: "reply", label: null, cwd: "/home/someone/repo", brief: "SECRET BRIEF" }], source: { workers: 1, reports: 270, skipped: 0 } };
+    },
+  };
+  const tui = new TuiBackend({ socketPath: null, subagents, releaseEnv: { HERDGATE_HOST_ID: "bridge-test-host", HERDGATE_RELEASE_RECORDS_DIR: "/nonexistent/herdgate" } });
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [tui] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  await message(ws, { t: "hello" });
+  const call = (id: string, method: string, params: Record<string, unknown>) =>
+    message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id, method, params } });
+  const answer = await call("ml1", "milestone.list", { requestId: R1 }) as unknown as { payload: { ok: boolean; result: { ok: boolean; rows: { hostId: string; at: string; kind: string; id: string; requestId: string }[]; asOf: string; nextCursor: string | null } } };
+  assert.equal(answer.payload.ok, true);
+  const result = answer.payload.result;
+  assert.equal(result.rows.length, 1, "the device's own filter reached the adapter");
+  assert.deepEqual([result.rows[0]!.kind, result.rows[0]!.at, result.rows[0]!.requestId, result.nextCursor], ["request", "2026-12-06T01:00:00.000Z", R1, null]);
+  assert.match(result.rows[0]!.hostId, /^[0-9a-f]{16}$/);
+  assert.doesNotMatch(JSON.stringify(answer), /SECRET|someone|\/home\//, "the brief and the cwd never cross the bridge");
+  assert.deepEqual(seen, ["milestoneIndex"], "one source, no Herdr call");
+  // No write side exists: the bridge refuses these before the backend sees them.
+  for (const method of ["milestone.write", "milestone.run", "milestone.mark"]) {
+    assert.deepEqual(await call(`x-${method}`, method, {}),
+      { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: `x-${method}`, ok: false, error: { backend: "tui", code: "unknown_method", message: method } } });
+  }
+  assert.deepEqual(seen, ["milestoneIndex"], "no refused method reached the source");
+});
+
+test("before hello a milestone.list frame is never answered — the phase closes the socket instead", async (t) => {
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [new FakeBackend("tui")] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  const closed = once(ws, "close");
+  const answered = once(ws, "message").then(() => "answered");
+  ws.send(encode({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "m1", method: "milestone.list", params: {} } }));
+  assert.equal(await Promise.race([answered, closed.then(() => "closed")]), "closed", "a frame before hello closes the socket, code 1002");
+});

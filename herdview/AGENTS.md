@@ -186,6 +186,18 @@ line of defence, not the only one. When the local host reconnects, the shell swa
 back in, so the block mounts once more and reads once more; that is a mount, not a poll. `npm test` covers the filter, the store and the bridge; the browser
 suite is `test/ui/release-firefox.mjs` (manifest name `release`).
 
+## Milestone index (O9-5)
+
+`milestone.list` merges two host-local sources (Agents `milestoneIndex()` + the release store) so a
+request/verdict/verify or release/deploy/approval is found again **by ID** after a reload. No UI yet.
+`at` is only a time the records wrote — never `Date.now()`, never `verification.at` (a HEAD); no time,
+no row, counted in `skipped`. Rows are a whitelist: no path, verdict note, reply, brief, pane or
+session. The cursor is keyset `<at-ms>:<id>` with **no** "unknown cursor" error (unlike
+`review-index.mjs`): a milestone inserted between pages must not break the next page.
+A deploy row's `id` carries the CLI's `deployId` (`<environment>@<MainPID>`), so the cursor grammar
+admits `@`; a deploy with any other id makes no row and is counted in `release.skipped`. A `sourceRef` that
+looks like an absolute path is `null` on both sides (the row stays).
+
 ## Checks (from `herdview/`)
 
 ```sh

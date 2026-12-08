@@ -13,6 +13,8 @@ import { clientSocketPath, socketListed, tuiSocketPath, type DiscoverOptions } f
 import { NdjsonClient, RpcError } from "./ndjson.ts";
 import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
+import { createMilestones, type Milestones } from "./milestones.ts";
+import { isMilestoneMethod } from "../src/lib/protocol/milestones.ts";
 import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
 import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
@@ -64,8 +66,8 @@ export interface TuiBackendOptions {
   log?: (line: string) => void;
   /** E15: hears every RPC this backend sends herdr, and whether it was refused. */
   observe?: RpcObserver;
-  /** Đợt 5: trả lời `agents.*` (thay được trong test). */
-  subagents?: { call(method: string, params: unknown): Promise<unknown> };
+  /** Đợt 5: trả lời `agents.*` (thay được trong test); `milestoneIndex` là nguồn Agents của O9-5. */
+  subagents?: SubagentsSource;
   /** Thay adapter git (test). Mặc định chạy git trên host, giới hạn trong `worktree.list` của Herdr này. */
   git?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
@@ -78,10 +80,18 @@ export interface TuiBackendOptions {
   /** O9-4: trả lời `release.list` / `release.read` (thay được trong test) — đọc kho trên máy này. */
   releases?: ReleaseStore;
   releaseEnv?: NodeJS.ProcessEnv;
+  /** O9-5: trả lời `milestone.list` (thay được trong test) — gộp registry Agents + kho phát hành của máy này. */
+  milestones?: Milestones;
   /** Nền tảng để tìm socket client của Herdr (Windows: pipe theo tên); test truyền `win32` để chạy nhánh đó ở đâu cũng được. */
   platform?: NodeJS.Platform;
   /** Windows: tên dưới `\\.\pipe\` (test bơm vào; mặc định liệt kê trực tiếp). */
   pipes?: () => readonly string[];
+}
+
+/** What a backend asks of the Agents side: the `agents.*` RPCs, and (O9-5) the host's milestone index. */
+export interface SubagentsSource {
+  call(method: string, params: unknown): Promise<unknown>;
+  milestoneIndex?(): Promise<unknown>;
 }
 
 /** The server's own split: these two take a `pane_id` per entry (an existing pane; there is no wildcard), the rest are session-wide. `pane.output_matched` is not forwarded: it is a wait-for-output watch that also needs `source` and `match`. */
@@ -149,12 +159,13 @@ export class TuiBackend implements BackendHandler {
   readonly #socketOptions: Pick<DiscoverOptions, "platform" | "pipes">;
   readonly #controls = new Map<string, Map<string, TuiTerminalControl>>();
   readonly #children = new Set<TuiTerminalControl>();
-  readonly #subagents: { call(method: string, params: unknown): Promise<unknown> };
+  readonly #subagents: SubagentsSource;
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
   readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
   readonly #herdrMachines: HerdrMachines;
   readonly #loopStatus: LoopStatus;
   readonly #releases: ReleaseStore;
+  readonly #milestones: Milestones;
 
   constructor(options: TuiBackendOptions = {}) {
     this.#socketPath = options.socketPath === undefined ? tuiSocketPath() : options.socketPath;
@@ -171,6 +182,14 @@ export class TuiBackend implements BackendHandler {
     this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
     // O9-4: the release-proof store on this machine — the same law: a host-local read, no Herdr call.
     this.#releases = options.releases ?? createReleaseStore({ env: options.releaseEnv, log: this.#log });
+    // O9-5: the milestone index. Both sources are host-local (`subagents.milestoneIndex()` and the release
+    // store above); asking them the same release env keeps the two views of one store in step.
+    this.#milestones = options.milestones ?? createMilestones({
+      agents: typeof this.#subagents.milestoneIndex === "function" ? { milestoneIndex: () => this.#subagents.milestoneIndex!() } : null,
+      release: { env: options.releaseEnv },
+      env: options.releaseEnv,
+      log: this.#log,
+    });
   }
 
   get socketPath(): string | null {
@@ -225,6 +244,9 @@ export class TuiBackend implements BackendHandler {
     if (method === LOOP_STATUS_METHOD) return this.#loopStatus.call();
     // `release.*` (O9-4) cũng không phải method của Herdr: adapter đọc kho bằng chứng trên máy này.
     if (isReleaseMethod(method)) return this.#releases.call(method, params ?? {});
+    // `milestone.list` (O9-5) cũng không phải method của Herdr: hai nguồn trên máy này, đọc thẳng — nên
+    // câu trả lời có cả khi socket Herdr chết (route này đứng trước mọi `#connect()` ở dưới).
+    if (isMilestoneMethod(method)) return this.#milestones.call(method, params ?? {});
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);
