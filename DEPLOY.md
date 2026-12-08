@@ -509,6 +509,12 @@ Records live in `~/.local/state/herdgate/release-proof/records/` (mode 0600, one
 file per release) and hold no absolute paths, unit bodies, environment variables or
 tokens: release directory, timestamp, `NRestarts` and sha256 digests only.
 
+`herdgate release approve` writes the owner's word only when the newest
+`bump`/`tag`/`package`/`registry` proof passed and the newest proof of every suite
+name passed; otherwise it refuses and names each step that is red or missing, and
+the file is left untouched. A red record is re-proven (`record`/`prove`), never
+approved past — there is no skip flag. Re-approving an approved record still writes.
+
 ## Measure Mobile latency
 
 For a local baseline with an isolated Herdr 0.9.5 server, pane, Gate and TCP

@@ -414,7 +414,11 @@ test("CLI record, prove, approve, show and list; all four exit codes", async t =
   f.registry("E403"); assert.equal(await cli("prove", "registry", id), 1);
   assert.equal(await cli("prove", "probe", id, "--host", "invalid/host"), 2);
   assert.equal(await cli("list", "--unknown", "x"), 2);
-  assert.equal(await cli("approve", id, "--environment", "local", "--note", "approved"), 0);
+  // The record is red here (registry E403, package skipped): `approve` refuses and leaves it alone.
+  const beforeApprove = readFileSync(recordFile(id, f.env), "utf8");
+  assert.equal(await cli("approve", id, "--environment", "local", "--note", "approved"), 2);
+  assert.match(err.at(-1)!, /registry: fail/);
+  assert.equal(readFileSync(recordFile(id, f.env), "utf8"), beforeApprove);
   assert.equal(await cli("show", id, "--json"), 1);
   assert.equal(JSON.parse(out.at(-1)!).releaseId, id);
   assert.equal(await cli("list", "--json"), 0);
@@ -467,4 +471,91 @@ test("a command that hangs dies at its deadline; one that floods is cut at the b
   assert.notEqual(hung.status, 0);
   const flood = runner(process.execPath, ["-e", "process.stdout.write('x'.repeat(9 * 1024 * 1024))"], { cwd: tmpdir(), timeout: 20_000 });
   assert.ok(flood.error || flood.status !== 0, "past the 8 MiB cap the runner stops and reports");
+});
+
+/** `approve` is the owner's own act, so it may only be recorded on a record that is already green on
+ *  the four steps that happen before it, and on suites that all passed. Each case below builds the
+ *  record by hand (no CLI, no real state dir) and drives `approve` through `run` with a fixture env. */
+function approvable(t: TestContext, steps: ReturnType<typeof receipt>[]) {
+  const { env, record, runner } = fixture(t);
+  const seeded = { ...record, steps };
+  const path = write(seeded, { env });
+  const out: string[] = [], err: string[] = [];
+  const io = { log: (s: string) => out.push(s), error: (s: string) => err.push(s) };
+  const approve = () => run(["approve", record.releaseId, "--environment", "local", "--note", "owner duyệt"], env, io, runner);
+  return { env, record, seeded, path, out, err, approve };
+}
+
+const green = [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"), receipt("registry")];
+
+test("approve writes when the four pre-deploy steps and both suites are green", async t => {
+  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"), receipt("package", "pass", "suite", "herdview-unit")]);
+  assert.equal(await f.approve(), 0);
+  const saved = read(f.record.releaseId, { env: f.env });
+  assert.equal(saved.steps.length, f.seeded.steps.length + 1);
+  assert.equal(saved.steps.at(-1)!.source.kind, "owner");
+  assert.equal(saved.steps.at(-1)!.status, "pass");
+});
+
+test("approve refuses a record whose newest package proof failed, and writes nothing", async t => {
+  const f = approvable(t, [...green, receipt("package", "pass", "tarball"), receipt("package", "fail", "tarball"),
+    receipt("package", "pass", "suite", "root-unit")]);
+  const beforeBytes = readFileSync(f.path, "utf8");
+  assert.equal(await f.approve(), 2);
+  assert.match(f.err.at(-1)!, /package: fail/);
+  assert.equal(readFileSync(f.path, "utf8"), beforeBytes, "a refused approval leaves the record untouched");
+});
+
+test("approve refuses a record with no registry step and names it missing", async t => {
+  const f = approvable(t, [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"),
+    receipt("package", "pass", "suite", "verify-full")]);
+  const beforeBytes = readFileSync(f.path, "utf8");
+  assert.equal(await f.approve(), 2);
+  assert.match(f.err.at(-1)!, /registry: missing/);
+  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
+});
+
+test("approve refuses when one of the suites failed, and names it", async t => {
+  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"),
+    receipt("package", "fail", "suite", "herdview-unit")]);
+  const beforeBytes = readFileSync(f.path, "utf8");
+  assert.equal(await f.approve(), 2);
+  assert.match(f.err.at(-1)!, /suite herdview-unit: fail/);
+  assert.doesNotMatch(f.err.at(-1)!, /root-unit/);
+  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
+});
+
+test("approve refuses a record that carries no suite proof at all", async t => {
+  const f = approvable(t, green);
+  const beforeBytes = readFileSync(f.path, "utf8");
+  assert.equal(await f.approve(), 2);
+  assert.match(f.err.at(-1)!, /suite/i);
+  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
+});
+
+test("approve still writes on a record that already carries an approval", async t => {
+  const prior = receipt("deploy", "pass", "owner", "local", { by: "fixture", environment: "local" });
+  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"), prior]);
+  assert.equal(await f.approve(), 0);
+  const saved = read(f.record.releaseId, { env: f.env });
+  assert.equal(saved.steps.length, f.seeded.steps.length + 1);
+  assert.equal(saved.steps.at(-1)!.source.kind, "owner");
+});
+
+test("approve writes when a skipped suite was re-proven with --suites later", async t => {
+  // `prove` without `--suites` still appends a `skipped` suite proof, and steps only append: "every
+  // suite proof passed" would lock a record out forever. The newest proof per suite name is what counts.
+  const pass = receipt("package", "pass", "suite", "root-unit", {}, "2026-12-07T02:00:00.000Z");
+  const f = approvable(t, [...green, receipt("package", "skipped", "suite", "root-unit", {}, before), pass]);
+  assert.equal(await f.approve(), 0);
+  assert.equal(read(f.record.releaseId, { env: f.env }).steps.at(-1)!.source.kind, "owner");
+});
+
+test("approve refuses when the newest proof of a suite is skipped, and names it", async t => {
+  const f = approvable(t, [...green, receipt("package", "pass", "suite", "verify-full", {}, "2026-12-07T00:00:00.000Z"),
+    receipt("package", "skipped", "suite", "verify-full", {}, "2026-12-07T02:00:00.000Z")]);
+  const beforeBytes = readFileSync(f.path, "utf8");
+  assert.equal(await f.approve(), 2);
+  assert.match(f.err.at(-1)!, /suite verify-full: skipped/);
+  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
 });

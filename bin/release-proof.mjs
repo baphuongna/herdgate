@@ -407,6 +407,29 @@ const artifact = (record) => latest(record, "package", "tarball");
 const approval = (record, environment) => record.steps.findLast(p => p.step === "deploy" && p.source.kind === "owner" && p.source.ref === environment);
 const procId = (p) => /^[1-9]\d{0,9}$/.test(p ?? "");
 
+/**
+ * Why `approve` may not record the owner's word on this record — empty means it may. The approval
+ * happens *before* deploy and probe, so those two are never required here; the four steps that come
+ * first are, on their newest non-suite proof. Suites are grouped by name and judged on the newest
+ * proof of each: a `prove` without `--suites` appends a `skipped` suite proof, and since steps only
+ * append, a rule over *every* suite proof would lock a record out after one run without the flag.
+ */
+export function approveBlockers(record) {
+  const reasons = [];
+  for (const step of ["bump", "tag", "package", "registry"]) {
+    const proof = record.steps.findLast(p => p.step === step && p.source.kind !== "suite");
+    if (!proof) reasons.push(`${step}: missing`);
+    else if (proof.status !== "pass") reasons.push(`${step}: ${proof.status} (${proof.at})`);
+  }
+  const names = [...new Set(record.steps.filter(p => p.source.kind === "suite").map(p => p.source.ref))];
+  if (!names.length) reasons.push("no suite: chưa có chứng từ suite nào");
+  for (const name of names) {
+    const proof = record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === name);
+    if (proof.status !== "pass") reasons.push(`suite ${name}: ${proof.status}`);
+  }
+  return reasons;
+}
+
 function bump(c) {
   const read = (file) => parse(output(c.cmd("git", ["show", `${c.ref.commit}:${file}`])));
   const manifest = read("package.json"), lock = read("package-lock.json");
@@ -650,6 +673,8 @@ const USAGE = `herdgate release — release evidence on this host (read-only; no
   herdgate release prove   <step> <releaseId> [--tgz …] [--pinned …] [--unit …] [--host …]
                            [--repo <dir>] [--environment <env>] [--rerun <suite>] [--json]
   herdgate release approve <releaseId> --environment <env> --note "<owner's words>"
+                           (only when bump/tag/package/registry newest pass and every suite's
+                            newest proof pass; a red record: re-run prove — no skip flag)
   herdgate release show    <releaseId> [--json]
   herdgate release list    [--cursor <iso>] [--limit n] [--json]
 
@@ -873,6 +898,9 @@ export async function run(args, env = process.env, io = console, runner = makeRu
       const approval = evaluateStep("deploy", { at, source: { kind: "owner", ref: opts.environment }, status: "pass",
         note: opts.note, facts: { by: userInfo().username, environment: opts.environment } });
       const initial = read(id, ctx) ?? fail("Release not found.");
+      // Refused *before* `save`: a rejected approval must leave the record byte-for-byte as it was.
+      const blockers = approveBlockers(initial);
+      if (blockers.length) fail(`chưa đủ điều kiện duyệt — ${blockers.join("; ")}. Chạy lại \`release record\`/\`prove\` cho đúng; không có cờ bỏ qua.`);
       save(initial, { ...initial, steps: [...initial.steps, approval], updatedAt: at }, ctx);
       io.log(`approved ${id} for ${opts.environment}`);
       return 0;
