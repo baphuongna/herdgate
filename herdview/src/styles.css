@@ -343,3 +343,17 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--aui-border-strong) transparent;
 }
+
+/* Screen-reader-only text (table captions, the spoken form of a glyph). One utility for every view: a view
+   that never loads the evidence chunk must hide it too (O9-6b: the trend table printed "≥ 0at least 0"). */
+.hv-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

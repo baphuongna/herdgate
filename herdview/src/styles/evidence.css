@@ -207,18 +207,7 @@
 /* The hash's copy button is a 44 px square on every frame (§7: all controls 44×44). */
 .hv-ev__hash-row .hv-a4-btn { flex: none; min-width: 2.75rem; min-height: 2.75rem; justify-content: center; padding: 0; }
 
-/* Screen-reader-only text (the metrics table's caption). */
-.hv-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  clip-path: inset(50%);
-  overflow: hidden;
-  white-space: nowrap;
-}
+/* Screen-reader-only text (the metrics table's caption) is the global `.hv-sr-only` in styles.css. */
 
 /* Phone: the panel keeps its own scroll region inside the sheet and never widens the sheet. */
 @media (width < 768px) {

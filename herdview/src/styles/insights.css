@@ -163,3 +163,89 @@
 .hv-ins .ui-agfc__amount, .hv-ins .ui-agfc__sum-cost, .hv-ins .ui-agfc__say { display: none; }
 /* grid-background is a backdrop: give its sample some room so the grid shows. */
 .hv-lab-card .ui-gb { min-height: 10rem; display: grid; place-items: center; font-weight: 600; }
+
+/* O9-6b Trends: the day table is the source of truth, so it scrolls inside its own block (never the
+   whole page sideways on a phone), the day column stays put while the metrics scroll past, and a cell
+   the source never measured reads as a dash rather than a zero. */
+.hv-ins-trends { display: flex; flex-direction: column; gap: var(--hv-space-md); min-width: 0; }
+.hv-ins-trends__scroll {
+  /* Positioned, so the absolutely-placed screen-reader-only cells and caption are clipped by THIS block:
+     unpositioned, their containing block was the page and each 1 px box sat at the table's unscrolled x. */
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+}
+.hv-ins-trends__table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.hv-ins-trends__table caption { text-align: start; }
+.hv-ins-trends__table th, .hv-ins-trends__table td {
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+  text-align: end;
+  white-space: nowrap;
+}
+.hv-ins-trends__table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--aui-surface);
+  color: var(--aui-muted, #6b6b74);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-align: end;
+}
+.hv-ins-trends__table th:first-child, .hv-ins-trends__table td:first-child { text-align: start; }
+.hv-ins-trends__table tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--aui-surface);
+  font-weight: 500;
+  text-align: start;
+}
+.hv-ins-trends__table tbody tr:last-child th, .hv-ins-trends__table tbody tr:last-child td { border-bottom: 0; }
+.hv-ins-trends__unit { color: var(--aui-muted, #6b6b74); font-weight: 400; }
+.hv-ins-trends__table td[data-missing] { color: var(--aui-muted, #6b6b74); }
+.hv-ins-trends__table td[data-lower] { font-style: italic; }
+.hv-ins-trends__summaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--hv-space-sm);
+}
+.hv-ins-trends__legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--aui-muted, #6b6b74);
+}
+
+@media (max-width: 480px) {
+  /* 390 px: the row's day label and one metric fit; the rest is a sideways scroll INSIDE the block. */
+  .hv-ins-trends__table th, .hv-ins-trends__table td { padding: var(--hv-space-xs); }
+  .hv-ins-trends__summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hv-ins-trends, .hv-ins-trends * { animation: none !important; transition: none !important; }
+}
+
+/* The bars are decoration beside the numbers: small, quiet, and never the only reading. */
+.hv-ins-trends__summary { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hv-space-xs); }
+.hv-ins-trends__spark { display: block; color: var(--hv-ins-accent); }
+.hv-ins-trends__spark-bar { fill: currentColor; opacity: 0.85; }
+.hv-ins-trends__spark-bar[data-empty] { opacity: 0.35; }
+.hv-ins-trends__spark-base { stroke: var(--aui-border); stroke-width: 1; }
+.hv-ins-trends__sparks { display: flex; flex-direction: column; gap: var(--hv-space-xs); }
+.hv-ins-trends__spark-row { display: flex; align-items: center; gap: var(--hv-space-sm); min-width: 0; }
+.hv-ins-trends__spark-name {
+  flex: none;
+  width: 5.5rem;
+  font-size: 0.75rem;
+  color: var(--aui-muted, #6b6b74);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

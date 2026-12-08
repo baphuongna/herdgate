@@ -54,6 +54,13 @@ is called by its own name (the Gate room's), remembered when pairing. A host tha
 local bridge (a phone) the first host to come online takes the screen; each host keeps its own
 device-local marks and drafts.
 
+**Insights › Trends.** Five tabs: Overview, Activity, **Trends**, Notes, Lab. Trends reads the host's own
+`metric.series` (one read per tab mount, period change or "Read again" — no polling) and shows, over 7/30/90
+days in your browser's time zone, a day-by-day table for Verify and for Release plus a summary per metric.
+The table is the source of truth: a measured `0` prints `0`, an incomplete source prints `≥ n`, and a day the
+source never covered prints `–`, never a zero. Pane reads only the session's current snapshot and compares
+the views you have watched in this session.
+
 **Explorer.** The session's workspaces, tabs and panes as a tree, with the branch's worktrees; open a
 folder to browse its files (`fs.list`), its branches, changes and history (`git.*`), and open a terminal
 there.

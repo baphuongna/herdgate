@@ -1,7 +1,8 @@
 /*
- * Insights: a fourth view built from the catalog's components. Overview, Activity and Notes read
- * only the live session (and keep notes on this device); Lab shows the catalog items herdview has
- * no data for yet, each marked "Sample data". Nothing here sends anything to a backend.
+ * Insights: a fourth view built from the catalog's components. Overview, Activity, Notes and Pane in
+ * Trends read the live session (and Notes keeps notes on this device); Trends › Verify and Release read
+ * the host's `metric.series` once per read; Lab shows the catalog items herdview has no data for yet,
+ * each marked "Sample data". Reads, never writes: nothing here sends anything to a backend.
  */
 import { lazy, Suspense } from "react";
 import "@/catalog.css";
@@ -14,6 +15,8 @@ import { useInsights } from "./useInsights";
 import { OverviewTab } from "./OverviewTab";
 import { ActivityTab } from "./ActivityTab";
 import { NotesTab } from "./NotesTab";
+import { TrendsTab } from "./TrendsTab";
+import { useT } from "@/lib/i18n";
 
 // Keep the vendor demos out of the initial load, not out of a particular build.
 const LabTab = lazy(() => import("./LabTab").then((m) => ({ default: m.LabTab })));
@@ -25,14 +28,17 @@ export type InsightsActions = {
   openDiagnostics: () => void;
 };
 
-type InsightsTab = "overview" | "activity" | "notes" | "lab";
-const TABS: readonly { value: InsightsTab; label: string }[] = [
-  { value: "overview", label: "Overview" },
-  { value: "activity", label: "Activity" },
-  { value: "notes", label: "Notes" },
-  { value: "lab", label: "Lab" },
-];
-const isTab = (value: string): value is InsightsTab => TABS.some((tab) => tab.value === value);
+type InsightsTab = "overview" | "activity" | "trends" | "notes" | "lab";
+const TAB_VALUES: readonly InsightsTab[] = ["overview", "activity", "trends", "notes", "lab"];
+/** Nhãn qua `t()`: `insights.tab.*` (trước đây bốn nhãn tiếng Anh cứng trong JSX). */
+const TAB_KEY = {
+  overview: "insights.tab.overview",
+  activity: "insights.tab.activity",
+  trends: "insights.tab.trends",
+  notes: "insights.tab.notes",
+  lab: "insights.tab.lab",
+} as const;
+const isTab = (value: string): value is InsightsTab => TAB_VALUES.includes(value as InsightsTab);
 
 type Props = {
   openPane: (key: string) => void;
@@ -44,6 +50,9 @@ type Props = {
 
 export function InsightsView({ openPane, openPaneAt, onSwitchView, onOpenDiagnostics }: Props) {
   const data = useInsights();
+  const { t } = useT();
+  // The tabs switch panels: their labels come from the dictionary, never from a literal in the JSX.
+  const tabs = TAB_VALUES.map((value) => ({ value, label: t(TAB_KEY[value]) }));
   // A row's key is merged (its host's seat, then the pane's own key): the pane opens where it lives.
   const actions: InsightsActions = {
     openPane: (key) => {
@@ -62,11 +71,12 @@ export function InsightsView({ openPane, openPaneAt, onSwitchView, onOpenDiagnos
     <section className="hv-ins" data-hv-demo aria-label="Insights">
       <header className="hv-ins__bar">
         <h2 className="hv-ins__heading">Insights</h2>
-        <Segmented<InsightsTab> label="Insights tab" options={TABS} value={tab} onChange={setTab} kind="tabs" />
+        <Segmented<InsightsTab> label={t("insights.tab.label")} options={tabs} value={tab} onChange={setTab} kind="tabs" />
       </header>
       <div className="hv-ins__body">
         {tab === "overview" && <OverviewTab data={data} actions={actions} />}
         {tab === "activity" && <ActivityTab data={data} actions={actions} />}
+        {tab === "trends" && <TrendsTab data={data} online={data.state.status === "online"} />}
         {tab === "notes" && <NotesTab data={data} />}
         {tab === "lab" && (
           <Suspense fallback={<p className="hv-lab__intro">Loading the lab…</p>}>

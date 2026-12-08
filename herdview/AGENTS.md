@@ -209,6 +209,19 @@ is a lower bound (≥ n) per source: rows `skipped`, the `coveredFrom` day, toda
 unlike D13): the window is explicit, paging back is the caller changing `from`/`to`. `to` after today, a
 93-day window or `zone` outside ±840 is `invalid`, never clamped.
 
+## Insights › Trends (O9-6b)
+
+`components/insights/TrendsTab.tsx` is the fifth Insights tab: three segments — Pane | Verify | Release — over
+7/30/90 days counted in the **browser's** time zone (`zoneOf`/`windowFor`, `lib/client/insights-trends.ts`).
+Verify and Release read `metric.series` once on mount, once per period change and once for "Read again"
+(`use-metric-series.ts`): no poll, no timer, nothing while offline, and a page whose `from`/`to`/`zone` differs
+from the ask is refused rather than drawn. The **day table is the source of truth** — newest first, a measured
+`0` prints `0`, a lower bound prints `≥ n` (`complete: false` of that metric's own source), a day the source
+never covered prints `–` with the words for it — and the bars are decoration (`aria-hidden`, hand-drawn SVG;
+Tavrix's `trend-chart` calls an all-zero series empty, so it is not used). Pane reads only the session snapshot;
+its in-session samples come from `paneSamples` (max 60, dropped when the host set changes), never from a clock.
+Nothing here writes. Suite: `test/ui/insights-trends-firefox.mjs` (manifest `insights-trends`).
+
 ## Checks (from `herdview/`)
 
 ```sh
