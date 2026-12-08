@@ -99,7 +99,7 @@ kho 0600/0700, ghi atomic, hai lần ghi không mất lịch sử; không đư�
 bước 3 với `--tgz /tmp/hv-rel-0.16.11/out/bom0792-herdgate-0.16.11.tgz` **không** `--suites` (đã chạy tay lúc phát hành;
 `skipped` + note). Mutant ≥ 12 của worker + mutant của Cha; mỗi mutant chết bởi một `not ok`.
 
-## 6. O9-4 (sau, chưa giao) [T]
+## 6. O9-4 (đã giao, xong — luật như triển khai xem §10)
 
 Bridge đọc `records/*.json`, RPC đọc `release.read { releaseId } | release.list { cursor?, limit? }`, whitelist như §2
 (bỏ `facts` khoá chứa đường dẫn nếu lỡ có), UI `ReleaseChecklist` + `ReleaseHistory` theo `02-design-release.md` §3,
@@ -169,3 +169,35 @@ mọi `vite build` và `vite preview`. Đo: hai `vite build` song song không en
 (`bin/release-proof.mjs:866–878`) không kiểm điều kiện — chỉ thêm một mục `deploy` pass mang lời chủ repo; với bản ghi này nó ghi một sự
 duyệt trái sự thật (ba suite không pass tại `7d98c58a`). Bản đầu tiên có thể duyệt = bản phát hành kế, khi `record --suites` xanh tại
 commit của nó. [T] `approve` nên từ chối (exit 2, nêu bước fail) khi bước 1–4 + ba suite chưa pass. Chưa: Windows.
+
+## §10. O9-4 xong — phát hành đọc được từ Herdview (Cha nghiệm thu 08/12 11:47 — `a67b6307`, worker `a2814f19`) [Đ]
+
+Hai RPC đọc do **adapter** trả lời trên host (`adapter/tui-backend.ts:227` trả `#releases.call` trước mọi lời gọi Herdr;
+`adapter/release-records.ts` đọc kho §1), hình dạng dây là protocol thuần `src/lib/protocol/release.ts` (517 dòng) vào
+`TUI_READ_METHODS` (`hv.ts:22,121`). UI: khối `ReleaseHistory` **trong tab History** của panel Git (`components/release/`, tải lười
+cùng `PaneGit` — không có tab thứ 6) + sheet `ReleaseChecklist` theo đúng `releaseId`; 49 khoá `ux.release.*` mỗi ngôn ngữ.
+
+Luật như brief, cộng những gì đo ra thêm (từ đây là contract):
+- `verified-serving` cần **cả hai**: bản ghi deploy có `ownerApproval` và `probe: "pass"`, **và** một bước `probe` pass sau
+  `deploy.at` gắn `facts.deployId` (`release.ts:371–380`, đúng câu `bin/release-proof.mjs:353`). Mutant bỏ một trong hai đều chết.
+- Chỉ **file thường** ≤ 256 KiB mới được mở: `statSync` → `isFile()` + size, rồi `open(O_RDONLY|O_NOFOLLOW)` (`release-records.ts:64–67`).
+  Cha đo: một FIFO mang tên bản ghi làm `openSync` chờ mãi mãi; adapter chạy đồng bộ trên vòng sự kiện của bridge nên không timer nào
+  trong tiến trình cứu được (mutant treo cả bộ test 900 s — C44; test nay đo ở tiến trình con, giết sau 5 s).
+- Kho **tự** từ chối mọi method không phải hai lệnh đọc (`release-records.ts:154` → `invalid`): bridge đã chặn qua `classify`,
+  nhưng probe của Cha gọi thẳng `store.call("release.approve")` nhận `ok: true` như một lệnh đọc trước khi có dòng này.
+- File lạ/hỏng/quá khổ → bỏ và **đếm** `skipped` (list mang `skipped`, UI nói "mấy bản ghi không đọc được"), không trả chuỗi lỗi từng
+  file — tên file là dữ liệu của kho. Tên file đúng regex **và** `releaseId` trùng tên: hai cổng; mutant nới regex sống vì cổng hai đã
+  chặn — Cha ghim cổng một bằng test riêng.
+- **Mất kết nối (đo trong trình duyệt):** host cục bộ đang tái nối thì shell **tháo cả workbench** ("Connecting… · Showing what this
+  browser saw last") — khối không được vẽ, không nhãn nào còn nói "đang phục vụ"; bridge sống lại trên cùng cổng → panel Git + tab
+  History được khôi phục, khối mount lại và đọc **đúng một** `release.list`, rồi im. Nhánh `offline ⇒ "Observed only"` trong khối dành
+  cho host có pane còn được vẽ khi mất kết nối (host fleet, `HostContext`) — chỉ có unit test (`releaseStatusView`; hook không gọi khi
+  offline), **chưa** có bằng chứng DOM.
+- Mỗi `release.list` là một `readdir` + stat mới (≤ 200 file), không cache.
+
+Đo (clone sạch `5dcf241e` + 17 file, env sạch): `tsc` 0; unit **1137 = 1136 / 0 fail / 1 skip** (1107 + 27 worker + 3 Cha);
+`verify --only release,share,ux-views,ux-overlay,fit` 5/0; full `verify` **39 pass / 0 fail / 0 timeout / 3 skip** hai lần (334 s bản
+worker, 339 s bản cuối); suite `release` bản có bước rớt/nối lại 25–27 s. Mutant Cha: unit **22/22** chết, suite **4/4** chết (timer
+refill; sheet đọc bản khác; limit 50; nút Approve); worker tự đo 10/10. Kho thật: `list` 1 hàng `failed`
+[`package/root-unit`, `package/herdview-unit`], `read` 19 bước; đầu ra không chứa `/home/`, `/tmp/`; sha256 + mtime + size + mode từng
+file không đổi trước/sau. Số học trong reply của worker ("17 + 8 + 2 = 30") là 27; số đo 1134 vẫn đúng.

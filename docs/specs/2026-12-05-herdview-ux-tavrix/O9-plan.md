@@ -90,3 +90,11 @@ pass/fail/pending; §4 CLI `herdgate release …`; §5 cổng; §6 phác O9-4). 
 `openai-codex/gpt-6.2-sol` xhigh theo chính sách chủ repo (09:47) thì `usage_limit: usage cap reached` ngay 13:59:47; hai
 request `08858b29`, `95e0923d` ghi `defer`. Chờ chủ repo chọn model cho O8-3f và O9-3 (một worker mỗi nhà cung cấp; O8-3f đo
 INP cần máy yên tĩnh → O9-3 gửi sau khi O8-3f đo xong, hoặc làm O9-3 trước nếu O8-3f phải chờ zai).
+
+## O9-4 xong (Cha nghiệm thu 08/12 11:47 — `a67b6307`, worker `a2814f19`)
+
+`release.read`/`release.list` do adapter trả lời trên host (`adapter/release-records.ts`, protocol thuần `src/lib/protocol/release.ts`),
+`ReleaseHistory` trong tab History + sheet `ReleaseChecklist`, 49 khoá i18n × 2, suite `release-firefox.mjs`. Cha thêm: cổng file thường
+trước `open` (FIFO treo bridge — C44), kho tự từ chối lệnh lạ, +3 test, + bước rớt/nối lại trong suite. Clone: unit 1137 = 1136/0/1,
+`tsc` 0, full `verify` 39/0/3 (hai lần); mutant Cha unit 22/22, suite 4/4. Law và số đo đầy đủ: `O9-release-core.md` §10.
+**Chưa:** bằng chứng DOM cho "Observed only" ở host fleet; kho lớn không cache. **Tiếp:** O9-5 (chỉ mục mốc) — viết brief.

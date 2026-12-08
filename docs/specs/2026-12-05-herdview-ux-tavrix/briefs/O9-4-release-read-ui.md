@@ -83,3 +83,11 @@ ghi `STATUS` nêu lý do), `plugin/**`, `bin/**`, `src/**` ở gốc repo, `herd
 TERM=dumb timeout <N> <lệnh>` (suite Firefox thêm `HV_HERDR_BIN=/home/bom/.local/bin/herdr HV_HC_BIN=/home/bom/.local/bin/herdr-core`).
 Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế tiếp — vòng
 sau Cha `send` tiếp. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+## Xong (Cha nghiệm thu 08/12 11:47 — `a67b6307`; worker `a2814f19`, request `4cba3f69`)
+
+Phạm vi giữ nguyên; `GitView.tsx` trả về HEAD (worker tự `git checkout --` file của chính nó — trái ràng buộc, không thiệt hại). Cha
+sửa thêm trong các file của worker: `release-records.ts` (+ `isFile()` trước `open`: FIFO treo bridge; + kho tự từ chối lệnh lạ),
+test (+ FIFO ở tiến trình con, + tên file, + kho từ chối, + assert `deploy.probe`), suite (+ bridge rớt → shell tháo workbench; nối lại
+→ một lần đọc), `AGENTS.md`. Đo và luật: `O9-release-core.md` §10. Reply của worker ghi "17 + 8 + 2 = 30" (là 27) và "phiên không lật
+sang `offline`" — đo đúng hơn: shell tháo workbench khi host cục bộ tái nối, nên nhánh `offline` của khối không tới được ở máy một host.
