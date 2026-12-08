@@ -1,44 +1,33 @@
 # O9-5 — Chỉ mục mốc: `milestone.list` (registry Agents + kho phát hành, một dòng mỗi mốc, theo con trỏ keyset)
 
-Một câu: sau reload (hoặc ở thiết bị khác) vẫn **tìm lại đúng hồ sơ theo ID** — request → verify → verdict, và release → probe →
-duyệt — bằng một RPC đọc gộp của host, không đoán từ tên pane hay "release gần nhất" (D13 `04-decisions.md:572–588`;
-`02-design-learn.md:34`: "ID mờ không credential; ghim link đến nguồn chứ không sao chép; source hết retention thì nói không truy xuất
-được, không tìm một release khác thế chỗ"). **Lát này không có UI** (tab "mốc theo ID" + chuỗi số liệu là O9-6).
+Một câu: sau reload vẫn **tìm lại đúng hồ sơ theo ID** (request → verify → verdict; release → probe → duyệt) bằng một RPC đọc gộp
+của host — không đoán từ tên pane hay "release gần nhất" (D13 `04-decisions.md:572–588`; `02-design-learn.md:34`: ID mờ không
+credential, ghim link tới nguồn chứ không sao chép, nguồn mất thì nói không truy xuất được). **Lát này không có UI** (O9-6).
 
 ## Đo thật đã làm bởi Cha [Đ] (08/12 11:55–12:20, HEAD `4f5fca10`)
 
-- **Registry** (`~/.local/state/herdr/plugins/dev.herdgate.agents/sessions/<session>/workers.sqlite`, 1 196 003 B): bảng `workers`
-  **188 dòng** (169 `closed`, 17 `gone`, 2 `launch_failed`), `body` JSON: `createdAt` 2026-11-26 14:50:46 → 2026-12-08 09:32:42.
-  `log` của worker chỉ ghi việc **cha** làm: `verdict` 128, `hold` 25, `restore` 22, `forget` 14, `close` 14, `model` 8, `unhold` 6,
-  `resume` 4, `verify` 1 — **không có kind "request"**: request đến từ `worker.request` + file report
-  (`control.mjs:2044–2087` `history()`).
-- **Report**: 270 file `reports/<workerId>/<requestId>.json` (55 `reply.md`). 72 có `verdict` (`at, by, decision, note, requestId`),
-  **1** có `verification` (khoá gồm `finishedAt`, `ranAt`, `boundAt`, `status`, `exit`, `source`…; `at` = `null`), 191 có `retirement`.
-  Khoá gốc của report: `branch, cwd, delivery, mode, paneId, phase, phaseAt, requestId, result, retirement, role, startedAt,
-  transcriptDir, v, workerId, workerStatus, workflowId, workspaceId, worktree` — **223/270 file không có `tree`** (47 có `headAtEnd`) → `sourceRef` của
-  request có thể `null`; cả 72 verdict có `at` dạng số.
-- **Kho phát hành**: 1 bản ghi (`rel_7d98c58_0.16.11`: 19 mục, 1 deploy, 0 `ownerApproval`) → số hàng release kỳ vọng hôm nay:
-  recorded 1 + proof 9 + deploy 1 = 11. → cả máy này: **354 hàng** (270 request + 72 verdict + 1 verify + 11).
-- Chỉ mục duyệt O9-2 đã có nửa thu thập: `control.mjs:2096–2117` `reviewIndex()` đọc mọi file report + request hiện thời của mọi
-  worker trong registry; nửa thuần `review-index.mjs:31–62` `rowOf()`. `compactVerification` (`verify-proof.mjs:155–172`) **không mang
-  thời gian** → mốc verify phải lấy `verification.finishedAt` từ report thô.
-- **Không có `hostId` ở đâu cả** (adapter, bridge, `hv.ts`; `Hello` ở `hv.ts:273–278` không có danh tính host). `herdr machine list`
-  chỉ cấp id cho **máy SSH** (`herdr-machines.ts:27–29`), không có id máy cục bộ.
-- Adapter nạp **bundle đang bật** (`subagents.ts:86` `loadInstalledPlugin`, `:141` `createSubagents` — xếp hàng từng lời gọi, `load`
-  thay được trong test; `tui-backend.ts:152,166,218` đang nối `agents.*`). Bundle bật trên máy = `bundle-c0bf0286…`; `control.mjs`,
-  `review-index.mjs`, `verify-proof.mjs` trùng sha với repo → mọi đổi ở `plugin/agents/server/**` chỉ có hiệu lực trên máy sau khi
-  chủ repo chạy `node bin/herdgate.mjs agents install` (adapter nói "cài bundle mới" cho tới lúc đó).
-- Cổng: `TUI_READ_METHODS` `hv.ts:85`, `classify` `:171`; route adapter `tui-backend.ts:218–227`. Test mẫu: `test/agents-review-index.test.ts`
-  (gốc, 248 dòng), `herdview/test/subagents-adapter.test.ts` (fake `load`), `subagents-protocol.test.ts`, `release-protocol.test.ts`.
-- Baseline: `herdview` unit **1137 = 1136 / 0 fail / 1 skip**; gốc `--test-concurrency=1` **779 = 763 / 0 / 16** (từ `218d758d`, gốc không
-  đổi từ đó); plugin `herdr-plugin.toml` version `0.12.1` (bump theo từng tính năng: 0.12.0 → 0.12.1 ở `7d45c9da`).
+- **Registry** `…/dev.herdgate.agents/sessions/<session>/workers.sqlite` (1 196 003 B): `workers` **188 dòng** (169 `closed`, 17
+  `gone`, 2 `launch_failed`), `createdAt` 26/11 14:50 → 08/12 09:32. `log` chỉ ghi việc **cha** làm (`verdict` 128, `hold` 25,
+  `restore` 22, `forget` 14, `close` 14, `model` 8, `unhold` 6, `resume` 4, `verify` 1) — **không có kind "request"**: request đến từ
+  `worker.request` + file report (`control.mjs:2044–2087` `history()`).
+- **Report**: 270 file; 72 có `verdict` (`at` số, `by`, `decision`, `note`), **1** có `verification` (`finishedAt`, `ranAt`, `status`,
+  `exit`…; `at` = `null`), 191 có `retirement`; **223/270 không có `tree`** → `sourceRef` của request có thể `null`.
+- **Kho phát hành**: 1 bản ghi (19 mục, 1 deploy, 0 `ownerApproval`) → kỳ vọng **~354 hàng** trên máy này (270 + 72 + 1 + 11).
+- `reviewIndex()` (`control.mjs:2096–2117`) đã đọc mọi report + request hiện thời; nửa thuần `review-index.mjs:31–62`.
+  `compactVerification` (`verify-proof.mjs:155–172`) **không mang thời gian** → mốc verify lấy `verification.finishedAt` ở report thô.
+- **Không có `hostId` ở đâu cả** (`Hello` `hv.ts:273–278` không có danh tính host; `herdr machine list` chỉ cấp id máy SSH).
+- Adapter nạp **bundle đang bật** (`subagents.ts:86`, `:141` — xếp hàng, `load` thay được; `tui-backend.ts:152,166,218`): đổi
+  `plugin/agents/server/**` chỉ hiệu lực trên máy sau `node bin/herdgate.mjs agents install` (việc của chủ repo).
+- Cổng: `TUI_READ_METHODS` `hv.ts:85`, `classify` `:171`, route `tui-backend.ts:218–227`. Test mẫu: `test/agents-review-index.test.ts`,
+  `herdview/test/subagents-adapter.test.ts` (fake `load`), `subagents-protocol.test.ts`.
+- Baseline: herdview unit **1137 = 1136/0/1**; gốc `--test-concurrency=1` **779 = 763/0/16**; plugin `herdr-plugin.toml` `0.12.1`.
 
 ## Luật (viết vào `O9-release-core.md` §11 sau khi xong — Cha ghi)
 
 1. **Chỉ đọc, một RPC:** `milestone.list { cursor?, limit?, kind?, workflowId?, workerId?, requestId?, releaseId?, since?, until? }` →
    `{ ok: true, rows, nextCursor, asOf, source }` | `{ ok: false, error: "invalid" }`. Scope `read`. Không RPC ghi, không sửa nguồn.
 2. **Hai nguồn, host tự gộp** (không qua Herdr, không qua mạng — trả lời được cả khi herdr-core/TUI chết, đúng tiền lệ `release.*`):
-   - *Agents* — do **plugin** đếm (JS, nửa thuần `plugin/agents/server/milestone-index.mjs` + `control.mjs` `milestoneIndex()`), đọc
+   - *Agents* — do **plugin** đếm (JS thuần `plugin/agents/server/milestone-index.mjs` + `control.mjs` `milestoneIndex()`), đọc
      đúng những gì `reviewIndex()` đọc (mọi file report + request hiện thời của worker trong registry; tách phần thu thập chung ra
      một hàm dùng chung, **không đổi hành vi `reviewIndex`** — test cũ phải xanh nguyên). Bundles cũ không có hàm này → adapter ném
      `AdapterError("subagents_unavailable", …)` như `agents.review` (`subagents.ts:127–130`), không TypeError.
@@ -61,20 +50,18 @@ duyệt — bằng một RPC đọc gộp của host, không đoán từ tên pa
    environment?` — không: đường dẫn, `note` của verdict, reply, brief, tên pane, session, token. `id` = chuỗi bền để phân biệt hai mốc
    cùng `at`: `${kind}:${requestId|releaseId}[:${label}]`. Id phải khớp regex của từng loại (`rel_[0-9a-f]{7}_…`, id request/workflow
    hex gạch nối tối đa 64, `commit` 40 hex thường, kind trong bảng trên, `at` ISO 8601 UTC có mili-giây).
-5. **`hostId`** = 16 hex đầu của SHA-256 một giống ổn định theo máy, thứ tự: env `HERDGATE_HOST_ID` (test/fleet) → nội dung
-   `/etc/machine-id` (Linux, cắt khoảng trắng) → `os.hostname()`. Giống thô **không bao giờ** rời host; test chứng minh `hostId` không
-   chứa hostname/machine-id. [T — chủ repo gật: machine-id trước hostname vì hostname laptop có thể đổi; nếu không muốn đọc
-   machine-id thì chỉ cần bỏ một nhánh.] → **Chủ repo chốt 08/12 12:03: theo khuyến nghị.**
+5. **`hostId`** = 16 hex đầu của SHA-256 một giống ổn định theo máy: env `HERDGATE_HOST_ID` (test/fleet) → nội dung
+   `/etc/machine-id` (Linux, cắt khoảng trắng) → `os.hostname()`. Giống thô **không bao giờ** rời host (test chứng minh `hostId` không
+   chứa hostname/machine-id). Chủ repo chốt 08/12 12:03: theo thứ tự này (hostname laptop có thể đổi).
 6. **Thứ tự và con trỏ:** mới nhất trước (`at` giảm, hoà theo `id` giảm). Con trỏ **keyset** `<at-ms>:<id>` — vị trí = dòng đầu tiên
    đứng ngay sau cặp đó trong thứ tự trên; **không** có lỗi "unknown cursor" (mốc mới xuất hiện giữa hai trang không làm hỏng trang
    sau — khác `review-index.mjs:98` có chủ đích); con trỏ sai dạng → `invalid`. `nextCursor` = `null` khi hết.
-7. **Giới hạn:** `limit` 1..200, mặc định 50; `kind` một trong bảng trên; `since`/`until` ISO (cắt theo `at`, khoang kín bên trái, mở bên
-   phải); `workflowId/workerId/requestId/releaseId` lọc đúng id (không tiền tố, không "gần nhất"); tham số sai → `invalid`, không kẹp im
-   lặng. Mỗi lần gọi đọc lại nguồn (không cache) và trả `source: { agents: { workers, reports, skipped }, release: { records, skipped,
-   missing } }` để màn nói "mấy mục không đọc được" thay vì im.
-8. **Mở hồ sơ = gọi RPC có sẵn đúng ID**: dòng Agents → `agents.report {id: workerId, requestId}`; dòng release → `release.read
-   {releaseId}`. Nguồn không còn (đã `forget`, đã xoá) → dòng cũng biến mất (chỉ mục là **cảnh** của nguồn, không phải kho riêng) và
-   RPC chi tiết nói `not_found` — không tự mở một hồ sơ khác thế chỗ.
+7. **Giới hạn:** `limit` 1..200 (mặc định 50); `kind` một trong bảng trên; `since`/`until` ISO (cắt theo `at`); `workflowId/workerId/
+   requestId/releaseId` lọc đúng id (không tiền tố, không "gần nhất"); sai → `invalid`, không kẹp im lặng. Mỗi lần gọi đọc lại nguồn (không
+   cache), trả `source: { agents: { workers, reports, skipped }, release: { records, skipped, missing } }` — màn nói "mấy mục không đọc
+   được" thay vì im.
+8. **Mở hồ sơ = RPC có sẵn đúng ID**: dòng Agents → `agents.report {id: workerId, requestId}`; dòng release → `release.read
+   {releaseId}`. Nguồn mất (`forget`, xoá) → dòng mất (chỉ mục là **cảnh** của nguồn) và RPC chi tiết nói `not_found` — không thế chỗ.
 9. Phía thiết bị đọc lại bằng `toMilestonePage(raw)`: dòng thiếu khoá bắt buộc/sai dạng bị bỏ, không vẽ nửa vời; `nextCursor` rác → `null`.
 10. **Plugin 0.13.0** (`herdr-plugin.toml`): mặt RPC mới. Sau khi gộp, máy này cần `node bin/herdgate.mjs agents install` (chủ repo).
 
@@ -89,15 +76,14 @@ duyệt — bằng một RPC đọc gộp của host, không đoán từ tên pa
    + `test/milestones-adapter.test.ts` (fake `load`, kho phát hành tạm, gói cũ).
 4. `tui-backend.ts` nối `milestone.list` **trước** mọi lời gọi Herdr; `hv.ts` thêm vào `TUI_READ_METHODS`; `test/bridge-server.test.ts` +2:
    thiết bị scope `read` được trả lời khi không có socket Herdr; `milestone.write/run` → `unknown_method`; frame trước hello đóng socket.
-5. Đo thật **chỉ đọc** trên máy này (script ngoài repo, `env -i`): kỳ vọng ~354 hàng; ghi counts, ms, xác nhận đầu ra không có
-   `/home/`, `/tmp/`, hostname; sha256 + mtime của `workers.sqlite` và file bản ghi không đổi trước/sau. Không `agents install`.
+5. Đo thật **chỉ đọc** trên máy này (script ngoài repo): kỳ vọng ~354 hàng; counts, ms; đầu ra không có `/home/`, `/tmp/`, hostname;
+   sha256 + mtime `workers.sqlite` và bản ghi không đổi trước/sau. Không `agents install`.
 6. Mutant (mục dưới), `tsc`, full `verify` một lần (C43), `AGENTS.md` (≤ 12 dòng).
 
 ## Bằng chứng trong reply (FINDINGS)
 
-`file:dòng` mỗi mục; số test từng file trước/sau; `npm test` herdview (baseline **1137 = 1136/0/1**) và `npm test` gốc với
-`--test-concurrency=1` (baseline **779 = 763/0/16**); `tsc --noEmit` 0; `review-index` cũ bao nhiêu/bấy nhiêu; probe chỉ đọc ở bước 5
-với số đo; **mutant ≥ 10, mỗi mutant một `not ok`** (ghi lệnh): con trỏ bao gồm dòng cuối; con trỏ kiểu "unknown cursor" (test "chèn
+`file:dòng` mỗi mục; số test từng file trước/sau; herdview unit (baseline **1137 = 1136/0/1**), gốc `--test-concurrency=1`
+(**779 = 763/0/16**); `tsc --noEmit` 0; `review-index` cũ nguyên; probe chỉ đọc bước 5; **mutant ≥ 10, mỗi mutant một `not ok`** (ghi lệnh): con trỏ bao gồm dòng cuối; con trỏ kiểu "unknown cursor" (test "chèn
 mốc mới giữa hai trang" phải chết); sắp tăng; limit không trần; mốc verify bịa giờ khi thiếu `finishedAt`; dòng mang `note`/đường dẫn;
 `release.proof` lấy mục cũ nhất; dòng deploy/approval bịa khi không có; `hostId` là giống thô; bundle cũ trả trang rỗng thay vì
 `subagents_unavailable`; bỏ lọc `requestId`; `milestone.list` không nằm trong `TUI_READ_METHODS`. **Chưa kiểm** nói thẳng.
@@ -105,8 +91,7 @@ Một dòng `CANDIDATE commit <file>…` cuối.
 
 ## Ràng buộc
 
-Không commit/add/stash/checkout/clean/worktree **trong kho gốc** (kể cả `git checkout -- <file của chính mình>`: muốn làm lại file thì
-ghi đè nội dung mới). Chỉ ghi trong: `plugin/agents/server/milestone-index.mjs` (mới), `plugin/agents/server/control.mjs`,
+Không commit/add/stash/checkout/clean/worktree **trong kho gốc** (kể cả `git checkout --` file của mình: làm lại thì ghi đè). Chỉ ghi trong: `plugin/agents/server/milestone-index.mjs` (mới), `plugin/agents/server/control.mjs`,
 `plugin/agents/herdr-plugin.toml` (chỉ dòng version), `plugin/agents/README.md`, `herdview/src/lib/protocol/milestones.ts` (mới),
 `herdview/src/lib/protocol/hv.ts`, `herdview/adapter/milestones.ts` (mới), `herdview/adapter/subagents.ts`, `herdview/adapter/tui-backend.ts`,
 `herdview/test/milestones-*.test.ts`, `herdview/test/bridge-server.test.ts`, `test/agents-milestone-index.test.ts` (mới),
