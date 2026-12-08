@@ -454,27 +454,39 @@ test('arm waits for the child ack file — and fails closed without it', async (
   writeFileSync(join(base, scopeFor(ctrl), 'spawns.jsonl'),
     JSON.stringify({ id: KID, sessionId: KID, paneId: 'w9:pC', parentSessionId: PARENT,
       parentPaneId: 'w9:p0', name: 'ackkid', cwd: ctrl, ts: 1 }) + '\n');
-  // A fake herdr: pane list / agent get answer JSON; the typed /herdgate-arm
-  // (pane run) returns at once — the CHILD's activation ack lands on a timer,
-  // so the only thing that can satisfy arm is polling the ack file.
+  // A fake herdr: pane list / agent get answer JSON, and `pane run` is what asks the
+  // child to activate — so the ack is written in response to it, 300 ms later, by a
+  // detached helper that outlives the call. Writing it from the test's own process
+  // before arm even started raced arm's stale-ack unlink: on a loaded machine node
+  // takes longer than 300 ms to start, the unlink landed second and ate the ack.
+  const ackFile = join(base, `${KID}.armed.json`);
+  writeFileSync(join(base, 'ack-enabled'), '');
+  writeFileSync(join(base, 'ack-writer.mjs'), `import { writeFileSync } from 'node:fs';
+setTimeout(() => writeFileSync(${JSON.stringify(ackFile)}, JSON.stringify({ id: ${JSON.stringify(KID)}, at: Date.now() }) + '\\n'), 300);
+`);
   const fakeHerdr = join(base, 'fake-herdr.mjs');
   writeFileSync(fakeHerdr, `#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 const [cmd, sub] = process.argv.slice(2);
 if (cmd === 'pane' && sub === 'list') console.log(JSON.stringify({ result: { panes: [{ pane_id: 'w9:p0' }, { pane_id: 'w9:pC' }] } }));
 else if (cmd === 'agent' && sub === 'get') console.log(JSON.stringify({ result: { agent: { agent_status: 'idle' } } }));
+else if (cmd === 'pane' && sub === 'run' && existsSync(${JSON.stringify(join(base, 'ack-enabled'))})) {
+  spawn(process.execPath, [${JSON.stringify(join(base, 'ack-writer.mjs'))}], { detached: true, stdio: 'ignore' }).unref();
+}
 `);
   chmodSync(fakeHerdr, 0o755);
   const spawnCli = fileURLToPath(new URL('../experiments/pi-spawn/spawn.mjs', import.meta.url));
   const env = { ...process.env, HERDR_BIN_PATH: fakeHerdr, HERDGATE_PI_RECEIPT_DIR: base };
   const started = Date.now();
   const armJob = execFile(process.execPath, [spawnCli, 'arm', 'ackkid'], { cwd: ctrl, env });
-  setTimeout(() => writeFileSync(join(base, `${KID}.armed.json`), `${JSON.stringify({ id: KID, at: Date.now() })}\n`), 300);
   const out = JSON.parse((await armJob).stdout);
   assert.equal(out.status, 'armed');
   assert.equal(out.id, KID);
   assert.ok(Date.now() - started >= 250, 'arm returned only after the ack file appeared');
   // The stale ack from round one must not fake the next handshake: arm unlinks
   // it, no new ack ever comes, and the short test timeout ends in exit 1.
+  rmSync(join(base, 'ack-enabled'));
   const t0 = Date.now();
   await assert.rejects(
     execFile(process.execPath, [spawnCli, 'arm', 'ackkid'], { cwd: ctrl, env: { ...env, HERDGATE_ARM_ACK_TIMEOUT_MS: '300' } }),

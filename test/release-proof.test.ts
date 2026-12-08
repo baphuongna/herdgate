@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, openSync, closeSync, rmSync, statSync, symlinkSync, chmodSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { createServer } from "node:http";
@@ -58,7 +58,7 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   let verifyReport: unknown = null;
   const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch: string }) => {
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]);
-    if (cmd === "git" && args[0] !== "archive") return git(cmd, args, options);
+    if (cmd === "git" && args[0] !== "archive") return git(cmd, args, options); // includes clone: the prep step is real
     if (cmd === "git") return done();
     if (cmd === "tar") return args[0] === "-tzf" ? done("package/package.json\npackage/bin/herdgate.mjs") : args[0] === "-xzOf" ? done({ name: pkg, version }) : done();
     if (cmd === "node" && args.includes("--version")) return { status: smokeExit, stdout: installed };
@@ -222,6 +222,10 @@ test("suite proof cannot accept TAP with a failure even at exit zero; rerun appe
   f.tap("# tests 2\n# pass 1\n# fail 1\n# skipped 0");
   const counted = await f.p("package", f.record, { suites: true });
   assert.deepEqual(counted.proofs.map(p => p.status), ["pass", "fail", "fail", "pass"]);
+  // A passing suite says where it ran: the proof names its checkout, so a record can never be read
+  // as "ran in the working copy" by omission (the fail path names it too).
+  assert.equal(counted.proofs[1]!.facts.checkout, "shared-clone");
+  assert.equal(counted.proofs[3]!.facts.checkout, "shared-clone");
   // Totals that add up and say zero failures, with a failing test named below them: the name wins.
   f.tap("# tests 1\n# pass 1\n# fail 0\n# skipped 0\nnot ok 1 - a test that failed");
   const named = await f.p("package", f.record, { suites: true });
@@ -237,10 +241,114 @@ test("suite proof cannot accept TAP with a failure even at exit zero; rerun appe
   assert.equal((await f.p("package", f.record, { suites: true })).proofs[3].status, "fail");
   f.verifyReport({ exit: 0, jobs: [{ status: "pass", rerun: true }], summary: { pass: 1, fail: 0, refused: 0, timeout: 0, skipped: 0 } });
   assert.equal((await f.p("package", f.record, { suites: true })).proofs[3].status, "fail");
+  // A failing verify job is named by its `suite`: reading another key recorded "(name omitted)" and
+  // the report said a suite failed without saying which.
+  f.verifyReport({ exit: 1, jobs: [{ suite: "catalog", status: "fail", reason: "exit 1" }], summary: { pass: 0, fail: 1, refused: 0, timeout: 1, skipped: 0 } });
+  const namedVerify = (await f.p("package", f.record, { suites: true })).proofs[3];
+  assert.equal(namedVerify.status, "fail");
+  assert.equal(namedVerify.facts.failed1, "catalog");
   const next = await f.p("package", named.record, { tgz: undefined, rerun: "root-unit" });
   assert.equal(next.proofs.length, 1);
   assert.equal(next.proofs[0].status, "pass");
   assert.equal(next.record.steps[1].status, "fail");
+});
+
+/** The suites are repository tests: they need a git checkout, not an exported tarball. These cases
+ *  run the real preparation step against a real temporary repo — the checkout is observable (HEAD,
+ *  porcelain, no worktree registered in the source), so a runner that answers "ok" to everything
+ *  would prove nothing. Only the suite run itself is faked; the two `npm ci` calls are real and
+ *  fail on this fixture, so `wrap` can inspect the tree before they do. */
+function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: { cwd: string }) => void = () => {}) {
+  const root = mkdtempSync(join(tmpdir(), "release-proof-clone-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = { PATH: process.env.PATH, HOME: root, XDG_STATE_HOME: join(root, "state"), LANG: "C.UTF-8" };
+  const git = makeRunner(env);
+  const repo = join(root, "source");
+  mkdirSync(repo);
+  const g = (...args: string[]) => {
+    const r = git("git", args, { cwd: repo, timeout: 10_000 });
+    assert.equal(r.status, 0, r.stderr); return r.stdout.trim();
+  };
+  g("init", "-q");
+  const shas: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    writeFileSync(join(repo, `file${i}.txt`), `body ${i}\n`);
+    mkdirSync(join(repo, "herdview"), { recursive: true });
+    writeFileSync(join(repo, "herdview", "package.json"), JSON.stringify({ name: "herdview", private: true }));
+    g("add", "-A");
+    g("-c", "user.name=Fixture", "-c", "user.email=fixture@example.net", "commit", "-qm", `c${i}`);
+    shas.push(g("rev-parse", "HEAD"));
+  }
+  // The proof is about the earlier commit while the source has moved on: a prepare that checked out
+  // the branch tip instead of the proven commit would look right in every other assertion here.
+  const record = newRecord({ commit: shas[0]!, tag, version, package: pkg, at });
+  const calls: string[][] = [];
+  const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch: string }) => {
+    assert.ok(options.timeout > 0); calls.push([cmd, ...args]); wrap(cmd, args, options);
+    // Everything the preparation step does is real — clone, checkout, rev-parse, status, npm ci, git.
+    if (cmd === "git" || cmd === "npm") return git(cmd, args, options);
+    if (cmd === "node" && args.includes("--test")) return { status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# skipped 0" };
+    if (cmd === "node" && args[0] === "scripts/verify.mjs") return { status: 1, stderr: "verify not run" };
+    assert.fail(`unexpected ${cmd}`);
+  };
+  const p = (step: string, r = record, extra = {}) => prove({ record: r, step, runner, env, at, inputs: { repo, ...extra } });
+  return { root, env, repo, record, calls, p };
+}
+
+test("suite preparation uses a shared clone at the commit: HEAD matches, the tree is clean, no worktree in the source", async t => {
+  // `prove` deletes its scratch tree when it returns, so the tree is observed in the one moment it
+  // exists: the preparation's own `rev-parse HEAD`, which runs after the checkout and before the suite.
+  let tree = "", head = "", porcelain = "";
+  const f = repoTrees(t, (cmd, args) => {
+    if (cmd !== "git" || args[0] !== "-C" || args[2] !== "rev-parse" || tree) return;
+    tree = args[1];
+    const look = (...a: string[]) => makeRunner(f.env)("git", ["-C", tree, ...a], { cwd: f.root, timeout: 10_000 }).stdout.trim();
+    head = look("rev-parse", "HEAD"); porcelain = look("status", "--porcelain");
+  });
+  const proofs = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs;
+  // tgz skipped; the unit suites could not `npm ci` on a fixture with no lock — the point here is
+  // the tree they were handed, not their TAP.
+  assert.deepEqual(proofs.map(p => p.status), ["skipped", "fail", "fail", "fail"]);
+  const clone = f.calls.find(c => c.includes("clone"))!;
+  assert.deepEqual(clone.slice(0, 5), ["git", "clone", "--quiet", "--shared", "--no-checkout"]);
+  assert.equal(clone.at(-1), tree, "the clone lands in the scratch tree");
+  assert.ok(f.calls.some(c => c[0] === "git" && c[1] === "-C" && c[2] === tree && c.slice(3).join(" ") === `checkout --quiet --detach ${f.record.repo.commit}`), "a detached checkout of the proven commit");
+  assert.ok(!f.calls.some(c => c.includes("archive") || c.includes("worktree")), "no git archive, no worktree add");
+  assert.ok(!existsSync(join(f.repo, ".git", "worktrees")), "the source repo registers no worktree");
+  // The clone's own install runs no lifecycle script: a release proof never executes the tree's code.
+  // (One call, not two: the fixture has no lock, so the root `npm ci` fails and the herdview one
+  // never runs — the flag is what this asserts, not the count.)
+  const installs = f.calls.filter(c => c[0] === "npm" && c[1] === "ci");
+  assert.ok(installs.length >= 1);
+  assert.ok(installs.every(c => c.includes("--ignore-scripts")), "every npm ci keeps --ignore-scripts");
+  // The tree is a real checkout of the proven commit, and it is clean.
+  assert.equal(head, f.record.repo.commit);
+  assert.equal(porcelain, "");
+  // The source sits on a later commit: the detach landed on the proven one, not on whatever was new.
+  assert.notEqual(makeRunner(f.env)("git", ["-C", f.repo, "rev-parse", "HEAD"], { cwd: f.root, timeout: 10_000 }).stdout.trim(), f.record.repo.commit);
+});
+
+test("suite preparation refuses a commit the clone cannot stand on, without running the suite", async t => {
+  const f = repoTrees(t);
+  const stranger = newRecord({ commit: "0".repeat(40), tag, version, package: pkg, at });
+  const proof = (await f.p("package", stranger, { suites: true, tgz: undefined })).proofs[1];
+  assert.equal(proof.status, "fail");
+  assert.match(proof.note, /checkout/);
+  assert.equal(proof.facts.checkout, "shared-clone");
+  assert.ok(!f.calls.some(c => c.includes("--test")), "nothing ran against the wrong tree");
+});
+
+test("a dirty clone tree is refused before the suite runs", async t => {
+  // A prepare that leaves the checkout at the right commit but carrying a change: the tree is not
+  // what the commit says, so the run would prove another thing. The checkout is dirtied right after
+  // it lands — the one seam, since `git checkout` itself always lands clean.
+  const f = repoTrees(t, (cmd, args) => {
+    if (cmd === "git" && args.includes("checkout")) writeFileSync(join(args[1], "untracked.txt"), "stray");
+  });
+  const proof = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs[1];
+  assert.equal(proof.status, "fail");
+  assert.match(proof.note, /sạch/);
+  assert.ok(!f.calls.some(c => c.includes("--test")), "a dirty tree never reaches the suite");
 });
 
 test("deployment requires owner and matching realpath; store only digests or basenames", async t => {

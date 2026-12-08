@@ -41,7 +41,7 @@ const snapshot = {
 };
 
 function envFor(dir: string, bin: string): NodeJS.ProcessEnv {
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     HERDR_ENV: "1",
     HERDR_PLUGIN_ID: "dev.herdgate.host",
@@ -49,6 +49,12 @@ function envFor(dir: string, bin: string): NodeJS.ProcessEnv {
     HERDR_PLUGIN_STATE_DIR: join(dir, "state"),
     HERDR_BIN_PATH: bin,
   };
+  // These two mean "you ARE the publisher / its supervisor", and they are set in the pane that runs
+  // this suite. Inherited, they turn the startup-hook tests into publisher runs: a different branch of
+  // `serve`, a different exit code. Herdr never sets them for a startup hook — the tests must not either.
+  delete env.HERDGATE_PUBLISHER_CHILD;
+  delete env.HERDGATE_PUBLISHER_SUPERVISOR;
+  return env;
 }
 
 test("manifest: declares what Herdr needs, and only read-only surfaces", () => {
@@ -177,6 +183,34 @@ test("plugin: serve is a no-op until paired, and never fails the Herdr server", 
     assert.equal(typeof r.stdout, "string");
     assert.match(r.stderr, /not paired/);
     assert.equal(existsSync(join(dir, "state", "publisher.pid")), false, "no publisher spawned");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("plugin: a half-written config names the missing key instead of throwing a TypeError", async () => {
+  // A publisher can be started by hand, or by a supervisor that read the file before a re-pair
+  // rewrote it. A config with the token but no URL reached `cfg.HERDGATE_URL.replace` and died as
+  // "Cannot read properties of undefined (reading 'replace')" — a crash that names nothing.
+  const dir = mkdtempSync(join(tmpdir(), "herdgate-plugin-"));
+  try {
+    const env = { ...envFor(dir, fakeHerdr(dir, snapshot)), HERDGATE_PUBLISHER_CHILD: "1" };
+    const config = join(dir, "config", "herdgate.env");
+    mkdirSync(join(dir, "config"), { recursive: true });
+    const serveChild = async () => {
+      const r = await run(process.execPath, [INDEX, "serve"], { env }).catch((e: { stdout: string; stderr: string; code: number }) => e);
+      return { code: r.code ?? 0, stderr: String(r.stderr ?? "") };
+    };
+    writeFileSync(config, "HERDGATE_ROOM_TOKEN=half-config\n");
+    const noUrl = await serveChild();
+    assert.match(noUrl.stderr, /HERDGATE_URL/, "the missing key is named");
+    assert.doesNotMatch(noUrl.stderr, /Cannot read properties|TypeError/, "not a TypeError");
+    assert.notEqual(noUrl.code, 0);
+    writeFileSync(config, "HERDGATE_URL=https://gate.example.net\n");
+    const noToken = await serveChild();
+    assert.match(noToken.stderr, /HERDGATE_ROOM_TOKEN/);
+    assert.doesNotMatch(noToken.stderr, /Cannot read properties|TypeError/);
+    assert.notEqual(noToken.code, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

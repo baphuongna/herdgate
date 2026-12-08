@@ -382,6 +382,12 @@ async function supervisorLoop() {
  */
 async function publisherLoop() {
   const cfg = readConfig(D.configPath);
+  // `serve` checks the config before spawning a supervisor, but a publisher can also be started by
+  // hand (or by a supervisor that read the file before a re-pair cleared it). A missing key must
+  // name itself, not surface as "cannot read properties of undefined (reading 'replace')".
+  for (const key of ["HERDGATE_URL", "HERDGATE_ROOM_TOKEN"]) {
+    if (!cfg[key]) throw new Error(`publisher needs ${key} in the plugin config — run the 'pair' action`);
+  }
   const url = cfg.HERDGATE_URL.replace(/\/$/, "");
   const wsUrl = url.replace(/^http/, "ws") + "/v1/agent/ws";
   let openSocket = () => new WebSocket(wsUrl);

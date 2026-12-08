@@ -27,12 +27,16 @@ async function fakeGate(dir: string, extraEnv: Record<string, string | undefined
   const device = { id: "d_c21", name: "c21", scope: "read" };
   const frames: Frame[] = [];
   let conn: WebSocket | null = null;
+  let onHello: (() => void) | null = null;
+  let helloed = false;
   ws.on("connection", (c) => {
     conn = c;
     c.on("message", (data) => {
       const m = JSON.parse(String(data)) as Frame;
       if (m.t === "hello") {
         c.send(JSON.stringify({ v: 1, t: "hello", roomId: "r_c21", devices: [device] }));
+        helloed = true; // the publisher processes this reply before any frame we send after it
+        onHello?.();
       } else if (m.t === "frame") {
         frames.push(m);
       }
@@ -77,6 +81,16 @@ async function fakeGate(dir: string, extraEnv: Record<string, string | undefined
   const deadline = Date.now() + 30_000;
   while (!conn && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
   assert.ok(conn, "publisher never connected to the fake gate");
+  // The socket being open is not the handshake being done. The publisher sets `devices` from the
+  // gate's hello reply, and `sendPayload` drops a reply to a device it does not know yet; a frame
+  // sent between "connection" and "hello handled" was answered into nothing and the test waited
+  // out its whole budget (one run in three under load). Send only after the hello came in — ordered
+  // on one TCP stream, so it arrives after the reply the publisher is processing.
+  await new Promise<void>((resolve) => {
+    const end = Date.now() + 30_000;
+    const poll = () => { if (conn && helloed) resolve(); else if (Date.now() < end) setTimeout(poll, 20); else assert.fail("publisher never sent its hello"); };
+    poll();
+  });
   /** Send a device op; resolve with the first frame after that whose payload op matches. */
   const ask = async (op: string, timeoutMs = 30_000): Promise<Record<string, unknown>> => {
     const seen = frames.length;

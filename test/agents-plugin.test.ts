@@ -3718,14 +3718,16 @@ test("history tells the handoffs: a request goes from the parent to the worker, 
   parent.wakeEvent(worker.paneId);
   parent.settle();
   await parent.until(() => parent.callbacks.length === 1);
+  // The parent's Pi may take the answer before this read: under load the acceptance landed between the
+  // two reads and the two-edge assertion saw three. Wait for it, then judge the first two edges; the third
+  // is checked right below.
+  await parent.until(() => delivery(f, worker.id).phase === "accepted");
   const sending = read();
-  assert.deepEqual(sending.handoffs.map(e => [e.phase, e.at, e.requestId, e.fromId, e.toId, e.origin]), [
+  assert.deepEqual(sending.handoffs.slice(0, 2).map(e => [e.phase, e.at, e.requestId, e.fromId, e.toId, e.origin]), [
     ["dispatched", flying[0]!.at, requestId, them, self, "cli"],
     ["replied", new Date(sending.events.find(e => e.kind === "request")!.endedAt!).toISOString(), requestId, self, them, "plugin"]], "the reply is dated as the request event dates its end");
   assert.equal(sending.handoffs[1]!.outcome, "reply");
   // The parent's Pi took it: the acceptance is dated by the record.
-  parent.settle();
-  await parent.until(() => delivery(f, worker.id).phase === "accepted");
   const accepted = read().handoffs;
   assert.deepEqual(accepted.map(e => e.phase), ["dispatched", "replied", "accepted"]);
   assert.deepEqual([accepted[2]!.at, accepted[2]!.eventId, accepted[2]!.fromId, accepted[2]!.toId, accepted[2]!.requestId, accepted[2]!.origin], [accepted[2]!.at, `accepted:${accepted[2]!.at}:${requestId}`, self, them, requestId, "plugin"]);

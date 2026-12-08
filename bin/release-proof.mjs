@@ -575,23 +575,45 @@ async function probe(c) {
     matches: healthy && facts.matched === files.length };
 }
 
+/** A shared clone of the source repo at the proven commit: what a `git archive` export cannot give.
+ *  The suites are repository tests, not package tests — they run `git ls-files -co`, `git rev-parse
+ *  --show-toplevel` and an ignored-path check, and an export with no `.git` fails them for a reason
+ *  that has nothing to do with the commit under test. `--shared` borrows the source's objects
+ *  read-only and every write (checkout, index, npm ci) stays inside the scratch tree; a
+ *  `git worktree add` would register itself in the source repo, so it is never used. Returns null
+ *  once the tree is ready, or the note that says why it is not. */
+function prepareTree(c, tree) {
+  const timeout = 300_000;
+  if (!ok(c.cmd("git", ["clone", "--quiet", "--shared", "--no-checkout", c.repo, tree], c.scratch, timeout))) {
+    return "Không clone chia sẻ được kho để chạy suite.";
+  }
+  if (!ok(c.cmd("git", ["-C", tree, "checkout", "--quiet", "--detach", c.ref.commit], c.scratch, timeout))) {
+    return "Không checkout được commit trong clone chia sẻ.";
+  }
+  // Every suite asserts about the commit under test. A tree sitting on another commit, or one
+  // carrying stray files, would prove something else — fail without running rather than measure it.
+  if (output(c.cmd("git", ["-C", tree, "rev-parse", "HEAD"], c.scratch, 30_000)) !== c.ref.commit) {
+    return "Clone không đứng ở đúng commit; không chạy suite.";
+  }
+  const status = c.cmd("git", ["-C", tree, "status", "--porcelain"], c.scratch, 60_000);
+  if (!ok(status) || output(status) !== "") return "Cây clone không sạch; không chạy suite.";
+  for (const dir of [tree, join(tree, "herdview")]) {
+    if (!ok(c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], dir, 900_000))) {
+      return "Không cài được phụ thuộc (npm ci) trong clone chia sẻ.";
+    }
+  }
+  return null;
+}
+
 function suite(c, name) {
   const start = Date.now();
   const source = { kind: "suite", ref: name };
   const finish = (fields) => evaluateStep("package", { at: c.at, durationMs: Date.now() - start, source, ...fields });
   if (!c.suites && !c.rerun) return finish({ status: "skipped", note: "Không yêu cầu --suites; chưa thu chứng từ suite." });
   const tree = join(c.scratch, "tree");
-  const archive = join(c.scratch, "tree.tar");
   const view = join(tree, "herdview");
-  if (c.prepared === undefined) {
-    mkdirSync(tree);
-    c.prepared = [
-      () => c.cmd("git", ["archive", `--output=${archive}`, c.ref.commit], c.repo, 120_000),
-      () => c.cmd("tar", ["-xf", archive, "-C", tree]),
-      ...[tree, view].map(dir => () => c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], dir, 900_000)),
-    ].every(run => ok(run()));
-  }
-  if (!c.prepared) return finish({ status: "fail", note: "Không chuẩn bị được git archive hoặc npm ci." });
+  if (c.prepared === undefined) c.prepared = prepareTree(c, tree);
+  if (c.prepared !== null) return finish({ status: "fail", note: c.prepared, facts: { checkout: "shared-clone" } });
   const out = join(c.scratch, "verify");
   const verify = name === "verify-full";
   const run = c.cmd("node", verify ? ["scripts/verify.mjs", "--out", out] : ["--test", "--test-reporter=tap", "test/*.test.ts"], name === "root-unit" ? tree : view, 2_400_000);
@@ -600,9 +622,12 @@ function suite(c, name) {
   let report;
   if (verify) { try { report = parse(boundedFile(join(out, "report.json"), 8 * 1024 * 1024)); } catch { /* missing is a failure */ } }
   const summary = report?.summary;
-  const failures = verify ? report?.jobs?.filter(j => j.status !== "pass" && j.status !== "skipped")?.map(j => j.name) ?? [] :
+  // A verify job names itself `suite`; a TAP failure is named by its `not ok` line. Reading the wrong
+  // key left every verify failure nameless ("(name omitted)") in a real run — the step still failed,
+  // but the evidence did not say where.
+  const failures = verify ? report?.jobs?.filter(j => j.status !== "pass" && j.status !== "skipped")?.map(j => j.suite ?? j.name) ?? [] :
     [...log.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1]);
-  const facts = { tests: verify ? report?.jobs?.length ?? null : tap("tests"), pass: verify ? summary?.pass ?? null : tap("pass"),
+  const facts = { checkout: "shared-clone", tests: verify ? report?.jobs?.length ?? null : tap("tests"), pass: verify ? summary?.pass ?? null : tap("pass"),
     fail: verify ? summary && [summary.fail, summary.timeout, summary.refused].every(count) ? summary.fail + summary.timeout + summary.refused : null : tap("fail"),
     skipped: verify ? summary?.skipped ?? null : tap("skipped"), exit: run?.status ?? null,
     durationMs: Date.now() - start, logSha256: sha(`${log}\n${run?.stderr ?? ""}`) };

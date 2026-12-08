@@ -126,6 +126,11 @@ and pin digests; probe compares the bytes served on loopback against the pinned
 `runtime/web`. A step with no source yet is `pending` (registry not propagated,
 no owner approval) or `skipped` with a reason, never a guess.
 
+`--suites` adds a proof for each of `root-unit`, `herdview-unit` and `verify-full`, each run inside a
+shared clone of the commit (`git clone --shared`, detached at the recorded commit, `HEAD` and a clean
+working tree checked first) — not in the working copy and not in the repository's `.git`, which is
+only borrowed read-only; a `git worktree add` would register itself there and is never used.
+
 ## Quickstart
 
 ```sh
