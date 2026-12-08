@@ -1,5 +1,9 @@
 // Đợt 5: adapter gọi đúng thao tác của plugin, luôn đóng Store, và lỗi không lộ đường dẫn máy.
 import assert from "node:assert/strict";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, test } from "node:test";
 import { createSubagents, pluginEnv, type PluginModules } from "../adapter/subagents.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
@@ -7,7 +11,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; timeline: (...args: unknown[]) => Promise<unknown>; reviewIndex: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; trace: (...args: unknown[]) => Promise<unknown>; reviewIndex: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -17,7 +21,7 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
     Store: class { close() { closed += 1; } },
     databasePath: (state) => `${state}\\workers.sqlite`,
     controller: () => ({
-      ...(overrides.timeline ? { timeline: async (...args: unknown[]) => overrides.timeline!(...args) } : {}),
+      ...(overrides.trace ? { trace: async (...args: unknown[]) => overrides.trace!(...args) } : {}),
       ...(overrides.reviewIndex ? { reviewIndex: async (...args: unknown[]) => overrides.reviewIndex!(...args) } : {}),
       status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
       report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
@@ -114,9 +118,9 @@ describe("createSubagents", () => {
     assert.equal(listed.closed(), 1);
   });
 
-  test("O7-2: agents.timeline maps to control.timeline with only the options given, and the result is bounded; a bundle without timeline is a missing feature, not a crash", async () => {
+  test("O7-2: agents.timeline maps to control.trace (the plugin's name) with only the options given, and the result is bounded; a bundle without the trace is a missing feature, not a crash", async () => {
     const seen: unknown[][] = [];
-    const withTimeline = fakePlugin({ timeline: async (...args) => { seen.push(args); return { request: { workflowId: "wf", workerId: "3f2a91c1", requestId: "r1" }, usage: { v: 1, turns: 2, totalTokens: 5 }, page: { events: [{ eventId: "a1", kind: "message", role: "assistant", status: "ok", startAt: "2026-12-06T01:00:00.000Z", detailRef: "C:\\home\\s.jsonl#a1" }], next: "a1", truncated: false, inFlight: false }, reason: null }; } });
+    const withTimeline = fakePlugin({ trace: async (...args) => { seen.push(args); return { request: { workflowId: "wf", workerId: "3f2a91c1", requestId: "r1" }, usage: { v: 1, turns: 2, totalTokens: 5 }, page: { events: [{ eventId: "a1", kind: "message", role: "assistant", status: "ok", startAt: "2026-12-06T01:00:00.000Z", detailRef: "C:\\home\\s.jsonl#a1" }], next: "a1", truncated: false, inFlight: false }, reason: null }; } });
     const out = await make(withTimeline).call("agents.timeline", { id: "3f2a", cursor: "u1", limit: 10 }) as { requestId: string; usage: { turns: number } | null; page: { events: { detailRef: string }[]; next: string | null } };
     assert.deepEqual(seen, [["3f2a", { cursor: "u1", limit: 10 }]]);
     assert.deepEqual([out.requestId, out.usage?.turns, out.page.events.length, out.page.next], ["r1", 2, 1, "a1"]);
@@ -125,11 +129,27 @@ describe("createSubagents", () => {
     assert.deepEqual(seen[1], ["3f2a", { requestId: "a1b2c3" }]);
     assert.equal(out.page.events[0]!.detailRef, "s.jsonl#a1", "the file's name only");
     assert.equal(withTimeline.closed(), 2);
-    // An installed bundle from before traces: the control object has no `timeline`.
+    // An installed bundle from before traces: the control object has no `trace`.
     const old = fakePlugin();
     await assert.rejects(make(old).call("agents.timeline", { id: "3f2a" }), (error: unknown) => error instanceof AdapterError && error.code === "subagents_unavailable" && /no trace yet: install the new bundle/.test(error.message));
     assert.equal(old.closed(), 1, "the store still closes");
     await assert.rejects(make(old).call("agents.timeline", { id: "3f2a", cursor: "bad id" }), (error: unknown) => error instanceof AdapterError && error.code === "invalid_params");
+  });
+
+  test("contract: every method the adapter probes by name is on the real plugin's controller (plugin/agents/server/control.mjs of this repo)", async () => {
+    // The fake above answers whatever name it is given; only the real module can say which names exist. From O7-2 to
+    // A4 the adapter called `control.timeline`, a name the plugin never had (it is `trace`), so `agents.timeline`
+    // failed on a real host with "install the new bundle" while every test with the fake passed.
+    const dir = await mkdtemp(join(tmpdir(), "hv-contract-"));
+    const plugin = await import(pathToFileURL(join(fileURLToPath(new URL("../..", import.meta.url)), "plugin", "agents", "server", "control.mjs")).href) as {
+      controller: (herdr: unknown, store: unknown, dirs: { config: string; state: string }, selection: Record<string, unknown>) => Record<string, unknown>;
+    };
+    const control = plugin.controller({ snapshot: async () => ({ workspaces: [], panes: [], agents: [] }) }, {}, { config: dir, state: dir }, {});
+    // The names come from the adapter's own source, so a rename on either side fails here rather than on a real host.
+    const source = (await readFile(fileURLToPath(new URL("../adapter/subagents.ts", import.meta.url)), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const probed = [...new Set([...source.matchAll(/\bcontrol\.([A-Za-z]+)\b/g)].map((m) => m[1]!))].filter((name) => !["controller", "mjs"].includes(name)).sort();
+    assert.deepEqual(probed, ["history", "milestoneIndex", "report", "reviewIndex", "run", "status", "trace"], "the names the adapter probes");
+    for (const name of probed) assert.equal(typeof control[name], "function", `the plugin controller must expose ${name}`);
   });
 
   test("O9-2: agents.review maps to control.reviewIndex with only the options given; the page is whitelisted and bounded; a bundle without the index is a missing feature, not a crash", async () => {
