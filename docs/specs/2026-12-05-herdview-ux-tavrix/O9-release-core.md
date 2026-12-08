@@ -279,7 +279,7 @@ cho thừa khoá" là mutant tương đương — `"…" >= null` luôn false, t
 hai lần" sống lúc đầu (đồng hồ test cố định) → thêm test "một đồng hồ cho cả lời gọi"; worker tự đo 15/15. Probe thật chỉ đọc qua
 **loader của adapter** (bundle 0.13.0 đã cài, registry chép sang state tạm, kho thật qua reader): 76 ms; 12 ngày 27/11–08/12
 (+07), dây 3 474 B; **0 sai lệch** so với bucketing độc lập 358 dòng `milestone.list`; 03/12: Agents `0`, phát hành `null`;
-`complete.agents = false` mọi ngày (`skipped` 12 — vĩnh viễn trên máy này tới khi registry gc), `complete.release = true` từ 08/12;
+`complete.agents = false` mọi ngày (`skipped` 12 — vĩnh viễn trên máy này tới khi registry gc), `complete.release = false` ở 07/12 (ngày `coveredFrom` của kho) và 08/12 (hôm nay) — chưa có ngày nào giữa hai cái đó nên chưa có ngày `true` của nguồn release (Cha sửa 16:40: dòng này từng ghi sai "từ 08/12");
 `to` tương lai / 93 ngày / `zone` 841 → `invalid`; `zone` 0 ≠ +420 ở 06–08/12; không rò. Cha sửa thêm: hai chú thích.
 **Chưa:** đường live qua `subagents.ts` + socket Herdr thật (adapter chứng minh bằng unit test); zone khác +420 chưa có client
 thật; UI (O9-6b). **Quy trình:** lượt làm việc cuối của worker là lượt **chủ repo gõ tay** (sau khi Cha đóng/resume sang max) →
