@@ -7,7 +7,7 @@ import { freemem } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
-import { beforePrompt, matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
+import { adoptPrompt, beforePrompt, matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
 import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mjs";
 import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
@@ -37,6 +37,9 @@ const SETTLE_RETRY_MS = [400, 900, 1800];
 const READY = new Set(["idle", "done"]);
 const STATES = new Set([...READY, "working", "blocked", "unknown"]);
 const PENDING = new Set(["dispatching", "submitted", "working", "blocked"]);
+const BUSY = new Set(["working", "blocked"]);
+// A hand-typed turn's brief: the parent never wrote one, so the prompt is the brief, bounded.
+const PANE_BRIEF_MAX = 4_000;
 const BRANCH = /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,119}$/;
 const exec = promisify(execFile);
 // Explicit Herdr replies, not a client/transport timeout after an unknown send.
@@ -193,6 +196,45 @@ function recordFinish(request, result, seq) {
   return scheduled ? { ...recorded, retry: scheduled } : recorded;
 }
 
+// A turn typed by hand in the worker's pane: the plugin never saw that prompt
+// leave, so the request is adopted from what the transcript itself keeps
+// (`adoptPrompt`). Two things are known — the turn was seen working, and its
+// prompt is not the previous request's — and nothing is guessed past them: no
+// policy (a failure is the parent's to handle), no tree (the prompt left before
+// the tree could be read). `null`: nothing to adopt. `untracked`: the agent is
+// working and no evidence can be built, which the parent is told.
+function paneTurn(worker, status, agent, state, parentSession, now = Date.now()) {
+  if (!agent) return null;
+  const current = worker.request;
+  if (current && (PENDING.has(current.phase) || current.phase === "unverified")) return null;
+  const working = BUSY.has(status);
+  // A short turn can end between two observations: the status saved by the
+  // observation before this one is the only witness that anyone worked.
+  const finishedEarly = READY.has(status) && BUSY.has(worker.status);
+  if (!working && !finishedEarly) return null;
+  // Herdr counts state changes from its own start, so only a floor below this
+  // turn's own sequence places it (a sequence of 0 or none places nothing).
+  const seq = sequence(agent.state_change_seq);
+  if (seq === null || seq < 1) return working ? { untracked: true } : null;
+  const proof = adoptPrompt(state, worker.id);
+  if (!proof) return working ? { untracked: true } : null;
+  // Telling a new turn from the previous request's own rests on its prompt hash.
+  // A request without one cannot be told apart, so nothing is adopted from it:
+  // a duplicate request for work already answered is worse than no request.
+  if (current && !current.proof?.prompt) return working ? { untracked: true } : null;
+  // The last user row carrying the previous request's prompt is that request's
+  // own turn: there is nothing new to adopt.
+  if (current && proof.prompt === current.proof.prompt) return null;
+  const id = randomUUID();
+  const { text, ...evidence } = proof;
+  const request = { id, phase: "dispatching", floor: Math.max(0, seq - 1), at: now, startedAt: now, proof: evidence,
+    brief: text.slice(0, PANE_BRIEF_MAX), source: "pane", reportPath: reportFile(state, worker.id, id),
+    ...(parentSession ? { delivery: { session: parentSession, phase: "pending" } } : {}) };
+  // The prompt is already out, so this request is past dispatching the moment it
+  // exists, and the same observation may move it to working or read its outcome.
+  return { request: { ...request, phase: "submitted" } };
+}
+
 function observeRequest(worker, status, agent, state, now = Date.now()) {
   const { request } = worker;
   if (!request || request.phase === "dispatching") return request;
@@ -290,9 +332,9 @@ export function parseTime(text) {
   throw new Error("Give --since as an ISO time (2026-12-02T05:00:00Z), a date, a clock time (13:30) or a span back from now (90m, 6h, 2d, 30s)");
 }
 
-function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel } = {}) {
+function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel, warning } = {}) {
   const { hold, ...rest } = worker;
-  const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null };
+  const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null, ...(warning ? { warning } : {}) };
   if (!worker.request) return shown;
   const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, verification, ...fields } = worker.request;
   const request = { ...fields, ...(result ? { outcome: result.status } : {}), ...(autoRetire ? { autoRetire } : {}),
@@ -426,7 +468,7 @@ function locatePane(worker, snapshot, state) {
   return occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? candidate : undefined;
 }
 
-function observe(worker, snapshot, state) {
+function observe(worker, snapshot, state, hooks) {
   const pane = locatePane(worker, snapshot, state) || null;
   const occupant = pane && snapshot.agents.find(a => a.terminal_id === pane.terminal_id && a.pane_id === pane.pane_id);
   const agent = occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? occupant : null;
@@ -436,20 +478,26 @@ function observe(worker, snapshot, state) {
   else if (pane && !["starting", "launch_failed", "launch_uncertain"].includes(status)) status = "exited";
   else if (!pane && worker.terminalId && status !== "closed" && worker.cleanup !== "closed_empty_pane") status = "gone";
   const parentSession = parentSessionOf(snapshot, worker.parent);
-  const request = observeRequest(worker, status, agent, state);
+  // Adoption replaces the record's request, so it is passed the writer that
+  // checkpoints the old request before it goes — the same step `dispatch` takes.
+  const turn = hooks ? paneTurn(worker, status, agent, state, parentSession) : null;
+  if (turn?.request) hooks.checkpoint(worker);
+  const base = turn?.request
+    ? { ...worker, request: turn.request, log: noted(worker, { at: turn.request.at, kind: "adopt", requestId: turn.request.id }) }
+    : worker;
+  const request = observeRequest(base, status, agent, state);
   // `hold … next-result` ends with the result it waited for; the quiet period then counts from it.
   const released = worker.hold?.mode === "next-result" && Boolean(request?.result) && !worker.request?.result;
   const next = {
-    ...worker, status,
+    ...base, status,
     ...(pane ? { paneId: pane.pane_id, tabId: pane.tab_id, workspaceId: pane.workspace_id } : {}),
     ...(pane && pane.terminal_id !== worker.terminalId ? { terminalId: pane.terminal_id } : {}),
     ...(status !== worker.status || !worker.statusSince ? { statusSince: Date.now() } : {}),
     ...(released ? { hold: undefined, log: noted(worker, { at: Date.now(), kind: "unhold", reason: "result" }) } : {}),
     request,
   };
-  return { worker: next, pane, agent, parentSession };
+  return { worker: next, pane, agent, parentSession, untracked: Boolean(turn?.untracked) };
 }
-
 function attention(worker, now = Date.now(), { parentGone = false } = {}) {
   if (parentGone && worker.status !== "closed") return "parent_gone";
   if (!worker.request || !PENDING.has(worker.request.phase) || !Number.isFinite(worker.request.startedAt)) return null;
@@ -552,16 +600,18 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const { autoRetireMs } = config();
     const observed = [];
     for (const row of rows) {
-      const { worker, parentSession } = observe(row.worker, snapshot, dirs.state);
+      const { worker, parentSession, untracked } = observe(row.worker, snapshot, dirs.state, { checkpoint });
       store.observe(row, worker);
-      observed.push({ worker: await withTreeEnd(row, worker), parentSession });
+      observed.push({ worker: await withTreeEnd(row, worker), parentSession, untracked });
     }
     const siblings = dbRows().map(entry => entry.worker);
     const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
-    const workers = observed.map(({ worker, parentSession }) => {
+    const workers = observed.map(({ worker, parentSession, untracked }) => {
       const warning = attention(worker, Date.now(), { parentGone: !terminals.has(worker.parent?.terminalId) });
       const sessionModel = readSessionModel(dirs.state, worker.id, { log: worker.log });
-      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel }), ...(warning ? { attention: warning } : {}) };
+      // A turn typed in the pane that this observation could not turn into a request: said out loud,
+      // once, instead of a pane that works while the record says nothing happened.
+      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel, warning: untracked ? "pane_turn_untracked" : undefined }), ...(warning ? { attention: warning } : {}) };
     });
     return { online: true, workers };
   }
@@ -600,7 +650,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const current = row.worker.request;
     let entry;
     if (current?.id === id && current.reportPath) {
-      entry = reportRecord(dirs.state, row.worker);
+      // The report record is what `report` serves; a request adopted from a hand-typed turn is
+      // labelled with how it started, so the parent knows this turn was not its own brief.
+      entry = { ...reportRecord(dirs.state, row.worker), ...(current.source ? { source: current.source } : {}) };
       const progress = {};
       if (current.result?.status !== "reply") outcome(dirs.state, row.id, current.proof, progress);
       if (progress.promptRecorded) entry.progress = progress;
@@ -637,6 +689,15 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
     const trace = traceRequest(dirs.state, worker.id, proof, { cursor, limit, request: { workflowId: worker.workflowId, requestId: id } });
     return { ...trace, historical, worker: publicWorker(worker) };
+  }
+
+  // A request adopted from a hand-typed turn takes the place of the previous one
+  // exactly as a dispatch does: the old request is checkpointed into its own
+  // report first, so its evidence survives the record that stops naming it.
+  function checkpoint(worker) {
+    if (!worker.request?.reportPath) return;
+    checkpointProgress(worker);
+    writeReport(dirs.state, worker);
   }
 
   function checkpointProgress(worker) {
@@ -1165,7 +1226,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const request = worker.request;
     const latest = await herdr.snapshot();
     if (guard) guard(latest);
-    const { worker: current, pane, agent, parentSession } = observe(worker, latest, dirs.state);
+    const { worker: current, pane, agent, parentSession } = observe(worker, latest, dirs.state, { checkpoint });
     if (!pane) return { gone: true, worker: current };
     // Nobody can read an orphaned worker: the automatic path may retire it,
     // never the parent's own request, which needs its live conversation.
@@ -1221,7 +1282,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const seen = await herdr.snapshot();
     if (scope) parentPane(seen, selection);
     if (!seen.panes.some(p => p.terminal_id === worker.terminalId)) {
-      const { worker: current, parentSession: live } = observe(worker, seen, dirs.state);
+      const { worker: current, parentSession: live } = observe(worker, seen, dirs.state, { checkpoint });
       const value = { ...current, request: { ...current.request, retirement: { phase: "closed", by: "parent", reason: "pane_gone", at: Date.now() } } };
       save(value, { requireReport: true });
       return { ok: true, changed: false, worker: publicWorker(value, { parentSession: live }) };
@@ -1289,7 +1350,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       // now, before the parent's own conversation is checked against the record.
       const snapshot = await herdr.snapshot();
       if (scope) parentPane(snapshot, selection);
-      const { worker: current, pane, parentSession } = observe(worker, snapshot, dirs.state);
+      const { worker: current, pane, parentSession } = observe(worker, snapshot, dirs.state, { checkpoint });
       if (!mayForget(current, parentSession)) throw new Error("Forget needs the original parent Pi conversation; nothing was written");
       const live = !requestId || current.request?.id === requestId ? current.request : null;
       if (!live && !requestId) throw new Error("This worker has no request to forget; nothing was written");
@@ -1310,7 +1371,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const forgotten = [];
     const kept = [];
     for (const row of dbRows().filter(({ worker }) => ownedBy(worker))) {
-      const { worker: current, pane, parentSession } = observe(row.worker, snapshot, dirs.state);
+      const { worker: current, pane, parentSession } = observe(row.worker, snapshot, dirs.state, { checkpoint });
       const request = current.request;
       // The waiting list is a current request with a result and no retirement.
       if (!request?.result || request.retirement) continue;
@@ -1434,7 +1495,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const scheduled = worker.request?.retry;
     if (scheduled?.phase !== "scheduled") return;
     const snapshot = await herdr.snapshot();
-    const { worker: current, pane, agent } = observe(worker, snapshot, dirs.state);
+    const { worker: current, pane, agent } = observe(worker, snapshot, dirs.state, { checkpoint });
     const request = current.request;
     if (request?.id !== worker.request.id || request.retry?.phase !== "scheduled") return;
     const end = (extra) => { save({ ...current, request: { ...request, retry: { ...request.retry, ...extra } } }); return { ok: false, changed: false }; };
@@ -1519,7 +1580,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return store.control(row.id, async (worker, save) => {
       const snapshot = await herdr.snapshot();
       if (scope) parentPane(snapshot, selection);
-      const { worker: current, pane, agent, parentSession } = observe(worker, snapshot, dirs.state);
+      const { worker: current, pane, agent, parentSession } = observe(worker, snapshot, dirs.state, { checkpoint });
       save(current);
       const shown = () => publicWorker(current, { parentSession });
       if (command === "retire") return retire(current, save, value, parentSession);
@@ -1684,7 +1745,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       for (const id of watch) {
         const row = store.get(id);
         if (row.token) continue;
-        const { worker } = observe(row.worker, snapshot, dirs.state);
+        const { worker } = observe(row.worker, snapshot, dirs.state, { checkpoint });
         store.observe(row, worker);
         if (unsettled(worker.request)) waiting++;
         await withTreeEnd(row, worker);
@@ -2058,7 +2119,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { /* no report written yet */ }
     if (worker.request) {
       requests = requests.filter(({ report }) => report.requestId !== worker.request.id);
-      requests.push({ report: reportRecord(dirs.state, worker), current: true });
+      requests.push({ report: { ...reportRecord(dirs.state, worker), ...(worker.request.source ? { source: worker.request.source } : {}) }, current: true });
     }
     const transcript = transcriptEvents(dirs.state, worker.id, { log });
     const modelAt = at => {
@@ -2070,7 +2131,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     for (const { report, current } of requests) {
       const { startedAt, phaseAt, phase, result, verdict: judged, retirement, retry } = report;
       const ran = result?.model ?? modelAt(startedAt);
-      events.push({ at: startedAt, kind: "request", requestId: report.requestId, current,
+      events.push({ at: startedAt, kind: "request", requestId: report.requestId, current, ...(report.source ? { source: report.source } : {}),
         endedAt: FINAL.has(phase) && phaseAt !== startedAt ? phaseAt : null, phase, outcome: result?.status ?? null, ...(retry ? { retry } : {}),
         ...(result?.error ? { error: result.error } : {}), ...(ran?.model ? { model: ran.model } : {}), ...(ran?.thinking ? { thinking: ran.thinking } : {}),
         ...(Number.isSafeInteger(ran?.compactions) ? { compactions: ran.compactions } : {}), ...(result?.reason ? { reason: result.reason } : {}),

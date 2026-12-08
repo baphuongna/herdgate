@@ -14,6 +14,20 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.13.1 (08/12/2026)
+
+Chủ repo gõ thẳng trong pane worker ("continue"): trước đây Pi chạy và trả lời nhưng plugin không có request nên
+không report, không callback. Nay `observe` **nhận nuôi** lượt đó thành request thật khi request hiện tại không
+sống, **đã thấy** agent làm việc (`working`/`blocked` lần này hoặc lần quan sát trước), và user row cuối mang
+prompt khác prompt của request trước. Bằng chứng dựng **ngược** từ chính row đó (`adoptPrompt`: offset, hash
+text, `dev`/`ino`/`edge`, `leaf`) và tự kiểm bằng gate của `outcome`, nên máy sẵn có chạy nguyên: `outcome` →
+`recordReturn` → inbox Pi cha → callback, kèm `verdict`, `retire`, `history`, mốc O9-5.
+Request nhận nuôi mang `source: "pane"` (`status`/`ls` in `(typed in the pane)`; `report`/`history` cũng thấy),
+`brief` là chính prompt cắt 4 000 ký tự, **không** `policy` (lỗi provider → callback `provider_error`, cha quyết
+`model`/`resume`) và **không** `tree` (prompt đã rời trước khi plugin biết). Không dựng được bằng chứng trong lúc
+agent làm việc thì không im: `status`/`ls` thêm `warning: "pane_turn_untracked"`. `send/resume/model` giữ luật cũ
+(request còn sống → "Previous submission is not settled"). Cài lại: `node bin/herdgate.mjs agents install`.
+
 ## Bản 0.13.0 (08/12/2026)
 
 So với 0.12.1 (08/12): **mặt RPC mới cho Herdview — chỉ đọc, không lệnh ghi nào**: `milestoneIndex()` (thuần

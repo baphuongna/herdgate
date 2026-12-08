@@ -61,6 +61,9 @@ export declare function transcriptEvents(state: string, id: string, options?: { 
 export declare const sessionDir: (state: string, id: string) => string;
 /** The proof taken before a prompt is sent: the file's end and its last entry's identity. */
 export declare function beforePrompt(state: string, id: string, text: string): Proof | null;
+/** The proof of a turn typed in the pane, built backwards from the last user row: the row's own text
+ *  and offset and the identity of the entry before it, or `null` when that row cannot serve as evidence. */
+export declare function adoptPrompt(state: string, id: string): (Proof & { text: string }) | null;
 
 // Shared with the run trace (run-trace.mjs), so both read a request through the same gate and budget.
 export declare const MAX_SCAN: number;

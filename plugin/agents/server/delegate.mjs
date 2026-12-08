@@ -211,7 +211,7 @@ const usageLine = u => !u ? "usage unknown" : `${u.turns} turn${u.turns === 1 ? 
 function line(w) {
   const retry = r => !r ? "" : r.stopped ? ` · retry stopped (${r.stopped})` : r.phase === "scheduled" && r.dueAt > Date.now()
     ? ` · ${describeRetry(r)} at ${clock(r.dueAt)}${r.skipped ? ` (held: ${r.skipped})` : ""}` : ` · ${describeRetry(r)}`;
-  const request = (w.request ? ` · ${w.request.phase}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
+  const request = (w.request ? ` · ${w.request.phase}${w.request.source === "pane" ? " (typed in the pane)" : ""}${w.request.interruptRequested ? " / interrupt sent" : ""}${w.request.delivery
     ? ` · return ${w.request.delivery.phase}${w.request.delivery.waiting ? ` (${w.request.delivery.waiting})` : ""}` : ""}${retry(w.request.retry)}${w.request.retirement ? ` · retired by ${w.request.retirement.by}` : ""}${retireNote(w.request.autoRetire)}${check(w.request.verification)}` : "") + (w.hold ? ` · held${w.hold.expired ? " (expired)" : w.hold.mode === "until" ? ` until ${w.hold.untilText}` : w.hold.mode === "next-result" ? " until its next result" : " (unhold <id> to release)"}` : "") + (w.takesOver ? ` · takes over ${short(w.takesOver.id)}` : w.handedOff ? ` · handed off to ${short(w.handedOff.to)}` : "");
   const session = w.sessionModel?.model ? ` · ${w.sessionModel.model}${w.sessionModel.thinking ? ` ${w.sessionModel.thinking}` : ""}${w.sessionModel.model === w.profile?.model ? "" : w.sessionModel.source === "cli" ? " (changed by you)" : " (changed in pane)"}`
     : w.sessionModel?.unknown ? " · model unknown (session too large to read)" : "";
@@ -234,7 +234,7 @@ const text = (command, result, args) => {
       const shown = args.all ? result.workers : open;
       return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
     }
-    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
+    case "status": return result.workers.map(x => `${line(x)}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}${x.request.source === "pane" ? " (typed in the pane)" : ""}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
     case "results": {
       const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {

@@ -14,6 +14,9 @@ const MAX_SCAN = 64 * 1024 * 1024;
 const MAX_SCAN_MS = 2_000;
 const HEADER = 8192;
 const CHUNK = 1024 * 1024;
+// How far back a proof may be searched for (the last user row of a turn typed
+// in the pane): a bound on the walk, never the whole session.
+const ADOPT_SCAN = 8 * 1024 * 1024;
 const pathKey = path => process.platform === "win32" ? normalize(path).toLowerCase() : normalize(path);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const promptHash = text => hash(text.replace(/\r\n/g, "\n"));
@@ -326,26 +329,68 @@ export function outcome(state, id, proof, progress, limits) {
 }
 
 // Complete lines from the last one backwards; the torn last line of a file
-// being appended to is skipped. `visit` returns true to stop.
+// being appended to is skipped. `visit(line, end, start)` returns true to stop;
+// `start` is the line's first byte and `end` the newline that closes it, so a
+// caller can name the offset a proof must read from.
 function backwardLines(fd, size, head, visit) {
   let end = size;
   let carry = Buffer.alloc(0);
   while (end > head) {
     const start = Math.max(head, end - CHUNK);
-    const data = Buffer.concat([segment(fd, end - start, start), carry]);
+    const width = end - start;
+    const data = Buffer.concat([segment(fd, width, start), carry]);
+    // `carry` begins exactly at `start`, so the buffer is contiguous from there.
+    const at = index => start + index;
     const last = data.lastIndexOf(10);
     if (last < 0) { carry = data; end = start; continue; }
     const first = data.indexOf(10);
     carry = data.subarray(0, first);
     for (let to = last; to > first;) {
       const from = data.lastIndexOf(10, to - 1) + 1;
-      if (visit(data.subarray(from, to))) return;
+      if (visit(data.subarray(from, to), at(to), at(from))) return;
       to = from - 1;
     }
     end = start;
   }
-  if (carry.length) visit(carry);
+  if (carry.length) visit(carry, end + carry.length, end);
 }
+/** The proof of a turn typed in the pane: the plugin never saw that prompt leave,
+ *  so its evidence is built backwards from the last user row Pi saved — the row
+ *  itself, its offset and the identity of the entry before it. `null` when the
+ *  tail is torn, when no plain-text user row is near the end, or when that row
+ *  does not pass the gate every outcome read passes (then it is not evidence of
+ *  a turn, just a line that looks like one). */
+export function adoptPrompt(state, id) {
+  try {
+    const path = locate(state, id);
+    if (!path) return null;
+    return withSnapshot(path, id, (fd, stat, head) => {
+      // A line still being appended leaves the tail unusable as evidence.
+      if (stat.size <= head || segment(fd, 1, stat.size - 1)[0] !== 10) return null;
+      let read = 0;
+      let found = null;
+      try {
+        backwardLines(fd, stat.size, head, (line, _end, start) => {
+          read += line.length;
+          if (read > ADOPT_SCAN) throw LIMIT;
+          const row = parseLine(line);
+          if (row?.type !== "message" || row.message?.role !== "user") return false;
+          const text = textContent(row.message.content);
+          const rooted = typeof row.parentId === "string" || row.parentId === null;
+          found = { line, start, leaf: row.parentId ?? null, text: rooted ? text : null };
+          return true;
+        });
+      } catch (error) { if (error === LIMIT) return null; throw error; }
+      if (!found || typeof found.text !== "string") return null;
+      const proof = { prompt: promptHash(found.text), file: basename(path), offset: found.start, dev: stat.dev, ino: stat.ino,
+        edge: hash(edge(fd, found.start)), leaf: found.leaf };
+      const gate = entryGate(proof);
+      const verdict = gate.admit(found.line);
+      return gate.matched && verdict?.role === "user" ? { ...proof, text: found.text } : null;
+    });
+  } catch { return null; }
+}
+
 const parseLine = line => { try { return JSON.parse(line.toString("utf8")); } catch { return null; } };
 const stampOf = row => { const ms = Date.parse(row?.timestamp ?? ""); return Number.isFinite(ms) ? ms : null; };
 
