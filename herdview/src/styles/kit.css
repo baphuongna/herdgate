@@ -42,6 +42,11 @@
   padding-inline: var(--hv-space-xs);
   text-align: start;
   cursor: pointer;
+  /* The vendored button clips (`overflow: clip`), and that cut off the `::before` hit extension below: on a
+   * coarse frame the row's face measured 40, not the 44 the kit promises (O9-6c, 08/12). The label keeps its
+   * own ellipsis and the extension paints nothing, so nothing visible escapes. A list that scrolls must give
+   * the first and last row 2 px of its own padding, or the scroller clips them instead. */
+  overflow: visible;
 }
 .hv-row__pick .ui-buttonc__label,
 .hv-row__pick[role="option"] {

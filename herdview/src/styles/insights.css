@@ -262,7 +262,12 @@
   flex-direction: column;
   gap: var(--hv-space-2xs, 4px);
   margin: 0;
-  padding: 0;
+  /* 2 px top and bottom. Measured in Firefox (08/12): with no padding the row's hit extension (kit `Row`,
+   * `::before` 2 px into each gutter) was not hit-testable at all — every face measured 40; with 2 px of the
+   * scroller's own padding every face inside the scroller measures 44. The first and last row also need it:
+   * a scroller clips what lies outside its padding box. */
+  padding-block: 2px;
+  padding-inline: 0;
   list-style: none;
   min-width: 0;
   max-height: min(60vh, 32rem);

@@ -520,9 +520,30 @@ async function dienThoai(p, tui, bridge) {
     const nho = Object.entries(soDo.dieuKhien).filter(([k, v]) => cum.includes(k) && (v.w < 44 || v.h < 44));
     assert.deepEqual(nho, [], `bộ lọc dưới 44×44px: ${JSON.stringify(nho)}`);
     // Hai chỗ dưới đây là lỗi CSS của src (không phải của suite): đo, in số, không tự sửa, không nuốt.
-    const dongFace = soDo.dieuKhien["ui-buttonc"];
-    if (dongFace && (dongFace.w < 44 || dongFace.h < 44)) gap("mặt dòng (pick) dưới 44×44 — kit-wide, ngoài lát này", dongFace);
-    return { tranNgang: soDo.tranNgang, dieuKhien: soDo.dieuKhien };
+    // Mặt dòng: 44×44 trên coarse là luật của kit (`Row` mở vùng chạm 2 px vào rãnh hai bên). Chỉ đo dòng nằm
+    // trọn trong khung nhìn của khối cuộn — dòng bị mép cuộn che là chuyện của khối cuộn, không phải của dòng.
+    const matDong = await p.eval(() => {
+      const list = document.querySelector('[data-testid="ins-milestones-list"]');
+      const lr = list.getBoundingClientRect();
+      const hit = (el) => {
+        const r = el.getBoundingClientRect();
+        const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+        const on = (x, y) => { const h = document.elementFromPoint(x, y); return h === el || el.contains(h); };
+        let l = cx, rt = cx, t = cy, b = cy;
+        while (on(l - 1, cy) && cx - l < 60) l--;
+        while (on(rt + 1, cy)) rt++;
+        while (on(cx, t - 1) && cy - t < 60) t--;
+        while (on(cx, b + 1) && b - cy < 60) b++;
+        return [Math.round((rt - l + 1) * 10) / 10, Math.round((b - t + 1) * 10) / 10];
+      };
+      const all = [...document.querySelectorAll('[data-testid="ins-milestones-row"] button.hv-row__pick')];
+      const inView = all.filter((el) => { const r = el.getBoundingClientRect(); return r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5; });
+      return { tatCa: all.length, doDuoc: inView.length, nho: inView.map(hit).filter(([w, h]) => w < 44 || h < 44).slice(0, 3), viDu: inView.slice(0, 3).map(hit) };
+    });
+    console.log(`  mặt dòng @390: ${JSON.stringify(matDong)}`);
+    assert.ok(matDong.doDuoc >= 3, `quá ít dòng nằm trọn trong khối cuộn để đo: ${matDong.doDuoc}`);
+    assert.deepEqual(matDong.nho, [], `mặt dòng dưới 44×44: ${JSON.stringify(matDong.nho)}`);
+    return { tranNgang: soDo.tranNgang, dieuKhien: soDo.dieuKhien, matDong };
   });
 }
 
