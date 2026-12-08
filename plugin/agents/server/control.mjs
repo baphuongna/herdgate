@@ -1847,7 +1847,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   }
 
   async function results({ all = false, verify = false, worker: workerRef, request: requestId } = {}) {
-    const { online, workers } = await refresh(workerRef ? [resolve(workerRef)] : undefined);
+    const { online, reason, errorDetail, workers } = await refresh(workerRef ? [resolve(workerRef)] : undefined);
     const items = [];
     for (const shown of workers) {
       const row = store.get(shown.id);
@@ -1872,7 +1872,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         reportPath: answer.reportPath, ...(transcriptPath ? { transcriptPath } : {}), ...(proof ? { verification: compactVerification(proof) } : {}), ...(verify ? { match: true, verify: verification(row, answer) } : {}) } });
     }
     const matched = !(workerRef || requestId) || items.length > 0;
-    return { online, waiting: items.length, workers: items, ...(verify ? { match: matched } : {}) };
+    // Offline, the reason travels with the flag: a poll that says only `online: false` cannot tell a closed socket from a refused read.
+    return { online, ...(online ? {} : { reason, errorDetail }), waiting: items.length, workers: items, ...(verify ? { match: matched } : {}) };
   }
 
   // The last answer of one request, whole: the registry's bounded reply (its

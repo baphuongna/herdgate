@@ -24,7 +24,7 @@ const autoRetire = w => {
 
 /** Render the status payload: workers grouped by workflow. Committee shows
  *  its members as one indented block; single-worker workflows stay flat. */
-export function renderStatus({ online, workers }) {
+export function renderStatus({ online, workers, errorDetail }) {
   const groups = [];
   for (const w of workers) {
     const group = groups.find(g => g.workflowId === w.workflowId);
@@ -50,7 +50,7 @@ export function renderStatus({ online, workers }) {
       : ` ${w.id.slice(0, 8)} ${w.workflowId.slice(0, 8)} ${w.role.padEnd(8)} ${w.status.padEnd(15)} ${detail}${warning}`;
   };
   return ["Herdgate Agents — Herdr lifecycle (not task success)",
-    ...(!online ? ["Herdr unavailable; displayed rows are stale."] : []),
+    ...(!online ? [`Herdr unavailable${errorDetail ? ` (${errorDetail})` : ""}; displayed rows are stale.`] : []),
     ...(!workers.length ? [" No managed agents in this session."]
       : shown.flatMap(group => group.members.length > 1
         ? [` ${group.workflowId.slice(0, 8)} ${group.label} (${group.members.length})${group.members[0].parent ? ` ← ${group.members[0].parent.paneId}` : ""}`, ...group.members.map(w => row(w, true))]

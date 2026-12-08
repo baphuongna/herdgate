@@ -224,6 +224,9 @@ function line(w) {
   return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${session}${failure}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
 }
 const group = result => result.workers.map(line).join("\n");
+// Herdr could not be read: what follows is the last record on file, and the notice names why (the same bounded,
+// redacted line as a worker's `why:`), so a stale answer is never mistaken for a current one.
+const outage = result => result.online === false ? `Herdr unavailable${result.errorDetail ? ` (${result.errorDetail})` : ""}; showing stale records. ` : "";
 const text = (command, result, args) => {
   const w = result.worker ?? result.workers?.[0];
   switch (command) {
@@ -232,11 +235,11 @@ const text = (command, result, args) => {
       // A closed worker still shows while its checkout could not be removed.
       const open = result.workers.filter(x => !["closed", "gone"].includes(x.status) || x.worktree?.state === "kept");
       const shown = args.all ? result.workers : open;
-      return [`${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
+      return [`${outage(result)}${open.length} open worker${open.length === 1 ? "" : "s"}${args.all ? `, ${result.workers.length} records` : ""}`, ...shown.map(line)].join("\n");
     }
-    case "status": return result.workers.map(x => `${line(x)}${x.errorDetail ? `\n   why: ${x.errorDetail}` : ""}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}${x.request.source === "pane" ? " (typed in the pane)" : ""}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`).join("\n");
+    case "status": return [...(result.online === false ? [outage(result).trim()] : []), ...result.workers.map(x => `${line(x)}${x.errorDetail ? `\n   why: ${x.errorDetail}` : ""}\n   workflow ${x.workflowId}${x.request ? ` · request ${x.request.id}${x.request.source === "pane" ? " (typed in the pane)" : ""}` : ""}${x.worktree ? ` · ${x.worktree.path} @ ${x.worktree.branch}` : ""}${x.request?.reportPath ? `\n   report ${x.request.reportPath}` : ""}${x.evidence ? `\n   verified ${x.evidence.head ? short(x.evidence.head) : "head unknown"}${x.evidence.dirty ? " (dirty working tree)" : ""} · ${x.evidence.reportHash} · ${x.evidence.path}` : ""}`)].join("\n");
     case "results": {
-      const head = `${result.online === false ? "Herdr unavailable; showing stale records. " : ""}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
+      const head = `${outage(result)}${result.waiting} answer${result.waiting === 1 ? "" : "s"}${args.all ? " (retired workers included)" : ""}${args.verify ? `${args.worker || args.request ? "" : " waiting for you"}; --verify${result.match === false ? ": no request matches those IDs in this pane" : ""}` : " waiting for you"}`;
       const block = x => {
         const r = x.request;
         const v = r.verification;

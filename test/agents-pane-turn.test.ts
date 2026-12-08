@@ -783,4 +783,11 @@ test("(e5) a Herdr that cannot be read says so with a reason: the observation's 
   // The records are still shown, stale, beside the reason: an offline read is never an empty answer.
   assert.equal(plain.workers.length, 1);
   assert.equal(plain.workers[0].stale, true);
+
+  // `results` — the poll a parent runs between turns — keeps the same reason beside its `online: false`; it used to drop it.
+  const polled = await snapshotError(ws, new Error(secret)).results({ all: true }) as Record<string, any>;
+  assert.equal(polled.online, false);
+  assert.equal(polled.reason, "control_failed");
+  assert.equal(polled.errorDetail, "(redacted)");
+  assert.ok(!JSON.stringify(polled).includes("zz"), "the secret reached nothing in the poll either");
 });

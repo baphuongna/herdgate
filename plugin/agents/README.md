@@ -14,6 +14,14 @@ Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi 
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
 
+## Bản 0.13.3 (08/12/2026)
+
+Khi Herdr không đọc được, mọi nơi từng chỉ in "Herdr unavailable" nay in cả lý do (cùng dòng ≤ 200 ký tự đã
+redact): `results` giữ `reason`/`errorDetail` cạnh `online: false`; text của `ls`/`status`/`results` mở đầu bằng
+`Herdr unavailable (<lý do>); showing stale records.` (trước đó `status` không có dòng này); banner panel tương tự.
+Lưu ý: qua CLI công khai, Herdr chết **trước** khi tìm pane người gọi vẫn là lỗi (`Herdr api snapshot: …`, exit 1);
+dòng "showing stale records" chỉ tới khi Herdr chết giữa bước tìm pane và bước đọc worker.
+
 ## Bản 0.13.2 (08/12/2026)
 
 A4: lời hứa "report/history cũng thấy request nhận nuôi" nay đúng. Report (trên đĩa và bản `report` phục vụ) mang

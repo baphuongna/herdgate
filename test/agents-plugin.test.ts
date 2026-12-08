@@ -26,7 +26,7 @@ const reportFileFor = (f: ReturnType<typeof fixture>, w: Worker) => join(f.state
 interface Rect { x: number; y: number; width: number; height: number }
 interface Pane { pane_id: string; terminal_id: string; workspace_id: string; tab_id: string; cwd: string; rect: Rect; focused?: boolean }
 interface Agent extends Pane { name: string; agent: string; agent_status: string; interactive_ready?: boolean; state_change_seq: number; completion_seq?: number; agent_session?: { kind: string; value: string; agent: string; source: string } }
-interface Snapshot { workspaces: { workspace_id: string; label?: string; worktree?: { checkout_path: string; is_linked_worktree: boolean; repo_key: string } }[]; panes: Pane[]; agents: Agent[]; seq: number; area?: Rect; zoomed?: boolean; zoomedTab?: string; failLaunch?: "idle" | "busy"; holdLaunch?: boolean; failSnapshot?: boolean; failClose?: boolean; failPrompt?: "timeout" | "agent_blocked"; holdPrompt?: boolean }
+interface Snapshot { workspaces: { workspace_id: string; label?: string; worktree?: { checkout_path: string; is_linked_worktree: boolean; repo_key: string } }[]; panes: Pane[]; agents: Agent[]; seq: number; area?: Rect; zoomed?: boolean; zoomedTab?: string; failLaunch?: "idle" | "busy"; holdLaunch?: boolean; failSnapshot?: boolean; snapshotCalls?: number; failSnapshotAfter?: number; failClose?: boolean; failPrompt?: "timeout" | "agent_blocked"; holdPrompt?: boolean }
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
@@ -70,7 +70,8 @@ const save = () => writeFileSync(path, JSON.stringify(s));
 const send = result => console.log(JSON.stringify({result}));
 const error = code => { console.error(JSON.stringify({error:{code,message:args.join(' ')}})); process.exit(1); };
 if (group === 'api' && op === 'snapshot') {
-  if (s.failSnapshot) error('server_not_running');
+  s.snapshotCalls = (s.snapshotCalls ?? 0) + 1; save();
+  if (s.failSnapshot || (s.failSnapshotAfter !== undefined && s.snapshotCalls > s.failSnapshotAfter)) error('server_not_running');
   send({snapshot:s});
 } else if (group === 'plugin' && op === 'list') {
   send({plugins:[{plugin_id:'dev.herdgate.agents',enabled:process.env.HG_TEST_DISABLED !== '1',plugin_root:process.env.HG_TEST_PLUGIN_ROOT, actions:[{id:'prepare'},{id:'inbox-scan'}]}]});
@@ -469,6 +470,27 @@ test("closed dashboard: a Herdr event reconciles and persists status; stale even
   assert.equal(offline.workers[0].status, "done");
   assert.equal(offline.workers[0].request.phase, "settled");
   assert.equal(f.calls().filter(args => args[1] === "prompt").length, 1, "events do not inject a prompt into any pane");
+
+  // A4b: the outage notice names why everywhere it is shown — `results` keeps the reason beside `online`, and the
+  // text of `ls`, `status` and `results` (the public CLI) opens with it; it used to say only "Herdr unavailable".
+  // The public CLI finds the calling pane first (one snapshot) and reads the workers second; Herdr dying in between is the
+  // window in which these commands answer from the record instead of failing: the fake lets exactly the second read fail.
+  f.update(s => { s.failSnapshot = false; s.failSnapshotAfter = 1; s.snapshotCalls = 0; });
+  const ordinary = { HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined, HERDR_PLUGIN_STATE_DIR: undefined } as NodeJS.ProcessEnv;
+  const polled = f.invoke(["agents", "results", "--all"], ordinary, cli);
+  assert.equal(polled.status, 1, "an offline poll is a refusal, not an empty answer");
+  assert.equal(polled.stderr, "", "a dead Herdr after the caller lookup is an answer, not an error");
+  const results = JSON.parse(polled.stdout);
+  assert.equal(results.online, false);
+  assert.ok(offline.errorDetail, "a failed read names why");
+  assert.equal(results.reason, offline.reason);
+  assert.equal(results.errorDetail, offline.errorDetail);
+  for (const command of ["ls", "status", "results"]) {
+    f.update(s => { s.snapshotCalls = 0; });
+    const shown = f.invoke(["agents", command], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+    assert.equal(shown.status, 1, `${command} offline is a refusal`);
+    assert.ok(shown.stdout.split("\n")[0]!.startsWith(`Herdr unavailable (${offline.errorDetail}); showing stale records.`), `${command}: ${shown.stdout.split("\n")[0]}`);
+  }
 });
 
 test("startup reconciles previously managed workers without launching or replaying them", { skip }, t => {
@@ -3182,6 +3204,7 @@ test("panel render: offline banner, empty session, and the row cap with its foot
   assert.equal(renderStatus({ online: true, workers: [] }),
     "Herdgate Agents — Herdr lifecycle (not task success)\n No managed agents in this session.");
   assert.equal(renderStatus({ online: false, workers: [] }).split("\n")[1], "Herdr unavailable; displayed rows are stale.");
+  assert.equal(renderStatus({ online: false, workers: [], errorDetail: "server_not_running: api snapshot" }).split("\n")[1], "Herdr unavailable (server_not_running: api snapshot); displayed rows are stale.");
   const workers = Array.from({ length: 10 }, (_, n) => ["rca", "critic"].map((role, i) => ({
     id: `aaaa000${n}${i + 1}-0000-4000-8000-00000000000${n}`,
     workflowId: `bbbb000${n}-0000-4000-8000-00000000000${n}`,
