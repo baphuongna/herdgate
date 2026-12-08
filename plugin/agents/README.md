@@ -22,6 +22,10 @@ redact): `results` giữ `reason`/`errorDetail` cạnh `online: false`; text c�
 Lưu ý: qua CLI công khai, Herdr chết **trước** khi tìm pane người gọi vẫn là lỗi (`Herdr api snapshot: …`, exit 1);
 dòng "showing stale records" chỉ tới khi Herdr chết giữa bước tìm pane và bước đọc worker.
 
+`history` (là nguồn của làn handoffs trong Herdview) nói đúng lý do một kết quả đang chờ: trước đây mọi kết
+quả đang chờ đều bị ghi `parent_gone` dù cha vẫn đang làm việc (đo trên máy thật 09/12 06:03); nay lý do lấy từ
+cùng lần quan sát với `status` — không chờ thì không có lý do, cha mất rồi mới là `parent_gone`.
+
 ## Bản 0.13.2 (08/12/2026)
 
 A4: lời hứa "report/history cũng thấy request nhận nuôi" nay đúng. Report (trên đĩa và bản `report` phục vụ) mang

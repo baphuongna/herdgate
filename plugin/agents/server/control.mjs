@@ -2124,7 +2124,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   async function history(ref, { since } = {}) {
     const row = resolve(ref);
     const sinceAt = since === undefined ? null : parseTime(since);
-    await refresh([row]);
+    const refreshed = await refresh([row]);
     const { worker } = store.get(row.id);
     const log = worker.log ?? [];
     const events = [{ at: worker.createdAt, kind: "spawn", mode: worker.mode, role: worker.role, profile: worker.profile?.model ?? null,
@@ -2160,8 +2160,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const shown = events.filter(event => sinceAt === null || event.at >= sinceAt);
     // The handoff edges (O.7 §4), joined from the same requests and log; `--since` keeps the dated ones
     // from that moment and every edge whose moment was never recorded.
-    const shownWorker = publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }) });
-    const liveWaiting = shownWorker.request?.delivery?.waiting ?? null;
+    // Why a queued result waits is the observation's to say (it read the parent's live session), not the record's:
+    // built from the record alone every queued result read `parent_gone` here while `status` said otherwise.
+    const live = refreshed.online ? refreshed.workers.find(x => x.id === row.id) : null;
+    const liveWaiting = live?.request?.delivery?.waiting ?? null;
+    const shownWorker = publicWorker(worker, { sessionModel: readSessionModel(dirs.state, worker.id, { log }), live: false });
+    if (liveWaiting && shownWorker.request?.delivery) shownWorker.request.delivery.waiting = liveWaiting;
     const handoffs = handoffsOf({ worker, requests, liveWaiting }).filter(edge => sinceAt === null || edge.at === null || Date.parse(edge.at) >= sinceAt);
     return { worker: shownWorker, since: sinceAt === null ? null : new Date(sinceAt).toISOString(),
       events: shown, handoffs, ...(transcript.truncated ? { truncated: true } : {}) };

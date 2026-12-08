@@ -1817,6 +1817,31 @@ test("a queued result whose parent conversation is gone is reported, never deliv
   assert.equal(parent.callbacks.length, 0);
 });
 
+test("history agrees with status on why a queued result waits: a live parent is not `parent_gone` (found on a real host after A4)", { skip, timeout: 15_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [first] } = parent.agents(["start", "advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, first, [{ type: "text", text: "QUEUED REPLY" }]);
+  parent.wakeEvent(first.paneId);
+  assert.deepEqual(delivery(f, first.id), { phase: "pending", outcome: "reply" }, "the parent is busy; the result waits without a reason");
+  // `history` is what Herdview's lanes read. It used to build its worker from the record alone, without the parent's
+  // live session, so every queued result said `parent_gone` there while the parent sat working (status said otherwise).
+  type Page = { worker: { request: { delivery?: Delivery } }; handoffs: { phase: string; waiting?: string }[] };
+  const waitingEdges = (page: Page) => page.handoffs.filter(e => e.phase === "delivery_waiting").map(e => e.waiting ?? null);
+  const live = parent.agents(["history", first.id]) as Page;
+  assert.equal(live.worker.request.delivery?.waiting, undefined, "a live parent is not gone");
+  assert.deepEqual(waitingEdges(live), [null], "the waiting edge names no reason");
+  f.update(s => { s.agents = s.agents.filter(a => a.name !== "parent"); });
+  assert.deepEqual(delivery(f, first.id), { phase: "pending", outcome: "reply", waiting: "parent_gone" });
+  const gone = parent.agents(["history", first.id]) as Page;
+  assert.equal(gone.worker.request.delivery?.waiting, "parent_gone");
+  assert.deepEqual(waitingEdges(gone), ["parent_gone"], "the edge carries the reason the lane shows");
+  const story = f.invoke(["agents", "history", first.id], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  assert.equal(story.status, 0, story.stderr);
+  assert.match(story.stdout, /delivery_waiting request [0-9a-f]{8} .* · waiting: parent_gone \(plugin\)/);
+});
+
 test("only the original parent may retire the exact handled request; its report and transcript survive", { skip, timeout: 18_000 }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);
