@@ -11,15 +11,15 @@ duyệt — bằng một RPC đọc gộp của host, không đoán từ tên pa
   **188 dòng** (169 `closed`, 17 `gone`, 2 `launch_failed`), `body` JSON: `createdAt` 2026-11-26 14:50:46 → 2026-12-08 09:32:42.
   `log` của worker chỉ ghi việc **cha** làm: `verdict` 128, `hold` 25, `restore` 22, `forget` 14, `close` 14, `model` 8, `unhold` 6,
   `resume` 4, `verify` 1 — **không có kind "request"**: request đến từ `worker.request` + file report
-  (`control.mjs:2043–2070` `history()`).
+  (`control.mjs:2044–2087` `history()`).
 - **Report**: 270 file `reports/<workerId>/<requestId>.json` (55 `reply.md`). 72 có `verdict` (`at, by, decision, note, requestId`),
   **1** có `verification` (khoá gồm `finishedAt`, `ranAt`, `boundAt`, `status`, `exit`, `source`…; `at` = `null`), 191 có `retirement`.
   Khoá gốc của report: `branch, cwd, delivery, mode, paneId, phase, phaseAt, requestId, result, retirement, role, startedAt,
-  transcriptDir, v, workerId, workerStatus, workflowId, workspaceId, worktree` — file mẫu **không có `tree`** (nên `candidateSha` có thể
-  `null`).
+  transcriptDir, v, workerId, workerStatus, workflowId, workspaceId, worktree` — **223/270 file không có `tree`** (47 có `headAtEnd`) → `sourceRef` của
+  request có thể `null`; cả 72 verdict có `at` dạng số.
 - **Kho phát hành**: 1 bản ghi (`rel_7d98c58_0.16.11`: 19 mục, 1 deploy, 0 `ownerApproval`) → số hàng release kỳ vọng hôm nay:
   recorded 1 + proof 9 + deploy 1 = 11. → cả máy này: **354 hàng** (270 request + 72 verdict + 1 verify + 11).
-- Chỉ mục duyệt O9-2 đã có nửa thu thập: `control.mjs:2096–2118` `reviewIndex()` đọc mọi file report + request hiện thời của mọi
+- Chỉ mục duyệt O9-2 đã có nửa thu thập: `control.mjs:2096–2117` `reviewIndex()` đọc mọi file report + request hiện thời của mọi
   worker trong registry; nửa thuần `review-index.mjs:31–62` `rowOf()`. `compactVerification` (`verify-proof.mjs:155–172`) **không mang
   thời gian** → mốc verify phải lấy `verification.finishedAt` từ report thô.
 - **Không có `hostId` ở đâu cả** (adapter, bridge, `hv.ts`; `Hello` ở `hv.ts:273–278` không có danh tính host). `herdr machine list`
