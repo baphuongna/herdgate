@@ -247,3 +247,41 @@ proof 9 / deploy 1 (approval 0 — kho thật chưa có); mới nhất trước;
 tham số sai → `invalid`; 515 file state (sha256 + mtime + size) không đổi.
 **Chưa:** `agents install` chưa chạy (bundle 0.13.0 chưa trên máy — adapter live chưa trả `milestone.list` cho tới khi chủ repo
 cài); `hostId` mới chứng minh bằng test + một máy; chưa có UI (O9-6).
+
+## §12. O9-6a xong — chuỗi số liệu theo ngày `metric.series` (Cha nghiệm thu 08/12 15:55 — `eb2eb927`, worker `8fa33d8c`) [Đ]
+
+Một RPC đọc `metric.series { from, to, zone }` do adapter trả lời trên host — cùng đối tượng backend với `milestone.list`
+(`adapter/tui-backend.ts:251` route trước mọi `#connect()`; `hv.ts:129` vào `TUI_READ_METHODS`), **đếm chính các dòng mốc của
+O9-5** trong cùng một lần gom (`adapter/milestones.ts:107–143`: một `now` cho cả lời gọi, gom một lần, rẽ nhánh ở `:142`) — hai
+câu trả lời không thể nói khác nhau về chuyện dòng nào tồn tại. Protocol thuần `src/lib/protocol/series.ts` (405 dòng). Không UI
+(O9-6b), không đổi plugin (0.13.0 giữ).
+
+Luật như brief, cộng những gì đo ra thêm (từ đây là contract):
+- Tám số liệu cố định, thứ tự cố định (`METRICS` `:39`, bảng `RULES` `:60`): `verify.verified/failed/partial` (kind `verify`, đúng
+  chuỗi; `dry_run`/`unbound` không là lần chạy), `verdict.accept/reject/open` (`need evidence` + `defer`), `release.recorded` (mọi
+  trạng thái), `release.probed` (`release.deploy` **và** `status === "pass"`; không đếm tag, không đếm deploy chưa/quả probe).
+- Ngày của dòng = ngày của `at` theo `zone` phút, không DST (`dayKey` `:102`); `from`/`to` là ngày có thật (`isDayKey` `:115` đi vòng
+  qua `Date` để `2026-02-30` không tràn thành 02/03); `from ≤ to ≤ hôm nay(zone, now)` (`:182`); `to − from ≤ 91` (≤ 92 ngày);
+  sai → `invalid`, không kẹp. `days` = **mọi** ngày, kể cả ngày 0.
+- `null` ≠ 0 (`measured` `:251`): nguồn không có dòng, kho `missing`, hoặc ngày đứng trước `coveredFrom` (dòng cũ nhất của **từng**
+  nguồn) → `null`. `complete` (`:258`) = `false` khi `skipped > 0` của nguồn đó · ngày `coveredFrom` · hôm nay · và cả ngày `null`
+  (giả định [T] của worker, Cha giữ: "chưa biết" không thể là "đã đủ") → số kèm `complete:false` đọc là **≥ n**.
+- Không cursor (khác D13, có chủ đích): cửa sổ tường minh, không trạng thái ẩn; lùi trang = phía gọi đổi `from`/`to`. Không cache.
+- Thiết bị đọc lại `toSeriesPage` (`:319`): đúng 10 khoá gốc, `metrics`/`units` đúng bảng, `days` liên tiếp đúng `from..to`, mỗi
+  ngày 3 khoá, `values` đúng 8 khoá `number | null` không âm, `source` đúng bộ khoá — sai chỗ nào → `invalid`, không vẽ nửa vời.
+- Bundle cũ → `subagents_unavailable` đi qua `metric.series` như `milestone.list`; nguồn Agents chết vì lý do khác → Agents `null`,
+  phát hành vẫn đếm; kho `missing` → phát hành `null`.
+
+Đo (clone sạch `0c1930bc` + 8 file, env sạch): `tsc` 0; herdview unit **1191 = 1190 / 0 fail / 1 skip** (1161 + 29 worker + 1
+Cha); root `--test-concurrency=1` **789 = 773 / 0 / 16** (không đổi); full `verify` **39 pass / 0 fail / 0 timeout / 3 skip** hai
+lần (335 s bản worker, 335 s bản cuối). Mutant Cha **24/24** chết (26 áp dụng: "nguồn không có dòng vẫn coi là phủ" và "thiết bị
+cho thừa khoá" là mutant tương đương — `"…" >= null` luôn false, thiếu khoá bị các kiểm trường sau bắt); con "adapter gọi `now()`
+hai lần" sống lúc đầu (đồng hồ test cố định) → thêm test "một đồng hồ cho cả lời gọi"; worker tự đo 15/15. Probe thật chỉ đọc qua
+**loader của adapter** (bundle 0.13.0 đã cài, registry chép sang state tạm, kho thật qua reader): 76 ms; 12 ngày 27/11–08/12
+(+07), dây 3 474 B; **0 sai lệch** so với bucketing độc lập 358 dòng `milestone.list`; 03/12: Agents `0`, phát hành `null`;
+`complete.agents = false` mọi ngày (`skipped` 12 — vĩnh viễn trên máy này tới khi registry gc), `complete.release = true` từ 08/12;
+`to` tương lai / 93 ngày / `zone` 841 → `invalid`; `zone` 0 ≠ +420 ở 06–08/12; không rò. Cha sửa thêm: hai chú thích.
+**Chưa:** đường live qua `subagents.ts` + socket Herdr thật (adapter chứng minh bằng unit test); zone khác +420 chưa có client
+thật; UI (O9-6b). **Quy trình:** lượt làm việc cuối của worker là lượt **chủ repo gõ tay** (sau khi Cha đóng/resume sang max) →
+không có request/report/verdict; nghiệm thu từ transcript `…/pi/8fa33d8c-…/2026-12-08T07-20-01-497Z_….jsonl` (reply 6 345 ký tự,
+`stop` 15:06:53) + cây làm việc — lý do viết brief A2 `docs/specs/2026-12-08-agents-queue/pane-turn.md`.

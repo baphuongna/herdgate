@@ -238,7 +238,7 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 ### Bài học C42 — thinking max → `response_limit` trước khi viết; test không phụ thuộc vị trí checkout
 
 - 07–08/12: deepseek-v4.1-flash `--thinking max`: 3/3 worker mới gửi đều có lượt **chỉ thinking 16 384 token → `response_limit`**, không viết file nào (hai worker chết 2 lần liên tiếp, cây sạch). Chữa: đóng worker → `agents model <id> --thinking high` → `send` lại **bước nhỏ, viết file trước rồi kiểm** → 2/2 viết ngay trong ~1 phút. `send` bị từ chối khi kết quả cũ còn xếp hàng cho phiên cha: chờ callback rồi gửi.
-- `agents verdict` không lấy request chết (worker `gone`, không reply) ra khỏi `agents results`; `retire` đòi "verified completion" → cần lệnh dọn riêng ở plugin (backlog).
+- Request chết không có reply: `forget` (0.12.1) gỡ khỏi hàng chờ; lượt cha tự ngắt xem C46.
 - Test lấy checkout thật làm fixture sẽ đỏ ở clone nghiệm thu dưới `/tmp` (C40 cần cả **vị trí repo**): tiêm `tmpRoot`, không tạo thư mục tạm trong repo.
 
 ### Bài học C43 — nghiệm thu bằng `--only` không thay bộ đủ: suite không ai chạy lại thì đỏ im lặng
@@ -248,7 +248,7 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 
 ### Bài học C44 — đọc đồng bộ trên vòng sự kiện của bridge: thứ chờ được thì treo được; chứng minh "không chặn" phải ở tiến trình con
 
-- 08/12 (O9-4): mutant bỏ cổng "chỉ file thường" làm `openSync(O_RDONLY)` chờ trên một FIFO — bridge thật treo vĩnh viễn, và bộ test cũng vậy: timeout của `node:test` là một timer trong cùng tiến trình nên không bao giờ tới (Cha đợi 900 s rồi giết).
+- 08/12 (O9-4): mutant bỏ cổng "chỉ file thường" làm `openSync(O_RDONLY)` chờ trên một FIFO — bridge thật treo vĩnh viễn, và bộ test cũng vậy: timeout của `node:test` là một timer trong cùng tiến trình nên không bao giờ tới (Cha đợi 900 s).
 - Luật: đường đọc đồng bộ phục vụ bridge phải loại **trước** mọi thứ có thể chờ (FIFO, socket, thiết bị, file quá khổ) bằng `stat` trước `open`; test chứng minh "không chặn" thì chạy đoạn đọc trong tiến trình con với hạn giết, không tin timeout trong tiến trình.
 
 ### Bài học C45 — fixture lấy ngữ pháp từ dữ liệu thật
@@ -256,8 +256,12 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - 08/12 (O9-5): con trỏ mang `deployId` của CLI (`gate@2574867`, có `@`); fixture worker dùng `dep_1` nên regex thiếu `@` lọt 10 mutant — phân trang thật dừng im lặng.
 - Luật: giá trị do tiến trình khác sinh (CLI, kho, file) → đọc mẫu thật, chép đúng dạng kể cả ký tự đặc biệt.
 
+### Bài học C46 — lượt gõ tay trong pane worker không để lại vết
+
+- 08/12 (O9-6a): request cũ đã có result thì `observeRequest` (`control.mjs:203`) không nhìn nữa → gõ tay trong pane worker = không request/report/callback. Đổi thinking = close → resume; kết quả "bị ngắt" chờ vào phiên cha, `send` chặn tới khi callback. Luật: giao bằng `send`/`resume`, không gõ tay; A2 (`adopt`) sẽ theo dõi lượt gõ tay.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| feat | 2026-12-08 | ✅ **O9-5 chỉ mục mốc** (worker `259e9e3a`, thinking max theo lời chủ repo): `milestone.list` do adapter trả lời trên host — Agents (`milestone-index.mjs` thuần, chung `gatherReports()` với `reviewIndex`) + kho phát hành, 7 kind, keyset không "unknown cursor", plugin 0.13.0. Cha bắt lỗi thật: con trỏ thiếu `@` của `deployId` CLI → phân trang dừng im lặng ở dòng deploy (C45); + `DEPLOY_ID`, `sourceRef` đường dẫn → `null`, bundle cũ là lỗi của `milestone.list` (Q16 sống). | `c7e13d0c` | Clone `5bfa78c9`+15: `tsc` 0; unit 1161 = 1160/0/1; root 789 = 773/0/16 (1 flake thời gian, riêng 22/22); `verify` 39/0/3 ×2; mutant Cha 20/20; probe thật 355 dòng/2 trang, state không đổi. **Chưa:** `agents install` (0.13.0 chưa trên máy), máy thứ hai. Contract §11. |
+| feat | 2026-12-08 | ✅ **O9-6a chuỗi số liệu** (worker `8fa33d8c`, **max** — deepseek-flash mặc định max từ 14:25): `metric.series` do adapter trả lời, đếm dòng mốc O9-5 theo ngày + `zone`; `null` ≠ 0, `complete:false` = "≥ n", không cursor, không UI. | `eb2eb927` | Clone `0c1930bc`+8: `tsc` 0; unit 1191 = 1190/0/1; root 789 = 773/0/16; `verify` 39/0/3 ×2; mutant 24/24; probe thật 12 ngày 0 sai lệch. Lượt cuối chủ repo gõ tay → không callback (C46, A2). **Chưa:** socket Herdr thật, UI. Contract §12. |

@@ -126,6 +126,12 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
   `verdict.accept/reject/open`, `release.recorded/probed`) đếm từ dòng mốc O9-5 theo ngày + `zone` (phút, không DST); `null` ≠ 0;
   `complete` theo từng nguồn (cận dưới khi `skipped > 0`, ngày `coveredFrom`, hôm nay); ≤ 92 ngày; **không cursor** [T khác D13: cửa sổ
   tường minh, không trạng thái ẩn]; không UI, không đổi plugin (0.13.0).
-- **O9-6b UI** (chưa viết brief, sau khi 6a nghiệm thu): §3.1 mốc (timeline `milestone.list` 50 dòng/lần, mở Evidence/Release theo đúng
-  ID) + §3.3 xu hướng (`InsightTrends`: Pane | Verify | Release, kỳ 7/30/90 ngày, bảng số kể cả 0, "≥ n" khi `complete: false`, "chưa có
-  dữ liệu xác nhận" khi `null`) + "Pane" = snapshot trong phiên (client, không RPC, không tăng clock để tạo điểm).
+- **O9-6a XONG — code `eb2eb927`** (Cha nghiệm thu 15:55): 8 file của worker + 1 test của Cha (một đồng hồ cho cả lời gọi — mutant
+  R26 sống) + hai chú thích. Clone `0c1930bc`+8: `tsc` 0; unit **1191 = 1190/0/1** (1161 + 29 + 1); root **789 = 773/0/16**; full
+  `verify` 39/0/3 ×2 (335 s, 335 s); mutant Cha 24/24 (+2 tương đương), worker 15/15; probe thật qua loader adapter: 12 ngày, 0
+  sai lệch so với bucketing độc lập 358 dòng. Law: `O9-release-core.md` §12. **Chưa:** đường live socket Herdr thật, zone khác
+  +420, UI. Lượt cuối của worker là lượt chủ repo gõ tay → không callback/report (brief A2 `2026-12-08-agents-queue/pane-turn.md`).
+- **O9-6b UI** (chưa viết brief — tiếp theo): §3.1 mốc (timeline `milestone.list` 50 dòng/lần, mở Evidence/Release theo đúng ID) +
+  §3.3 xu hướng (`InsightTrends`: Pane | Verify | Release, kỳ 7/30/90 ngày, `zone` = độ lệch của trình duyệt, bảng số kể cả 0, "≥ n"
+  khi `complete: false`, "chưa có dữ liệu xác nhận" khi `null`) + "Pane" = snapshot trong phiên (client, không RPC, không tăng clock
+  để tạo điểm). Trước đó: A2 (lượt gõ tay được theo dõi — `2026-12-08-agents-queue/pane-turn.md`) để callback không mất nữa.

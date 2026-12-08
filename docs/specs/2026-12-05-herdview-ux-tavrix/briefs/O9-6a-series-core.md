@@ -93,3 +93,9 @@ build vào `herdview/dist`. Không `systemctl`, không `agents install`, không 
 repo. Mọi lệnh bash có `timeout`; env sạch: `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom
 LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>`. Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp hết chỗ, để lại
 `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế tiếp — vòng sau Cha `send` tiếp. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+---
+**Xong `eb2eb927`** (Cha nghiệm thu 08/12 15:55; worker `8fa33d8c`, workflow `a3ded68b`; gửi 14:20 thinking high → Cha đóng/resume
+sang max ở phút 7 theo lời chủ repo → lượt cuối là chủ repo gõ tay "continue", reply lấy từ transcript). Worker giao 8 file; giả
+định [T] "ngày `null` cũng `complete: false`" Cha giữ. Cha thêm: test "một đồng hồ cho cả lời gọi" (mutant `now()` hai lần sống),
+sửa hai chú thích. Đo và luật: `O9-release-core.md` §12. **Chưa:** đường live socket Herdr thật, zone khác +420, UI (O9-6b).
