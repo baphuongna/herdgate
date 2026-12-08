@@ -69,6 +69,7 @@ SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>` (gốc kho). Reply tiếng Việ
 - Đo (clone sạch): `agents-pane-turn` **37/37** (28 + 9); `agents-*` **212 = 210/0/2**; bộ gốc **833 = 817/0/16**
   (802 s); herdview unit **1254 = 1253/0/1**. Mutant: worker 10/10 + 2; Cha 10/11 → 11/11 sau 2b.
 - Chưa: `results()` (`control.mjs ~:1848`) bỏ `online`/`errorDetail` khi Herdr chết — một `diagnostic` thứ hai
-  không có chi tiết tới người đọc [T]; `status` chưa in `why:` cho `errorDetail` của `refresh` (chỉ JSON); chưa cài
-  0.13.2 (cần lời chủ repo), nên làn UI với cạnh `adopted` thật chưa xem được.
+  không có chi tiết tới người đọc [T]; `status` chưa in `why:` cho `errorDetail` của `refresh` (chỉ JSON); đã cài 0.13.2 lúc 23:40; máy thật đọc được cạnh
+  `adopted`/`pane` của `b1d0064c` (`control.history` → 7 cạnh, 62 ms; `report --json` `source: "pane"`, `floor: 619`);
+  làn UI với cạnh thật chưa xem bằng mắt (công khai sau Access).
 
