@@ -100,4 +100,13 @@ con còn lại tương đương/benign: `finishedEarly` với status `unknown`, 
 (4–6 ms). Registry thật: `floor` 15…1977 → `seq ≥ 1` luôn khi agent làm việc (rủi ro (a) chỉ còn trên giấy). Sai lệch so với luật
 4: `phase: "submitted"` (không `dispatching`) để `observeRequest` cùng lượt chạy tiếp — mutant về `dispatching` kẹt vĩnh viễn, đã
 chết. Thêm ngoài brief: `delegate.mjs` 2 dòng nhãn `(typed in the pane)` (Cha cho phép). **Chưa kiểm:** nhận nuôi qua tiến trình hook
-Herdr thật (mọi test in-process qua `controller`); chưa `agents install` (0.13.1) — chờ lời chủ repo.
+Herdr thật (mọi test in-process qua `controller`).
+**Cài 18:40** (lời chủ repo "làm theo khuyến nghị", 0 worker đang bay): `agents install` → bundle `fe4502b5…` 0.13.1 enabled, inbox
+loader trỏ sang bundle mới; 7 file chính sha trùng repo (toml chỉ khác `node` → đường dẫn tuyệt đối do install ghi); qua loader của
+adapter trên bản chép registry: `milestoneIndex()` 363 dòng / 60 ms, `reviewIndex()` 50 dòng / 38 ms. Herdr chạy mỗi hook là một tiến
+trình từ đường dẫn trong config → không cần restart.
+**Bằng chứng thật 18:50** (worker thử `8da61885`, workflow `84a674ff`): sau request đầu kết thúc, Cha gửi lượt "gõ tay" bằng Herdr
+native (`herdr agent prompt`, ngoài plugin) → **6 s** sau record có request mới `b1d0064c` dán nhãn **`(typed in the pane)`**, reply
+"OK", `results` liệt kê, `delivery.pending` → callback về Pi cha. Ghi chú [T] từ lần thử: (1) file report trên đĩa không mang
+`source`/`floor`/log `adopt` (chỉ `report`/`status` qua controller có); (2) `history` in cạnh "dispatched … (cli)" cho request nhận
+nuôi — nên là "adopted (typed in the pane)"; (3) `retire` từ chối tới khi Pi cha nhận kết quả (đúng thiết kế).

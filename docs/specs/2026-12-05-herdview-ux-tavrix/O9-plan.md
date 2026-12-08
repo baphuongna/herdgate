@@ -141,8 +141,15 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
 - **A2 XONG — code `a69c1bcf`** (Cha nghiệm thu 18:25): plugin 0.13.1 nhận nuôi lượt gõ tay thành request `source: "pane"`
   (`adoptPrompt` + `paneTurn` trong `observe`, checkpoint request cũ, `warning: "pane_turn_untracked"`, nhãn CLI). Lượt đầu của
   worker trên cả brief chết `response_limit` → bốn bước hẹp. Clone sạch `bfb2c713`+7: `pane-turn` 28/28, `agents-*` 204 = 202/0/2,
-  bộ gốc **817 = 801/0/16** (711 s); mutant Cha 20/27, worker 19. Chi tiết + "chưa" ở footer `pane-turn.md`. **`agents install`
-  0.13.1 chưa chạy** — chờ lời chủ repo (không có worker đang bay sau khi retire `c4d7f28d`).
+  bộ gốc **817 = 801/0/16** (711 s); mutant Cha 20/27, worker 19. Chi tiết + "chưa" ở footer `pane-turn.md`. **Đã cài 18:40**
+  (bundle `fe4502b5…` 0.13.1) và **đã kiểm thật 18:50**: lượt gõ tay bằng `herdr agent prompt` → 6 s sau có request `(typed in the pane)`,
+  reply, callback (footer brief).
+- **Cửa sổ operator công khai đã deploy lại 18:53 tại `93acc3ed`** (lời "làm theo khuyến nghị"): checkout ghim
+  `~/.local/share/herdview-operator/checkout-93acc3ed/tree/herdview` (clone shared, `node_modules` symlink), `pinned` = `93acc3ed`,
+  unit `herdview-operator.service` active 18:53:29 (MainPID 3433585), "ready on 127.0.0.1:7847; resident"; dist mới có
+  `insights.trends` (3 asset) và `metric.series` (2 asset); public `GET /` → 302 Access (như trước). Lỗi của Cha: lần deploy đầu
+  chạy dưới `env -i` → `systemctl --user daemon-reload` không nối được bus (exit 2) sau khi dist đã đổi → ~1 phút tiến trình cũ
+  phục vụ dist mới; chạy lại dưới env thường → xong. `verify-public` exit 2 = Access chặn (cần service token — vẫn tồn đọng).
 - **O9-6b tách thêm [T] (Cha, 16:45): 6b = tab Trends** (§3.3: Pane | Verify | Release, kỳ 7/30/90, `zone` của trình duyệt, bảng số
   là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
   `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng
