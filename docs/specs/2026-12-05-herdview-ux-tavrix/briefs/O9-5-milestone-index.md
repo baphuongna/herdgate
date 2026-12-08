@@ -64,7 +64,7 @@ duyệt — bằng một RPC đọc gộp của host, không đoán từ tên pa
 5. **`hostId`** = 16 hex đầu của SHA-256 một giống ổn định theo máy, thứ tự: env `HERDGATE_HOST_ID` (test/fleet) → nội dung
    `/etc/machine-id` (Linux, cắt khoảng trắng) → `os.hostname()`. Giống thô **không bao giờ** rời host; test chứng minh `hostId` không
    chứa hostname/machine-id. [T — chủ repo gật: machine-id trước hostname vì hostname laptop có thể đổi; nếu không muốn đọc
-   machine-id thì chỉ cần bỏ một nhánh.]
+   machine-id thì chỉ cần bỏ một nhánh.] → **Chủ repo chốt 08/12 12:03: theo khuyến nghị.**
 6. **Thứ tự và con trỏ:** mới nhất trước (`at` giảm, hoà theo `id` giảm). Con trỏ **keyset** `<at-ms>:<id>` — vị trí = dòng đầu tiên
    đứng ngay sau cặp đó trong thứ tự trên; **không** có lỗi "unknown cursor" (mốc mới xuất hiện giữa hai trang không làm hỏng trang
    sau — khác `review-index.mjs:98` có chủ đích); con trỏ sai dạng → `invalid`. `nextCursor` = `null` khi hết.
