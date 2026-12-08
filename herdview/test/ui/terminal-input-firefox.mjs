@@ -137,6 +137,89 @@ async function clipboardPaste(p, kind) {
   }, input, kind);
 }
 
+/** localStorage key the pane reads its pref from (`prefs.ts` prefixes every key). */
+const ECHO_PREF = "herdview.pref.s2.localEcho";
+
+/**
+ * O12: a pane whose `pane.read` frame the test drives, so the prediction engine can be given the
+ * three echoed keys it learns from, a frame that lags (the ghost stays), a frame that disagrees (the
+ * ghost is wiped) and a frame that never changes (a password prompt: nothing may be drawn at all).
+ */
+async function echoFixture(browser, check) {
+  const fake = new FakeBackend("tui");
+  const pane = { workspace_id: "w", tab_id: "tab", pane_id: "p", label: "Echo fixture" };
+  /** What the prompt carries: the test writes it as the program would echo it. */
+  let typed = "";
+  const rpc = fake.rpc.bind(fake);
+  fake.rpc = async (method, params, scope) => {
+    fake.rpcResult = method === "terminal.list" ? { terminals: [{ address: "hc-fixture" }] }
+      : method === "session.snapshot" ? { snapshot: {
+        panes: [pane], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [pane],
+      } } : method === "pane.read" ? { text: `\x1b[?2004h$ ${params.source === "recent" ? "" : typed}` } : {};
+    const result = rpc(method, params, scope);
+    if (method === "pane.send_text" && held) await held;
+    return result;
+  };
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [fake] }), dist, vendor, scope: "act", token: null, loopback: true });
+  const { server } = bridge;
+  server.listen(0, "127.0.0.1");
+  let p;
+  try {
+    await once(server, "listening");
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    p = await browser.page(url);
+    // The pref is read at mount; set it, then reload so the pane picks it up (the same path Settings uses).
+    await p.eval(() => localStorage.removeItem("herdview.pref.s2.localEcho"));
+    await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "initial frame", 6000, "$");
+    let held;
+    await check(p, {
+      fake,
+      holdText: () => {
+        const { promise, reject } = Promise.withResolvers();
+        held = promise;
+        return () => { held = undefined; reject(new Error("Synthetic send failure")); };
+      },
+      type: (value) => { typed += value; },
+      replace: (value) => { typed = value; },
+      ghost: () => p.eval(() => [...document.querySelectorAll(".hv-echo-ghost")].map((node) => node.textContent).join("")),
+      rows: () => p.eval(() => document.querySelector(".xterm-rows")?.textContent ?? ""),
+      setPref: async (on) => {
+        await p.eval((key, value) => localStorage.setItem(key, value), ECHO_PREF, JSON.stringify(on));
+        await p.navigate(url);
+        await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "frame after reload", 6000, "$");
+        await p.until((sel) => !!document.querySelector(sel), "terminal mounted", 6000, input);
+      },
+    });
+    assert.deepEqual(p.err(), []);
+  } finally {
+    await p?.close();
+    bridge.close();
+  }
+}
+
+/** Type one printable key into the mirror, as xterm's textarea would. */
+async function press(p, char) {
+  await p.eval((sel, char) => {
+    const textarea = document.querySelector(sel);
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: char, bubbles: true, cancelable: true }));
+    textarea.dispatchEvent(new InputEvent("input", { data: char, inputType: "insertText", bubbles: true }));
+  }, input, char);
+}
+
+/**
+ * O12: one keystroke with the server's frame under the test's control. `echo` is what the program
+ * writes back (null: it does not echo, i.e. a password prompt). The ghost is read right after the
+ * key — `take` predicts synchronously, so it is already on screen — and the frame is updated only
+ * afterwards, which is what the server's echo looks like one poll later.
+ */
+async function keystroke(p, harness, char, echo) {
+  await press(p, char);
+  const ghostWhileHeld = await harness.ghost();
+  if (echo !== null) harness.type(echo);
+  await wait(300);
+  return { ghostWhileHeld, ghostAfter: await harness.ghost() };
+}
+
 let browser;
 try {
   browser = await firefox();
@@ -263,6 +346,88 @@ try {
     assert.equal(await p.eval(terminalFocused), true);
     console.log("PASS TUI focus: 3+ polls keep toolbar focus, desktop view changes focus, compact requires Keyboard");
   });
+  await echoFixture(browser, async (p, harness) => {
+    /* ---------- echo ON: a typed key shows at once, faintly, and the real frame replaces it ---------- */
+    await harness.setPref(true);
+    // Learn: three keys the server echoes at the predicted spot. Nothing is drawn for them.
+    for (const char of ["a", "b", "c"]) {
+      const step = await keystroke(p, harness, char, char);
+      assert.equal(step.ghostWhileHeld, "", `learning key ${char} must not be drawn`);
+    }
+    const predicted = await keystroke(p, harness, "d", "d");
+    assert.equal(predicted.ghostWhileHeld, "d", "the fourth key is drawn before the send returns");
+    assert.equal(predicted.ghostAfter, "", "and the real frame takes it back off the screen");
+    assert.ok((await harness.rows()).includes("$ abcd"), "the character is on the pane exactly once");
+    assert.equal((await harness.rows()).split("d").length - 1, 1, "no duplicate from the ghost and the frame");
+    console.log("PASS TUI local echo: 3 learning keys undrawn, the 4th drawn on the keystroke and settled by the frame");
+
+    /* ---------- a frame that disagrees wipes the ghost, and the pane is not guessed on again ---------- */
+    const wrong = await keystroke(p, harness, "e", "ZZZ");
+    assert.equal(wrong.ghostWhileHeld, "e");
+    assert.equal(wrong.ghostAfter, "", "a mismatching frame leaves no ghost");
+    assert.ok(!(await harness.rows()).includes("$ abcde"), "the prediction never reached the pane");
+    console.log("PASS TUI local echo: a mismatching frame wipes the prediction and stops predicting");
+
+    /* ---------- Shift/Tab/Enter/Ctrl are never predicted ---------- */
+    await harness.setPref(true);
+    for (const char of ["a", "b", "c"]) await keystroke(p, harness, char, char);
+    for (const [label, keyCode] of [["Tab", 9], ["Enter", 13], ["ArrowLeft", 37]]) {
+      await key(p, label, keyCode);
+      assert.equal(await harness.ghost(), "", `${label} must never be drawn`);
+      await wait(220);
+    }
+    console.log("PASS TUI local echo: Tab, Enter and an arrow draw no ghost");
+
+    /* ---------- echo OFF: the pref alone decides, and it lands on an open pane ---------- */
+    await harness.setPref(false);
+    for (const char of ["a", "b", "c", "d", "e"]) {
+      const step = await keystroke(p, harness, char, char);
+      assert.equal(step.ghostWhileHeld, "", "with the pref off nothing is ever drawn");
+    }
+    assert.equal(await harness.ghost(), "");
+    console.log("PASS TUI local echo off: pref off draws no ghost for any key");
+
+    /* ---------- the password case: the Enter that opens the prompt ends the learning ---------- */
+    await harness.setPref(true);
+    for (const char of ["a", "b", "c"]) await keystroke(p, harness, char, char);
+    // `sudo -S` then Enter: a named key wipes the run, so the prompt is entered with nothing learned.
+    await key(p, "Enter", 13);
+    await wait(220);
+    assert.equal(await harness.ghost(), "");
+    const before = await harness.rows();
+    // Letters that share nothing with the echoed run above, so "the pane carries it" is unambiguous.
+    const secret = ["p", "a", "s", "s", "w", "d"];
+    for (const char of secret) {
+      await press(p, char);
+      assert.equal(await harness.ghost(), "", `password character ${char} must not be drawn`);
+      // The send lands while `typed` stays put: the program echoes nothing and the frame never changes.
+      await wait(220);
+    }
+    // The likely case leaks nothing at all, and no password character reaches a DOM row.
+    const after = await harness.rows();
+    // The pane is byte-for-byte what it was: none of the six characters reached a row.
+    assert.equal(after, before, "the pane never carried a password character");
+    assert.equal(after.length, before.length, "and not one cell of it changed");
+    console.log("PASS TUI local echo password: the Enter before the prompt ends learning; 6 keys draw nothing and reach no DOM row");
+
+    /* ---------- the worst case: a program that goes silent while learning is already warm ---------- */
+    await harness.setPref(true);
+    for (const char of ["a", "b", "c"]) await keystroke(p, harness, char, char);
+    // Warm. The program now stops echoing without any key that could break the learning.
+    await press(p, "z");
+    assert.equal(await harness.ghost(), "z");
+    await wait(220); // the send lands; the next frames are unchanged, but one is not yet the signal
+    await press(p, "y");
+    await wait(260); // a second settled send answered by an unchanged frame: that is a password prompt
+    assert.equal(await harness.ghost(), "", "two settled sends with no echo end prediction for the pane");
+    for (const char of ["x", "w"]) {
+      await press(p, char);
+      assert.equal(await harness.ghost(), "", "prediction stays off after a silent pane");
+      await wait(180);
+    }
+    console.log("PASS TUI local echo bound: a pane that goes silent mid-run exposes at most two characters, then stops");
+  });
+
   for (const backend of ["tui", "hc"]) {
     await fixture(browser, backend, "read", async (p, { actions, fake }) => {
       assert.equal(await p.eval(terminalFocused), false);

@@ -63,6 +63,8 @@ export const VI = {
   "set4.term.blink": "Con trỏ nhấp nháy",
   "set4.term.touchKeys": "Hàng phím cảm ứng",
   "set4.term.touchKeysHint": "Hiện hàng phím phía trên bàn phím trên màn hình cảm ứng.",
+  "set4.term.localEcho": "Echo cục bộ (thử)",
+  "set4.term.localEchoHint": "Vẽ mờ ký tự vừa gõ trước khi pane echo, xoá đi khi khung thật tới. Không đoán gì khi chương trình không echo — trừ trường hợp chương trình ngừng echo mà không có Enter trước đó: tối đa hai ký tự có thể hiện trong một khung.",
   "set4.term.resetDone": "Đã đặt lại cài đặt terminal.",
   "set4.notify.delivery": "Cách báo",
   "set4.notify.os": "Thông báo hệ thống",

@@ -11,6 +11,7 @@ import {
   writeLineHeight, type CursorStyle, type ScreenClass,
 } from "@/lib/client/read-options";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
+import { LOCAL_ECHO_PREF } from "@/lib/client/local-echo";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { usePrefState, usePrefsVersion } from "./shared";
 
@@ -26,6 +27,8 @@ export function TerminalSection() {
   const current = screenClass();
   // UI-only (core later): the terminal frame does not read this yet; the key row is always shown on touch.
   const [touchKeys, setTouchKeys] = usePrefState<boolean>(SETTINGS_KEYS.touchKeys, true);
+  // O12: a prediction drawn before the pane's frame arrives; off until the owner reads the numbers.
+  const [localEcho, setLocalEcho] = usePrefState<boolean>(LOCAL_ECHO_PREF, false);
 
   const reset = () => {
     for (const key of FONT_KEYS) clearPref(key);
@@ -93,6 +96,9 @@ export function TerminalSection() {
         </SettingRow>
         <SettingRow label={t("set4.term.blink")}>
           <Switch label={t("set4.term.blink")} checked={readCursorBlink()} onChange={writeCursorBlink} testId="set4-term-blink" />
+        </SettingRow>
+        <SettingRow label={t("set4.term.localEcho")} hint={t("set4.term.localEchoHint")}>
+          <Switch label={t("set4.term.localEcho")} checked={localEcho} onChange={setLocalEcho} testId="set4-term-local-echo" />
         </SettingRow>
         <SettingRow label={t("set4.term.touchKeys")} hint={t("set4.term.touchKeysHint")}>
           <Switch label={t("set4.term.touchKeys")} checked={touchKeys} onChange={setTouchKeys} testId="set4-term-touchkeys" />

@@ -14,6 +14,7 @@ import { TerminalInputQueue, type InputItem } from "@/lib/client/input-queue";
 import { isFindShortcut, type TerminalFinder } from "@/lib/client/find-keys";
 import { clampFontSize, historyLinesFor, shouldFold, writeFontSize, writeHistoryLines } from "@/lib/client/read-options";
 import { INPUT_MODE_PREF, asInputMode, inputModeAllowsDirect, useStoredPref } from "@/lib/client/input-mode";
+import { LOCAL_ECHO_PREF, createLocalEcho } from "@/lib/client/local-echo";
 import { TerminalFindBar } from "@/components/TerminalFindBar";
 import { useReadingOptions } from "./ReadingTools";
 import { PaneToolbar, type PaneToolbarActions, type PaneToolbarBand, type PaneToolbarState } from "./PaneToolbar";
@@ -65,6 +66,11 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const ref = useRef<HTMLDivElement>(null);
   const term = useRef<TuiTerminal | null>(null);
   const queue = useRef<TerminalInputQueue | null>(null);
+  /** O12: the prediction engine for this mount; the pref, the grid and visibility are read live. */
+  const echo = useRef<ReturnType<typeof createLocalEcho> | null>(null);
+  const echoOn = useRef(false);
+  const gridRef = useRef(grid);
+  gridRef.current = grid;
   const focusedRef = useRef(false);
   const lastPlain = useRef("");
   const copySelection = useRef<CopySelection>("none");
@@ -111,6 +117,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
   const key = terminal.key;
   const reads = paneReadsFor(session);
   const [inputMode] = useStoredPref<string>(INPUT_MODE_PREF, "auto");
+  // O12: off by default; the switch in Settings→Terminal writes `s2.localEcho` and an open pane
+  // follows it without a reload (the engine reads the pref on every call).
+  const [localEcho] = useStoredPref<boolean>(LOCAL_ECHO_PREF, false);
+  echoOn.current = localEcho;
   const interactive = canAct && mode === "viewport" && inputModeAllowsDirect(asInputMode(inputMode));
   interactiveRef.current = interactive;
   const piLatest = useRef(false);
@@ -140,13 +150,19 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
     setInputError(null);
     const pending = new TerminalInputQueue(
       async (item) => {
-        const live = session.terminal(key) ?? terminal;
-        if (session.state.hello !== hello) throw new Error("Terminal connection changed");
-        if (item.kind === "keys") await session.sendKeys(live, item.keys);
-        else if ("submit" in item) await session.sendPromptOrText(live, item.text, { submit: true });
-        else if ("asAgentPrompt" in item) await session.sendPromptOrText(live, item.text, { asAgentPrompt: true });
-        else if (item.kind === "paste") await session.sendPaste(live, item.text);
-        else await session.sendText(live, item.text);
+        try {
+          const live = session.terminal(key) ?? terminal;
+          if (session.state.hello !== hello) throw new Error("Terminal connection changed");
+          if (item.kind === "keys") await session.sendKeys(live, item.keys);
+          else if ("submit" in item) await session.sendPromptOrText(live, item.text, { submit: true });
+          else if ("asAgentPrompt" in item) await session.sendPromptOrText(live, item.text, { asAgentPrompt: true });
+          else if (item.kind === "paste") await session.sendPaste(live, item.text);
+          else await session.sendText(live, item.text);
+        } finally {
+          // O12: from the moment the send lands, a frame that still shows nothing is evidence the
+          // program did not echo — the only signal a password prompt ever gives.
+          echo.current?.onSendSettled();
+        }
       },
       {
         onError: (err, dropped) => {
@@ -156,8 +172,24 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       },
     );
     queue.current = pending;
+    // O12: the prediction engine for this mount. `columns` is the pane's own grid (a character in its
+    // last cell wraps, and the ghost would not); the pref and the page's visibility are read live.
+    const engine = createLocalEcho({
+      enabled: () => echoOn.current,
+      visible: () => !document.hidden,
+      columns: () => gridRef.current.cols,
+    });
+    echo.current = engine;
+    // The perf harness reads the engine through this handle; the UI never does. Off by default, the
+    // handle exists only on a pane mounted with the switch already on (the harness sets the pref first).
+    if (echoOn.current) (window as unknown as { __hvEcho?: unknown }).__hvEcho = engine;
     // Session invalidates after delivery; a pre-send read competes with input and may still be stale.
-    const take = (item: InputItem) => pending.push(item);
+    const take = (item: InputItem) => {
+      pending.push(item);
+      // A prediction is drawn at once, never after the send: it exists to cover the send's latency.
+      const predicted = engine.predict(item);
+      view?.writeGhost(predicted.ghost ?? engine.ghosts());
+    };
     void import("@/lib/client/attach").then(({ mountTuiTerminal }) => {
       if (disposed) return;
       view = mountTuiTerminal(container, {
@@ -184,6 +216,10 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       disposed = true;
       pending.dispose();
       queue.current = null;
+      echo.current = null;
+      view?.writeGhost([]);
+      const w = window as unknown as { __hvEcho?: unknown };
+      if (w.__hvEcho === engine) w.__hvEcho = null;
       view?.dispose();
       term.current = null;
       focusedRef.current = false;
@@ -291,10 +327,19 @@ export function TuiTerminalView({ terminal, meta, canAct, drafts, autoFocus, com
       // A21: an unchanged screen is not written again — an idle pane costs no parse and no repaint,
       // and a fresh, different screen is always drawn whole (no partial frame is skipped).
       setError(null); // An identical successful read still clears an earlier read error.
-      if (ansi === drawn) return;
+      if (ansi === drawn) {
+        // O12: an identical frame after typing is how a non-echoing program (a password prompt) is
+        // recognised — the engine counts those and stops predicting. It still gets to see the frame.
+        const ghost = echo.current;
+        if (ghost) view.writeGhost(ghost.onFrame(ansi).ghost);
+        return;
+      }
       drawn = ansi;
+      // O12: settle before the paint so the ghost shown afterwards is exactly the part still owed.
+      const settled = echo.current?.onFrame(ansi);
       view.write(ansi, () => {
         if (cancelled) return;
+        view?.writeGhost(settled?.ghost ?? []);
         lastPlain.current = ansi.replace(ANSI, "");
         setAt(Date.now());
         if (mode === "history" && historyOffset.current > 0) requestAnimationFrame(() => {

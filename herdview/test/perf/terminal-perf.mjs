@@ -130,7 +130,7 @@ const socketCloses = [];
 const deviceSockets = [];
 
 function parseArgs(argv) {
-  const out = { positional: [], only: null, samples: 30, public: false, phases: new Set(["echo", "throughput", "cpu"]), relayMs: null, rttProfile: null };
+  const out = { positional: [], only: null, samples: 30, public: false, phases: new Set(["echo", "throughput", "cpu"]), relayMs: null, rttProfile: null, localEcho: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--out") out.out = argv[++i];
@@ -148,6 +148,8 @@ function parseArgs(argv) {
       const ms = Number(argv[++i]);
       out.relayMs = Number.isFinite(ms) ? Math.max(0, Math.min(1000, Math.round(ms))) : 0;
     } else if (arg === "--rtt-profile") out.rttProfile = argv[++i];
+    // O12: the pref is read-only state, so the measurement turns it on in the page instead of touching code.
+    else if (arg === "--local-echo") out.localEcho = true;
     else if (arg === "--help" || arg === "-h") out.help = true;
     else out.positional.push(arg);
   }
@@ -256,12 +258,21 @@ const INSTALL_PAGE_LIB = () => {
       for (const data of line) ta.dispatchEvent(new InputEvent("input", { bubbles: true, data, inputType: "insertText" }));
       return performance.now();
     },
+    /** O12: the engine's own counters — every predicted cell and how the frames settled it. */
+    echoState: () => window.__hvEcho?.stats?.() ?? null,
+    /** O12: counters restart with the phase, so one round's numbers are that round's alone. */
+    echoReset: () => { window.__hvEcho = null; },
     sendChar: (ch) => {
       const ta = textarea();
       ta.focus();
-      state.watch = { ch, seenAt: 0, t3: null };
+      state.watch = { ch, seenAt: 0, t3: null, ghostT2: null };
       const sent = performance.now(); // t0
       ta.dispatchEvent(new InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
+      // O12 (a): the ghost is drawn synchronously on the key, so it is visible on the next frame —
+      // before the send's reply, and before any `pane.read` could have come back.
+      if (document.querySelector(".hv-echo-ghost")) {
+        requestAnimationFrame(() => { state.watch.ghostT2 = performance.now(); });
+      }
       return sent;
     },
     waitSeen: (timeoutMs) => new Promise((res) => {
@@ -269,8 +280,8 @@ const INSTALL_PAGE_LIB = () => {
       const iv = setInterval(() => {
         const watch = state.watch;
         if (watch?.seenAt) {
-          if (watch.t3 != null) { clearInterval(iv); res({ t2: watch.seenAt, t3: watch.t3 }); }
-          else if (performance.now() - watch.seenAt > 500) { clearInterval(iv); res({ t2: watch.seenAt, t3: null }); } // rAF did not fire in time
+          if (watch.t3 != null) { clearInterval(iv); res({ t2: watch.seenAt, t3: watch.t3, ghostT2: watch.ghostT2 }); }
+          else if (performance.now() - watch.seenAt > 500) { clearInterval(iv); res({ t2: watch.seenAt, t3: null, ghostT2: watch.ghostT2 }); } // rAF did not fire in time
         } else if (Date.now() > deadline) { clearInterval(iv); res({ timeout: true }); }
       }, 3);
     }),
@@ -459,6 +470,8 @@ async function keyEcho(page, term, n, tui, paneId, scrollFeed) {
       if (gone.gone) domText = gone.text ?? domText;
       else domText += ch; // removal failed: keep avoiding the char still on screen
       const sample = { i, ch, t0, t2: echo.t2 ?? null, t3: echo.t3 ?? null, echoMs: echo.t2 != null ? echo.t2 - t0 : null };
+      // O12: (a) is the ghost, (b) is the frame; both are reported, and (b) must not get worse.
+      if (echo.ghostT2 != null) sample.ghostMs = Math.round((echo.ghostT2 - t0) * 10) / 10;
       if (echo.t3 != null) sample.frameMs = echo.t3 - echo.t2;
       if (echo.timeout) sample.skipped = "echo timeout";
       if (watcher && readHit?.at != null) {
@@ -1038,8 +1051,25 @@ async function measureRound(browser, target, run, tui, hcEnv, phases) {
       scrollWatch = startScrollWatch(tui, paneId);
     }
     await term.waitQuiet(300, 20000); // let earlier output (or a leftover yes) drain first
+    // O12: the pref is the only switch. Set it, reload so the pane mounts with it (the same path the
+    // Settings switch takes), then put the measurement library back on the fresh page before arming.
+    if (run.meta.localEcho) {
+      // The pref is read on every keystroke (the Settings switch is meant to land on an open pane),
+      // so the value and a pref notification are all it takes — no reload, and G keeps its pairing.
+      await page.eval(() => {
+        localStorage.setItem("herdview.pref.s2.localEcho", "true");
+        window.dispatchEvent(new StorageEvent("storage", { key: "herdview.pref.s2.localEcho" }));
+      });
+      await term.waitQuiet(300, 20000);
+    }
     await page.eval(() => { window.__hv.arm(); }); // follow the terminal actually on screen (H switched panes above)
+    if (run.meta.localEcho) {
+      record.localEcho = { enabled: await page.eval(() => !!window.__hvEcho) };
+    }
     if (phases.has("echo")) record.keyEcho = await keyEcho(page, term, run.meta.samples, tui, paneId, scrollWatch?.feed);
+    if (run.meta.localEcho) {
+      record.ghost = await page.eval(() => window.__hv.echoState());
+    }
     if (phases.has("throughput")) record.throughput = await throughput(page, term, tui, paneId);
     if (phases.has("burst")) {
       record.burst = [];
@@ -1134,7 +1164,7 @@ async function main() {
     PATH: process.env.PATH, HOME: join(fixture, "home"), XDG_CONFIG_HOME: join(fixture, "config"), XDG_DATA_HOME: join(fixture, "data"),
     XDG_STATE_HOME: join(fixture, "state"), XDG_RUNTIME_DIR: join(fixture, "run"), HC_SOCKET: hcSocketPath, HC_SESSION: "herdview-fixture",
   };
-  const run = { meta: { started: new Date().toISOString(), argv: process.argv.slice(2), build, fixture, samples: args.samples, rounds: ROUNDS, phases: [...args.phases], burst: { length: BURST_LEN, perTarget: BURST_TOTAL, perRound: Array.from({ length: ROUNDS }, (_, i) => burstsInRound(i + 1)) }, paste: { lines: PASTE_LINES, lineChars: PASTE_LINE, perRound: PASTE_PER_ROUND }, sparse: SPARSE, public: args.public, relayMs: args.relayMs, loadavg: { start: readLoadavg() } }, setup: {}, targets: {} };
+  const run = { meta: { started: new Date().toISOString(), argv: process.argv.slice(2), build, fixture, samples: args.samples, rounds: ROUNDS, phases: [...args.phases], burst: { length: BURST_LEN, perTarget: BURST_TOTAL, perRound: Array.from({ length: ROUNDS }, (_, i) => burstsInRound(i + 1)) }, paste: { lines: PASTE_LINES, lineChars: PASTE_LINE, perRound: PASTE_PER_ROUND }, sparse: SPARSE, public: args.public, localEcho: args.localEcho, relayMs: args.relayMs, loadavg: { start: readLoadavg() } }, setup: {}, targets: {} };
   if (args.rttProfile) {
     // gate-rtt.mjs output (30 GET /healthz to the real Gate through Cloudflare) lands in raw.json.
     try { run.profile = { rtt: JSON.parse(readFileSync(args.rttProfile, "utf8")) }; }
@@ -1364,6 +1394,16 @@ function summary(run) {
     ].filter(Boolean);
     if (scrolls) parts.push(`· t_scroll−t0 p50 ${scrolls.p50} ms (${scrolls.n} mẫu có pane.scroll_changed)`);
     if (median(rounds.flatMap((r) => (r.keyEcho ?? []).map((s) => s.lagMs))) != null) parts.push("(mốc (a) lấy mẫu bằng poll 20 ms nên t2−t_read có thể âm)");
+    // O12: how many characters the ghost put on screen, and how the real frames settled them.
+    const ghosts = rounds.map((r) => r.ghost).filter(Boolean);
+    if (ghosts.length) {
+      const drawn = ghosts.reduce((n, g) => n + (g.drawn ?? 0), 0);
+      const wrong = ghosts.reduce((n, g) => n + (g.wrong ?? 0), 0);
+      const correct = ghosts.reduce((n, g) => n + (g.correct ?? 0), 0);
+      // H has no ghost (it is the live attach stream), so its latency list is empty.
+      const ghostLatency = stats(rounds.flatMap((r) => (r.keyEcho ?? []).map((x) => x.ghostMs))) ?? { p50: null, p95: null, n: 0 };
+      parts.push(`echo cục bộ BẬT · (a) ghost p50 ${ghostLatency.p50 ?? "—"} / p95 ${ghostLatency.p95 ?? "—"} ms (n ${ghostLatency.n}) · ghostDrawn ${drawn} · ghostWrong ${wrong} (${drawn ? (100 * wrong / drawn).toFixed(1) : "0"} %) · ghostCorrect ${correct}`);
+    }
     if (!parts.length) parts.push("—");
     stageLines.push(`\n${target.label} — chặng: ${parts.join(" ")}${frames && frames.n >= 20 ? ` (p95 t3−t2 ${frames.p95})` : ""}.`);
 

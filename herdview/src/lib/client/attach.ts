@@ -12,6 +12,7 @@ import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
+import type { GhostCell } from "./local-echo.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
 import { subscribePrefs } from "./prefs.ts";
@@ -165,6 +166,12 @@ export interface TuiTerminal {
   focus(): void;
   /** The grid's `cols`×`rows` as mounted; the container's width decides a fold (A05). */
   columns(): number;
+  /**
+   * O12: draw predicted characters in the pane's own cells, faintly, in an overlay that is not the
+   * buffer — so a real frame (`write`) erases them for free and no selection or copy can reach them.
+   * An empty list clears the layer.
+   */
+  writeGhost(cells: readonly GhostCell[]): void;
   /** A18: the pinch's ceiling for this mount (never the pane's grid size). */
   setFontRange(min: number, max: number): void;
   /** A19/A23/A27: put a changed font, line height, screen reader or cursor on this mirror. */
@@ -347,10 +354,41 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     });
   });
   observer.observe(container);
+  /**
+   * O12: the ghost layer. Predicted characters are absolutely positioned boxes over the pane's
+   * cells, never written into xterm — so `write()` (which repaints the whole screen) needs no undo,
+   * a selection cannot reach them, and copy/clipboard never see them. The layer carries its own
+   * `aria-hidden` because a prediction is not screen content.
+   */
+  const ghostLayer = document.createElement("div");
+  ghostLayer.className = "hv-echo-ghost-layer";
+  ghostLayer.setAttribute("aria-hidden", "true");
+  container.appendChild(ghostLayer);
+  const drawGhost = (cells: readonly GhostCell[]): void => {
+    while (ghostLayer.firstChild) ghostLayer.removeChild(ghostLayer.firstChild);
+    if (!cells.length) return;
+    const screen = term.element?.querySelector(".xterm-screen") as HTMLElement | null;
+    if (!screen) return;
+    const box = screen.getBoundingClientRect();
+    const cell = { width: box.width / Math.max(1, term.cols), height: box.height / Math.max(1, term.rows) };
+    for (const cellSpec of cells) {
+      const node = document.createElement("span");
+      node.className = "hv-echo-ghost";
+      node.textContent = cellSpec.char;
+      node.style.left = `${cellSpec.col * cell.width}px`;
+      node.style.top = `${cellSpec.row * cell.height}px`;
+      node.style.width = `${cell.width}px`;
+      node.style.height = `${cell.height}px`;
+      ghostLayer.appendChild(node);
+    }
+  };
   const find = attachSearch(term, revealInViewports(term, container));
   return {
     find,
     write(ansi, onWritten) {
+      // O12: a real frame wins over every prediction; the view re-draws whatever the frame did not
+      // carry (the prefix law) right after this write.
+      drawGhost([]);
       // A find query owns the selection (its active match) and re-highlights by itself after the redraw.
       if (!find.hasQuery()) invalidateSelection();
       if (fold) {
@@ -382,6 +420,9 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       });
     },
     columns: () => resized,
+    writeGhost(cells) {
+      drawGhost(cells);
+    },
     setFold(on) {
       if (fold === on) return;
       fold = on;
@@ -420,6 +461,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       osc.dispose();
       stopCopy();
       unfollowWheel();
+      ghostLayer.remove();
       container.removeEventListener("paste", paste, true);
       unguard();
       textarea?.removeEventListener("focus", onFocus);

@@ -72,6 +72,8 @@ const EN = {
   "set4.term.blink": "Blinking cursor",
   "set4.term.touchKeys": "Touch key row",
   "set4.term.touchKeysHint": "Show the key row above the keyboard on touch screens.",
+  "set4.term.localEcho": "Local echo (experimental)",
+  "set4.term.localEchoHint": "Draw typed characters faintly before the pane echoes them, then clear them when the real frame arrives. Nothing is predicted while the program does not echo — except that a program which stops echoing without an Enter first may show up to two typed characters for one frame.",
   "set4.term.resetDone": "Terminal settings reset.",
   "set4.notify.delivery": "Delivery",
   "set4.notify.os": "System notifications",

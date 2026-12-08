@@ -306,6 +306,29 @@ body {
   animation: none;
 }
 
+/* O12: predicted characters. Absolutely positioned over the pane's cells in their own layer, so a
+   real frame erases them by repainting the screen and nothing here ever reaches the buffer,
+   a selection or the clipboard. Faint on purpose: a prediction must read as not-yet-real. */
+.hv-echo-ghost-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hv-echo-ghost {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  opacity: 0.45;
+  color: var(--hv-term-fg, currentColor);
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* The snapshot mirror's Back to live control overlays History without shrinking the scroll area. */
 .hv-term-body > .hv-back-to-live {
   position: absolute;
