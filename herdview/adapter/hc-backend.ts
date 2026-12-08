@@ -119,7 +119,11 @@ export class HcBackend implements BackendHandler {
   async subscribe(device: string, events: string[], notify: Notify): Promise<void> {
     this.#listeners.set(device, { notify, events });
     if (this.#subscription) return;
-    await this.#ensureSubscription();
+    try {
+      await this.#ensureSubscription();
+    } catch (error) {
+      throw error instanceof HcError ? new AdapterError(error.kind, error.message) : error;
+    }
   }
 
   /** One events stream at a time: every caller while an open is in flight waits on that same open. */

@@ -107,6 +107,12 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   hc attaches advertise `attachReady`: the composer, keys and resize stay disabled until the adapter
   confirms the backend stream (15 s deadline), so keystrokes never race an opening PTY. Drafts live per
   pane and survive view switches; they are dropped on host change. Closing needs confirmation.
+- **A backend failure reaches the device as a code, in one shape on every path.** `rpc` (`hc-backend.ts:115`),
+  `openAttach` (`:283`) and `subscribe` (`:125`) all refuse with `AdapterError(code = HcError.kind, message =
+  HcError.message)` when hc's own error is the cause; any other error passes untouched. `core.ts:426 #publicError`
+  hands a device only an `AdapterError`'s code and message (elsewhere the generic `backend_error` text, the raw
+  reason in the local log only), so an unwrapped `HcError` would hide herdr-core's `unavailable` from the device.
+  Only `#failListeners` stays fixed: "herdr-core events stream unavailable" for a stream that could not reopen.
 - **Output flushes at once when the pump is idle.** `adapter/core.ts` `Pump.push` coalesces output
   on a 40 ms tick only while a chunk is already in flight; an idle pump flushes immediately, so an
   interactive echo does not pay the tick (measured: hc attach p50 55 → 10 ms, ttyd 11 ms;
