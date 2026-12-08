@@ -198,6 +198,17 @@ A deploy row's `id` carries the CLI's `deployId` (`<environment>@<MainPID>`), so
 admits `@`; a deploy with any other id makes no row and is counted in `release.skipped`. A `sourceRef` that
 looks like an absolute path is `null` on both sides (the row stays).
 
+## Metric series (O9-6a)
+
+`metric.series { from, to, zone }` answers eight fixed metrics per day, counted from the very rows
+`milestone.list` returns in the same gather, so the two cannot disagree about which rows exist. `zone` is
+minutes from UTC (no DST): a row's day is the day of its `at` in **that** zone, so 17:00Z is the next day
+at +420. `days` holds **every** day of the window including a true 0; `null` means the source never covered
+that day (no rows, store `missing`, before that source's `coveredFrom`) and is never 0. `complete: false`
+is a lower bound (≥ n) per source: rows `skipped`, the `coveredFrom` day, today. No cursor (deliberate,
+unlike D13): the window is explicit, paging back is the caller changing `from`/`to`. `to` after today, a
+93-day window or `zone` outside ±840 is `invalid`, never clamped.
+
 ## Checks (from `herdview/`)
 
 ```sh

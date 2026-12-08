@@ -380,3 +380,68 @@ test("before hello a milestone.list frame is never answered — the phase closes
   ws.send(encode({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "m1", method: "milestone.list", params: {} } }));
   assert.equal(await Promise.race([answered, closed.then(() => "closed")]), "closed", "a frame before hello closes the socket, code 1002");
 });
+
+// O9-6a: `metric.series` counts the very rows `milestone.list` returns, so it is a read on the tui backend
+// with no Herdr socket behind it — answered before any `#connect()`, with a scope-`read` device.
+test("a read device's metric.series is answered with no Herdr socket behind it; a metric write is unknown", async (t) => {
+  const R1 = "3711595e-c865-431a-94aa-e63acde63758";
+  const R2 = "3711595e-c865-431a-94aa-e63acde63759";
+  const W1 = "e89bf7e3-f6f4-49b3-a3e4-d8a37c222710";
+  const WF = "7d1a0a52-0000-4000-8000-000000000001";
+  const seen: string[] = [];
+  const subagents = {
+    async call(method: string) { seen.push(method); return { ok: true }; },
+    async milestoneIndex() {
+      seen.push("milestoneIndex");
+      return { rows: [
+        { at: Date.parse("2026-12-05T01:00:00.000Z"), kind: "verify", id: `verify:${R1}`, workflowId: WF, workerId: W1, requestId: R1,
+          sourceRef: null, status: "partial", label: null, note: "SECRET NOTE" },
+        { at: Date.parse("2026-12-05T02:00:00.000Z"), kind: "verdict", id: `verdict:${R1}`, workflowId: WF, workerId: W1, requestId: R1,
+          sourceRef: null, status: "need evidence", label: null, brief: "SECRET BRIEF" },
+        { at: Date.parse("2026-12-06T02:00:00.000Z"), kind: "verdict", id: `verdict:${R2}`, workflowId: WF, workerId: W1, requestId: R2,
+          sourceRef: null, status: "accept", label: null },
+      ], source: { workers: 1, reports: 270, skipped: 12 } };
+    },
+  };
+  const tui = new TuiBackend({ socketPath: null, subagents, releaseEnv: { HERDGATE_HOST_ID: "bridge-series-host", HERDGATE_RELEASE_RECORDS_DIR: "/nonexistent/herdgate" } });
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [tui] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  await message(ws, { t: "hello" });
+  const call = (id: string, method: string, params: Record<string, unknown>) =>
+    message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id, method, params } });
+  const answer = await call("ms1", "metric.series", { from: "2026-12-05", to: "2026-12-06", zone: 0 }) as unknown as {
+    payload: { ok: boolean; result: { ok: boolean; days: { day: string; values: Record<string, number | null>; complete: { agents: boolean; release: boolean } }[]; metrics: string[]; hostId: string; source: { agents: { rows: number; skipped: number } } } };
+  };
+  assert.equal(answer.payload.ok, true);
+  const result = answer.payload.result;
+  assert.deepEqual(result.days.map((entry) => entry.day), ["2026-12-05", "2026-12-06"], "mọi ngày của cửa sổ");
+  assert.deepEqual(result.days.map((entry) => entry.values), [
+    { "verify.verified": 0, "verify.failed": 0, "verify.partial": 1, "verdict.accept": 0, "verdict.reject": 0, "verdict.open": 1,
+      "release.recorded": null, "release.probed": null },
+    { "verify.verified": 0, "verify.failed": 0, "verify.partial": 0, "verdict.accept": 1, "verdict.reject": 0, "verdict.open": 0,
+      "release.recorded": null, "release.probed": null },
+  ], "counted by day; the release source never covered this window, so its two metrics are null, not 0");
+  assert.deepEqual(result.days.map((entry) => entry.complete.agents), [false, false], "12 skipped rows: every agent day is a lower bound");
+  assert.equal(result.metrics.length, 8);
+  assert.match(result.hostId, /^[0-9a-f]{16}$/);
+  assert.deepEqual([result.source.agents.rows, result.source.agents.skipped], [3, 12]);
+  assert.doesNotMatch(JSON.stringify(answer), /SECRET|someone|\/home\/|bridge-series-host/, "no note, brief, path or host name crosses the bridge");
+  assert.deepEqual(seen, ["milestoneIndex"], "one gather, no Herdr call");
+  // No write side exists: the bridge refuses these before the backend sees them.
+  for (const method of ["metric.write", "metric.reset", "metric.mark"]) {
+    assert.deepEqual(await call(`x-${method}`, method, {}),
+      { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: `x-${method}`, ok: false, error: { backend: "tui", code: "unknown_method", message: method } } });
+  }
+  assert.deepEqual(seen, ["milestoneIndex"], "no refused method reached the source");
+});
+
+test("before hello a metric.series frame is never answered — the phase closes the socket instead", async (t) => {
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [new FakeBackend("tui")] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  const closed = once(ws, "close");
+  const answered = once(ws, "message").then(() => "answered");
+  ws.send(encode({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "s1", method: "metric.series", params: { from: "2026-12-05", to: "2026-12-06", zone: 0 } } }));
+  assert.equal(await Promise.race([answered, closed.then(() => "closed")]), "closed", "a frame before hello closes the socket, code 1002");
+});

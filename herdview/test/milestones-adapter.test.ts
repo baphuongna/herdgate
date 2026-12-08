@@ -16,6 +16,7 @@ import { TuiBackend } from "../adapter/tui-backend.ts";
 import { AdapterError } from "../adapter/types.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { hostIdOf, toMilestonePage, type MilestoneListResult } from "../src/lib/protocol/milestones.ts";
+import type { SeriesResult } from "../src/lib/protocol/series.ts";
 
 const COMMIT = "595dceb141a038788efa5578fa73f428de97f50c";
 const RELEASE_ID = `rel_${COMMIT.slice(0, 7)}_0.16.11`;
@@ -215,6 +216,112 @@ describe("hostIdSource", () => {
   });
 });
 
+describe("createMilestones — metric.series", () => {
+  const agentsOnce = (rows: object[], skipped = 0) => {
+    const reads: string[] = [];
+    return {
+      reads,
+      agents: { milestoneIndex: async () => { reads.push("milestoneIndex"); return { rows, source: { workers: 1, reports: 270, skipped } }; } },
+    };
+  };
+  const series = (out: unknown) => {
+    const result = out as SeriesResult;
+    assert.equal(result.ok, true);
+    if (!result.ok) throw new Error("unreachable");
+    return result;
+  };
+
+  test("đếm từ chính các dòng của milestone.list: ngày 05 có phát hành, 06 có verdict, 03 trống", async (t) => {
+    const { env } = storeDir(t);
+    const { agents } = agentsOnce(agentRows());
+    const ms = make({ agents, env });
+    const out = series(await ms.call("metric.series", { from: "2026-12-03", to: "2026-12-08", zone: 0 }));
+    const day = (d: string) => out.days.find((entry) => entry.day === d)!;
+    assert.equal(out.days.length, 6, "mọi ngày của cửa sổ, kể cả ngày trống");
+    assert.equal(day("2026-12-03").values["verdict.accept"], null, "trước coveredFrom.agents (06/12) là null");
+    assert.equal(day("2026-12-04").values["verdict.accept"], null);
+    assert.equal(day("2026-12-06").values["verdict.accept"], 1);
+    assert.equal(day("2026-12-06").values["verify.verified"], 0, "không có dòng verify → 0, không phải null");
+    assert.equal(day("2026-12-05").values["release.recorded"], 1);
+    assert.equal(day("2026-12-05").values["release.probed"], 1, "deploy có probe pass");
+    assert.equal(day("2026-12-04").values["release.recorded"], null, "trước coveredFrom.release (05/12)");
+    assert.equal(out.hostId, hostIdOf("unit-test-host"));
+    assert.deepEqual(out.source.release, { rows: 12, skipped: 0, missing: 0, coveredFrom: "2026-12-05T00:00:00.000Z" });
+    assert.deepEqual(out.source.agents, { rows: 2, skipped: 0, coveredFrom: "2026-12-06T01:00:00.000Z" });
+    assert.equal(out.asOf, "2026-12-08T00:00:00.000Z");
+    assert.doesNotMatch(JSON.stringify(out), /SECRET|someone|\/home\/|tmp/, "dây chỉ mang số và giờ");
+  });
+
+  test("một lần gom nguồn, hai câu trả lời: cùng nguồn, cùng hostId — và mỗi lời gọi gom lại, không cache", async (t) => {
+    const { env } = storeDir(t);
+    const { agents, reads } = agentsOnce(agentRows());
+    const ms = make({ agents, env });
+    const list = await ms.call("milestone.list", {}) as MilestoneListResult;
+    const seriesAnswer = series(await ms.call("metric.series", { from: "2026-12-05", to: "2026-12-08", zone: 0 }));
+    assert.equal(list.ok, true);
+    if (!list.ok) return;
+    assert.equal(seriesAnswer.hostId, list.rows[0]!.hostId, "một hostId cho cả hai câu trả lời");
+    assert.equal(seriesAnswer.source.release.rows, list.rows.filter((row) => row.requestId === null).length, "cùng tập dòng phát hành");
+    assert.deepEqual(reads, ["milestoneIndex", "milestoneIndex"], "gom lại mỗi lần gọi — chỉ mục là cảnh của nguồn");
+  });
+
+  test("nguồn Agents chết → nguồn rỗng (`null`), dòng phát hành vẫn đếm; kho `missing` → phát hành `null`", async () => {
+    const dead = make({ agents: { milestoneIndex: async () => { throw new AdapterError("subagents_refused", "registry locked"); } }, env: ENV });
+    const out = series(await dead.call("metric.series", { from: "2026-12-07", to: "2026-12-08", zone: 0 }));
+    assert.equal(out.days[0]!.values["verdict.accept"], null, "Agents rỗng: null, không phải 0");
+    assert.equal(out.days[0]!.complete.agents, false);
+    assert.equal(out.source.agents.rows, 0);
+  });
+
+  test("bundle cũ thiếu `milestoneIndex` → subagents_unavailable đi QUA metric.series như milestone.list", async () => {
+    const modules: PluginModules = {
+      client: () => ({}),
+      paths: async () => ({ config: "/c", state: "/s" }),
+      Store: class { close() {} },
+      databasePath: (state) => `${state}/workers.sqlite`,
+      controller: () => ({ status: async () => ({ online: true }), run: async () => ({ ok: true }), report: async () => ({}), history: async () => ({}) }),
+    };
+    const subagents = createSubagents({ socketPath: "/tmp/sock", load: async () => modules });
+    const oldBundle = make({ agents: subagents, env: { ...ENV, HERDGATE_RELEASE_RECORDS_DIR: "/nonexistent/herdgate" } });
+    await assert.rejects(oldBundle.call("metric.series", { from: "2026-12-07", to: "2026-12-08", zone: 0 }), (error: unknown) =>
+      error instanceof AdapterError && error.code === "subagents_unavailable" && /no milestone index yet/.test(error.message),
+      "bundle cũ là lỗi, không phải chuỗi rỗng");
+  });
+
+  test("một đồng hồ cho cả lời gọi:  và  cùng một  — không thể kiểm bằng hôm nay rồi trả lời bằng ngày mai", async () => {
+    // Cha (mutant R26 sống 08/12): đồng hồ test cố định nên không phân biệt được  gọi một lần hay hai lần.
+    // Ở đây lần gọi thứ hai sang ngày mới: cửa sổ tới "ngày mai" (theo đồng hồ của lần gọi) vẫn phải bị từ chối.
+    const clock = [Date.parse("2026-12-08T23:59:59.999Z"), Date.parse("2026-12-09T00:00:00.000Z")];
+    const ms = make({ now: () => clock.shift()!, env: { ...ENV, HERDGATE_RELEASE_RECORDS_DIR: "/nonexistent/herdgate" } });
+    assert.deepEqual(await ms.call("metric.series", { from: "2026-12-08", to: "2026-12-09", zone: 0 }), { ok: false, error: "invalid" }, "cửa sổ tới ngày mai bị từ chối theo đúng một đồng hồ");
+  });
+
+  test("tham số sai → invalid, và KHÔNG đọc nguồn nào", async () => {
+    const { agents, reads } = agentsOnce(agentRows());
+    const ms = make({ agents, env: ENV });
+    for (const params of [
+      { from: "2026-12-07", to: "2026-12-08" },                        // thiếu zone
+      { from: "2026-12-07", to: "2026-12-08", zone: 900 },
+      { from: "2026-02-30", to: "2026-12-08", zone: 0 },
+    ]) {
+      assert.deepEqual(await ms.call("metric.series", params), { ok: false, error: "invalid" }, JSON.stringify(params));
+    }
+    // `to` tương lai theo zone: now của fixture là 08/12 00:00Z, nên 09/12 ở mọi zone là tương lai.
+    assert.deepEqual(await ms.call("metric.series", { from: "2026-12-07", to: "2026-12-09", zone: 0 }), { ok: false, error: "invalid" });
+    assert.deepEqual(await ms.call("metric.series", { from: "2026-06-01", to: "2026-12-08", zone: 0 }), { ok: false, error: "invalid" }, "93+ ngày");
+    assert.equal(reads.length, 0, "biên server chặn trước khi chạm nguồn");
+  });
+
+  test("skipped > 0 của nguồn Agents → complete.agents false mọi ngày, phát hành vẫn complete", async (t) => {
+    const { env } = storeDir(t);
+    const { agents } = agentsOnce(agentRows(), 12);
+    const out = series(await make({ agents, env }).call("metric.series", { from: "2026-12-06", to: "2026-12-07", zone: 0 }));
+    for (const entry of out.days) assert.equal(entry.complete.agents, false, "12 request không có startedAt → cận dưới");
+    assert.equal(out.days[0]!.complete.release, true, "phát hành không bị lây");
+    assert.equal(out.source.agents.skipped, 12);
+  });
+});
+
 describe("TuiBackend — route", () => {
   const fakeAgents = (rows: object[]) => {
     const seen: string[] = [];
@@ -243,6 +350,29 @@ describe("TuiBackend — route", () => {
     assert.equal(classify("tui", "milestone.list"), "read", "cổng scope: đọc");
     assert.equal(classify("tui", "milestone.write"), "unknown");
     assert.equal(classify("tui", "milestone.run"), "unknown");
+    assert.deepEqual(agents.seen, []);
+  });
+
+  test("metric.series trả lời được khi KHÔNG có socket Herdr, và trả lời TRƯỚC mọi lời gọi Herdr", async (t) => {
+    const { env } = storeDir(t);
+    const agents = fakeAgents(agentRows());
+    const backend = new TuiBackend({ socketPath: null, subagents: agents, releaseEnv: env, now: () => Date.parse("2026-12-08T00:00:00.000Z") } as never);
+    const out = await backend.rpc("metric.series", { from: "2026-12-05", to: "2026-12-08", zone: 0 }) as SeriesResult;
+    assert.equal(out.ok, true);
+    if (!out.ok) return;
+    assert.equal(out.days.length, 4);
+    assert.equal(out.days[1]!.values["verdict.accept"], 1);
+    assert.deepEqual(agents.seen, ["milestoneIndex"], "chỉ nguồn Agents, không có `#connect()` nào");
+    await assert.rejects(backend.rpc("pane.list", {}), (error: unknown) => error instanceof AdapterError && error.code === "socket",
+      "route này không mở đường cho thứ khác");
+  });
+
+  test("metric.write / metric.reset không phải method đọc: `unknown_method`, và không chạm nguồn nào", async () => {
+    const agents = fakeAgents(agentRows());
+    const backend = new TuiBackend({ socketPath: null, subagents: agents, releaseEnv: ENV } as never);
+    assert.equal(classify("tui", "metric.series"), "read", "cổng scope: đọc");
+    assert.equal(classify("tui", "metric.write"), "unknown");
+    assert.equal(classify("tui", "metric.reset"), "unknown");
     assert.deepEqual(agents.seen, []);
   });
 

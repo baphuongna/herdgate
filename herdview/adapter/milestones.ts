@@ -14,12 +14,18 @@
  * Nguồn Agents chết (Herdr không có socket, plugin chưa cài, bundle cũ) KHÔNG làm hỏng cả trang: dòng
  * phát hành vẫn trả, `source.agents` về 0, và lý do đi vào `log` — còn thiếu hàm `milestoneIndex` ở bundle
  * cũ thì `subagents_unavailable` đi lên, để màn nói đúng "cần cài bản mới" thay vì "máy này không có mốc".
+ *
+ * O9-6a thêm `metric.series` vào CÙNG đường này: cùng hai nguồn, cùng `hostId`, cùng `asOf`, một lần gom
+ * nguồn cho mỗi lời gọi (không cache — chỉ mục là cảnh của nguồn, và chuỗi cũng vậy); khác nhau chỉ ở câu
+ * hỏi cuối: `milestone.list` cắt trang, `metric.series` đếm theo ngày. Đếm trên chính các dòng đã gộp, nên
+ * hai câu trả lời của một lần gom không thể lệch nhau về chuyện dòng nào tồn tại.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
 import {
   hostIdOf, mergeMilestones, pageMilestones, parseMilestoneCall, type MilestoneCall, type MilestoneListResult,
 } from "../src/lib/protocol/milestones.ts";
+import { isSeriesMethod, parseSeriesCall, seriesOf, type SeriesCall, type SeriesResult } from "../src/lib/protocol/series.ts";
 import { readReleaseStore, type ReleaseStoreOptions } from "./release-records.ts";
 import { AdapterError } from "./types.ts";
 
@@ -66,8 +72,11 @@ export function hostIdSource(options: Pick<MilestonesOptions, "env" | "machineId
 }
 
 export interface Milestones {
-  call(method: string, params: unknown): Promise<MilestoneListResult>;
+  call(method: string, params: unknown): Promise<MilestonesResult>;
 }
+
+/** Hai câu hỏi, một đường đọc: `milestone.list` cắt trang, `metric.series` đếm theo ngày (§1). */
+export type MilestonesResult = MilestoneListResult | SeriesResult;
 
 export function createMilestones(options: MilestonesOptions): Milestones {
   const log = options.log ?? (() => {});
@@ -77,8 +86,6 @@ export function createMilestones(options: MilestonesOptions): Milestones {
   // Một máy không có giống nào (không env, không machine-id, hostname rỗng) không được gán bừa một cái
   // tên: thiếu `hostId` là lỗi cấu hình, nói ra, không bịa 16 hex.
   if (hostId === null) throw new AdapterError("milestones_unavailable", "This host has no stable id: set HERDGATE_HOST_ID");
-  /** `asOf` = mốc của lần đọc này, ISO có mili-giây như mọi `at`. */
-  const asOf = (): string => new Date(now()).toISOString();
 
   /**
    * Đọc nguồn Agents. Nguồn chết thì trang vẫn trả (dòng phát hành còn nguyên) và lý do vào `log` —
@@ -97,16 +104,24 @@ export function createMilestones(options: MilestonesOptions): Milestones {
   }
 
   return {
-    async call(method: string, params: unknown): Promise<MilestoneListResult> {
-      let call: MilestoneCall;
+    async call(method: string, params: unknown): Promise<MilestonesResult> {
+      // Một đồng hồ cho cả lời gọi: `to ≤ hôm nay` và `asOf` phải cùng một `now`, nếu không một lời gọi
+      // đúng lúc nửa đêm có thể được kiểm bằng hôm nay rồi trả lời bằng ngày mai.
+      const at = now();
+      let call: MilestoneCall | null = null;
+      let series: SeriesCall | null = null;
       try {
-        call = parseMilestoneCall(method, params);
+        // Hai hình dạng tham số, kiểm trước khi chạm nguồn: cái nào cũng sai dạng → `invalid`.
+        if (isSeriesMethod(method)) series = parseSeriesCall(method, params, at);
+        else call = parseMilestoneCall(method, params);
       } catch (error) {
         // Tham số sai dạng → `invalid` như `release.*`, không kẹp im lặng.
         if ((error as { code?: unknown }).code === "invalid_params") return { ok: false, error: "invalid" };
         log(`milestones ${method}: ${error instanceof Error ? error.message : String(error)}`);
         return { ok: false, error: "invalid" };
       }
+      // Một lần gom nguồn cho mỗi lời gọi: `source` của chuỗi là của chính các dòng đã đếm, nên hai câu
+      // trả lời không thể nói khác nhau về chuyện nguồn còn dòng nào. Không cache (§1).
       const agents = await agentsSource();
       let store: { records: { record: unknown }[]; skipped: number; missing: boolean };
       try {
@@ -124,8 +139,9 @@ export function createMilestones(options: MilestonesOptions): Milestones {
         releaseSkipped: store.skipped,
         releaseMissing: store.missing ? 1 : 0,
       });
-      const page = pageMilestones(merged.rows, call);
-      return { ok: true, rows: page.rows, nextCursor: page.nextCursor, asOf: asOf(), source: merged.source };
+      if (series !== null) return seriesOf(merged.rows, series, at, { hostId, source: merged.source });
+      const page = pageMilestones(merged.rows, call as MilestoneCall);
+      return { ok: true, rows: page.rows, nextCursor: page.nextCursor, asOf: new Date(at).toISOString(), source: merged.source };
     },
   };
 }

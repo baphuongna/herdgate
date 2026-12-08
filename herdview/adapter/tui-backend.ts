@@ -15,6 +15,7 @@ import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
 import { createMilestones, type Milestones } from "./milestones.ts";
 import { isMilestoneMethod } from "../src/lib/protocol/milestones.ts";
+import { isSeriesMethod } from "../src/lib/protocol/series.ts";
 import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
 import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
@@ -245,8 +246,9 @@ export class TuiBackend implements BackendHandler {
     // `release.*` (O9-4) cũng không phải method của Herdr: adapter đọc kho bằng chứng trên máy này.
     if (isReleaseMethod(method)) return this.#releases.call(method, params ?? {});
     // `milestone.list` (O9-5) cũng không phải method của Herdr: hai nguồn trên máy này, đọc thẳng — nên
-    // câu trả lời có cả khi socket Herdr chết (route này đứng trước mọi `#connect()` ở dưới).
-    if (isMilestoneMethod(method)) return this.#milestones.call(method, params ?? {});
+    // câu trả lời có cả khi socket Herdr chết (route này đứng trước mọi `#connect()` ở dưới). Cùng lý do
+    // với `metric.series` (O9-6a): nó đếm CHÍNH các dòng ấy theo ngày, cũng không cần Herdr.
+    if (isMilestoneMethod(method) || isSeriesMethod(method)) return this.#milestones.call(method, params ?? {});
     try {
       const result = await this.#connect().request(method, params ?? {});
       this.#observe(method);
