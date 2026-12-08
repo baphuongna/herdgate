@@ -103,3 +103,9 @@ danh sách → **dừng**, ghi `STATUS` nêu lý do. Không `agents install`, kh
 ngoài repo. Mọi lệnh bash có `timeout`; env sạch: `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin
 HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>` (chạy trong `herdview/`). Một suite nặng một lúc. Một lượt
 một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+---
+**Xong `159e4f10`** (Cha nghiệm thu 08/12 17:35; worker `4efa13c0`; lượt đầu `response_limit` → ba bước hẹp: thuần → UI → suite).
+Ghi law/đo: `O9-plan.md` mục O9-6. Cha sửa sau khi xem ảnh: `.hv-sr-only` chuyển sang `styles.css` (toàn cục),
+`.hv-ins-trends__scroll { position: relative }`, assertion hình học cho chữ chỉ-dành-trình-đọc, tóm tắt luôn ghi "n ngày có số",
+copy `lowerToo`. File `use-metric-series.ts` do Cha đặt tên ở bước 2. **Chưa:** DST thật, host cloud, 200%, tương phản, 44×44 ở 390.

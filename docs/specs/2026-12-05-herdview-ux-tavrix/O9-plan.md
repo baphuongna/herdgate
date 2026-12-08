@@ -142,3 +142,12 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
   là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
   `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng
   component O9-2/O9-4) — sau khi A2 đổ bộ (dòng `source: "pane"` sẽ hiện ở đó).
+- **O9-6b XONG — code `159e4f10`** (Cha nghiệm thu 08/12 17:35): worker `4efa13c0` (workflow `71ddbd8b`), lượt đầu trên cả
+  brief chết `response_limit` (60 lệnh chỉ đọc, khối thinking ~49k chữ — C42) → Cha gửi lại **ba bước hẹp** (thuần → UI →
+  suite), mỗi bước một nghiệm thu trên clone sạch. 14 file (+1529/−24): `protocol`-thuần `insights-trends.ts` (23 test), hook
+  `useMetricSeries` (một RPC mỗi lần đọc, `load` theo key), `TrendsTab`, tab qua `t()`, 44 khoá en/vi, CSS, suite Firefox
+  `insights-trends` (fixture bằng chính `parseSeriesCall` + `seriesOf`, đếm RPC, `MutationObserver`). **Cha bắt hai lỗi qua ảnh**
+  (worker không xem được): `.hv-sr-only` chỉ ở `evidence.css` → in "≥ 0at least 0"; khối cuộn không `position: relative` → hộp
+  1 px tuyệt đối thoát ra, trang cuộn ngang 311 px ở 390. Đo: `tsc` 0; unit **1214 = 1213/0/1**; full `verify` **40/0/0/3**
+  (365 s); mutant Cha 12/15 (3 tương đương) + UI 5/5 + hook 1/1. Ảnh: `/tmp/hv-a2-accept/shots6b/`. **Chưa:** DST thật, host
+  cloud, 200%, tương phản hai theme, 44×44 của `Segmented` ở 390; **O9-6c** = timeline mốc §3.1 + sheet theo ID (chưa viết brief).

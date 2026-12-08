@@ -145,85 +145,12 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - `pgrep -f '<pattern>'` tự khớp chính pipeline — kiểm rò rỉ tiến trình bằng `ps` + lọc, sau khi pipeline thoát.
 - Critic còn chỉ ra `plugin/server/index.mjs` dùng `new URL(...).pathname` → C24.
 
-### Bài học C24 — restart một unit: liệt kê cả `cgroup.procs` trước
+### Bài học C24–C39 (đã lưu — nguyên văn ở `docs/DEV-LOOP/LOG-2026-12.md` §"Bài học C24–C39")
 
-- 05/12: restart `herdgate-home-tui` để lên 0.16.6, em chỉ đếm tiến trình con khớp mẫu (`remote-client-bridge`, `mobile-tui-core`) rồi báo "3 phiên". Systemd kill cả cgroup; Herdr server của máy (7 spaces, 9 panes) nằm trong đó vì remote client của điện thoại tự start `herdr server` làm con của bridge → chết cùng, mọi tiến trình trong pane mất (server tự lên lại sau 23 s, layout hồi phục). Luật: trước mọi `systemctl restart` trên hạ tầng thật, in `cgroup.procs` của unit và đọc hết — con của con (bridge → server → pane) là của unit. Đã áp `KillMode=process` cho cả hai unit publisher (09:25, đo 13/17 tiến trình sống qua restart — §14.O.2).
-
-### Bài học C25 — chạy test trong pane Herdr: env là của publisher thật
-
-- 05/12 (sau 11:20): `npm test` ở gốc treo > 900 s; chạy từng file thì `self-path` và `publisher-watchdog` treo, `agents-plugin` chỉ là chậm. Nhân: phiên agent này chạy trong một pane do Herdr server mở, và server đó do `remote-client-bridge` của publisher start lại lúc 09:12 (C24) → **mọi pane kế thừa env của publisher thật**: `HERDGATE_PUBLISHER_CHILD=1`, `HERDR_PLUGIN_STATE_DIR`/`CONFIG_DIR` trỏ vào state thật, `HERDR_PLUGIN_ID`, `HERDGATE_PI_WORKER`… Với `HERDGATE_PUBLISHER_CHILD=1`, hook `serve` của test chạy thẳng `publisherLoop()` trong tiến trình của nó thay vì sinh supervisor rồi thoát → không bao giờ exit. Luật: mọi lệnh test/verify từ pane Herdr chạy trong env sạch — sandbox `check.sh` (`bwrap --clearenv`) hoặc `env -i PATH HOME LANG` — và không bao giờ tin kết quả chạy với env kế thừa. Lần này không đụng state thật (file mới nhất trong `~/.config/herdr-app/herdgate` là 11:11, của chính publisher; ba unit thật giữ nguyên pid, 0 restart). Việc mở: herdgate nên dọn env khi start `herdr server` từ bridge, để pane của người dùng không mang `HERDGATE_*` của publisher (chưa làm, chờ chủ repo).
-- 07/12 02:03: **mắc lại.** `run.sh` nghiệm thu G2-3b dùng `export PATH=… HOME=…` thay `env -i` → cả bộ 15 phút rác: `plugin.test.ts` #522 `Cannot read properties of undefined (reading 'replace')`, `publisher-watchdog` treo ở test đầu (hook `serve` mang `HERDGATE_PUBLISHER_CHILD=1`, ppid là tiến trình test). Nhận nhanh: `tr '\0' '\n' </proc/<pid>/environ | grep HERDGATE`. Luật: script chạy test gọi `env -i …` **ở từng lệnh**, không `export`.
-
-### Bài học C26 — suite bấm một hàng menu phải đợi hàng enabled
-
-- 06/12 (O5b-3b): `s5-workbench :368` flake 2–15 % trông như app lỗi. Thật ra helper `item()` bấm theo nhãn không đợi: sau một write, Explorer giữ `busy` ~45 ms (`WorkspaceTree.tsx:312–325`), mọi hàng ghi `aria-disabled` → click rơi im lặng. Cha đo 13 lần rồi đổ lỗi cho thay đổi của worker (p ≈ 0,23) và đoán sai nguyên nhân ("menu đang đóng") — worker chứng minh bằng trace + A/B ≥ 20 mỗi bên (gộp p = 0,71) + ép fixture trả chậm 250 ms (cũ 15/15 fail, sửa 15/15 pass). **Luật:** helper menu chuẩn = trước khi mở, đợi menu cũ đóng; khi pick, đợi hàng hiện VÀ không `aria-disabled`; sau pick, đợi menu đóng. Trước khi kết luận "do thay đổi của mình": A/B đủ lớn, cùng điều kiện, và một chứng minh tất định.
-
-### Bài học C27 — `exit 0` không phải bằng chứng; timer `unref()` + `await` = thoát im lặng
-
-- 06/12 (mở cửa sổ 0.16.10): `deploy.mjs` exit 0 sau 6 s, không một dòng verify, không deadline. `verify-public` đợi tunnel bằng `setTimeout(...).unref()`; GET đầu lỗi → event loop rỗng → Node thoát **mã 0** (qua `main().then`) hoặc 13 (top-level await). Vòng warm-up 20 s có từ `a1387c38` **chưa từng chạy**; test cũ tiêm `sleep` riêng nên không thấy. Luật: sau lệnh deploy/cài đặt, **đọc từng dòng kết quả** (12/12) chứ không tin exit code; test cho timer unref'd phải chạy với timer mặc định trong tiến trình con.
-
-### Bài học C28 — `agents install` copy cả checkout: chỉ cài từ cây sạch, so bundle với `git show`
-
-- 06/12 11:56:26: `install` copy `plugin/agents/**` từ checkout **như nó đang là lúc đó**; worker O7-3 đang chạy ghi file đầu tiên 11:56:29–38 — muộn 3 giây nữa là code chưa duyệt thành bundle `enabled`. Luật: (1) chỉ install khi `git status --porcelain plugin/agents` rỗng (hoặc từ worktree sạch tại commit đã nhận); (2) sau install so từng file bundle với `git show <sha>:…`, không so với checkout; (3) hook của worker đang chạy dùng bundle mới ngay — code mới có hiệu lực trên máy trước khi ai đo trên máy.
-
-### Bài học C29 — vòng chờ `while pgrep -f "<tên>"` tự khớp chính lệnh của mình
-
-- 06/12 13:21 (nhận thu O7-4a): các cổng đã xong từ 13:21:10 nhưng lệnh của Cha chờ `while pgrep -f "hv-o74a-accept/run.sh"` — chuỗi lệnh của chính vòng chờ chứa đúng tên đó nên `pgrep` luôn thấy một tiến trình, vòng không bao giờ thoát; chủ repo phải can thiệc sau 22 phút. `timeout 1500` có đặt nhưng quá dài, và không cứu được vòng vô hạn. Luật: không bao giờ chờ bằng `pgrep -f` cùng tên với lệnh đang chạy; script nền tự ghi dòng `== end` rồi Cha đọc file log bằng lệnh ngắn có timeout ≤ 60 s; nếu cần chờ tiến trình thì `tail --pid=<pid> -f /dev/null` với timeout ngắn, hoặc chia nhỏ lệnh.
-
-### Bài học C30 — khởi động cổng trong nền: tách khỏi chuỗi `&&`, chỉ tin khi có file log
-
-- 06/12 15:38 (nhận thu O7-4b): `grep -c … && git status … && nohup run.sh > run2.log &` — `grep -c` trả 0 nên cả chuỗi `&&` dừng trước `nohup`, nhưng lệnh phía sau vẫn in "started": Cha tin cổng đang chạy, ~90 giây sau mới thấy không có `run2.log`. Cùng hồi: nhãn "mutant verify exit 1" thực ra là exit của `grep -c`, lệnh verify không hề chạy. Luật: lệnh khởi động nền đứng một mình; chỉ tin khi file log tồn tại và có dòng `== start`; chuỗi `&&` mà một mắt xích fail thì những lệnh sau **không chạy** — đọc exit của đúng lệnh cần đo.
-
-### Bài học C31 — không `systemctl cat` một unit có `Environment=`: giá trị bí mật lọt thẳng vào phiên
-
-- 06/12 ~15:55 (dọn các mục chờ quyết theo "theo khuyến nghị"): để biết gate khởi động thế nào, Cha chạy `systemctl --user cat herdgate.service` → output mang nguyên dòng `Environment=HERDGATE_ACCOUNT_TOKEN=…` vào phiên (transcript Pi **và** nhà cung cấp mô hình). Token đó là danh tính **chủ tài khoản** trên gate (`gateway.ts:952` "the owner (account token) or a paired device"): ai có nó là chủ account trên mọi host. Luật: với unit có `Environment=`, chỉ đọc tên biến (`systemctl --user show -p Environment <unit> | tr ' ' '\n' | cut -d= -f1`) hoặc lọc `ExecStart|WorkingDirectory`; không `cat` unit; giá trị đã lọt phiên thì báo chủ repo ở dòng đầu và xoay ngay khi được duyệt.
-
-### Bài học C32 — `agents verdict` không gỡ khỏi danh sách chờ; chỉ `retire` (có kết quả kiểm được) mới gỡ
-
-- 06/12 16:00 (dọn "20 câu trả lời đang chờ" theo "dọn kết quả"): Cha đã đề xuất `defer — dọn lịch sử` ×20; ghi xong danh sách vẫn 20, ghi thêm `accept (hành chính)` vẫn 20. Đọc `plugin/agents/server/control.mjs` (~1178–1200): `retire` đòi đúng request, cha là hội thoại Pi gốc, `delivery.phase === "accepted"`, có `reportPath`, `result.status` trong `RETIRABLE` → 7/20 gỡ được, 13 bản ghi cũ 01–04/12 (kết thúc `interrupted`/`response_observed`, không có kết quả kiểm) đứng chờ mãi. Không sửa tay registry. Việc theo dõi: cho `retire` ghi `retirement.closed` khi worker đã đóng và cha đã chấp nhận.
-
-### Bài học C33 — thư mục bị bỏ qua (dist/) thì `git status` không nói gì; kiểm bằng đường dẫn tuyệt đối
-
-- 06/12 17:08 (nhận thu O8-1): sau `cd /tmp/hv-o81-accept`, Cha đọc `stat herdview/dist/index.html` (tương đối) → "No such file", suýt báo dist mất; cùng lúc "dist untouched: 0 lines" của `git status --porcelain herdview/dist` vô nghĩa vì `dist/` nằm trong `.gitignore`. Đúng: `stat /home/bom/source/herdgate/herdview/dist/index.html` (15:48:39, 612 file).
-### Bài học C34 — bộ test gốc ghi đè `herdview/dist` từ tree làm việc; chỉ tin dist sau khi đối chiếu sha với bản dựng từ snapshot sạch
-
-- 06/12 23:23 → 07/12 00:20: `test/npm-pack-boot.test.ts:47` chạy `npm pack` không `--ignore-scripts` → `prepack` (`package.json:22`) → `build:view` (`:16`) → `vite build` thẳng vào `herdview/dist` của checkout, kể cả tree đang sửa dở. **Đã sửa:** test `npm pack` trong **bản sao** cây (`git ls-files -co --exclude-standard` → thư mục tạm, hai `node_modules` symlink) — đỏ → xanh, cả bộ không còn ghi đè. Luật: (1) tin dist chỉ sau khi đối chiếu sha với bản dựng từ `git archive <sha>`; (2) khi cần dist giữ nguyên, không chạy cả bộ gốc, hoặc đối chiếu lại sha sau đó; (3) trước khi mở cửa sổ công khai / `herdgate view`, kiểm sha của dist; (4) ghi vào báo cáo mtime + sha, không ghi theo trí nhớ; (5) `dist/view-runtime` không còn được bộ test dựng lại ngẫu nhiên — sau khi đổi `herdview/server/**` hay `adapter/**`, chạy `npm run build:view` trước khi `herdgate view` từ checkout; (6) **lỗ phát hành** [Đ 07/12 03:30, đo trên `git archive b15f972e`: `build-release.sh` cũ cho gói 215 file, 0 `herdview/dist`]: `npm pack --ignore-scripts` bỏ `prepack`, nên script phát hành phải tự dựng **cả hai** `build:cloud` và `build:view` trước khi đóng gói — **đã sửa `b96bdacf`** (+ test `cloud-release` chạy script trong bản sao cây: RED → GREEN ×2, mutant chết); 0.16.10 trên registry đủ file chỉ nhờ đóng từ cây đã có dist. Diễn biến đầy đủ: `docs/DEV-LOOP/LOG-2026-12.md` §"Bài học C34 — nguyên văn".
-
-### Bài học C35 — trần toàn cục phải có trần theo thứ kẻ tấn công không tự tạo được; mutant "chết" vì treo không phải bằng chứng
-
-- 07/12 00:45 (nghiệm thu G2-3a): trần 2 socket/kid và 5 đề nghị/kid đúng luật, nhưng **khoá là miễn phí** — một địa chỉ tạo
-  256 khoá là giữ hết 256 slot toàn cục. Sửa: trần theo địa chỉ (4 socket đề nghị, 2 offer đang mở) → `busy`, không strike; test
-  riêng; test trần cũ cho mỗi trình duyệt một địa chỉ riêng. Luật: mỗi trần toàn cục hỏi "kẻ tấn công có tự tạo được đơn vị đếm
-  không?" — có thì thêm trần theo đơn vị không tự tạo được (địa chỉ, thiết bị đã xác thực).
-- Mutant qua `spawnSync(node --test)` có pipe **treo** (ETIMEDOUT, chỉ in "TAP version 13") và báo "26/26 killed" giả; chạy lại
-  qua bash + `timeout` + file log + `--test-reporter=tap` mới ra 23/26 thật. Luật: mutant chỉ bị giết khi có dòng `not ok` mang
-  tên test; exit 124/hang/không có TAP là "chưa biết".
-- Test fail 2/5 lần chạy riêng, **mỗi lần một test khác nhau**, ở file không đổi (plugin spawn, 30 s) → lệch tải (worker khác
-  đang chạy cùng máy), không đổ cho thay đổi đang nghiệm thu: kiểm file có trong diff không, plugin có import file đã đổi không.
-
-### Bài học C36 — giờ ghi vào hồ sơ phải đọc từ đồng hồ, không ước lượng
-
-- 07/12 01:21: Cha ghi "nghiệm thu 01:35", "gửi 02:10"… vào G2-plan, hợp đồng, README, brief khi đồng hồ ở 01:14–01:21
-  (sửa tiến ở `68591d27`; cửa sổ đo trong thông điệp `a8802936` không sửa mà không viết lại lịch sử). Luật: trước khi ghi
-  giờ chạy `date` / `git log --format=%ci`; khoảng đo lấy mốc từ dòng "suite started" trong log, không từ trí nhớ.
-
-### Bài học C37 — xét mỗi thay đổi trên đúng đơn vị nó thay đổi; thay đổi phụ thuộc mạng không đo được trên loopback
-
-- 07/12 03:42–05:03 (O8-3d): brief của Cha đặt luật giữ "VI lạnh FCP −≥20 ms median" **đo trên loopback** cho một thay đổi chỉ
-  chuyển một request từ tuần tự sang song song. Trên loopback chunk VI tải trong ~6 ms → không cách nào đạt 20 ms; worker đo
-  −3/−7, đúng luật nên hoàn nguyên dù cơ chế chạy. Cha đo lại: loopback −7/0; **profil 40 ms/yêu cầu + 20 Mbps: VI −82/−66 ms
-  (11/11 cặp tốt), EN +8/+3**. Luật: luật giữ phải kèm **profil đo** phù hợp với cái thay đổi (mạng → proxy có độ trễ/băng
-  thông, gọi tên con số); loopback chỉ là kiểm không hồi quy. Bản vá giữ `299d3619`.
-
-### Bài học C38 — view thành lazy: chạy lại mọi suite đi tới view đó
-
-- 07/12: O8-3c làm `MachinesView` lazy, nghiệm thu chạy 12 suite (không có `share`) → tới lúc phát hành 0.16.11 `share` fail 3/3 (bấm nút ngay sau khi đổi tab; nút đến sau 0,3–1,0 s cùng chunk). Sửa `82baa94b`.
-- Luật: lát cắt đụng cách một view tải thì `grep -l` tên view trong `test/ui`, chạy **tất cả** suite khớp; suite vào view lazy phải `until(...)` trước khi bấm.
-
-### Bài học C39 — hết hạn mức nhà cung cấp: nêu đích danh `billing`, `send` thay `resume`, cả hai hết thì dừng và hỏi
-
-- 07/12 13:52–14:29 (gửi O8-3f): zai trả 429 lớp `billing` → rơi vào `*` của chính sách; `resume` không có `--on-error`; hai nhà cung cấp cùng hết, model thứ ba được đổi ngay trong pane.
-- Luật: chính sách mặc định nêu `billing:stop` tường minh và đọc `resetAt` để hẹn; cần chính sách khi mở lại worker thì `close` → `model` → `send`, không `resume`; cả hai nhà cung cấp hết → **dừng và hỏi**, không tự chọn model khác. Nguyên văn: `LOG-2026-12.md`.
+Mười sáu bài học 04–07/12 (restart unit, env của publisher, `agents install` từ cây sạch, `systemctl cat`, `forget`/`verdict`, `dist/`
+bị bỏ qua, trần toàn cục, giờ đọc từ đồng hồ, lazy view chạy lại suite, `billing` → `send` thay `resume`) nằm nguyên văn trong
+nhật ký tháng; đọc lại khi làm việc cùng chủ đề. Luật còn hiệu lực: C25 (env sạch khi chạy test), C28 (cài plugin từ cây sạch),
+C31 (không in `Environment=`), C34 (`dist` chỉ tin sau khi đối chiếu).
 
 ### Bài học C40 — công cụ đo phải tự chặn; mutant phải chết ở mức tiến trình
 
@@ -240,6 +167,7 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - 07–08/12: deepseek-v4.1-flash `--thinking max`: 3/3 worker mới gửi đều có lượt **chỉ thinking 16 384 token → `response_limit`**, không viết file nào (hai worker chết 2 lần liên tiếp, cây sạch). Chữa: đóng worker → `agents model <id> --thinking high` → `send` lại **bước nhỏ, viết file trước rồi kiểm** → 2/2 viết ngay trong ~1 phút. `send` bị từ chối khi kết quả cũ còn xếp hàng cho phiên cha: chờ callback rồi gửi.
 - Request chết không có reply: `forget` (0.12.1) gỡ khỏi hàng chờ; lượt cha tự ngắt xem C46.
 - Test lấy checkout thật làm fixture sẽ đỏ ở clone nghiệm thu dưới `/tmp` (C40 cần cả **vị trí repo**): tiêm `tmpRoot`, không tạo thư mục tạm trong repo.
+- 08/12 17:00 (A2, O9-6b): 2/2 worker mới ở max chết `response_limit` ở **lượt đầu** trên brief lớn (9–12 phút chỉ đọc rồi khối thinking 16–49k chữ). Chữa: lượt 1 = một bước hẹp (một file + test, cấm đọc thêm) → 2/2 viết ngay trong ~4 phút. Luật: worker mới luôn bắt đầu bằng bước 0 hẹp; brief lớn chỉ để tham chiếu; `verdict defer` cho lượt chết rồi `send` lại được ngay (delivery đã `accepted`).
 
 ### Bài học C43 — nghiệm thu bằng `--only` không thay bộ đủ: suite không ai chạy lại thì đỏ im lặng
 
@@ -260,8 +188,14 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 
 - 08/12 (O9-6a): request cũ đã có result thì `observeRequest` (`control.mjs:203`) không nhìn nữa → gõ tay trong pane worker = không request/report/callback. Đổi thinking = close → resume; kết quả "bị ngắt" chờ vào phiên cha, `send` chặn tới khi callback. Luật: giao bằng `send`/`resume`, không gõ tay; A2 (`adopt`) sẽ theo dõi lượt gõ tay.
 
+### Bài học C47 — worker không xem được ảnh: Cha nhìn ảnh trước khi tin suite; assertion đo cái người đọc thấy
+
+- 08/12 (O9-6b): suite Firefox xanh 3 lần nhưng ảnh in "≥ 0at least 0" và caption hiện rõ — `.hv-sr-only` chỉ nằm trong `evidence.css` (chunk Evidence) mà Insights không tải; suite chỉ đọc `textContent`. Sửa xong lộ lỗi thứ hai: hộp 1 px tuyệt đối thoát khối cuộn không định vị → trang cuộn ngang 311 px ở 390 (suite từng xanh vì chữ đó lúc trước nằm inline).
+- Luật: lát UI → Cha mở ảnh 1440 + 390 trước khi kết luận; chữ chỉ-dành-trình-đọc đo bằng hình học (`getBoundingClientRect` ≤ 1 px), không chỉ `textContent`; tiện ích CSS dùng chung ở stylesheet toàn cục; khối cuộn `overflow-x: auto` chứa phần tử tuyệt đối phải `position: relative`.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
 | feat | 2026-12-08 | ✅ **O9-6a chuỗi số liệu** (worker `8fa33d8c`, **max** — deepseek-flash mặc định max từ 14:25): `metric.series` do adapter trả lời, đếm dòng mốc O9-5 theo ngày + `zone`; `null` ≠ 0, `complete:false` = "≥ n", không cursor, không UI. | `eb2eb927` | Clone `0c1930bc`+8: `tsc` 0; unit 1191 = 1190/0/1; root 789 = 773/0/16; `verify` 39/0/3 ×2; mutant 24/24; probe thật 12 ngày 0 sai lệch. Lượt cuối chủ repo gõ tay → không callback (C46, A2). **Chưa:** socket Herdr thật, UI. Contract §12. |
+| feat | 2026-12-08 | ✅ **O9-6b Insights › Trends** (worker `4efa13c0`, max; lượt đầu `response_limit` → gửi lại ba bước hẹp, C42): tab Trends Pane/Verify/Release, kỳ 7/30/90, `zone` của trình duyệt; bảng ngày-hàng là nguồn thật ("0"/"≥ n"/"–" + chữ đọc được), chú giải skipped/coveredFrom, StatCard tổng + Sparkline; Pane = năm làn + mẫu trong phiên ≤ 60; một RPC mỗi lần đọc. Cha bắt hai lỗi qua ảnh: chữ chỉ-dành-trình-đọc in ra; khối cuộn không định vị → cuộn ngang 311 px ở 390 (C47). | `159e4f10` | Clone sạch +14 file: `tsc` 0; unit 1214 = 1213/0/1; full `verify` **40/0/0/3** (365 s); mutant Cha 12/15 (3 tương đương) + UI 5/5 + hook 1/1; worker 11 + 15. **Chưa:** DST thật, host cloud, 200%, tương phản, 44×44 ở 390; timeline mốc = O9-6c. |
