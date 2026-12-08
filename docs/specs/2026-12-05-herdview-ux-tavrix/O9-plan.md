@@ -135,3 +135,10 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
   §3.3 xu hướng (`InsightTrends`: Pane | Verify | Release, kỳ 7/30/90 ngày, `zone` = độ lệch của trình duyệt, bảng số kể cả 0, "≥ n"
   khi `complete: false`, "chưa có dữ liệu xác nhận" khi `null`) + "Pane" = snapshot trong phiên (client, không RPC, không tăng clock
   để tạo điểm). Trước đó: A2 (lượt gõ tay được theo dõi — `2026-12-08-agents-queue/pane-turn.md`) để callback không mất nữa.
+- **A2 gửi 15:58** (sau khi chủ repo chốt "A2 trước, O9-6b sau hoặc song song nếu không conflict"): worker `c4d7f28d` (workflow `1a7e2ca6`), max,
+  hold 21:58; file của nó: `plugin/agents/server/{transcript,control}.mjs`, `herdr-plugin.toml`, `plugin/agents/README.md`,
+  `test/agents-pane-turn.test.ts` — rời với herdview.
+- **O9-6b tách thêm [T] (Cha, 16:45): 6b = tab Trends** (§3.3: Pane | Verify | Release, kỳ 7/30/90, `zone` của trình duyệt, bảng số
+  là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
+  `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng
+  component O9-2/O9-4) — sau khi A2 đổ bộ (dòng `source: "pane"` sẽ hiện ở đó).
