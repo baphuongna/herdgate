@@ -145,7 +145,13 @@ function shellPlugin(): Plugin {
   };
 }
 
+/** A verify run (scripts/verify.mjs) builds into its own --out directory and names its cache here: Vite 8
+ *  keeps a per-project command lock at `<cacheDir>/lock`, so two runs in one checkout would otherwise refuse
+ *  each other. Unset — `vite build` / `vite dev` by hand — keeps Vite's default. */
+const cacheDir = process.env["HV_VITE_CACHE_DIR"] || undefined;
+
 export default defineConfig({
+  ...(cacheDir ? { cacheDir } : {}),
   plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, langBootPlugin(), shellPlugin()],
   resolve: {
     alias: [

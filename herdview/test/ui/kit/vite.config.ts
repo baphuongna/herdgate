@@ -13,8 +13,12 @@ const tavrix = resolve(appRoot, "vendor", "tavrix", "code");
 /** The catalog imports `react` from vendor/, so it resolves to this app's copy. */
 const reactPath = resolve(appRoot, "node_modules", "react");
 
+// The kit build is run by scripts/verify.mjs too: the same HV_VITE_CACHE_DIR law as the app's vite.config.ts.
+const cacheDir = process.env["HV_VITE_CACHE_DIR"] || undefined;
+
 export default defineConfig({
   root: here,
+  ...(cacheDir ? { cacheDir } : {}),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [

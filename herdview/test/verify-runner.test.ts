@@ -206,8 +206,8 @@ function stubRepo(t: TestContext) {
   const bin = join(repo, "herdview", "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
   const script = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
-  script("stub-build", 'mkdir -p "$2"; echo "<script type=\\"module\\" src=\\"/assets/index-stub.js\\"></script>" > "$2/index.html"; echo built');
-  script("stub-preview", 'exec node -e \'const http=require("http");const fs=require("fs");const dir=process.argv[1];const port=Number(process.argv[2]);http.createServer((q,r)=>{r.setHeader("content-type","text/html");r.end(fs.readFileSync(dir+"/index.html"))}).listen(port,"127.0.0.1",()=>console.log("ready"))\' "$2" "$4"');
+  script("stub-build", 'mkdir -p "$2"; echo "<script type=\\"module\\" src=\\"/assets/index-stub.js\\"></script>" > "$2/index.html"; echo built; echo "cache $HV_VITE_CACHE_DIR"');
+  script("stub-preview", 'exec node -e \'const http=require("http");const fs=require("fs");const dir=process.argv[1];const port=Number(process.argv[2]);fs.writeFileSync(dir+"/.preview-cache",process.env.HV_VITE_CACHE_DIR??"");http.createServer((q,r)=>{r.setHeader("content-type","text/html");r.end(fs.readFileSync(dir+"/index.html"))}).listen(port,"127.0.0.1",()=>console.log("ready"))\' "$2" "$4"');
   const ui = join(repo, "herdview", "test", "ui");
   mkdirSync(ui, { recursive: true });
   writeFileSync(join(ui, "firefox.mjs"), "// helper\n");
@@ -302,6 +302,19 @@ function spawnGit(cwd: string, args: string[]) {
   if (r.status !== 0) throw new Error(r.stderr);
   return r.stdout.trim();
 }
+test("both Vite configs follow HV_VITE_CACHE_DIR, and the runner names a cache under --out for every build and the preview", () => {
+  // The runner names the cache; the two configs must be the ones listening (measured 08/12: without it,
+  // two verify runs in one checkout refused each other at the build — "Found another Vite build process").
+  for (const file of ["../vite.config.ts", "../test/ui/kit/vite.config.ts"]) {
+    const text = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(text, /process\.env\["HV_VITE_CACHE_DIR"\]/, file);
+    assert.match(text, /\.\.\.\(cacheDir \? \{ cacheDir \} : \{\}\)/, `${file} hands the override to Vite`);
+  }
+  const runner = readFileSync(new URL("../scripts/verify.mjs", import.meta.url), "utf8");
+  assert.match(runner, /HV_VITE_CACHE_DIR: join\(out, "vite-cache", build\)/);
+  assert.equal([...runner.matchAll(/\.\.\.viteCache\(out, (build|spec\.build)\)/g)].length, 2, "the build and the preview both carry it");
+});
+
 test("a full pass on stub suites: builds, preview, the quirk rerun, --real gating, logs and a hashed report", { skip: process.platform === "win32" }, async t => {
   const { repo, manifest, commit, out } = stubRepo(t);
   const lines: string[] = [];
@@ -329,6 +342,10 @@ test("a full pass on stub suites: builds, preview, the quirk rerun, --real gatin
   const saved = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
   assert.equal(saved.jobs.length, 4);
   assert.ok(lines.some(line => line.startsWith("build web: stub-build")));
+  // The run's Vite cache — and with it Vite 8's build/preview lock at `<cacheDir>/lock` — lives under
+  // --out: two verify runs in one checkout never refuse each other ("Found another Vite build process").
+  assert.ok(readFileSync(join(out, "logs", "build-web.log"), "utf8").split("\n").includes(`cache ${join(out, "vite-cache", "web")}`), "the build is told its own cache dir");
+  assert.equal(readFileSync(join(out, "build", "web", ".preview-cache"), "utf8"), join(out, "vite-cache", "web"), "and the preview the same one");
   // What the plugin reads back beside the hash (O7-1): where and with what the run happened, and when it ended.
   assert.equal(saved.worktree, realpathSync(repo), "the tree root the run measured");
   assert.deepEqual(saved.runner, { node: process.version, platform: process.platform });

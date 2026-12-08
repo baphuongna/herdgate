@@ -335,6 +335,14 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
     report.order = plan(queued, concurrency).order;
     if (dryRun) { report.exit = queued.length ? 0 : 1; report.dryRun = true; return finish(report, out); }
 
+/** This run's Vite cache, under --out: Vite 8 keeps a per-project command lock at `<cacheDir>/lock`
+ *  and refuses a second `build`/`preview` of the same root ("Found another Vite build process for this
+ *  project") — measured 08/12, two verify runs in one checkout: 2 of 3 exit 1 on `build-web.log`). The two
+ *  vite configs read HV_VITE_CACHE_DIR; a run that builds and serves from its own directory caches there too. */
+function viteCache(out, build) {
+  return { HV_VITE_CACHE_DIR: join(out, "vite-cache", build) };
+}
+
     const app = join(cwd, "herdview");
     const needed = [...new Set(queued.map(job => job.build === "preview" ? manifest.preview.build : job.build))];
     for (const build of needed) {
@@ -344,7 +352,7 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
       const command = spec.command.map(arg => arg.replace("{out}", dir));
       log(`build ${build}: ${command.join(" ")}`);
       const started = Date.now();
-      const result = run(toolFor(cwd, command[0]), command.slice(1), { cwd: join(cwd, spec.cwd), env: { ...env, ...(spec.env ?? {}) }, timeout: 600_000 });
+      const result = run(toolFor(cwd, command[0]), command.slice(1), { cwd: join(cwd, spec.cwd), env: { ...env, ...(spec.env ?? {}), ...viteCache(out, build) }, timeout: 600_000 });
       mkdirSync(join(out, "logs"), { recursive: true });
       writeFileSync(join(out, "logs", `build-${build}.log`), result.stdout + result.stderr);
       report.builds.push({ build, exit: result.code, durationMs: Date.now() - started, dir });
@@ -355,7 +363,7 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
       const port = await freePort();
       const dir = join(out, "build", spec.build);
       const command = spec.command.map(arg => arg.replace("{port}", String(port)).replace("{build}", dir));
-      preview = spawn(toolFor(cwd, command[0]), command.slice(1), { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] });
+      preview = spawn(toolFor(cwd, command[0]), command.slice(1), { cwd: app, env: { ...env, ...viteCache(out, spec.build) }, stdio: ["ignore", "pipe", "pipe"] });
       await waitFor(async () => { try { return (await fetch(`http://127.0.0.1:${port}/`)).ok; } catch { return false; } }, { timeoutMs: 30_000 });
       report.preview = { url: `http://127.0.0.1:${port}` };
     }

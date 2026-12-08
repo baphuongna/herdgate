@@ -173,6 +173,8 @@ npm test                                            # node --test "test/*.test.t
 # report.json + report.md + report.hash. --changed selects suites by input, --at <sha>
 # measures a detached checkout, --real runs the disposable Herdr fixture suites.
 npm run verify -- --out /tmp/hv-verify/<name> [--changed <base>] [--at <sha>] [--only a,b] [--builds web,preview,kit] [--real]
+# Two verify runs may share one checkout: each names its own Vite cache (HV_VITE_CACHE_DIR under --out),
+# where Vite 8 keeps its build/preview lock; without it the second build refuses ("Found another Vite build").
 out=$(mktemp -d)
 ./node_modules/.bin/vite build --outDir "$out/build"  # do not overwrite active dist/
 node test/ui/workbench-firefox.mjs "$out/build"      # isolated bridge + fake TUI
