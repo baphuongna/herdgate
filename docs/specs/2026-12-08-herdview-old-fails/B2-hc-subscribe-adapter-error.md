@@ -42,3 +42,13 @@ Thư mục tạm ngoài repo. Mọi lệnh bash có `timeout`; env sạch:
 `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>`.
 Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế tiếp.
 Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+## Xong (Cha nghiệm thu 08/12 09:55 — `502ebbda`; worker `fa23a92a`, request `5a69f3c7`)
+
+`hc-backend.ts:119–127` (dòng bọc `:125`); test 7 → 9 (worker: sửa test D1, siết test #7 cho M4 chết, + test core-level qua
+`HerdviewCore` thật; Cha: + test `rpc` vì mutant bỏ bọc `:115` sống suốt file); `AGENTS.md` 6 dòng. Clone sạch `f7211ede` + 3 file:
+3 file 52/52, toàn bộ unit **1107 = 1106 / 0 fail / 1 skip**, `tsc` 0; mutant Cha 6/6 (bỏ bọc `subscribe`; `code` cố định; thông
+điệp chung; nuốt lỗi; bỏ bọc `openAttach`; bỏ bọc `rpc`). Rủi ro worker nêu (thông điệp mang đường dẫn): Cha kiểm `connection.ts` —
+chỉ ghép `error.message` của lỗi **đọc** socket (`:350`), lỗi kết nối là chuỗi cố định `hc connect ended` (`:353`) → không đường dẫn.
+Ngoại lệ giữ nguyên: `#failListeners` thông điệp cố định khi stream không mở lại được (đường reopen, không phải `subscribe()` từ chối).
+Chưa đo: test core-level chạm ~4,5 s cửa sổ retry (budget 20 s) dưới tải nặng; herdr-core thật trả kind gì cho `events.subscribe`.

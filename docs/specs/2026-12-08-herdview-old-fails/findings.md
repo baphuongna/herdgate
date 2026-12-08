@@ -196,6 +196,8 @@ Mỗi mutant: sửa tạm `adapter/hc-backend.ts` / `adapter/tui-backend.ts`, ch
   (`core.ts:31,428`), **không** nhận `unavailable` như đường `rpc`. Đó là chỗ không nhất quán [T]: nên bọc
   `AdapterError` trong `subscribe`/`#openSubscription` để device thấy đúng loại lỗi. Không sửa vì (a) ngoài phạm vi
   "hai test", (b) đổi nó là đổi `core.ts` public error path, cần một brief riêng.
+  → **Đã sửa B2 `502ebbda`** (08/12 09:55, worker `fa23a92a`): `subscribe` bọc `AdapterError` như `rpc`/`openAttach`, không phải đổi `core.ts`
+  (`#publicError` đã đúng; chỉ lỗi ném trần là sai). Xem `B2-hc-subscribe-adapter-error.md`.
 - **Chưa đo trên herdr-core thật** (brief cấm chạy): chưa biết core thật có trả `error kind:"unavailable"` cho
   `events.subscribe` khi runtime xuống. Toàn bộ mục 1 dựa trên fixture.
 - Thời gian chạy test 1 là ~5 s (6 lần thử × backoff). Nếu ai đổi backoff ở `hc-backend.ts:171-176`, `until(...,20_000)`
