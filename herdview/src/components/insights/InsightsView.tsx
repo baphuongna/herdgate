@@ -16,6 +16,7 @@ import { OverviewTab } from "./OverviewTab";
 import { ActivityTab } from "./ActivityTab";
 import { NotesTab } from "./NotesTab";
 import { TrendsTab } from "./TrendsTab";
+import { MilestonesTab } from "./MilestonesTab";
 import { useT } from "@/lib/i18n";
 
 // Keep the vendor demos out of the initial load, not out of a particular build.
@@ -28,13 +29,14 @@ export type InsightsActions = {
   openDiagnostics: () => void;
 };
 
-type InsightsTab = "overview" | "activity" | "trends" | "notes" | "lab";
-const TAB_VALUES: readonly InsightsTab[] = ["overview", "activity", "trends", "notes", "lab"];
+type InsightsTab = "overview" | "activity" | "trends" | "milestones" | "notes" | "lab";
+const TAB_VALUES: readonly InsightsTab[] = ["overview", "activity", "trends", "milestones", "notes", "lab"];
 /** Nhãn qua `t()`: `insights.tab.*` (trước đây bốn nhãn tiếng Anh cứng trong JSX). */
 const TAB_KEY = {
   overview: "insights.tab.overview",
   activity: "insights.tab.activity",
   trends: "insights.tab.trends",
+  milestones: "insights.tab.milestones",
   notes: "insights.tab.notes",
   lab: "insights.tab.lab",
 } as const;
@@ -77,6 +79,7 @@ export function InsightsView({ openPane, openPaneAt, onSwitchView, onOpenDiagnos
         {tab === "overview" && <OverviewTab data={data} actions={actions} />}
         {tab === "activity" && <ActivityTab data={data} actions={actions} />}
         {tab === "trends" && <TrendsTab data={data} online={data.state.status === "online"} />}
+        {tab === "milestones" && <MilestonesTab online={data.state.status === "online"} />}
         {tab === "notes" && <NotesTab data={data} />}
         {tab === "lab" && (
           <Suspense fallback={<p className="hv-lab__intro">Loading the lab…</p>}>

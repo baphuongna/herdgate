@@ -26,6 +26,8 @@ import "./review.css";
 
 export interface ReviewRequestSheetProps {
   row: ReviewSummary | null;
+  /** O9-6c: mở từ một dòng mốc, thì hàng KHÔNG mang giao/kiểm/phán quyết — câu này nói ra điều đó. */
+  note?: string;
   onClose: () => void;
 }
 
@@ -64,7 +66,7 @@ function useRowReport(row: ReviewSummary): { report: SubagentReport | null; erro
   return { report: current.report, error: current.error, loading: current.report === null && current.error === null, reload };
 }
 
-function SheetBody({ row }: { row: ReviewSummary }) {
+function SheetBody({ row, note }: { row: ReviewSummary; note?: string }) {
   const { t } = useT();
   const requestId = row.requestRef.requestId;
   const workerId = row.requestRef.workerId;
@@ -84,13 +86,17 @@ function SheetBody({ row }: { row: ReviewSummary }) {
         <code className="hv-ev__hash" title={requestId ?? undefined}>{requestId ?? "—"}</code>
         {workerId != null && <code className="hv-ev__hash" title={workerId}>worker {shortId(workerId)}</code>}
       </p>
-      {/* Ba dữ kiện độc lập của CHÍNH hàng: report của request cũ không có delivery đầy đủ. */}
+      {note != null && <p className="hv-a4-muted" data-testid="review-request-note">{note}</p>}
+      {/* Dòng mốc (`note`) thay ba dữ kiện: "chưa có bản ghi / chưa kiểm / chưa phán quyết" dưới một mốc
+          *phán quyết* là nói ngược lại dòng đã mở sheet. */}
+      {note == null && (
       <ul className="hv-rqs__facts">
         <li data-fact="role"><Label label={roleLabel(row.role)} /></li>
         <li data-fact="delivery"><Label label={delivery} /></li>
         <li data-fact="verify"><Label label={verify} /></li>
         <li data-fact="verdict"><Label label={verdict} />{row.verdict?.note != null && row.verdict.note !== "" ? ` — ${row.verdict.note}` : null}</li>
       </ul>
+      )}
       {row.endedAt != null && <p className="hv-a4-muted"><time>{new Date(row.endedAt).toLocaleString()}</time></p>}
       {loading && <p className="hv-a4-muted" aria-busy="true" data-testid="review-request-loading">{t("ux.evidence.loading")}</p>}
       {error != null && <ErrorState what={t("ux.evidence.readError")} why={error} next={{ label: t("ux.evidence.reload"), onSelect: reload }} testId="review-request-error" />}
@@ -111,12 +117,12 @@ function SheetBody({ row }: { row: ReviewSummary }) {
   );
 }
 
-export function ReviewRequestSheet({ row, onClose }: ReviewRequestSheetProps) {
+export function ReviewRequestSheet({ row, note, onClose }: ReviewRequestSheetProps) {
   const { t } = useT();
   const requestId = row?.requestRef.requestId ?? null;
   return (
     <Sheet open={row !== null} onOpenChange={(next) => { if (!next) onClose(); }} title={t("ux.evidence.request", { id: shortId(requestId) })} testId="review-request-sheet">
-      {row !== null && <SheetBody row={row} />}
+      {row !== null && <SheetBody row={row} note={note} />}
     </Sheet>
   );
 }

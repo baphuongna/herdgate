@@ -249,3 +249,66 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* O9-6c Milestones: dây mốc mới nhất trước. Dây cuộn DỌC trong cột của nó (không đẩy cả trang), mỗi dòng
+   vẫn là một Row của kit (26 px / 40 px chạm), id đầy đủ chép được mà không cần hover (nút chép là hành
+   động của chính dòng), và ở 390 px không có gì cuộn ngang: meta dài thì cắt bằng ellipsis. */
+.hv-ins-milestones { display: flex; flex-direction: column; gap: var(--hv-space-md); min-width: 0; position: relative; }
+.hv-ins-milestones__list {
+  /* Positioned, so any absolutely-placed child (the screen-reader-only notes, the row action on focus) is
+     clipped by THIS block instead of the page (C47). */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-2xs, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.hv-ins-milestones__item { min-width: 0; }
+/* The row's meta is the kind · status · short id reading: one line, cut rather than wrapped, so a phone
+   never scrolls the page sideways. */
+.hv-ins-milestones .hv-row__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hv-ins-milestones .hv-row__label {
+  /* The instant is the row's label: right-aligned column so a stream of milestones reads as a column of
+     times, and it never grows past its numeric width. */
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hv-ins-milestones__foot { display: flex; flex-wrap: wrap; gap: var(--hv-space-sm); }
+.hv-ins-milestones__act {
+  /* 44 x 44 on a coarse pointer, 28 on a fine one: the same target the kit's buttons give. */
+  min-height: var(--hv-kit-touch, 2.75rem);
+  min-width: var(--hv-kit-touch, 2.75rem);
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: var(--hv-text-sm);
+  cursor: pointer;
+}
+.hv-ins-milestones__act:hover:not(:disabled) { background: var(--aui-subtle); }
+.hv-ins-milestones__act:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.hv-ins-milestones__act:disabled { color: var(--aui-muted, #6b6b74); cursor: default; }
+
+@media (max-width: 480px) {
+  /* 390 px: the stream keeps its own vertical scroll and the toolbar wraps; nothing scrolls sideways.
+     The two buttons reach 44 x 44 whatever the pointer reports — a phone frame is a touch frame. */
+  .hv-ins-milestones__list { max-height: none; }
+  .hv-ins-milestones .hv-row__meta { max-width: 100%; }
+  .hv-ins-milestones__act { min-height: 44px; min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hv-ins-milestones, .hv-ins-milestones * { animation: none !important; transition: none !important; }
+}

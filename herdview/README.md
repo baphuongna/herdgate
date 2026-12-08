@@ -61,6 +61,13 @@ The table is the source of truth: a measured `0` prints `0`, an incomplete sourc
 source never covered prints `–`, never a zero. Pane reads only the session's current snapshot and compares
 the views you have watched in this session.
 
+**Insights › Milestones.** The host's milestone wire, newest first: requests, verdicts, verify runs and each
+release step, 50 at a time (`milestone.list`). One read per action — opening the tab, "Load more" with the
+source's own cursor, and "Read again" back at page one — and the group filter only narrows the rows already
+loaded. Picking a row opens the sheet of that row alone: a release opens its checklist, a request opens its
+report by that request's own two ids, and a row that does not carry its id says so instead of opening a
+neighbour. Offline the wire stays on screen, with the time it was read.
+
 **Explorer.** The session's workspaces, tabs and panes as a tree, with the branch's worktrees; open a
 folder to browse its files (`fs.list`), its branches, changes and history (`git.*`), and open a terminal
 there.

@@ -222,6 +222,23 @@ Tavrix's `trend-chart` calls an all-zero series empty, so it is not used). Pane 
 its in-session samples come from `paneSamples` (max 60, dropped when the host set changes), never from a clock.
 Nothing here writes. Suite: `test/ui/insights-trends-firefox.mjs` (manifest `insights-trends`).
 
+## Insights › Milestones (O9-6c)
+
+`components/insights/MilestonesTab.tsx` is the sixth Insights tab: one wire of the host's milestones, newest
+first, `milestone.list` 50 rows at a time (`lib/client/insights-milestones.ts`, `use-milestones.ts`). **One
+read per action and no other**: mount, "Load more" (carrying the previous reply's `nextCursor`, which must pass
+the real decoder — a hand-written cursor is normalised to `null` and the button would never be there), and
+"Read again" (back to page one, replacing the wire rather than appending). The group filter — All | Request |
+Verdict | Verify | Release — narrows **what is already loaded** and never asks: `+0` reads per change. Rows
+dedupe by `hostId + id` (the same id on two hosts is two milestones) and are ordered `at` descending, ties by
+`id` descending. A picked row opens the sheet of **that row's** id, decided by `sheetTargetOf` from the row
+alone: a release row → `ReleaseChecklist` with `{ releaseId }`; a request/verdict/verify row with both ids →
+`ReviewRequestSheet`, which reads `agents.report { id, requestId }` (`reviewSummaryOf` leaves delivery, verify
+and verdict `null` — the sheet prints the milestone's `note` instead of facts it does not have); a row missing
+one id → "This source cannot be retrieved.", never a neighbouring record. Offline keeps the loaded wire, says
+what was read at what time, and asks nothing. Nothing here writes. Suite:
+`test/ui/insights-milestones-firefox.mjs` (manifest `insights-milestones`).
+
 ## Checks (from `herdview/`)
 
 ```sh
