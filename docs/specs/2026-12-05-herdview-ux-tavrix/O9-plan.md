@@ -107,4 +107,15 @@ trước `open` (FIFO treo bridge — C44), kho tự từ chối lệnh lạ, +3
 trang dừng im lặng ở dòng deploy (C45); + `DEPLOY_ID` (deploy lạ được đếm), `sourceRef` đường dẫn → `null`, bundle cũ là lỗi của
 `milestone.list` (mutant Q16 sống). Clone: unit **1161 = 1160/0/1**, root **789 = 773/0/16**, `tsc` 0, full `verify` 39/0/3 (hai
 lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi. Law và số đo: `O9-release-core.md` §11.
-**Chưa:** `agents install` (bundle 0.13.0 chưa trên máy — việc của chủ repo), máy thứ hai. **Tiếp:** O9-6 (MetricSeries) — viết brief.
+**Chưa:** `agents install` (bundle 0.13.0 chưa trên máy — việc của chủ repo), máy thứ hai.
+
+## O9-6 (gửi 08/12 14:20 — tách hai)
+
+- **O9-6a lõi** `metric.series`: brief `briefs/O9-6a-series-core.md` (`608150da`); worker `8fa33d8c`, request `7e5a300e`, deepseek flash
+  thinking **high** (mặc định — chủ repo chỉ ra lệnh max cho O9-5), hold 20:20. Tám số liệu cố định (`verify.verified/failed/partial`,
+  `verdict.accept/reject/open`, `release.recorded/probed`) đếm từ dòng mốc O9-5 theo ngày + `zone` (phút, không DST); `null` ≠ 0;
+  `complete` theo từng nguồn (cận dưới khi `skipped > 0`, ngày `coveredFrom`, hôm nay); ≤ 92 ngày; **không cursor** [T khác D13: cửa sổ
+  tường minh, không trạng thái ẩn]; không UI, không đổi plugin (0.13.0).
+- **O9-6b UI** (chưa viết brief, sau khi 6a nghiệm thu): §3.1 mốc (timeline `milestone.list` 50 dòng/lần, mở Evidence/Release theo đúng
+  ID) + §3.3 xu hướng (`InsightTrends`: Pane | Verify | Release, kỳ 7/30/90 ngày, bảng số kể cả 0, "≥ n" khi `complete: false`, "chưa có
+  dữ liệu xác nhận" khi `null`) + "Pane" = snapshot trong phiên (client, không RPC, không tăng clock để tạo điểm).
