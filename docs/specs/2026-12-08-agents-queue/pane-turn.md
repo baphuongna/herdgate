@@ -6,8 +6,8 @@ không callback, không verdict/mốc. Fix: khi quan sát thấy worker **không
 tổng hợp từ chính row đó → toàn bộ máy móc sẵn có chạy nguyên: `outcome` → `recordReturn` → inbox của Pi cha → callback; report,
 `verdict`, `retire`, `history`, mốc O9-5.
 
-Worker Pi mới, checkout `/home/bom/source/herdgate`, nhánh `main`, HEAD từ commit của brief này (cây sạch — **không** đụng file
-dở của O9-6a nếu `git status` còn bẩn: dừng, ghi `STATUS`). Plugin `plugin/agents` v0.13.0.
+Worker Pi mới, checkout `/home/bom/source/herdgate`, nhánh `main`, HEAD từ commit của brief này. **Song song có worker O9-6b sửa `herdview/**` + test herdview trong cùng checkout** (file `M`/`??`
+dưới `herdview/` là của nó): không đụng, không chạy test herdview, không `git stash/checkout/clean`. Plugin `plugin/agents` v0.13.0.
 
 ## Đo thật đã làm bởi Cha [Đ] (08/12 14:35–14:50, HEAD `0907f555`)
 
@@ -69,12 +69,11 @@ dở của O9-6a nếu `git status` còn bẩn: dừng, ghi `STATUS`). Plugin `p
    không; (g) pane cha không có Pi → không `delivery`, `results` vẫn liệt kê; (h) dòng cuối đang xé → `null`; (i) report request cũ
    được ghi trước khi thay; (j) `send` trong lúc request nhận nuôi sống → từ chối; (k) lượt gõ tay kết thúc `provider_error` →
    callback `provider_error`, không retry.
-4. Mutant (mục dưới), `npm run typecheck` của herdview (không đổi vì không đụng herdview), full `verify` một lần (C43), README (≤ 12 dòng).
+4. Mutant (mục dưới), README (≤ 12 dòng). Full `verify` **không chạy** (herdview đang bị worker kia sửa — Cha chạy trên clone sạch khi nghiệm thu); thay bằng chạy **đủ bộ** `test/*.test.ts` gốc với `--test-concurrency=1` một lần cuối.
 
 ## Bằng chứng trong reply (FINDINGS)
 
-`file:dòng` mỗi mục; số test từng file trước/sau; gốc `--test-concurrency=1` (baseline **789 = 773/0/16**, chưa kể O9-6a); herdview
-unit (**1161 = 1160/0/1**, chưa kể O9-6a) không đổi; probe thật **không bắt buộc** (không gõ vào pane thật); **mutant ≥ 10, mỗi mutant
+`file:dòng` mỗi mục; số test từng file trước/sau; gốc `--test-concurrency=1` (baseline **789 = 773/0/16** tại HEAD của brief; số mới = 789 + số test mới của cậu); **không chạy test herdview**; probe thật **không bắt buộc** (không gõ vào pane thật); **mutant ≥ 10, mỗi mutant
 một `not ok`** (ghi lệnh): bỏ điều kiện "không có request sống"; bỏ điều kiện "đã thấy làm việc" (nhận nuôi cả khi idle); bỏ so hash
 prompt cũ; `floor = seq` (lượt ngắn không settle); `leaf` sai (không tự kiểm); `offset` lệch một dòng; nhận nuôi khi `textContent`
 không phải text; bỏ `writeReport` request cũ; `delivery` dựng cả khi pane cha không có Pi; có `policy` mặc định (tự retry); không
