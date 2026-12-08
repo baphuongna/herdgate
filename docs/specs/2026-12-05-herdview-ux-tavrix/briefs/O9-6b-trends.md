@@ -24,13 +24,11 @@ theo ID) là lát kế tiếp **O9-6c** — không làm ở đây.
   release. `zone` 0 và 420 khác nhau ở 3 ngày (ranh giới ngày dịch) → kỳ phải tính theo `zone`, không theo UTC.
 - Cổng có sẵn: `herdview/src/lib/protocol/series.ts:39` `METRICS` (8), `:49` `MetricName`, `:77` `METRIC_UNITS`, `:86–87`
   `MIN_ZONE/MAX_ZONE`, `:102` `dayKey`, `:107` `dayStart`, `:123` `SeriesDay`, `:134` `SeriesResult`, `:319` `toSeriesPage(raw)`
-  (thiết bị đọc lại, fail-closed). Mẫu hook đọc một RPC: `src/components/release/use-releases.ts:30–64` (`useReleaseList`: mount +
-  `reread()`, ngoại tuyến không gọi và không xoá; `useHost().rpc("tui", …)`, `useSession().status === "online"`).
+  (thiết bị đọc lại, fail-closed). Mẫu hook một RPC: `src/components/release/use-releases.ts:30–64` (`useReleaseList`; `useHost().rpc("tui", …)`, `useSession().status === "online"`).
 - Insights hôm nay: `src/components/insights/InsightsView.tsx:24–30` bốn tab nhãn tiếng Anh cứng (`overview|activity|notes|lab`),
   pref `insights.tab`; chú thích đầu file nói "Nothing here sends anything to a backend" — **sai** từ lát này (đọc RPC, không ghi).
   `useInsights.ts:27–42` `InsightsData` (`state.snapshotAt`, `counts: FleetCounts`, `sources[]` mỗi host một seat); đếm theo năm làn ở
-  `src/lib/client/insights-map.ts:344–380` (`countFleet`, `FleetCounts`); baseline-so-trong-phiên đã có ở Overview (`:26,33`,
-  `compareCounts`) — **không làm lại** ở đây. Kit: `SectionHeader`, `Segmented`, `Sheet`, `StatCard`, `Empty`, `ErrorState`,
+  `src/lib/client/insights-map.ts:344–380` (`countFleet`, `FleetCounts`); baseline trong phiên đã có ở Overview (`:33`) — không làm lại. Kit: `SectionHeader`, `Segmented`, `Sheet`, `StatCard`, `Empty`, `ErrorState`,
   `Loading` (`src/components/kit/index.ts:10–31`). Tavrix `trend-chart` vẽ "emptyText" khi chuỗi toàn 0
   (`vendor/tavrix/code/components/trend-chart/index.tsx:50`) → **không dùng** (0 thật bị gọi là rỗng).
 - i18n: en trong `src/lib/i18n.ts`, vi trong `src/lib/i18n.vi.ts` (thiếu khoá vi = lỗi `tsc`, `test/i18n-lazy.test.ts`); `useT()`.
@@ -41,21 +39,18 @@ theo ID) là lát kế tiếp **O9-6c** — không làm ở đây.
 ## Luật
 
 1. **Một RPC mỗi lần đọc**: `metric.series {from, to, zone}` qua `useHost().rpc("tui", …)`; đọc khi tab mount, khi đổi kỳ/đoạn/host,
-   và khi bấm "kiểm lại". Không poll, không timer, không đọc lại khi `asOf` đổi. Ngoại tuyến: không gọi, giữ bản đã đọc, nói "đã quan
+   và khi bấm "kiểm lại". Không poll, không timer. Ngoại tuyến: không gọi, giữ bản đã đọc, nói "đã quan
    sát lúc …". Lỗi bridge → `ErrorState` + "kiểm lại"; `ok:false` (`invalid`) → `ErrorState` nói "cửa sổ không hợp lệ", không kẹp.
 2. **Kỳ và múi**: `zone = -new Date().getTimezoneOffset()` (phút; trình duyệt báo offset hiện tại — VN không có DST; khác ±840 hoặc
    NaN → `ErrorState` "không xác định được múi giờ", không gọi). `to = dayKey(now, zone)`, `from = to − (kỳ − 1) ngày` **theo `zone`**
    (dùng `dayStart`/`dayKey`, không `Date.getDate`). Kỳ 7/30/90 là `Segmented`; không có ô chọn ngày tự do ở lát này.
-3. **Thiết bị đọc lại** bằng `toSeriesPage(raw)`; sai dạng → lỗi, không vẽ. `from/to/zone` của answer phải khớp cái đã hỏi — không
-   khớp là lỗi (tránh vẽ cửa sổ khác cửa sổ hỏi).
-4. **Bảng số là nguồn thật** (phần tử `<table>` thật, tiêu đề cột là tên số liệu + đơn vị, `<caption>`/đoạn trên bảng nêu kỳ, múi,
-   "quan sát lúc"): **mỗi ngày một hàng, mới nhất trước**, cột = số liệu của đoạn: Verify = `verify.verified/failed/partial` rồi
+3. **Thiết bị đọc lại** bằng `toSeriesPage(raw)`; sai dạng → lỗi, không vẽ. `from/to/zone` của answer phải khớp cái đã hỏi — không khớp là lỗi.
+4. **Bảng số là nguồn thật** (`<table>` thật, cột = số liệu + đơn vị, `<caption>` nêu kỳ, múi, "quan sát lúc"): **mỗi ngày một hàng, mới nhất trước**, cột = số liệu của đoạn: Verify = `verify.verified/failed/partial` rồi
    `verdict.accept/reject/open`; Release = `release.recorded/probed`. Ô: số nguyên (`0` là 0 đo được, vẫn in); `complete[source]`
    sai → **"≥ n"**; `null` → **"–"** với chữ đọc được "chưa có dữ liệu xác nhận" (không chỉ tooltip). Chân bảng: chú giải "≥" nêu
    `skipped` của nguồn và "ngày đầu nguồn"/"hôm nay"; "–" nêu "nguồn chưa phủ tới ngày này". Không nội suy, không bỏ ngày.
 5. **Biểu đồ bổ trợ**: với mỗi số liệu một tóm tắt hàng (`StatCard`/`Row`): tổng trong kỳ (`≥` khi có ngày chưa đủ; `–` khi mọi ngày
-   `null`; "n/N ngày có số") + cột nhỏ dạng thanh vẽ tay bằng SVG inline (`aria-hidden`, ≤ 40 dòng, null → khoảng trống, 0 → thanh
-   cao 0 vẫn có vạch nền), cùng thứ tự ngày với bảng. Không thư viện biểu đồ, không `trend-chart` của Tavrix.
+   `null`; "n/N ngày có số") + cột thanh SVG inline vẽ tay (`aria-hidden`, ≤ 40 dòng, null → khoảng trống, 0 → vạch nền), cùng thứ tự ngày với bảng. Không thư viện biểu đồ, không `trend-chart` của Tavrix.
 6. **Pane** (không RPC): `StatCard` cho năm làn `working/waiting/done/idle/unknown` từ `data.counts`, bảng theo host
    (`data.sources`: host → năm làn), và "quan sát trong phiên": mỗi lần `state.snapshotAt` đổi **và** tập host/seat không đổi thì
    thêm một mẫu `{observedAt, counts}`; **tối đa 60 mẫu** (bỏ cũ nhất), đổi tập host → xoá hết; ≥ 2 mẫu mới vẽ; không timer, không
@@ -66,8 +61,7 @@ theo ID) là lát kế tiếp **O9-6c** — không làm ở đây.
    `ux.learn.missingPeriod`, `ux.learn.observed`, `ux.learn.sampleCount`), thêm khoá riêng cho "≥", "–", "kiểm lại", "không xác định
    được múi giờ", "cửa sổ không hợp lệ", tên 8 số liệu + đơn vị.
 8. **Trạng thái §4**: loading (giữ bộ chọn kỳ/đoạn, `Loading`), empty (mọi ô `null` → bảng vẫn vẽ với "–" + câu "chưa có dữ liệu
-   xác nhận"), error (nguồn/đơn vị không khớp → bỏ biểu đồ, giữ bảng nếu có), offline (giữ "đến {time}"), expiry (không tự chế: view bị cửa sổ
-   khoá/tháo như mọi view khác — không giữ dữ liệu trong state ngoài component). Không nút nào ghi gì.
+   xác nhận"), error (nguồn/đơn vị không khớp → bỏ biểu đồ, giữ bảng nếu có), offline (giữ "đến {time}"), expiry (view bị khoá/tháo như mọi view — không giữ dữ liệu ngoài component). Không nút nào ghi gì.
 9. Điện thoại 390: bảng ngày-hàng cuộn dọc trong khối (không cuộn ngang cả trang), đích chạm 44×44 cho `Segmented`, chữ ≥ 4,5:1.
    `prefers-reduced-motion`: không animation.
 
