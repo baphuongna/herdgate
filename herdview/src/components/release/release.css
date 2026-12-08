@@ -1,0 +1,111 @@
+/*
+ * O9-4: khối phát hành (ReleaseHistory trong tab History, ReleaseChecklist trong sheet).
+ *
+ * Chỉ .hv-rel*; màu và cỡ lấy từ token --aui-/--hv-. Không animation. Ở 390 px mỗi hàng wrap thay vì
+ * cuộn ngang (§7), nút và hàng ≥ 44×44 trên con trỏ thô, và digest/commit đọc được bằng bàn phím
+ * (`title` + chữ đầy đủ, không cắt bằng CSS).
+ */
+
+.hv-rel-history {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+  margin-block-end: var(--hv-space-md);
+  padding-block-end: var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.hv-rel-list { display: grid; gap: var(--hv-space-3xs); margin: 0; padding: 0; list-style: none; min-width: 0; }
+
+/* Một hàng = một nút: trạng thái + version + tag + commit 8 hex, rồi lý do fail và mốc ghi. */
+.hv-rel-row {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  width: 100%;
+  padding: var(--hv-space-2xs);
+  border: 1px solid transparent;
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: var(--aui-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hv-rel-row:hover { background: var(--aui-hover); }
+.hv-rel-row:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+.hv-rel-row[data-selected] { background: var(--aui-hover); border-color: var(--aui-border); }
+
+.hv-rel-row__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hv-space-2xs); min-width: 0; }
+.hv-rel-row__version { color: var(--aui-ink); font-family: var(--aui-font-mono, ui-monospace, monospace); }
+.hv-rel-row__tag, .hv-rel-row__commit { color: var(--aui-muted); font-family: var(--aui-font-mono, ui-monospace, monospace); font-size: 0.8125rem; }
+.hv-rel-row__failed { color: var(--aui-ink); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.hv-rel-row__meta { color: var(--aui-muted); font-size: 0.75rem; }
+.hv-rel-row__id { font-family: var(--aui-font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+
+.hv-rel-note { margin: 0; color: var(--aui-muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+/* Nút riêng của khối này: không phụ thuộc CSS của một view khác (agents4.css nằm trong chunk Agents,
+   không có mặt khi tab History mở trước). */
+.hv-rel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hv-space-3xs);
+  min-height: 1.75rem;
+  padding: 0 var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hv-rel-btn:hover:not(:disabled) { background: var(--aui-subtle); border-color: var(--aui-border-strong); }
+.hv-rel-btn:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.hv-rel-btn:disabled { opacity: 0.5; cursor: default; }
+.hv-rel-actions { display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs); margin: 0; }
+
+/* Sheet: đầu sheet giữ id/commit/version/trạng thái, rồi ol sáu bước (Package có ba suite bên dưới). */
+.hv-rel-checklist { display: grid; gap: var(--hv-space-sm); min-width: 0; }
+.hv-rel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hv-space-2xs); margin: 0; min-width: 0; }
+.hv-rel-head__id, .hv-rel-head__commit { font-family: var(--aui-font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.hv-rel-head__commit { color: var(--aui-muted); }
+
+.hv-rel-steps { display: grid; gap: var(--hv-space-2xs); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.hv-rel-step {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+  padding: var(--hv-space-2xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+}
+.hv-rel-step__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-2xs); min-width: 0; }
+.hv-rel-step__name { color: var(--aui-ink); font-weight: 500; overflow-wrap: anywhere; }
+.hv-rel-step__meta { display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs); margin: 0; color: var(--aui-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.hv-rel-step__note { margin: 0; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.hv-rel-step__compare { margin: 0; color: var(--aui-muted); font-family: var(--aui-font-mono, ui-monospace, monospace); font-size: 0.75rem; overflow-wrap: anywhere; }
+.hv-rel-step__toggle { justify-self: start; }
+
+.hv-rel-facts { min-width: 0; }
+.hv-rel-facts dl { display: grid; gap: var(--hv-space-3xs); margin: 0; }
+.hv-rel-facts__pair { display: grid; grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr); gap: var(--hv-space-2xs); }
+.hv-rel-facts dt { color: var(--aui-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.hv-rel-facts dd { margin: 0; min-width: 0; }
+.hv-rel-facts dd code { font-family: var(--aui-font-mono, ui-monospace, monospace); font-size: 0.75rem; overflow-wrap: anywhere; }
+
+@media (max-width: 559px) {
+  .hv-rel-facts__pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 44 px on a coarse pointer (§7). `min-height`/`min-width` do not survive here: the terminal frame
+   resets a button's box (`src/styles/terminal-frame.css`, `#hv-terminal :is(button, input)`) and that
+   selector outranks any class. `height` and inline padding are not in that reset, so the two controls
+   take their 44 px from those; the row grows on its own (it wraps), it only needs the inline padding. */
+@media (pointer: coarse) {
+  .hv-rel-row { padding: var(--hv-space-2xs) var(--hv-space-sm); }
+  .hv-rel-step__toggle, .hv-rel-btn { height: 2.75rem; padding-inline: var(--hv-space-sm); }
+}

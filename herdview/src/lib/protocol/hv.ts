@@ -19,6 +19,7 @@
 
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
 import { LOOP_STATUS_METHOD } from "./loop.ts";
+import { RELEASE_READ_METHODS } from "./release.ts";
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
@@ -114,6 +115,10 @@ export const TUI_READ_METHODS = [
   // D13: trạng thái vòng lặp của plugin dev.herdgate.loop — adapter tự đọc `state.json` trên host
   // (adapter/loop-status.ts), không qua socket Herdr, không lấy logTail (protocol/loop.ts).
   LOOP_STATUS_METHOD,
+  // O9-4: bằng chứng phát hành — adapter tự đọc kho `records/*.json` trên host
+  // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
+  // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.
+  ...RELEASE_READ_METHODS,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",

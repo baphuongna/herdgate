@@ -167,6 +167,25 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   pans sideways (`touch-action: pan-x`), and font size is per screen class (`s2.fontSize.phone` /
   `.tablet`, desk keeps `s2.fontSize`) with fitting floors 9/8/7 px (`read-options.ts`).
 
+### Release evidence (O9-4)
+
+`ReleaseHistory` sits inside the Git panel's **History** tab (`components/release/`, lazy with the Git
+view — no sixth tab at 390 px) and `ReleaseChecklist` is a read-only sheet over one record. Both read the
+host's own proof store — `$XDG_STATE_HOME|~/.local/state` + `/herdgate/release-proof/records/`, one
+`<releaseId>.json` per release written by `bin/release-proof.mjs` — through the adapter
+(`adapter/release-records.ts`), **not** through Herdr: `release.list` / `release.read` answer while
+herdr-core and the TUI are down, and there is no RPC that runs, approves, deploys or rolls back
+(D12). `HERDGATE_RELEASE_RECORDS_DIR` overrides the directory for a test or a probe. The wire shape
+is `src/lib/protocol/release.ts`: paths and secrets are dropped from `facts`/`note`, `https://` and
+sha512 digests are kept, and `releaseStatusOf()` computes all four states from the record alone — the
+clock never promotes a step. The store opens
+**regular files only** (`stat` → `isFile()` + size, then `O_NOFOLLOW`): a FIFO left in the store
+directory would otherwise block the bridge's event loop forever, since the read is synchronous. The store
+also refuses any method other than the two reads by itself (`invalid`) — the bridge's `classify` is the first
+line of defence, not the only one. When the local host reconnects, the shell swaps the workbench out and
+back in, so the block mounts once more and reads once more; that is a mount, not a poll. `npm test` covers the filter, the store and the bridge; the browser
+suite is `test/ui/release-firefox.mjs` (manifest name `release`).
+
 ## Checks (from `herdview/`)
 
 ```sh

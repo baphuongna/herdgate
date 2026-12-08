@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { HerdviewCore, type DeviceChannel } from "../adapter/core.ts";
 import { createBridge } from "../server/bridge.ts";
+import { TuiBackend } from "../adapter/tui-backend.ts";
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST } from "../src/lib/protocol/envelope.ts";
 import { LIMITS } from "../src/lib/protocol/hv.ts";
 import { FakeBackend, until } from "./helpers.ts";
@@ -280,4 +281,53 @@ test("on a read connection the bridge refuses machine writes before the core and
   assert.deepEqual(await call("m3", "machine.list", {}),
     { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "m3", ok: true, result: null } }, "the read still answers");
   assert.deepEqual(hc.rpcCalls.at(-1), { method: "machine.list", scope: "read", params: {} });
+});
+
+// O9-4 (O9-release-core.md §6, D12: "bridge đọc kho, trả theo releaseId/cursor; **không có RPC chạy**"):
+// `release.list` / `release.read` are reads on the tui backend, answered by the adapter's own store — the
+// real TuiBackend is used here with NO Herdr socket at all, so passing proves the answer never needs herdr.
+test("a read device's release.list is answered by the host's own store with no Herdr socket behind it", async (t) => {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const releases = {
+    async call(method: string, params: unknown) {
+      calls.push({ method, params });
+      const row = {
+        releaseId: "rel_7d98c58_0.16.11", version: "0.16.11", commit: "7d98c58af547c84929e839db6a84f94d259520b8", tag: "v0.16.11",
+        firstRecordedAt: "2026-12-07T16:53:37.208Z", updatedAt: "2026-12-08T02:30:41.585Z", status: "failed",
+        failed: ["package/root-unit", "package/herdview-unit"], deploys: 1,
+      };
+      return method === "release.list"
+        ? { ok: true, records: [row], nextCursor: null, skipped: 0, source: "store" }
+        : { ok: true, record: { ...row, schema: "herdgate.release-proof.v1", repo: { origin: null, commit: row.commit, tag: "v0.16.11", package: "@bom0792/herdgate", version: "0.16.11" }, steps: [], deploys: [] } };
+    },
+  };
+  // `socketPath: null`: this host has no Herdr session at all — the release reads still answer.
+  const tui = new TuiBackend({ socketPath: null, releases });
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [tui] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  const readHello = { ...hello, scope: "read", backends: [{ backend: "tui", online: false, detail: "Herdr TUI socket unavailable" }] } as typeof hello;
+  assert.deepEqual(await message(ws, { t: "hello" }), readHello, "the tui backend is offline — herdr is not running — and the hello says so");
+  assert.equal(calls.length, 0, "the store is read on demand, not at hello");
+  const call = (id: string, method: string, params: Record<string, unknown>) =>
+    message(ws, { t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id, method, params } });
+  assert.deepEqual(await call("r1", "release.list", { limit: 20 }), { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: "r1", ok: true,
+    result: { ok: true, records: [{ releaseId: "rel_7d98c58_0.16.11", version: "0.16.11", commit: "7d98c58af547c84929e839db6a84f94d259520b8", tag: "v0.16.11", firstRecordedAt: "2026-12-07T16:53:37.208Z", updatedAt: "2026-12-08T02:30:41.585Z", status: "failed", failed: ["package/root-unit", "package/herdview-unit"], deploys: 1 }], nextCursor: null, skipped: 0, source: "store" } } });
+  assert.deepEqual(calls, [{ method: "release.list", params: { limit: 20 } }], "the device's own params reach the store");
+  // A family that would run, approve or deploy does not exist: the bridge refuses it before the backend.
+  for (const method of ["release.run", "release.approve", "release.deploy", "release.rollback"]) {
+    assert.deepEqual(await call(`x-${method}`, method, {}),
+      { v: 1, t: "frame", payload: { hv: 1, kind: "rpc.result", id: `x-${method}`, ok: false, error: { backend: "tui", code: "unknown_method", message: method } } });
+  }
+  assert.deepEqual(calls.map((entry) => entry.method), ["release.list"], "no release.* but the two reads ever reached the store");
+});
+
+test("before hello a release.list frame is never answered — the phase closes the socket instead", async (t) => {
+  const { connect } = await fixture(t, { core: new HerdviewCore({ backends: [new FakeBackend("tui")] }), scope: "read" });
+  const ws = connect();
+  await once(ws, "open");
+  const closed = once(ws, "close");
+  const answered = once(ws, "message").then(() => "answered");
+  ws.send(encode({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "r1", method: "release.list", params: {} } }));
+  assert.equal(await Promise.race([answered, closed.then(() => "closed")]), "closed", "a frame before hello closes the socket, code 1002");
 });
