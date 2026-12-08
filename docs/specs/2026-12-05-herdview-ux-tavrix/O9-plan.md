@@ -33,7 +33,7 @@ O.8 còn O8-3e/3f chạy song song ở `herdview/test/perf/**` (đo — xem `O8-
 Mỗi lát: mọi lệnh có `timeout`, env sạch (C25), không build vào `herdview/dist`, một suite Firefox một lúc; báo cáo
 `file:dòng`, [Đ]/[T], **chưa đo** nói thẳng, một dòng `CANDIDATE` cuối. Cổng herdview: typecheck 0, unit không thêm fail
 (nền 995 / 2 cũ / 1 skip trước lát), `verify` các suite đụng + `ux-frame` (frame-diff 5/5 với 0.16.10), chuỗi qua `t()`
-vi + en (chunk VI lazy — O8-3c), p50 chỉ khi n ≥ 5, p95 khi n ≥ 20. Luật thiết kế: không socket/poll mới; màn `read`
+vi + en (chunk VI lazy — O8-3c), p50 chỉ khi n ≥ 5, p95 khi n ≥ 20. **Worker `chiase/deepseek-v4.1-flash`: `--thinking max` mặc định** (chủ repo, 08/12 14:25 — trước đó Cha mặc định high). Luật thiết kế: không socket/poll mới; màn `read`
 không có RPC ghi; không tự push/publish; thiếu nguồn thì hiện "chưa có nguồn", không suy.
 
 ## O9-1 xong (Cha nghiệm thu 07/12 10:47 — `b6e21568`)
@@ -111,8 +111,18 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
 
 ## O9-6 (gửi 08/12 14:20 — tách hai)
 
-- **O9-6a lõi** `metric.series`: brief `briefs/O9-6a-series-core.md` (`608150da`); worker `8fa33d8c`, request `7e5a300e`, deepseek flash
-  thinking **high** (mặc định — chủ repo chỉ ra lệnh max cho O9-5), hold 20:20. Tám số liệu cố định (`verify.verified/failed/partial`,
+- **O9-6a lõi** `metric.series`: brief `briefs/O9-6a-series-core.md` (`608150da`); worker `8fa33d8c` (workflow `a3ded68b`), gửi 14:20 với
+  thinking high; **14:27 Cha đóng pane ở phút 7 → `resume --thinking max`** theo lời chủ repo ("sub deepseek-4.1-flash mặc định max"),
+  phiên Pi cũ mở lại ở `wR:t2B/wR:p4Z`, profile `max`; lần gửi prompt kế tiếp bị chặn vì kết quả "bị ngắt" còn chờ vào phiên Pi của Cha
+  (`send`: "Previous result is still queued for its parent session") — gửi lại ở lượt kế tiếp khi callback tới; nếu không tới:
+  `close --yes` + `handoff --from 8fa33d8c`. Ba file worker đã viết còn nguyên trong kho. Hold 20:20.
+  Quan sát [Đ]: `resume` mở pane + đổi profile xong nhưng etapa prompt ghi `control_failed` (không có nguyên nhân) — [T] plugin ghi
+  message vào lỗi để cha đọc.
+- **`agents install` đã chạy 14:28** (lời chủ repo "tự chạy luôn", lúc worker đóng): bundle `bundle-b1512f05bcb583c6dcaaf26c8499a5d4`
+  0.13.0, enabled; đo qua chính loader của adapter (`herdr plugin list` → nạp module trong bundle) trên bản chép registry:
+  `milestoneIndex()` 347 dòng / 62 ms, `reviewIndex()` vẫn trả lời, `milestone.list` qua adapter OK; 5 file chính sha trùng repo.
+  **Cửa sổ operator công khai vẫn ghim `9e5b3539`** (code trước O9-4/O9-4) → chưa trả `release.*`/`milestone.list` cho tới khi deploy
+  lại (việc của chủ repo). Tám số liệu cố định (`verify.verified/failed/partial`,
   `verdict.accept/reject/open`, `release.recorded/probed`) đếm từ dòng mốc O9-5 theo ngày + `zone` (phút, không DST); `null` ≠ 0;
   `complete` theo từng nguồn (cận dưới khi `skipped > 0`, ngày `coveredFrom`, hôm nay); ≤ 92 ngày; **không cursor** [T khác D13: cửa sổ
   tường minh, không trạng thái ẩn]; không UI, không đổi plugin (0.13.0).
