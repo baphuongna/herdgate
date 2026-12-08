@@ -155,6 +155,25 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
   `ReviewRequestSheet`/`agents.report`) — brief `briefs/O9-6c-milestones.md`. **A3** = `release approve` từ chối khi bump/tag/
   package/registry mới nhất chưa pass hoặc thiếu suite / suite đỏ — brief `2026-12-08-agents-queue/approve-guard.md`. Lượt đầu của cả
   hai là **bước 0 hẹp** (C42).
+- **A3 XONG — code `289b7908`** (Cha nghiệm thu 08/12 20:05): worker `1372dcb4` (wf `70d10c14`), hai bước hẹp (test đỏ →
+  `approveBlockers`). `approve` từ chối exit 2 trước `save`: proof **mới nhất không-suite** của bump/tag/package/registry phải pass
+  (thiếu = nêu `missing`); suite gom theo tên, **mới nhất mỗi tên** pass, ≥ 1 tên — luật "mọi proof suite pass" của Cha bị lộ lỗ
+  hổng khi đối chiếu code (`prove` không `--suites` đẩy proof `skipped`, record chỉ nối thêm → khóa vĩnh viễn). Test cũ từng duyệt
+  một record đỏ; giờ đòi từ chối. Clone sạch: `release-proof` 28/28, `release-*`+`loop-status-op` 39/39, mutant Cha 10/10; record
+  thật đọc chỉ-đọc: `suite root-unit: fail; suite herdview-unit: fail`. **Chưa:** full root suite với thay đổi này, không chạy
+  `approve` thật.
+- **O9-6c XONG — code `c19ee714`** (Cha nghiệm thu 08/12 22:00): worker `212f7ec9` (wf `7e225ac2`), 8 lượt hẹp (thuần → hook+tab →
+  sheet → 3 chết `response_limit` → 3b suite → 3c-1 → 3c-2 → 4; **C48**). 14 file (+1766/−6): `lib/client/insights-milestones.ts`
+  (39 test; khử trùng `hostId + id`, trang invalid giữ con trỏ của trang tốt), hook `useMilestones` (một RPC mỗi thao tác, `load`
+  theo key host, offline giữ dây), `MilestonesTab` (Segmented 5 nhóm "trong N dòng đã tải", `<ol>` mới nhất trước, nút `RowAction`
+  chép id đầy đủ), sheet đúng ID (`sheetTargetOf` chỉ đọc trường của dòng; `review-summary.ts` dựng hàng với `null`, không bịa;
+  `ReviewRequestSheet` +prop `note`), 30 khoá en/vi, suite Firefox `insights-milestones`. **Cha bắt qua ảnh + probe:** nút chép
+  `CopyAction` (widget bong bóng chat, `container-type: inline-size`) làm khay hành động rộng 0 ở **cả hai khổ** → đổi sang
+  `RowAction`; ba dữ kiện "chưa có bản ghi/chưa kiểm/chưa phán quyết" dưới một mốc *verdict* nói ngược → ẩn khi có `note`. **Hai
+  tiền đề sai trong brief của Cha** worker bắt trước khi viết (id release không hợp lệ với `RELEASE_ID`; `requestId: null` bị
+  decoder bỏ). Đo: `tsc` 0; unit **1253 = 1252/0/1**; full `verify` **41/0/0/0/3** (372 s); mutant Cha lib 16/17 (1 tương đương) +
+  UI 6/7 (1 không với tới: nút đã ẩn). **Chưa:** socket Herdr thật + store release thật qua tab; mặt dòng 40 px ở coarse
+  (kit-wide, [T] lát riêng).
 - **O9-6b tách thêm [T] (Cha, 16:45): 6b = tab Trends** (§3.3: Pane | Verify | Release, kỳ 7/30/90, `zone` của trình duyệt, bảng số
   là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
   `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng

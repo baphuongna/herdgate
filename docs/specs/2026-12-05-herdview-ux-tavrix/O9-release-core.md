@@ -168,7 +168,7 @@ mọi `vite build` và `vite preview`. Đo: hai `vite build` song song không en
 995/2 (D1), `verify-full` 36/0/3 exit 0; exit 1 → "chưa đạt" là đúng. **Không `approve`:** `release approve`
 (`bin/release-proof.mjs:866–878`) không kiểm điều kiện — chỉ thêm một mục `deploy` pass mang lời chủ repo; với bản ghi này nó ghi một sự
 duyệt trái sự thật (ba suite không pass tại `7d98c58a`). Bản đầu tiên có thể duyệt = bản phát hành kế, khi `record --suites` xanh tại
-commit của nó. [T] `approve` nên từ chối (exit 2, nêu bước fail) khi bước 1–4 + ba suite chưa pass. Chưa: Windows.
+commit của nó. **Đã làm A3 `289b7908` (08/12 20:05):** `approve` từ chối exit 2, nêu từng bước — proof mới nhất không-suite của bump/tag/package/registry phải pass; suite gom theo tên, mới nhất mỗi tên pass, ≥ 1 tên; từ chối trước `save`, không cờ bỏ qua. `test/release-proof.test.ts` 28/28, mutant 10/10; trên bản ghi thật (đọc chỉ-đọc qua `approveBlockers`) lý do = `suite root-unit: fail; suite herdview-unit: fail`. Chưa: Windows.
 
 ## §10. O9-4 xong — phát hành đọc được từ Herdview (Cha nghiệm thu 08/12 11:47 — `a67b6307`, worker `a2814f19`) [Đ]
 
