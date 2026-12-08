@@ -73,3 +73,13 @@ SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>` (gốc kho). Reply tiếng Việ
   `adopted`/`pane` của `b1d0064c` (`control.history` → 7 cạnh, 62 ms; `report --json` `source: "pane"`, `floor: 619`);
   làn UI với cạnh thật chưa xem bằng mắt (công khai sau Access).
 
+## Phát hiện sau khi cài (09/12 06:03–06:20) — xem làn của worker thật `81c39110`
+
+- Cạnh `adopted`/`pane` hiện đúng trên làn ở 1440 và 390 ("adopted via typed in the pane"); `history` text in
+  `(typed in the pane)`; `report --json` `source: "pane"`, `floor: 696`.
+- **Lỗi 1 (plugin)**: làn + `history` ghi `waiting: parent_gone` cho mọi kết quả đang chờ dù cha đang làm việc
+  (`status` không ghi) → `f5dc9f16`.
+- **Lỗi 2 (Herdview)**: tab timeline báo "plugin has no trace yet: install the new bundle" cho mọi worker — adapter
+  gọi `control.timeline`, plugin chỉ có `trace` (từ O7-2) → `bae909bf` + test hợp đồng tên.
+- Quên `--model` một lần: worker `46246d70` chạy trên mô hình mặc định và chết `usage_limit` — không trả lời.
+
