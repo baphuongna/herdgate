@@ -150,6 +150,11 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
   `insights.trends` (3 asset) và `metric.series` (2 asset); public `GET /` → 302 Access (như trước). Lỗi của Cha: lần deploy đầu
   chạy dưới `env -i` → `systemctl --user daemon-reload` không nối được bus (exit 2) sau khi dist đã đổi → ~1 phút tiến trình cũ
   phục vụ dist mới; chạy lại dưới env thường → xong. `verify-public` exit 2 = Access chặn (cần service token — vẫn tồn đọng).
+- **O9-6c + A3 gửi 19:15** (lời "làm theo khuyến nghị"): hai worker chạy song song, file rời. **O9-6c** = tab Insights ›
+  Milestones (`milestone.list` 50 dòng/lần, tải thêm đúng một RPC, sheet đúng ID: release → `ReleaseChecklist`, request →
+  `ReviewRequestSheet`/`agents.report`) — brief `briefs/O9-6c-milestones.md`. **A3** = `release approve` từ chối khi bump/tag/
+  package/registry mới nhất chưa pass hoặc thiếu suite / suite đỏ — brief `2026-12-08-agents-queue/approve-guard.md`. Lượt đầu của cả
+  hai là **bước 0 hẹp** (C42).
 - **O9-6b tách thêm [T] (Cha, 16:45): 6b = tab Trends** (§3.3: Pane | Verify | Release, kỳ 7/30/90, `zone` của trình duyệt, bảng số
   là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
   `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng
