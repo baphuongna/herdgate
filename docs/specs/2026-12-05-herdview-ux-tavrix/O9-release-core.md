@@ -132,3 +132,31 @@ môi trường bằng `git archive` là sai đơn vị (C37) — lát **D2** (`d
 worker `a6fcf37d`): clone chia sẻ của commit thay cho archive, lỗi có chữ ở `serve`, đo flake; 2 fail cũ tại `7d98c58a` chỉ hết từ
 bản phát hành kế (D1 sửa trên `main`). Ghi `approve` cho bản ghi thật: chưa làm (cần lời chủ repo cho từng bản).
 
+## §9. D2 xong — `--suites` chạy trên clone chia sẻ của commit (Cha nghiệm thu 08/12 08:38 — `801db0c7`, worker `a6fcf37d`) [Đ]
+
+`bin/release-proof.mjs` `prepareTree()` (:585): `git clone --quiet --shared --no-checkout` → `checkout --quiet --detach <commit>` → kiểm
+`rev-parse HEAD` = commit (:595) và `status --porcelain` rỗng (:598) → `npm ci --ignore-scripts` ở gốc và `herdview/`; sai commit hoặc cây
+bẩn → fail **trước** khi chạy suite, `facts.checkout: "shared-clone"` ở cả lối pass lẫn lối fail; không `worktree add`, không ghi `.git` của
+kho gốc. Tên suite lỗi của `verify-full` đọc `j.suite` (trước đọc `j.name` → "(name omitted)"). `plugin/server/index.mjs:388`: publisher
+thiếu `HERDGATE_URL`/`HERDGATE_ROOM_TOKEN` → lỗi nêu tên khoá + `pair` (trước: TypeError ở :385 = #525). Ba race trong **test gốc** (không
+nới assert): `test/loop-status-op.test.ts:38,91` đợi hello thật của gate giả (socket mở ≠ handshake xong); `test/pi-wake.test.ts:464,475`
+ack do helper con của `pane run` ghi (ack test tự ghi bị `rmSync` của `arm` ăn mất dưới tải); `test/plugin.test.ts:55` `envFor()` không rò
+`HERDGATE_PUBLISHER_CHILD`/`_SUPERVISOR`. Cha sửa #124 (`test/agents-plugin.test.ts` "history tells the handoffs": đợi `accepted` rồi đọc,
+hai cạnh đầu so bằng `slice(0, 2)`) và thêm assert `facts.checkout` ở lối pass (mutant M8 sống).
+
+Clone sạch `218d758d` + 8 file (env sạch, loadavg 0,8–1,2): 4 file test 51/51; root `--test-concurrency=1` **779 = 763 / 0 fail / 16 skip**
+(11 min 39 s — lần đầu 0 fail kể cả `uplift`, #124, #496, `loop.status`); mutant Cha trên `release-proof.mjs` **8/8** chết.
+
+**Chạy thật lần 2** (Cha, 08:25:50–08:37:24, `XDG_STATE_HOME` tạm, commit `7d98c58a`, cây scratch HEAD đúng + sạch — đo giữa chừng): bump/
+tag/tarball/registry pass; `root-unit` 741 = 723 / **2 fail** (#124, `loop.status` — đã sửa trên `main`) / 16 skip, 347 s; `herdview-unit`
+998 = 995 / **2 fail** (hai assert cũ của D1) / 1 skip, 31 s; **`verify-full` 39 job = 36 pass / 0 fail / 3 skip, exit 0, 311 s**. Bốn fail
+còn lại đều là test đã sửa trên `main`, không phải lỗi sản phẩm → tại `7d98c58a` cổng vẫn phải đỏ; bản ghi thật `rel_7d98c58_0.16.11` vẫn
+"chưa đạt: package" là đúng. `git worktree list` và `.git/worktrees` của kho gốc không đổi trước/sau.
+
+Cổng chạy được thì thấy ngay việc nó sinh ra để thấy: `verify-full` ở HEAD ra **2 fail** → `85ef006e` — `roster-firefox.mjs:101` (từ O9-2
+board đọc một trang `agents.review` lúc mount; test cho phép 4 đọc, lần sửa cuối `070e78c8` trước O9-2; đỏ 2/2 cả khi chạy riêng ở
+`8b7162ae`, `48849dcf`, `218d758d`) và `review-queue-firefox.mjs:251` (đọc chữ sheet trước khi reply vẽ — chỉ đỏ dưới tải). Sau sửa: hai
+suite riêng 2/2 ×2; `verify-full` ở HEAD 39 job = **38 pass / 0 fail / 3 skip, exit 0** (5 min 32 s). Bài học C43.
+
+Chưa: hai collector `verify` song song chung `herdview/node_modules/.vite/lock` ("Found another Vite build process", 2/3 lần chạy song
+song exit 1 — ngoài phạm vi D2, chưa sửa); Windows; `approve` bản ghi thật — lời chủ repo cho từng bản.

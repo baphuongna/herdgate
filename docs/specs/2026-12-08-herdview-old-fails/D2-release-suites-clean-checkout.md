@@ -59,3 +59,12 @@ Không commit/add/stash/checkout/clean/worktree **trong kho gốc**; không ghi 
 `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb
 timeout <N> <lệnh>`; khi chạy thật thêm `XDG_STATE_HOME=/tmp/<tạm>/state`. Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp
 hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế tiếp. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+## Xong (Cha nghiệm thu 08/12 08:38 — `801db0c7`; worker `a6fcf37d`, request `32ad502c`)
+
+Clone sạch `218d758d` + 8 file: 4 file test 51/51; root `--test-concurrency=1` 779 = 763/0/16 (11 min 39 s); mutant Cha 8/8 (Cha thêm assert
+`facts.checkout` ở lối pass — M8 sống). Chạy thật lần 2 trên `7d98c58a` (08:25:50–08:37:24): `verify-full` 39 = 36/0/3 exit 0 (311 s);
+`root-unit` 723/2 (#124, `loop.status` — hai race đã sửa trên `main`); `herdview-unit` 995/2 (D1). Cha +`85ef006e`: `verify-full` ở HEAD lộ
+`roster` (assert đọc thiếu `agents.review` từ O9-2) và `review-queue` (đọc trước khi reply vẽ) → 38/0/3 exit 0. Chi tiết:
+`docs/specs/2026-12-05-herdview-ux-tavrix/O9-release-core.md` §9. Chưa: hai collector `verify` song song (khoá `.vite/lock`), Windows,
+`approve` bản ghi thật.
