@@ -671,8 +671,9 @@ export function toSubagentHistory(raw: unknown): SubagentEvent[] {
 }
 
 /** Các pha của một cạnh handoff (O.7 §4), đúng như plugin ghi (`handoffs.mjs`). */
-export const HANDOFF_PHASES = ["dispatched", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"] as const;
-export const HANDOFF_ORIGINS = ["cli", "plugin", "auto"] as const;
+/** `adopted` (A2): a turn typed in the worker's pane, taken over as a request — the edge a `dispatched` one would be, with origin `pane`. */
+export const HANDOFF_PHASES = ["dispatched", "adopted", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"] as const;
+export const HANDOFF_ORIGINS = ["cli", "plugin", "auto", "pane"] as const;
 const HANDOFF_WAITING = ["parent_gone", "parent_session"] as const;
 const MAX_HANDOFFS = 200;
 

@@ -305,8 +305,15 @@ describe("O7-3: history's handoffs — the edges of a worker, bounded at the bou
   const ISO = "2026-12-06T01:00:01.000Z";
   const edge = (extra: object = {}) => ({ eventId: `dispatched:${ISO}:r1`, workflowId: "wf1", workerId: worker.id, requestId: "r1", fromId: `parent:${worker.parent.terminalId}`, toId: `worker:${worker.id}`, phase: "dispatched", at: ISO, origin: "cli", ...extra });
 
-  test("the seven phases are the plugin's, in its order", () => {
-    assert.deepEqual([...HANDOFF_PHASES], ["dispatched", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"]);
+  test("the phases are the plugin's, in its order — `adopted` right after `dispatched` (A2: a turn typed in the pane)", () => {
+    assert.deepEqual([...HANDOFF_PHASES], ["dispatched", "adopted", "replied", "delivery_waiting", "delivery_uncertain", "accepted", "taken_over", "resumed", "closed"]);
+  });
+
+  test("an adopted edge — phase `adopted`, origin `pane` — maps whole like a dispatched one; before A4 it fell out of the list", () => {
+    const [adopted] = toSubagentHandoffs({ handoffs: [edge({ eventId: `adopted:${ISO}:r1`, phase: "adopted", origin: "pane" })] });
+    assert.deepEqual(adopted, { eventId: `adopted:${ISO}:r1`, workflowId: "wf1", workerId: worker.id, requestId: "r1", fromId: "parent:t1", toId: `worker:${worker.id}`, phase: "adopted", at: ISO, origin: "pane",
+      waiting: null, outcome: null, note: null, reason: null, forced: false });
+    assert.deepEqual(readSubagentHandoffs(overTheWire({ handoffs: [adopted] })), [adopted]);
   });
 
   test("an edge maps whole — ids, lanes, ISO time or null, origin, and the small codes of its phase — and the device reads the same back", () => {

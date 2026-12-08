@@ -1825,6 +1825,8 @@ export const VI = {
   "ux.lanes.origin.cli": "CLI",
   "ux.lanes.origin.plugin": "plugin",
   "ux.lanes.origin.auto": "tự động",
+  "ux.lanes.phase.adopted": "đã nhận nuôi",
+  "ux.lanes.origin.pane": "gõ trong pane",
   "ux.lanes.waiting.parent_gone": "pane cha đã mất",
   "ux.lanes.waiting.parent_session": "phiên của cha đã đổi",
   "ux.lanes.waiting.delivery_uncertain": "chưa rõ kết quả đã tới cha chưa",

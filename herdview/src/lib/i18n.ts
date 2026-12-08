@@ -1861,6 +1861,8 @@ const EN = {
   "ux.lanes.origin.cli": "CLI",
   "ux.lanes.origin.plugin": "plugin",
   "ux.lanes.origin.auto": "automatic",
+  "ux.lanes.phase.adopted": "adopted",
+  "ux.lanes.origin.pane": "typed in the pane",
   "ux.lanes.waiting.parent_gone": "the parent pane is gone",
   "ux.lanes.waiting.parent_session": "the parent's session changed",
   "ux.lanes.waiting.delivery_uncertain": "the result may not have reached the parent",

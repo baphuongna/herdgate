@@ -15,11 +15,11 @@ type SubagentHandoffPhase = SubagentHandoff["phase"];
 type SubagentHandoffOrigin = SubagentHandoff["origin"];
 
 const PHASE: Record<SubagentHandoffPhase, MessageKey> = {
-  dispatched: "ux.lanes.phase.dispatched", replied: "ux.lanes.phase.replied", delivery_waiting: "ux.lanes.phase.delivery_waiting",
+  dispatched: "ux.lanes.phase.dispatched", adopted: "ux.lanes.phase.adopted", replied: "ux.lanes.phase.replied", delivery_waiting: "ux.lanes.phase.delivery_waiting",
   delivery_uncertain: "ux.lanes.phase.delivery_uncertain", accepted: "ux.lanes.phase.accepted", taken_over: "ux.lanes.phase.taken_over",
   resumed: "ux.lanes.phase.resumed", closed: "ux.lanes.phase.closed",
 };
-const ORIGIN: Record<SubagentHandoffOrigin, MessageKey> = { cli: "ux.lanes.origin.cli", plugin: "ux.lanes.origin.plugin", auto: "ux.lanes.origin.auto" };
+const ORIGIN: Record<SubagentHandoffOrigin, MessageKey> = { cli: "ux.lanes.origin.cli", plugin: "ux.lanes.origin.plugin", auto: "ux.lanes.origin.auto", pane: "ux.lanes.origin.pane" };
 const WAITING: Record<string, MessageKey> = { parent_gone: "ux.lanes.waiting.parent_gone", parent_session: "ux.lanes.waiting.parent_session", delivery_uncertain: "ux.lanes.waiting.delivery_uncertain" };
 const clock = (iso: string | null): string => (iso == null ? "" : new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
 
