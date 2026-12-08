@@ -103,3 +103,12 @@ Buộc phải đổi file ngoài danh sách → **dừng**, ghi `STATUS` nêu l�
 env sạch: `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb
 timeout <N> <lệnh>`. Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì,
 lệnh kế tiếp — vòng sau Cha `send` tiếp. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+---
+**Xong `c7e13d0c`** (Cha nghiệm thu 08/12 14:15; worker `259e9e3a`, request `260d2dde`, thinking max theo lời chủ repo). Worker
+giao 15 file (6 mới), hai lỗi do mutant của nó bắt đã tự sửa (cắt trang im lặng; `time()` thiếu chữ số ms), `install.mjs` nằm
+ngoài danh sách nhưng đúng (assets, tiền lệ O9-2). Cha sửa thêm trong các file của worker: **con trỏ thiếu `@`** — `deployId` thật
+của CLI là `gate@2574867`, vào `id` nên vào con trỏ; regex cũ làm `toMilestonePage` đọc `nextCursor` thành `null`, phân trang dừng
+im lặng ở dòng deploy (fixture `dep_1` che — C45); + `DEPLOY_ID` (deploy lạ được đếm, không im), + `sourceRef` đường dẫn → `null`
+ở cả hai phía, + assert bundle cũ là lỗi của `milestone.list` (mutant Q16 sống), +3 test. Đo và luật: `O9-release-core.md` §11.
+**Chưa:** `agents install` chưa chạy (bundle 0.13.0 chưa trên máy), máy thứ hai.

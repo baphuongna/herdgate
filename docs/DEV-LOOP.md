@@ -251,8 +251,13 @@ Hàng đã xong (24 hàng: C1–C12, C16–C27, trạng thái "✅ xong") chuy�
 - 08/12 (O9-4): mutant bỏ cổng "chỉ file thường" làm `openSync(O_RDONLY)` chờ trên một FIFO — bridge thật treo vĩnh viễn, và bộ test cũng vậy: timeout của `node:test` là một timer trong cùng tiến trình nên không bao giờ tới (Cha đợi 900 s rồi giết).
 - Luật: đường đọc đồng bộ phục vụ bridge phải loại **trước** mọi thứ có thể chờ (FIFO, socket, thiết bị, file quá khổ) bằng `stat` trước `open`; test chứng minh "không chặn" thì chạy đoạn đọc trong tiến trình con với hạn giết, không tin timeout trong tiến trình.
 
+### Bài học C45 — fixture lấy ngữ pháp từ dữ liệu thật
+
+- 08/12 (O9-5): con trỏ mang `deployId` của CLI (`gate@2574867`, có `@`); fixture worker dùng `dep_1` nên regex thiếu `@` lọt 10 mutant — phân trang thật dừng im lặng.
+- Luật: giá trị do tiến trình khác sinh (CLI, kho, file) → đọc mẫu thật, chép đúng dạng kể cả ký tự đặc biệt.
+
 ## Cycle Log (các vòng gần đây — dòng mới nối vào cuối bảng này; lịch sử đầy đủ: docs/DEV-LOOP/LOG-2026-12.md ([mở bản lưu](DEV-LOOP/LOG-2026-12.md)) và docs/DEV-LOOP/LOG-2026-11.md ([mở bản lưu](DEV-LOOP/LOG-2026-11.md)))
 
 | Vòng | Ngày | Kết quả | Commit/Tag | Ghi chú nghiệm thu |
 |------|------|---------|------------|--------------------|
-| feat | 2026-12-08 | ✅ **O9-4 phát hành đọc được** (worker `a2814f19`, deepseek; bị đổi thinking → max ở phút 2 vẫn giao đủ; tự `git checkout --` file của chính nó — trái ràng buộc, không thiệt hại): `release.read/list` do adapter trả lời (`tui-backend.ts:227`), `release.ts` thuần, `ReleaseHistory` trong tab History + sheet `ReleaseChecklist`; Cha + cổng `isFile()` trước `open` (FIFO treo bridge — C44), + kho tự từ chối lệnh lạ, +3 test, + bước rớt/nối lại trong suite. Clone: unit **1137 = 1136/0/1**, `tsc` 0, full `verify` 39/0/3 ×2; mutant Cha unit 22/22, suite 4/4 | `a67b6307` | Chưa: bằng chứng DOM cho "Observed only" (host fleet — shell tháo workbench khi host cục bộ tái nối); kho lớn không cache |
+| feat | 2026-12-08 | ✅ **O9-5 chỉ mục mốc** (worker `259e9e3a`, thinking max theo lời chủ repo): `milestone.list` do adapter trả lời trên host — Agents (`milestone-index.mjs` thuần, chung `gatherReports()` với `reviewIndex`) + kho phát hành, 7 kind, keyset không "unknown cursor", plugin 0.13.0. Cha bắt lỗi thật: con trỏ thiếu `@` của `deployId` CLI → phân trang dừng im lặng ở dòng deploy (C45); + `DEPLOY_ID`, `sourceRef` đường dẫn → `null`, bundle cũ là lỗi của `milestone.list` (Q16 sống). | `c7e13d0c` | Clone `5bfa78c9`+15: `tsc` 0; unit 1161 = 1160/0/1; root 789 = 773/0/16 (1 flake thời gian, riêng 22/22); `verify` 39/0/3 ×2; mutant Cha 20/20; probe thật 355 dòng/2 trang, state không đổi. **Chưa:** `agents install` (0.13.0 chưa trên máy), máy thứ hai. Contract §11. |

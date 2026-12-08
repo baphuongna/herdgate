@@ -97,4 +97,14 @@ INP cần máy yên tĩnh → O9-3 gửi sau khi O8-3f đo xong, hoặc làm O9-
 `ReleaseHistory` trong tab History + sheet `ReleaseChecklist`, 49 khoá i18n × 2, suite `release-firefox.mjs`. Cha thêm: cổng file thường
 trước `open` (FIFO treo bridge — C44), kho tự từ chối lệnh lạ, +3 test, + bước rớt/nối lại trong suite. Clone: unit 1137 = 1136/0/1,
 `tsc` 0, full `verify` 39/0/3 (hai lần); mutant Cha unit 22/22, suite 4/4. Law và số đo đầy đủ: `O9-release-core.md` §10.
-**Chưa:** bằng chứng DOM cho "Observed only" ở host fleet; kho lớn không cache. **Tiếp:** O9-5 (chỉ mục mốc) — viết brief.
+**Chưa:** bằng chứng DOM cho "Observed only" ở host fleet; kho lớn không cache.
+
+## O9-5 xong (Cha nghiệm thu 08/12 14:15 — `c7e13d0c`, worker `259e9e3a`)
+
+`milestone.list` do adapter trả lời trên host, không UI: Agents (`milestone-index.mjs` thuần, `control.mjs:2136` chung
+`gatherReports()` với `reviewIndex`) + kho phát hành, 7 kind, `hostId` = sha256(seed)[:16], keyset không "unknown cursor", plugin
+0.13.0. Cha bắt lỗi thật mà test + 10 mutant của worker không thấy: con trỏ thiếu `@` của `deployId` CLI (`gate@2574867`) → phân
+trang dừng im lặng ở dòng deploy (C45); + `DEPLOY_ID` (deploy lạ được đếm), `sourceRef` đường dẫn → `null`, bundle cũ là lỗi của
+`milestone.list` (mutant Q16 sống). Clone: unit **1161 = 1160/0/1**, root **789 = 773/0/16**, `tsc` 0, full `verify` 39/0/3 (hai
+lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi. Law và số đo: `O9-release-core.md` §11.
+**Chưa:** `agents install` (bundle 0.13.0 chưa trên máy — việc của chủ repo), máy thứ hai. **Tiếp:** O9-6 (MetricSeries) — viết brief.

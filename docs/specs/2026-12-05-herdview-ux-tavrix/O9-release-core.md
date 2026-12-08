@@ -201,3 +201,49 @@ worker, 339 s bản cuối); suite `release` bản có bước rớt/nối lại
 refill; sheet đọc bản khác; limit 50; nút Approve); worker tự đo 10/10. Kho thật: `list` 1 hàng `failed`
 [`package/root-unit`, `package/herdview-unit`], `read` 19 bước; đầu ra không chứa `/home/`, `/tmp/`; sha256 + mtime + size + mode từng
 file không đổi trước/sau. Số học trong reply của worker ("17 + 8 + 2 = 30") là 27; số đo 1134 vẫn đúng.
+
+## §11. O9-5 xong — chỉ mục mốc của máy này (Cha nghiệm thu 08/12 14:15 — `c7e13d0c`, worker `259e9e3a`) [Đ]
+
+Một RPC đọc `milestone.list` do **adapter** trả lời trên host (`tui-backend.ts:249` trả `#milestones.call` trước mọi `#connect()`
+— test bridge: không socket Herdr vẫn có câu trả lời), **không có UI** (O9-6), không có RPC ghi. Hai nguồn đều ở máy này, gộp trên
+host; hình dạng dây là protocol thuần `src/lib/protocol/milestones.ts` (572 dòng) trong `TUI_READ_METHODS` (`hv.ts`):
+- **Agents**: nửa thuần `plugin/agents/server/milestone-index.mjs` (128 dòng, `milestonesOf({ reports, live })`), hàm có trạng thái
+  `control.mjs:2136 milestoneIndex()` dùng chung `gatherReports()` (`:2097`) với `reviewIndex()` (`:2126`) — `review-index.mjs`
+  và test cũ không đổi. Herdr không được hỏi, không ghi. `subagents.ts:198` `milestoneIndex()` đi qua hàng đợi như `agents.*`.
+- **Phát hành**: adapter đọc kho §1 bằng reader chỉ-đọc của O9-4 (`adapter/milestones.ts`).
+
+Luật như brief, cộng những gì đo ra thêm (từ đây là contract):
+- 7 kind: `request` (`startedAt`, `milestone-index.mjs:54`), `verdict` (`verdict.at`, `:62`), `verify` (`verification.finishedAt`,
+  `:71`), `release.recorded/proof/deploy/approval` (`protocol/milestones.ts:166`). `at` chỉ là thời khắc ai đó ghi: thiếu → không
+  dòng, **đếm** `source.skipped` — máy này 12/187 request còn sống ngày 26/11 chưa có `startedAt`; không đoán bằng `phaseAt`/`Date.now()`.
+- `hostId` = 16 hex đầu SHA-256 của giống theo thứ tự env `HERDGATE_HOST_ID` → `/etc/machine-id` → `os.hostname()`
+  (`hostIdSource`); giống thô không rời host. Máy này [Đ] `4107fb0e1a7c26d4` = sha256(machine-id)[:16].
+- Keyset `<at-ms>:<id>` mới nhất trước; **không** có lỗi "unknown cursor" (khác `review-index.mjs:98`: mốc chèn giữa hai trang
+  không làm hỏng trang sau). `limit` 1..200 mặc định 50; trang > 200 dòng → `invalid` phía thiết bị (worker bắt bằng mutant: cắt
+  im lặng 355 → 200 với `nextCursor: null`). Dòng 12 khoá whitelist; chi tiết = `agents.report`/`release.read` theo đúng id; nguồn
+  mất → dòng mất.
+- **Cha bắt thêm (test lẫn mutant của worker đều không thấy, reproduced trước khi sửa):** `deployId` thật của CLI là
+  `<environment>@<MainPID>` (`gate@2574867`), đi vào `id` của dòng deploy/duyệt nên vào con trỏ; regex con trỏ cũ không nhận `@` →
+  `toMilestonePage` đọc `nextCursor` thành `null` → phân trang **im lặng kết thúc** ở dòng deploy (10 mốc phát hành: trang kết
+  thúc ở deploy trả `nextCursor: null`, chỉ thấy 9/10). Fixture của worker dùng `dep_1` (C45). Sửa: `CURSOR` nhận `@` (`:66`);
+  chỉ deploy đúng ngữ pháp CLI mới thành dòng (`DEPLOY_ID` `:50`), cái khác **đếm** vào `release.skipped` qua `skippedDeploys()`
+  (`:212`, `mergeMilestones` `:275`) — không im.
+- `sourceRef` giống đường dẫn tuyệt đối (`/…`, `~/…`, `C:`, `..`) → `null` ở **cả hai phía** (`REF_NAME` `:52`, `sourceRefOf`;
+  `fromAgentMoment` `:134`, `toMilestoneRow` `:492`); dòng vẫn giữ.
+- Bundle cũ (không `milestoneIndex`) → `subagents_unavailable` "no milestone index yet: install the new bundle" đi **qua**
+  `milestone.list` thành lỗi (`subagents.ts:200–201`, `adapter/milestones.ts:93` rethrow) — màn nói "cần cài bản mới", không
+  phải "máy này không có mốc" (mutant Q16 bỏ dòng này sống: test của worker chỉ chứng minh `subagents.milestoneIndex()` từ chối —
+  thêm assert nối hai nửa bằng module thật). Mọi lỗi Agents khác → nguồn rỗng + một dòng log máy, dòng phát hành vẫn đủ (`:95–96`).
+- Nguồn Agents vắng (`agents: null`, backend không có socket Herdr) → nguồn rỗng, không lỗi; kho thiếu → đếm `missing`.
+- Plugin 0.12.1 → **0.13.0**; `install.mjs:13` assets += `milestone-index.mjs` (tiền lệ O9-2 `4d854704`).
+
+Đo (clone sạch `5bfa78c9` + 15 file, env sạch): `tsc` 0; herdview unit **1161 = 1160 / 0 fail / 1 skip** (1137 + 21 worker + 3
+Cha); root `--test-concurrency=1` **789 = 773 / 0 / 16** (779 + 10) — một lần `web-pair-phone.test.ts:624` đỏ `no message in
+time` (5,1 s) khi chạy song song với probe, chạy riêng 22/22 và lần cuối 789/0 → flake thời gian, ngoài file O9-5; full `verify`
+**39 pass / 0 fail / 0 timeout / 3 skip** hai lần (337 s bản worker, 336 s bản cuối). Mutant Cha **20/20** chết, worker tự đo
+10/10. Probe chỉ-đọc trên dữ liệu thật (registry chép sang state tạm vì `Store` mở DB bằng đường ghi; kho thật qua reader):
+`milestoneIndex()` 57 ms; **355 dòng qua wire trong 2 trang** (200 + 155) = request 271 / verdict 72 / verify 1 / recorded 1 /
+proof 9 / deploy 1 (approval 0 — kho thật chưa có); mới nhất trước; không `/home/`, `/tmp/`, hostname; lọc theo `requestId`;
+tham số sai → `invalid`; 515 file state (sha256 + mtime + size) không đổi.
+**Chưa:** `agents install` chưa chạy (bundle 0.13.0 chưa trên máy — adapter live chưa trả `milestone.list` cho tới khi chủ repo
+cài); `hostId` mới chứng minh bằng test + một máy; chưa có UI (O9-6).
