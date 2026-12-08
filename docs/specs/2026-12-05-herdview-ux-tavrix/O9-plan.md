@@ -138,6 +138,11 @@ lần); mutant Cha 20/20; probe thật 355 dòng / 2 trang, state không đổi.
 - **A2 gửi 15:58** (sau khi chủ repo chốt "A2 trước, O9-6b sau hoặc song song nếu không conflict"): worker `c4d7f28d` (workflow `1a7e2ca6`), max,
   hold 21:58; file của nó: `plugin/agents/server/{transcript,control}.mjs`, `herdr-plugin.toml`, `plugin/agents/README.md`,
   `test/agents-pane-turn.test.ts` — rời với herdview.
+- **A2 XONG — code `a69c1bcf`** (Cha nghiệm thu 18:25): plugin 0.13.1 nhận nuôi lượt gõ tay thành request `source: "pane"`
+  (`adoptPrompt` + `paneTurn` trong `observe`, checkpoint request cũ, `warning: "pane_turn_untracked"`, nhãn CLI). Lượt đầu của
+  worker trên cả brief chết `response_limit` → bốn bước hẹp. Clone sạch `bfb2c713`+7: `pane-turn` 28/28, `agents-*` 204 = 202/0/2,
+  bộ gốc **817 = 801/0/16** (711 s); mutant Cha 20/27, worker 19. Chi tiết + "chưa" ở footer `pane-turn.md`. **`agents install`
+  0.13.1 chưa chạy** — chờ lời chủ repo (không có worker đang bay sau khi retire `c4d7f28d`).
 - **O9-6b tách thêm [T] (Cha, 16:45): 6b = tab Trends** (§3.3: Pane | Verify | Release, kỳ 7/30/90, `zone` của trình duyệt, bảng số
   là nguồn thật, "≥ n", "–"; **song song với A2** vì file rời — worker không chạy test gốc, A2 không chạy test herdview): brief
   `briefs/O9-6b-trends.md`. **6c = timeline mốc §3.1** (`milestone.list` 50 dòng/lần + sheet Evidence/Release theo đúng ID, tái dùng

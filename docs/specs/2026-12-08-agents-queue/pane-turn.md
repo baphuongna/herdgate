@@ -90,3 +90,14 @@ Không commit/add/stash/checkout/clean/worktree trong kho. Chỉ ghi trong: `plu
 tạm ngoài repo. Mọi lệnh bash có `timeout`; env sạch: `env -i PATH=/home/bom/.nvm/versions/node/v22.23.5/bin:/usr/bin:/bin
 HOME=/home/bom LANG=C.UTF-8 SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>`. Một suite nặng một lúc. Một lượt một việc; nếu lượt sắp hết
 chỗ, để lại `STATUS` cuối lượt. Reply bằng tiếng Việt, số đo đánh dấu [Đ], đề xuất [T].
+
+---
+**Xong `a69c1bcf`** (Cha nghiệm thu 08/12 18:25; worker `c4d7f28d`, workflow `1a7e2ca6`; lượt đầu trên cả brief chết `response_limit`
+→ Cha giao lại **bốn bước hẹp**, mỗi bước một nghiệm thu trên clone sạch — C42). Đo: `test/agents-pane-turn.test.ts` 28/28; bộ
+`agents-*` 204 = 202/0/2; bộ gốc đầy đủ **817 = 801/0/16** (711 s); mutant Cha 20/27 (4 con sống lúc bước 2 → có test ở bước 3; 3
+con còn lại tương đương/benign: `finishedEarly` với status `unknown`, `warning` khi lượt ngắn + đuôi xé, `floor: 0`); worker 19.
+`adoptPrompt` chạy trên transcript Pi thật (bản chép): tìm đúng dòng "continue" chủ repo gõ ở `8fa33d8c` và prompt của `c4d7f28d`
+(4–6 ms). Registry thật: `floor` 15…1977 → `seq ≥ 1` luôn khi agent làm việc (rủi ro (a) chỉ còn trên giấy). Sai lệch so với luật
+4: `phase: "submitted"` (không `dispatching`) để `observeRequest` cùng lượt chạy tiếp — mutant về `dispatching` kẹt vĩnh viễn, đã
+chết. Thêm ngoài brief: `delegate.mjs` 2 dòng nhãn `(typed in the pane)` (Cha cho phép). **Chưa kiểm:** nhận nuôi qua tiến trình hook
+Herdr thật (mọi test in-process qua `controller`); chưa `agents install` (0.13.1) — chờ lời chủ repo.
