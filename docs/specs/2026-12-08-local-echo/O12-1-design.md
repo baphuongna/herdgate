@@ -233,3 +233,16 @@ Cùng lệnh §4, cùng `--relay-ms 81 --rtt-profile`, n ≥ 30 × 3 vòng, **V 
 ---
 
 CANDIDATE
+
+---
+
+## §6. Vòng 2 xong (Cha nghiệm thu 08/12 07:29 — `146b9de0`, worker `99149e7d`) — **mặc định TẮT**
+
+| Mục | Kết quả [Đ] |
+|---|---|
+| Mã | `src/lib/client/local-echo.ts` (thuần: học 3 phím đúng vị trí, trần 8, dừng sau ≥ 2 lần gửi đã settle mà khung không đổi, chỉ ký tự in được 1 ô, con trỏ ẩn/`document.hidden`/cột cuối không đoán, khớp tiền tố, khác > 1 ô tắt phiên, Backspace giữ học); `TuiTerminalView.tsx` (pref `s2.localEcho` mặc định `false`, đọc live; predict ngay trên phím; `onFrame` trước khi vẽ); `attach.ts` lớp `.hv-echo-ghost-layer` ngoài buffer, `aria-hidden`, `user-select:none`; Settings "Local echo (experimental)"; i18n en/vi (Cha thêm câu giới hạn vào hint). Cha sửa: `window.__hvEcho` chỉ đặt khi pref bật lúc mount, xoá khi tháo. |
+| Cha đo (clone sạch `a7174059` + 10 file) | `tsc` 0; `local-echo` 19/19; unit herdview **1104 = 1103 / 0 fail / 1 skip**; `verify --only terminal-input,fit,ux-frame` 3 pass (13 pha terminal-input). Đo lại dưới loadavg 12,8–19,2: ghost V p50/p95/max **10/18/21 ms** (n 54), G **4/13/16 ms** (n 80); khung thật V 59/168, G 324/475; `drawn` 27/vòng, `wrong` **0**, `correct` 30; RPC/phím không tăng. Số của worker (loadavg 5–8): ghost V 11/14, G 8/13; khung thật V 44/158 (trước 49/223), G 326/447 (trước 326/438); H 12/21. Mutant Cha 6/6 + worker 14/14. |
+| Cổng | (a) đạt — p95 "ký tự hiện" 13–18 ms thay vì 438–475 ms qua Gate; (b) khung thật không xấu hơn (số worker; lần Cha đo dưới tải quá nặng để so); (c) RPC không tăng; `ghostWrong/ghostDrawn` = 0 %. **Cổng cứng lệch một ý so với brief**: chương trình ngừng echo **giữa chừng** (đã học, không có Enter trước) lộ **tối đa 2 ký tự** trong ≤ 1–2 khung; luồng mật khẩu thật (Enter trước prompt) lộ **0** (vì poll 120 ms + khung đang đường đi không phân biệt được với "không echo" khi ngưỡng 1). |
+| Quyết định của Cha | **giữ mặc định TẮT**; bật là quyết định của chủ repo sau khi đọc giới hạn trên (lợi: p95 13–18 ms; rủi ro: ≤ 2 ký tự nhìn thấy trên chính màn hình người gõ trong ≤ 1–2 khung ở trường hợp hiếm). Đường về 0: `pane.copy_motion.content_revision` qua bridge + protocol (vòng sau, có đo riêng). |
+| Chưa đo | Chrome/Safari; IME tiếng Việt thật (chỉ mô phỏng composition); con trỏ ẩn `?25l` và cột cuối chỉ unit-test (khung thật của shell không mang escape — probe27); máy chủ repo; đo lại khi máy êm (H p50 12 ms tốt bất thường). Vi phạm ràng buộc của worker (đã tự hoàn nguyên): `stash push/pop` 4 lần và `checkout -- prefs.ts` trong lúc bisect — cây còn nguyên, `git stash list` rỗng. |
+

@@ -62,3 +62,5 @@ harness trong `/tmp`; một suite/harness một lúc; đóng fixture trong `fina
 timeout <N> <lệnh>`; harness thêm `HV_HERDR_BIN=/home/bom/.local/bin/herdr HV_HC_BIN=/home/bom/.local/bin/herdr-core`.
 Một lượt một việc; nếu lượt sắp hết chỗ, để lại `STATUS` cuối lượt: đã xong gì, đang làm gì, lệnh kế tiếp. Reply tiếng
 Việt, [Đ]/[T].
+
+## Xong — xem `O12-1-design.md` §6 (`146b9de0`; mặc định TẮT, chờ chủ repo quyết bật).
