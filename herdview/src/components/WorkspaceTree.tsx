@@ -49,6 +49,7 @@ import { TextField } from "@tavrix/components/text-field/index";
 import "@tavrix/components/text-field/index.css";
 import { TreeView, type TreeNode as CatalogTreeNode } from "@tavrix/components/tree-view/index";
 import "@tavrix/components/tree-view/index.css";
+import { SectionHeader } from "@/components/kit";
 import { displayTitle, type TabSummary, type Terminal, type TerminalMeta, type TreeNode, type WorkspaceSummary } from "@/lib/model";
 import { normalizeText } from "@/lib/text";
 import { paneLabel } from "@/lib/client/pane-label";
@@ -59,7 +60,7 @@ import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import type { NewKind } from "@/lib/client/new-defaults";
 import { samePane, useHost, useSecondary, useSession } from "@/lib/client/hosts";
-import { type SessionState } from "@/lib/client/session";
+import { type SessionState, type PaneMoveOutcome } from "@/lib/client/session";
 import { paneText } from "@/lib/client/workbench-reads";
 import { backendOnline, opAvailable } from "@/components/workbench/availability";
 import { branchOf, moveKey } from "@/components/workbench/s5";
@@ -275,6 +276,24 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const [closeLevel, setCloseLevel] = useState<{ kind: "tab" | "workspace"; id: string; label: string; panes: number; tabs: number; agents: number } | null>(null);
   const [marksVersion, setMarksVersion] = useState(0);
   const [moveSource, setMoveSource] = useState<Terminal | null>(null);
+  // E4: Herdr may refuse a move (the target tab is zoomed) and answers `changed: false` with a reason;
+  // that reason is said in the dialog instead of a fabricated success.
+  const [movedRefusal, setMovedRefusal] = useState<string | null>(null);
+  // Reopening the move dialog inside the vendor's 200 ms exit animation would land on the instance
+  // that is still closing — its show effect is keyed on `shown`, which never left true, so it never
+  // calls `showModal()` again and the dialog stays shut (measured 09/12). A counter gives every open
+  // a fresh instance, so the animation of the previous one cannot swallow the next.
+  const [moveOpen, setMoveOpen] = useState(0);
+  // A row's ⋯ menu is a React child of the row, so a menu item's click also reaches the vendor row's
+  // own click handler, which selects the row: that opened the pane and, on a phone, closed the
+  // Explorer sheet from under the dialog the same pick had just opened (measured 09/12). A pick inside
+  // a menu is not a selection of the row.
+  const menuPick = useRef(false);
+  const onMenuClickCapture = (event: React.MouseEvent) => {
+    if (!(event.target instanceof Element) || !event.target.closest('[role="menu"]')) return;
+    menuPick.current = true;
+    queueMicrotask(() => { menuPick.current = false; });
+  };
   // D03: a hover peek is an *overlay*, never a row of the Explorer: the row it describes and its
   // rectangle travel together, so the card is positioned but the sidebar never changes size.
   const [peek, setPeek] = useState<{ key: string; anchor: DOMRect } | null>(null);
@@ -311,7 +330,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   }, [state.focusedKey, state.selected, state.inventory.tui, state.snapshotAt]);
 
   // AlertDialog keeps the confirmation open on rejection. Other callers receive a handled failure.
-  const mutate = async (verb: string, run: () => Promise<unknown>, inDialog = false): Promise<void> => {
+  const mutate = async <T,>(verb: string, run: () => Promise<T>, inDialog = false): Promise<T> => {
     if (inFlight.current) throw new Error("An Explorer operation is already in progress.");
     const report = inDialog ? setDialogError : setError;
     inFlight.current = true;
@@ -319,7 +338,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     report(null);
     try {
       if (!session.canAct) throw new Error("A current snapshot and an interactive host connection are required.");
-      await run();
+      return await run();
     } catch (err) {
       report(`Could not ${verb}: ${err instanceof Error ? err.message : String(err)}`);
       throw err;
@@ -329,7 +348,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     }
   };
 
-  const withLiveTerminal = (target: Terminal, run: (terminal: Terminal) => Promise<unknown>) => {
+  const withLiveTerminal = <T,>(target: Terminal, run: (terminal: Terminal) => Promise<T>): Promise<T> => {
     const terminal = session.terminal(target.key);
     if (!terminal || !backendOnline(session.state, terminal.backend)) throw new Error("This pane is no longer available.");
     return run(terminal);
@@ -547,26 +566,31 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     }
 
     // C13/C14: moving, swapping and zooming a pane beyond another of its own tab (Herdr only).
+    // E4: the dialog it opens also carries "into another tab" and "into a new tab", so it is offered
+    // even when this tab holds no sibling — a new tab is a destination for any pane.
     if (term.backend === "tui" && term.tabId && opAvailable(state, "pane.move", canAct, "tui") === "ok") {
       const siblings = terminals.filter((other) => other.backend === "tui" && other.tabId === term.tabId && other.id !== term.id);
-      if (siblings.length > 0) {
-        items.push(
-          {
-            label: t("explorer.moveBeside"),
-            divider: true,
-            icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
-            onSelect: () => { rememberOpener(opener); setMoveSource(term); },
+      // "A new tab" is always reachable, so the entry is always offered: a pane alone in the only
+      // tab of its space can still be lifted into a tab of its own.
+      items.push(
+        {
+          label: siblings.length > 0 ? t("explorer.moveBeside") : t("explorer.movePaneMenu"),
+          divider: true,
+          icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
+          // The refusal belongs to the pick that was just tried, not to the pane: it is cleared here,
+          // where the dialog is asked for. (A clear on the dialog's own `open` transition would never
+          // run — the fresh instance below mounts already open.)
+          onSelect: () => { rememberOpener(opener); setMovedRefusal(null); setMoveOpen((n) => n + 1); setMoveSource(term); },
+        },
+        ...siblings.slice(0, 6).map((other): ContextMenuItem => ({
+          label: t("explorer.swapWith", { pane: displayTitle(other, metaByKey[other.key]) }),
+          icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
+          disabled: busy,
+          onSelect: () => {
+            void mutate("swap panes", () => withLiveTerminal(term, () => session.swapTuiPanes(term.id, other.id))).catch(() => {});
           },
-          ...siblings.slice(0, 6).map((other): ContextMenuItem => ({
-            label: t("explorer.swapWith", { pane: displayTitle(other, metaByKey[other.key]) }),
-            icon: <ArrowLeftRight className="size-3.5" aria-hidden="true" />,
-            disabled: busy,
-            onSelect: () => {
-              void mutate("swap panes", () => withLiveTerminal(term, () => session.swapTuiPanes(term.id, other.id))).catch(() => {});
-            },
-          })),
-        );
-      }
+        })),
+      );
     }
     if (term.backend === "tui" && opAvailable(state, "pane.zoom", canAct, "tui") === "ok") {
       const zoomed = state.layouts.find((layout) => layout.tabId === term.tabId)?.zoomed === true;
@@ -785,7 +809,32 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     ? terminals.filter((other) => other.backend === "tui" && other.tabId === moveSource.tabId && other.id !== moveSource.id)
     : [];
 
+  // E4: the pane's own space and its *other* tabs, read by id so a tab that moved or closed between
+  // this render and the confirmation is caught at the confirmation, not acted on.
+  const moveTabs = moveSource && moveSource.workspaceId
+    ? state.tabs.filter((tab) => tab.workspaceId === moveSource.workspaceId && tab.id !== moveSource.tabId)
+    : [];
+  // The count beside a tab is the panes this folder would draw under it, not a number Herdr
+  // reported earlier: the two disagree only when a pane closed since the last snapshot.
+  const panesIn = (tabId: string): number => terminals.filter((other) => other.backend === "tui" && other.tabId === tabId).length;
+
   const peekTerminal = peek ? terminalByKey.get(peek.key) ?? null : null;
+
+  /**
+   * E4: what Herdr answered to a move. `changed: true` closes the dialog (the refresh already
+   * rebuilt the tree); a refusal keeps it open with Herdr's own reason in words, never a success.
+   */
+  const settled = (outcome: PaneMoveOutcome): void => {
+    if (outcome.changed) {
+      setMovedRefusal(null);
+      setMoveSource(null);
+      return;
+    }
+    const key = outcome.reason === "same_tab" ? "explorer.moveRefusedSameTab"
+      : outcome.reason === "zoomed_tab" ? "explorer.moveRefusedZoomed"
+        : "explorer.moveRefusedOther";
+    setMovedRefusal(t(key, { reason: outcome.reason ?? "–" }));
+  };
 
   // D03: 400 ms of a mouse resting on a *Herdr* row that is neither the open pane nor on its way to
   // being opened. Leaving the row, Escape, a scroll, a pointer that is not a mouse (touch, pen) or a
@@ -876,7 +925,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   ];
 
   return (
-    <section ref={surface} data-compact={compact || undefined} data-embedded={embedded || undefined} className={embedded ? "hv-explorer-surface flex flex-col" : "hv-explorer-surface flex h-full min-h-0 flex-1 flex-col bg-(--hv-rail)"} aria-label={t("explorer.spacesAria")}>
+    <section ref={surface} onClickCapture={onMenuClickCapture} data-compact={compact || undefined} data-embedded={embedded || undefined} className={embedded ? "hv-explorer-surface flex flex-col" : "hv-explorer-surface flex h-full min-h-0 flex-1 flex-col bg-(--hv-rail)"} aria-label={t("explorer.spacesAria")}>
       <header className="hv-x-bar">
         {mode === "sessions" && searchOpen ? (
           <TextField
@@ -967,6 +1016,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
                   expanded={expanded}
                   onExpandedChange={onExpandedChange}
                   onSelect={(id) => {
+                    if (menuPick.current) return;
                     if (terminalByKey.has(id)) {
                       session.show(id);
                       onPicked?.();
@@ -1124,8 +1174,9 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         {dialogError && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
       </AlertDialog>
 
-      {/* C13: moving a pane beside another of its tab; the choice is the drop target. */}
+      {/* C13/E4: moving a pane beside a sibling of its tab, or into another tab of its space. */}
       <Dialog
+        key={moveOpen}
         open={moveSource !== null}
         onOpenChange={(open) => { if (!open && !inFlight.current) setMoveSource(null); }}
         title={t("explorer.moveBesideTitle")}
@@ -1134,9 +1185,12 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         size="sm"
         className="hv-workbench-dialog"
       >
-        {movers.length === 0 ? (
-          <p className="text-sm text-(--aui-muted)">{t("explorer.moveBesideEmpty")}</p>
+        {movers.length > 0 ? (
+          <SectionHeader label={t("explorer.moveBesideGroup")} count={movers.length} />
         ) : (
+          <p className="text-sm text-(--aui-muted)">{t("explorer.moveBesideEmpty")}</p>
+        )}
+        {movers.length > 0 && (
           <ul className="flex flex-col gap-2">
             {movers.map((other) => (
               <li key={other.key} className="flex items-center gap-2">
@@ -1160,6 +1214,59 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             ))}
           </ul>
         )}
+        {moveSource?.workspaceId && (
+          <>
+            <SectionHeader label={t("explorer.moveToTabGroup")} count={moveTabs.length + 1} />
+            <ul className="flex flex-col gap-2">
+              {moveTabs.map((tab) => (
+                <li key={tab.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {tab.label}
+                    <span className="ml-2 text-xs text-(--aui-muted)">
+                      {t(panesIn(tab.id) === 1 ? "explorer.paneCountOne" : "explorer.paneCount", { n: panesIn(tab.id) })}
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy || !canAct}
+                    onClick={() => {
+                      const source = moveSource;
+                      if (!source) return;
+                      // Law 3: the destination is an id — a tab that left the snapshot between opening
+                      // this dialog and confirming is refused here, and no RPC is sent for it.
+                      if (!state.tabs.some((item) => item.id === tab.id)) {
+                        setDialogError(t("explorer.moveTabGone", { tab: tab.label }));
+                        return;
+                      }
+                      void mutate("move pane", () => withLiveTerminal(source, (terminal) => session.moveTuiPaneToTab(terminal.id, { tabId: tab.id })), true)
+                        .then(settled, () => {});
+                    }}
+                  >
+                    {t("explorer.moveInto")}
+                  </Button>
+                </li>
+              ))}
+              <li className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm">{t("explorer.moveNewTab")}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || !canAct}
+                  onClick={() => {
+                    const source = moveSource;
+                    if (!source) return;
+                    void mutate("move pane", () => withLiveTerminal(source, (terminal) => session.moveTuiPaneToTab(terminal.id, { newTab: true }, source.workspaceId ?? null)), true)
+                      .then(settled, () => {});
+                  }}
+                >
+                  {t("explorer.moveInto")}
+                </Button>
+              </li>
+            </ul>
+          </>
+        )}
+        {movedRefusal && <p role="status" className="mt-2 wrap-anywhere text-xs text-(--aui-muted)">{movedRefusal}</p>}
         {dialogError && <p role="alert" className="mt-2 wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
       </Dialog>
     </section>

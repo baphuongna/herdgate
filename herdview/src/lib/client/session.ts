@@ -189,6 +189,22 @@ const resultId = (result: unknown, field: string, key: string): string | undefin
   return typeof id === "string" ? id : undefined;
 };
 
+/** Herdr's own answer to `pane.move` (`PaneMoveResult`): the two fields the folder reads, nothing else. */
+export type PaneMoveOutcome = { changed: boolean; reason: string | null };
+
+/**
+ * Fail-closed: `changed` is true only when Herdr said `true`. An answer that carries no `changed`
+ * (an older adapter, a trimmed reply) is read as "did not move", never as "moved".
+ */
+export function paneMoveOutcome(result: unknown): PaneMoveOutcome {
+  const record = typeof result === "object" && result !== null ? (result as Record<string, unknown>) : null;
+  const reason = record?.["reason"];
+  return {
+    changed: record?.["changed"] === true,
+    reason: typeof reason === "string" && reason !== "" ? reason : null,
+  };
+}
+
 function interrupted(reason: string, write: boolean): Error {
   return new Error(write ? `${reason}. The action may already have run; check before retrying.` : reason);
 }
@@ -1201,6 +1217,29 @@ export class Session {
       destination: { type: "tab", tab_id: this.#state.terminals.find((item) => item.key === `tui:${targetPaneId}`)?.tabId ?? "", target_pane_id: targetPaneId, split },
     });
     if (generation === this.#generation) await this.#refreshBackend("tui");
+  }
+
+  /**
+   * E4: move a pane into another tab of its space (`tabId`) or into a new tab of it (`newTab`).
+   * The destination is an id, never a position, and a tab destination carries no `target_pane_id`
+   * (Herdr appends at the tab's own split). One `pane.move`, then one refresh; a tab that refuses
+   * the move answers `changed: false` with a reason, which the caller reads as a sentence.
+   */
+  async moveTuiPaneToTab(
+    paneId: string,
+    target: { tabId: string } | { newTab: true },
+    workspaceId?: string | null,
+  ): Promise<PaneMoveOutcome> {
+    const generation = this.#tuiGeneration();
+    const result = await this.rpc("tui", "pane.move", {
+      pane_id: paneId,
+      focus: false,
+      destination: "tabId" in target
+        ? { type: "tab", tab_id: target.tabId, split: "right" }
+        : { type: "new_tab", ...(workspaceId ? { workspace_id: workspaceId } : {}) },
+    });
+    if (generation === this.#generation) await this.#refreshBackend("tui");
+    return paneMoveOutcome(result);
   }
 
   async swapTuiPanes(paneId: string, otherPaneId: string): Promise<void> {

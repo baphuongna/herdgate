@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { Session } from "../src/lib/client/session.ts";
+import { Session, paneMoveOutcome } from "../src/lib/client/session.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { paneReadsFor } from "../src/lib/client/workbench-reads.ts";
 import { decodeBase64, encodeBase64, LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
@@ -475,4 +475,67 @@ test("closing/selection/reconnect drops late attach callbacks, preserving UTF-8 
   assert.deepEqual(link.wire.filter((p) => p.kind.startsWith("attach.")).map((p) => p.kind), [
     "attach.open", "attach.close", "attach.open", "attach.open", "attach.resize", "attach.focus", "attach.input",
   ]);
+});
+
+// ---- E4: moving a pane into another tab (or a new one) of its space ----
+
+/** Herdr's `PaneMoveResult`, trimmed to what the folder reads. */
+const moveResult = (changed: boolean, reason?: string) => ({ changed, ...(reason ? { reason } : {}), previous_pane_id: "p1", pane: { pane_id: "p1" } });
+
+test("E4: a move into another tab sends one pane.move with the tab as an id and no target pane", async (t) => {
+  const { session, link } = await connected(t);
+  link.hold.add("pane.move");
+  const before = link.rpcs("pane.move").length;
+  const snapshotReads = link.rpcs("session.snapshot").length;
+  const pending = session.moveTuiPaneToTab("p1", { tabId: "t2" });
+  const sent = link.rpcs("pane.move").slice(before);
+  assert.equal(sent.length, 1, "exactly one pane.move");
+  assert.deepEqual(sent[0]?.params, { pane_id: "p1", focus: false, destination: { type: "tab", tab_id: "t2", split: "right" } });
+  const destination = sent[0]?.params?.destination as Record<string, unknown>;
+  assert.equal("target_pane_id" in destination, false, "Herdr appends in the tab, so no sibling is named");
+  link.reply(sent[0]!, moveResult(true));
+  const outcome = await pending;
+  assert.deepEqual(outcome, { changed: true, reason: null });
+  await tick();
+  assert.equal(link.rpcs("session.snapshot").length, snapshotReads + 1, "one refresh after the write, and only one");
+  assert.equal(link.rpcs("pane.move").length, before + 1, "no retry");
+});
+
+test("E4: a move into a new tab names the space and carries no tab_id", async (t) => {
+  const { session, link } = await connected(t);
+  link.hold.add("pane.move");
+  const before = link.rpcs("pane.move").length;
+  const pending = session.moveTuiPaneToTab("p1", { newTab: true }, "w");
+  const sent = link.rpcs("pane.move").slice(before);
+  assert.deepEqual(sent[0]?.params, { pane_id: "p1", focus: false, destination: { type: "new_tab", workspace_id: "w" } });
+  link.reply(sent[0]!, moveResult(true));
+  assert.equal((await pending).changed, true);
+  // Without a space the destination is still well formed; Herdr reads the pane's own space.
+  const second = session.moveTuiPaneToTab("p1", { newTab: true });
+  const last = link.rpcs("pane.move").at(-1)!;
+  assert.deepEqual(last.params?.destination, { type: "new_tab" });
+  link.reply(last, moveResult(true));
+  await second;
+});
+
+test("E4: a refused move returns Herdr's reason instead of throwing, and still refreshes once", async (t) => {
+  const { session, link } = await connected(t);
+  link.hold.add("pane.move");
+  const snapshotReads = link.rpcs("session.snapshot").length;
+  const pending = session.moveTuiPaneToTab("p1", { tabId: "t2" });
+  link.reply(link.rpcs("pane.move").at(-1)!, moveResult(false, "zoomed_tab"));
+  assert.deepEqual(await pending, { changed: false, reason: "zoomed_tab" });
+  await tick();
+  assert.equal(link.rpcs("session.snapshot").length, snapshotReads + 1, "law 2: one refresh, even when nothing moved");
+  assert.equal(session.state.inventory.tui, "current", "a refusal is not a stale inventory");
+});
+
+test("E4: paneMoveOutcome is fail-closed — a reply without `changed` never reads as a move", () => {
+  assert.deepEqual(paneMoveOutcome({ changed: true }), { changed: true, reason: null });
+  assert.deepEqual(paneMoveOutcome({ changed: false, reason: "same_tab" }), { changed: false, reason: "same_tab" });
+  assert.deepEqual(paneMoveOutcome({ changed: true, reason: "" }), { changed: true, reason: null }, "an empty reason is no reason");
+  assert.deepEqual(paneMoveOutcome({}), { changed: false, reason: null }, "a trimmed reply is not a move");
+  assert.deepEqual(paneMoveOutcome(null), { changed: false, reason: null });
+  assert.deepEqual(paneMoveOutcome({ changed: "true" }), { changed: false, reason: null }, "a string is not a boolean");
+  assert.deepEqual(paneMoveOutcome({ changed: true, reason: 7 }), { changed: true, reason: null });
 });
