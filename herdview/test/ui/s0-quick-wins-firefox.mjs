@@ -277,7 +277,8 @@ async function overlays(p, compact, lang) {
   if (compact) {
     await p.click('button[aria-label="Herdview menu"]');
     await shown(p, menu);
-    await p.textClick("Open workspace explorer…", '[role="menuitem"]');
+    // The label is translated (S9 moved it into i18n), and this probe runs in vi too.
+    await p.textClick(lang === "vi" ? "Mở Workspace Explorer…" : "Open workspace explorer…", '[role="menuitem"]');
   }
   const tree = compact ? 'dialog[open] [data-testid="s5-tree"]' : '[data-testid="s5-tree"]';
   // This checkout has no tab-strip menu; the Explorer context menu exercises the same surface recipe.

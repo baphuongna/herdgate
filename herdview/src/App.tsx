@@ -470,7 +470,7 @@ export function App() {
       return rows;
     }) : []),
     {
-      label: compact ? "Open workspace explorer…" : sidebarOpen && view === "workspaces" ? "Hide Explorer sidebar" : "Show Explorer sidebar",
+      label: compact ? t("nav.openExplorer") : sidebarOpen && view === "workspaces" ? t("nav.hideExplorer") : t("nav.showExplorer"),
       icon: <FolderTree size={15} />,
       onSelect: fromMenu(toggleExplorer),
     },
@@ -590,7 +590,9 @@ export function App() {
     <div ref={root} className="hv-workbench-shell" data-compact={compact || undefined} data-frame={getPref("ux.frame", "44")}>
       <header className="hv-workbench-header">
         <div className="flex min-w-0 items-center gap-2">
-          {compact && view === "workspaces" ? (
+          {/* S9: with the Explorer sidebar hidden on a wide frame the phone's picker takes the brand's
+              place — the same button, the same pane list — so a pane stays one press away. */}
+          {view === "workspaces" && (compact || !sidebarOpen) ? (
             <button
               ref={picker}
               type="button"
@@ -598,7 +600,7 @@ export function App() {
               aria-haspopup="dialog"
               aria-label={t("nav.switchPane", { pane: primaryTitle })}
               // D04: the block reads host · pane (the scope sits in the pill beside it); the whole destination, untruncated, is its tooltip.
-              title={compact ? [primaryTitle, titleHost, primaryContext].filter(Boolean).join(" · ") : primaryTitle}
+              title={[primaryTitle, titleHost, primaryContext].filter(Boolean).join(" · ")}
               data-testid="hv-pane-picker"
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });

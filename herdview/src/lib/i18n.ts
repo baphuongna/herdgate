@@ -573,6 +573,9 @@ const EN = {
   "tab.zoomed": "Zoomed",
   "nav.choosePane": "Choose pane",
   "nav.switchPane": "Switch pane: {pane}",
+  "nav.openExplorer": "Open workspace explorer…",
+  "nav.hideExplorer": "Hide Explorer sidebar",
+  "nav.showExplorer": "Show Explorer sidebar",
   "shell4.host.menu": "Connection and app menu",
   /* D04 (05/12/2026): the phone header's scope pill (host card trigger) and the Explorer sheet's Needs-you section. */
   "shell5.scope.act": "Can act on this host",

@@ -452,6 +452,51 @@ try {
     creation.bridge.close();
   }
 
+  // S9: the Explorer sidebar hidden on a wide frame leaves the phone's picker in the header — the same
+  // button, the same pane list — and bringing the sidebar back retires it. Nothing is written.
+  {
+    const hiddenFixture = herdrFixture("act");
+    const { bridge, page } = await open(browser, hiddenFixture, "act", "?w=tab-s9");
+    try {
+      await page.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].some((tree) => tree.getClientRects().length > 0), "the inline Explorer", 8000);
+      assert.equal(await page.eval(() => !!document.querySelector("button.hv-pane-picker")), false, "no picker while the sidebar shows");
+      await page.click('button[aria-label="Herdview menu"]');
+      await item(page, "Hide Explorer sidebar");
+      await page.until(() => document.querySelector('.hv-workbench-shell [data-explorer-hidden]') !== null, "the sidebar is hidden");
+      await page.until(() => {
+        const picker = document.querySelector("button.hv-pane-picker");
+        return picker && picker.getClientRects().length > 0 && (picker.innerText ?? "").includes("First pane");
+      }, "the picker names the selected pane", 8000);
+      const face = await page.eval(() => {
+        const picker = document.querySelector("button.hv-pane-picker");
+        const r = picker.getBoundingClientRect();
+        const tray = document.querySelector('.ui-segc__track[aria-label="Primary view"]')?.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), trayLeft: tray ? Math.round(tray.left) : null, label: picker.getAttribute("aria-label"), haspopup: picker.getAttribute("aria-haspopup"), sub: picker.querySelector('[data-testid="hv-pane-picker-host"]')?.textContent ?? null };
+      });
+      assert.equal(face.label, "Switch pane: First pane");
+      assert.equal(face.haspopup, "dialog", "the same popup the phone's picker promises");
+      assert.match(face.sub ?? "", /Alpha workspace/, `the second line names the space: ${JSON.stringify(face.sub)}`);
+      assert.ok(face.h >= 24, `the picker is ${face.w}×${face.h} on a wide frame`);
+      assert.ok(Math.abs(face.w - 288) <= 2, `the picker keeps one select-sized width (288 px), got ${face.w}`);
+      assert.ok(face.trayLeft !== null && face.trayLeft >= face.right, `the view tray follows the picker, never under it: picker right ${face.right}, tray left ${face.trayLeft}`);
+      // The same press as on a phone: the pane list opens, and Escape closes it.
+      await page.click("button.hv-pane-picker");
+      await page.until(() => [...document.querySelectorAll('[data-testid="command-palette"] input')].some((node) => node.getClientRects().length > 0 && node.placeholder === "Find a pane or space"), "the pane list opened, not the command list", 8000);
+      await page.key("\uE00C");
+      await page.until(() => ![...document.querySelectorAll('[data-testid="command-palette"] input')].some((node) => node.getClientRects().length > 0), "the pane list closed");
+      // The menu now offers the way back, and taking it retires the picker.
+      await page.click('button[aria-label="Herdview menu"]');
+      await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((node) => node.getClientRects().length > 0 && (node.innerText ?? "").trim() === "Show Explorer sidebar"), "the menu offers to show the sidebar");
+      await item(page, "Show Explorer sidebar");
+      await page.until(() => document.querySelector('.hv-workbench-shell [data-explorer-hidden]') === null && [...document.querySelectorAll('[data-testid="s5-tree"]')].some((tree) => tree.getClientRects().length > 0), "the sidebar is back");
+      assert.equal(await page.eval(() => !!document.querySelector("button.hv-pane-picker")), false, "no picker once the sidebar shows again");
+      assert.equal(hiddenFixture.writes.length, 0, "hiding a sidebar writes nothing");
+    } finally {
+      await page.close();
+      bridge.close();
+    }
+  }
+
   // Read scope: every S5 operation is refused, and nothing reaches the backend.
   const readFixture = herdrFixture("read");
   const read = await open(browser, readFixture, "read");

@@ -69,6 +69,15 @@ html, body { overflow-x: clip; }
   flex: 1;
 }
 
+/* S9: with the Explorer sidebar hidden on a wide frame the phone's picker takes the brand's place as a
+ * select-sized box — one width for every pane title — and leaves the view tray its room. The width is
+ * stated, not only the flex basis: a basis alone lets the header size the group to the title's content. */
+.hv-workbench-shell:not([data-compact]) .hv-pane-picker {
+  flex: 0 1 18rem;
+  width: 18rem;
+  min-width: 6rem;
+}
+
 .hv-workbench-shell[data-compact] :is(.hv-header-action, .hv-pane-picker) {
   min-height: 44px;
 }
