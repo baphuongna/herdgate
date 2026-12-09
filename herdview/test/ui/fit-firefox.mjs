@@ -226,7 +226,8 @@ const audit = () => {
   for (let n; (n = walker.nextNode());) {
     if (!n.textContent.trim() || !n.parentElement || !visible(n.parentElement)) continue;
     const size = parseFloat(getComputedStyle(n.parentElement).fontSize);
-    if (size < 11) text.push({ text: n.textContent.trim().slice(0, 40), size });
+    // Every case asserts UI text (outside the terminal grid, which follows FONT_MIN_BY_SCREEN); 360/390 assert the grid too (blueprint :436).
+    if (size < 11) text.push({ text: n.textContent.trim().slice(0, 40), size, ui: !n.parentElement.closest('.xterm') });
   }
   const terminals = [...document.querySelectorAll('.hv-term-scroll')].filter(visible);
   return {
@@ -558,6 +559,8 @@ try {
           const budget = { rest: rest.budgetLimited, menu: menu.budgetLimited };
           results[`${name}-budget`] = budget;
           if ((width === 360 || width === 390) && rest.smallText.length) failures.push(`${name}: ${rest.smallText.length} small text nodes`);
+          const smallUi = rest.smallText.filter((item) => item.ui);
+          if (smallUi.length) failures.push(`${name}: ${smallUi.length} UI text nodes under 11 px ${JSON.stringify(smallUi.slice(0, 5))}`);
           if (height >= 500 && !(rest.terminalPct >= 60)) failures.push(`${name}: terminal ${rest.terminalPct}%`);
         }
         if (pointer === 'fine' && width === 1024 && rest.font.length >= 2) {
