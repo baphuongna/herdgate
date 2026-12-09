@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { HerdviewCore } from "../../adapter/core.ts";
 import { createBridge } from "../../server/bridge.ts";
 import { FakeBackend, until } from "../helpers.ts";
-import { firefox } from "./firefox.mjs";
+import { assertRowFaces44, firefox, rowFaces } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass a build directory");
 const dist = resolve(process.argv[2]);
@@ -564,6 +564,11 @@ try {
       };
     });
     assert.ok(Math.abs(touch.height - 40) <= 1, `the coarse Machines row is 40 px: ${touch.height}`);
+    // K1: the row stays on the 40 px line while its face hits 44 — the kit opens the face 2 px into the gutters; a
+    // scroller that clips at its padding box cuts that back (Milestones, 08/12). Measured by probing, not by the box.
+    const machinesFaces = await rowFaces(page, '[data-testid="s4-machines"]');
+    console.log(`  phone coarse: Machines row faces ${JSON.stringify(machinesFaces)}`);
+    assertRowFaces44(machinesFaces, "phone coarse: the Machines row");
     // Dropped: the per-row Open action's 44 px target and always-visible check — cards carry no
     // row action; Open lives in the detail sheet.
     assert.equal(touch.optionsHeight, 44, "the options control reaches the 44 px target");

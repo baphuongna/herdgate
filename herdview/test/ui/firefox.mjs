@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import assert from "node:assert/strict";
 import WebSocket from "ws";
 
 export { PRESETS } from "./presets.ts";
@@ -227,6 +228,38 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
  * its card's items), `App.tsx` (the `nav.settings` item). `until` sees the item before it is clicked,
  * so a card that never opened fails here, not in the caller's next step.
  */
+/** K1 on any screen (coarse): the hit area of every kit `Row` face (`.hv-row__pick`) that lies wholly inside the
+ *  viewport. The kit opens the face 2 px into the gutters (`::before`), so the box stays on the 40 px line while the
+ *  hit area is 44; a scroller that clips at its padding box cuts it back (found on Milestones, 08/12). Measured by
+ *  probing `elementFromPoint` outward from the centre — the box alone cannot tell. `small` lists the faces under 44. */
+export async function rowFaces(p, root = "body") {
+  // A face at a scroller's or the viewport's edge loses its extension to that edge (the scroller's business, not
+  // the row's — K1): every face is brought to the middle of its scroller first, then measured.
+  await p.eval((root) => { for (const el of document.querySelectorAll(`${root} .hv-row__pick`)) el.scrollIntoView({ block: "center", inline: "nearest" }); }, root);
+  await delay(400);
+  return p.eval((root) => {
+    const hit = (el) => {
+      const r = el.getBoundingClientRect();
+      const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+      const on = (x, y) => { const h = document.elementFromPoint(x, y); return h === el || el.contains(h); };
+      let l = cx, rt = cx, t = cy, b = cy;
+      while (on(l - 1, cy) && cx - l < 60) l--;
+      while (on(rt + 1, cy) && rt - cx < 60) rt++;
+      while (on(cx, t - 1) && cy - t < 60) t--;
+      while (on(cx, b + 1) && b - cy < 60) b++;
+      return [Math.round((rt - l + 1) * 10) / 10, Math.round((b - t + 1) * 10) / 10];
+    };
+    const all = [...document.querySelectorAll(`${root} .hv-row__pick`)];
+    const inView = all.filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; });
+    return { all: all.length, inView: inView.length, small: inView.map((el) => ({ label: el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? "", hit: hit(el) })).filter((x) => x.hit[0] < 44 || x.hit[1] < 44) };
+  }, root);
+}
+/** The assertion that goes with `rowFaces`: at least one face was in view to measure, and none is under 44×44. */
+export function assertRowFaces44(faces, where) {
+  assert.ok(faces.inView >= 1, `${where}: no Row face lies wholly in the viewport to measure: ${JSON.stringify(faces)}`);
+  assert.deepEqual(faces.small, [], `${where}: Row faces under 44×44 (hit area): ${JSON.stringify(faces.small)}`);
+}
+
 export const SETTINGS_DOOR = {
   button: '[data-testid="s8-settings-open"]',
   hostTrigger: '[data-testid="hv-host-menu"] .hv-host-menu__trigger',

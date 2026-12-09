@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import { staticFiles } from "../../server/static.ts";
-import { firefox } from "./firefox.mjs";
+import { assertRowFaces44, firefox, rowFaces } from "./firefox.mjs";
 
 if (!process.argv[2]) throw new Error("Pass the built kit page directory");
 const dist = resolve(process.argv[2]);
@@ -444,6 +444,8 @@ const feedback = (frame) => frame.eval(() => ({
     const x = rect.x + rect.width / 2;
     return { width: rect.width, hits: [rect.top - 1, rect.bottom + 1].map((y) => action.contains(document.elementFromPoint(x, y))) };
   }), { width: 44, hits: [true, true] }, "the selected row action has a 44×44 hit area without growing the 40 px row");
+  // Every Row face on the page, by the shared probe (K1): the box stays 40, the hit area is 44.
+  assertRowFaces44(await rowFaces(phone, "body"), "kit 390×740: every Row face");
 
   const phoneChips = await phone.eval(() => [...document.querySelectorAll('[data-testid="kit-decision"] .hv-decision__opt')].map((c) => Math.round(c.getBoundingClientRect().height)));
   assert.deepEqual(phoneChips, [44, 44, 44], `coarse chips hit the 44 px target: ${JSON.stringify(phoneChips)}`);
