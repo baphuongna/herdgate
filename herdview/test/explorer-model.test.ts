@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildMachineNodes, buildSpaces, findMachineNode, fleetNodeId, hostNodeId, totalWaiting, type ExplorerInput,
+  paneToSelectAfterClose, paneToSelectAfterClosingTab, paneToSelectAfterClosingSpace, type ClosablePane,
 } from "../src/lib/client/explorer-model.ts";
 import { activeHost, hostKey, type HostCacheEntry } from "../src/lib/client/machines.ts";
 import type { SavedHost } from "../src/lib/client/cloudHosts.ts";
@@ -175,4 +176,45 @@ test("buildSpaces drops panes that belong to no reported space", () => {
 test("findMachineNode returns null for an unknown or empty id", () => {
   assert.equal(findMachineNode([], "host:x"), null);
   assert.equal(findMachineNode([], undefined), null);
+});
+
+// ---- E3: which pane to open once a close lands ----
+
+const pane = (id: string, tabId: string, workspaceId: string): ClosablePane => ({ key: `tui:${id}`, id, tabId, workspaceId });
+
+test("E3 pane pick: a sibling of the same tab, the nearest one, never another tab", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t1", "w1"), pane("p3", "t1", "w1"), pane("p4", "t2", "w1")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w1" }];
+  assert.equal(paneToSelectAfterClose(pane("p2", "t1", "w1"), panes, tabs), "tui:p1", "the neighbour before it takes the slot");
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, tabs), "tui:p2", "with nothing before it, the first after");
+  assert.equal(paneToSelectAfterClose(pane("p3", "t1", "w1"), panes, tabs), "tui:p2");
+  assert.equal(paneToSelectAfterClose(pane("p4", "t2", "w1"), panes, tabs), "tui:p1", "a lone pane falls back to the next tab (t2 is last, so it wraps to t1), not to a sibling it does not have");
+});
+
+test("E3 pane pick: a tab's last pane goes to the next tab of the space, wrapping once", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t2", "w1"), pane("p3", "t3", "w1")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w1" }, { id: "t3", workspaceId: "w1" }];
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, tabs), "tui:p2", "the next tab, not the previous");
+  assert.equal(paneToSelectAfterClose(pane("p3", "t3", "w1"), panes, tabs), "tui:p1", "the last tab wraps to the first");
+  assert.equal(paneToSelectAfterClose(pane("p2", "t2", "w1"), panes, tabs), "tui:p3");
+});
+
+test("E3 pane pick: the last pane of a space goes to the next space that holds one", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t2", "w2"), pane("p3", "t3", "w3")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w2" }, { id: "t3", workspaceId: "w3" }];
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, tabs), "tui:p2", "the next space in tab order");
+  assert.equal(paneToSelectAfterClose(pane("p3", "t3", "w3"), panes, tabs), "tui:p1", "wrapping last → first");
+  // w2 is a single-tab space and its only pane closes: the space after it, never a `ws:`/`tab:` key.
+  assert.equal(paneToSelectAfterClose(pane("p2", "t2", "w2"), panes, tabs), "tui:p3");
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), [pane("p1", "t1", "w1")], tabs), null, "nothing left selects nothing");
+});
+
+test("E3 pane pick: closing a tab or a space never picks a pane that just went with it", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t1", "w1"), pane("p3", "t2", "w2")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w2" }];
+  assert.equal(paneToSelectAfterClosingTab("t1", panes, tabs), "tui:p3", "the tab's own panes are gone, so the next space answers");
+  assert.equal(paneToSelectAfterClosingSpace("w2", panes, tabs), "tui:p1", "the space's panes are gone, so the first tab of the next answers");
+  assert.equal(paneToSelectAfterClosingSpace("w1", panes, tabs), "tui:p3");
+  // A session that reported no tabs at all still gives a pane, never a key that is not one.
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, []), "tui:p2");
 });

@@ -378,3 +378,99 @@ export function findMachineNode(nodes: readonly MachineNode[], id: string | null
   if (!id) return null;
   return nodes.find((node) => node.id === id) ?? null;
 }
+
+// ---- E3: what the Explorer selects once a close lands ----
+
+/** The least of a pane the picker needs: the ids that say where it stands and the key it is selected by. */
+export interface ClosablePane {
+  key: string;
+  id: string;
+  workspaceId?: string;
+  tabId?: string;
+}
+
+export interface TabRef {
+  id: string;
+  workspaceId: string;
+}
+
+/**
+ * E3: which pane the Explorer should open once `closed` is gone. Preference, in order: the sibling
+ * that now sits where it did (the nearest pane of its tab in the order the session reported), then the
+ * first pane of the next tab of that space (wrapping to its first tab), then the first pane of the
+ * next space that still holds one. `null` when the session holds no pane at all — the caller keeps
+ * what it had rather than selecting a row that no longer exists.
+ *
+ * Only panes are ever returned: a `tab:` or `ws:` row is not a selection the store can keep
+ * (`session.ts` normalises `selected` against live pane keys on every snapshot, so a row key would
+ * be dropped one refresh later).
+ */
+export function paneToSelectAfterClose(
+  closed: ClosablePane,
+  panes: readonly ClosablePane[],
+  tabs: readonly TabRef[],
+): string | null {
+  const alive = panes.filter((pane) => pane.key !== closed.key);
+  const key = closed.key;
+  const tabId = closed.tabId;
+  const spaceId = closed.workspaceId;
+
+  if (tabId) {
+    // The nearest survivor of the same tab, by the distance to the closed pane's own place in the
+    // reported order: the pane that takes the slot, not simply the first of the tab.
+    const index = panes.findIndex((pane) => pane.key === key);
+    const siblings = alive
+      .map((pane, i) => ({ pane, i }))
+      .filter(({ pane }) => pane.tabId === tabId);
+    if (siblings.length > 0) {
+      const before = index < 0 ? [] : siblings.filter(({ i }) => i < index);
+      if (before.length > 0) return before[before.length - 1]!.pane.key;
+      return siblings[0]!.pane.key;
+    }
+  }
+
+  // The next tab of the same space, in the order the session reported tabs, wrapping once.
+  if (spaceId) {
+    const order = tabs.filter((tab) => tab.workspaceId === spaceId).map((tab) => tab.id);
+    const start = tabId && order.includes(tabId) ? order.indexOf(tabId) : -1;
+    for (let step = 1; step <= order.length; step++) {
+      const tab = order[(start + step + order.length) % order.length];
+      const first = alive.find((pane) => pane.tabId === tab);
+      if (first) return first.key;
+    }
+  }
+
+  // The next space that still holds a pane, in the order the session reported its tabs.
+  const spaces: string[] = [];
+  for (const tab of tabs) if (!spaces.includes(tab.workspaceId)) spaces.push(tab.workspaceId);
+  const spaceIndex = spaceId ? spaces.indexOf(spaceId) : -1;
+  for (let step = 1; step <= spaces.length; step++) {
+    const space = spaces[(spaceIndex + step + spaces.length) % spaces.length];
+    const first = alive.find((pane) => pane.workspaceId === space);
+    if (first) return first.key;
+  }
+
+  // No usable parent at all (a session that reports no tabs): the first pane left, if any.
+  return alive[0]?.key ?? null;
+}
+
+/** E3: the pane a close of `tabId` should leave selected — the first pane of the next tab or space. */
+export function paneToSelectAfterClosingTab(
+  tabId: string,
+  panes: readonly ClosablePane[],
+  tabs: readonly TabRef[],
+): string | null {
+  const tab = tabs.find((item) => item.id === tabId);
+  const closed: ClosablePane = { key: `tab:${tabId}`, id: "", tabId, ...(tab ? { workspaceId: tab.workspaceId } : {}) };
+  // A tab closes with every pane in it, so none of them survives to be picked.
+  return paneToSelectAfterClose(closed, panes.filter((pane) => pane.tabId !== tabId), tabs);
+}
+
+/** E3: the pane a close of `workspaceId` should leave selected. */
+export function paneToSelectAfterClosingSpace(
+  workspaceId: string,
+  panes: readonly ClosablePane[],
+  tabs: readonly TabRef[],
+): string | null {
+  return paneToSelectAfterClose({ key: `ws:${workspaceId}`, id: "", workspaceId }, panes.filter((pane) => pane.workspaceId !== workspaceId), tabs);
+}

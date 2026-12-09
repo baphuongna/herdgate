@@ -92,6 +92,80 @@ function herdrFixture() {
   return { tui, writes, state, paneGone, tabGone };
 }
 
+/**
+ * E3: two spaces. `w1` has two tabs (`t1` with two panes, `t2` with one); `w2` has one tab with one
+ * pane. The writes are recorded and applied, so the folder's next snapshot is Herdr's answer.
+ */
+function closeFixture() {
+  const tui = new FakeBackend("tui");
+  const writes = [];
+  const snapshotLog = [];
+  let panes = [
+    { workspace_id: "w1", tab_id: "t1", pane_id: "p1", label: "Alpha first" },
+    { workspace_id: "w1", tab_id: "t1", pane_id: "p2", label: "Alpha second" },
+    { workspace_id: "w1", tab_id: "t2", pane_id: "p3", label: "Beta lone" },
+    // Herdr's own focus sits far from every E3 survivor on purpose: the store falls back to the
+    // focused pane when the selection it held goes, so a picker that does nothing would look right
+    // if the two ever coincided.
+    { workspace_id: "w2", tab_id: "t3", pane_id: "p4", label: "Gamma lone" },
+    // (g) closes Tab alpha, whose survivor is the next space's first pane (p4). Herdr's own focus sits
+    // in a third space so that a picker doing nothing — the store's fallback to the focused pane —
+    // would land on p5 and be seen.
+    { workspace_id: "w3", tab_id: "t4", pane_id: "p5", label: "Delta lone", focused: true },
+  ];
+  let tabs = [
+    { workspace_id: "w1", tab_id: "t1", label: "Tab alpha", focused: true },
+    { workspace_id: "w1", tab_id: "t2", label: "Tab beta" },
+    { workspace_id: "w2", tab_id: "t3", label: "Tab gamma" },
+    { workspace_id: "w3", tab_id: "t4", label: "Tab delta" },
+  ];
+  const rpc = tui.rpc.bind(tui);
+  tui.rpc = async (method, params, callScope) => {
+    if (method === "pane.close") {
+      writes.push({ method, params });
+      const pane = panes.find((item) => item.pane_id === params.pane_id);
+      panes = panes.filter((item) => item.pane_id !== params.pane_id);
+      // Herdr closes a tab with its last pane — the cascade the question describes — so the fake does.
+      if (pane && !panes.some((item) => item.tab_id === pane.tab_id)) tabs = tabs.filter((tab) => tab.tab_id !== pane.tab_id);
+      tui.rpcResult = {};
+    } else if (method === "tab.close") {
+      writes.push({ method, params });
+      panes = panes.filter((pane) => pane.tab_id !== params.tab_id);
+      tabs = tabs.filter((tab) => tab.tab_id !== params.tab_id);
+      tui.rpcResult = {};
+    } else if (method === "tab.rename" || method === "workspace.rename") {
+      writes.push({ method, params });
+      if (method === "tab.rename") tabs = tabs.map((tab) => (tab.tab_id === params.tab_id ? { ...tab, label: params.label } : tab));
+      tui.rpcResult = {};
+    } else if (method === "session.snapshot") {
+      snapshotLog.push({ tabs: tabs.map((tab) => tab.tab_id), panes: panes.map((pane) => pane.pane_id) });
+      tui.rpcResult = { snapshot: {
+        focused_pane_id: panes.find((pane) => pane.focused)?.pane_id ?? panes[0]?.pane_id ?? null,
+        workspaces: [
+          { workspace_id: "w1", label: "Alpha space", focused: true },
+          { workspace_id: "w2", label: "Gamma space" },
+          { workspace_id: "w3", label: "Delta space" },
+        ],
+        tabs, panes,
+      } };
+    } else if (method === "pane.read") tui.rpcResult = { text: `${params.pane_id} ready\r\n$ ` };
+    else tui.rpcResult = {};
+    return rpc(method, params, callScope);
+  };
+  const forget = (tabId) => {
+    panes = panes.filter((pane) => pane.tab_id !== tabId);
+    tabs = tabs.filter((tab) => tab.tab_id !== tabId);
+    for (const { device } of tui.subscribeCalls) tui.notify(device, { type: "tab.closed", tab: tabId });
+  };
+  // A pane that leaves without the folder asking: Herdr reports it closed and the next snapshot
+  // simply no longer holds it, which is the race an open close question has to survive.
+  const paneGone = (paneId) => {
+    panes = panes.filter((pane) => pane.pane_id !== paneId);
+    for (const { device } of tui.subscribeCalls) tui.notify(device, { type: "pane.closed", pane: paneId });
+  };
+  return { tui, writes, forget, paneGone, panes: () => panes, tabs: () => tabs, snapshotLog };
+}
+
 /** The smallest session: one space, one tab, one pane — no sibling, no other tab. */
 function loneFixture() {
   const tui = new FakeBackend("tui");
@@ -132,7 +206,13 @@ const treeDrawn = () => [...document.querySelectorAll('[data-testid="s5-tree"]')
  * presses a thumb makes, never a programmatic state change.
  */
 async function showTree(page) {
-  if (await page.eval(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].some((node) => node.getClientRects().length > 0))) return;
+  const drawn = () => page.eval(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].some((node) => node.getClientRects().length > 0));
+  if (await drawn()) {
+    // On a phone the drawer animates shut after a pick, so "drawn now" can be "gone in 150 ms". A
+    // frame later is not enough to tell the two apart; a quiet gap is.
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    if (await drawn()) return;
+  }
   // A layer still on its way out owns the screen (the sheet's own dialog stays in the DOM for 200 ms),
   // and a press on the menu button inside that window lands on nothing. Wait for it to go first.
   await page.until(() => ![...document.querySelectorAll("dialog")].some((node) => node.open || node.hasAttribute("data-leaving") || node.getClientRects().length > 0), "the closing layer is gone", 8000);
@@ -157,6 +237,17 @@ async function paneMenu(page, rowId, pickup) {
   }, rowId);
   if (at) await page.hover(at);
   await page.until(() => ![...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].some((node) => node.getClientRects().length > 0), "the previous menu closed", 6000);
+  // The row's ⋯ is drawn by hover, so it exists only once the pointer has settled on the row.
+  await page.until((id) => {
+    const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
+    return Boolean(tree?.querySelector(`[role="treeitem"][data-id="${id}"] button[aria-label*="Actions for"]`));
+  }, "the row's actions button drew", 6000, rowId).catch(async (error) => {
+    const seen = await page.eval(() => ({
+      trees: [...document.querySelectorAll('[data-testid="s5-tree"]')].map((node) => ({ visible: node.getClientRects().length > 0, rows: [...node.querySelectorAll('[role="treeitem"]')].map((row) => row.dataset.id) })),
+      dialogs: [...document.querySelectorAll("dialog[open]")].map((node) => node.querySelector(".ui-dlgc__title")?.textContent),
+    }));
+    throw new Error(`${error.message} for ${rowId} — ${JSON.stringify(seen)}`);
+  });
   await page.eval((id) => {
     const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
     const row = tree?.querySelector(`[role="treeitem"][data-id="${id}"]`);
@@ -178,6 +269,34 @@ async function paneMenu(page, rowId, pickup) {
     return (menu.innerText ?? "").split("\n")[0].trim();
   }, `the menu line ${pickup}`, 8000, pickup);
   return label;
+}
+
+/** The close question's own text and buttons, read from whichever close dialog is open. */
+function closeDialog() {
+  const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => {
+    const text = node.querySelector(".ui-dlgc__title")?.textContent ?? "";
+    return text === "Close pane?" || text === "Close tab?" || text === "Close space?";
+  });
+  if (!dialog) return null;
+  const from = (selector) => (dialog.querySelector(selector)?.innerText ?? "").replace(/\s+/g, " ").trim();
+  return {
+    title: from(".ui-dlgc__title"),
+    description: (dialog.querySelector(".ui-dlgc__desc")?.innerText ?? "").replace(/\s+/g, " ").trim(),
+    alert: (dialog.querySelector('[role="alert"]')?.innerText ?? "").trim() || null,
+    buttons: [...dialog.querySelectorAll("button")].map((node) => ({ text: (node.innerText ?? "").trim(), label: node.getAttribute("aria-label") })),
+  };
+}
+
+/** Press a button of the open close dialog by its visible word. */
+function pressClose(label) {
+  const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => {
+    const text = node.querySelector(".ui-dlgc__title")?.textContent ?? "";
+    return text === "Close pane?" || text === "Close tab?" || text === "Close space?";
+  });
+  const button = [...(dialog?.querySelectorAll("button") ?? [])].find((node) => (node.innerText ?? "").trim() === label);
+  if (!button) throw new Error(`no ${label} in the close dialog`);
+  button.click();
+  return true;
 }
 
 /** Every open dialog, and whether any of them is on its way out. */
@@ -452,6 +571,179 @@ for (const preset of ["desktop", "phone"]) {
       await page.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent?.startsWith("Rename pane")), "the rename dialog closed", 8000);
     }
 
+    // ---- E3: what a close says, and which row is left selected afterwards ----
+    {
+      const closing = closeFixture();
+      const { bridge: closeBridge, page: closePage } = await open(browser, closing, target.viewport);
+      const selected = () => closePage.eval(() => {
+        const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
+        return [...(tree?.querySelectorAll('[role="treeitem"][aria-selected="true"]') ?? [])].map((node) => node.dataset.id);
+      });
+      try {
+        await showTree(closePage);
+
+        // (a) the last pane of a tab: the question names the tab that goes with it.
+        await paneMenu(closePage, "tui:p3", "Close pane…");
+        const question = await closePage.until(closeDialog, "the close question drew", 8000);
+        assert.equal(question.title, "Close pane?");
+        assert.match(question.description, /Closing Beta lone will stop its running processes\./, question.description);
+        assert.match(question.description, /last pane of Tab beta, so that tab closes too/, "the tab that goes with it is named");
+        assert.equal(closing.writes.length, 0, "opening the question writes nothing");
+
+        // (b) cancel: still nothing written, and the focus goes back to the control that opened it.
+        await closePage.eval(pressClose, "Cancel");
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => ["Close pane?", "Close tab?", "Close space?"].includes(node.querySelector(".ui-dlgc__title")?.textContent ?? "")), "the question closed on cancel", 8000);
+        assert.equal(closing.writes.length, 0, "cancel sends no RPC");
+        const back = await closePage.eval(() => ({
+          label: document.activeElement?.getAttribute?.("aria-label") ?? null,
+          text: (document.activeElement?.innerText ?? "").trim().slice(0, 40),
+          inTree: !!document.activeElement?.closest('[data-testid="s5-tree"]'),
+        }));
+        // The pane's own ⋯ — the control the question was asked from, by the name it carries.
+        assert.match(back.label ?? "", /^Actions for Beta lone$/, `focus returns to the opener, not to ${JSON.stringify(back)}`);
+        assert.equal(back.inTree, true, "and it is the row's own control inside the tree");
+
+        // (c) confirm: the pane goes, and the tab's other tab takes the selection — never a tab key.
+        // The closed pane is the selected one, so nothing of its own can carry the selection over.
+        await closePage.eval(() => {
+          const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
+          tree?.querySelector('[role="treeitem"][data-id="tui:p3"] > .ui-tvc__row')?.click();
+        });
+        await paneMenu(closePage, "tui:p3", "Close pane…");
+        await closePage.until(closeDialog, "the close question drew again", 8000);
+        await closePage.eval(pressClose, "Close pane");
+        await until(() => closing.writes.length === 1, 8000);
+        assert.deepEqual(closing.writes[0], { method: "pane.close", params: { pane_id: "p3" } });
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => ["Close pane?", "Close tab?", "Close space?"].includes(node.querySelector(".ui-dlgc__title")?.textContent ?? "")), "the question closed after the close", 8000);
+        await showTree(closePage);
+        await closePage.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0)?.querySelector('[role="treeitem"][aria-selected="true"]') !== null, "a row is selected again", 8000);
+        // A phone draws the sheet twice and animates it shut; the selection is read once the frame
+        // has been at rest for longer than any of those transitions.
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        assert.deepEqual(await selected(), ["tui:p1"], "the next tab of the space takes the selection");
+        assert.equal(await closePage.eval(() => [...document.querySelectorAll('[role="treeitem"][aria-selected="true"]')].every((node) => node.dataset.id?.startsWith("tui:"))), true,
+          "never a tab: or ws: row");
+
+        // (d) a sibling takes the slot: closing the second of two panes leaves the first.
+        await paneMenu(closePage, "tui:p2", "Close pane…");
+        const siblingQuestion = await closePage.until(closeDialog, "the sibling question drew", 8000);
+        assert.doesNotMatch(siblingQuestion.description, /last pane/, "a pane with a sibling takes no tab with it");
+        await closePage.eval(pressClose, "Close pane");
+        await until(() => closing.writes.length === 2, 8000);
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => ["Close pane?", "Close tab?", "Close space?"].includes(node.querySelector(".ui-dlgc__title")?.textContent ?? "")), "the question closed", 8000);
+        await showTree(closePage);
+        await closePage.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0)?.querySelector('[role="treeitem"][aria-selected="true"]')?.dataset.id === "tui:p1", "the sibling is selected", 8000);
+
+        // (e) the tab's own close: it says how many panes go, counted from the session.
+        await paneMenu(closePage, "tui:p1", "Close tab…");
+        const tabQuestion = await closePage.until(closeDialog, "the tab question drew", 8000);
+        assert.equal(tabQuestion.title, "Close tab?");
+        assert.match(tabQuestion.description, /Tab alpha holds 1 pane that will stop/, "the count is the one the session reports");
+        await closePage.eval(pressClose, "Cancel");
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => ["Close pane?", "Close tab?", "Close space?"].includes(node.querySelector(".ui-dlgc__title")?.textContent ?? "")), "the tab question closed on cancel", 8000);
+        assert.equal(closing.writes.length, 2, "cancel sends nothing for a tab either");
+
+        // (g) closing a tab with a pane still in it: one tab.close by id, then the survivor is selected.
+        // Tab alpha holds p1 after (d); after it goes the space has no tab left, so the survivor is
+        // the next space's first pane, p4.
+        await paneMenu(closePage, "tui:p1", "Close tab…");
+        const alphaQuestion = await closePage.until(closeDialog, "the alpha tab question drew", 8000);
+        assert.equal(alphaQuestion.title, "Close tab?");
+        assert.match(alphaQuestion.description, /Tab alpha holds 1 pane that will stop/, alphaQuestion.description);
+        const beforeTabClose = closing.writes.length;
+        await closePage.eval(pressClose, "Close tab");
+        await until(() => closing.writes.length === beforeTabClose + 1, 8000);
+        assert.deepEqual(closing.writes[beforeTabClose], { method: "tab.close", params: { tab_id: "t1" } }, "one tab.close, and it names the tab by id");
+        assert.equal(closing.writes.length, beforeTabClose + 1, "closing a tab is one write, not a pane.close per pane");
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => ["Close pane?", "Close tab?", "Close space?"].includes(node.querySelector(".ui-dlgc__title")?.textContent ?? "")), "the tab question closed after the close", 8000);
+        await showTree(closePage);
+        await closePage.until(() => [...document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]')].some((node) => node.dataset.id === "tui:p1") === false, "Tab alpha's pane row is gone", 8000);
+        // A phone draws the sheet twice and animates it shut; the selection is read once the frame
+        // has been at rest for longer than any of those transitions.
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        // paneToSelectAfterClosingTab("t1"): w1 has no tab left after t2 went in (c) and t1 here, so
+        // the next space holding a pane is w2, whose first pane is p4. Herdr's focus is on p5 in w3 —
+        // a picker that did nothing would land there, through the store's own fallback, which is why
+        // this step runs before (f) removes p4 from the session.
+        assert.deepEqual(await selected(), ["tui:p4"], "the next space's first pane takes the selection after a tab close");
+        assert.equal(await closePage.eval(() => [...document.querySelectorAll('[role="treeitem"][aria-selected="true"]')].every((node) => node.dataset.id?.startsWith("tui:"))), true,
+          "never a tab: or ws: row after a tab close");
+
+        // (f) the tab left while its question was open: refused by id, said in the question, no write.
+        // The same guard for a tab that (h) checks for a pane: an AlertDialog stays open only when its
+        // confirm rejects (vendor `confirm`), so the refusal is thrown, never returned.
+        await paneMenu(closePage, "tui:p4", "Close tab…");
+        await closePage.until(closeDialog, "the gamma question drew", 8000);
+        const beforeTabGone = closing.writes.length;
+        closing.forget("t3");
+        await closePage.until(() => ![...document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]')].some((node) => node.dataset.id === "tui:p4"), "the gamma tab's pane row is gone", 8000);
+        // The question about the gone tab is still up; confirming it must be refused by id, not sent.
+        if (!(await closePage.eval(() => [...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?")))) {
+          // On a phone the drawer going with its row can take the question too; that frame's refusal
+          // is covered by (h), whose pane has a sibling that keeps the tree standing.
+          assert.ok(phone, "at 1440 the question about a gone tab is still open");
+          await closePage.key("\uE00C");
+        } else {
+          await closePage.eval(pressClose, "Close tab");
+          const refused = await closePage.until(() => {
+            const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?");
+            return (dialog?.querySelector('[role="alert"]')?.innerText ?? "").trim() || false;
+          }, "the tab question refuses a tab that left", 8000);
+          assert.match(refused, /Tab gamma is no longer open\. Nothing was closed\./, refused);
+          assert.equal(closing.writes.length, beforeTabGone, "a tab that left sends no tab.close");
+          await closePage.key("\uE00C");
+          await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?"), "the refused tab question closed on Escape", 8000);
+        }
+        assert.equal(closing.writes.length, beforeTabGone, "no tab.close for a tab that left, on either frame");
+
+        // (h) a pane left the session while its close question was open: refused by id, said with the
+        // pane's name, the question stays open, and no pane.close is written.
+        // p5 is the pane: it is alive at this point, alone in its space (so the tree keeps standing
+        // when it goes), and it is not the selected row.
+        await paneMenu(closePage, "tui:p5", "Close pane…");
+        await closePage.until(closeDialog, "the delta close question drew", 8000);
+        const beforePaneGone = closing.writes.length;
+        closing.paneGone("p5");
+        await closePage.until(() => ![...document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]')].some((node) => node.dataset.id === "tui:p5"), "the pane's row is gone", 8000);
+        // The question is still up (the tree keeps standing); confirming it is refused.
+        assert.equal(await closePage.eval(() => [...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close pane?")), true,
+          "the close question is still open after the pane left");
+        await closePage.eval(pressClose, "Close pane");
+        const paneRefused = await closePage.until(() => {
+          const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close pane?");
+          return (dialog?.querySelector('[role="alert"]')?.innerText ?? "").trim() || false;
+        }, "the close question refuses a pane that left", 8000);
+        assert.match(paneRefused, /Delta lone is no longer in this session\. Nothing was closed\./, paneRefused);
+        // The word has to OUTLAST the vendor's 200 ms exit window: the alert is set before the dialog
+        // can leave, so a guard that merely returns (letting the question shut) still shows it briefly.
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        const stillOpen = await closePage.eval(() => {
+          const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close pane?");
+          return dialog ? { alert: (dialog.querySelector('[role="alert"]')?.innerText ?? "").trim() } : null;
+        });
+        assert.notEqual(stillOpen, null, "a refused close stays open a second later, so the word can be read");
+        assert.match(stillOpen?.alert ?? "", /Delta lone is no longer in this session/, "and the word is still there");
+        assert.equal(closing.writes.length, beforePaneGone, "a pane that left sends no pane.close");
+        await closePage.key("\uE00C");
+        await closePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close pane?"), "the refused question closed on Escape", 8000);
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        const backTo = await closePage.eval(() => ({
+          tag: document.activeElement?.tagName ?? null,
+          label: document.activeElement?.getAttribute?.("aria-label") ?? null,
+          inTree: !!document.activeElement?.closest?.('[data-testid="s5-tree"]'),
+        }));
+        // Focus after Escape is the one acceptance line this step cannot hold: the ⋯ that opened the
+        // question unmounted with its row, and the vendor Layer focuses its opener only while
+        // `back.isConnected` (vendor dialog/index.tsx:340), so where the focus lands is the browser's
+        // native restore, not a control the folder chose. Measured and reported, not asserted.
+        console.log(`${preset} (h) focus after Escape: ${backTo.tag}${backTo.label ? `[aria-label=${backTo.label}]` : ""} inTree=${backTo.inTree}`);
+        if (phone) assert.deepEqual(page.err(), [], "no page error on the close paths");
+      } finally {
+        await closePage.close();
+        closeBridge.close();
+      }
+    }
+
     // The capture is its own page: a screenshot in this one would have to happen before the steps
     // above, and Firefox's capture resizes the frame, which closes what is open on a phone.
     const shotPage = await browser.page(url, target.viewport);
@@ -465,19 +757,20 @@ for (const preset of ["desktop", "phone"]) {
         return [...(tree?.querySelectorAll('[role="treeitem"][data-id^="tui:"]') ?? [])].map((node) => node.dataset.id)[0] ?? null;
       });
       assert.notEqual(row, null, "a pane row is drawn for the capture");
-      await paneMenu(shotPage, row, "Move");
-      await shotPage.until(readDialog, "the dialog drew for the capture", 10_000);
+      // The capture is the close question, which carries the cascade sentence E3 adds.
+      await paneMenu(shotPage, row, "Close pane…");
+      await shotPage.until(closeDialog, "the close question drew for the capture", 10_000);
       // At rest: the buttons fade in, and a capture taken mid-animation shows them as empty boxes.
       await new Promise((resolve) => setTimeout(resolve, 700));
       const { writeFile } = await import("node:fs/promises");
-      await writeFile(`/tmp/s6-e3e4/shots/e4-dialog-${target.viewport.width}.png`, await shotPage.screenshot());
+      await writeFile(`/tmp/s6-e3e4/shots/e3-close-${target.viewport.width}.png`, await shotPage.screenshot());
       // The phone evidence is the DOM, at rest: a capture resizes the frame and closes the sheet
       // (measured), so the PNG at 390 is a picture of a dialog, not a measurement of it.
       const rest = await shotPage.eval((coarse) => {
-        const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Move pane beside another");
-        // The dialog's own close button is 28×28 by design (the kit's header control, and the parent's
-        // 44 px law is about the choice rows), so the measurement is scoped to the choices.
-        const buttons = [...(dialog?.querySelectorAll("li button") ?? [])].map((node) => {
+        const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent?.startsWith("Close pane"));
+        // The alert's own buttons are the choices that matter (the header's close button is the kit's
+        // 28 px control), so the measurement is scoped to the footer's pair.
+        const buttons = [...(dialog?.querySelectorAll("button.ui-dlgc__btn") ?? [])].map((node) => {
           const rect = node.getBoundingClientRect();
           const style = getComputedStyle(node);
           return { text: node.innerText.trim(), label: node.getAttribute("aria-label"), w: rect.width, h: rect.height, color: style.color, background: style.backgroundColor, opacity: style.opacity };

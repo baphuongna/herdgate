@@ -55,7 +55,15 @@ import { normalizeText } from "@/lib/text";
 import { paneLabel } from "@/lib/client/pane-label";
 import { paneName } from "@/components/explorer/labels";
 import { MoreSpaces } from "@/components/explorer/MoreSpaces";
-import { limitSpaces, orderSpaces } from "@/lib/client/explorer-model";
+import {
+  limitSpaces,
+  orderSpaces,
+  paneToSelectAfterClose,
+  paneToSelectAfterClosingTab,
+  paneToSelectAfterClosingSpace,
+  type ClosablePane,
+  type TabRef,
+} from "@/lib/client/explorer-model";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import { NewTerminalDialog } from "@/components/NewTerminalDialog";
 import type { NewKind } from "@/lib/client/new-defaults";
@@ -801,6 +809,15 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
 
   const saveLevelRename = () => {
     if (!levelRename || !levelValue.trim() || inFlight.current) return;
+    // E3: the target is an id, re-checked against the live lists at the confirmation — a tab or space
+    // that left the snapshot between opening this dialog and saving it is refused here, no RPC sent.
+    const live = levelRename.kind === "workspace"
+      ? state.workspaces.some((item) => item.id === levelRename.id)
+      : state.tabs.some((item) => item.id === levelRename.id);
+    if (!live) {
+      setDialogError(t(levelRename.kind === "workspace" ? "explorer.renameSpaceGone" : "explorer.renameTabGone", { name: levelRename.label }));
+      return;
+    }
     void mutate(`rename ${levelRename.kind}`, () => session.renameLevel(levelRename.kind === "workspace" ? { kind: "workspace", id: levelRename.id } : { kind: "tab", id: levelRename.id }, levelValue), true)
       .then(() => setLevelRename(null), () => {});
   };
@@ -817,6 +834,24 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   // The count beside a tab is the panes this folder would draw under it, not a number Herdr
   // reported earlier: the two disagree only when a pane closed since the last snapshot.
   const panesIn = (tabId: string): number => terminals.filter((other) => other.backend === "tui" && other.tabId === tabId).length;
+
+  // E3: what a close leaves behind. The panes and tabs are read from one snapshot, in the order the
+  // session reported them, so "the nearest sibling" means the one that takes the closed pane's slot.
+  const closablePanes: ClosablePane[] = terminals
+    .filter((term) => term.backend === "tui")
+    .map((term) => ({ key: term.key, id: term.id, ...(term.workspaceId ? { workspaceId: term.workspaceId } : {}), ...(term.tabId ? { tabId: term.tabId } : {}) }));
+  const tabRefs: TabRef[] = state.tabs.map((tab) => ({ id: tab.id, workspaceId: tab.workspaceId }));
+
+  /** E3: how many panes of `tabId` the snapshot still holds — the count the close question may say. */
+  const panesInTab = (tabId: string | undefined): number => (tabId ? closablePanes.filter((item) => item.tabId === tabId).length : 0);
+  const tabLabelOf = (tabId: string | undefined): string => (tabId ? (state.tabs.find((tab) => tab.id === tabId)?.label ?? tabId) : "");
+  /** E3: closing this pane closes its tab with it — it is the tab's last one. */
+  const lastOfItsTab = (term: Terminal): boolean => panesInTab(term.tabId) === 1;
+
+  /** E3: select the pane a close leaves, never a `tab:`/`ws:` row the store would drop next refresh. */
+  const selectSurvivor = (key: string | null): void => {
+    if (key) session.select(key);
+  };
 
   const peekTerminal = peek ? terminalByKey.get(peek.key) ?? null : null;
 
@@ -1085,7 +1120,11 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         title={t("explorer.closePaneQuestion")}
         description={
           closeTarget
-            ? t("explorer.closeDesc", { pane: displayTitle(closeTarget, metaByKey[closeTarget.key]) })
+            ? [
+                t("explorer.closeDesc", { pane: displayTitle(closeTarget, metaByKey[closeTarget.key]) }),
+                // E3: a pane that is the last of its tab closes the tab too, and the question says so.
+                lastOfItsTab(closeTarget) ? t("explorer.closeDescTab", { tab: tabLabelOf(closeTarget.tabId) }) : null,
+              ].filter(Boolean).join(" ")
             : undefined
         }
         // Ignore held Enter/Space from the actions menu; a fresh activation is required.
@@ -1100,7 +1139,20 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         cancelLabel={t("common.cancel")}
         onConfirm={async () => {
           if (!closeTarget) return;
+          // E3: a pane that left the snapshot between the menu and this confirmation is refused here,
+          // with the dialog's own alert; `withLiveTerminal` then refuses one that left after it.
+          if (!session.terminal(closeTarget.key)) {
+            // An AlertDialog stays open only when its confirm rejects (vendor `confirm`), so the
+            // refusal is said AND thrown: returning here would close the question with no word.
+            const said = t("explorer.paneGone", { pane: displayTitle(closeTarget, metaByKey[closeTarget.key]) });
+            setDialogError(said);
+            throw new Error(said);
+          }
+          // E3: read the survivor from the snapshot the operator saw, before the write, then select it
+          // once the close has landed. Only the folder moves — Herdr keeps its own focus in the TUI.
+          const survivor = paneToSelectAfterClose(closeTarget, closablePanes, tabRefs);
           await mutate("close pane", () => withLiveTerminal(closeTarget, (terminal) => session.closeTerminal(terminal)), true);
+          selectSurvivor(survivor);
         }}
       >
         {dialogError && <p role="alert" className="wrap-anywhere text-xs text-(--aui-danger)">{dialogError}</p>}
@@ -1165,9 +1217,22 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
         confirmLabel={closeLevel?.kind === "workspace" ? t("explorer.closeWsConfirm") : t("explorer.closeTabConfirm")}
         onConfirm={async () => {
           if (!closeLevel) return;
+          const live = closeLevel.kind === "workspace"
+            ? state.workspaces.some((item) => item.id === closeLevel.id)
+            : state.tabs.some((item) => item.id === closeLevel.id);
+          if (!live) {
+            const said = t(closeLevel.kind === "workspace" ? "explorer.closeSpaceGone" : "explorer.closeTabGone", { name: closeLevel.label });
+            setDialogError(said);
+            throw new Error(said);
+          }
+          // E3: the tab or the whole space goes, so the survivor is read from what is left of it.
+          const survivor = closeLevel.kind === "workspace"
+            ? paneToSelectAfterClosingSpace(closeLevel.id, closablePanes, tabRefs)
+            : paneToSelectAfterClosingTab(closeLevel.id, closablePanes, tabRefs);
           await mutate(closeLevel.kind === "workspace" ? "close workspace" : "close tab", () => (
             closeLevel.kind === "workspace" ? session.closeTuiWorkspace(closeLevel.id, true) : session.closeTuiTab(closeLevel.id)
           ), true);
+          selectSurvivor(survivor);
           setCloseLevel(null);
         }}
       >
