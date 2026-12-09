@@ -337,8 +337,9 @@ phối hợp chia sẻ lần đọc; xterm cần `fontFamily` viết đầy đ�
 - [ ] **Resize-release**: chọn hướng §5.3 (khuyến nghị 2 trước, 3a sau), dựng slice riêng, cần
       người dùng duyệt UX trước khi merge.
       → 09/12: hướng 1 (lease theo focus) đã chạy (§5.5); hướng 2 + 3(a) **chờ người dùng duyệt UX** — `2026-12-09-herdview-spec-audit.md`.
-- [ ] Explorer E3 (`ExplorerActionDialog`, kiểm lại cascade, chọn anh em) và E4 (picker `pane.move`).
-      → 09/12: **đang làm** (brief `2026-12-05-herdview-ux-tavrix/briefs/S6-explorer-e3e4.md`).
+- [x] Explorer E3 (`ExplorerActionDialog`, kiểm lại cascade, chọn anh em) và E4 (picker `pane.move`).
+      → 09/12: **xong** — E4 `385820e6`, E3 `884a35fb`, E3b `63d5218b` (brief S6; suite `s6-explorer-move`, unit
+      `explorer-model`; cascade 3 nấc + từ chối tab cuối đối chiếu **source** Herdr 0.9.5, chưa chạy server sống).
 - [x] UX4/5/6/8/9, UX7b follow-up, dọn "Needs you · 1" (G63), hàng KeyBar trên điện thoại.
       → 09/12: xong, bằng chứng từng mục trong `2026-12-09-herdview-spec-audit.md`.
 - [x] Nhật ký học (learning log) và vòng review round 4 (độc lập đọc diff trước khi deploy public).
