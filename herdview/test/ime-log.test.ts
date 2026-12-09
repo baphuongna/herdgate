@@ -12,7 +12,7 @@ import { buildReport, type ReportInput } from "../src/lib/client/diagnostics-rep
 /** The fields imeEntryOf reads — node has no KeyboardEvent/InputEvent, the functions only read these. */
 const keyEvent = (type: string, fields: Record<string, unknown>) => ({ type, defaultPrevented: false, isComposing: false, ...fields }) as unknown as Event;
 const inputEvent = (type: string, fields: Record<string, unknown>) => ({ type, defaultPrevented: false, isComposing: false, ...fields }) as unknown as Event;
-const ENV: ImeEnv = { coarse: true, hover: null, touchPoints: 5, viewport: "390x844", visual: "390x520", inputMode: "auto", lang: "vi-VN", platform: "Linux armv81" };
+const ENV: ImeEnv = { coarse: true, hover: null, touchPoints: 5, viewport: "390x844", visual: "390x520", inputMode: "auto", lang: "vi-VN", platform: "Linux armv81", telex: true };
 /** An entry as a reader sees it: a property that is undefined is absent. */
 const clean = (entry: ImeEntry): ImeEntry => Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) as ImeEntry;
 const reportInput = (ime?: ReportInput["ime"]): ReportInput => ({
@@ -71,7 +71,7 @@ test("one entry is one short line", () => {
 test("the device line names the pointer, the sizes and the input mode", () => {
   assert.equal(
     imeEnvLine(ENV),
-    "device: pointer=coarse hover=? touch=5 viewport=390x844 visual=390x520 input=auto lang=vi-VN platform=Linux armv81",
+    "device: pointer=coarse hover=? touch=5 viewport=390x844 visual=390x520 input=auto lang=vi-VN platform=Linux armv81 telex=on",
   );
   assert.match(imeEnvLine({ ...ENV, coarse: null, hover: false, touchPoints: null, visual: null }), /^device: pointer=\? hover=hover touch=\? .* visual=\? /);
 });
@@ -126,7 +126,7 @@ test("the report carries the Keyboard section only when something was typed, new
   assert.ok(at > 0, "the section is there");
   assert.deepEqual(lines.slice(at + 1, at + 6), [
     "",
-    "- device: pointer=coarse hover=? touch=5 viewport=390x844 visual=390x520 input=auto lang=vi-VN platform=Linux armv81",
+    "- device: pointer=coarse hover=? touch=5 viewport=390x844 visual=390x520 input=auto lang=vi-VN platform=Linux armv81 telex=on",
     "- last 4 entries, newest last; kinds, key codes and lengths only, never a character:",
     "+31000ms focus act=yes emitted=0",
     "+31001ms keydown key=<chr> kc=-1 value=0 emitted=0",

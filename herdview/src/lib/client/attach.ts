@@ -13,6 +13,7 @@ import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts"
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
+import { createTelex } from "./telex.ts";
 import type { GhostCell } from "./local-echo.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
@@ -308,9 +309,12 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   const piLink = linkPiLatest(term, () => options.piLatest?.() === true, () => {
     options.onData({ kind: "text", text: "\x1b[1;5F" }); // Ctrl+End
   });
-  const data = term.onData((input) => {
-    if (interactive) for (const item of decodeTerminalInput(input)) options.onData(item);
-  });
+  // V1: Telex rewrites the letters on their way out (telex.ts) — xterm's own text and the net's alike.
+  const telex = createTelex();
+  const typed = (input: string): void => {
+    if (interactive) for (const item of decodeTerminalInput(telex.transform(input))) options.onData(item);
+  };
+  const data = term.onData(typed);
   const selection = term.onSelectionChange(() => options.onSelectionChange?.(term.hasSelection()));
   const invalidateSelection = (): void => {
     if (!term.hasSelection()) return;
@@ -343,10 +347,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   // V2: the keyboard log, and the net under xterm's IME path — through the same door as xterm's own text.
-  const unwatch = watchIme(term, {
-    forward: (text) => { if (interactive) for (const item of decodeTerminalInput(text)) options.onData(item); },
-    canType: () => interactive,
-  });
+  const unwatch = watchIme(term, { forward: typed, canType: () => interactive });
   const onFocus = (): void => options.onFocus?.(true);
   const onBlur = (): void => options.onFocus?.(false);
   textarea?.addEventListener("focus", onFocus);
@@ -751,10 +752,12 @@ export function mountXterm(
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
   // V2: the keyboard log, and the net under xterm's IME path — the same write as xterm's own text.
+  // V1: Telex rewrites the letters on their way out (telex.ts) — xterm's own text and the net's alike.
+  const telex = createTelex();
   const write = (text: string): void => {
     if (!act) return;
     lease?.(true);
-    const sent = controller?.input(text);
+    const sent = controller?.input(telex.transform(text));
     options.onInputError?.(sent ? null : "Input was not sent. Check the connection or paste less than 64 KiB at a time.");
   };
   const unwatch = watchIme(term, { forward: write, canType: () => act });

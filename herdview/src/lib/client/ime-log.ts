@@ -12,6 +12,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { readInputMode } from "./input-mode.ts";
+import { telexEnabled } from "./telex.ts";
 
 /** Key codes that name a key. Any other code between 32 and 222 names a character, so it is masked. */
 const NAMED_KEYCODES: ReadonlySet<number> = new Set([
@@ -57,6 +58,8 @@ export interface ImeEntry {
   rows?: number;
   /** focus/blur: whether typing was allowed at that moment. */
   act?: boolean;
+  /** An `input` the net stopped before xterm saw it: the echo of a key xterm had already sent (ime-watch.ts). */
+  stopped?: boolean;
 }
 
 /** The device and settings the events were typed under — nothing that names the user. */
@@ -69,6 +72,8 @@ export interface ImeEnv {
   inputMode: string;
   lang: string;
   platform: string;
+  /** Telex is rewriting the letters on their way out (telex.ts). */
+  telex: boolean;
 }
 
 export function codePoints(text: string): number {
@@ -144,6 +149,7 @@ export function imeLine(entry: ImeEntry): string {
   if (entry.chars !== undefined) parts.push(`chars=${entry.chars}`);
   if (entry.cols !== undefined && entry.rows !== undefined) parts.push(`grid=${entry.cols}x${entry.rows}`);
   if (entry.act !== undefined) parts.push(`act=${entry.act ? "yes" : "no"}`);
+  if (entry.stopped) parts.push("echo=stopped");
   parts.push(`emitted=${entry.emitted ?? 0}`);
   return parts.join(" ");
 }
@@ -194,12 +200,13 @@ export function imeEnv(): ImeEnv {
     visual, inputMode,
     lang: typeof navigator === "undefined" ? "?" : navigator.language,
     platform: typeof navigator === "undefined" ? "?" : navigator.platform,
+    telex: telexEnabled(),
   };
 }
 
 export function imeEnvLine(env: ImeEnv): string {
   return `device: pointer=${env.coarse === null ? "?" : env.coarse ? "coarse" : "fine"} hover=${env.hover === null ? "?" : env.hover ? "none" : "hover"}`
-    + ` touch=${env.touchPoints ?? "?"} viewport=${env.viewport} visual=${env.visual ?? "?"} input=${env.inputMode} lang=${env.lang} platform=${env.platform}`;
+    + ` touch=${env.touchPoints ?? "?"} viewport=${env.viewport} visual=${env.visual ?? "?"} input=${env.inputMode} lang=${env.lang} platform=${env.platform} telex=${env.telex ? "on" : "off"}`;
 }
 
 let entries: readonly ImeEntry[] = [];

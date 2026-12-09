@@ -174,12 +174,25 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
   and that xterm left behind (it forwards one only when it saw no keydown: a soft keyboard's
   `Unidentified` key with no keyup loses every character); it waits 120 ms and reads xterm's emission
   counter against a mark taken before xterm's listener, so nothing xterm forwards is sent twice, and a
-  composition's committed text reported once more (Safari) is not new. Oracle of the suite: the pane
-  receives exactly what the keyboard inserted or committed, each once. `test/ui/ime-chrome.mjs` (manifest
-  `ime`, `browser: "chrome"`) runs through Chrome's own IME (`test/ui/chrome.mjs`, CDP
+  composition's committed text reported once more (Safari) is not new. **The mark is taken when the
+  keydown reaches the textarea's parent, not at the input event** (10/12: xterm sends a space at its
+  keypress, the browser then inserts the same character — read from the input event, that emission was
+  invisible and the net sent the space again: the owner's phone typed "ismobile  still"). That echo
+  (the keydown's own character, while the key is down or once after its keyup — xterm sends it again
+  after a keyup) is stopped before xterm sees it. Oracle of the suite: the pane receives exactly what
+  the keyboard inserted or committed, each once. `test/ui/ime-chrome.mjs` (manifest `ime`,
+  `browser: "chrome"`) runs through Chrome's own IME (`test/ui/chrome.mjs`, CDP
   `Input.imeSetComposition`/`insertText`; `CHROME_BIN`, default `google-chrome`) — Firefox can only
   dispatch synthetic events. Without a session bus (`env -i`) Chrome ends a composition after its first
   update; the oracle holds either way.
+- **Telex (V1, 10/12/2026 — the owner's way to Vietnamese on a phone).** His gotty-mobile carries a
+  client-side Telex engine; a phone with no Vietnamese keyboard types plain letters and the app rewrites
+  them on the way out. `lib/client/telex.ts` is that engine (logic unchanged): `dd`→đ, `aw`→ă, `ow`→ơ,
+  `uw`→ư, a tone letter (s f r x j) on the syllable's main vowel, sent as backspaces for what was typed
+  plus the rewritten syllable, so the program on the pane erases and redraws. Every text xterm emits and
+  the net forwards passes `transform` in both mounts (`attach.ts`); pastes do not. On by default where
+  `(pointer: coarse)`, stored as `s3.telex`, switched from the pane's ⋯ menu ("Vietnamese Telex (on/off)").
+  `status` is rewritten like gotty rewrites it (`stat` + backspace + `ú`), which is what the switch is for.
 
 ### Release evidence (O9-4)
 

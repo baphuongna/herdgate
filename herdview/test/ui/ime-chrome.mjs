@@ -14,6 +14,13 @@
 // the oracle holds under both.)
 //  C. Diagnostics › Keyboard shows the events and "Copy report" carries them — kinds, key codes
 //     and lengths, never a typed character.
+//  B2. A key that arrives as a key event and is inserted by the browser too (a phone keyboard's
+//     space — the owner's typed "ismobile  still", 10/12): once. xterm sends it at keypress and
+//     leaves the insertion; the echo is stopped before xterm sees it, and the keypress is not
+//     silence for the net.
+//  D. Telex (telex.ts): on by default where the pointer is coarse, off and on again from the pane's
+//     ⋯ menu; `chaof` typed on a plain keyboard reaches the pane as `chao`, two backspaces, `ào`.
+//  E. The attached native terminal (the other mount): the same space-once and the same Telex.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -30,8 +37,10 @@ const input = ".xterm-helper-textarea";
 const DIAG = '[data-testid="s3e-diagnostics"]';
 const KEYBOARD = '[data-testid="s3e-diagnostics-keyboard"]';
 
-async function fixture(browser, check) {
-  const fake = new FakeBackend("tui");
+/** `tui`: the viewport mirror (mountTuiTerminal); `hc`: the attached native terminal (mountXterm) — the net and Telex sit on both. */
+async function fixture(browser, check, backend = "tui") {
+  const fake = new FakeBackend(backend);
+  const bytesOf = (text) => new TextEncoder().encode(text);
   const pane = { workspace_id: "w", tab_id: "t", pane_id: "p", label: "IME fixture" };
   const rpc = fake.rpc.bind(fake);
   fake.rpc = async (method, params, scope) => {
@@ -46,6 +55,11 @@ async function fixture(browser, check) {
     await once(bridge.server, "listening");
     const p = browser.page;
     await p.goto(`http://127.0.0.1:${bridge.server.address().port}/`);
+    if (backend === "hc") {
+      for (const end = Date.now() + 8000; fake.attachOpens.length === 0;) { assert.ok(Date.now() < end, "the native terminal attached"); await p.sleep(50); }
+      const { device, params } = fake.attachOpens[0];
+      fake.streamOf(device, params.terminal)?.push(bytesOf(`\x1b[?2004h\x1b[33m${viewport}\x1b[0m\r\n$ `));
+    }
     await p.until((marker) => document.querySelector(".xterm-rows")?.textContent.includes(marker), "initial terminal frame", 10000, viewport);
     await p.sleep(600);
     // The first-run guide is a modal sheet; a modal makes the rest inert, so the keyboard could never reach the pane.
@@ -73,7 +87,10 @@ async function fixture(browser, check) {
       }
     });
     const insertions = () => p.eval(() => window.__insertions);
-    const sent = () => fake.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt/.test(method)).map(({ method, params }) => [method.replace(/^pane\.send_/, ""), params.text ?? params.keys ?? null]);
+    // What reached the pane: the mirror's text and key RPCs, or the native terminal's input bytes.
+    const sent = () => backend === "hc"
+      ? fake.inputs.map(({ bytes }) => ["text", new TextDecoder().decode(bytes)])
+      : fake.rpcCalls.filter(({ method }) => /^pane\.send_|^agent\.prompt/.test(method)).map(({ method, params }) => [method.replace(/^pane\.send_/, ""), params.text ?? params.keys ?? null]);
     try {
       await check(p, { sent, fake, insertions });
     } catch (error) {
@@ -90,6 +107,30 @@ async function fixture(browser, check) {
 
 const focused = (p) => p.eval((sel) => document.activeElement?.matches(sel) ?? false, input);
 const K229 = (p) => p.keyDown("Process", "", 229);
+const PANE_TOOLS = 'button[data-testid="pane-tools"]';
+const MENU_ITEMS = '[role="menu"] [role="menuitem"]';
+
+/** One finger tap on the terminal, as on the phone: the pane takes the keyboard by itself. */
+async function tapTerminal(p) {
+  const [x, y] = await p.eval(() => { const r = document.querySelector(".xterm-screen").getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + Math.min(300, r.height / 2))]; });
+  await p.tap(x, y);
+  await p.until((sel) => document.activeElement?.matches(sel) ?? false, "the tap focused the terminal", 6000, input);
+  await p.sleep(300);
+}
+/** The pane's ⋯ menu, open: its items' labels. */
+async function openPaneMenu(p) {
+  await p.eval((sel) => { [...document.querySelectorAll(sel)].find((b) => b.getClientRects().length)?.click(); }, PANE_TOOLS);
+  await p.until((sel) => [...document.querySelectorAll(sel)].some((n) => n.getClientRects().length), "the pane menu", 6000, MENU_ITEMS);
+  await p.sleep(300);
+  return p.eval((sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length).map((n) => (n.innerText ?? "").trim()).join("\n"), MENU_ITEMS);
+}
+async function pickPaneMenuItem(p, label) {
+  const menu = await openPaneMenu(p);
+  assert.ok(menu.includes(label), `the pane menu offers "${label}" (it offers: ${menu.split("\n").join(" | ")})`);
+  await p.eval((sel, text) => { [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length && (n.innerText ?? "").trim() === text)?.click(); }, MENU_ITEMS, label);
+  await p.until(() => ![...document.querySelectorAll('[role="menu"]')].some((n) => n.getClientRects().length), "the pane menu closed", 6000);
+  await p.sleep(300);
+}
 
 async function openKeyboardTab(p) {
   await p.eval(() => document.querySelector('button[aria-label="Herdview menu"]')?.click());
@@ -110,11 +151,16 @@ try {
     /** What the keyboard inserted since the last checkpoint, as the pane should receive it. */
     let insertedFrom = 0;
     const inserted = async () => { const all = await insertions(); const delta = all.slice(insertedFrom).map((text) => ["text", text]); insertedFrom = all.length; return delta; };
-    // A finger tap, as on the phone: the pane takes the keyboard by itself.
-    const [x, y] = await p.eval(() => { const r = document.querySelector(".xterm-screen").getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + Math.min(300, r.height / 2))]; });
-    await p.tap(x, y);
-    await p.until((sel) => document.activeElement?.matches(sel) ?? false, "the tap focused the terminal", 6000, input);
+    await tapTerminal(p);
+
+    // V1. Telex is on by default where the pointer is coarse, and the pane's ⋯ menu turns it off (the
+    // cases below type plain letters). Its label names the state it is in.
+    assert.match(await openPaneMenu(p), /Vietnamese Telex \(on\)/, "V1 Telex is on by default on a coarse pointer");
+    await p.key("Escape", "Escape", 27);
     await p.sleep(300);
+    await pickPaneMenuItem(p, "Vietnamese Telex (on)");
+    assert.equal(await p.eval(() => localStorage.getItem("herdview.pref.s3.telex")), "false", "V1 the switch is a stored preference");
+    await tapTerminal(p);
 
     // A. physical keys first: the baseline.
     for (const ch of "ls") await p.key(ch, `Key${ch.toUpperCase()}`, ch.toUpperCase().charCodeAt(0), ch);
@@ -173,9 +219,30 @@ try {
     assert.deepEqual(await inserted(), [["text", "x"]], "B insertText after a keyup: one insertion");
     assert.deepEqual(sent().slice(from), [["text", "x"]], "B insertText after a keyup: once, not twice");
 
+    // B2. The echo: a space key event is xterm's (sent at keypress), and the browser inserts the same
+    //     character after it. xterm leaves the insertion (it saw the keydown) and, after a keyup, would
+    //     send it again; neither happens. The insertion is the keyboard's, so the oracle here is the pane's.
+    const spaceOnce = async (what, run) => {
+      from = sent().length;
+      await run();
+      await p.sleep(700);
+      assert.deepEqual(sent().slice(from), [["text", " "]], `B2 ${what}: one space`);
+      await inserted();
+    };
+    await spaceOnce("a space key event (keydown, keypress, insertion, keyup)", async () => { await p.key(" ", "Space", 32, " "); });
+    await spaceOnce("a space key event, its commit, then keyup", async () => { await p.keyDown(" ", "Space", 32, " "); await p.sleep(30); await p.commit(" "); await p.keyUp(" ", "Space", 32); });
+    await spaceOnce("a space key event, keyup, then its commit", async () => { await p.keyDown(" ", "Space", 32, " "); await p.keyUp(" ", "Space", 32); await p.sleep(30); await p.commit(" "); });
+    from = sent().length;
+    await p.key("z", "KeyZ", 90, "z");
+    await p.sleep(500);
+    assert.deepEqual(sent().slice(from), [["text", "z"]], "B2 a letter key event (sent at keypress): once");
+    await inserted();
+
     // C. the Keyboard tab.
     const tab = await openKeyboardTab(p);
     assert.match(tab, /pointer=coarse/, "C the tab names the device: a coarse pointer");
+    assert.match(tab, / telex=off/, "C the tab names the Telex switch");
+    assert.match(tab, /echo=stopped/, "C the tab shows a stopped echo");
     for (const line of ["compositionstart", "via=xterm", "via=net", "key=Unidentified kc=0", "key=Process kc=229", "key=<chr> kc=-1"]) {
       assert.ok(tab.includes(line), `C the tab shows "${line}"`);
     }
@@ -194,14 +261,48 @@ try {
     const times = [...report.matchAll(/^\+(\d+)ms /gm)].map((match) => Number(match[1]));
     assert.ok(times.length >= 10, `C the report lists the entries (${times.length} lines)`);
     assert.deepEqual(times, [...times].sort((a, b) => a - b), "C the report lists the entries oldest first");
-    assert.match(report, /^\+\d+ms focus act=yes/m, "C the report's first keyboard entry is the focus");
+    // The window keeps the newest 60: with more typed above, the first tap's focus has scrolled out — the first line is a key or a focus either way.
+    assert.match(report, /^\+\d+ms (?:focus|blur|keydown|keyup|keypress) /m, "C the report's first keyboard entry is a key or a focus, not an emission out of nowhere");
     assert.match(report, / via=net /m, "C the report says which path forwarded");
     for (const typed of ["â", "chào"]) assert.equal(report.includes(typed), false, `C the report never carries "${typed}"`);
     // Clear feed empties it too.
     await p.eval((sel) => { [...document.querySelectorAll(`${sel} button`)].find((b) => b.getClientRects().length && (b.innerText ?? "").trim() === "Clear feed")?.click(); }, DIAG);
     await p.until((sel) => document.querySelector(sel)?.innerText.includes("No keyboard events recorded yet"), "the keyboard log cleared", 4000, DIAG);
+    await p.key("Escape", "Escape", 27);
+    await p.until((sel) => !document.querySelector(sel), "the diagnostics dialog closed", 6000, DIAG);
+
+    // D. Telex, back on from the menu: a plain keyboard's `chaof` is `chào` on the pane — what was typed,
+    //    then backspaces and the rewritten syllable (telex.ts; the owner's gotty engine).
+    await pickPaneMenuItem(p, "Vietnamese Telex (off)");
+    assert.equal(await p.eval(() => localStorage.getItem("herdview.pref.s3.telex")), "true", "D the switch is back on");
+    await tapTerminal(p);
+    from = sent().length;
+    for (const ch of "chaof") { await p.key(ch, `Key${ch.toUpperCase()}`, ch.toUpperCase().charCodeAt(0), ch); await p.sleep(40); }
+    await p.sleep(700);
+    const typed = sent().slice(from).map(([kind, value]) => kind === "text" ? value : (Array.isArray(value) ? value : [value]).map((key) => `<${key}>`).join("")).join("");
+    assert.equal(typed, "chao<backspace><backspace>ào", "D Telex: the pane receives `chao`, two backspaces, `ào` — it shows `chào`");
+    await inserted();
+    // A key event's space and a committed word are Telex's too; anything that is not a syllable passes.
+    from = sent().length;
+    await p.key(" ", "Space", 32, " ");
+    await p.sleep(300);
+    assert.deepEqual(sent().slice(from), [["text", " "]], "D Telex: a space passes, and ends the syllable");
+    await inserted();
   });
-  console.log("PASS ime-chrome: phone IME reaches the pane once (xterm and the net), the Keyboard tab and report carry kinds and codes only");
+  // E. The other mount: a pane attached to a native terminal (mountXterm) has the same door.
+  await fixture(browser, async (p, { sent }) => {
+    await tapTerminal(p);
+    let from = sent().length;
+    for (const ch of "chaof") { await p.key(ch, `Key${ch.toUpperCase()}`, ch.toUpperCase().charCodeAt(0), ch); await p.sleep(40); }
+    await p.sleep(700);
+    const typed = sent().slice(from).map(([, text]) => text).join("");
+    assert.equal(typed, "chao\x7f\x7fào", "E native: Telex rewrites the letters on their way to the attached terminal");
+    from = sent().length;
+    await p.key(" ", "Space", 32, " ");
+    await p.sleep(700);
+    assert.deepEqual(sent().slice(from), [["text", " "]], "E native: a space key event reaches the attached terminal once");
+  }, "hc");
+  console.log("PASS ime-chrome: phone IME reaches the pane once (xterm, the net, no echo twice), Telex rewrites a plain keyboard (both mounts), the Keyboard tab and report carry kinds and codes only");
 } finally {
   await browser.close();
 }

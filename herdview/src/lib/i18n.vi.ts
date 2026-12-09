@@ -652,6 +652,8 @@ export const VI = {
   "pane.backToLive": "Về khung nhìn trực tiếp",
   "pane.historyCount": "Lịch sử ({n})",
   "pane.showPromptBar": "Hiện thanh soạn",
+  "pane.telex.on": "Gõ Telex tiếng Việt (bật)",
+  "pane.telex.off": "Gõ Telex tiếng Việt (tắt)",
   "pane.hideBarShort": "Ẩn thanh",
   "pane.openSession": "Mở phiên",
   "pane.liveWeb": "Trực tiếp · cỡ từ web",

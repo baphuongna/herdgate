@@ -665,6 +665,8 @@ const EN = {
   "pane.backToLive": "Back to the live viewport",
   "pane.historyCount": "History ({n})",
   "pane.showPromptBar": "Show prompt bar",
+  "pane.telex.on": "Vietnamese Telex (on)",
+  "pane.telex.off": "Vietnamese Telex (off)",
   "pane.hideBarShort": "Hide bar",
   "pane.openSession": "Open session",
   "pane.liveWeb": "Live · size from web",

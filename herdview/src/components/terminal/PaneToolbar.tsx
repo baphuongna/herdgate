@@ -1,7 +1,7 @@
 /* The reading toolbar of a tui pane, and the band a drawn tab layout shares between its panes. */
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, History, Keyboard, MessageSquare, Monitor, MoreHorizontal, PanelBottom, RefreshCw, Search, Settings2 } from "lucide-react";
+import { Check, Copy, History, Keyboard, Languages, MessageSquare, Monitor, MoreHorizontal, PanelBottom, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Button } from "@tavrix/components/button/index";
 import { IconButton } from "@tavrix/components/icon-button/index";
 import { SegmentedControl, type SegmentOption } from "@tavrix/components/segmented-control/index";
@@ -14,6 +14,7 @@ import { useT, type Translator } from "@/lib/i18n";
 import { Menu, type MenuGroup, type MenuItem } from "@/components/kit/Menu";
 import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu/index";
 import { writeFold } from "@/lib/client/read-options";
+import { setTelex, useTelex } from "@/lib/client/telex";
 import { ReadingTools, useReadingOptions } from "./ReadingTools";
 import { OPEN_SESSION_EVENT, type OpenPaneSession } from "@/components/chat/DecisionCard";
 
@@ -124,6 +125,7 @@ export function PaneToolbar({ s, a, paneActions }: PaneToolbarEntry & {
 }) {
   const reading = useReadingOptions();
   const { t } = useT();
+  const telexOn = useTelex();
   const { status, hello, syncStatus } = useSession();
   // The pane's own backend decides: an hc stream reads on while the Herdr TUI is down.
   const canRead = status === "online" && !!hello?.backends.some((b) => b.backend === s.terminal.backend && b.online) && syncStatus !== "syncing";
@@ -148,6 +150,7 @@ export function PaneToolbar({ s, a, paneActions }: PaneToolbarEntry & {
         copyLabel={copyLabel}
         copyDisabled={copyDisabled}
         keyboardDisabled={keyboardDisabled}
+        telexOn={telexOn}
       />,
       headerSlot,
     );
@@ -164,6 +167,7 @@ export function PaneToolbar({ s, a, paneActions }: PaneToolbarEntry & {
         copyLabel={copyLabel}
         copyDisabled={copyDisabled}
         keyboardDisabled={keyboardDisabled}
+        telexOn={telexOn}
       />
     );
   }
@@ -227,7 +231,7 @@ function usePhoneSlot(): HTMLElement | null {
  * find, copy, re-read, keyboard, prompt bar and the pane header's actions. Where the header has no
  * slot (a view without the workbench header) the same cluster draws as a thin row in place.
  */
-function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled }: PaneToolbarEntry & {
+function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled, telexOn }: PaneToolbarEntry & {
   paneActions?: readonly DropdownMenuItem[];
   canRead: boolean;
   statusText: string;
@@ -235,8 +239,9 @@ function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyL
   copyLabel: string;
   copyDisabled: boolean;
   keyboardDisabled: boolean;
+  telexOn: boolean;
 }) {
-  const { t } = useT();
+const { t } = useT();
   const reading = useReadingOptions();
   const slot = usePhoneSlot();
   const tone = s.error ? "error" : !canRead ? "paused" : s.terminal.status?.state === "working" ? "working" : s.at ? "live" : "opening";
@@ -277,7 +282,7 @@ function PhoneToolbar({ s, a, paneActions, canRead, statusText, updatedAt, copyL
         label={t("pane.tools")}
         groups={[
           { entries: [{ label: t("pane.readingTools"), icon: <Settings2 className="size-3.5" aria-hidden="true" />, onSelect: () => openReadingTools() }] },
-          ...toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines: reading.historyLines, withFindCopy: true }),
+          ...toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, telexOn, historyLines: reading.historyLines, withFindCopy: true }),
         ]}
         trigger={({ triggerProps }) => (
           <IconButton {...triggerProps} size="sm" label={t("pane.tools")} data-testid="pane-tools" icon={s.copied ? <Check className="size-3.5 text-(--aui-success)" aria-hidden="true" /> : <MoreHorizontal className="size-3.5" aria-hidden="true" />} />
@@ -307,13 +312,15 @@ type ToolProps = PaneToolbarEntry & {
   copyLabel: string;
   copyDisabled: boolean;
   keyboardDisabled: boolean;
+  /** V1: Telex is rewriting the letters typed into a pane (telex.ts). */
+  telexOn: boolean;
 };
 
 /** How the dock's Mod+J reads on this platform. */
 const MOD_J = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘J" : "Ctrl+J";
 
 /** The ⋯ of a pane: the view, reading again, keyboard and prompt bar, then the pane's own actions. */
-function toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines, withFindCopy, openSession }: ToolProps & Pick<PaneToolbarEntry, "s" | "a"> & {
+function toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, telexOn, historyLines, withFindCopy, openSession }: ToolProps & Pick<PaneToolbarEntry, "s" | "a"> & {
   t: Translator["t"];
   historyLines: number;
   /** Desktop: the chat dock's own row is gone, so its sheet opens from here (and Mod+J). */
@@ -334,6 +341,8 @@ function toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, ke
     { entries: [
       { label: t("pane.keyboard"), icon: <Keyboard className="size-3.5" aria-hidden="true" />, disabled: keyboardDisabled, onSelect: a.openKeyboard },
       { label: s.showComposer ? t("pane.hideBar") : t("pane.showPromptBar"), icon: <PanelBottom className="size-3.5" aria-hidden="true" />, checked: s.showComposer, onSelect: a.toggleComposer },
+      // V1: the phone's way to Vietnamese — a plain keyboard's letters rewritten as they are sent (telex.ts).
+      { label: t(telexOn ? "pane.telex.on" : "pane.telex.off"), icon: <Languages className="size-3.5" aria-hidden="true" />, onSelect: () => setTelex(!telexOn) },
       openSession && { label: t("pane.openSession"), icon: <MessageSquare className="size-3.5" aria-hidden="true" />, shortcut: MOD_J, onSelect: openSession },
     ] },
     ...(paneActions?.length ? [{ entries: paneActions.map(toMenuItem) }] : []),
@@ -347,8 +356,8 @@ function toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, ke
  * the Viewport/History switch, re-read, keyboard, the prompt bar and the pane's own actions — is
  * one ⋯ menu.
  */
-function HeaderTools({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled }: ToolProps & { statusText: string; updatedAt?: string }) {
-  const { t } = useT();
+function HeaderTools({ s, a, paneActions, canRead, statusText, updatedAt, copyLabel, copyDisabled, keyboardDisabled, telexOn }: ToolProps & { statusText: string; updatedAt?: string }) {
+const { t } = useT();
   const reading = useReadingOptions();
   const set = useRef<HTMLSpanElement>(null);
   // The dock serves the selected pane only; a split's other pane offers no item that would do nothing.
@@ -401,7 +410,7 @@ function HeaderTools({ s, a, paneActions, canRead, statusText, updatedAt, copyLa
       <Menu
         label={t("pane.tools")}
         align="end"
-        groups={toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, historyLines: reading.historyLines, withFindCopy: false, openSession: selected === s.key ? openSession : undefined })}
+        groups={toolGroups({ t, s, a, paneActions, canRead, copyLabel, copyDisabled, keyboardDisabled, telexOn, historyLines: reading.historyLines, withFindCopy: false, openSession: selected === s.key ? openSession : undefined })}
         trigger={({ triggerProps }) => (
           <IconButton {...triggerProps} size="sm" label={t("pane.tools")} data-testid="pane-tools" icon={<MoreHorizontal className="size-3.5" aria-hidden="true" />} />
         )}
