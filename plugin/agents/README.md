@@ -114,7 +114,9 @@ vào profile `PI_CODING_AGENT_DIR` (mặc định `~/.pi/agent`), không sửa `
 hay extension khác. Loader có hiệu lực với **mọi** Pi trên máy đó: trong pane Herdr,
 mỗi Pi (kể cả worker và Pi không dùng Agents) mở registry của session Herdr, theo dõi
 thư mục và kiểm tra hàng đợi mỗi 2 giây; ngoài Herdr, extension thoát ngay. Dùng `/reload` **một lần** trong Pi đang mở sau khi cài hoặc
-cập nhật inbox; sau đó không cần thao tác tay cho từng lần giao việc. Thiếu inbox
+cập nhật inbox; sau đó không cần thao tác tay cho từng lần giao việc. **Sau `agents install` cũng vậy**: một Pi cha đang mở
+giữ các module của bundle cũ trong bộ nhớ tới khi `/reload`; nó vẫn nhận callback nhưng ghi report theo **định dạng cũ`
+(đo 09/12: sau khi cha nhận kết quả, file report mất `source`/`floor` cho tới lần ghi tiếp theo bằng code mới). Thiếu inbox
 hoặc hội thoại không khớp thì `start`/`send` từ Pi từ chối trước khi tạo/gửi việc;
 không rơi lại về dán phím vào Pi cha. Nếu inbox không khởi động được, lỗi nêu lý do
 cụ thể (ví dụ Herdr không trả snapshot). Dùng cùng profile khi gỡ.

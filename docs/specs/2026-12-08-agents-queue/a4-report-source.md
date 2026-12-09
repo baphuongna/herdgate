@@ -82,4 +82,9 @@ SHELL=/bin/bash TERM=dumb timeout <N> <lệnh>` (gốc kho). Reply tiếng Việ
 - **Lỗi 2 (Herdview)**: tab timeline báo "plugin has no trace yet: install the new bundle" cho mọi worker — adapter
   gọi `control.timeline`, plugin chỉ có `trace` (từ O7-2) → `bae909bf` + test hợp đồng tên.
 - Quên `--model` một lần: worker `46246d70` chạy trên mô hình mặc định và chết `usage_limit` — không trả lời.
+- **Nguyên nhân vụ `source: None` (đã rõ, đo 3 lần — `46246d70`, `5a0d2a5f`, `85c88fa3`)**: `state.mjs` ghi lại report ở
+  mỗi lần lưu registry (`writeReport`), kể cả `finishReturn` khi cha nhận kết quả — chạy trong **tiến trình Pi của cha**,
+  đang giữ module của bundle cũ trong bộ nhớ (Cha không `/reload` sau `agents install`). File mất `source`/`floor` cho
+  tới lần lưu kế tiếp bằng code mới (verdict/retire qua CLI). Không phải lỗi của report; là điều kiện vận hành: `/reload`
+  Pi cha sau mỗi `agents install` (đã ghi README).
 
