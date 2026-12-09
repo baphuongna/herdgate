@@ -25,8 +25,10 @@ test("every device a suite proves is a preset the browser helper knows, with a p
 test("the manifest names real suite files, known builds and input sets, and no suite twice", () => {
   const names = manifest.suites.map(suite => suite.name);
   for (const name of names) {
-    const file = new URL(`../test/ui/${name}-firefox.mjs`, import.meta.url);
+    const suite = manifest.suites.find(candidate => candidate.name === name)!;
+    const file = new URL(`../test/ui/${name}-${suite.browser ?? "firefox"}.mjs`, import.meta.url);
     assert.ok(readFileSync(file, "utf8").length > 0, `${name}: suite file`);
+    assert.ok(!suite.browser || suite.browser === "chrome", `${name}: known browser`);
   }
   for (const suite of manifest.suites) {
     for (const input of suite.inputs ?? ["@default"]) assert.ok(input === "@default" || manifest.inputs[input] || input.includes("/"), `${suite.name}: input ${input}`);
@@ -34,9 +36,9 @@ test("the manifest names real suite files, known builds and input sets, and no s
     assert.ok(suite.proves, `${suite.name}: says what it proves`);
   }
   // Tools that share the directory are not suites.
-  for (const tool of ["firefox", "frame-diff", "s2d-shots", "measure-new-dialog", "shots-new-dialog"]) assert.ok(!names.includes(tool), tool);
-  // Every browser check in the directory is either a suite or one of the known tools.
-  const files = readdirSync(new URL("../test/ui/", import.meta.url)).filter(name => name.endsWith("-firefox.mjs")).map(name => name.replace(/-firefox\.mjs$/, ""));
+  for (const tool of ["firefox", "chrome", "frame-diff", "s2d-shots", "measure-new-dialog", "shots-new-dialog"]) assert.ok(!names.includes(tool), tool);
+  // Every browser check in the directory is either a suite or one of the known tools, whichever driver it names.
+  const files = readdirSync(new URL("../test/ui/", import.meta.url)).filter(name => /-(firefox|chrome)\.mjs$/.test(name)).map(name => name.replace(/-(firefox|chrome)\.mjs$/, ""));
   assert.deepEqual(files.filter(name => !names.includes(name)), ["frame-diff"], "frame-diff is the parity tool; everything else runs through the manifest");
   assert.deepEqual(files.filter(name => name === "fit").length, 1);
 });

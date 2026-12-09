@@ -12,6 +12,7 @@ import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
+import { watchIme } from "./ime-watch.ts";
 import type { GhostCell } from "./local-echo.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
@@ -341,6 +342,11 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   });
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
+  // V2: the keyboard log, and the net under xterm's IME path — through the same door as xterm's own text.
+  const unwatch = watchIme(term, {
+    forward: (text) => { if (interactive) for (const item of decodeTerminalInput(text)) options.onData(item); },
+    canType: () => interactive,
+  });
   const onFocus = (): void => options.onFocus?.(true);
   const onBlur = (): void => options.onFocus?.(false);
   textarea?.addEventListener("focus", onFocus);
@@ -464,6 +470,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       ghostLayer.remove();
       container.removeEventListener("paste", paste, true);
       unguard();
+      unwatch();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
       data.dispose();
@@ -743,6 +750,14 @@ export function mountXterm(
   const stopCopy = copyOnRelease(term);
   const textarea = term.textarea;
   const unguard = guardCompositionEnter(container, textarea);
+  // V2: the keyboard log, and the net under xterm's IME path — the same write as xterm's own text.
+  const write = (text: string): void => {
+    if (!act) return;
+    lease?.(true);
+    const sent = controller?.input(text);
+    options.onInputError?.(sent ? null : "Input was not sent. Check the connection or paste less than 64 KiB at a time.");
+  };
+  const unwatch = watchIme(term, { forward: write, canType: () => act });
   const syncScope = (): void => {
     const next = active && ready && direct && session.canAct;
     if (act === next) return;
@@ -838,12 +853,7 @@ export function mountXterm(
   }
   // B11: the copy button follows what this pane has selected; the selection itself never leaves the page.
   const selection = term.onSelectionChange(() => options.onSelectionChange?.(term.hasSelection()));
-  const data = term.onData((text) => {
-    if (!act) return;
-    lease?.(true);
-    const sent = controller?.input(text);
-    options.onInputError?.(sent ? null : "Input was not sent. Check the connection or paste less than 64 KiB at a time.");
-  });
+  const data = term.onData((text) => write(text));
   const resize = term.onResize(({ cols, rows }) => {
     options.onGrid?.(cols, rows);
     if (!native) {
@@ -937,6 +947,7 @@ export function mountXterm(
       stopCopy();
       unfollowWheel();
       unguard();
+      unwatch();
       textarea?.removeEventListener("focus", onFocus);
       textarea?.removeEventListener("blur", onBlur);
       container.removeEventListener("pointerdown", gesture, true);

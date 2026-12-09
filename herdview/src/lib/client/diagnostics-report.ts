@@ -5,6 +5,7 @@
  * text (including backend errors) stay in the local feed.
  */
 import { BACKENDS, type Backend, type Hello } from "../protocol/hv.ts";
+import { IME_REPORT_LIMIT, imeEnvLine, imeLine, type ImeEntry, type ImeEnv } from "./ime-log.ts";
 
 export interface ReportEvent {
   at: number;
@@ -32,6 +33,16 @@ export interface ReportInput {
    * its name or address: those are the user's to paste, not the report's to carry.
    */
   fleet?: ReportHost[];
+  /**
+   * V2: what the keyboard sent to a pane — metadata only (ime-log.ts) — when anything was recorded.
+   * A phone whose Vietnamese never arrives is diagnosed from this, not from a guess.
+   */
+  ime?: ReportIme;
+}
+
+export interface ReportIme {
+  env: ImeEnv;
+  entries: ImeEntry[];
 }
 
 export interface ReportHost {
@@ -96,6 +107,11 @@ export function buildReport(input: ReportInput): string {
   if (input.fleet !== undefined) {
     lines.push("", `## Fleet (${input.fleet.length})`, "");
     lines.push(...input.fleet.map((host, index) => hostLine(host, index + 1)));
+  }
+  const ime = input.ime?.entries.slice(-IME_REPORT_LIMIT) ?? [];
+  if (input.ime && ime.length > 0) {
+    lines.push("", `## Keyboard (IME)`, "", `- ${imeEnvLine(input.ime.env)}`, `- last ${ime.length} entries, newest last; kinds, key codes and lengths only, never a character:`);
+    lines.push(...ime.map((entry) => imeLine(entry)));
   }
   lines.push("", `## Events (last ${REPORT_EVENT_LIMIT})`, "");
   const recent = input.events.slice(-REPORT_EVENT_LIMIT);

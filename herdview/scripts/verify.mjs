@@ -24,7 +24,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 export const MANIFEST = fileURLToPath(new URL("../test/ui/manifest.json", import.meta.url));
-export const SUITE_FILE = name => `herdview/test/ui/${name}-firefox.mjs`;
+/** A suite's file: `<name>-firefox.mjs`, or `<name>-<browser>.mjs` for a suite that names another driver (`browser` in the manifest). */
+export const SUITE_FILE = (name, browser = "firefox") => `herdview/test/ui/${name}-${browser}.mjs`;
 const HELPER = "herdview/test/ui/firefox.mjs";
 
 /** A small glob: `**` crosses directories, `*` within one name, anything else is literal. */
@@ -56,7 +57,7 @@ export function loadManifest(path = MANIFEST) {
 
 /** The input globs of a suite: named sets (with `@default` as a shorthand), explicit globs, its own file and the helper. */
 export function inputsOf(manifest, suite) {
-  const out = new Set([SUITE_FILE(suite.name), HELPER]);
+  const out = new Set([SUITE_FILE(suite.name, suite.browser), HELPER]);
   const walk = list => { for (const item of list ?? []) { const set = item === "@default" ? manifest.inputs.default : manifest.inputs[item]; if (set) walk(set); else out.add(item); } };
   walk(suite.inputs ?? ["@default"]);
   return [...out].map(globToRegExp);
@@ -395,11 +396,11 @@ function viteCache(out, build) {
       }
       const args = argsFor(job);
       log(`run ${job.suite} [${job.build}] ${args.join(" ")}`);
-      let result = await spawnSuite(join(cwd, SUITE_FILE(job.suite)), args, { cwd: app, env: { ...env, HV_SUITE_TIMEOUT_MS: String(job.timeoutSec * 1000) }, logFile: join(out, job.log) });
+      let result = await spawnSuite(join(cwd, SUITE_FILE(job.suite, byName(job.suite).browser)), args, { cwd: app, env: { ...env, HV_SUITE_TIMEOUT_MS: String(job.timeoutSec * 1000) }, logFile: join(out, job.log) });
       job.exit = result.exit; job.durationMs = result.durationMs; job.timedOut = result.timedOut;
       if (result.exit !== 0 && rerunOn(byName(job.suite), result.output)) {
         job.rerun = true;
-        result = await spawnSuite(join(cwd, SUITE_FILE(job.suite)), args, { cwd: app, env: { ...env, HV_SUITE_TIMEOUT_MS: String(job.timeoutSec * 1000) }, logFile: join(out, job.log.replace(/\.log$/, ".rerun.log")) });
+        result = await spawnSuite(join(cwd, SUITE_FILE(job.suite, byName(job.suite).browser)), args, { cwd: app, env: { ...env, HV_SUITE_TIMEOUT_MS: String(job.timeoutSec * 1000) }, logFile: join(out, job.log.replace(/\.log$/, ".rerun.log")) });
         job.exit = result.exit; job.durationMs += result.durationMs; job.timedOut = result.timedOut;
       }
       job.status = result.timedOut ? "timeout" : result.exit === 0 ? "pass" : "fail";

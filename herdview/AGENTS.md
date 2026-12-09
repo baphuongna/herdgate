@@ -166,6 +166,20 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 - **Phone reading tools** portal into the header's `#hv-landscape-pane-actions` slot, the key row
   pans sideways (`touch-action: pan-x`), and font size is per screen class (`s2.fontSize.phone` /
   `.tablet`, desk keeps `s2.fontSize`) with fitting floors 9/8/7 px (`read-options.ts`).
+- **Keyboard log + IME net (V2, 09/12/2026).** Every terminal mount calls `watchIme` (`lib/client/ime-watch.ts`):
+  keyboard/composition/input events on xterm's textarea, each emission, focus and grid size go to the log
+  (`lib/client/ime-log.ts`, newest 80) and Diagnostics › Keyboard + "Copy report" show them — kinds, key
+  codes and lengths only, never a character (a terminal takes passwords and the report is pasted to
+  someone else). The net under xterm forwards an `insertText` that is new text, outside a composition,
+  and that xterm left behind (it forwards one only when it saw no keydown: a soft keyboard's
+  `Unidentified` key with no keyup loses every character); it waits 120 ms and reads xterm's emission
+  counter against a mark taken before xterm's listener, so nothing xterm forwards is sent twice, and a
+  composition's committed text reported once more (Safari) is not new. Oracle of the suite: the pane
+  receives exactly what the keyboard inserted or committed, each once. `test/ui/ime-chrome.mjs` (manifest
+  `ime`, `browser: "chrome"`) runs through Chrome's own IME (`test/ui/chrome.mjs`, CDP
+  `Input.imeSetComposition`/`insertText`; `CHROME_BIN`, default `google-chrome`) — Firefox can only
+  dispatch synthetic events. Without a session bus (`env -i`) Chrome ends a composition after its first
+  update; the oracle holds either way.
 
 ### Release evidence (O9-4)
 

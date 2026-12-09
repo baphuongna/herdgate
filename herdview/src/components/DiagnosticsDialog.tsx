@@ -5,6 +5,7 @@
  * "Download" saves the same blob as a file. The pure half is lib/client/diagnostics-report.ts;
  * backend messages and target IDs stay in the local feed. The shell is the kit Dialog (560 rung),
  * which is the Sheet recipe on ≤ 560 px frames.
+ * V2 (09/12/2026): a third tab, Keyboard — what the soft keyboard sent to a pane (ime-log.ts).
  */
 import { useEffect, useState } from "react";
 import { Activity, Copy, Download, RefreshCw, Trash2 } from "lucide-react";
@@ -16,12 +17,13 @@ import { DialogSurface, Empty, Segmented, toast, type SegmentOption } from "@/co
 import "@/styles/kit.css";
 import { useHost, useHosts, useSession, type HostSession } from "@/lib/client/hosts";
 import { buildReport, type ReportHost, type ReportInput } from "@/lib/client/diagnostics-report.ts";
+import { clearImeLog, imeEntries, imeEnv, imeEnvLine, imeLine, useImeLog } from "@/lib/client/ime-log.ts";
 import { readShareExpiry } from "@/lib/client/session-expiry.ts";
 import { useT } from "@/lib/i18n";
 
 declare const __HV_VERSION__: string;
 
-type FeedTab = "events" | "log";
+type FeedTab = "events" | "log" | "keyboard";
 
 /** The frames the ladder turns into a Sheet (§5.4: every dialog ≤ 560 px). */
 const SHEET_QUERY = "(max-width: 560px)";
@@ -51,6 +53,19 @@ function hostFacts(host: HostSession): ReportHost {
     backends: (live.hello?.backends ?? []).filter((backend) => backend.online).map((backend) => backend.backend),
     panes: live.terminals.length,
   };
+}
+
+/** V2: the keyboard log, newest first like the feed above. Mounted only while its tab is open: a closed dialog must not re-render per keystroke. */
+function KeyboardFeed() {
+  const ime = useImeLog();
+  const { t } = useT();
+  if (ime.length === 0) return <Empty message={t("diagnostics.emptyKeyboard")} text={t("diagnostics.keyboardHint")} />;
+  return (
+    <div className="flex flex-col gap-2 p-3 font-(--aui-font-mono) text-xs" data-testid="s3e-diagnostics-keyboard">
+      <div className="whitespace-pre-wrap break-words text-(--aui-muted)">{imeEnvLine(imeEnv())}{"\n"}{t("diagnostics.keyboardHint")}</div>
+      <div className="whitespace-pre-wrap break-words text-(--aui-ink)">{[...ime].reverse().map(imeLine).join("\n")}</div>
+    </div>
+  );
 }
 
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -83,6 +98,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
   const options: SegmentOption<FeedTab>[] = [
     { value: "events", label: t("diagnostics.events"), count: events.length },
     { value: "log", label: t("diagnostics.log"), count: log.length },
+    { value: "keyboard", label: t("diagnostics.keyboard"), count: imeEntries().length },
   ];
 
   const reportInput = (): ReportInput => {
@@ -98,6 +114,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
       userAgent: navigator.userAgent,
       viewport: { width: window.innerWidth, height: window.innerHeight },
       fleet: fleet.hosts.map((host) => hostFacts(host)),
+      ime: imeEntries().length > 0 ? { env: imeEnv(), entries: [...imeEntries()] } : undefined,
     };
   };
 
@@ -144,8 +161,8 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
           variant="ghost"
           size="sm"
           icon={<Trash2 className="size-3.5" aria-hidden="true" />}
-          onClick={() => session.clearLog()}
-          disabled={events.length === 0 && log.length === 0}
+          onClick={() => { session.clearLog(); clearImeLog(); }}
+          disabled={events.length === 0 && log.length === 0 && imeEntries().length === 0}
         >
           {t("diagnostics.clear")}
         </Button>
@@ -189,12 +206,16 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
                 ))}
               </div>
             )
-          ) : log.length === 0 ? (
-            <Empty message={t("diagnostics.emptyLog")} />
+          ) : tab === "log" ? (
+            log.length === 0 ? (
+              <Empty message={t("diagnostics.emptyLog")} />
+            ) : (
+              <pre className="m-0 p-3 font-(--aui-font-mono) text-xs leading-relaxed whitespace-pre-wrap text-(--aui-ink)">
+                {[...log].reverse().join("\n")}
+              </pre>
+            )
           ) : (
-            <pre className="m-0 p-3 font-(--aui-font-mono) text-xs leading-relaxed whitespace-pre-wrap text-(--aui-ink)">
-              {[...log].reverse().join("\n")}
-            </pre>
+            <KeyboardFeed />
           )}
         </div>
       </div>

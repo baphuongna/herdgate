@@ -6,6 +6,8 @@ export type JobStatus = "skipped" | "queued" | "pass" | "fail" | "timeout" | "re
 
 export interface Suite {
   name: string;
+  /** The driver the suite file is named after: `<name>-firefox.mjs`, or `<name>-chrome.mjs` (test/ui/chrome.mjs). */
+  browser?: "firefox" | "chrome";
   /** The build the suite is served from; `preview` for the catalog lane. */
   serves?: string;
   /** Build lanes the suite can run on; the first is the default. */
