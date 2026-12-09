@@ -56,12 +56,15 @@ import { paneLabel } from "@/lib/client/pane-label";
 import { paneName } from "@/components/explorer/labels";
 import { MoreSpaces } from "@/components/explorer/MoreSpaces";
 import {
+  closeCascadeOf,
+  isOnlyTabOfSpace,
   limitSpaces,
   orderSpaces,
   paneToSelectAfterClose,
   paneToSelectAfterClosingTab,
   paneToSelectAfterClosingSpace,
   type ClosablePane,
+  type CloseCascade,
   type TabRef,
 } from "@/lib/client/explorer-model";
 import { useT, type MessageKey, type Translator } from "@/lib/i18n";
@@ -390,9 +393,33 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
     return true;
   };
 
+  const lastOpener = useRef<HTMLElement | null>(null);
   const rememberOpener = (opener?: HTMLElement) => {
-    (opener ?? surface.current?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]'))?.focus({ preventScroll: true });
+    const target = opener ?? surface.current?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]');
+    lastOpener.current = target ?? null;
+    target?.focus({ preventScroll: true });
     setDialogError(null);
+  };
+
+  /**
+   * E3b: the vendor Layer gives the focus back to the control that opened it, but only while that
+   * control is still in the document (`vendor/.../dialog/index.tsx:340` `back?.isConnected`). When the
+   * opener was a row's ⋯ and its pane or tab left the session, the row went with it and the focus falls
+   * to <body>. This puts it back on a row the folder still shows — the selected one, else the first
+   * pane — but only from that detached-opener case: a live control, a deliberate focus elsewhere, or a
+   * tree that is no longer on screen (a phone's drawer closing) are all left alone.
+   */
+  const restoreFocusAfterLayer = () => {
+    requestAnimationFrame(() => {
+      const tree = surface.current?.querySelector<HTMLElement>('[data-testid="s5-tree"]');
+      if (!tree || tree.getClientRects().length === 0) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active !== document.body && tree.contains(active)) return;
+      if (lastOpener.current?.isConnected) return;
+      const target = tree.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]')
+        ?? tree.querySelector<HTMLElement>('[role="treeitem"][data-id^="tui:"]');
+      target?.focus({ preventScroll: true });
+    });
   };
 
   /** Workspace and tab rows: rename/close at their own level, pins, and the device's own order. */
@@ -847,6 +874,12 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
   const tabLabelOf = (tabId: string | undefined): string => (tabId ? (state.tabs.find((tab) => tab.id === tabId)?.label ?? tabId) : "");
   /** E3: closing this pane closes its tab with it — it is the tab's last one. */
   const lastOfItsTab = (term: Terminal): boolean => panesInTab(term.tabId) === 1;
+  /** E3b: what this close takes with it, on Herdr's own three rungs. */
+  const cascadeOf = (term: Terminal): CloseCascade => closeCascadeOf(
+    { key: term.key, id: term.id, ...(term.workspaceId ? { workspaceId: term.workspaceId } : {}), ...(term.tabId ? { tabId: term.tabId } : {}) },
+    closablePanes,
+    tabRefs,
+  );
 
   /** E3: select the pane a close leaves, never a `tab:`/`ws:` row the store would drop next refresh. */
   const selectSurvivor = (key: string | null): void => {
@@ -1083,7 +1116,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       <Dialog
         open={renameTarget !== null}
         initialFocus={renameInput}
-        onOpenChange={(open) => { if (!open && !inFlight.current) setRenameTarget(null); }}
+        onOpenChange={(open) => { if (!open && !inFlight.current) { setRenameTarget(null); restoreFocusAfterLayer(); } }}
         title={t("explorer.renamePaneTitle")}
         description={renameTarget ? displayTitle(renameTarget, metaByKey[renameTarget.key]) : undefined}
         size="sm"
@@ -1115,15 +1148,18 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
 
       <AlertDialog
         open={closeTarget !== null}
-        onOpenChange={(open) => { if (!open) setCloseTarget(null); }}
+        onOpenChange={(open) => { if (!open) { setCloseTarget(null); restoreFocusAfterLayer(); } }}
         className="hv-workbench-dialog"
         title={t("explorer.closePaneQuestion")}
         description={
           closeTarget
             ? [
                 t("explorer.closeDesc", { pane: displayTitle(closeTarget, metaByKey[closeTarget.key]) }),
-                // E3: a pane that is the last of its tab closes the tab too, and the question says so.
-                lastOfItsTab(closeTarget) ? t("explorer.closeDescTab", { tab: tabLabelOf(closeTarget.tabId) }) : null,
+                // E3/E3b: name what goes with the pane on Herdr's own rung — the tab, or the space when
+                // that tab is the space's last (Herdr then closes the workspace: `workspace.rs` + `panes.rs`).
+                cascadeOf(closeTarget) === "space"
+                  ? t("explorer.closeDescSpace", { tab: tabLabelOf(closeTarget.tabId) })
+                  : lastOfItsTab(closeTarget) ? t("explorer.closeDescTab", { tab: tabLabelOf(closeTarget.tabId) }) : null,
               ].filter(Boolean).join(" ")
             : undefined
         }
@@ -1162,7 +1198,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       <Dialog
         open={levelRename !== null}
         initialFocus={levelInput}
-        onOpenChange={(open) => { if (!open && !inFlight.current) setLevelRename(null); }}
+        onOpenChange={(open) => { if (!open && !inFlight.current) { setLevelRename(null); restoreFocusAfterLayer(); } }}
         title={levelRename?.kind === "workspace" ? t("explorer.renameWsTitle") : t("explorer.renameTabTitle")}
         description={levelRename?.label}
         size="sm"
@@ -1195,7 +1231,7 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
       {/* C09: closing a tab or a workspace asks with the count and any live agent it would stop. */}
       <AlertDialog
         open={closeLevel !== null}
-        onOpenChange={(open) => { if (!open) setCloseLevel(null); }}
+        onOpenChange={(open) => { if (!open) { setCloseLevel(null); restoreFocusAfterLayer(); } }}
         className="hv-workbench-dialog"
         title={closeLevel && t(closeLevel.kind === "workspace" ? "explorer.closeSpaceQuestion" : "explorer.closeTabQuestion")}
         description={closeLevel && [
@@ -1222,6 +1258,13 @@ export function WorkspaceTree({ onPicked, compact = false, visible = true, waiti
             : state.tabs.some((item) => item.id === closeLevel.id);
           if (!live) {
             const said = t(closeLevel.kind === "workspace" ? "explorer.closeSpaceGone" : "explorer.closeTabGone", { name: closeLevel.label });
+            setDialogError(said);
+            throw new Error(said);
+          }
+          // E3b: Herdr refuses the last tab of a space (`app/api/tabs.rs:245-251`, `tab_close_failed`), so
+          // the question says so instead of sending a write that is known to fail.
+          if (closeLevel.kind === "tab" && isOnlyTabOfSpace(closeLevel.id, tabRefs)) {
+            const said = t("explorer.closeTabLast");
             setDialogError(said);
             throw new Error(said);
           }

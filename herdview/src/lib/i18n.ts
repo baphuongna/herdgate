@@ -908,6 +908,8 @@ const EN = {
   "explorer.belowDown": "Below ↓",
   "explorer.closeDesc": "Closing {pane} will stop its running processes.",
   "explorer.closeDescTab": "It is the last pane of {tab}, so that tab closes too.",
+  "explorer.closeDescSpace": "It is the last pane of {tab}, the only tab of this space, so that space closes too.",
+  "explorer.closeTabLast": "It is the only tab of this space, so Herdr keeps it open. Nothing was closed.",
   "explorer.paneGone": "{pane} is no longer in this session. Nothing was closed.",
   "explorer.renameTabGone": "{name} is no longer in this space. Nothing was renamed.",
   "explorer.renameSpaceGone": "{name} is no longer open. Nothing was renamed.",

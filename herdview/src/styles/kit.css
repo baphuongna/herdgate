@@ -319,6 +319,24 @@
   background: var(--aui-border-strong);
 }
 
+/* E3b: a question opened from inside a sheet is not the sheet. The kit's sheet rules are written as
+   descendants, so an alert dialog opened from the phone's Explorer drawer inherited the drawer's 70dvh
+   height, its grab handle and the one-line clamp on its description — which cut the sentence that says
+   what a close takes with it. A nested dialog that is not itself a kit sheet/dialog keeps the vendor's
+   own phone panel and wraps its question. Five classes, so order cannot decide it. */
+.hv-sheet .ui-dlgc:not(.hv-sheet):not(.hv-dialog) .ui-dlgc__panel {
+  height: auto;
+  max-height: calc(100% + 8px);
+}
+.hv-sheet .ui-dlgc:not(.hv-sheet):not(.hv-dialog) .ui-dlgc__panel::before {
+  display: none;
+}
+.hv-sheet .ui-dlgc:not(.hv-sheet):not(.hv-dialog) :is(.ui-dlgc__title, .ui-dlgc__desc) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 /* ---- recipe 8: Composer (32 px box, hint hidden on phones where Send stays) */
 .hv-composer {
   display: flex;

@@ -887,6 +887,8 @@ export const VI = {
   "explorer.belowDown": "Bên dưới ↓",
   "explorer.closeDesc": "Đóng {pane} sẽ dừng các tiến trình đang chạy trong pane.",
   "explorer.closeDescTab": "Đây là pane cuối của {tab} nên tab đó cũng đóng.",
+  "explorer.closeDescSpace": "Đây là pane cuối của {tab}, tab duy nhất của space này, nên space đó cũng đóng.",
+  "explorer.closeTabLast": "Đây là tab duy nhất của space này nên Herdr giữ nó mở. Không đóng gì.",
   "explorer.paneGone": "{pane} không còn trong phiên này. Không có gì được đóng.",
   "explorer.renameTabGone": "{name} không còn trong space này. Không có gì được đổi tên.",
   "explorer.renameSpaceGone": "{name} không còn mở. Không có gì được đổi tên.",

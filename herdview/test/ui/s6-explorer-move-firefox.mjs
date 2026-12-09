@@ -112,12 +112,21 @@ function closeFixture() {
     // in a third space so that a picker doing nothing — the store's fallback to the focused pane —
     // would land on p5 and be seen.
     { workspace_id: "w3", tab_id: "t4", pane_id: "p5", label: "Delta lone", focused: true },
+    // (g) closes Tab alpha while its space still holds this tab, so the survivor is the next tab of
+    // the SAME space (p6) — the one branch the earlier steps could not reach.
+    { workspace_id: "w1", tab_id: "t5", pane_id: "p6", label: "Epsilon lone" },
+  ];
+  let spaces = [
+    { workspace_id: "w1", label: "Alpha space", focused: true },
+    { workspace_id: "w2", label: "Gamma space" },
+    { workspace_id: "w3", label: "Delta space" },
   ];
   let tabs = [
     { workspace_id: "w1", tab_id: "t1", label: "Tab alpha", focused: true },
     { workspace_id: "w1", tab_id: "t2", label: "Tab beta" },
     { workspace_id: "w2", tab_id: "t3", label: "Tab gamma" },
     { workspace_id: "w3", tab_id: "t4", label: "Tab delta" },
+    { workspace_id: "w1", tab_id: "t5", label: "Tab epsilon" },
   ];
   const rpc = tui.rpc.bind(tui);
   tui.rpc = async (method, params, callScope) => {
@@ -125,8 +134,15 @@ function closeFixture() {
       writes.push({ method, params });
       const pane = panes.find((item) => item.pane_id === params.pane_id);
       panes = panes.filter((item) => item.pane_id !== params.pane_id);
-      // Herdr closes a tab with its last pane — the cascade the question describes — so the fake does.
-      if (pane && !panes.some((item) => item.tab_id === pane.tab_id)) tabs = tabs.filter((tab) => tab.tab_id !== pane.tab_id);
+      // Herdr closes a tab with its last pane — the cascade the question describes — so the fake does
+      // (workspace.rs `close_pane`), and a space with its last tab (panes.rs emits WorkspaceClosed).
+      if (pane && !panes.some((item) => item.tab_id === pane.tab_id)) {
+        tabs = tabs.filter((tab) => tab.tab_id !== pane.tab_id);
+        if (!tabs.some((tab) => tab.workspace_id === pane.workspace_id)) {
+          spaces = spaces.filter((space) => space.workspace_id !== pane.workspace_id);
+          for (const { device } of tui.subscribeCalls) tui.notify(device, { type: "workspace.closed", workspace: pane.workspace_id });
+        }
+      }
       tui.rpcResult = {};
     } else if (method === "tab.close") {
       writes.push({ method, params });
@@ -141,11 +157,7 @@ function closeFixture() {
       snapshotLog.push({ tabs: tabs.map((tab) => tab.tab_id), panes: panes.map((pane) => pane.pane_id) });
       tui.rpcResult = { snapshot: {
         focused_pane_id: panes.find((pane) => pane.focused)?.pane_id ?? panes[0]?.pane_id ?? null,
-        workspaces: [
-          { workspace_id: "w1", label: "Alpha space", focused: true },
-          { workspace_id: "w2", label: "Gamma space" },
-          { workspace_id: "w3", label: "Delta space" },
-        ],
+        workspaces: spaces,
         tabs, panes,
       } };
     } else if (method === "pane.read") tui.rpcResult = { text: `${params.pane_id} ready\r\n$ ` };
@@ -172,7 +184,8 @@ function loneFixture() {
   const writes = [];
   const rpc = tui.rpc.bind(tui);
   tui.rpc = async (method, params, callScope) => {
-    if (method.startsWith("pane.") || method.startsWith("tab.")) writes.push({ method, params });
+    // Only writes, and only the ones a close question could send: `pane.read` also starts with "pane."
+    if (["pane.close", "pane.move", "tab.close", "tab.rename", "workspace.close", "workspace.rename"].includes(method)) writes.push({ method, params });
     if (method === "session.snapshot") {
       tui.rpcResult = { snapshot: {
         focused_pane_id: "p1",
@@ -287,6 +300,46 @@ function closeDialog() {
   };
 }
 
+/**
+ * E3b: how a question opened from inside the Explorer sits on the frame — the description's own box, the
+ * panel's height against the viewport, and whether the panel is wearing the sheet's grab handle. Read at
+ * rest; a dialog still animating has not settled its box.
+ */
+function questionFit(startsWith) {
+  const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => (node.querySelector(".ui-dlgc__title")?.textContent ?? "").startsWith(startsWith));
+  if (!dialog) return null;
+  const panel = dialog.querySelector(".ui-dlgc__panel");
+  const desc = dialog.querySelector(".ui-dlgc__desc");
+  if (!panel || !desc) return null;
+  const style = getComputedStyle(desc);
+  const before = getComputedStyle(panel, "::before");
+  // The text's own box: a Range over the description's contents, so a line that overflows the panel is
+  // visible even when `overflow: hidden` hides it from `clientHeight`.
+  const range = document.createRange();
+  range.selectNodeContents(desc);
+  const text = range.getBoundingClientRect();
+  const panelBox = panel.getBoundingClientRect();
+  return {
+    title: dialog.querySelector(".ui-dlgc__title")?.textContent ?? null,
+    whiteSpace: style.whiteSpace,
+    overflow: style.overflow,
+    scrollWidth: desc.scrollWidth,
+    clientWidth: desc.clientWidth,
+    scrollHeight: desc.scrollHeight,
+    clientHeight: desc.clientHeight,
+    textHeight: Math.round(text.height),
+    textBottom: Math.round(text.bottom),
+    panelBottom: Math.round(panelBox.bottom),
+    panelHeight: Math.round(panelBox.height),
+    grabHandle: before.display,
+    grabContent: before.content,
+    grabHeight: before.height,
+    grabWidth: before.width,
+    viewport: window.innerHeight,
+    percent: Math.round((panelBox.height / window.innerHeight) * 100),
+  };
+}
+
 /** Press a button of the open close dialog by its visible word. */
 function pressClose(label) {
   const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => {
@@ -374,6 +427,15 @@ for (const preset of ["desktop", "phone"]) {
       "the count is the panes this folder would draw under that tab, in words");
     assert.equal(first.rows.length, 4, "one beside-row, two tab rows and the new-tab row");
     assert.equal(first.empty, false, "a sibling exists, so the empty line is not shown");
+    // E3b: the move question is opened from the same drawer and must not inherit its height or handle.
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    const moveFit = await page.eval(questionFit, "Move pane beside another");
+    assert.equal(moveFit.whiteSpace, "normal", `the move description wraps, not ${moveFit.whiteSpace}`);
+    if (phone) {
+      assert.ok(moveFit.percent < 60, `the move question is not a 70dvh panel (${moveFit.panelHeight}px = ${moveFit.percent}%)`);
+      assert.equal(moveFit.grabHandle, "none", "the move question wears no grab handle");
+    }
+    console.log(`${preset} move fit: ${moveFit.whiteSpace}, panel ${moveFit.panelHeight}px ${moveFit.percent}%, handle ${moveFit.grabHandle}`);
 
     // ---- 0. the guard must not eat a real row click either ----
     // The menu-pick guard arms on any click inside a menu and disarms in a microtask; a permanent arm
@@ -567,6 +629,14 @@ for (const preset of ["desktop", "phone"]) {
       assert.deepEqual(rename.leaving, [], "the rename dialog is not on its way out either");
       if (phone) assert.deepEqual(rename.titles, ["Workspace Explorer", "Rename pane"], "sheet and rename dialog both stand on a phone");
       else assert.deepEqual(rename.titles, ["Rename pane"], "the rename dialog stands at 1440");
+      // E3b: the same sheet-inheritance fix covers the rename question opened from the drawer.
+      const renameFit = await page.eval(questionFit, "Rename pane");
+      assert.equal(renameFit.whiteSpace, "normal", `the rename title wraps, not ${renameFit.whiteSpace}`);
+      if (phone) {
+        assert.ok(renameFit.percent < 60, `the rename question is not a 70dvh panel (${renameFit.panelHeight}px = ${renameFit.percent}%)`);
+        assert.equal(renameFit.grabHandle, "none", "the rename question wears no grab handle");
+      }
+      console.log(`${preset} rename fit: ${renameFit.whiteSpace}, panel ${renameFit.panelHeight}px ${renameFit.percent}%, handle ${renameFit.grabHandle}`);
       await page.key("\uE00C");
       await page.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent?.startsWith("Rename pane")), "the rename dialog closed", 8000);
     }
@@ -620,7 +690,9 @@ for (const preset of ["desktop", "phone"]) {
         // A phone draws the sheet twice and animates it shut; the selection is read once the frame
         // has been at rest for longer than any of those transitions.
         await new Promise((resolve) => setTimeout(resolve, 950));
-        assert.deepEqual(await selected(), ["tui:p1"], "the next tab of the space takes the selection");
+        // Beta lone was t2's only pane, so t2 went with it; the next tab of w1 in reported order is
+        // Tab epsilon (t5), whose first pane is p6.
+        assert.deepEqual(await selected(), ["tui:p6"], "the next tab of the space takes the selection");
         assert.equal(await closePage.eval(() => [...document.querySelectorAll('[role="treeitem"][aria-selected="true"]')].every((node) => node.dataset.id?.startsWith("tui:"))), true,
           "never a tab: or ws: row");
 
@@ -644,8 +716,8 @@ for (const preset of ["desktop", "phone"]) {
         assert.equal(closing.writes.length, 2, "cancel sends nothing for a tab either");
 
         // (g) closing a tab with a pane still in it: one tab.close by id, then the survivor is selected.
-        // Tab alpha holds p1 after (d); after it goes the space has no tab left, so the survivor is
-        // the next space's first pane, p4.
+        // Tab alpha holds p1 after (d); its space still holds Tab epsilon (p6), so the survivor is the
+        // next tab of the SAME space — the branch no earlier step could reach.
         await paneMenu(closePage, "tui:p1", "Close tab…");
         const alphaQuestion = await closePage.until(closeDialog, "the alpha tab question drew", 8000);
         assert.equal(alphaQuestion.title, "Close tab?");
@@ -661,11 +733,10 @@ for (const preset of ["desktop", "phone"]) {
         // A phone draws the sheet twice and animates it shut; the selection is read once the frame
         // has been at rest for longer than any of those transitions.
         await new Promise((resolve) => setTimeout(resolve, 950));
-        // paneToSelectAfterClosingTab("t1"): w1 has no tab left after t2 went in (c) and t1 here, so
-        // the next space holding a pane is w2, whose first pane is p4. Herdr's focus is on p5 in w3 —
-        // a picker that did nothing would land there, through the store's own fallback, which is why
-        // this step runs before (f) removes p4 from the session.
-        assert.deepEqual(await selected(), ["tui:p4"], "the next space's first pane takes the selection after a tab close");
+        // paneToSelectAfterClosingTab("t1"): t1 is gone from w1, whose remaining tab is Tab epsilon,
+        // so its first pane p6 answers — inside the space, not the next one. Herdr's focus is on p5 in
+        // w3, so a picker that did nothing would land there instead.
+        assert.deepEqual(await selected(), ["tui:p6"], "the next tab of the same space takes the selection after a tab close");
         assert.equal(await closePage.eval(() => [...document.querySelectorAll('[role="treeitem"][aria-selected="true"]')].every((node) => node.dataset.id?.startsWith("tui:"))), true,
           "never a tab: or ws: row after a tab close");
 
@@ -732,11 +803,27 @@ for (const preset of ["desktop", "phone"]) {
           label: document.activeElement?.getAttribute?.("aria-label") ?? null,
           inTree: !!document.activeElement?.closest?.('[data-testid="s5-tree"]'),
         }));
-        // Focus after Escape is the one acceptance line this step cannot hold: the ⋯ that opened the
-        // question unmounted with its row, and the vendor Layer focuses its opener only while
-        // `back.isConnected` (vendor dialog/index.tsx:340), so where the focus lands is the browser's
-        // native restore, not a control the folder chose. Measured and reported, not asserted.
-        console.log(`${preset} (h) focus after Escape: ${backTo.tag}${backTo.label ? `[aria-label=${backTo.label}]` : ""} inTree=${backTo.inTree}`);
+        // E3b G3: the ⋯ that opened the question unmounted with its row, so the vendor Layer will not
+        // give the focus back (`dialog/index.tsx:340` needs `back.isConnected`). The folder puts it on a
+        // row it still shows. At 1440 the tree stands, so that is a row, and it is the selected one.
+        if (!phone) {
+          const row = await closePage.eval(() => {
+            const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
+            const active = document.activeElement;
+            return {
+              inTree: !!active?.closest?.('[data-testid="s5-tree"]'),
+              id: active?.closest?.('[role="treeitem"]')?.dataset.id ?? null,
+              selected: [...(tree?.querySelectorAll('[role="treeitem"][aria-selected="true"]') ?? [])].map((node) => node.dataset.id),
+            };
+          });
+          assert.equal(row.inTree, true, `after Escape the focus is inside the tree, not ${backTo.tag}`);
+          assert.deepEqual(row.id ? [row.id] : [], row.selected, "and it is the row the folder holds selected");
+        } else {
+          // A phone closes the drawer after the dialog; the tree is no longer on screen to focus, so the
+          // folder leaves it alone and the focus is whatever the browser restored. Measured, not asserted.
+          console.log(`phone (h) focus after Escape: ${backTo.tag}${backTo.label ? `[aria-label=${backTo.label}]` : ""} inTree=${backTo.inTree}`);
+          assert.notEqual(backTo.tag, "BODY", "a phone still lands the focus on a control, not <body>");
+        }
         if (phone) assert.deepEqual(page.err(), [], "no page error on the close paths");
       } finally {
         await closePage.close();
@@ -744,26 +831,92 @@ for (const preset of ["desktop", "phone"]) {
       }
     }
 
-    // The capture is its own page: a screenshot in this one would have to happen before the steps
-    // above, and Firefox's capture resizes the frame, which closes what is open on a phone.
-    const shotPage = await browser.page(url, target.viewport);
+    // ---- E3b: a pane that is the only one of a space, and a tab that is the only one of a space ----
+    // Its own page: the cascade leaves no tab and no space behind, so it cannot share a fixture with
+    // the steps above that still need rows to exist.
+    {
+      // One space, one tab, one pane: the third rung, and the last-tab-of-space case, in one fixture.
+      const cased = loneFixture();
+      const { bridge: caseBridge, page: casePage } = await open(browser, cased, target.viewport);
+      try {
+        await showTree(casePage);
+
+        // (i) the only pane of the only tab of a space: Herdr closes the space, and the question says so.
+        await paneMenu(casePage, "tui:p1", "Close pane…");
+        const spaceQuestion = await casePage.until(closeDialog, "the space-closing question drew", 8000);
+        assert.equal(spaceQuestion.title, "Close pane?");
+        assert.match(spaceQuestion.description, /last pane of Only tab, the only tab of this space, so that space closes too/,
+          spaceQuestion.description);
+        assert.doesNotMatch(spaceQuestion.description, /so that tab closes too/, "the space rung replaces the tab one, it is not added to it");
+        assert.equal(cased.writes.length, 0, "opening the question writes nothing");
+        // The sentence that says what the close takes has to be readable, on both frames. At 390 the
+        // Explorer drawer wraps this question in its DOM, so the kit's descendant sheet rules reached it
+        // and clamped the description to one ellipsised line — the cascade sentence was invisible.
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        const fit = await casePage.eval(questionFit, "Close pane?");
+        assert.equal(fit.whiteSpace, "normal", `the description wraps, not ${fit.whiteSpace}`);
+        assert.ok(fit.textBottom <= fit.panelBottom + 1, `the question's text sits inside the panel (text bottom ${fit.textBottom}, panel bottom ${fit.panelBottom})`);
+        assert.ok(fit.scrollWidth <= fit.clientWidth + 1 || fit.scrollHeight > fit.clientHeight, "a one-line clamp would cut the sentence; a wrapped block grows instead");
+        if (phone) {
+          assert.ok(fit.percent < 60, `the question is not the drawer's 70dvh panel (${fit.panelHeight}px = ${fit.percent}% of ${fit.viewport})`);
+          assert.equal(fit.grabHandle, "none", "a question inside the sheet wears no grab handle");
+        }
+        console.log(`${preset} (i) fit: ${fit.whiteSpace}, ${fit.scrollWidth}/${fit.clientWidth} × ${fit.scrollHeight}/${fit.clientHeight}, panel ${fit.panelHeight}px ${fit.percent}%, handle ${fit.grabHandle} content=${fit.grabContent} ${fit.grabWidth}×${fit.grabHeight}`);
+        await casePage.eval(pressClose, "Cancel");
+        await casePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close pane?"), "the space question closed on cancel", 8000);
+        assert.equal(cased.writes.length, 0, "cancel sends no RPC");
+
+        // (j) the only tab of a space: Herdr refuses it (tabs.rs `tab_close_failed`), so the question
+        // refuses it too — no write, and the word outlasts the vendor's 200 ms exit window.
+        await paneMenu(casePage, "tui:p1", "Close tab…");
+        const onlyTabQuestion = await casePage.until(closeDialog, "the only-tab question drew", 8000);
+        assert.equal(onlyTabQuestion.title, "Close tab?");
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        const tabFit = await casePage.eval(questionFit, "Close tab?");
+        assert.equal(tabFit.whiteSpace, "normal", `the tab question wraps, not ${tabFit.whiteSpace}`);
+        assert.ok(tabFit.textBottom <= tabFit.panelBottom + 1, "the tab question's text sits inside the panel");
+        if (phone) {
+          assert.ok(tabFit.percent < 60, `the tab question is not a 70dvh panel (${tabFit.panelHeight}px = ${tabFit.percent}%)`);
+          assert.equal(tabFit.grabHandle, "none", "the tab question wears no grab handle either");
+        }
+        console.log(`${preset} (j) fit: ${tabFit.whiteSpace}, ${tabFit.scrollWidth}/${tabFit.clientWidth} × ${tabFit.scrollHeight}/${tabFit.clientHeight}, panel ${tabFit.panelHeight}px ${tabFit.percent}%, handle ${tabFit.grabHandle}`);
+        await casePage.eval(pressClose, "Close tab");
+        // Either an alert or a write: a guard that is not there sends the tab.close Herdr will refuse,
+        // and that is the failure this step has to name, not a timeout.
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        assert.equal(cased.writes.length, 0, "no tab.close is sent for the last tab of a space");
+        const refusedTab = await casePage.until(() => {
+          const dialog = [...document.querySelectorAll("dialog[open]")].find((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?");
+          return (dialog?.querySelector('[role="alert"]')?.innerText ?? "").trim() || false;
+        }, "the only-tab question refuses the close", 8000);
+        assert.match(refusedTab, /It is the only tab of this space, so Herdr keeps it open\. Nothing was closed\./, refusedTab);
+        assert.equal(cased.writes.length, 0, "a tab Herdr will refuse is never sent");
+        await new Promise((resolve) => setTimeout(resolve, 950));
+        const tabStillOpen = await casePage.eval(() => [...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?"));
+        assert.equal(tabStillOpen, true, "the refused question stays open a second later");
+        assert.equal(cased.writes.length, 0, "and still nothing was written");
+        await casePage.key("\uE00C");
+        await casePage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent === "Close tab?"), "the refused only-tab question closed on Escape", 8000);
+        if (phone) assert.deepEqual(casePage.err(), [], "no page error on the cascade paths");
+      } finally {
+        await casePage.close();
+        caseBridge.close();
+      }
+    }
+
+    // The capture is its own page and its own fixture: the cascade sentence this turn adds is the
+    // third rung, which only a one-tab space can show, and the pages above have spent their rows.
+    const shotBridge = await open(browser, loneFixture(), target.viewport);
+    const shotPage = shotBridge.page;
     try {
       await shotPage.until(() => !!document.querySelector(".xterm-rows"), "the pane drew for the capture", 15_000);
       await showTree(shotPage);
-      // The desktop run removed p1 from the session in step 5, and this page shares that fixture:
-      // the capture takes whichever pane row is there.
-      const row = await shotPage.eval(() => {
-        const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
-        return [...(tree?.querySelectorAll('[role="treeitem"][data-id^="tui:"]') ?? [])].map((node) => node.dataset.id)[0] ?? null;
-      });
-      assert.notEqual(row, null, "a pane row is drawn for the capture");
-      // The capture is the close question, which carries the cascade sentence E3 adds.
-      await paneMenu(shotPage, row, "Close pane…");
+      await paneMenu(shotPage, "tui:p1", "Close pane…");
       await shotPage.until(closeDialog, "the close question drew for the capture", 10_000);
       // At rest: the buttons fade in, and a capture taken mid-animation shows them as empty boxes.
       await new Promise((resolve) => setTimeout(resolve, 700));
       const { writeFile } = await import("node:fs/promises");
-      await writeFile(`/tmp/s6-e3e4/shots/e3-close-${target.viewport.width}.png`, await shotPage.screenshot());
+      await writeFile(`/tmp/s6-e3e4/shots/e3b-space-${target.viewport.width}.png`, await shotPage.screenshot());
       // The phone evidence is the DOM, at rest: a capture resizes the frame and closes the sheet
       // (measured), so the PNG at 390 is a picture of a dialog, not a measurement of it.
       const rest = await shotPage.eval((coarse) => {
@@ -775,7 +928,12 @@ for (const preset of ["desktop", "phone"]) {
           const style = getComputedStyle(node);
           return { text: node.innerText.trim(), label: node.getAttribute("aria-label"), w: rect.width, h: rect.height, color: style.color, background: style.backgroundColor, opacity: style.opacity };
         });
-        return { titles: [...document.querySelectorAll("dialog[open]")].map((node) => node.querySelector(".ui-dlgc__title")?.textContent ?? null), buttons, coarse };
+        return {
+          titles: [...document.querySelectorAll("dialog[open]")].map((node) => node.querySelector(".ui-dlgc__title")?.textContent ?? null),
+          description: (dialog?.querySelector(".ui-dlgc__desc")?.innerText ?? "").replace(/\s+/g, " ").trim(),
+          buttons,
+          coarse,
+        };
       }, phone);
       for (const button of rest.buttons) {
         assert.ok(button.text.length > 0 || (button.label ?? "").length > 0, "every button is labelled at rest");
@@ -786,8 +944,21 @@ for (const preset of ["desktop", "phone"]) {
         assert.notEqual(button.opacity, "0", `at rest ${button.text} is visible`);
       }
       console.log(`${preset} at rest: ${rest.titles.join(" + ")}; ${rest.buttons.map((b) => `${b.text} ${Math.round(b.w)}×${Math.round(b.h)} ${b.color}`).join(" | ")}`);
+      // The picture has to be of the rung this turn added, not of any close question.
+      assert.match(rest.description, /the only tab of this space, so that space closes too/, rest.description);
+
+      // The E4 move question, in the same drawer, is the other one this fix covers and the one with
+      // the most content — its panel is the tallest of the four, so it is the picture worth keeping.
+      await shotPage.key("\uE00C");
+      await shotPage.until(() => ![...document.querySelectorAll("dialog[open]")].some((node) => node.querySelector(".ui-dlgc__title")?.textContent?.startsWith("Close pane")), "the close question closed for the second capture", 8000);
+      await showTree(shotPage);
+      await paneMenu(shotPage, "tui:p1", "Move");
+      await shotPage.until(readDialog, "the move question drew for the capture", 10_000);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await writeFile(`/tmp/s6-e3e4/shots/e4b-move-${target.viewport.width}.png`, await shotPage.screenshot());
     } finally {
       await shotPage.close();
+      shotBridge.bridge.close();
     }
     console.log(`${preset} ${target.viewport.width}×${target.viewport.height}: two groups (1 beside + 3 tabs), a tab move without target_pane_id, a new_tab naming the space, and a zoomed refusal said in words — all by id`);
   } finally {

@@ -394,6 +394,39 @@ export interface TabRef {
   workspaceId: string;
 }
 
+/** E3b: what a pane's close takes with it — Herdr's own three rungs (`workspace.rs` `close_pane`). */
+export type CloseCascade = "pane" | "tab" | "space";
+
+/**
+ * E3b: the rung a pane close reaches, mirrored from Herdr:
+ * `pane` while its tab holds another pane, then `tab`, then `space` when that tab is the space's only
+ * one (`workspace.rs:1124-1145`: `pane_count <= 1` then `tab_count <= 1` closes the workspace).
+ * The counts are the snapshot's, so an answer can only be as fresh as the question it was asked at;
+ * the confirm re-checks the rows before writing.
+ */
+export function closeCascadeOf(
+  closed: ClosablePane,
+  panes: readonly ClosablePane[],
+  tabs: readonly TabRef[],
+): CloseCascade {
+  if (!closed.tabId) return "pane";
+  const inTab = panes.filter((pane) => pane.tabId === closed.tabId).length;
+  if (inTab > 1) return "pane";
+  const inSpace = tabs.filter((tab) => tab.workspaceId === closed.workspaceId).length;
+  return inSpace > 1 ? "tab" : "space";
+}
+
+/**
+ * E3b: Herdr refuses to close the last tab of a space (`app/api/tabs.rs:245-251`, `tab_close_failed`
+ * "cannot close the last tab in a workspace"). The question is refused here instead of sending a write
+ * that is known to fail.
+ */
+export function isOnlyTabOfSpace(tabId: string, tabs: readonly TabRef[]): boolean {
+  const tab = tabs.find((item) => item.id === tabId);
+  if (!tab) return false;
+  return tabs.filter((item) => item.workspaceId === tab.workspaceId).length <= 1;
+}
+
 /**
  * E3: which pane the Explorer should open once `closed` is gone. Preference, in order: the sibling
  * that now sits where it did (the nearest pane of its tab in the order the session reported), then the

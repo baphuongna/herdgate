@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildMachineNodes, buildSpaces, findMachineNode, fleetNodeId, hostNodeId, totalWaiting, type ExplorerInput,
+  closeCascadeOf, isOnlyTabOfSpace,
   paneToSelectAfterClose, paneToSelectAfterClosingTab, paneToSelectAfterClosingSpace, type ClosablePane,
 } from "../src/lib/client/explorer-model.ts";
 import { activeHost, hostKey, type HostCacheEntry } from "../src/lib/client/machines.ts";
@@ -217,4 +218,29 @@ test("E3 pane pick: closing a tab or a space never picks a pane that just went w
   assert.equal(paneToSelectAfterClosingSpace("w1", panes, tabs), "tui:p3");
   // A session that reported no tabs at all still gives a pane, never a key that is not one.
   assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, []), "tui:p2");
+});
+
+test("E3b cascade: a pane close reaches the tab, then the space, exactly as Herdr does", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t1", "w1"), pane("p3", "t2", "w1"), pane("p4", "t3", "w2")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w1" }, { id: "t3", workspaceId: "w2" }];
+  assert.equal(closeCascadeOf(pane("p1", "t1", "w1"), panes, tabs), "pane", "a sibling keeps the tab open");
+  assert.equal(closeCascadeOf(pane("p3", "t2", "w1"), panes, tabs), "tab", "the tab's last pane takes the tab, and w1 has another tab");
+  assert.equal(closeCascadeOf(pane("p4", "t3", "w2"), panes, tabs), "space", "the tab's last pane of the only tab closes the space (workspace.rs:1124-1145)");
+  // A pane whose tab or space the snapshot never named is reported as a plain pane close.
+  assert.equal(closeCascadeOf({ key: "tui:p9", id: "p9" }, panes, tabs), "pane");
+});
+
+test("E3b cascade: the survivor of a space-closing pane is a pane of the next space, never a ws: key", () => {
+  const panes = [pane("p1", "t1", "w1"), pane("p2", "t2", "w2")];
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w2" }];
+  assert.equal(closeCascadeOf(pane("p1", "t1", "w1"), panes, tabs), "space");
+  assert.equal(paneToSelectAfterClose(pane("p1", "t1", "w1"), panes, tabs), "tui:p2", "the next space's pane answers a space close");
+});
+
+test("E3b last tab: a space with one tab reports it, so the close question can refuse it", () => {
+  const tabs = [{ id: "t1", workspaceId: "w1" }, { id: "t2", workspaceId: "w1" }, { id: "t3", workspaceId: "w2" }];
+  assert.equal(isOnlyTabOfSpace("t1", tabs), false, "w1 holds two tabs");
+  assert.equal(isOnlyTabOfSpace("t3", tabs), true, "w2 holds one (tabs.rs:245-251 refuses this close)");
+  assert.equal(isOnlyTabOfSpace("nope", tabs), false, "an unknown tab is not refused by this rule");
+  assert.equal(isOnlyTabOfSpace("t1", []), false, "no tabs reported, nothing to refuse");
 });
